@@ -1,0 +1,42 @@
+# dependencies
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# next build artifacts
+.next
+out
+
+# vcs
+.git
+.gitignore
+
+# local env files
+.env
+.env.*
+!.env.example
+
+# editor / ide
+.vscode
+.idea
+*.swp
+*.swo
+
+# os files
+.DS_Store
+Thumbs.db
+
+# docs / misc
+README.md
+docs
+*.md
+
+# tests and reports
+coverage
+.nyc_output
+
+# cursor / local tooling
+.cursor
+terminals

@@ -1,0 +1,18 @@
+version: "3.9"
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bioring-web
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - GHN_TOKEN=098f69c0-23ab-11f1-b69a-52449c36ecb5
+      - NEXT_PUBLIC_API_URL=https://dexter-perspiratory-inconveniently.ngrok-free.dev
+    restart: unless-stopped

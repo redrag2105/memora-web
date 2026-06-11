@@ -1,0 +1,73 @@
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  output: "standalone",
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "lh3.googleusercontent.com",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "loremflickr.com",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "images.unsplash.com",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "cdn.tgdd.vn",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "down-vn.img.susercontent.com",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "encrypted-tbn1.gstatic.com",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "img.vietqr.io",
+        pathname: "/**",
+      },
+
+      // ✅ thêm domain gây lỗi
+      {
+        protocol: "https",
+        hostname: "greenmore.vn",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "cdn.tgdd.vn",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "www.mouser.hn",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "cdn.pixabay.com",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "www.mouser.hn",
+        pathname: "/**",
+      },
+    ],
+  },
+};
+
+export default nextConfig;
