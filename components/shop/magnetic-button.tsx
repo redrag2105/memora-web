@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef } from "react";
-import { useMagneticEffect } from "./use-shop-animations";
 import { ArrowRight } from "lucide-react";
 
 interface MagneticButtonProps {

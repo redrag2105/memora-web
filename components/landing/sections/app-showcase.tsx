@@ -27,7 +27,7 @@ export function AppShowcaseSection() {
               the world.
             </p>
           </div>
-          <div className="relative aspect-[9/19.5] h-[650px] overflow-hidden rounded-[3rem] border-8 border-ink bg-white shadow-2xl">
+          <div className="relative aspect-[9/19.5] h-162.5 overflow-hidden rounded-[3rem] border-8 border-ink bg-white shadow-2xl">
             <Image
               src="/image/IMG_6083.png"
               alt="Dashboard UI Preview"
@@ -38,7 +38,7 @@ export function AppShowcaseSection() {
         </div>
         {/* PANEL 2: AUTOMATION */}
         <div className="horizontal-panel flex h-full w-screen items-center justify-center gap-12 bg-orchid-main/10 px-20">
-          <div className="relative aspect-[9/19.5] h-[650px] overflow-hidden rounded-[3rem] border-8 border-ink bg-white shadow-2xl">
+          <div className="relative aspect-[9/19.5] h-162.5 overflow-hidden rounded-[3rem] border-8 border-ink bg-white shadow-2xl">
             <Image
               src="/image/IMG_6088.png"
               alt="Automation Rules UI"
@@ -75,7 +75,7 @@ export function AppShowcaseSection() {
               Download App
             </Button>
           </div>
-          <div className="relative aspect-[9/19.5] h-[650px] overflow-hidden rounded-[3rem] border-8 border-white/20 bg-gray-900 shadow-2xl">
+          <div className="relative aspect-[9/19.5] h-162.5 overflow-hidden rounded-[3rem] border-8 border-white/20 bg-gray-900 shadow-2xl">
             <Image
               src="/image/IMG_6089.png"
               alt="Community UI"

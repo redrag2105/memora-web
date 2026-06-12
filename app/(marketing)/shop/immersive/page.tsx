@@ -6,7 +6,6 @@ import {
   useMemo,
   Suspense,
   useEffect,
-  useRef,
 } from "react";
 import dynamic from "next/dynamic";
 import { products } from "@/components/shop/product-data";
