@@ -127,16 +127,25 @@
 }
 
 @theme {
-  /* === PALETTE: Botanical Luxury === */
-  --color-paper: #fdfcf8; /* Warm Off-White */
-  --color-paper-dark: #f0efea; /* Slightly darker paper for sections */
+  /* === PALETTE: Botanical Luxury (Dashboard legacy) === */
+  --color-paper: #fdfcf8;
+  --color-paper-dark: #f0efea;
+  --color-ink: #14281d;
+  --color-ink-light: #3a5a40;
+  --color-orchid-main: #9f5f80;
+  --color-orchid-deep: #582c4d;
+  --color-clay: #e6b8a2;
 
-  --color-ink: #14281d; /* Very Deep Green (Black replacement) */
-  --color-ink-light: #3a5a40; /* Muted Green for secondary text */
-
-  --color-orchid-main: #9f5f80; /* Muted Dusty Purple/Pink (Elegant) */
-  --color-orchid-deep: #582c4d; /* Deep Velvet Purple */
-  --color-clay: #e6b8a2; /* Earthy accent */
+  /* === PALETTE: BioRing Luxury Jewelry === */
+  --color-bioring-ivory: #faf8f5;
+  --color-bioring-ivory-dark: #f0ebe3;
+  --color-bioring-ink: #1a1614;
+  --color-bioring-charcoal: #2c2622;
+  --color-bioring-muted: #6b635c;
+  --color-bioring-gold: #c9a962;
+  --color-bioring-gold-deep: #a8874a;
+  --color-bioring-rose: #c4a088;
+  --color-bioring-champagne: #e8dcc8;
 
   /* === FONTS === */
   --font-serif: var(--font-serif); /* Fraunces */
@@ -151,8 +160,11 @@
   font-feature-settings: "tnum" 1;
 }
 
-::-webkit-scrollbar {
-  display: none;
+.canvas-pin-wrapper,
+.video-section,
+.memory-horizontal-wrapper {
+  will-change: transform;
+  backface-visibility: hidden;
 }
 
 html,

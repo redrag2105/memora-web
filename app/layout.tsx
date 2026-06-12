@@ -22,8 +22,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Bioring Web",
-  description: "Ring shaped DNA origami design tool",
+  title: "BioRing — Turn Memories Into Something You Can Wear",
+  description:
+    "Personalized jewelry powered by AI and biometric craftsmanship. Engrave fingerprints, voice waveforms, and heartbeat patterns into rings linked to digital memories.",
 };
 
 export default function RootLayout({

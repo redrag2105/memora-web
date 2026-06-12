@@ -3,6 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Play, Pause, Volume2, VolumeX } from "lucide-react";
 
+const VIDEO_SRC =
+  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4";
+
+const POSTER_SRC =
+  "https://images.unsplash.com/photo-1515562141207-5a88fb0661c2?q=80&w=2940&auto=format&fit=crop";
+
 export function VideoDemoSection() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const sectionRef = useRef<HTMLDivElement>(null);
@@ -11,75 +17,68 @@ export function VideoDemoSection() {
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
+    const node = sectionRef.current;
+    if (!node) return;
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
             setIsVisible(true);
-            if (videoRef.current) {
-              videoRef.current.play().catch((e) => {
-                console.log("Autoplay prevented:", e);
-              });
-              setIsPlaying(true);
-            }
+            videoRef.current?.play().catch(() => {});
+            setIsPlaying(true);
           } else {
             setIsVisible(false);
-            if (videoRef.current) {
-              videoRef.current.pause();
-              setIsPlaying(false);
-            }
+            videoRef.current?.pause();
+            setIsPlaying(false);
           }
         });
       },
       {
-        threshold: 0.5, // Khi 50% section hiển thị
-        rootMargin: "0px 0px -100px 0px", // Trigger sớm hơn 100px
+        threshold: 0.5,
+        rootMargin: "0px 0px -100px 0px",
       },
     );
 
-    if (sectionRef.current) {
-      observer.observe(sectionRef.current);
-    }
-
-    return () => {
-      if (sectionRef.current) {
-        observer.unobserve(sectionRef.current);
-      }
-    };
+    observer.observe(node);
+    return () => observer.disconnect();
   }, []);
 
   const togglePlay = () => {
-    if (videoRef.current) {
-      if (isPlaying) {
-        videoRef.current.pause();
-      } else {
-        videoRef.current.play();
-      }
-      setIsPlaying(!isPlaying);
+    if (!videoRef.current) return;
+    if (isPlaying) {
+      videoRef.current.pause();
+    } else {
+      videoRef.current.play();
     }
+    setIsPlaying(!isPlaying);
   };
 
   const toggleMute = () => {
-    if (videoRef.current) {
-      videoRef.current.muted = !isMuted;
-      setIsMuted(!isMuted);
-    }
+    if (!videoRef.current) return;
+    videoRef.current.muted = !isMuted;
+    setIsMuted(!isMuted);
   };
 
   return (
     <section
       ref={sectionRef}
-      className="video-section relative flex min-h-screen flex-col items-center justify-center bg-linear-to-b from-paper to-emerald-50/30"
+      className="video-section relative flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-bioring-ivory to-bioring-champagne/20"
     >
       <div className="video-header mb-12 text-center">
-        <h2 className="reveal-text mb-4 font-serif text-5xl font-bold text-[#4a795f]">
-          See it in Action
+        <p className="mb-3 text-xs font-semibold tracking-[0.2em] text-bioring-gold uppercase">
+          Project Story
+        </p>
+        <h2 className="reveal-text mb-4 font-serif text-4xl font-bold text-bioring-ink md:text-5xl">
+          See BioRing in Action
         </h2>
-        <p className="text-ink-light">A day in the life of a smart orchid.</p>
+        <p className="mx-auto max-w-lg text-bioring-muted">
+          From biometric engraving to digital memories — experience the journey
+          behind every personalized ring.
+        </p>
       </div>
 
       <div className="video-container group relative mx-auto w-[90%] overflow-hidden bg-black shadow-2xl">
-        {/* Video Player */}
         <div className="relative h-full w-full">
           <video
             ref={videoRef}
@@ -88,20 +87,21 @@ export function VideoDemoSection() {
             muted={isMuted}
             loop
             preload="metadata"
-            poster="https://images.unsplash.com/photo-1566808906666-41f2213d2f33?q=80&w=2940&auto=format&fit=crop"
+            poster={POSTER_SRC}
             onClick={togglePlay}
           >
-            <source
-              src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
-              type="video/mp4"
-            />
+            <source src={VIDEO_SRC} type="video/mp4" />
             Your browser does not support the video tag.
           </video>
 
-          {/* Overlay gradient */}
-          <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/60 via-transparent to-transparent"></div>
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
 
-          {/* Video Controls */}
+          <div className="pointer-events-none absolute top-6 left-1/2 -translate-x-1/2">
+            <div className="animate-pulse rounded-full bg-black/50 px-4 py-2 text-sm font-medium text-white backdrop-blur-sm">
+              Click video to {isPlaying ? "pause" : "play"}
+            </div>
+          </div>
+
           <div className="pointer-events-none absolute right-6 bottom-6 left-6 flex items-center justify-between">
             <div className="pointer-events-auto flex items-center gap-4">
               <button
@@ -128,57 +128,51 @@ export function VideoDemoSection() {
                 )}
               </button>
 
-              <div className="text-sm font-medium text-white">
+              <div className="hidden text-sm font-medium text-white sm:block">
                 {isVisible ? "Auto-playing" : "Scroll to play"}
               </div>
             </div>
 
-            <div className="pointer-events-none text-white">
-              <p className="font-bold tracking-widest text-orchid-main">DEMO</p>
-              <h3 className="text-2xl font-bold">The 24-Hour Cycle</h3>
+            <div className="pointer-events-none text-right text-white">
+              <p className="text-xs font-bold tracking-widest text-bioring-gold">
+                DEMO
+              </p>
+              <h3 className="text-lg font-bold md:text-2xl">
+                Memory · Craft · Wear
+              </h3>
             </div>
           </div>
 
-          {/* Play indicator - appears when paused */}
           {!isPlaying && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <div className="relative">
-                <div className="absolute inset-0 animate-ping rounded-full bg-white/30"></div>
+                <div className="absolute inset-0 animate-ping rounded-full bg-white/30" />
                 <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-white/20 backdrop-blur-md">
                   <Play className="ml-2 text-white" size={32} />
                 </div>
               </div>
             </div>
           )}
-
-          {/* Click to pause/play hint - fades out after first interaction */}
-          <div className="pointer-events-none absolute top-6 left-1/2 -translate-x-1/2">
-            <div className="animate-pulse rounded-full bg-black/50 px-4 py-2 text-sm font-medium text-white backdrop-blur-sm">
-              Click video to {isPlaying ? "pause" : "play"}
-            </div>
-          </div>
         </div>
 
-        {/* Video info */}
-        <div className="bg-linear-to-r from-black/90 to-gray-900/90 p-6">
-          <div className="mx-auto max-w-7xl px-6">
-            <h4 className="mb-2 text-xl font-bold text-white">
-              Real-time Plant Monitoring Demo
+        <div className="bg-gradient-to-r from-bioring-charcoal to-bioring-ink p-6">
+          <div className="mx-auto max-w-7xl px-2 md:px-6">
+            <h4 className="mb-2 text-lg font-bold text-white md:text-xl">
+              BioRing — O2O Personalized Jewelry
             </h4>
-            <p className="text-gray-300">
-              Watch how OrchidPal monitors humidity, temperature, and light
-              levels throughout a full day cycle. See automatic alerts and
-              interventions that keep your orchids thriving.
+            <p className="text-sm leading-relaxed text-bioring-champagne/80 md:text-base">
+              An AI-assisted platform that turns fingerprints, voice waveforms,
+              and hidden messages into rings linked to a secure QR memory
+              experience.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Auto-play indicator */}
-      <div className="mt-8 flex items-center justify-center gap-2 text-sm text-gray-600">
+      <div className="mt-8 flex items-center justify-center gap-2 text-sm text-bioring-muted">
         <div
-          className={`h-2 w-2 rounded-full ${isVisible ? "animate-pulse bg-emerald-500" : "bg-gray-400"}`}
-        ></div>
+          className={`h-2 w-2 rounded-full ${isVisible ? "animate-pulse bg-bioring-gold" : "bg-bioring-muted/40"}`}
+        />
         <span>
           {isVisible
             ? "Video is playing automatically"

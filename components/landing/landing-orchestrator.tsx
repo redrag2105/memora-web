@@ -3,62 +3,76 @@
 import React, { useRef, useState, useLayoutEffect } from "react";
 import * as THREE from "three";
 import { SceneWrapper } from "@/components/3d/scene-wrapper";
-import { CustomModel } from "@/components/3d/custom-model";
+import { RingModel } from "@/components/3d/ring-model";
+import { HERO_RING } from "@/components/3d/ring-3d-config";
 import { useLandingAnimations } from "./use-landing-animations";
+import { ScrollTrigger } from "@/lib/gsap-setup";
 import { MarketingFooter } from "@/components/ui/marketing-footer";
 
-import { HeroSection } from "./sections/hero";
-import { ProblemSection } from "../landing/sections/problem";
-import { SpecsSection } from "./sections/specs";
-import { AISection } from "./sections/ai";
-import { ExpertsSection } from "./sections/experts";
+import { HeroSection } from "./sections/bioring-hero";
+import { StorySection } from "./sections/story-section";
+import { HowItWorksSection } from "./sections/how-it-works";
+import { RingShowcaseSection } from "./sections/ring-showcase";
 import { VideoDemoSection } from "./sections/video-demo";
-import { AppShowcaseSection } from "./sections/app-showcase";
-import { FaqSection } from "./sections/faq";
+import { AIAssistantSection } from "./sections/ai-assistant";
+import { MemoryExperienceSection } from "./sections/memory-experience";
+import { FinalCTASection } from "./sections/final-cta";
 
 export default function LandingOrchestrator() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
   const [model, setModel] = useState<THREE.Group | null>(null);
 
   useLayoutEffect(() => {
     if (typeof window !== "undefined") {
       window.history.scrollRestoration = "manual";
+
+      const refresh = () => ScrollTrigger.refresh();
+      window.addEventListener("load", refresh);
+      return () => window.removeEventListener("load", refresh);
     }
   }, []);
 
-  useLandingAnimations(containerRef, model);
+  useLandingAnimations(containerRef, model, canvasRef);
 
   return (
     <div ref={containerRef} className="relative w-full overflow-hidden">
-      <div className="canvas-pin-wrapper absolute top-0 left-0 z-0 h-screen w-full">
-        <SceneWrapper>
-          <CustomModel
+      <div
+        ref={canvasRef}
+        className="canvas-pin-wrapper pointer-events-none fixed inset-0 z-5 h-screen w-full"
+        aria-hidden
+      >
+        <SceneWrapper className="pointer-events-none absolute inset-0 h-full w-full">
+          <RingModel
             ref={setModel}
-            position={[8, 4, 0]}
-            modelPath="/models/ESP32Wroom.obj"
-            scale={45}
-            initialRotation={[Math.PI / 2, Math.PI / 2, 0]}
-            enableAnimation={true}
-            rotationSpeed={1.0}
-            floatSpeed={1.2}
-            floatAmount={0.15}
+            heroMode
+            position={HERO_RING.position}
+            scale={HERO_RING.meshScale}
+            initialRotation={HERO_RING.initialRotation}
+            enableAnimation
+            floatSpeed={HERO_RING.floatSpeed}
+            floatAmount={HERO_RING.floatAmount}
+            floatTiltSpeed={HERO_RING.floatTiltSpeed}
+            floatTiltAmount={HERO_RING.floatTiltAmount}
+            rotationSpeed={HERO_RING.rotationSpeed}
           />
         </SceneWrapper>
       </div>
 
       <div className="relative z-10 w-full">
         <HeroSection />
-        <ProblemSection />
+        <StorySection />
+        <HowItWorksSection />
         <VideoDemoSection />
+        <RingShowcaseSection />
         <div className="specs-stopper">
-          <SpecsSection />
+          <AIAssistantSection />
         </div>
-        <AppShowcaseSection />
-        <AISection />
-        <ExpertsSection />
-        <FaqSection />
+        <MemoryExperienceSection />
+        <FinalCTASection />
         <MarketingFooter />
       </div>
     </div>
   );
 }
+
