@@ -35,18 +35,16 @@ const ImmersiveShopCanvas = dynamic(
 // Loading screen component
 function LoadingScreen() {
   return (
-    <div className="fixed inset-0 z-100 flex flex-col items-center justify-center bg-[#050508]">
-      {/* Animated gradient orb */}
-      <div className="absolute h-72 w-72 animate-pulse rounded-full bg-linear-to-br from-purple-600/20 via-pink-500/15 to-blue-500/20 blur-3xl" />
+    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-ring-secondary">
+      <div className="absolute h-72 w-72 animate-pulse rounded-full bg-ring-accent/15 blur-3xl" />
 
-      {/* Loading content */}
       <div className="relative z-10 text-center">
-        <h2 className="mb-4 font-serif text-2xl font-bold text-white">
-          Entering the Gallery
+        <h2 className="mb-4 font-serif text-2xl font-medium text-txt-inverse">
+          Entering the gallery
         </h2>
-        <div className="mx-auto h-0.5 w-40 overflow-hidden rounded-full bg-white/10">
+        <div className="mx-auto h-0.5 w-40 overflow-hidden rounded-full bg-ring-accent/15">
           <div
-            className="h-full rounded-full bg-linear-to-r from-purple-500 via-pink-500 to-purple-500"
+            className="h-full rounded-full bg-ring-accent"
             style={{
               width: "100%",
               animation: "loading 1.5s ease-in-out infinite",
@@ -54,7 +52,7 @@ function LoadingScreen() {
             }}
           />
         </div>
-        <p className="mt-4 text-xs tracking-widest text-white/40 uppercase">
+        <p className="mt-4 bioring-label text-txt-muted">
           Preparing your experience
         </p>
       </div>
@@ -115,7 +113,7 @@ export default function ImmersiveShopPage() {
   return (
     <div
       ref={containerRef}
-      className="relative bg-[#050508]"
+      className="relative bg-ring-secondary"
       style={{ height: `${displayProducts.length * 100}vh` }}
     >
       {/* 3D Canvas Layer */}
@@ -171,7 +169,7 @@ export default function ImmersiveShopPage() {
           href="/shop"
           className="group flex items-center gap-2 rounded-full bg-white/8 px-4 py-2 text-sm font-medium text-white backdrop-blur-md transition-all hover:bg-white/15"
         >
-          <ArrowLeft className="h-4 w-4 transition-transform" />
+          <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
           <span className="hidden sm:inline">Back to Shop</span>
         </Link>
 
@@ -190,15 +188,15 @@ export default function ImmersiveShopPage() {
           </button>
 
           {/* Logo */}
-          <div className="font-serif text-lg font-bold text-white md:text-xl">
-            OrchidPal
+          <div className="font-serif text-lg font-medium tracking-[0.2em] text-ring-accent">
+            BR
           </div>
         </div>
       </header>
 
       {/* Footer */}
-      <footer className="fixed right-0 bottom-0 left-0 z-50 flex items-center justify-between p-5 text-[10px] tracking-wider text-white/35 uppercase md:p-8 md:text-xs">
-        <span>© 2026 OrchidPal</span>
+      <footer className="fixed right-0 bottom-0 left-0 z-50 flex items-center justify-between p-5 bioring-label text-txt-muted md:p-8">
+        <span>© 2026 BioRing</span>
         <span>
           {String(activeIndex + 1).padStart(2, "0")} /{" "}
           {String(displayProducts.length).padStart(2, "0")}

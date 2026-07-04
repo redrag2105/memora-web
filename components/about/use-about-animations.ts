@@ -1,16 +1,12 @@
 "use client";
 
 import { useRef, useEffect } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { SplitText } from "gsap/SplitText";
-import { CustomEase } from "gsap/CustomEase";
+import { gsap, ScrollTrigger, SplitText, CustomEase } from "@/lib/gsap-setup";
 
-gsap.registerPlugin(ScrollTrigger, SplitText, CustomEase);
-
-// Custom eases for editorial feel
-CustomEase.create("editorial", "0.25, 0.1, 0.25, 1");
-CustomEase.create("textReveal", "0.77, 0, 0.175, 1");
+if (typeof window !== "undefined") {
+  CustomEase.create("editorial", "0.25, 0.1, 0.25, 1");
+  CustomEase.create("textReveal", "0.77, 0, 0.175, 1");
+}
 
 /**
  * Hero Typography Animation

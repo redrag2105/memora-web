@@ -1,14 +1,14 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* Satoshi font is loaded via a <link> in app/layout.tsx to avoid @import placement issues */
+@import "../components/hero-header/styles/hero-tokens.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-lato), "Lato", system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -72,7 +72,7 @@
   --chart-3: oklch(0.546 0.245 262.881);
   --chart-4: oklch(0.488 0.243 264.376);
   --chart-5: oklch(0.424 0.199 265.638);
-  --radius: 0.625rem;
+  --radius: 0.25rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -81,40 +81,66 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* BioRing motion tokens */
+  --bioring-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --bioring-duration-fast: 0.65s;
+  --bioring-duration-slow: 1.8s;
+
+  /* Legacy Cipher motion (shop pages) */
+  --cipher-ease: cubic-bezier(0.625, 0.05, 0, 1);
+  --cipher-duration-fast: 0.15s;
+  --cipher-duration-slow: 0.65s;
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.87 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.371 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.809 0.105 251.813);
-  --chart-2: oklch(0.623 0.214 259.815);
-  --chart-3: oklch(0.546 0.245 262.881);
-  --chart-4: oklch(0.488 0.243 264.376);
-  --chart-5: oklch(0.424 0.199 265.638);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+@theme {
+  /* === Cipher Digital colors === */
+  --color-cipher-1: #141618;
+  --color-cipher-2: #5a636a;
+  --color-cipher-3: #c4ccd1;
+  --color-cipher-4: #eff0f1;
+  --color-cipher-5: #f5f6f7;
+  --color-cipher-6: #ffffff;
+
+  /* === Cipher typography utilities === */
+  --text-cipher-xs: 14px;
+  --text-cipher-sm: 16px;
+  --text-cipher-base: 19px;
+  --text-cipher-lg: 69px;
+
+  --leading-cipher-tight: 21px;
+  --leading-cipher-base: 24px;
+  --leading-cipher-relaxed: 28.5px;
+  --leading-cipher-display: 69px;
+
+  /* === Cipher spacing utilities === */
+  --spacing-cipher-1: 4px;
+  --spacing-cipher-2: 8px;
+  --spacing-cipher-3: 12px;
+  --spacing-cipher-4: 20px;
+  --spacing-cipher-5: 24px;
+  --spacing-cipher-6: 25px;
+  --spacing-cipher-7: 32px;
+  --spacing-cipher-8: 39px;
+  --spacing-cipher-9: 48px;
+  --spacing-cipher-10: 60px;
+  --spacing-cipher-11: 72px;
+  --spacing-cipher-12: 90px;
+
+  /* === Cipher radius === */
+  --radius-cipher: 4px;
+
+  /* === Font === */
+  --font-articulat: var(--font-articulat);
+
+  /* Legacy aliases for shop pages */
+  --color-paper: var(--color-cipher-6);
+  --color-paper-dark: var(--color-cipher-5);
+  --color-ink: var(--color-cipher-1);
+  --color-ink-light: var(--color-cipher-2);
+  --color-orchid-main: var(--color-cipher-2);
+  --color-orchid-deep: var(--color-cipher-1);
+  --color-clay: var(--color-cipher-3);
 }
 
 @layer base {
@@ -122,388 +148,133 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-ring-background font-sans text-ring-primary;
+    font-size: 16px;
+    font-weight: 300;
+    line-height: 1.7;
+    overflow-x: hidden;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 }
 
-@theme {
-  /* === PALETTE: Botanical Luxury (Dashboard legacy) === */
-  --color-paper: #fdfcf8;
-  --color-paper-dark: #f0efea;
-  --color-ink: #14281d;
-  --color-ink-light: #3a5a40;
-  --color-orchid-main: #9f5f80;
-  --color-orchid-deep: #582c4d;
-  --color-clay: #e6b8a2;
-
-  /* === PALETTE: BioRing Luxury Jewelry === */
-  --color-bioring-ivory: #faf8f5;
-  --color-bioring-ivory-dark: #f0ebe3;
-  --color-bioring-ink: #1a1614;
-  --color-bioring-charcoal: #2c2622;
-  --color-bioring-muted: #6b635c;
-  --color-bioring-gold: #c9a962;
-  --color-bioring-gold-deep: #a8874a;
-  --color-bioring-rose: #c4a088;
-  --color-bioring-champagne: #e8dcc8;
-
-  /* === FONTS === */
-  --font-serif: var(--font-serif); /* Fraunces */
-  --font-sans: var(--font-sans); /* Geist */
-  --font-satoshi: "Satoshi", var(--font-sans);
-  --font-din-round: "DIN Round Pro", "DINRoundPro", "FF DIN Round Pro", "DIN Next Rounded LT Pro", var(--font-satoshi), var(--font-sans);
-}
-
-.dashboard-stat-numerals {
-  font-family: "Satoshi", var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1;
-}
-
-.canvas-pin-wrapper,
-.video-section,
-.memory-horizontal-wrapper {
-  will-change: transform;
-  backface-visibility: hidden;
+::-webkit-scrollbar {
+  display: none;
 }
 
 html,
 body {
-  scrollbar-width: none; /* Firefox */
-  -ms-overflow-style: none; /* IE and Edge */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
-/* Base Reset */
-body {
-  background-color: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  overflow-x: hidden;
+/* Cipher component primitives */
+.cipher-shadow-sm {
+  box-shadow: rgb(90, 99, 106) 0.5px 0px 0px 0px inset;
 }
 
-/* Typography Helpers */
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  font-family: var(--font-serif);
-  letter-spacing: -0.02em;
+.cipher-shadow-md {
+  box-shadow:
+    rgb(90, 99, 106) -0.5px 0px 0px 0px inset,
+    rgb(90, 99, 106) 0.5px 0px 0px 0px inset;
 }
 
-/* Elegant Card Style (Not Glassmorphism) */
-.botanic-card {
-  background-color: white;
-  opacity: 0.9;
-  border: 1px solid rgba(20, 40, 29, 0.05);
-  box-shadow: 0 4px 20px -2px rgba(20, 40, 29, 0.05); /* Soft natural shadow */
-  border-radius: 24px;
+.cipher-card {
+  background-color: var(--color-cipher-6);
+  border-radius: var(--radius-cipher);
+  box-shadow:
+    rgb(90, 99, 106) -0.5px 0px 0px 0px inset,
+    rgb(90, 99, 106) 0.5px 0px 0px 0px inset;
 }
 
-/* ============================================================================
-   PREMIUM DASHBOARD STYLES - Fintech/Crypto Glassmorphism
-   ============================================================================ */
-
-/* Premium Dashboard Container */
-.premium-dashboard {
-  background: linear-gradient(
-    135deg,
-    rgba(253, 252, 248, 1) 0%,
-    rgba(240, 239, 234, 0.8) 50%,
-    rgba(253, 252, 248, 1) 100%
-  );
-}
-
-/* Glass Card Base */
-.premium-card {
-  --glass-bg: rgba(255, 255, 255, 0.7);
-  --glass-border: rgba(255, 255, 255, 0.2);
-  --glass-shadow:
-    0 4px 12px -4px rgba(0, 0, 0, 0.06), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
+.cipher-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-cipher-2);
+  padding: var(--spacing-cipher-4) var(--spacing-cipher-7);
+  font-size: var(--font-size-cipher-sm);
+  line-height: var(--line-height-cipher-base);
+  border-radius: var(--radius-cipher);
+  background-color: var(--color-cipher-1);
+  color: var(--color-cipher-6);
   transition:
-    transform 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    color var(--cipher-duration-fast),
+    opacity var(--cipher-duration-fast),
+    background-color 0.55s ease-in-out,
+    transform var(--cipher-duration-slow) var(--cipher-ease);
+  will-change: transform;
 }
 
-/* SplitText Character Animation Support */
+.cipher-btn:hover {
+  background-color: var(--color-cipher-2);
+}
+
+.cipher-btn:focus-visible {
+  outline: 2px solid var(--color-cipher-2);
+  outline-offset: 2px;
+}
+
+.cipher-btn:active {
+  transform: scale(0.98);
+}
+
+.cipher-btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.cipher-btn-outline {
+  background-color: transparent;
+  color: var(--color-cipher-1);
+  box-shadow:
+    rgb(90, 99, 106) -0.5px 0px 0px 0px inset,
+    rgb(90, 99, 106) 0.5px 0px 0px 0px inset;
+}
+
+.cipher-btn-outline:hover {
+  background-color: var(--color-cipher-5);
+}
+
+/* GSAP performance layers */
+.cipher-parallax-layer {
+  will-change: transform, opacity;
+}
+
+.cipher-line-mask {
+  overflow: hidden;
+  display: block;
+}
+
+.cipher-line-inner {
+  display: block;
+  will-change: transform;
+}
+
 .char-reveal {
   display: inline-block;
   will-change: transform, opacity;
 }
 
-/* Dashboard Title SplitText Support */
-.dashboard-title {
-  perspective: 800px;
-}
-
-.dashboard-title .char {
-  display: inline-block;
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-}
-
-/* Topbar Title Character Animation Support */
-.title-char {
-  display: inline-block;
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-}
-
-/* Cursor Glow - Atmosphere Effect */
-.cursor-glow-effect {
-  mix-blend-mode: screen;
-}
-
-/* Premium Tab Styling */
-[data-state="active"].premium-tab {
-  background: white;
+/* Legacy shop styles */
+.botanic-card {
+  background-color: var(--color-cipher-6);
+  border: 1px solid color-mix(in srgb, var(--color-cipher-2) 20%, transparent);
+  border-radius: var(--radius-cipher);
   box-shadow:
-    0 2px 8px -2px rgba(0, 0, 0, 0.08),
-    0 0 0 0.5px rgba(5, 150, 105, 0.2);
+    rgb(90, 99, 106) -0.5px 0px 0px 0px inset,
+    rgb(90, 99, 106) 0.5px 0px 0px 0px inset;
 }
 
-/* System Metric Pulse Animation */
-@keyframes pulse-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 4px currentColor;
-  }
-  50% {
-    box-shadow: 0 0 12px currentColor;
-  }
+.gradient-text-glow {
+  background: linear-gradient(135deg, var(--color-cipher-5) 0%, var(--color-cipher-3) 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
-.pulse-indicator {
-  animation: pulse-glow 2s ease-in-out infinite;
+.immersive-scroll {
+  scroll-behavior: smooth;
+  overscroll-behavior: none;
 }
-
-/* Smooth Reveal Animation Classes */
-.reveal-section {
-  will-change: transform, opacity;
-}
-
-/* Premium Button States */
-.premium-btn {
-  transition:
-    transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-    background-color 0.15s ease;
-}
-
-.premium-btn:active {
-  transform: scale(0.98);
-}
-
-/* Activity Badge Glow */
-.activity-badge-glow {
-  box-shadow: 0 0 8px currentColor;
-}
-
-/* Dashboard Header Title Animation */
-.dashboard-title {
-  perspective: 1000px;
-  visibility: hidden; /* Hidden until animated */
-}
-
-.dashboard-title.animated {
-  visibility: visible;
-}
-
-/* Goal Progress Bar Shimmer */
-@keyframes progress-shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-.progress-shimmer {
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.3) 50%,
-    transparent 100%
-  );
-  background-size: 200% 100%;
-  animation: progress-shimmer 2s ease-in-out infinite;
-}
-
-/* Transaction Row Hover */
-.transaction-row:hover {
-  background-color: rgba(5, 150, 105, 0.02);
-}
-
-/* ============================================================================
-   SMOOTH CARD ANIMATIONS - CSS-based for better performance
-   ============================================================================ */
-
-/* Card entrance animation keyframes */
-@keyframes card-fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Animated card class - applied by JS with staggered delay via CSS variable */
-.card-animate-in {
-  animation: card-fade-up 0.35s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-  animation-delay: calc(var(--card-index, 0) * 0.04s);
-  opacity: 0;
-  will-change: transform, opacity;
-}
-
-/* Reduced motion preference */
-@media (prefers-reduced-motion: reduce) {
-  .card-animate-in {
-    animation: none;
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* Card transition for sort/filter changes - smooth reflow */
-.card-transition {
-  transition:
-    transform 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 0.2s ease;
-}
-
-/* Order card animation (same as product) */
-.order-card.card-animate-in,
-.product-card.card-animate-in {
-  animation: card-fade-up 0.35s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-  animation-delay: calc(var(--card-index, 0) * 0.04s);
-}
-
-/* ============================================================================
-   CUSTOM SONNER TOAST STYLING - Premium Botanical Vibe
-   ============================================================================ */
-
-.cn-toast {
-  @apply rounded-2xl! border-slate-200/50! bg-white/90! px-5! py-4! shadow-2xl! backdrop-blur-xl!;
-  @apply font-sans! text-ink! transition-all! duration-500! ease-out!;
-  transform-origin: bottom center;
-}
-
-/* Success State - Botanical Green */
-.cn-toast[data-type="success"] {
-  @apply border-ink-light/20!;
-  background: linear-gradient(
-    to right,
-    rgba(255, 255, 255, 0.95),
-    rgba(58, 90, 64, 0.05)
-  ) !important;
-}
-.cn-toast[data-type="success"] [data-icon] {
-  @apply text-ink-light!;
-}
-
-/* Error State - Orchid Purple */
-.cn-toast[data-type="error"] {
-  @apply border-orchid-main/20!;
-  background: linear-gradient(
-    to right,
-    rgba(255, 255, 255, 0.95),
-    rgba(159, 95, 128, 0.05)
-  ) !important;
-}
-.cn-toast[data-type="error"] [data-icon] {
-  @apply text-orchid-main!;
-}
-
-/* Info State - Slate/Ink */
-.cn-toast[data-type="info"] {
-  @apply border-slate-200/50!;
-}
-
-.cn-toast [data-title] {
-  @apply font-serif! text-[15px]! font-bold! tracking-tight! text-ink!;
-}
-
-.cn-toast [data-description] {
-  @apply mt-0.5! text-xs! font-medium! text-ink-light/70!;
-}
-
-.cn-toast [data-icon] {
-  @apply mr-3! size-5!;
-}
-
-/* Entrance animation with GSAP-like feel */
-@keyframes toast-slide-up {
-  from {
-    opacity: 0;
-    transform: translateY(20px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.cn-toast[data-mounted="true"] {
-  animation: toast-slide-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-/* ================================================
-   IMMERSIVE 3D SHOP STYLES
-   ================================================ */
-
-  /* SplitText character styling */
-  .char-reveal {
-    display: inline-block;
-    will-change: transform, opacity, filter;
-    transform-style: preserve-3d;
-  }
-
-  /* Gradient text effect */
-  .gradient-text-glow {
-    background: linear-gradient(135deg, #fff 0%, #c9a0dc 50%, #87ceeb 100%);
-    background-clip: text;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
-
-  /* Glow button hover effect */
-  .glow-hover {
-    position: relative;
-  }
-
-  .glow-hover::before {
-    content: "";
-    position: absolute;
-    inset: -3px;
-    background: linear-gradient(45deg, #c9a0dc, #87ceeb, #ffb6c1, #c9a0dc);
-    background-size: 300% 300%;
-    border-radius: inherit;
-    z-index: -1;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    animation: glow-shift 4s ease infinite;
-  }
-
-  .glow-hover:hover::before {
-    opacity: 1;
-  }
-
-  @keyframes glow-shift {
-    0%,
-    100% {
-      background-position: 0% 50%;
-    }
-    50% {
-      background-position: 100% 50%;
-    }
-  }
-
-  /* Smooth scroll behavior */
-  .immersive-scroll {
-    scroll-behavior: smooth;
-    overscroll-behavior: none;
-  }

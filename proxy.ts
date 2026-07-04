@@ -62,18 +62,14 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(homeUrl);
   }
 
-  // 3. Strict route protection for unauthenticated users (Guests can only access public routes)
-  const publicRoutes = [
-    "/",
-    "/shop",
-    "/about",
-  ];
-  const isPublicRoute =
-    publicRoutes.includes(pathname) ||
-    pathname.startsWith("/shop") ||
-    pathname.startsWith("/about");
+  // 3. Chỉ bảo vệ dashboard — toàn bộ marketing/demo UI xem được không cần login
+  const authRequiredPrefixes = ["/admin", "/manager", "/staff"];
 
-  if (!hasToken && !isPublicRoute) {
+  const requiresAuth = authRequiredPrefixes.some((prefix) =>
+    pathname.startsWith(prefix),
+  );
+
+  if (!hasToken && requiresAuth) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("callbackUrl", pathname);

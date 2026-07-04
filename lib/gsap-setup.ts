@@ -53,6 +53,8 @@ if (typeof window !== "undefined") {
   // Register precision hardware eases for IoT-style animations
   CustomEase.create("machined", "M0,0 C0.14,0.001 0.424,0.025 0.536,0.086 0.69,0.168 0.818,0.542 0.88,0.712 0.933,0.86 0.968,0.994 1,1");
   CustomEase.create("chassis-slot", "M0,0 C0.36,0 0.66,0.08 0.74,0.3 0.84,0.58 0.88,0.82 1,1");
+  CustomEase.create("ring-glide", "M0,0 C0.18,0.02 0.42,0.16 0.58,0.38 0.76,0.62 0.9,0.86 1,1");
+  CustomEase.create("ring-scale", "M0,0 C0.32,0 0.52,0.22 0.7,0.55 0.78,0.68 0.9,0.86 1,1");
   
   // Register CustomWiggle for haptic micro-vibrations
   CustomWiggle.create("haptic", { wiggles: 6, type: "easeOut" });

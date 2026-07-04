@@ -3,15 +3,22 @@
 import React, { useRef, useState, useEffect, useCallback } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
+import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { Menu, X, ArrowUpRight } from "lucide-react";
 
 const menuLinks = [
   { label: "Home", href: "/" },
+  { label: "Living Memory", href: "/#living-memory" },
+  { label: "Manifesto", href: "/#manifesto" },
+  { label: "Atelier", href: "/#atelier" },
   { label: "Collection", href: "/shop" },
-  { label: "About", href: "/about" },
   { label: "3D Preview", href: "/shop/immersive" },
+  { label: "About", href: "/about" },
+];
+
+const socialLinks = [
+  { label: "Instagram", href: "https://www.instagram.com/bioring" },
+  { label: "LinkedIn", href: "https://www.linkedin.com/company/bioring" },
 ];
 
 interface NavbarClientProps {
@@ -24,10 +31,9 @@ export function NavbarClient({
   position = "fixed",
 }: NavbarClientProps) {
   const pathname = usePathname();
-  const isExpertPage = pathname?.startsWith("/experts");
 
-  const effectiveForceFlat = forceFlat || isExpertPage;
-  const effectivePosition = isExpertPage ? "relative" : position;
+  const effectiveForceFlat = forceFlat;
+  const effectivePosition = position;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -160,6 +166,39 @@ export function NavbarClient({
   };
 
   const isFlat = (isAtTop && !isOpen && !hasBeenOpened) || effectiveForceFlat;
+  const isShowcaseHome = pathname === "/";
+
+  const navShellClass = isShowcaseHome
+    ? isFlat
+      ? "w-full max-w-[100vw] rounded-none border-b border-border-light bg-ring-background/75 shadow-none backdrop-blur-xl"
+      : "w-105 max-w-[95vw] rounded-[32px] border border-border-light bg-ring-surface/90 shadow-xl shadow-ring-primary/5 backdrop-blur-2xl"
+    : isFlat
+      ? "w-full max-w-[100vw] rounded-none border-b border-white/10 bg-paper/60 shadow-none backdrop-blur-lg"
+      : "w-105 max-w-[95vw] rounded-[32px] border border-white/15 bg-paper/70 shadow-xl shadow-ink/8 backdrop-blur-2xl";
+
+  const brandTextClass = isShowcaseHome
+    ? "font-sans text-lg font-bold tracking-tight text-text-main"
+    : "font-sans text-lg font-bold tracking-tight text-bioring-ink";
+
+  const menuBtnClass = isShowcaseHome
+    ? "flex cursor-pointer items-center gap-2 text-xs font-bold tracking-widest text-text-muted uppercase transition-colors hover:text-text-accent"
+    : "flex cursor-pointer items-center gap-2 text-xs font-bold tracking-widest text-ink/60 uppercase transition-colors hover:text-ink";
+
+  const menuLinkClass = isShowcaseHome
+    ? "nav-link-item block font-serif text-5xl leading-[1.1] text-text-main transition-colors duration-300 hover:text-text-accent md:text-7xl"
+    : "nav-link-item block font-serif text-5xl leading-[1.1] text-ink transition-colors duration-300 hover:text-bioring-gold-deep md:text-7xl";
+
+  const menuSidebarClass =
+    "nav-sidebar hidden h-full w-1/3 flex-col justify-between rounded-3xl border border-ink/5 bg-white p-6 md:flex";
+
+  const menuIconBgClass = isShowcaseHome
+    ? "flex h-8 w-8 items-center justify-center rounded-full bg-ring-primary/5"
+    : "flex h-8 w-8 items-center justify-center rounded-full bg-ink/5";
+
+  const isStudioDesign = /\/shop\/[^/]+\/design\/?$/.test(pathname);
+  if (isStudioDesign) {
+    return null;
+  }
 
   return (
     <div
@@ -169,11 +208,7 @@ export function NavbarClient({
     >
       <div
         ref={containerRef}
-        className={`pointer-events-auto flex h-16 origin-top flex-col overflow-hidden overscroll-contain transition-all duration-500 ease-in-out ${
-          isFlat
-            ? "w-full max-w-[100vw] rounded-none border-b border-white/10 bg-paper/60 shadow-none backdrop-blur-lg"
-            : "w-105 max-w-[95vw] rounded-[32px] border border-white/15 bg-paper/70 shadow-xl shadow-ink/8 backdrop-blur-2xl"
-        }`}
+        className={`pointer-events-auto flex h-16 origin-top flex-col overflow-hidden overscroll-contain transition-all duration-500 ease-in-out ${navShellClass}`}
         onWheel={(e) => isOpen && e.stopPropagation()}
         onTouchMove={(e) => isOpen && e.stopPropagation()}
       >
@@ -193,7 +228,7 @@ export function NavbarClient({
             <span className="font-serif text-2xl font-bold text-bioring-gold italic">
               ○
             </span>
-            <span className="font-sans text-lg font-bold tracking-tight text-bioring-ink">
+            <span className={brandTextClass}>
               BioRing
             </span>
           </Link>
@@ -201,12 +236,12 @@ export function NavbarClient({
           <div className="flex items-center gap-3">
             <button
               onClick={toggleMenu}
-              className="flex cursor-pointer items-center gap-2 text-xs font-bold tracking-widest text-ink/60 uppercase transition-colors hover:text-ink"
+              className={menuBtnClass}
             >
               <span className="hidden md:block">
                 {isOpen ? "Close" : "Menu"}
               </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-ink/5">
+              <div className={menuIconBgClass}>
                 {isOpen ? <X size={16} /> : <Menu size={16} />}
               </div>
             </button>
@@ -222,7 +257,7 @@ export function NavbarClient({
               <div key={idx} className="overflow-hidden">
                 <Link
                   href={link.href}
-                  className="nav-link-item block font-serif text-5xl leading-[1.1] text-ink transition-colors duration-300 hover:text-bioring-gold-deep md:text-7xl"
+                  className={menuLinkClass}
                   onClick={() => {
                     setIsOpen(false);
                     tl.current?.reverse();
@@ -234,7 +269,7 @@ export function NavbarClient({
             ))}
           </div>
 
-          <div className="nav-sidebar hidden h-full w-1/3 flex-col justify-between rounded-3xl border border-ink/5 bg-white p-6 md:flex">
+          <div className={menuSidebarClass}>
             <div className="flex items-start justify-between">
               <div className="text-xs font-bold tracking-widest text-bioring-gold uppercase">
                 Featured
@@ -255,15 +290,23 @@ export function NavbarClient({
                 href="/shop"
                 className="block w-full cursor-pointer rounded-xl bg-ink py-3 text-center text-sm font-bold text-white transition-colors hover:bg-bioring-gold-deep"
               >
-                Start Designing
+                View Collection
               </Link>
             </div>
           </div>
 
           <div className="nav-mobile-footer flex shrink-0 justify-between border-t border-ink/10 pt-4 font-mono text-xs text-ink/50 md:hidden">
-            <span>INSTAGRAM</span>
-            <span>TWITTER</span>
-            <span>LINKEDIN</span>
+            {socialLinks.map((link) => (
+              <a
+                key={link.label}
+                href={link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="uppercase transition-colors hover:text-bioring-gold-deep"
+              >
+                {link.label}
+              </a>
+            ))}
           </div>
         </div>
       </div>

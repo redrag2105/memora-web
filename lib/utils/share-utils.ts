@@ -1,6 +1,9 @@
 "use client";
 
-import { SerializableProduct } from "@/types/product-types";
+import type { Product } from "@/components/shop/product-data";
+import type { SerializableProduct } from "@/types/product-types";
+
+type ShareableProduct = Product | SerializableProduct;
 
 interface ShareOptions {
   title: string;
@@ -17,7 +20,7 @@ const getProductUrl = (productId: string): string => {
 };
 
 // Share to Facebook
-export const shareToFacebook = (product: SerializableProduct) => {
+export const shareToFacebook = (product: ShareableProduct) => {
   const url = getProductUrl(product.id);
   const shareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}&quote=${encodeURIComponent(`Check out ${product.name} - ${product.description}`)}`;
 
@@ -25,16 +28,16 @@ export const shareToFacebook = (product: SerializableProduct) => {
 };
 
 // Share to Twitter/X
-export const shareToTwitter = (product: SerializableProduct) => {
+export const shareToTwitter = (product: ShareableProduct) => {
   const url = getProductUrl(product.id);
-  const text = `Check out ${product.name} from OrchidPal! ${product.subtitle}`;
+  const text = `Discover ${product.name} from BioRing — ${product.subtitle}`;
   const shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
 
   window.open(shareUrl, "_blank", "width=600,height=400,scrollbars=yes");
 };
 
 // Share to Pinterest
-export const shareToPinterest = (product: SerializableProduct) => {
+export const shareToPinterest = (product: ShareableProduct) => {
   const url = getProductUrl(product.id);
   const shareUrl = `https://pinterest.com/pin/create/button/?url=${encodeURIComponent(url)}&media=${encodeURIComponent(product.image)}&description=${encodeURIComponent(`${product.name} - ${product.description}`)}`;
 
@@ -42,18 +45,16 @@ export const shareToPinterest = (product: SerializableProduct) => {
 };
 
 // Share via Email
-export const shareViaEmail = (product: SerializableProduct) => {
+export const shareViaEmail = (product: ShareableProduct) => {
   const url = getProductUrl(product.id);
-  const subject = `Check out ${product.name} from OrchidPal`;
+  const subject = `${product.name} — BioRing`;
   const body = `I found this amazing orchid cultivation product:\n\n${product.name}\n${product.description}\n\nPrice: $${product.price}\n\nCheck it out here: ${url}`;
 
   window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 };
 
 // Copy link to clipboard
-export const copyProductLink = async (
-  product: SerializableProduct,
-): Promise<boolean> => {
+export const copyProductLink = async (product: ShareableProduct): Promise<boolean> => {
   const url = getProductUrl(product.id);
 
   try {
@@ -80,9 +81,7 @@ export const copyProductLink = async (
 };
 
 // Native Web Share API (for mobile)
-export const nativeShare = async (
-  product: SerializableProduct,
-): Promise<boolean> => {
+export const nativeShare = async (product: ShareableProduct): Promise<boolean> => {
   const url = getProductUrl(product.id);
 
   if (navigator.share) {

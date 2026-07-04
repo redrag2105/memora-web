@@ -4,315 +4,274 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
-import { CustomEase } from "gsap/CustomEase";
+import { useLenis } from "@/components/landing/lenis-context";
+import {
+  landingScrollTrigger,
+  LANDING_SCRUB,
+  LANDING_SCROLLER,
+} from "@/components/landing/landing-scroll-config";
+import {
+  BIORING_EASE_OUT,
+  BIORING_DURATION,
+} from "@/components/landing/bioring-motion";
 
-// Register all plugins
-gsap.registerPlugin(ScrollTrigger, SplitText, CustomEase);
+gsap.registerPlugin(ScrollTrigger, SplitText);
 
-// Create signature "bloom" ease - mimics a flower blooming motion
-CustomEase.create(
-  "bloom",
-  "M0,0 C0.14,0 0.242,0.438 0.272,0.561 0.313,0.728 0.354,0.963 0.362,1 0.37,0.985 0.414,0.873 0.455,0.811 0.51,0.726 0.573,0.753 0.586,0.762 0.662,0.812 0.719,0.981 0.726,0.998 0.788,0.914 0.84,0.936 0.859,0.95 0.878,0.964 0.897,0.985 0.911,0.998 0.922,0.994 0.939,0.984 0.954,0.984 0.969,0.984 1,1 1,1",
-);
-
-// Create premium motion curves
-CustomEase.create(
-  "growthEase",
-  "M0,0 C0.126,0.382 0.282,0.674 0.44,0.822 0.632,1.002 0.818,1 1,1",
-);
-CustomEase.create("revealEase", "M0,0 C0.25,0.1 0.25,1 1,1");
+const batchDefaults = {
+  start: "top 88%",
+  scroller: LANDING_SCROLLER,
+  fastScrollEnd: true,
+  once: true,
+} as const;
 
 export const useShopAnimations = (
   containerRef: React.RefObject<HTMLDivElement | null>,
 ) => {
+  const lenis = useLenis();
+
   useGSAP(
     () => {
-      const ctx = gsap.context(() => {
-        // ==========================================
-        // 1. HERO - Background Scale Down Animation
-        // ==========================================
-        const heroBg = document.querySelector(".hero-bg-image");
+      if (!lenis) return;
+
+      const mm = gsap.matchMedia();
+
+      mm.add("(prefers-reduced-motion: reduce)", () => {
+        gsap.set(
+          [
+            ".hero-bg-image",
+            ".hero-title-split",
+            ".hero-subtitle",
+            ".hero-cta",
+            ".product-card",
+            ".section-heading-split",
+            ".shop-fade-up",
+            ".feature-item",
+            ".testimonial-card",
+          ],
+          { clearProps: "all", autoAlpha: 1, y: 0, scale: 1, rotateY: 0 },
+        );
+      });
+
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        const heroBg = containerRef.current?.querySelector(".hero-bg-image");
         if (heroBg) {
           gsap.fromTo(
             heroBg,
-            { scale: 1.5, opacity: 0 },
+            { scale: 1.08, autoAlpha: 0 },
             {
               scale: 1,
-              opacity: 1,
-              duration: 2.5,
-              ease: "power2.out",
+              autoAlpha: 1,
+              duration: BIORING_DURATION.slow,
+              ease: BIORING_EASE_OUT,
+              force3D: true,
             },
           );
         }
 
-        // ==========================================
-        // 2. HERO - SplitText Character Reveal (Faster, no jiggle)
-        // ==========================================
-        const heroTitle = document.querySelector(".hero-title-split");
+        const heroTitle = containerRef.current?.querySelector(".hero-title-split");
         if (heroTitle) {
           const split = new SplitText(heroTitle, {
-            type: "chars,words,lines",
-            linesClass: "overflow-hidden",
+            type: "lines",
+            linesClass: "overflow-hidden block",
           });
-
           gsap.set(heroTitle, { visibility: "visible" });
-
           gsap.fromTo(
-            split.chars,
-            {
-              yPercent: 100,
-              opacity: 0,
-            },
+            split.lines,
+            { yPercent: 105, autoAlpha: 0 },
             {
               yPercent: 0,
-              opacity: 1,
-              duration: 0.8,
-              ease: "power3.out",
-              stagger: {
-                amount: 0.4,
-                from: "start",
-              },
-              delay: 0.3,
+              autoAlpha: 1,
+              duration: BIORING_DURATION.medium,
+              ease: BIORING_EASE_OUT,
+              stagger: 0.14,
+              delay: 0.15,
+              force3D: true,
             },
           );
         }
 
-        // Hero subtitle fade in (faster)
         gsap.fromTo(
           ".hero-subtitle",
-          { y: 20, opacity: 0 },
+          { y: 16, autoAlpha: 0 },
           {
             y: 0,
-            opacity: 1,
-            duration: 0.6,
-            ease: "power2.out",
-            delay: 0.6,
+            autoAlpha: 1,
+            duration: BIORING_DURATION.fast,
+            ease: BIORING_EASE_OUT,
+            stagger: 0.08,
+            delay: 0.45,
+            force3D: true,
           },
         );
 
-        // Hero CTA buttons (faster, smoother - no flickering)
         gsap.set(".hero-cta", { visibility: "visible" });
         gsap.fromTo(
           ".hero-cta",
-          { y: 15, opacity: 0 },
+          { y: 12, autoAlpha: 0 },
           {
             y: 0,
-            opacity: 1,
-            duration: 0.5,
-            ease: "power2.out",
-            delay: 0.8,
-            stagger: 0.1,
+            autoAlpha: 1,
+            duration: 0.55,
+            ease: BIORING_EASE_OUT,
+            stagger: 0.08,
+            delay: 0.65,
+            force3D: true,
           },
         );
 
-        // ==========================================
-        // 4. SECTION HEADINGS - Text Reveal (Faster, smoother)
-        // ==========================================
-        const sectionHeadings = gsap.utils.toArray<HTMLElement>(
-          ".section-heading-split",
-        );
-        sectionHeadings.forEach((heading) => {
-          const split = new SplitText(heading, {
-            type: "lines,words",
-            linesClass: "overflow-hidden pb-1",
-          });
-
-          gsap.fromTo(
-            split.words,
-            { yPercent: 100, opacity: 0 },
-            {
-              yPercent: 0,
-              opacity: 1,
-              duration: 0.7,
-              ease: "power3.out",
-              stagger: 0.02,
-              scrollTrigger: {
-                trigger: heading,
-                start: "top 85%",
-                toggleActions: "play none none reverse",
-              },
-            },
-          );
+        gsap.set(".product-card", { autoAlpha: 0, y: 36, force3D: true });
+        ScrollTrigger.batch(".product-card", {
+          ...batchDefaults,
+          onEnter: (batch) => {
+            gsap.to(batch, {
+              autoAlpha: 1,
+              y: 0,
+              duration: BIORING_DURATION.fast,
+              ease: BIORING_EASE_OUT,
+              stagger: 0.1,
+              overwrite: true,
+              force3D: true,
+            });
+          },
+          once: true,
         });
 
-        // ==========================================
-        // 5. FADE UP ELEMENTS (Faster)
-        // ==========================================
-        gsap.utils.toArray<HTMLElement>(".shop-fade-up").forEach((el) => {
+        gsap.utils.toArray<HTMLElement>(".section-heading-split").forEach((heading) => {
           gsap.fromTo(
-            el,
-            { y: 30, opacity: 0 },
+            heading,
+            { y: 28, autoAlpha: 0 },
             {
               y: 0,
-              opacity: 1,
-              duration: 0.6,
-              ease: "power2.out",
-              scrollTrigger: {
-                trigger: el,
-                start: "top 85%",
-                toggleActions: "play none none reverse",
-              },
+              autoAlpha: 1,
+              duration: BIORING_DURATION.medium,
+              ease: BIORING_EASE_OUT,
+              force3D: true,
+              scrollTrigger: landingScrollTrigger({
+                trigger: heading,
+                start: "top 86%",
+                toggleActions: "play none none none",
+              }),
             },
           );
         });
 
-        // ==========================================
-        // 6. FEATURES STAGGER (Faster)
-        // ==========================================
-        gsap.fromTo(
-          ".feature-item",
-          { y: 25, opacity: 0, scale: 0.98 },
-          {
-            y: 0,
-            opacity: 1,
-            scale: 1,
-            duration: 0.5,
-            stagger: 0.08,
-            ease: "power2.out",
-            scrollTrigger: {
-              trigger: ".features-section",
-              start: "top 70%",
-              toggleActions: "play none none reverse",
-            },
+        gsap.set(".shop-fade-up", { autoAlpha: 0, y: 24, force3D: true });
+        ScrollTrigger.batch(".shop-fade-up", {
+          ...batchDefaults,
+          start: "top 90%",
+          onEnter: (batch) => {
+            gsap.to(batch, {
+              autoAlpha: 1,
+              y: 0,
+              duration: 0.55,
+              ease: BIORING_EASE_OUT,
+              stagger: 0.06,
+              overwrite: true,
+              force3D: true,
+            });
           },
-        );
+          once: true,
+        });
 
-        // ==========================================
-        // 7. PRICING CARDS - Bloom Effect
-        // ==========================================
-        gsap.fromTo(
-          ".pricing-card",
-          {
-            y: 60,
-            opacity: 0,
-            scale: 0.9,
-            rotateX: 15,
-          },
-          {
-            y: 0,
-            opacity: 1,
-            scale: 1,
-            rotateX: 0,
-            duration: 1.2,
-            stagger: 0.2,
-            ease: "bloom",
-            scrollTrigger: {
-              trigger: ".pricing-section",
-              start: "top 70%",
-              toggleActions: "play none none reverse",
+        const featuresSection = containerRef.current?.querySelector(".features-section");
+        if (featuresSection) {
+          gsap.fromTo(
+            ".feature-item",
+            { y: 20, autoAlpha: 0 },
+            {
+              y: 0,
+              autoAlpha: 1,
+              duration: 0.55,
+              stagger: 0.07,
+              ease: BIORING_EASE_OUT,
+              force3D: true,
+              scrollTrigger: landingScrollTrigger({
+                trigger: featuresSection,
+                start: "top 78%",
+                toggleActions: "play none none none",
+              }),
             },
-          },
-        );
+          );
+        }
 
-        // ==========================================
-        // 8. CTA PARALLAX
-        // ==========================================
-        const ctaSection = document.querySelector(".shop-cta");
+        gsap.set(".testimonial-card", { autoAlpha: 0, y: 28, force3D: true });
+        ScrollTrigger.batch(".testimonial-card", {
+          ...batchDefaults,
+          onEnter: (batch) => {
+            gsap.to(batch, {
+              autoAlpha: 1,
+              y: 0,
+              duration: BIORING_DURATION.fast,
+              ease: BIORING_EASE_OUT,
+              stagger: 0.12,
+              overwrite: true,
+              force3D: true,
+            });
+          },
+          once: true,
+        });
+
+        const ctaSection = containerRef.current?.querySelector(".shop-cta");
         if (ctaSection) {
           gsap.to(".cta-bg-element", {
-            y: -100,
+            y: -48,
             ease: "none",
-            scrollTrigger: {
+            force3D: true,
+            scrollTrigger: landingScrollTrigger({
               trigger: ctaSection,
               start: "top bottom",
               end: "bottom top",
-              scrub: true,
-            },
+              scrub: LANDING_SCRUB.smooth,
+            }),
           });
         }
+      });
 
-        // ==========================================
-        // 9. TESTIMONIALS - Smooth Scroll Sync
-        // ==========================================
-        gsap.utils
-          .toArray<HTMLElement>(".testimonial-card")
-          .forEach((card, i) => {
-            gsap.fromTo(
-              card,
-              {
-                y: 80,
-                opacity: 0,
-                rotateY: i % 2 === 0 ? -10 : 10,
-              },
-              {
-                y: 0,
-                opacity: 1,
-                rotateY: 0,
-                duration: 1,
-                ease: "growthEase",
-                scrollTrigger: {
-                  trigger: card,
-                  start: "top 85%",
-                  end: "top 50%",
-                  scrub: 1,
-                },
-              },
-            );
-          });
-      }, containerRef);
+      requestAnimationFrame(() => ScrollTrigger.refresh());
 
-      return () => ctx.revert();
+      return () => mm.revert();
     },
-    { scope: containerRef, dependencies: [] },
+    { scope: containerRef, dependencies: [lenis], revertOnUpdate: true },
   );
 };
 
-// ==========================================
-// MAGNETIC BUTTON - quickSetter for 60fps
-// ==========================================
 export const useMagneticEffect = (
   buttonRef: React.RefObject<HTMLElement | null>,
-  strength: number = 0.35,
+  strength: number = 0.28,
 ) => {
   useGSAP(
     () => {
       const button = buttonRef.current;
       if (!button) return;
 
-      // quickSetter for maximum performance
-      const xTo = gsap.quickTo(button, "x", {
-        duration: 0.4,
-        ease: "power3.out",
-      });
-      const yTo = gsap.quickTo(button, "y", {
-        duration: 0.4,
-        ease: "power3.out",
-      });
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reducedMotion) return;
+
+      const xTo = gsap.quickTo(button, "x", { duration: 0.35, ease: "power3.out" });
+      const yTo = gsap.quickTo(button, "y", { duration: 0.35, ease: "power3.out" });
 
       const handleMouseMove = (e: MouseEvent) => {
         const rect = button.getBoundingClientRect();
         const centerX = rect.left + rect.width / 2;
         const centerY = rect.top + rect.height / 2;
-
-        const deltaX = (e.clientX - centerX) * strength;
-        const deltaY = (e.clientY - centerY) * strength;
-
-        xTo(deltaX);
-        yTo(deltaY);
+        xTo((e.clientX - centerX) * strength);
+        yTo((e.clientY - centerY) * strength);
       };
 
       const handleMouseLeave = () => {
-        gsap.to(button, {
-          x: 0,
-          y: 0,
-          duration: 0.7,
-          ease: "elastic.out(1.2, 0.4)",
-        });
+        xTo(0);
+        yTo(0);
       };
 
-      // Add will-change for GPU acceleration
-      button.style.willChange = "transform";
-
-      button.addEventListener("mousemove", handleMouseMove);
+      button.addEventListener("mousemove", handleMouseMove, { passive: true });
       button.addEventListener("mouseleave", handleMouseLeave);
 
       return () => {
-        button.style.willChange = "auto";
         button.removeEventListener("mousemove", handleMouseMove);
         button.removeEventListener("mouseleave", handleMouseLeave);
+        gsap.set(button, { clearProps: "transform" });
       };
     },
     { dependencies: [buttonRef] },
   );
 };
-

@@ -3,4 +3,6 @@ export { ImmersiveShopCanvas } from "./immersive-shop-canvas";
 export { OrchidKitModel } from "./orchid-kit-model";
 export { ProductOverlay } from "./product-overlay";
 export { useImmersiveAnimations } from "./use-immersive-animations";
-export { useMouseParallax } from "./use-mouse-parallax";
+export { RingEditorCanvas } from "./ring-editor-canvas";
+export { RingModel } from "./ring-model";
+export * from "./ring-studio-config";

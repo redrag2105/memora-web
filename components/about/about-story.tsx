@@ -9,23 +9,23 @@ gsap.registerPlugin(ScrollTrigger);
 const storyContent = [
   {
     year: "2019",
-    title: "The Beginning",
-    text: "OrchidPal started in a small greenhouse in Singapore, where our founder discovered that the most beautiful orchids came from a deep understanding of their needs—not just water and light, but data, patience, and love.",
+    title: "The atelier opens",
+    text: "BioRing began in a small goldsmith studio where our founder asked a simple question: what if a ring could hold more than metal — voice, pulse, and touch, preserved forever?",
   },
   {
     year: "2021",
-    title: "The Breakthrough",
-    text: "After two years of research with botanists and engineers, we developed our first IoT cultivation kit. It wasn't just a product; it was a bridge between ancient horticultural wisdom and modern precision technology.",
+    title: "Biometric capture",
+    text: "We paired master craftsmen with IoT sensors at the atelier. Fingerprint, heartbeat, and voice could finally be translated into precise engravings — not symbols, but data made beautiful.",
   },
   {
     year: "2023",
-    title: "Growing Together",
-    text: "Today, over 50,000 orchid enthusiasts trust OrchidPal to help them nurture their blooms. Our community spans 40 countries, united by a shared passion for these extraordinary flowers.",
+    title: "Ring Studio",
+    text: "Ring Studio launched online: design metal, stone, and width without sign-in. Thousands of design codes now travel from screen to atelier, where each piece is completed by hand.",
   },
   {
     year: "2026",
-    title: "The Vision",
-    text: "We're building the future of home cultivation—where AI understands your orchid's needs before you do, where every home can become a thriving greenhouse, where the art of growing becomes accessible to everyone.",
+    title: "Memory everywhere",
+    text: "Every ring ships with a physical memory card — QR and Secret unlock a private page for voice, messages, and biometrics. O2O jewelry, built for the moments that must last.",
   },
 ];
 
@@ -85,10 +85,8 @@ export function AboutStory() {
       <div className="mx-auto max-w-5xl px-6 lg:px-8">
         {/* Section header */}
         <div className="mb-20 lg:mb-32">
-          <span className="text-sm font-medium tracking-[0.3em] text-stone-400 uppercase">
-            Our Story
-          </span>
-          <h2 className="mt-4 max-w-2xl text-4xl leading-tight font-light text-stone-900 lg:text-5xl xl:text-6xl">
+          <span className="bioring-label text-ring-primary/45">Our story</span>
+          <h2 className="mt-4 max-w-2xl font-serif text-4xl leading-tight font-medium text-ring-primary lg:text-5xl xl:text-6xl">
             A journey of growth,
             <br />
             one bloom at a time.
@@ -98,7 +96,7 @@ export function AboutStory() {
         {/* Timeline */}
         <div className="relative">
           {/* Vertical line */}
-          <div className="absolute top-0 bottom-0 left-8 w-px bg-emerald-200 lg:left-1/2 lg:-translate-x-px" />
+          <div className="absolute top-0 bottom-0 left-8 w-px bg-ring-accent/20 lg:left-1/2 lg:-translate-x-px" />
 
           {/* Story items */}
           <div className="space-y-24 lg:space-y-32">
@@ -117,13 +115,13 @@ export function AboutStory() {
                       : "lg:pl-16 lg:text-left"
                   }`}
                 >
-                  <span className="text-[6rem] leading-none font-extralight text-emerald-500/20 lg:text-[8rem] xl:text-[10rem]">
+                  <span className="text-[6rem] leading-none font-extralight text-ring-accent/20 lg:text-[8rem] xl:text-[10rem]">
                     {item.year}
                   </span>
                 </div>
 
                 {/* Timeline dot */}
-                <div className="absolute top-8 left-8 z-10 h-4 w-4 -translate-x-1/2 rounded-full border-4 border-white bg-emerald-500 shadow-lg lg:top-1/2 lg:left-1/2 lg:-translate-y-1/2" />
+                <div className="absolute top-8 left-8 z-10 h-4 w-4 -translate-x-1/2 rounded-full border-4 border-white bg-ring-accent shadow-lg lg:top-1/2 lg:left-1/2 lg:-translate-y-1/2" />
 
                 {/* Content */}
                 <div
@@ -131,13 +129,13 @@ export function AboutStory() {
                     index % 2 === 0 ? "lg:pl-16" : "lg:pr-16"
                   }`}
                 >
-                  <span className="mb-4 inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold tracking-wider text-emerald-700">
+                  <span className="mb-4 inline-block rounded-full bg-ring-accent/10 px-3 py-1 bioring-label text-ring-accent">
                     {item.year}
                   </span>
-                  <h3 className="text-2xl leading-tight font-medium text-stone-900 lg:text-3xl xl:text-4xl">
+                  <h3 className="font-serif text-2xl leading-tight font-medium text-ring-primary lg:text-3xl xl:text-4xl">
                     {item.title}
                   </h3>
-                  <p className="mt-4 text-lg leading-relaxed text-stone-600">
+                  <p className="mt-4 bioring-body-lg text-ring-primary/65">
                     {item.text}
                   </p>
                 </div>

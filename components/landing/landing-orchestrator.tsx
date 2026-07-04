@@ -1,78 +1,117 @@
 "use client";
 
-import React, { useRef, useState, useLayoutEffect } from "react";
-import * as THREE from "three";
-import { SceneWrapper } from "@/components/3d/scene-wrapper";
-import { RingModel } from "@/components/3d/ring-model";
-import { HERO_RING } from "@/components/3d/ring-3d-config";
-import { useLandingAnimations } from "./use-landing-animations";
-import { ScrollTrigger } from "@/lib/gsap-setup";
-import { MarketingFooter } from "@/components/ui/marketing-footer";
+import React, { useRef, useLayoutEffect, useEffect, useState } from "react";
+import Lenis from "lenis";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useCipherAnimations } from "./use-cipher-animations";
+import { useBioringPromoAnimations } from "./use-bioring-promo-animations";
+import { LenisContext } from "./lenis-context";
 
-import { HeroSection } from "./sections/bioring-hero";
-import { StorySection } from "./sections/story-section";
-import { HowItWorksSection } from "./sections/how-it-works";
-import { RingShowcaseSection } from "./sections/ring-showcase";
-import { VideoDemoSection } from "./sections/video-demo";
-import { AIAssistantSection } from "./sections/ai-assistant";
-import { MemoryExperienceSection } from "./sections/memory-experience";
-import { FinalCTASection } from "./sections/final-cta";
+import { registerLenis } from "./lenis-scroll-bridge";
+import { configureLandingScroll } from "./landing-scroll-config";
+import { OccupiedHero } from "@/components/hero-header";
+
+import { SectionMorph } from "./sections/section-morph";
+import { SectionProcess } from "./sections/section-process";
+import { SectionMemory } from "./sections/section-memory";
+import { SectionCta } from "./sections/section-cta";
+import { SiteFooter } from "@/components/ui/site-footer";
+
+gsap.registerPlugin(ScrollTrigger);
 
 export default function LandingOrchestrator() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLDivElement>(null);
-  const [model, setModel] = useState<THREE.Group | null>(null);
+  const [lenis, setLenis] = useState<Lenis | null>(null);
 
   useLayoutEffect(() => {
     if (typeof window !== "undefined") {
       window.history.scrollRestoration = "manual";
-
-      const refresh = () => ScrollTrigger.refresh();
-      window.addEventListener("load", refresh);
-      return () => window.removeEventListener("load", refresh);
     }
   }, []);
 
-  useLandingAnimations(containerRef, model, canvasRef);
+  useEffect(() => {
+    configureLandingScroll();
+
+    const instance = new Lenis({
+      duration: 1.12,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      lerp: 0.1,
+      smoothWheel: true,
+      wheelMultiplier: 0.78,
+      touchMultiplier: 1.05,
+      syncTouch: true,
+      autoRaf: false,
+    });
+
+    instance.stop();
+    setLenis(instance);
+    registerLenis(instance);
+
+    const root = document.documentElement;
+
+    ScrollTrigger.scrollerProxy(root, {
+      scrollTop(value) {
+        if (typeof value === "number") {
+          instance.scrollTo(value, { immediate: true });
+        }
+        return instance.scroll;
+      },
+      getBoundingClientRect() {
+        return {
+          top: 0,
+          left: 0,
+          width: window.innerWidth,
+          height: window.innerHeight,
+        };
+      },
+      pinType: "fixed",
+    });
+
+    instance.on("scroll", ScrollTrigger.update);
+
+    const onRefresh = () => instance.resize();
+    ScrollTrigger.addEventListener("refresh", onRefresh);
+
+    const onTicker = (time: number) => {
+      instance.raf(time * 1000);
+    };
+    gsap.ticker.add(onTicker);
+    gsap.ticker.lagSmoothing(0);
+
+    const onLoad = () => ScrollTrigger.refresh();
+    window.addEventListener("load", onLoad);
+
+    const refreshId = window.setTimeout(() => ScrollTrigger.refresh(), 150);
+    const refreshId2 = window.setTimeout(() => ScrollTrigger.refresh(), 600);
+
+    return () => {
+      window.clearTimeout(refreshId);
+      window.clearTimeout(refreshId2);
+      window.removeEventListener("load", onLoad);
+      ScrollTrigger.removeEventListener("refresh", onRefresh);
+      ScrollTrigger.scrollerProxy(root, {});
+      gsap.ticker.remove(onTicker);
+      instance.destroy();
+      registerLenis(null);
+      setLenis(null);
+    };
+  }, []);
+
+  useCipherAnimations(containerRef);
+  useBioringPromoAnimations(containerRef);
 
   return (
-    <div ref={containerRef} className="relative w-full overflow-hidden">
-      <div
-        ref={canvasRef}
-        className="canvas-pin-wrapper pointer-events-none fixed inset-0 z-5 h-screen w-full"
-        aria-hidden
-      >
-        <SceneWrapper className="pointer-events-none absolute inset-0 h-full w-full">
-          <RingModel
-            ref={setModel}
-            heroMode
-            position={HERO_RING.position}
-            scale={HERO_RING.meshScale}
-            initialRotation={HERO_RING.initialRotation}
-            enableAnimation
-            floatSpeed={HERO_RING.floatSpeed}
-            floatAmount={HERO_RING.floatAmount}
-            floatTiltSpeed={HERO_RING.floatTiltSpeed}
-            floatTiltAmount={HERO_RING.floatTiltAmount}
-            rotationSpeed={HERO_RING.rotationSpeed}
-          />
-        </SceneWrapper>
-      </div>
+    <LenisContext.Provider value={lenis}>
+      <div ref={containerRef} className="relative w-full overflow-x-clip">
+        <OccupiedHero />
+        <SectionMorph />
+        <SectionProcess />
+        <SectionMemory />
+        <SectionCta />
 
-      <div className="relative z-10 w-full">
-        <HeroSection />
-        <StorySection />
-        <HowItWorksSection />
-        <VideoDemoSection />
-        <RingShowcaseSection />
-        <div className="specs-stopper">
-          <AIAssistantSection />
-        </div>
-        <MemoryExperienceSection />
-        <FinalCTASection />
-        <MarketingFooter />
+        <SiteFooter />
       </div>
-    </div>
+    </LenisContext.Provider>
   );
 }
-

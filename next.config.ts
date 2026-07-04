@@ -3,6 +3,14 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   images: {
+    localPatterns: [
+      {
+        pathname: "/image/**",
+      },
+      {
+        pathname: "/showcase/**",
+      },
+    ],
     remotePatterns: [
       {
         protocol: "https",

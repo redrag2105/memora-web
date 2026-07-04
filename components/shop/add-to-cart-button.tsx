@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, useRef, useTransition } from "react";
-import { SerializableProduct } from "@/types/product-types";
+import { useState, useRef } from "react";
+import { Product } from "@/components/shop/product-data";
+import type { SerializableProduct } from "@/types/product-types";
+import { useCartStore } from "@/lib/stores/cart-store";
 import { MagneticButton } from "./magnetic-button";
-import { ShoppingBag, Check, Minus, Plus, Loader2 } from "lucide-react";
+import { ShoppingBag, Check, Minus, Plus } from "lucide-react";
 import gsap from "gsap";
-import { addToCartAction } from "@/server/actions/cart-actions";
+
+type CartButtonProduct = Product | SerializableProduct;
 
 interface AddToCartButtonProps {
-  product: SerializableProduct;
+  product: CartButtonProduct;
   className?: string;
   showQuantity?: boolean;
   size?: "sm" | "md" | "lg";
@@ -22,67 +25,61 @@ export function AddToCartButton({
 }: AddToCartButtonProps) {
   const [quantity, setQuantity] = useState(1);
   const [isAdded, setIsAdded] = useState(false);
-  const [isPending, startTransition] = useTransition(); // The Next.js way to handle action loading states
   const buttonRef = useRef<HTMLDivElement>(null);
 
+  const addItem = useCartStore((state) => state.addItem);
+
   const handleAddToCart = () => {
-    // 1. Wrap the Server Action in startTransition
-    startTransition(async () => {
-      // 2. Call the action directly. No tokens needed! Next.js handles the cookies.
-      const result = await addToCartAction({
-        productId: product.id,
-        quantity,
-      });
+    addItem(product, quantity);
+    setIsAdded(true);
 
-      // safe-action returns your data inside a 'data' object
-      if (result?.data?.success) {
-        setIsAdded(true);
-
-        // 3. Animate success (GSAP)
-        if (buttonRef.current) {
-          const btn = buttonRef.current.querySelector("button");
-          if (btn) {
-            gsap
-              .timeline()
-              .to(btn, { scale: 0.95, duration: 0.1 })
-              .to(btn, { scale: 1.05, duration: 0.15, ease: "back.out(2)" })
-              .to(btn, { scale: 1, duration: 0.1 });
-          }
-        }
-
-        // 4. Reset UI after animation
-        setTimeout(() => {
-          setIsAdded(false);
-          setQuantity(1); // Optional: Reset quantity back to 1 after adding
-        }, 2000);
-      } else {
-        console.error(
-          "Failed to add to cart:",
-          result?.data?.message || result?.serverError,
-        );
+    // Animate success
+    if (buttonRef.current) {
+      const btn = buttonRef.current.querySelector("button");
+      if (btn) {
+        gsap
+          .timeline()
+          .to(btn, {
+            scale: 0.95,
+            duration: 0.1,
+          })
+          .to(btn, {
+            scale: 1.05,
+            duration: 0.15,
+            ease: "back.out(2)",
+          })
+          .to(btn, {
+            scale: 1,
+            duration: 0.1,
+          });
       }
-    });
+    }
+
+    // Reset after animation
+    setTimeout(() => {
+      setIsAdded(false);
+    }, 2000);
   };
 
   return (
     <div className={`flex items-center gap-4 ${className}`}>
       {/* Quantity Selector */}
       {showQuantity && (
-        <div className="flex items-center rounded-full border border-ink/10 bg-white">
+        <div className="flex items-center rounded-full border border-ring-primary/10 bg-white">
           <button
             onClick={() => setQuantity(Math.max(1, quantity - 1))}
-            className="flex h-12 w-12 items-center justify-center text-ink transition-colors hover:text-orchid-main disabled:opacity-50"
-            disabled={isAdded || isPending}
+            className="flex h-12 w-12 items-center justify-center text-ring-primary transition-colors hover:text-ring-accent"
+            disabled={isAdded}
           >
             <Minus size={18} />
           </button>
-          <span className="w-12 text-center font-semibold text-ink">
+          <span className="w-12 text-center font-semibold text-ring-primary">
             {quantity}
           </span>
           <button
             onClick={() => setQuantity(quantity + 1)}
-            className="flex h-12 w-12 items-center justify-center text-ink transition-colors hover:text-orchid-main disabled:opacity-50"
-            disabled={isAdded || isPending}
+            className="flex h-12 w-12 items-center justify-center text-ring-primary transition-colors hover:text-ring-accent"
+            disabled={isAdded}
           >
             <Plus size={18} />
           </button>
@@ -94,17 +91,12 @@ export function AddToCartButton({
         <MagneticButton
           variant={isAdded ? "secondary" : "primary"}
           size={size}
-          className={`w-full ${isAdded ? "bg-green-500! hover:bg-green-600!" : ""}`}
+          className={`w-full ${isAdded ? "!bg-ring-accent" : ""}`}
           onClick={handleAddToCart}
-          disabled={isAdded || isPending}
+          disabled={isAdded}
           showIcon={false}
         >
-          {isPending ? (
-            <>
-              <Loader2 size={20} className="animate-spin" />
-              <span>Adding...</span>
-            </>
-          ) : isAdded ? (
+          {isAdded ? (
             <>
               <Check size={20} />
               <span>Added to Cart!</span>
@@ -118,5 +110,95 @@ export function AddToCartButton({
         </MagneticButton>
       </div>
     </div>
+  );
+}
+
+// Compact version for product cards
+interface QuickAddButtonProps {
+  product: CartButtonProduct;
+  className?: string;
+  variant?: "default" | "editorial";
+}
+
+export function QuickAddButton({
+  product,
+  className = "",
+  variant = "default",
+}: QuickAddButtonProps) {
+  const [isAdded, setIsAdded] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  const addItem = useCartStore((state) => state.addItem);
+  const isEditorial = variant === "editorial";
+
+  const handleAdd = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    addItem(product, 1);
+    setIsAdded(true);
+
+    if (buttonRef.current) {
+      gsap
+        .timeline()
+        .to(buttonRef.current, {
+          scale: 0.94,
+          duration: 0.1,
+        })
+        .to(buttonRef.current, {
+          scale: 1.04,
+          duration: 0.22,
+          ease: "back.out(3)",
+        })
+        .to(buttonRef.current, {
+          scale: 1,
+          duration: 0.12,
+        });
+    }
+
+    setTimeout(() => setIsAdded(false), 1600);
+  };
+
+  if (isEditorial) {
+    return (
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={handleAdd}
+        disabled={isAdded}
+        aria-label={isAdded ? "Added to cart" : `Quick add ${product.name} to cart`}
+        className={`quick-add-btn quick-add-btn--editorial ring-card-quick-add ${isAdded ? "quick-add-btn--success" : ""} ${className}`}
+      >
+        <span className="quick-add-btn-icon" aria-hidden>
+          {isAdded ? <Check size={15} strokeWidth={2} /> : <ShoppingBag size={15} strokeWidth={1.75} />}
+        </span>
+        <span className="quick-add-btn-label">{isAdded ? "Added" : "Quick add"}</span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      ref={buttonRef}
+      onClick={handleAdd}
+      disabled={isAdded}
+      className={`flex items-center justify-center gap-2 rounded-sm px-5 py-2.5 text-sm font-medium shadow-md transition-all duration-200 disabled:cursor-not-allowed ${
+        isAdded
+          ? "bg-ring-accent text-ring-secondary shadow-ring-accent/20"
+          : "bg-white/95 text-ring-primary shadow-ring-primary/10 backdrop-blur-sm hover:bg-ring-accent hover:text-ring-secondary hover:shadow-lg"
+      } ${className}`}
+    >
+      {isAdded ? (
+        <>
+          <Check size={14} />
+          <span>Added!</span>
+        </>
+      ) : (
+        <>
+          <ShoppingBag size={14} />
+          <span>Quick Add</span>
+        </>
+      )}
+    </button>
   );
 }

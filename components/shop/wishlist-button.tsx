@@ -1,13 +1,16 @@
 "use client";
 
-import { useRef, useState, useEffect } from "react";
-import { SerializableProduct } from "@/types/product-types";
+import { useRef } from "react";
+import type { Product } from "@/components/shop/product-data";
+import type { SerializableProduct } from "@/types/product-types";
 import { useWishlistStore } from "@/lib/stores/wishlist-store";
 import { Heart } from "lucide-react";
 import gsap from "gsap";
 
+type WishlistProduct = Product | SerializableProduct;
+
 interface WishlistButtonProps {
-  product: SerializableProduct;
+  product: WishlistProduct;
   className?: string;
   size?: "sm" | "md" | "lg";
   showLabel?: boolean;
@@ -21,14 +24,9 @@ export function WishlistButton({
 }: WishlistButtonProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const heartRef = useRef<SVGSVGElement>(null);
-  const [mounted, setMounted] = useState(false);
 
   const { isInWishlist, toggleItem } = useWishlistStore();
-  const isFavorite = mounted ? isInWishlist(product.id) : false;
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const isFavorite = isInWishlist(product.id);
 
   const handleToggle = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -150,19 +148,14 @@ function createFloatingHearts(container: HTMLElement | null) {
 
 // Compact heart icon for product cards
 interface WishlistIconProps {
-  product: SerializableProduct;
+  product: WishlistProduct;
   className?: string;
 }
 
 export function WishlistIcon({ product, className = "" }: WishlistIconProps) {
   const heartRef = useRef<SVGSVGElement>(null);
-  const [mounted, setMounted] = useState(false);
   const { isInWishlist, toggleItem } = useWishlistStore();
-  const isFavorite = mounted ? isInWishlist(product.id) : false;
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const isFavorite = isInWishlist(product.id);
 
   const handleToggle = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -180,12 +173,12 @@ export function WishlistIcon({ product, className = "" }: WishlistIconProps) {
   return (
     <button
       onClick={handleToggle}
-      className={`flex h-10 w-10 items-center justify-center rounded-full bg-white/90 shadow-md backdrop-blur-sm transition-all ${className}`}
+      className={`flex h-10 w-10 items-center justify-center rounded-full bg-white/90 shadow-md backdrop-blur-sm transition-all hover:scale-110 ${className}`}
     >
       <Heart
         ref={heartRef}
         size={18}
-        className={isFavorite ? "fill-red-500 text-red-500" : "text-ink/60"}
+        className={isFavorite ? "fill-red-500 text-red-500" : "text-ring-primary/55"}
       />
     </button>
   );

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { SerializableProduct } from "@/types/product-types";
+import type { Product } from "@/components/shop/product-data";
+import type { SerializableProduct } from "@/types/product-types";
 import {
   shareToFacebook,
   shareToTwitter,
@@ -14,8 +15,10 @@ import {
 import { Facebook, Twitter, Link2, Mail, X } from "lucide-react";
 import gsap from "gsap";
 
+type ShareableProduct = Product | SerializableProduct;
+
 interface ShareDropdownProps {
-  product: SerializableProduct;
+  product: ShareableProduct;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -71,7 +74,7 @@ export function ShareDropdown({
       onClick: handleCopyLink,
       color: copied
         ? "bg-green-50 text-green-600"
-        : "hover:bg-orchid-main/10 hover:text-orchid-main",
+        : "hover:bg-ring-accent/10 hover:text-ring-accent",
     },
   ];
 
@@ -133,7 +136,7 @@ export function ShareDropdown({
 
 // Simple share button that tries native share first, then shows dropdown
 interface ShareButtonProps {
-  product: SerializableProduct;
+  product: ShareableProduct;
   className?: string;
 }
 
@@ -155,7 +158,7 @@ export function ShareButton({ product, className = "" }: ShareButtonProps) {
     <div className="relative">
       <button
         onClick={handleClick}
-        className={`flex h-14 w-14 items-center justify-center rounded-full border border-ink/10 bg-white text-ink transition-all hover:border-orchid-main hover:text-orchid-main ${className}`}
+        className={`flex h-14 w-14 items-center justify-center rounded-full border border-ink/10 bg-white text-ink transition-all hover:border-ring-accent hover:text-ring-accent ${className}`}
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"

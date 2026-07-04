@@ -12,6 +12,8 @@
 
  */
 
+import { RING_DEFAULT_ROTATION } from "./ring-model-config";
+
 /** Nhẫn scroll-pinned ở Hero — pattern IotKit */
 
 export const HERO_RING = {
@@ -23,9 +25,13 @@ export const HERO_RING = {
 
   position: [8, 0, 0] as [number, number, number],
 
-  /** Y=π/2: nhẫn đứng dọc (mặt phẳng YZ), viên đá hướng +Y */
+  /** OBJ ring — đứng dọc trên mặt phẳng YZ */
 
-  initialRotation: [0, Math.PI / 2, 0] as [number, number, number],
+  initialRotation: [...RING_DEFAULT_ROTATION] as [
+    number,
+    number,
+    number,
+  ],
 
   floatSpeed: 1.2,
 
@@ -51,6 +57,9 @@ export const HERO_RING = {
 
     positionStart: { x: 7, y: 0, z: 0 },
 
+    /** Điểm giữa khi bay vào — nhỏ, còn xa bên phải */
+    positionFly: { x: 4.8, y: 0.02, z: 0.12 },
+
     positionMid: { x: 2.2, y: 0, z: 0.4 },
 
     positionEnd: { x: 0.5, y: 0.8, z: -0.8 },
@@ -58,6 +67,8 @@ export const HERO_RING = {
     positionReappear: { x: -2.2, y: 0, z: 0.4 },
 
     rotationStart: { x: 0, y: 0, z: 0 },
+
+    rotationFly: { y: 0.15 },
 
     rotationMid: { y: 0.35 },
 
@@ -73,18 +84,32 @@ export const HERO_RING = {
 
     /** To dần khi scroll xuống (scale SceneContainer) */
     scaleHold: 3.2,
+
+    /** Progress bắt đầu phóng to (sau phase bay vào) */
+    scaleGrowStart: 0.28,
+
+    phases: {
+      flyDuration: 1,
+      settleDuration: 2,
+    },
+
+    ease: {
+      fly: "ring-glide",
+      settle: "power2.inOut",
+      scale: "ring-scale",
+    },
   },
 } as const;
 
 /** Progress 0→1 từ GSAP scroll — RingModel đọc mỗi frame để scale */
-export const heroScrollState = { progress: 0 };
+export const heroScrollState = { progress: 0, easedScale: 0 };
 
 /** Hero 3D — ~3 notch cuộn chuột rồi model đứng yên */
 
 export const HERO_3D_SCROLL = {
   wheelStepPx: 120,
 
-  animateScrolls: 3,
+  animateScrolls: 4,
 } as const;
 
 export function getHero3dScrollDistance() {
@@ -98,7 +123,11 @@ export const SHOWCASE_RING = {
 
   position: [0, 0, 0] as [number, number, number],
 
-  initialRotation: [Math.PI / 2 + 0.15, 0.6, 0] as [number, number, number],
+  initialRotation: [
+    RING_DEFAULT_ROTATION[0] + 0.15,
+    0.6,
+    0,
+  ] as [number, number, number],
 
   rotationSpeed: 0.15,
 
@@ -128,5 +157,5 @@ export const SCROLL_SMOOTH = {
 
   memoryHorizontal: 2,
 
-  hero3d: 2.5,
+  hero3d: 1.2,
 } as const;
