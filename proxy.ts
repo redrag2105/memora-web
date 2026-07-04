@@ -19,6 +19,18 @@ function parseJwt(token: string) {
   }
 }
 
+function applySecurityHeaders(response: NextResponse) {
+  response.headers.set("x-dns-prefetch-control", "on");
+  response.headers.set(
+    "strict-transport-security",
+    "max-age=63072000; includeSubDomains; preload",
+  );
+  response.headers.set("x-frame-options", "SAMEORIGIN");
+  response.headers.set("x-content-type-options", "nosniff");
+  response.headers.set("referrer-policy", "origin-when-cross-origin");
+  return response;
+}
+
 export function proxy(request: NextRequest) {
   const { searchParams, pathname } = request.nextUrl;
   const tokenUrlParam = searchParams.get("token");
@@ -37,7 +49,7 @@ export function proxy(request: NextRequest) {
       sameSite: "lax",
       path: "/",
     });
-    return response;
+    return applySecurityHeaders(response);
   }
 
   const tokenCookie =
@@ -58,13 +70,12 @@ export function proxy(request: NextRequest) {
   const authRoutes = ["/login", "/register"];
   if (hasToken && authRoutes.some((route) => pathname.startsWith(route))) {
     const homeUrl = request.nextUrl.clone();
-    homeUrl.pathname = "/"; // or "/dashboard"
-    return NextResponse.redirect(homeUrl);
+    homeUrl.pathname = "/";
+    return applySecurityHeaders(NextResponse.redirect(homeUrl));
   }
 
-  // 3. Chỉ bảo vệ dashboard — toàn bộ marketing/demo UI xem được không cần login
+  // 3. Protect dashboard routes only
   const authRequiredPrefixes = ["/admin", "/manager", "/staff"];
-
   const requiresAuth = authRequiredPrefixes.some((prefix) =>
     pathname.startsWith(prefix),
   );
@@ -73,10 +84,10 @@ export function proxy(request: NextRequest) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("callbackUrl", pathname);
-    return NextResponse.redirect(loginUrl);
+    return applySecurityHeaders(NextResponse.redirect(loginUrl));
   }
 
-  // 4. Role-based Route Protection
+  // 4. Role-based route protection
   const roleProtectedRoutes = [
     { path: "/admin", allowedRoles: ["SUPER_ADMIN"] },
     { path: "/manager", allowedRoles: ["STORE_MANAGER", "SUPER_ADMIN"] },
@@ -96,13 +107,13 @@ export function proxy(request: NextRequest) {
 
       if (!hasAccess) {
         const homeUrl = request.nextUrl.clone();
-        homeUrl.pathname = "/"; // Redirect unauthorized attempts back to home
-        return NextResponse.redirect(homeUrl);
+        homeUrl.pathname = "/";
+        return applySecurityHeaders(NextResponse.redirect(homeUrl));
       }
     }
   }
 
-  return response;
+  return applySecurityHeaders(response);
 }
 
 export const config = {
