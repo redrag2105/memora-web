@@ -1,12 +1,14 @@
 import { PROMO_FOOTER } from "@/components/landing/promo-content";
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
 
 export function SiteFooter({ className = "" }: { className?: string }) {
   return (
     <footer
       id="contact"
-      className={`bioring-footer px-6 py-16 text-center md:px-16 md:py-20 ${className}`}
+      className={cn(tw.footer, "px-6 py-16 text-center md:px-16 md:py-20", className)}
     >
-      <p className="bioring-footer-mark mb-6">BioRing</p>
+      <p className={cn(tw.footerMark, "mb-6")}>BioRing</p>
       <nav
         className="mb-8 flex flex-wrap items-center justify-center gap-x-8 gap-y-3"
         aria-label="Footer"
@@ -15,13 +17,16 @@ export function SiteFooter({ className = "" }: { className?: string }) {
           <a
             key={link.href}
             href={link.href}
-            className="bioring-label text-ring-accent/45 transition-colors hover:text-ring-accent"
+            className={cn(
+              tw.label,
+              "text-ring-accent/45 transition-colors hover:text-ring-accent",
+            )}
           >
             {link.label}
           </a>
         ))}
       </nav>
-      <p className="bioring-label text-ring-accent/40">
+      <p className={cn(tw.label, "text-ring-accent/40")}>
         © 2026 · {PROMO_FOOTER.tagline}
       </p>
     </footer>

@@ -12,6 +12,8 @@ import {
   MORPH_STORY_A,
   MORPH_STORY_B,
 } from "../section-morph-content";
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
 
 export function SectionMorph() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -34,7 +36,7 @@ export function SectionMorph() {
     <section
       ref={sectionRef}
       id="capabilities"
-      className="section-morph bioring-surface-dark relative w-full"
+      className={cn("section-morph relative w-full", tw.surfaceDark)}
       aria-label="Capabilities showcase"
     >
       <div className="section-morph-pin relative h-screen w-full overflow-hidden">
@@ -42,22 +44,36 @@ export function SectionMorph() {
 
         <div className="section-morph-stage relative z-10 grid h-full w-full grid-cols-12 grid-rows-12">
           <div
-            className="morph-text-block morph-text-block-a bioring-motion-layer pointer-events-none relative z-20 flex items-center px-6 md:px-10 lg:px-14"
+            className={cn(
+              "morph-text-block morph-text-block-a pointer-events-none relative z-20 flex items-center px-6 md:px-10 lg:px-14",
+              tw.motionLayer,
+            )}
             style={{ gridColumn: textGridCol, gridRow: contentGridRow }}
           >
-            <p className="morph-story-copy max-w-[32ch]">{MORPH_STORY_A}</p>
+            <p
+              className="morph-story-copy max-w-[32ch] font-sans text-[clamp(1.0625rem,2vw,1.375rem)] font-normal leading-[1.7] tracking-[0.01em] text-txt-inverse/90 md:text-[clamp(1.125rem,1.65vw,1.5rem)]"
+            >
+              {MORPH_STORY_A}
+            </p>
           </div>
 
           <div
-            className="morph-text-block morph-text-block-b bioring-motion-layer pointer-events-none relative z-20 flex items-center px-6 md:px-10 lg:px-14"
+            className={cn(
+              "morph-text-block morph-text-block-b pointer-events-none relative z-20 flex items-center px-6 md:px-10 lg:px-14",
+              tw.motionLayer,
+            )}
             style={{ gridColumn: textBGridCol, gridRow: contentGridRow }}
           >
-            <p className="morph-story-copy max-w-[32ch]">{MORPH_STORY_B}</p>
+            <p
+              className="morph-story-copy max-w-[32ch] font-sans text-[clamp(1.0625rem,2vw,1.375rem)] font-normal leading-[1.7] tracking-[0.01em] text-txt-inverse/90 md:text-[clamp(1.125rem,1.65vw,1.5rem)]"
+            >
+              {MORPH_STORY_B}
+            </p>
           </div>
 
-          <div className="morph-clip-wrapper pointer-events-none absolute inset-0 z-10">
-            <div className="morph-clip-inner relative h-full w-full overflow-hidden">
-              <div className="morph-image-inner-a bioring-motion-layer absolute inset-0">
+          <div className="morph-clip-wrapper pointer-events-none absolute inset-0 z-10 will-change-[clip-path] transform-[translateZ(0)] backface-hidden">
+            <div className="morph-clip-inner relative h-full w-full overflow-hidden transform-[translateZ(0)] backface-hidden">
+              <div className={cn("morph-image-inner-a absolute inset-0", tw.motionLayer)}>
                 <Image
                   src={MORPH_IMAGES.slide1}
                   alt="Designing a personalized ring in Ring Studio"
@@ -69,7 +85,7 @@ export function SectionMorph() {
                 />
               </div>
 
-              <div className="morph-image-inner-b bioring-motion-layer absolute inset-0">
+              <div className={cn("morph-image-inner-b absolute inset-0", tw.motionLayer)}>
                 <Image
                   src={MORPH_IMAGES.slide2}
                   alt="Gold ring with fingerprint engraving"
@@ -82,7 +98,7 @@ export function SectionMorph() {
               </div>
 
               <div className="morph-master-layer pointer-events-none absolute inset-0 z-10">
-                <div className="morph-master-inner bioring-motion-layer absolute inset-0">
+                <div className={cn("morph-master-inner absolute inset-0", tw.motionLayer)}>
                   <Image
                     src={MORPH_IMAGES.slide3}
                     alt="BioRing atelier moment"
@@ -101,12 +117,12 @@ export function SectionMorph() {
 
         <div className="pointer-events-none absolute right-0 bottom-0 left-0 z-50 px-12 pb-8 md:px-16">
           <div className="mb-3 flex items-center justify-between">
-            <span className="bioring-label text-ring-accent/55">{MORPH_SCROLL_HINT}</span>
-            <span className="bioring-label">
+            <span className={cn(tw.label, "text-ring-accent/55")}>{MORPH_SCROLL_HINT}</span>
+            <span className={tw.label}>
               <span className="morph-phase-current text-txt-inverse">01</span> / 02
             </span>
           </div>
-          <div className="bioring-border h-px w-full overflow-hidden bg-ring-accent/10">
+          <div className="h-px w-full overflow-hidden bg-ring-accent/10">
             <div className="morph-progress-fill h-full w-full origin-left scale-x-0 bg-ring-accent/70 will-change-transform" />
           </div>
         </div>

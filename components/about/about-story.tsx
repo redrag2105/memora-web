@@ -1,5 +1,8 @@
 "use client";
 
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
+
 import { useRef, useEffect } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -85,7 +88,7 @@ export function AboutStory() {
       <div className="mx-auto max-w-5xl px-6 lg:px-8">
         {/* Section header */}
         <div className="mb-20 lg:mb-32">
-          <span className="bioring-label text-ring-primary/45">Our story</span>
+          <span className={cn(tw.label, "text-ring-primary/45")}>Our story</span>
           <h2 className="mt-4 max-w-2xl font-serif text-4xl leading-tight font-medium text-ring-primary lg:text-5xl xl:text-6xl">
             A journey of growth,
             <br />
@@ -129,13 +132,18 @@ export function AboutStory() {
                     index % 2 === 0 ? "lg:pl-16" : "lg:pr-16"
                   }`}
                 >
-                  <span className="mb-4 inline-block rounded-full bg-ring-accent/10 px-3 py-1 bioring-label text-ring-accent">
+                  <span
+                    className={cn(
+                      tw.label,
+                      "mb-4 inline-block rounded-full bg-ring-accent/10 px-3 py-1 text-ring-accent",
+                    )}
+                  >
                     {item.year}
                   </span>
                   <h3 className="font-serif text-2xl leading-tight font-medium text-ring-primary lg:text-3xl xl:text-4xl">
                     {item.title}
                   </h3>
-                  <p className="mt-4 bioring-body-lg text-ring-primary/65">
+                  <p className={cn(tw.bodyLg, "mt-4 text-ring-primary/65")}>
                     {item.text}
                   </p>
                 </div>

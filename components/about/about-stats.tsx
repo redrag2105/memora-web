@@ -1,5 +1,8 @@
 "use client";
 
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
+
 import { useStatsAnimation } from "./use-about-animations";
 
 const stats = [
@@ -13,9 +16,12 @@ export function AboutStats() {
   const { containerRef } = useStatsAnimation();
 
   return (
-    <section className="bioring-surface-dark relative py-24">
-      <div className="bioring-luxury-grain" aria-hidden />
-      <div ref={containerRef} className="bioring-container">
+    <section className={cn(tw.surfaceDark, "relative py-24")}>
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.045]"
+        aria-hidden
+      />
+      <div ref={containerRef} className={tw.container}>
         <div className="grid grid-cols-2 gap-12 lg:grid-cols-4 lg:gap-8">
           {stats.map((stat, index) => (
             <div key={index} className="stat-item text-center lg:text-left">
@@ -30,7 +36,7 @@ export function AboutStats() {
                   {stat.suffix}
                 </span>
               </div>
-              <p className="mt-3 bioring-label text-txt-muted">{stat.label}</p>
+              <p className={cn(tw.label, "mt-3 text-txt-muted")}>{stat.label}</p>
             </div>
           ))}
         </div>

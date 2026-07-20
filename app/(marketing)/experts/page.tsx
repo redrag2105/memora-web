@@ -1,5 +1,8 @@
 "use client";
 
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
+
 import { useState, useMemo } from "react";
 import { Navbar } from "@/components/ui/navbar";
 import { SiteFooter } from "@/components/ui/site-footer";
@@ -20,6 +23,9 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
+
+const luxuryFrame =
+  "rounded-[20px] border border-ring-accent/28 shadow-[0_28px_72px_color-mix(in_srgb,var(--color-ring-secondary)_42%,transparent)]";
 
 export default function ExpertsPage() {
   // State
@@ -76,7 +82,7 @@ export default function ExpertsPage() {
   return (
     <main className="min-h-screen bg-ring-background">
       <Navbar />
-      <div className="bioring-container px-4 pt-8">
+      <div className={cn(tw.container, "px-4 pt-8")}>
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -91,12 +97,12 @@ export default function ExpertsPage() {
       </div>
 
       {/* Page Content */}
-      <section className="bioring-container px-4 py-12 md:py-16">
+      <section className={cn(tw.container, "px-4 py-12 md:py-16")}>
         {/* Header */}
         <ExpertHeader expertCount={filteredExperts.length} />
 
         {/* Controls Section */}
-        <div className="mb-8 space-y-6 bioring-luxury-frame bg-white p-6">
+        <div className={cn(luxuryFrame, "mb-8 space-y-6 bg-white p-6")}>
           {/* Search & Sort Row */}
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
             <ExpertSearch value={search} onChange={setSearch} />
@@ -114,7 +120,7 @@ export default function ExpertsPage() {
         {/* Expert Grid */}
         <ExpertGrid experts={filteredExperts} />
       </section>
-      <SiteFooter className="bioring-surface-light" />
+      <SiteFooter className={tw.surfaceLight} />
     </main>
   );
 }

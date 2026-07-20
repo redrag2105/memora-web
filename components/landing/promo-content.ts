@@ -24,7 +24,7 @@ export const PROMO_STEPS = [
   {
     id: "01",
     title: "Choose & design",
-    body: "Browse the collection and customize stone, metal, and size in Ring Studio. Save your design code to continue on the app.",
+    body: "Pick a ring in Ring Studio and customize stone, metal, and size in 3D. Save your design code to continue on the app.",
     image: "/image/khac.jpg",
   },
   {

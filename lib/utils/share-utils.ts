@@ -14,9 +14,9 @@ interface ShareOptions {
 // Get current page URL
 const getProductUrl = (productId: string): string => {
   if (typeof window !== "undefined") {
-    return `${window.location.origin}/shop/${productId}`;
+    return `${window.location.origin}/studio/${productId}`;
   }
-  return `/shop/${productId}`;
+  return `/studio/${productId}`;
 };
 
 // Share to Facebook

@@ -1,7 +1,10 @@
 "use client";
 
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
+
 import { useRef } from "react";
-import { useMagneticEffect } from "./use-shop-animations";
+import { useMagneticEffect } from "./use-magnetic-effect";
 import { ArrowRight } from "lucide-react";
 
 interface MagneticButtonProps {
@@ -32,9 +35,9 @@ export function MagneticButton({
     "magnetic-btn relative inline-flex items-center justify-center gap-3 font-medium transition-all duration-300 rounded-sm overflow-hidden group cursor-pointer";
 
   const variants = {
-    primary: "promo-btn-primary",
+    primary: tw.btnPrimary,
     secondary: "bg-ring-accent text-ring-secondary hover:opacity-90",
-    outline: "promo-btn-outline",
+    outline: tw.btnOutline,
     ghost: "text-ring-primary hover:bg-ring-primary/5",
   };
 
@@ -50,7 +53,13 @@ export function MagneticButton({
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
       style={style}
-      className={`${baseStyles} ${variants[variant]} ${sizes[size]} ${className} ${disabled ? "cursor-not-allowed opacity-70" : ""}`}
+      className={cn(
+        baseStyles,
+        variants[variant],
+        sizes[size],
+        className,
+        disabled && "cursor-not-allowed opacity-70",
+      )}
     >
       {showIcon ? (
         <>

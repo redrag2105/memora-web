@@ -1,5 +1,8 @@
 "use client";
 
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
+
 import type { Expert, ExpertSortOption } from "@/types/expert-types";
 import { ExpertFilterTags } from "./expert-filter-tags";
 import { ExpertHeader } from "./expert-header";
@@ -52,10 +55,16 @@ export function ExpertGrid({ experts }: { experts: Expert[] }) {
           className="rounded-2xl border border-ring-primary/10 bg-white p-6 shadow-sm"
         >
           <div className="mb-4 flex items-center justify-between">
-            <span className="bioring-label text-ring-accent/75">{expert.location}</span>
-            <span className="text-sm text-ring-primary/45">{expert.experience} yrs</span>
+            <span className={cn(tw.label, "text-ring-accent/75")}>
+              {expert.location}
+            </span>
+            <span className="text-sm text-ring-primary/45">
+              {expert.experience} yrs
+            </span>
           </div>
-          <h3 className="font-serif text-2xl font-medium text-ring-primary">{expert.name}</h3>
+          <h3 className="font-serif text-2xl font-medium text-ring-primary">
+            {expert.name}
+          </h3>
           <p className="mt-1 text-ring-accent">{expert.specialty}</p>
           <p className="mt-4 text-sm leading-6 text-ring-primary/60">{expert.bio}</p>
           <div className="mt-5 flex flex-wrap gap-2">
@@ -70,7 +79,9 @@ export function ExpertGrid({ experts }: { experts: Expert[] }) {
           </div>
           <div className="mt-6 flex items-center justify-between text-sm">
             <span className="text-ring-primary/45">Rating</span>
-            <span className="font-medium text-ring-primary">{expert.rating.toFixed(1)} / 5</span>
+            <span className="font-medium text-ring-primary">
+              {expert.rating.toFixed(1)} / 5
+            </span>
           </div>
         </article>
       ))}

@@ -35,10 +35,10 @@ export function MarketingFooter() {
 
           <div className="grid grid-cols-2 gap-x-10 gap-y-3 text-sm font-medium text-bioring-charcoal sm:grid-cols-3">
             <Link
-              href="/shop"
+              href="/studio"
               className="transition-colors hover:text-bioring-gold-deep"
             >
-              Collection
+              Ring Studio
             </Link>
             <Link
               href="/about"
@@ -47,40 +47,10 @@ export function MarketingFooter() {
               About
             </Link>
             <Link
-              href="/shop/immersive"
+              href="/preview"
               className="transition-colors hover:text-bioring-gold-deep"
             >
               3D Preview
-            </Link>
-            <Link
-              href="/stores"
-              className="transition-colors hover:text-bioring-gold-deep"
-            >
-              Partner Stores
-            </Link>
-            <Link
-              href="/discover"
-              className="transition-colors hover:text-bioring-gold-deep"
-            >
-              Discover
-            </Link>
-            <Link
-              href="/orders"
-              className="transition-colors hover:text-bioring-gold-deep"
-            >
-              Orders
-            </Link>
-            <Link
-              href="/account"
-              className="transition-colors hover:text-bioring-gold-deep"
-            >
-              Account
-            </Link>
-            <Link
-              href="/demo"
-              className="transition-colors hover:text-bioring-gold-deep"
-            >
-              UI Demo
             </Link>
             {sectionLinks.map((link) => (
               <Link

@@ -10,7 +10,7 @@ import { LenisContext } from "./lenis-context";
 
 import { registerLenis } from "./lenis-scroll-bridge";
 import { configureLandingScroll } from "./landing-scroll-config";
-import { OccupiedHero } from "@/components/hero-header";
+import { AvantHero } from "./sections/avant-hero";
 
 import { SectionMorph } from "./sections/section-morph";
 import { SectionProcess } from "./sections/section-process";
@@ -104,7 +104,7 @@ export default function LandingOrchestrator() {
   return (
     <LenisContext.Provider value={lenis}>
       <div ref={containerRef} className="relative w-full overflow-x-clip">
-        <OccupiedHero />
+        <AvantHero />
         <SectionMorph />
         <SectionProcess />
         <SectionMemory />

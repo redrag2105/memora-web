@@ -1,5 +1,7 @@
 "use client";
 
+import { cn } from "@/lib/utils";
+
 import { Suspense } from "react";
 import { Canvas } from "@react-three/fiber";
 import {
@@ -55,7 +57,7 @@ function Scene({ config }: { config: RingStudioConfig }) {
 
 export function RingEditorCanvas({ config, className = "" }: RingEditorCanvasProps) {
   return (
-    <div className={`ring-studio-canvas ${className}`}>
+    <div className={cn("h-[clamp(320px,52vw,480px)] w-full", className)}>
       <Canvas
         shadows
         dpr={[1, 1.75]}

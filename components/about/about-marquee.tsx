@@ -1,5 +1,8 @@
 "use client";
 
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
+
 import { useMarqueeAnimation } from "./use-about-animations";
 
 const brandValues = [
@@ -21,7 +24,7 @@ export function AboutMarquee() {
   return (
     <section
       ref={containerRef}
-      className="bioring-surface-dark relative overflow-hidden py-16"
+      className={cn(tw.surfaceDark, "relative overflow-hidden py-16")}
     >
       <div className="absolute top-0 right-0 left-0 h-px bg-gradient-to-r from-transparent via-ring-accent/50 to-transparent" />
 

@@ -1,5 +1,8 @@
 "use client";
 
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
+
 import { useHeroAnimation } from "./use-about-animations";
 
 export function AboutHero() {
@@ -7,11 +10,14 @@ export function AboutHero() {
 
   return (
     <section className="relative flex min-h-screen items-center justify-center overflow-hidden bg-ring-background pt-20">
-      <div className="bioring-luxury-grain" aria-hidden />
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.045]"
+        aria-hidden
+      />
 
       <div className="relative z-10 mx-auto max-w-6xl px-6 py-32 lg:px-8">
         <div className="mb-8 overflow-hidden">
-          <p className="animate-fade-in-up bioring-label text-ring-primary/50">
+          <p className={cn(tw.label, "animate-fade-in-up text-ring-primary/50")}>
             Our mission
           </p>
         </div>
@@ -27,7 +33,7 @@ export function AboutHero() {
         </div>
 
         <div className="absolute bottom-12 left-1/2 flex -translate-x-1/2 flex-col items-center gap-3">
-          <span className="bioring-label text-ring-primary/40">Scroll</span>
+          <span className={cn(tw.label, "text-ring-primary/40")}>Scroll</span>
           <div className="relative h-12 w-px overflow-hidden bg-ring-primary/15">
             <div className="animate-scroll-line absolute inset-0 bg-ring-accent" />
           </div>

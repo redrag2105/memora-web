@@ -1,10 +1,16 @@
 "use client";
 
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
+
 import Image from "next/image";
 import {
   useTeamGridAnimation,
   useSectionHeadingAnimation,
 } from "./use-about-animations";
+
+const luxuryFrame =
+  "rounded-[20px] border border-ring-accent/28 shadow-[0_28px_72px_color-mix(in_srgb,var(--color-ring-secondary)_42%,transparent)]";
 
 const teamMembers = [
   {
@@ -61,9 +67,9 @@ export function AboutTeam() {
 
   return (
     <section className="bg-ring-background py-32">
-      <div className="bioring-container">
+      <div className={tw.container}>
         <div className="mb-20 max-w-2xl">
-          <span className="bioring-label text-ring-primary/45">The team</span>
+          <span className={cn(tw.label, "text-ring-primary/45")}>The team</span>
           <h2
             ref={headingRef}
             className="mt-4 font-serif text-4xl leading-tight font-medium text-ring-primary lg:text-5xl"
@@ -78,7 +84,12 @@ export function AboutTeam() {
         >
           {teamMembers.map((member, index) => (
             <div key={index} className="team-item group">
-              <div className="bioring-luxury-frame relative aspect-[3/4] overflow-hidden bg-ring-primary/5">
+              <div
+                className={cn(
+                  luxuryFrame,
+                  "relative aspect-[3/4] overflow-hidden bg-ring-primary/5",
+                )}
+              >
                 <Image
                   src={member.image}
                   alt={member.name}
@@ -87,7 +98,9 @@ export function AboutTeam() {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-ring-secondary/70 via-transparent to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
                 <div className="absolute right-0 bottom-0 left-0 translate-y-4 p-6 opacity-0 transition-all duration-500 group-hover:translate-y-0 group-hover:opacity-100">
-                  <p className="bioring-body-sm text-txt-inverse/90">{member.bio}</p>
+                  <p className={cn(tw.bodySm, "text-txt-inverse/90")}>
+                    {member.bio}
+                  </p>
                 </div>
               </div>
 
@@ -95,7 +108,7 @@ export function AboutTeam() {
                 <h3 className="team-name text-lg font-medium text-ring-primary">
                   {member.name}
                 </h3>
-                <p className="team-name mt-1 bioring-body-sm text-ring-primary/50">
+                <p className={cn(tw.bodySm, "team-name mt-1 text-ring-primary/50")}>
                   {member.role}
                 </p>
               </div>
@@ -112,10 +125,10 @@ export function AboutProcess() {
   const { headingRef } = useSectionHeadingAnimation();
 
   return (
-    <section className="bioring-surface-light py-32">
-      <div className="bioring-container">
+    <section className={cn(tw.surfaceLight, "py-32")}>
+      <div className={tw.container}>
         <div className="mb-20 max-w-2xl">
-          <span className="bioring-label text-ring-primary/45">Our process</span>
+          <span className={cn(tw.label, "text-ring-primary/45")}>Our process</span>
           <h2
             ref={headingRef}
             className="mt-4 font-serif text-4xl leading-tight font-medium text-ring-primary lg:text-5xl"
@@ -134,7 +147,9 @@ export function AboutProcess() {
                 <div className="h-px flex-1 bg-ring-primary/10" />
               </div>
 
-              <div className="bioring-luxury-frame relative aspect-[4/3] overflow-hidden">
+              <div
+                className={cn(luxuryFrame, "relative aspect-[4/3] overflow-hidden")}
+              >
                 <Image src={step.image} alt={step.title} fill className="object-cover" />
               </div>
 
@@ -142,7 +157,7 @@ export function AboutProcess() {
                 <h3 className="team-name font-serif text-2xl font-medium text-ring-primary">
                   {step.title}
                 </h3>
-                <p className="team-name mt-3 bioring-body text-ring-primary/65">
+                <p className={cn(tw.bodyLg, "team-name mt-3 text-ring-primary/65")}>
                   {step.description}
                 </p>
               </div>

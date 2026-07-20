@@ -1,5 +1,8 @@
 "use client";
 
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
+
 interface BlogHeaderProps {
   title?: string;
   description?: string;
@@ -11,7 +14,7 @@ export function BlogHeader({
 }: BlogHeaderProps) {
   return (
     <header className="mx-auto mb-16 max-w-2xl text-center">
-      <span className="bioring-label mb-4 inline-block text-ring-accent/70">
+      <span className={cn(tw.label, "mb-4 inline-block text-ring-accent/70")}>
         Editorial
       </span>
 
@@ -19,10 +22,10 @@ export function BlogHeader({
         {title}
       </h1>
 
-      <p className="bioring-body-lg text-ring-primary/60">{description}</p>
+      <p className={cn(tw.bodyLg, "text-ring-primary/60")}>{description}</p>
 
       <div className="mt-8 flex justify-center">
-        <div className="promo-head-line" />
+        <div className={tw.headLine} />
       </div>
     </header>
   );

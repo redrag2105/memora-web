@@ -6,6 +6,11 @@ import { PROMO_JOURNEY, PROMO_STEPS } from "../promo-content";
 import { BiometricTouchPanel } from "./biometric-touch-panel";
 import { useSectionProcessAnimations } from "../use-section-process-animations";
 import { useJourneyCursorPreview, JOURNEY_CURSOR_PLACEHOLDER } from "../hooks/use-journey-cursor-preview";
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
+
+const luxuryFrame =
+  "rounded-[20px] border border-ring-accent/28 shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-ring-accent)_8%,transparent)_inset,0_28px_72px_color-mix(in_srgb,var(--color-ring-secondary)_42%,transparent)]";
 
 export function SectionProcess() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -25,10 +30,19 @@ export function SectionProcess() {
       ? createPortal(
           <div
             ref={previewRef}
-            className="promo-journey-cursor-preview pointer-events-none fixed top-0 left-0 z-[9999] max-md:hidden"
+            className="promo-journey-cursor-preview pointer-events-none fixed top-0 left-0 z-[9999] origin-top-left will-change-[left,top,transform,opacity] drop-shadow-[0_24px_48px_rgba(0,0,0,0.42)] max-md:hidden"
             aria-hidden
           >
-            <div className="promo-journey-cursor-preview-inner bioring-luxury-frame bioring-luxury-vignette overflow-hidden">
+            <div
+              className={cn(
+                "promo-journey-cursor-preview-inner relative overflow-hidden backface-hidden origin-center will-change-[transform,opacity]",
+                luxuryFrame,
+              )}
+            >
+              <div
+                className="pointer-events-none absolute inset-0 z-10 bg-[linear-gradient(165deg,color-mix(in_srgb,var(--color-ring-secondary)_35%,transparent)_0%,transparent_42%,color-mix(in_srgb,var(--color-ring-secondary)_25%,transparent)_100%)]"
+                aria-hidden
+              />
               <div className="relative aspect-[4/3] w-[min(42vw,19rem)] lg:w-[min(36vw,21rem)] min-w-[17rem]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -50,19 +64,29 @@ export function SectionProcess() {
     <section
       ref={sectionRef}
       id="journey"
-      className="section-process bioring-surface-dark relative bioring-section-padding"
+      className={cn("section-process relative", tw.surfaceDark, tw.sectionPadding)}
       aria-label="BioRing O2O journey"
     >
-      <div className="bioring-luxury-grain" aria-hidden />
-
-      <div className="bioring-container relative">
+      <div className={cn(tw.container, "relative")}>
         <header className="promo-journey-head promo-section-head mb-14 md:mb-20">
-          <p className="promo-head-label bioring-label mb-4">{PROMO_JOURNEY.label}</p>
-          <h2 className="promo-head-title bioring-section-title max-w-[14ch] text-txt-inverse">
+          <p
+            className={cn(
+              "promo-head-label mb-4 inline-flex items-center gap-4 before:block before:h-px before:w-10 before:bg-linear-to-r before:from-transparent before:to-ring-accent/55",
+              tw.label,
+            )}
+          >
+            {PROMO_JOURNEY.label}
+          </p>
+          <h2
+            className={cn(
+              "promo-head-title max-w-[14ch] text-txt-inverse",
+              tw.sectionTitle,
+            )}
+          >
             {PROMO_JOURNEY.title}{" "}
-            <em className="bioring-title-accent">{PROMO_JOURNEY.titleAccent}</em>
+            <em className={tw.titleAccent}>{PROMO_JOURNEY.titleAccent}</em>
           </h2>
-          <div className="promo-head-line mt-6" />
+          <div className={cn("promo-head-line mt-6", tw.headLine)} />
         </header>
 
         <div className="promo-journey-body">
@@ -86,17 +110,24 @@ export function SectionProcess() {
                       >
                         {step.id}
                       </span>
-                      <span className="bioring-label text-ring-accent/45">
+                      <span className={cn(tw.label, "text-ring-accent/45")}>
                         {PROMO_JOURNEY.stepLabel} {step.id}
                       </span>
                     </div>
-                    <h3 className="bioring-step-title mt-2.5 text-txt-inverse transition-colors duration-500">
+                    <h3 className="mt-2.5 font-serif text-[clamp(1.625rem,2.8vw,2.125rem)] font-medium leading-[1.15] tracking-[-0.02em] text-txt-inverse transition-colors duration-500">
                       {step.title}
                     </h3>
-                    <p className="mt-2.5 bioring-body text-txt-muted">{step.body}</p>
+                    <p className="mt-2.5 font-sans text-base font-light leading-[1.75] tracking-[0.01em] text-txt-muted">
+                      {step.body}
+                    </p>
                   </div>
 
-                  <div className="promo-step-visual bioring-luxury-frame relative mt-6 overflow-hidden will-change-[clip-path,transform,opacity] md:hidden">
+                  <div
+                    className={cn(
+                      "promo-step-visual relative mt-6 overflow-hidden will-change-[clip-path,transform,opacity] md:hidden",
+                      luxuryFrame,
+                    )}
+                  >
                     <div className="relative aspect-[4/3]">
                       <div className="promo-step-img-inner absolute inset-[-8%] will-change-transform">
                         {/* eslint-disable-next-line @next/next/no-img-element */}

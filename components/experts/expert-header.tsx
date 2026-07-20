@@ -1,5 +1,8 @@
 "use client";
 
+import { tw } from "@/lib/ui/bioring-tw";
+import { cn } from "@/lib/utils";
+
 interface ExpertHeaderProps {
   expertCount: number;
 }
@@ -7,7 +10,7 @@ interface ExpertHeaderProps {
 export function ExpertHeader({ expertCount }: ExpertHeaderProps) {
   return (
     <header className="mx-auto mb-12 max-w-2xl text-center">
-      <span className="bioring-label mb-4 inline-block text-ring-accent/70">
+      <span className={cn(tw.label, "mb-4 inline-block text-ring-accent/70")}>
         Atelier consultants
       </span>
 
@@ -15,12 +18,12 @@ export function ExpertHeader({ expertCount }: ExpertHeaderProps) {
         Design & care specialists
       </h1>
 
-      <p className="mb-2 bioring-body-lg text-ring-primary/60">
+      <p className={cn(tw.bodyLg, "mb-2 text-ring-primary/60")}>
         Book a session for ring design guidance, sizing, engraving options, and
         memory card setup.
       </p>
 
-      <p className="bioring-body-sm text-ring-primary/45">
+      <p className={cn(tw.bodySm, "text-ring-primary/45")}>
         {expertCount} consultant{expertCount !== 1 ? "s" : ""} available
       </p>
     </header>

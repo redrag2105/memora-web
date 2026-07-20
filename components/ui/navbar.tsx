@@ -4,10 +4,10 @@ import React, { useRef, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
-import { Menu, X, ArrowUpRight, ShoppingBag } from "lucide-react";
-import { useCartStore } from "@/lib/stores/cart-store";
+import { Menu, X, ArrowUpRight } from "lucide-react";
 import { subscribeScroll } from "@/components/landing/lenis-scroll-bridge";
 import { BioringLogo } from "@/components/ui/bioring-logo";
+import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
 
 const SCROLL_TOP_THRESHOLD = 40;
@@ -17,23 +17,16 @@ const menuLinks = [
   { label: "Journey", href: "#journey" },
   { label: "Memory", href: "#memory" },
   { label: "Atelier", href: "#atelier" },
-  { label: "Shop", href: "/shop" },
-  { label: "Ring Studio", href: "/shop/studio" },
+  { label: "3D Preview", href: "/preview" },
+  { label: "Ring Studio", href: "/studio" },
 ];
 
 export function Navbar() {
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const [isAtTop, setIsAtTop] = useState(true);
   const tl = useRef<gsap.core.Timeline | null>(null);
-
-  const cartItemCount = useCartStore((state) => state.getItemCount());
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     return subscribeScroll((scrollY) => {
@@ -176,9 +169,10 @@ export function Navbar() {
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
-              href="/shop/studio"
+              href="/studio"
               className={cn(
-                "items-center gap-1.5 rounded-full border border-ring-accent/20 bioring-label text-ring-accent/80 transition-colors hover:border-ring-accent/40 hover:text-ring-accent",
+                "items-center gap-1.5 rounded-full border border-ring-accent/20 text-ring-accent/80 transition-colors hover:border-ring-accent/40 hover:text-ring-accent",
+                tw.label,
                 isCompact
                   ? "hidden px-2.5 py-1 text-[7px] lg:inline-flex"
                   : "hidden px-3 py-1.5 text-[8px] sm:inline-flex",
@@ -186,21 +180,6 @@ export function Navbar() {
               title="Ring Studio"
             >
               Studio
-            </Link>
-
-            <Link
-              href="/cart"
-              className={cn(
-                "relative flex items-center justify-center rounded-full border border-ring-accent/20 text-ring-accent/70 transition-colors hover:border-ring-accent/40 hover:text-ring-accent",
-                isCompact ? "h-7 w-7" : "h-8 w-8",
-              )}
-            >
-              <ShoppingBag size={isCompact ? 14 : 16} />
-              {mounted && cartItemCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-ring-accent text-[10px] font-bold text-ring-secondary">
-                  {cartItemCount > 99 ? "99+" : cartItemCount}
-                </span>
-              )}
             </Link>
 
             <button
@@ -245,7 +224,7 @@ export function Navbar() {
 
           <div className="nav-sidebar hidden h-full w-1/3 flex-col justify-between rounded-3xl border border-ring-accent/15 bg-ring-primary/25 p-6 md:flex">
             <div className="flex items-start justify-between">
-              <div className="bioring-label text-ring-accent/70">Featured</div>
+              <div className={cn(tw.label, "text-ring-accent/70")}>Featured</div>
               <ArrowUpRight size={20} className="text-ring-accent/50" />
             </div>
             <div className="relative flex flex-1 items-center justify-center py-8">
@@ -258,12 +237,12 @@ export function Navbar() {
               </div>
             </div>
             <div>
-              <p className="mb-4 bioring-body-sm text-txt-inverse/55">
+              <p className={cn("mb-4 text-txt-inverse/55", tw.bodySm)}>
                 Biometric engraving — voice, pulse, and touch preserved in gold.
               </p>
               <Link
-                href="/shop/studio"
-                className="promo-btn-primary block w-full py-3 text-center"
+                href="/studio"
+                className={cn(tw.btnPrimary, "block w-full py-3 text-center")}
                 onClick={() => {
                   setIsOpen(false);
                   tl.current?.reverse();
@@ -274,7 +253,12 @@ export function Navbar() {
             </div>
           </div>
 
-          <div className="nav-mobile-footer flex shrink-0 justify-between border-t border-ring-accent/15 pt-4 bioring-label text-txt-inverse/40 md:hidden">
+          <div
+            className={cn(
+              "nav-mobile-footer flex shrink-0 justify-between border-t border-ring-accent/15 pt-4 text-txt-inverse/40 md:hidden",
+              tw.label,
+            )}
+          >
             <span>Instagram</span>
             <span>Pinterest</span>
             <span>Contact</span>
