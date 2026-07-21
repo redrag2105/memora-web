@@ -5,7 +5,7 @@ import Image from "next/image";
 import { ChevronLeft, Sparkles } from "lucide-react";
 import { Navbar } from "@/components/ui/navbar";
 import { SiteFooter } from "@/components/ui/site-footer";
-import { RingStudioEditor } from "@/components/shop/ring-studio-editor";
+import { RingDesigner } from "@/components/shop/ring-designer";
 import { getProductById } from "@/components/shop/product-data";
 import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
@@ -48,7 +48,7 @@ export function RingStudioPage({ productId }: RingStudioPageProps) {
           </h1>
           <p className={cn("mb-8 max-w-md text-shop-body", tw.bodyLg)}>
             The Memory Card Edition is a standalone accessory. Choose a ring
-            design to customize in 3D.
+            model to design in Studio.
           </p>
           <Link
             href="/studio"
@@ -63,37 +63,11 @@ export function RingStudioPage({ productId }: RingStudioPageProps) {
   }
 
   return (
-    <main className="min-h-screen bg-ring-background text-ring-primary">
-      <Navbar />
-
-      <div className={cn(tw.container, "px-6 pt-24")}>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <Link
-            href="/studio"
-            className={cn(
-              tw.label,
-              "inline-flex items-center gap-2 text-shop-muted transition-colors hover:text-ring-accent",
-            )}
-          >
-            <ChevronLeft size={16} />
-            Back to Ring Studio
-          </Link>
-          <Link
-            href="/studio"
-            className={cn(
-              tw.label,
-              "text-shop-muted transition-colors hover:text-ring-accent",
-            )}
-          >
-            Change ring
-          </Link>
-        </div>
-      </div>
-
-      <RingStudioEditor productId={product.id} productName={product.name} />
-
-      <SiteFooter className={tw.surfaceLight} />
-    </main>
+    <RingDesigner
+      productId={product.id}
+      productName={product.name}
+      basePrice={product.price}
+    />
   );
 }
 
@@ -117,11 +91,11 @@ export function RingStudioHub({ products }: RingStudioHubProps) {
           <header className="mb-14 text-center md:mb-20">
             <p className={cn(tw.label, "mb-4 text-shop-muted")}>Ring Studio</p>
             <h1 className={cn(tw.sectionTitle, "mb-4 text-ring-primary")}>
-              Design in <span className={tw.titleAccent}>3D</span>
+              Design your <span className={tw.titleAccent}>ring</span>
             </h1>
             <p className={cn("mx-auto max-w-2xl text-shop-body", tw.bodyLg)}>
-              Pick a ring to customize metal, width, finish, and engraving —
-              then save your design code for the atelier.
+              Choose a model, set specs and biometrics, then generate a design
+              code to open in the BioRing app.
             </p>
             <div className={cn(tw.headLine, "mx-auto mt-6")} />
           </header>
@@ -143,7 +117,7 @@ export function RingStudioHub({ products }: RingStudioHubProps) {
                   />
                   <div className="absolute inset-0 bg-linear-to-t from-ring-secondary/50 via-transparent to-transparent opacity-0 transition-opacity duration-400 group-hover:opacity-100" />
                   <span className="absolute right-4 bottom-4 rounded-full bg-ring-accent px-4 py-2 font-sans text-[9px] tracking-[0.28em] text-ring-secondary uppercase opacity-0 transition-all duration-400 group-hover:opacity-100">
-                    Open editor
+                    Design
                   </span>
                 </div>
                 <div className="p-6">
@@ -154,7 +128,7 @@ export function RingStudioHub({ products }: RingStudioHubProps) {
                     {product.name}
                   </h2>
                   <p className="mt-2 font-serif text-lg text-shop-body">
-                    ${product.price}
+                    From ${product.price}
                   </p>
                 </div>
               </Link>

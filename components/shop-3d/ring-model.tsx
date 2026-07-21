@@ -52,16 +52,23 @@ export function RingModel({ config, autoRotate = true }: RingModelProps) {
   const metalColor = getMetalColor(config.metal);
   const { roughness, metalness } = getFinishParams(config.finish);
 
-  const engravingPoints = useMemo(() => {
-    if (config.engraving === "none") return [];
-    return buildEngravingPoints(config.engraving, ringRadius + tubeRadius * 0.55);
-  }, [config.engraving, tubeRadius]);
-
   const stoneColor = useMemo(() => {
     if (config.stone === "diamond") return "#f4f7ff";
     if (config.stone === "sapphire") return "#4a6fa5";
     return "#ffffff";
   }, [config.stone]);
+
+  const transform = config.engravingTransform ?? { orbit: 0, scale: 1, rotate: 0 };
+  const placement = config.engravingPlacement ?? "outer";
+  const engravingRadius =
+    placement === "inner"
+      ? ringRadius - tubeRadius * 0.35
+      : ringRadius + tubeRadius * 0.55;
+
+  const engravingPoints = useMemo(() => {
+    if (config.engraving === "none") return [];
+    return buildEngravingPoints(config.engraving, engravingRadius);
+  }, [config.engraving, engravingRadius]);
 
   useFrame((_, delta) => {
     if (!groupRef.current || !autoRotate) return;
@@ -92,13 +99,18 @@ export function RingModel({ config, autoRotate = true }: RingModelProps) {
       </mesh>
 
       {config.engraving !== "none" && engravingPoints.length > 0 && (
-        <Line
-          points={engravingPoints}
-          color="#8a7348"
-          lineWidth={1.2}
-          transparent
-          opacity={0.85}
-        />
+        <group
+          rotation={[0, (transform.orbit * Math.PI) / 180, (transform.rotate * Math.PI) / 180]}
+          scale={[transform.scale, transform.scale, transform.scale]}
+        >
+          <Line
+            points={engravingPoints}
+            color="#8a7348"
+            lineWidth={1.2}
+            transparent
+            opacity={placement === "inner" ? 0.7 : 0.85}
+          />
+        </group>
       )}
 
       {config.stone !== "none" && (
