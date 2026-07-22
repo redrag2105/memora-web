@@ -3,19 +3,13 @@
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { landingScrollTrigger, LANDING_SCRUB, LANDING_CURSOR_DESKTOP } from "./landing-scroll-config";
+import { LANDING_SCRUB, landingScrollTrigger } from "./landing-scroll-config";
 import { useLenis } from "./lenis-context";
-import {
-  BIORING_EASE_OUT,
-  BIORING_EASE_SCROLL,
-  BIORING_DURATION,
-} from "./bioring-motion";
+import { BIORING_EASE_OUT } from "./bioring-motion";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const setIndexActive = (index: HTMLElement, active: boolean) => {
-  index.classList.toggle("promo-step-index--active", active);
-};
+const STORY_COORDS = ["12.04N", "21.07E", "44.18N", "88.03E"] as const;
 
 export function useSectionProcessAnimations(
   sectionRef: React.RefObject<HTMLElement | null>,
@@ -30,278 +24,310 @@ export function useSectionProcessAnimations(
       const mm = gsap.matchMedia();
 
       mm.add("(prefers-reduced-motion: reduce)", () => {
-        gsap.set(section.querySelectorAll(".promo-step, .promo-journey-head *, .biometric-touch-panel *"), {
+        const allStoryElements = section.querySelectorAll(
+          ".promo-journey-head *, .story-chapter, .story-card, .story-card-image, .story-mobile-card, .story-mobile-card-image, .story-route, .story-map-node, .story-progress-segment, .story-secret, .story-scanline, .story-orbit, .story-stage-frame",
+        );
+
+        gsap.set(allStoryElements, {
           clearProps: "all",
           autoAlpha: 1,
-          y: 0,
           x: 0,
+          y: 0,
           scale: 1,
-          clipPath: "none",
+          rotation: 0,
+          rotationX: 0,
+          rotationY: 0,
         });
       });
 
-      mm.add("(prefers-reduced-motion: no-preference)", () => {
-        const track = section.querySelector<HTMLElement>(".promo-journey-track");
-        const head = section.querySelector<HTMLElement>(".promo-journey-head");
-
-        if (!track) return;
-
-        const cursorDesktop = window.matchMedia(LANDING_CURSOR_DESKTOP);
-
-        // ── Biometric Touch · 02 ──
-        const biometricPanel = section.querySelector<HTMLElement>(".biometric-touch-panel");
-        if (biometricPanel) {
-          const touchCopy = biometricPanel.querySelector<HTMLElement>(".biometric-touch-copy");
-          const touchFrame = biometricPanel.querySelector<HTMLElement>(".biometric-touch-frame");
-          const touchImg = biometricPanel.querySelector<HTMLElement>(".biometric-touch-img-inner");
-          const touchScan = biometricPanel.querySelector<HTMLElement>(".biometric-touch-scan");
-          const touchRing = biometricPanel.querySelector<HTMLElement>(".biometric-touch-ring");
-          const touchItems = gsap.utils.toArray<HTMLElement>(
-            ".biometric-touch-item",
-            biometricPanel,
+      mm.add(
+        "(max-width: 1023px) and (prefers-reduced-motion: no-preference)",
+        () => {
+          const revealItems = gsap.utils.toArray<HTMLElement>(
+            ".promo-journey-head, .story-chapter",
+            section,
           );
 
-          const bioTl = gsap.timeline({
-            scrollTrigger: landingScrollTrigger({
-              trigger: biometricPanel,
-              start: "top 78%",
-              toggleActions: "play none none none",
-            }),
-          });
+          gsap.set(
+            ".story-card, .story-card-image, .story-route, .story-map-node, .story-progress-segment, .story-secret, .story-scanline, .story-orbit, .story-stage-frame",
+            { clearProps: "all" },
+          );
 
-          if (touchCopy) {
-            const touchLabel = touchCopy.querySelector<HTMLElement>(".biometric-touch-label");
-            if (touchLabel) {
-              bioTl.fromTo(
-                touchLabel,
-                { autoAlpha: 0, y: 12 },
-                { autoAlpha: 1, y: 0, duration: 0.6, ease: BIORING_EASE_OUT },
-              );
-            }
-            bioTl.fromTo(
-              touchCopy,
-              { autoAlpha: 0, y: 28 },
-              { autoAlpha: 1, y: 0, duration: BIORING_DURATION.medium, ease: BIORING_EASE_OUT },
-              touchLabel ? "-=0.35" : 0,
-            );
-          }
-
-          if (!cursorDesktop.matches && touchFrame) {
-            gsap.set(touchFrame, { clipPath: "inset(0% 100% 0% 0% round 18px)" });
-            bioTl.fromTo(
-              touchFrame,
-              { autoAlpha: 0, x: 40 },
-              {
-                autoAlpha: 1,
-                x: 0,
-                clipPath: "inset(0% 0% 0% 0% round 18px)",
-                duration: BIORING_DURATION.slow,
-                ease: BIORING_EASE_SCROLL,
-              },
-              "-=0.55",
-            );
-          }
-
-          if (touchItems.length) {
-            bioTl.fromTo(
-              touchItems,
-              { autoAlpha: 0, x: -16 },
-              {
-                autoAlpha: 1,
-                x: 0,
-                duration: 0.75,
-                stagger: 0.12,
-                ease: BIORING_EASE_OUT,
-              },
-              "-=0.5",
-            );
-          }
-
-          if (!cursorDesktop.matches && touchImg) {
-            gsap.fromTo(
-              touchImg,
-              { scale: 1.16, yPercent: -6, force3D: true },
-              {
-                scale: 1.04,
-                yPercent: 6,
-                ease: "none",
-                scrollTrigger: landingScrollTrigger({
-                  trigger: biometricPanel,
-                  start: "top bottom",
-                  end: "bottom top",
-                  scrub: LANDING_SCRUB.smooth,
-                }),
-              },
-            );
-          }
-
-          if (!cursorDesktop.matches && touchScan) {
-            gsap.fromTo(
-              touchScan,
-              { yPercent: 0, autoAlpha: 0.35, force3D: true },
-              {
-                yPercent: 420,
-                autoAlpha: 0.85,
-                ease: "none",
-                scrollTrigger: landingScrollTrigger({
-                  trigger: biometricPanel,
-                  start: "top 70%",
-                  end: "bottom 30%",
-                  scrub: LANDING_SCRUB.smooth,
-                }),
-              },
-            );
-          }
-
-          if (!cursorDesktop.matches && touchRing) {
-            gsap.fromTo(
-              touchRing,
-              { scale: 0.6, autoAlpha: 0, force3D: true },
-              {
-                scale: 2.4,
-                autoAlpha: 0.55,
-                ease: "none",
-                scrollTrigger: landingScrollTrigger({
-                  trigger: biometricPanel,
-                  start: "top 65%",
-                  end: "bottom 35%",
-                  scrub: LANDING_SCRUB.luxury,
-                }),
-              },
-            );
-          }
-        }
-
-        // ── Header ──
-        if (head) {
-          const line = head.querySelector<HTMLElement>(".promo-head-line");
-          const label = head.querySelector<HTMLElement>(".promo-head-label");
-          const title = head.querySelector<HTMLElement>(".promo-head-title");
-
-          const headTl = gsap.timeline({
-            scrollTrigger: landingScrollTrigger({
-              trigger: head,
-              start: "top 85%",
-              toggleActions: "play none none none",
-            }),
-          });
-
-          if (label) {
-            headTl.fromTo(
-              label,
-              { autoAlpha: 0, y: 14 },
-              { autoAlpha: 1, y: 0, duration: 0.65, ease: BIORING_EASE_OUT },
-            );
-          }
-          if (title) {
-            headTl.fromTo(
-              title,
-              { autoAlpha: 0, y: 28 },
-              {
-                autoAlpha: 1,
-                y: 0,
-                duration: BIORING_DURATION.medium,
-                ease: BIORING_EASE_OUT,
-              },
-              "-=0.3",
-            );
-          }
-          if (line) {
-            headTl.fromTo(
-              line,
-              { scaleX: 0 },
-              { scaleX: 1, duration: 1, ease: BIORING_EASE_SCROLL },
-              "-=0.45",
-            );
-          }
-        }
-
-        const steps = gsap.utils.toArray<HTMLElement>(".promo-step", section);
-
-        steps.forEach((step) => {
-          const visual = step.querySelector<HTMLElement>(".promo-step-visual");
-          const imgInner = step.querySelector<HTMLElement>(".promo-step-img-inner");
-          const copy = step.querySelector<HTMLElement>(".promo-step-copy");
-          const index = step.querySelector<HTMLElement>(".promo-step-index");
-
-          // ── Step enter ──
-          const stepTl = gsap.timeline({
-            scrollTrigger: landingScrollTrigger({
-              trigger: step,
-              start: "top 82%",
-              toggleActions: "play none none reverse",
-            }),
-          });
-
-          if (index) {
-            stepTl.fromTo(
-              index,
-              { autoAlpha: 0, scale: 0.5 },
-              { autoAlpha: 1, scale: 1, duration: 0.5, ease: BIORING_EASE_OUT, force3D: true },
-            );
-          }
-
-          if (visual && !cursorDesktop.matches) {
-            gsap.set(visual, { clipPath: "inset(0% 0% 100% 0% round 18px)" });
-            stepTl.fromTo(
-              visual,
-              { autoAlpha: 0, y: 28, force3D: true },
-              {
-                autoAlpha: 1,
-                y: 0,
-                clipPath: "inset(0% 0% 0% 0% round 18px)",
-                duration: BIORING_DURATION.slow,
-                ease: BIORING_EASE_SCROLL,
-              },
-              "-=0.15",
-            );
-          }
-
-          if (copy) {
-            stepTl.fromTo(
-              copy,
-              { autoAlpha: 0, y: 32, force3D: true },
-              { autoAlpha: 1, y: 0, duration: BIORING_DURATION.medium, ease: BIORING_EASE_OUT },
-              visual && !cursorDesktop.matches ? "-=0.65" : "-=0.15",
-            );
-          }
-
-          if (imgInner && !cursorDesktop.matches) {
-            gsap.fromTo(
-              imgInner,
-              { yPercent: -10, scale: 1.1, force3D: true },
-              {
-                yPercent: 10,
-                scale: 1.02,
-                ease: "none",
-                scrollTrigger: landingScrollTrigger({
-                  trigger: step,
-                  start: "top bottom",
-                  end: "bottom top",
-                  scrub: LANDING_SCRUB.smooth,
-                }),
-              },
-            );
-          }
-
-          if (index) {
-            ScrollTrigger.create({
-              ...landingScrollTrigger({
-                trigger: step,
-                start: "top 55%",
-                end: "bottom 45%",
-                toggleActions: "play reverse play reverse",
+          gsap.fromTo(
+            revealItems,
+            { autoAlpha: 0, y: 28 },
+            {
+              autoAlpha: 1,
+              y: 0,
+              duration: 0.8,
+              ease: BIORING_EASE_OUT,
+              stagger: 0.08,
+              scrollTrigger: landingScrollTrigger({
+                trigger: section,
+                start: "top 78%",
+                toggleActions: "play none none none",
               }),
-              onEnter: () => setIndexActive(index, true),
-              onLeave: () => setIndexActive(index, false),
-              onEnterBack: () => setIndexActive(index, true),
-              onLeaveBack: () => setIndexActive(index, false),
-            });
-          }
-        });
+            },
+          );
 
-        requestAnimationFrame(() => ScrollTrigger.refresh());
-      });
+          gsap.fromTo(
+            ".story-mobile-card",
+            { autoAlpha: 0, y: 22, scale: 0.98 },
+            {
+              autoAlpha: 1,
+              y: 0,
+              scale: 1,
+              duration: 0.7,
+              ease: BIORING_EASE_OUT,
+              stagger: 0.08,
+              scrollTrigger: landingScrollTrigger({
+                trigger: section,
+                start: "top 74%",
+                toggleActions: "play none none none",
+              }),
+            },
+          );
+
+          gsap.fromTo(
+            ".story-mobile-card-image",
+            { scale: 1.08 },
+            {
+              scale: 1,
+              duration: 1,
+              ease: BIORING_EASE_OUT,
+              stagger: 0.08,
+              scrollTrigger: landingScrollTrigger({
+                trigger: section,
+                start: "top 74%",
+                toggleActions: "play none none none",
+              }),
+            },
+          );
+        },
+      );
+
+      mm.add(
+        "(min-width: 1024px) and (prefers-reduced-motion: no-preference)",
+        () => {
+          const head = section.querySelector<HTMLElement>(
+            ".promo-journey-head",
+          );
+          const chapters = gsap.utils.toArray<HTMLElement>(
+            ".story-chapter",
+            section,
+          );
+          const cards = gsap.utils.toArray<HTMLElement>(".story-card", section);
+          const cardImages = gsap.utils.toArray<HTMLElement>(
+            ".story-card-image",
+            section,
+          );
+          const segments = gsap.utils.toArray<HTMLElement>(
+            ".story-progress-segment",
+            section,
+          );
+          const nodes = gsap.utils.toArray<SVGElement>(
+            ".story-map-node",
+            section,
+          );
+          const route = section.querySelector<SVGPathElement>(".story-route");
+          const coordinate =
+            section.querySelector<HTMLElement>(".story-coordinate");
+          const frame =
+            section.querySelector<HTMLElement>(".story-stage-frame");
+          const secret = section.querySelector<HTMLElement>(".story-secret");
+          const scanline =
+            section.querySelector<HTMLElement>(".story-scanline");
+          const orbits = gsap.utils.toArray<HTMLElement>(
+            ".story-orbit",
+            section,
+          );
+
+          if (head) {
+            const label = head.querySelector<HTMLElement>(".promo-head-label");
+            const title = head.querySelector<HTMLElement>(".promo-head-title");
+
+            gsap
+              .timeline({
+                scrollTrigger: landingScrollTrigger({
+                  trigger: head,
+                  start: "top 84%",
+                  toggleActions: "play none none none",
+                }),
+              })
+              .fromTo(
+                label,
+                { autoAlpha: 0, y: 16 },
+                { autoAlpha: 1, y: 0, duration: 0.65, ease: BIORING_EASE_OUT },
+              )
+              .fromTo(
+                title,
+                { autoAlpha: 0, y: 34 },
+                { autoAlpha: 1, y: 0, duration: 1, ease: BIORING_EASE_OUT },
+                "-=0.35",
+              );
+          }
+
+          if (!route || !chapters.length || !cards.length) return;
+
+          const routeLength = route.getTotalLength();
+          const sceneCount = chapters.length;
+          let activeScene = -1;
+
+          gsap.set(route, {
+            strokeDasharray: routeLength,
+            strokeDashoffset: routeLength,
+          });
+          gsap.set(chapters, { autoAlpha: 0, y: 34 });
+          gsap.set(chapters[0], { autoAlpha: 1, y: 0 });
+          gsap.set(segments, {
+            scaleX: 0.08,
+            backgroundColor: "rgba(250,248,245,0.16)",
+          });
+          gsap.set(segments[0], {
+            scaleX: 1,
+            backgroundColor: "rgba(220,201,160,0.78)",
+          });
+          gsap.set(nodes, { scale: 0.72, transformOrigin: "center center" });
+          gsap.set(nodes[0], { scale: 1.2 });
+          gsap.set(cards, {
+            autoAlpha: 0.38,
+            scale: 0.82,
+            rotationX: 8,
+            rotationY: -10,
+            y: 42,
+            filter: "blur(1px)",
+            transformOrigin: "center center",
+          });
+          gsap.set(cards[0], {
+            autoAlpha: 1,
+            scale: 1,
+            rotationX: 0,
+            rotationY: 0,
+            y: 0,
+            filter: "blur(0px)",
+          });
+          gsap.set(cardImages, { scale: 1.16, filter: "blur(1.4px)" });
+          gsap.set(cardImages[0], { filter: "blur(0px)" });
+          gsap.set(frame, {
+            scale: 0.96,
+            rotationY: -7,
+            transformOrigin: "center center",
+          });
+          gsap.set(secret, { autoAlpha: 0.72, y: 24, rotation: -4 });
+          gsap.set(scanline, { scaleX: 0.25, autoAlpha: 0.5 });
+
+          const showScene = (index: number) => {
+            if (index === activeScene) return;
+            activeScene = index;
+
+            chapters.forEach((chapter, chapterIndex) => {
+              gsap.to(chapter, {
+                autoAlpha: chapterIndex === index ? 1 : 0,
+                y: chapterIndex === index ? 0 : chapterIndex < index ? -26 : 26,
+                duration: 0.48,
+                ease: BIORING_EASE_OUT,
+                overwrite: true,
+              });
+            });
+
+            cards.forEach((card, cardIndex) => {
+              const isActive = cardIndex === index;
+
+              gsap.to(card, {
+                autoAlpha: isActive ? 1 : 0.34,
+                scale: isActive ? 1 : 0.84,
+                rotationX: isActive ? 0 : cardIndex < index ? -8 : 8,
+                rotationY: isActive ? 0 : cardIndex < index ? 10 : -10,
+                y: isActive ? 0 : cardIndex < index ? -42 : 42,
+                filter: isActive ? "blur(0px)" : "blur(1px)",
+                zIndex: isActive ? 40 : 12 + cardIndex,
+                duration: 0.7,
+                ease: BIORING_EASE_OUT,
+                overwrite: true,
+              });
+            });
+
+            cardImages.forEach((image, imageIndex) => {
+              const isActive = imageIndex === index;
+
+              gsap.to(image, {
+                filter: isActive ? "blur(0px)" : "blur(1.4px)",
+                scale: isActive ? 1.04 : 1.12,
+                duration: 0.7,
+                ease: BIORING_EASE_OUT,
+                overwrite: true,
+              });
+            });
+
+            segments.forEach((segment, segmentIndex) => {
+              gsap.to(segment, {
+                scaleX: segmentIndex <= index ? 1 : 0.08,
+                backgroundColor:
+                  segmentIndex <= index
+                    ? "rgba(220,201,160,0.78)"
+                    : "rgba(250,248,245,0.16)",
+                duration: 0.38,
+                ease: BIORING_EASE_OUT,
+                overwrite: true,
+              });
+            });
+
+            nodes.forEach((node, nodeIndex) => {
+              gsap.to(node, {
+                scale:
+                  nodeIndex === index ? 1.2 : nodeIndex < index ? 0.92 : 0.72,
+                autoAlpha: nodeIndex <= index ? 1 : 0.55,
+                duration: 0.38,
+                ease: BIORING_EASE_OUT,
+                overwrite: true,
+              });
+            });
+
+            if (coordinate)
+              coordinate.textContent = STORY_COORDS[index] ?? STORY_COORDS[0];
+          };
+
+          const storyTl = gsap.timeline({
+            defaults: { ease: "none" },
+            scrollTrigger: landingScrollTrigger({
+              trigger: section,
+              start: "top top",
+              end: "bottom bottom",
+              scrub: LANDING_SCRUB.luxury,
+              refreshPriority: -4,
+              onUpdate: (self) => {
+                const index = Math.min(
+                  sceneCount - 1,
+                  Math.floor(self.progress * sceneCount),
+                );
+                showScene(index);
+              },
+            }),
+          });
+
+          storyTl
+            .to(route, { strokeDashoffset: 0, duration: 1 }, 0)
+            .to(frame, { rotationY: 6, scale: 1.02, duration: 1 }, 0)
+            .to(
+              scanline,
+              { xPercent: 92, scaleX: 0.7, autoAlpha: 0.18, duration: 1 },
+              0,
+            )
+            .to(secret, { y: -18, rotation: 4, autoAlpha: 1, duration: 1 }, 0)
+            .to(
+              orbits,
+              {
+                rotation: (index) => (index % 2 === 0 ? 22 : -18),
+                duration: 1,
+              },
+              0,
+            )
+            .to(cardImages, { scale: 1, duration: 1 }, 0);
+
+          showScene(0);
+          requestAnimationFrame(() => ScrollTrigger.refresh());
+        },
+      );
 
       return () => mm.revert();
     },

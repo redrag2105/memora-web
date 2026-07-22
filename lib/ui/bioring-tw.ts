@@ -15,14 +15,13 @@ export const tw = {
   surfaceLight:
     "bg-ring-background bg-[radial-gradient(ellipse_90%_70%_at_80%_20%,color-mix(in_srgb,var(--color-ring-accent)_7%,transparent),transparent_60%)] text-ring-primary",
   btnPrimary:
-    "rounded-full border border-ring-accent-soft/80 bg-linear-to-br from-ring-accent-soft to-ring-accent font-sans text-[10px] tracking-[0.28em] text-ring-secondary uppercase shadow-[0_8px_32px_color-mix(in_srgb,var(--color-ring-accent)_22%,transparent)] transition-all duration-500 hover:-translate-y-0.5 hover:shadow-[0_14px_40px_color-mix(in_srgb,var(--color-ring-accent)_32%,transparent)]",
+    "rounded-full border border-ring-accent/55 bg-[rgba(255,252,246,0.78)] font-sans text-[10px] font-medium tracking-[0.32em] text-ring-primary/88 uppercase shadow-[0_10px_28px_rgba(201,173,122,0.14),inset_0_1px_0_rgba(255,255,255,0.86)] backdrop-blur-md transition-all duration-500 hover:-translate-y-0.5 hover:border-ring-accent/80 hover:bg-white/90 hover:text-ring-primary",
   btnOutline:
-    "rounded-full border border-ring-accent/40 bg-transparent font-sans text-[10px] tracking-[0.28em] text-txt-inverse uppercase transition-all duration-500 hover:-translate-y-0.5 hover:border-ring-accent/55 hover:bg-ring-accent/10",
+    "rounded-full border border-ring-primary/18 bg-transparent font-sans text-[10px] font-medium tracking-[0.32em] text-ring-primary/72 uppercase backdrop-blur-md transition-all duration-500 hover:-translate-y-0.5 hover:border-ring-accent/55 hover:bg-white/45 hover:text-ring-primary",
   footer:
-    "border-t border-ring-accent/15 bg-linear-to-b from-ring-secondary to-[color-mix(in_srgb,var(--color-ring-secondary)_85%,black)]",
+    "border-t border-ring-accent/12 bg-[linear-gradient(180deg,#071114_0%,#050707_100%)] text-txt-inverse",
   footerMark:
-    "font-serif text-[clamp(1.25rem,2vw,1.5rem)] font-normal tracking-[0.42em] text-ring-accent/75 uppercase",
-  headLine:
-    "h-px w-[4.5rem] bg-linear-to-r from-ring-accent/70 to-transparent",
+    "font-serif text-[clamp(1.15rem,1.7vw,1.35rem)] font-normal tracking-[0.42em] text-ring-accent/68 uppercase",
+  headLine: "h-px w-[4.5rem] bg-linear-to-r from-ring-accent/70 to-transparent",
   motionLayer: "will-change-[transform,opacity]",
 } as const;

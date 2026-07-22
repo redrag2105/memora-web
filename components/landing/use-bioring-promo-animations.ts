@@ -32,7 +32,6 @@ export function useBioringPromoAnimations(
         gsap.set(
           [
             ".promo-memory-col",
-            ".promo-cta-inner",
             ".promo-section-head",
           ],
           { clearProps: "all", autoAlpha: 1, y: 0, scale: 1 },
@@ -136,25 +135,6 @@ export function useBioringPromoAnimations(
               },
             );
           }
-        }
-
-        const cta = root.querySelector<HTMLElement>(".section-cta");
-        if (cta) {
-          gsap.fromTo(
-            ".promo-cta-inner",
-            { autoAlpha: 0, y: 36, force3D: true },
-            {
-              autoAlpha: 1,
-              y: 0,
-              duration: BIORING_DURATION.slow,
-              ease: BIORING_EASE_OUT,
-              scrollTrigger: landingScrollTrigger({
-                trigger: cta,
-                start: "top 78%",
-                toggleActions: "play none none none",
-              }),
-            },
-          );
         }
       });
 

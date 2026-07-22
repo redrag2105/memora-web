@@ -190,6 +190,89 @@ body {
   -ms-overflow-style: none;
 }
 
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: clip;
+}
+
+.section-morph-pin,
+.process-story-pin,
+.memory-portal-pin,
+.section-design-ring,
+.morph-master-inner,
+.morph-clip-wrapper,
+.morph-image-inner-a,
+.morph-image-inner-b,
+.story-card,
+.story-card-image,
+.memory-card,
+.memory-title-char,
+.memory-cta-morph-space,
+.memory-cta-morph-content {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .landing-custom-cursor,
+  .landing-custom-cursor * {
+    cursor: none;
+  }
+}
+
+body.memory-cursor-light .custom-cursor-root {
+  mix-blend-mode: normal;
+}
+
+body.cta-cursor-contrast .custom-cursor-root {
+  mix-blend-mode: normal;
+}
+
+body.memory-cursor-light .custom-cursor-ring {
+  border-color: rgba(6, 20, 27, 0.95);
+  background-color: rgba(6, 20, 27, 0.08);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.86),
+    0 0 0 2px rgba(6, 20, 27, 0.1),
+    0 0 24px rgba(6, 20, 27, 0.22);
+}
+
+body.cta-cursor-contrast .custom-cursor-ring {
+  border-color: rgba(0, 16, 22, 0.98);
+  background-color: rgba(0, 16, 22, 0.12);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.96),
+    0 0 0 3px rgba(0, 16, 22, 0.12),
+    0 14px 34px rgba(0, 16, 22, 0.24);
+}
+
+body.memory-cursor-light .custom-cursor-dot {
+  background-color: #06141b;
+  box-shadow:
+    0 0 0 1.5px rgba(255, 255, 255, 0.88),
+    0 0 12px rgba(6, 20, 27, 0.48),
+    0 0 22px rgba(201, 173, 122, 0.22);
+}
+
+body.cta-cursor-contrast .custom-cursor-dot {
+  background-color: #001016;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.95),
+    0 0 14px rgba(0, 16, 22, 0.45);
+}
+
 /* Cipher component primitives */
 .cipher-shadow-sm {
   box-shadow: rgb(90, 99, 106) 0.5px 0px 0px 0px inset;
@@ -289,7 +372,11 @@ body {
 }
 
 .gradient-text-glow {
-  background: linear-gradient(135deg, var(--color-cipher-5) 0%, var(--color-cipher-3) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--color-cipher-5) 0%,
+    var(--color-cipher-3) 100%
+  );
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;

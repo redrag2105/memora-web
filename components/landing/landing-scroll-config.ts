@@ -4,7 +4,9 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 /** Scroller đồng bộ với Lenis proxy trong landing-orchestrator */
 export const LANDING_SCROLLER =
-  typeof document !== "undefined" ? document.documentElement : (null as unknown as HTMLElement);
+  typeof document !== "undefined"
+    ? document.documentElement
+    : (null as unknown as HTMLElement);
 
 let configured = false;
 
@@ -18,11 +20,7 @@ export function configureLandingScroll() {
     autoRefreshEvents: "visibilitychange,DOMContentLoaded,load",
   });
 
-  // touch + wheel only — omit "pointer" to disable click-and-drag scrolling
-  ScrollTrigger.normalizeScroll({
-    allowNestedScroll: true,
-    type: "touch,wheel",
-  });
+  // Lenis owns wheel/touch inertia. Avoid intercepting input twice.
 }
 
 type ScrollDefaults = ScrollTrigger.Vars;
@@ -32,15 +30,15 @@ export function landingScrollTrigger(vars: ScrollDefaults): ScrollDefaults {
   return {
     scroller: LANDING_SCROLLER,
     invalidateOnRefresh: true,
-    fastScrollEnd: true,
+    anticipatePin: 1,
     ...vars,
   };
 }
 
 export const LANDING_SCRUB = {
-  tight: 0.42,
-  smooth: 0.68,
-  luxury: 0.88,
+  tight: 0.5,
+  smooth: 0.82,
+  luxury: 1.08,
 } as const;
 
 /** Desktop có hover preview — giảm scrub parallax */

@@ -40,6 +40,8 @@ export function SectionMorph() {
       aria-label="Capabilities showcase"
     >
       <div className="section-morph-pin relative h-screen w-full overflow-hidden">
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-40 h-40 bg-[linear-gradient(to_bottom,var(--color-ring-secondary)_0%,color-mix(in_srgb,var(--color-ring-secondary)_72%,transparent)_45%,transparent_100%)]" />
+        <div className="pointer-events-none absolute inset-x-[8%] top-[-4rem] z-40 h-32 bg-[radial-gradient(ellipse_70%_100%_at_50%_0%,color-mix(in_srgb,var(--color-ring-accent)_8%,transparent),transparent_74%)] blur-2xl" />
         <SectionStructuralGrid className="z-50" />
 
         <div className="section-morph-stage relative z-10 grid h-full w-full grid-cols-12 grid-rows-12">
@@ -51,7 +53,7 @@ export function SectionMorph() {
             style={{ gridColumn: textGridCol, gridRow: contentGridRow }}
           >
             <p
-              className="morph-story-copy max-w-[32ch] font-sans text-[clamp(1.0625rem,2vw,1.375rem)] font-normal leading-[1.7] tracking-[0.01em] text-txt-inverse/90 md:text-[clamp(1.125rem,1.65vw,1.5rem)]"
+              className="morph-story-copy max-w-[25ch] font-serif text-[clamp(1.45rem,2.7vw,2.28rem)] font-normal leading-[1.28] tracking-normal text-txt-inverse/88"
             >
               {MORPH_STORY_A}
             </p>
@@ -65,7 +67,7 @@ export function SectionMorph() {
             style={{ gridColumn: textBGridCol, gridRow: contentGridRow }}
           >
             <p
-              className="morph-story-copy max-w-[32ch] font-sans text-[clamp(1.0625rem,2vw,1.375rem)] font-normal leading-[1.7] tracking-[0.01em] text-txt-inverse/90 md:text-[clamp(1.125rem,1.65vw,1.5rem)]"
+              className="morph-story-copy max-w-[25ch] font-serif text-[clamp(1.45rem,2.7vw,2.28rem)] font-normal leading-[1.28] tracking-normal text-txt-inverse/88"
             >
               {MORPH_STORY_B}
             </p>
@@ -126,6 +128,7 @@ export function SectionMorph() {
             <div className="morph-progress-fill h-full w-full origin-left scale-x-0 bg-ring-accent/70 will-change-transform" />
           </div>
         </div>
+
       </div>
     </section>
   );
