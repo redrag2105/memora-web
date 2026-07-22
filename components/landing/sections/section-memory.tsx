@@ -341,7 +341,7 @@ export function SectionMemory() {
               </p>
               <div className="mt-14 flex items-center justify-center">
                 <Link
-                  href="/studio"
+                  href="/collection"
                   className={cn(
                     tw.btnPrimary,
                     "pointer-events-auto inline-flex min-w-[220px] items-center justify-center px-9 py-4",

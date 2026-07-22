@@ -17,8 +17,7 @@ const menuLinks = [
   { label: "Journey", href: "#journey" },
   { label: "Memory", href: "#memory" },
   { label: "Atelier", href: "#atelier" },
-  { label: "3D Preview", href: "/preview" },
-  { label: "Ring Studio", href: "/studio" },
+  { label: "Collection", href: "/collection" },
 ];
 
 export function Navbar() {
@@ -169,7 +168,7 @@ export function Navbar() {
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
-              href="/studio"
+              href="/collection"
               className={cn(
                 "items-center gap-1.5 rounded-full border border-ring-accent/20 text-ring-accent/80 transition-colors hover:border-ring-accent/40 hover:text-ring-accent",
                 tw.label,
@@ -179,7 +178,7 @@ export function Navbar() {
               )}
               title="Ring Studio"
             >
-              Studio
+                Collection
             </Link>
 
             <button
@@ -241,14 +240,14 @@ export function Navbar() {
                 Biometric engraving — voice, pulse, and touch preserved in gold.
               </p>
               <Link
-                href="/studio"
+                href="/collection"
                 className={cn(tw.btnPrimary, "block w-full py-3 text-center")}
                 onClick={() => {
                   setIsOpen(false);
                   tl.current?.reverse();
                 }}
               >
-                Ring Studio
+                Collection
               </Link>
             </div>
           </div>

@@ -26,7 +26,7 @@ export function RingStudioPage({ productId }: RingStudioPageProps) {
             Ring not found
           </h1>
           <Link
-            href="/studio"
+            href="/collection"
             className={cn(tw.label, "text-ring-accent hover:underline")}
           >
             ← Back to Ring Studio
@@ -51,7 +51,7 @@ export function RingStudioPage({ productId }: RingStudioPageProps) {
             model to design in Studio.
           </p>
           <Link
-            href="/studio"
+            href="/collection"
             className={cn(tw.btnPrimary, "inline-flex px-8 py-3")}
           >
             Browse rings
@@ -104,7 +104,7 @@ export function RingStudioHub({ products }: RingStudioHubProps) {
             {products.map((product) => (
               <Link
                 key={product.id}
-                href={`/studio/${product.id}`}
+                href="/collection"
                 className="group overflow-hidden rounded-[1.25rem] border border-ring-accent/16 bg-white transition-all duration-400 hover:border-ring-accent/35 hover:shadow-xl hover:shadow-ring-primary/8"
               >
                 <div className="relative aspect-4/3 overflow-hidden bg-ring-background-warm">

@@ -187,7 +187,7 @@ export function ProductOverlay({
 
         <div className="pointer-events-auto pt-4">
           <Link
-            href={`/studio/${product.id}`}
+            href="/collection"
             className="preview-cta inline-flex items-center rounded-full bg-white px-7 py-3.5 font-medium text-black transition-all duration-300 hover:shadow-2xl"
           >
             Design in 3D

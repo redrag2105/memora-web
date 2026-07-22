@@ -35,22 +35,16 @@ export function MarketingFooter() {
 
           <div className="grid grid-cols-2 gap-x-10 gap-y-3 text-sm font-medium text-bioring-charcoal sm:grid-cols-3">
             <Link
-              href="/studio"
+              href="/collection"
               className="transition-colors hover:text-bioring-gold-deep"
             >
-              Ring Studio
+              Collection
             </Link>
             <Link
               href="/about"
               className="transition-colors hover:text-bioring-gold-deep"
             >
               About
-            </Link>
-            <Link
-              href="/preview"
-              className="transition-colors hover:text-bioring-gold-deep"
-            >
-              3D Preview
             </Link>
             {sectionLinks.map((link) => (
               <Link

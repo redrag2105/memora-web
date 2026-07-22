@@ -11,8 +11,7 @@ const menuLinks = [
   { label: "Living Memory", href: "/#living-memory" },
   { label: "Manifesto", href: "/#manifesto" },
   { label: "Atelier", href: "/#atelier" },
-  { label: "Ring Studio", href: "/studio" },
-  { label: "3D Preview", href: "/preview" },
+  { label: "Collection", href: "/collection" },
   { label: "About", href: "/about" },
 ];
 
@@ -195,7 +194,7 @@ export function NavbarClient({
     ? "flex h-8 w-8 items-center justify-center rounded-full bg-ring-primary/5"
     : "flex h-8 w-8 items-center justify-center rounded-full bg-ink/5";
 
-  const isStudioDesign = /^\/studio\/[^/]+\/?$/.test(pathname);
+  const isStudioDesign = false;
   if (isStudioDesign) {
     return null;
   }
@@ -287,10 +286,10 @@ export function NavbarClient({
                 Engrave a voice waveform and unlock memories through QR.
               </p>
               <Link
-                href="/studio"
+                href="/collection"
                 className="block w-full cursor-pointer rounded-xl bg-ink py-3 text-center text-sm font-bold text-white transition-colors hover:bg-bioring-gold-deep"
               >
-                Open Ring Studio
+                View Collection
               </Link>
             </div>
           </div>

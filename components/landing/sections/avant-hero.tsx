@@ -207,13 +207,13 @@ export function AvantHero() {
               <div className="flex items-center gap-4 max-sm:flex-wrap">
                 <Link
                   data-hero-reveal
-                  href="/studio"
+                  href="/collection"
                   className={cn(
                     tw.btnPrimary,
                     "inline-flex min-w-[220px] items-center justify-center px-7 py-3.5",
                   )}
                 >
-                  Design your ring
+                  View collection
                 </Link>
                 <div
                   data-hero-reveal

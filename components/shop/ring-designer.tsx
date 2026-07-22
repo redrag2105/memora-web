@@ -408,7 +408,7 @@ export function RingDesigner({
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between px-5 pt-5 md:px-8 md:pt-7">
         <div className="pointer-events-auto max-w-[min(100%,22rem)]">
           <Link
-            href="/studio"
+            href="/collection"
             className="mb-3 inline-flex items-center gap-1 font-sans text-[10px] tracking-[0.2em] text-neutral-500 uppercase transition-colors hover:text-neutral-800"
           >
             <ChevronLeft size={14} />
@@ -750,7 +750,7 @@ function ComponentsMenu({
 
         <div className="mt-10 border-t border-neutral-100 pt-5">
           <Link
-            href="/studio"
+            href="/collection"
             className="font-sans text-sm text-neutral-600 transition-colors hover:text-neutral-900"
           >
             Change ring model
@@ -911,7 +911,7 @@ function SizePanel({
       </div>
 
       <Link
-        href="/studio/size-guide"
+        href="/collection"
         className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-4 py-2.5 font-sans text-sm text-neutral-700 transition-colors hover:border-neutral-400 hover:text-neutral-900"
       >
         <Ruler size={16} className="text-neutral-500" />

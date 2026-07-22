@@ -31,12 +31,12 @@ export default function AboutPage() {
             Ready to design your ring?
           </h2>
           <p className={cn("mx-auto mt-6 max-w-2xl text-txt-muted", tw.bodyLg)}>
-            Start in Ring Studio or visit an atelier for the full biometric
+            Start with the Collection or visit an atelier for the full biometric
             experience.
           </p>
           <div className="mt-10 flex flex-col justify-center gap-4 sm:flex-row">
-            <Link href="/studio" className={cn(tw.btnPrimary, "inline-flex px-10 py-4")}>
-              Open Ring Studio
+            <Link href="/collection" className={cn(tw.btnPrimary, "inline-flex px-10 py-4")}>
+              View Collection
             </Link>
             <Link href="/#atelier" className={cn(tw.btnOutline, "inline-flex px-10 py-4")}>
               Find an atelier
