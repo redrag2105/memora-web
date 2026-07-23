@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 
 export function SiteFooter({ className = "" }: { className?: string }) {
   const footerRef = useRef<HTMLElement>(null);
+  const hasSurfaceOverride = className.includes("bg-");
 
   useGSAP(
     () => {
@@ -59,13 +60,18 @@ export function SiteFooter({ className = "" }: { className?: string }) {
       ref={footerRef}
       id="contact"
       className={cn(
-        tw.footer,
-        "relative -mt-px min-h-[29rem] overflow-hidden px-6 pt-[clamp(10.5rem,18vw,14.5rem)] pb-12 text-center md:px-16 md:pb-14",
+        "relative -mt-px min-h-[29rem] overflow-hidden border-t border-ring-accent/12 px-6 pt-[clamp(10.5rem,18vw,14.5rem)] pb-12 text-center text-txt-inverse md:px-16 md:pb-14",
         className,
       )}
     >
+      {!hasSurfaceOverride && (
+        <div
+          className="pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,#071114_0%,#050707_100%)]"
+          aria-hidden="true"
+        />
+      )}
       <svg
-        className="footer-curve pointer-events-none absolute inset-x-0 top-[-1px] h-[clamp(10.5rem,18vw,15rem)] w-full will-change-transform"
+        className="footer-curve pointer-events-none absolute inset-x-0 top-[-1px] z-20 h-[clamp(10.5rem,18vw,15rem)] w-full will-change-transform"
         viewBox="0 0 1440 300"
         preserveAspectRatio="none"
         aria-hidden="true"
@@ -77,14 +83,14 @@ export function SiteFooter({ className = "" }: { className?: string }) {
         />
       </svg>
       <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_42%_at_50%_18%,rgba(201,173,122,0.12),transparent_64%),radial-gradient(ellipse_76%_48%_at_50%_110%,rgba(26,51,64,0.28),transparent_70%)]"
+        className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_70%_42%_at_50%_18%,rgba(201,173,122,0.12),transparent_64%),radial-gradient(ellipse_76%_48%_at_50%_110%,rgba(26,51,64,0.28),transparent_70%)]"
         aria-hidden="true"
       />
       <a
         href="#top"
         className={cn(
           tw.label,
-          "footer-back-top absolute top-[clamp(4.15rem,7.6vw,5.9rem)] left-1/2 z-20 -translate-x-1/2 text-ring-primary/58 opacity-0 transition-colors duration-300 hover:text-ring-primary",
+          "footer-back-top absolute top-[clamp(4.15rem,7.6vw,5.9rem)] left-1/2 z-30 -translate-x-1/2 text-ring-primary/58 opacity-0 transition-colors duration-300 hover:text-ring-primary",
         )}
       >
         Back to top
@@ -94,7 +100,7 @@ export function SiteFooter({ className = "" }: { className?: string }) {
         />
       </a>
 
-      <div className="footer-content relative mx-auto flex min-h-[13.5rem] w-full max-w-6xl flex-col justify-center gap-9 opacity-0 will-change-[transform,opacity]">
+      <div className="footer-content relative z-30 mx-auto flex min-h-[13.5rem] w-full max-w-6xl flex-col justify-center gap-9 opacity-0 will-change-[transform,opacity]">
         <div className="grid items-center gap-12 text-center md:grid-cols-2">
           <div className="mx-auto max-w-xs md:mx-0 md:text-left">
             <p className={tw.footerMark}>BioRing</p>

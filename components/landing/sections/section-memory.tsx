@@ -1,12 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { PROMO_CTA } from "../promo-content";
 import { useSectionMemoryPortalAnimation } from "../use-section-memory-portal-animation";
-import { tw } from "@/lib/ui/bioring-tw";
-import { cn } from "@/lib/utils";
 
 const MEMORY_CARDS = [
   {
@@ -161,7 +157,7 @@ export function SectionMemory() {
     <section
       ref={sectionRef}
       id="memory"
-      className="section-memory-portal relative z-20 -mt-px h-[560svh] overflow-clip bg-[#050606]"
+      className="section-memory-portal relative z-20 -mt-px h-[660svh] overflow-clip bg-[#050606]"
       aria-label="BioRing memory card portal"
     >
       <div className="memory-portal-pin sticky top-0 h-svh min-h-svh overflow-hidden bg-[#050606]">
@@ -274,40 +270,36 @@ export function SectionMemory() {
               <article
                 key={card.randomKey}
                 data-cursor-intent
-                className={`memory-card relative min-h-[15rem] overflow-hidden rounded-[0.5rem] border border-[#d9c395]/45 p-5 text-[#173844] opacity-0 shadow-[0_26px_80px_rgba(52,119,133,0.12),0_10px_40px_rgba(201,173,122,0.09),inset_0_1px_0_rgba(255,255,255,0.94)] backdrop-blur-xl will-change-[transform,opacity] md:absolute md:min-h-[11.5rem] md:p-5 lg:p-6 ${card.pattern} ${card.slot}`}
+                className={`memory-card relative min-h-[15rem] overflow-hidden rounded-[0.5rem] border border-[#b89552]/72 bg-[#d9c08a] p-5 text-[#173844] opacity-0 shadow-[0_30px_86px_rgba(52,119,133,0.24),0_16px_48px_rgba(201,173,122,0.2),inset_0_1px_0_rgba(255,255,255,0.78)] backdrop-blur-md will-change-[transform,opacity] md:absolute md:min-h-[11.5rem] md:p-5 lg:p-6 ${card.pattern} ${card.slot}`}
               >
                 <div
-                  className="absolute inset-[0.55rem] rounded-[0.35rem] border border-[#d9c395]/34"
+                  className="absolute inset-[0.55rem] rounded-[0.35rem] border border-[#c9ad7a]/48"
                   aria-hidden
                 />
                 <div
-                  className="absolute inset-0 bg-[radial-gradient(ellipse_70%_34%_at_50%_0%,rgba(255,255,255,0.92),transparent_64%),linear-gradient(160deg,rgba(255,255,255,0.42),rgba(190,235,243,0.18)_48%,rgba(220,201,160,0.14))]"
-                  aria-hidden
-                />
-                <div
-                  className="absolute top-5 right-5 flex h-12 w-20 items-center justify-center rounded-[0.35rem] border border-[#c9ad7a]/24 bg-white/34 font-sans text-[9px] tracking-[0.24em] text-[#977b42]/62 uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.68)]"
+                  className="absolute top-5 right-5 flex h-12 w-20 items-center justify-center rounded-[0.35rem] border border-[#b89552]/40 bg-[#f0e3c4]/58 font-sans text-[9px] tracking-[0.24em] text-[#765d2d]/82 uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.68)]"
                   aria-hidden
                 >
                   {card.motif}
                 </div>
-                <div className="relative">
-                  <p className="font-sans text-[10px] tracking-[0.36em] text-[#977b42]/72 uppercase">
+                <div className="relative z-10">
+                  <p className="font-sans text-[10px] tracking-[0.36em] text-[#7f642f]/88 uppercase">
                     {card.label}
                   </p>
-                  <div className="mt-7 h-px w-14 bg-linear-to-r from-[#c9ad7a]/60 to-transparent" />
+                  <div className="mt-7 h-px w-14 bg-linear-to-r from-[#b89552]/82 to-transparent" />
                   <h3 className="mt-5 max-w-[10ch] font-serif text-[clamp(1.85rem,3vw,2.7rem)] leading-[0.94] font-medium tracking-normal text-[#183945]">
                     {card.title}
                   </h3>
-                  <p className="mt-4 max-w-[15.5rem] font-sans text-[0.78rem] leading-[1.62] font-light tracking-[0.01em] text-[#244d58]/66">
+                  <p className="mt-4 max-w-[15.5rem] font-sans text-[0.78rem] leading-[1.62] font-light tracking-[0.01em] text-[#244d58]/82">
                     {card.detail}
                   </p>
                 </div>
                 <div
-                  className="absolute right-7 bottom-8 h-px w-20 bg-linear-to-r from-transparent via-[#c9ad7a]/34 to-transparent"
+                  className="absolute right-7 bottom-8 h-px w-20 bg-linear-to-r from-transparent via-[#b89552]/48 to-transparent"
                   aria-hidden
                 />
                 <div
-                  className="absolute right-6 bottom-6 font-serif text-[3.75rem] leading-none text-[#c9ad7a]/16"
+                  className="absolute right-6 bottom-6 font-serif text-[3.75rem] leading-none text-[#b89552]/24"
                   aria-hidden
                 >
                   {String(index + 1).padStart(2, "0")}
@@ -316,42 +308,6 @@ export function SectionMemory() {
             ))}
           </div>
 
-          <div className="memory-cta-morph-space pointer-events-none absolute inset-0 z-[80] flex items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_48%_24%_at_50%_20%,rgba(255,255,255,0.96),transparent_72%),radial-gradient(ellipse_42%_24%_at_22%_78%,rgba(201,173,122,0.16),transparent_74%),linear-gradient(180deg,#fbfaf5_0%,#f6f1e8_48%,#eee7dc_100%)] px-[clamp(1.25rem,5vw,4.5rem)] opacity-0">
-            <div
-              className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgba(23,56,68,0.045)_1px,transparent_1px),linear-gradient(180deg,rgba(201,173,122,0.07)_1px,transparent_1px)] [background-size:84px_84px] opacity-45"
-              aria-hidden
-            />
-            <div
-              className="pointer-events-none absolute inset-x-[18%] top-[46%] h-px bg-linear-to-r from-transparent via-[#c9ad7a]/38 to-transparent"
-              aria-hidden
-            />
-            <div className="memory-cta-morph-content relative mx-auto max-w-[72rem] text-center text-[#173844] opacity-0">
-              <p className="font-sans text-[10px] tracking-[0.38em] text-[#977b42]/70 uppercase">
-                {PROMO_CTA.label}
-              </p>
-              <h2 className="mt-6 max-w-[9ch] font-serif text-[clamp(4.4rem,9vw,9.4rem)] leading-[0.82] font-medium tracking-normal text-[#183945]/92">
-                Begin at the atelier
-              </h2>
-              <div
-                className="mx-auto mt-8 h-px w-[min(26rem,70vw)] bg-linear-to-r from-transparent via-[#c9ad7a]/42 to-transparent"
-                aria-hidden
-              />
-              <p className="mx-auto mt-8 max-w-[35rem] font-sans text-base leading-[1.82] font-light tracking-[0.01em] text-[#244d58]/66 md:text-[1.05rem]">
-                {PROMO_CTA.body}
-              </p>
-              <div className="mt-14 flex items-center justify-center">
-                <Link
-                  href="/collection"
-                  className={cn(
-                    tw.btnPrimary,
-                    "pointer-events-auto inline-flex min-w-[220px] items-center justify-center px-9 py-4",
-                  )}
-                >
-                  Design Now
-                </Link>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
     </section>

@@ -50,12 +50,6 @@ export function useSectionMemoryPortalAnimation(
         ".memory-title-char",
         section,
       );
-      const ctaMorphSpace = section.querySelector<HTMLElement>(
-        ".memory-cta-morph-space",
-      );
-      const ctaMorphContent = section.querySelector<HTMLElement>(
-        ".memory-cta-morph-content",
-      );
       const sparkles = gsap.utils.toArray<HTMLElement>(
         ".memory-sparkle",
         section,
@@ -73,8 +67,6 @@ export function useSectionMemoryPortalAnimation(
         exitGlow,
         cardStage,
         cardTitle,
-        ctaMorphSpace,
-        ctaMorphContent,
         clouds,
       ].filter(Boolean);
 
@@ -87,11 +79,9 @@ export function useSectionMemoryPortalAnimation(
         gsap.set(core, { opacity: 1 });
         gsap.set(text, { opacity: 1 });
         document.body.classList.add("memory-cursor-light");
-        document.body.classList.add("cta-cursor-contrast");
 
         return () => {
           document.body.classList.remove("memory-cursor-light");
-          document.body.classList.remove("cta-cursor-contrast");
         };
       });
 
@@ -142,21 +132,17 @@ export function useSectionMemoryPortalAnimation(
           filter: "blur(0px)",
           transformOrigin: "50% 50%",
         });
-        gsap.set(ctaMorphSpace, {
-          autoAlpha: 0,
-          pointerEvents: "none",
-          scale: 1.02,
-        });
-        gsap.set(ctaMorphContent, { autoAlpha: 0, y: 32, scale: 0.96 });
         gsap.set(clouds, { xPercent: -2, yPercent: 1, scale: 1.04 });
         gsap.set(memoryCards, {
           autoAlpha: 0,
-          y: 62,
-          scale: 0.92,
-          rotationX: 9,
+          y: "86vh",
+          scale: 0.965,
+          rotationX: 0,
           rotationY: 0,
+          rotation: 0,
           z: 0,
-          transformOrigin: "50% 70%",
+          filter: "blur(8px)",
+          transformOrigin: "50% 50%",
         });
         gsap.set(sparkles, { autoAlpha: 0, scale: 0.35 });
 
@@ -239,6 +225,13 @@ export function useSectionMemoryPortalAnimation(
           };
         });
 
+        // ĐÃ ĐIỀU CHỈNH THỜI GIAN VÀ ĐỘ TRỄ KHI CUỘN
+        const reverseRainCardDuration = 3.6;
+        const reverseRainCardGap = 0.72;
+        const reverseRainTotalDuration =
+          memoryCards.length * reverseRainCardDuration +
+          Math.max(0, memoryCards.length - 1) * reverseRainCardGap;
+
         const timeline = gsap.timeline({
           defaults: { ease: "none" },
           scrollTrigger: landingScrollTrigger({
@@ -252,18 +245,12 @@ export function useSectionMemoryPortalAnimation(
                 "memory-cursor-light",
                 self.progress >= 0.64,
               );
-              document.body.classList.toggle(
-                "cta-cursor-contrast",
-                self.progress >= 0.78,
-              );
             },
             onLeave: () => {
               document.body.classList.remove("memory-cursor-light");
-              document.body.classList.remove("cta-cursor-contrast");
             },
             onLeaveBack: () => {
               document.body.classList.remove("memory-cursor-light");
-              document.body.classList.remove("cta-cursor-contrast");
             },
           }),
         });
@@ -283,35 +270,14 @@ export function useSectionMemoryPortalAnimation(
           .to(processEcho, { autoAlpha: 0, duration: 0.16 }, 0.76)
           .to(exitGlow, { autoAlpha: 1, duration: 0.16 }, 0.76)
           .to(ring, { autoAlpha: 0, duration: 0.12 }, 0.78)
-          .set(cardStage, { pointerEvents: "auto" }, 0.8)
+          .set(cardStage, { pointerEvents: "none" }, 0.8)
           .to(cardStage, { autoAlpha: 1, scale: 1, duration: 0.16 }, 0.8)
           .to(
             clouds,
             { xPercent: 2, yPercent: -1, scale: 1, duration: 0.36 },
             0.8,
           )
-          .to(
-            cardTitle,
-            {
-              autoAlpha: 1,
-              y: 0,
-              scale: 1,
-              duration: 0.18,
-            },
-            0.82,
-          )
-          .to(
-            memoryCards,
-            {
-              autoAlpha: 1,
-              y: 0,
-              scale: 1,
-              rotationX: 0,
-              duration: 0.2,
-              stagger: 0.045,
-            },
-            0.84,
-          )
+          .to(cardTitle, { autoAlpha: 1, y: 0, scale: 1, duration: 0.18 }, 0.82)
           .to(
             sparkles,
             {
@@ -323,25 +289,104 @@ export function useSectionMemoryPortalAnimation(
             },
             0.84,
           )
-          .to(memoryCards, { y: -10, duration: 0.18, stagger: 0.025 }, 1.04)
-          .to(sparkles, { scale: 1.22, autoAlpha: 0.58, duration: 0.14 }, 1.08)
-          .to(section, { backgroundColor: "#ffffff", duration: 0.1 }, 1.08);
+          .addLabel("reverseRain", 0.88)
+          .set(
+            memoryCards,
+            {
+              autoAlpha: 0,
+              y: "86vh",
+              scale: 0.965,
+              filter: "blur(8px)",
+            },
+            "reverseRain",
+          );
 
-        if (titleChars.length && ctaMorphSpace && ctaMorphContent) {
+        memoryCards.forEach((card, index) => {
+          const cardStart =
+            index * (reverseRainCardDuration + reverseRainCardGap);
+
           timeline
-            .addLabel("memoryToCta", 1.22)
+            .set(
+              card,
+              {
+                autoAlpha: 0,
+                y: "86vh",
+                x: index % 2 === 0 ? -18 : 18,
+                scale: 0.965,
+                rotation: index % 2 === 0 ? -1.8 : 1.8,
+                filter: "blur(8px)",
+                zIndex: 50 + index,
+              },
+              `reverseRain+=${cardStart}`,
+            )
+            .to(
+              card,
+              {
+                autoAlpha: 0.92,
+                y: "24vh",
+                x: index % 2 === 0 ? -6 : 6,
+                scale: 0.992,
+                rotation: index % 2 === 0 ? -0.55 : 0.55,
+                filter: "blur(0px)",
+                duration: reverseRainCardDuration * 0.32,
+                ease: "power2.inOut", // ĐÃ ĐIỀU CHỈNH GIA TỐC MƯỢT HƠN
+              },
+              `reverseRain+=${cardStart}`,
+            )
+            .to(
+              card,
+              {
+                autoAlpha: 1,
+                y: "-20vh",
+                x: 0,
+                scale: 1,
+                rotation: 0,
+                duration: reverseRainCardDuration * 0.42,
+                ease: "sine.inOut",
+              },
+              `reverseRain+=${cardStart + reverseRainCardDuration * 0.28}`,
+            )
+            .to(
+              card,
+              {
+                autoAlpha: 0,
+                y: "-92vh",
+                x: index % 2 === 0 ? 10 : -10,
+                scale: 0.985,
+                rotation: index % 2 === 0 ? 0.65 : -0.65,
+                filter: "blur(7px)",
+                duration: reverseRainCardDuration * 0.34,
+                ease: "power2.inOut",
+              },
+              `reverseRain+=${cardStart + reverseRainCardDuration * 0.66}`,
+            )
+            .set(
+              card,
+              { autoAlpha: 0, filter: "blur(0px)" },
+              `reverseRain+=${cardStart + reverseRainCardDuration}`,
+            );
+        });
+
+        timeline
+          .to(
+            sparkles,
+            { scale: 1.22, autoAlpha: 0.58, duration: 0.12 },
+            `reverseRain+=${Math.max(0, reverseRainTotalDuration - 0.08)}`,
+          )
+          .to(section, { backgroundColor: "#ffffff", duration: 0.08 }, "<");
+
+        if (titleChars.length) {
+          timeline
+            .addLabel("memoryToCta", `reverseRain+=${reverseRainTotalDuration}`)
             .set(cardStage, { pointerEvents: "none" }, "memoryToCta")
             .to(
               memoryCards,
               {
-                autoAlpha: 0.12,
-                y: (index) => (index % 2 === 0 ? -18 : 18),
-                scale: 0.94,
-                duration: 0.24,
-                ease: "power1.inOut",
-                stagger: 0.012,
+                autoAlpha: 0,
+                duration: 0.04,
+                ease: "none",
               },
-              "memoryToCta+=0.02",
+              "memoryToCta",
             )
             .to(
               titleChars,
@@ -358,7 +403,7 @@ export function useSectionMemoryPortalAnimation(
                 ease: "back.out(1.35)",
                 stagger: { each: 0.025, from: "center" },
               },
-              "memoryToCta+=0.04",
+              "memoryToCta+=0.01",
             )
             .to(
               sparkles,
@@ -367,7 +412,7 @@ export function useSectionMemoryPortalAnimation(
                 duration: 0.18,
                 ease: "power1.inOut",
               },
-              "memoryToCta+=0.02",
+              "memoryToCta",
             )
             .to(
               titleChars,
@@ -397,28 +442,7 @@ export function useSectionMemoryPortalAnimation(
               },
               "memoryToCta+=0.46",
             )
-            .set(ctaMorphSpace, { pointerEvents: "auto" }, "memoryToCta+=0.42")
-            .to(
-              ctaMorphSpace,
-              {
-                autoAlpha: 1,
-                scale: 1,
-                duration: 0.34,
-                ease: "power1.inOut",
-              },
-              "memoryToCta+=0.42",
-            )
-            .to(
-              ctaMorphContent,
-              {
-                autoAlpha: 1,
-                y: 0,
-                scale: 1,
-                duration: 0.34,
-                ease: "power2.out",
-              },
-              "memoryToCta+=0.64",
-            );
+            .to(cardStage, { autoAlpha: 0, duration: 0.18 }, "memoryToCta+=0.72");
         }
 
         requestAnimationFrame(() => ScrollTrigger.refresh());
@@ -430,7 +454,6 @@ export function useSectionMemoryPortalAnimation(
 
       return () => {
         document.body.classList.remove("memory-cursor-light");
-        document.body.classList.remove("cta-cursor-contrast");
         mm.revert();
       };
     },

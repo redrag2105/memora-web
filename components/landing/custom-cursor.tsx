@@ -96,7 +96,7 @@ function resolveCursorMode(clientX: number, clientY: number): CursorMode {
     const className = element.className.toString();
     if (element.closest(".memory-card")) return "memoryCard";
     if (
-      element.closest(".memory-cta-morph-space") ||
+      element.closest(".section-bioring-melt") ||
       className.includes("bg-white") ||
       className.includes("bg-ring-background") ||
       className.includes("memory-white-wash")
