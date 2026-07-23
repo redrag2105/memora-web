@@ -56,7 +56,11 @@ export default function LandingOrchestrator() {
 
   return (
     <LenisContext.Provider value={lenis}>
-      <div ref={containerRef} className="relative w-full overflow-x-clip">
+      <div
+        id="top"
+        ref={containerRef}
+        className="relative w-full overflow-x-clip"
+      >
         <AvantHero />
         <SectionMorph />
         <div
@@ -70,12 +74,24 @@ export default function LandingOrchestrator() {
             focusable="false"
           >
             <defs>
-              <linearGradient id="morphProcessWaveFill" x1="0%" x2="100%" y1="18%" y2="100%">
+              <linearGradient
+                id="morphProcessWaveFill"
+                x1="0%"
+                x2="100%"
+                y1="18%"
+                y2="100%"
+              >
                 <stop offset="0%" stopColor="#061014" />
                 <stop offset="48%" stopColor="#10202a" />
                 <stop offset="100%" stopColor="#050606" />
               </linearGradient>
-              <linearGradient id="morphProcessWaveLine" x1="0%" x2="100%" y1="0%" y2="0%">
+              <linearGradient
+                id="morphProcessWaveLine"
+                x1="0%"
+                x2="100%"
+                y1="0%"
+                y2="0%"
+              >
                 <stop offset="0%" stopColor="rgba(220,201,160,0)" />
                 <stop offset="48%" stopColor="rgba(220,201,160,0.5)" />
                 <stop offset="100%" stopColor="rgba(220,201,160,0)" />

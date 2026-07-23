@@ -224,7 +224,7 @@ export function useSectionProcessAnimations(
               gsap.to(chapter, {
                 autoAlpha: chapterIndex === index ? 1 : 0,
                 y: chapterIndex === index ? 0 : chapterIndex < index ? -26 : 26,
-                duration: 0.48,
+                duration: 0.38,
                 ease: BIORING_EASE_OUT,
                 overwrite: true,
               });
@@ -241,7 +241,7 @@ export function useSectionProcessAnimations(
                 y: isActive ? 0 : cardIndex < index ? -42 : 42,
                 filter: isActive ? "blur(0px)" : "blur(1px)",
                 zIndex: isActive ? 40 : 12 + cardIndex,
-                duration: 0.7,
+                duration: 0.54,
                 ease: BIORING_EASE_OUT,
                 overwrite: true,
               });
@@ -253,7 +253,7 @@ export function useSectionProcessAnimations(
               gsap.to(image, {
                 filter: isActive ? "blur(0px)" : "blur(1.4px)",
                 scale: isActive ? 1.04 : 1.12,
-                duration: 0.7,
+                duration: 0.54,
                 ease: BIORING_EASE_OUT,
                 overwrite: true,
               });
@@ -293,7 +293,7 @@ export function useSectionProcessAnimations(
               trigger: section,
               start: "top top",
               end: "bottom bottom",
-              scrub: LANDING_SCRUB.luxury,
+              scrub: LANDING_SCRUB.tight,
               refreshPriority: -4,
               onUpdate: (self) => {
                 const index = Math.min(

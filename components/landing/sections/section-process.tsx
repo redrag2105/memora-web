@@ -33,7 +33,7 @@ export function SectionProcess() {
       ref={sectionRef}
       id="journey"
       className={cn(
-        "section-process relative z-10 w-full overflow-clip lg:h-[420svh]",
+        "section-process relative z-10 w-full overflow-clip lg:h-[320svh]",
         tw.surfaceDark,
       )}
       aria-label="BioRing storytelling process"
@@ -47,18 +47,18 @@ export function SectionProcess() {
         <div className="story-orbit pointer-events-none absolute top-[10%] -right-40 h-[42rem] w-[42rem] rounded-full border border-ring-accent/12" />
         <div className="story-orbit pointer-events-none absolute bottom-[6%] -left-44 h-[28rem] w-[28rem] rounded-full border border-cyan-100/10" />
 
-        <div className="relative z-20 mx-auto grid w-full max-w-[94rem] grid-cols-1 gap-10 px-[clamp(1.25rem,5vw,4.5rem)] py-[clamp(5.5rem,8vw,7rem)] lg:h-svh lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)] lg:items-center">
-          <div className="story-copy relative z-20 min-w-0">
-            <header className="promo-journey-head promo-section-head max-w-[34rem]">
+        <div className="relative z-20 mx-auto grid w-full max-w-[94rem] grid-cols-1 gap-10 px-[clamp(1.25rem,5vw,4.5rem)] py-[clamp(5.5rem,8vw,7rem)] lg:h-svh lg:grid-cols-[minmax(23rem,0.78fr)_minmax(0,1.22fr)] lg:items-center lg:gap-[clamp(3rem,6vw,6.5rem)]">
+          <div className="story-copy relative z-20 min-w-0 lg:pl-[clamp(0rem,1.6vw,1.25rem)]">
+            <header className="promo-journey-head promo-section-head max-w-[35rem]">
               <p
                 className={cn(
-                  "promo-head-label mb-5 inline-flex items-center gap-4 text-ring-accent-soft/70 before:block before:h-px before:w-10 before:bg-linear-to-r before:from-transparent before:to-ring-accent-soft/60",
+                  "promo-head-label mb-5 inline-flex items-center gap-4 text-ring-accent-soft/70 before:block before:h-px before:w-12 before:bg-linear-to-r before:from-transparent before:to-ring-accent-soft/60",
                   tw.label,
                 )}
               >
                 {PROMO_JOURNEY.label}
               </p>
-              <h2 className="promo-head-title max-w-[11ch] font-serif text-[clamp(2.9rem,6vw,6.2rem)] leading-[0.88] font-medium tracking-normal text-txt-inverse">
+              <h2 className="promo-head-title max-w-[11ch] font-serif text-[clamp(2.9rem,5.8vw,6rem)] leading-[0.9] font-medium tracking-normal text-txt-inverse">
                 A ring told in{" "}
                 <em className="font-normal text-ring-accent-soft italic">
                   four scenes
@@ -66,20 +66,20 @@ export function SectionProcess() {
               </h2>
             </header>
 
-            <div className="story-copy-window relative mt-8 max-w-[min(37rem,calc(100vw-2.5rem))] space-y-12 lg:mt-12 lg:min-h-[24rem] lg:space-y-0">
+            <div className="story-copy-window relative mt-8 max-w-[min(38rem,calc(100vw-2.5rem))] space-y-12 lg:mt-12 lg:min-h-[25rem] lg:space-y-0 lg:border-l lg:border-txt-inverse/10 lg:pl-8">
               {PROMO_STEPS.map((step, index) => (
                 <article
                   key={step.id}
                   className="story-chapter relative w-full will-change-[transform,opacity] lg:absolute lg:top-0 lg:left-0"
                 >
                   <div className="mb-6 flex items-center gap-4">
-                    <span className={cn(tw.label, "text-cyan-100/45")}>
+                    <span className={cn(tw.label, "text-ring-accent-soft/62")}>
                       Scene {step.id}
                     </span>
-                    <span className="h-px flex-1 bg-linear-to-r from-ring-accent/38 to-transparent" />
+                    <span className="h-px flex-1 bg-linear-to-r from-ring-accent-soft/34 via-txt-inverse/12 to-transparent" />
                   </div>
 
-                  <h3 className="max-w-[11ch] font-serif text-[clamp(1.9rem,3.7vw,3.75rem)] leading-[0.96] font-medium tracking-normal text-txt-inverse">
+                  <h3 className="max-w-[12ch] font-serif text-[clamp(2rem,3.35vw,3.45rem)] leading-[0.98] font-normal tracking-normal text-txt-inverse">
                     {step.title}
                   </h3>
                   <figure className="story-mobile-card relative mt-6 aspect-[4/3] w-full overflow-hidden border border-txt-inverse/12 bg-ring-secondary/70 shadow-[0_24px_60px_rgba(0,0,0,0.32)] lg:hidden">
@@ -106,10 +106,10 @@ export function SectionProcess() {
                       </span>
                     </figcaption>
                   </figure>
-                  <p className="mt-5 max-w-[32rem] font-sans text-base leading-[1.78] font-light tracking-[0.01em] text-txt-inverse/70 md:text-[1.05rem]">
+                  <p className="mt-5 max-w-[30rem] font-sans text-[0.98rem] leading-[1.82] font-light text-txt-inverse/68 md:text-[1.04rem]">
                     {step.body}
                   </p>
-                  <p className="mt-7 max-w-[25rem] border-l border-ring-accent/35 pl-5 font-serif text-[clamp(1.35rem,2.4vw,2rem)] leading-[1.08] text-ring-accent-soft/86">
+                  <p className="mt-7 max-w-[27rem] border-l border-ring-accent-soft/28 pl-5 font-serif text-[clamp(1.28rem,2vw,1.76rem)] leading-[1.18] font-light text-ring-accent-soft/84">
                     {STORY_NOTES[index]}
                   </p>
                 </article>
@@ -189,39 +189,90 @@ export function SectionProcess() {
                   preserveAspectRatio="none"
                   aria-hidden
                 >
+                  <defs>
+                    <linearGradient
+                      id="storyRouteBase"
+                      x1="0"
+                      x2="640"
+                      y1="0"
+                      y2="500"
+                      gradientUnits="userSpaceOnUse"
+                    >
+                      <stop stopColor="rgba(250,248,245,0.04)" />
+                      <stop offset="0.5" stopColor="rgba(250,248,245,0.18)" />
+                      <stop offset="1" stopColor="rgba(250,248,245,0.06)" />
+                    </linearGradient>
+                    <linearGradient
+                      id="storyRouteGold"
+                      x1="0"
+                      x2="640"
+                      y1="0"
+                      y2="500"
+                      gradientUnits="userSpaceOnUse"
+                    >
+                      <stop stopColor="rgba(220,201,160,0.1)" />
+                      <stop offset="0.42" stopColor="rgba(220,201,160,0.86)" />
+                      <stop offset="1" stopColor="rgba(125,191,196,0.55)" />
+                    </linearGradient>
+                    <filter
+                      id="storyRouteGlow"
+                      x="-20%"
+                      y="-20%"
+                      width="140%"
+                      height="140%"
+                    >
+                      <feGaussianBlur stdDeviation="3" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
                   <path
                     className="story-route-base"
                     d={STORY_ROUTE_PATH}
                     fill="none"
-                    stroke="rgba(250,248,245,0.16)"
+                    stroke="url(#storyRouteBase)"
                     strokeLinecap="round"
-                    strokeWidth="2"
+                    strokeWidth="1.15"
+                    strokeDasharray="1 10"
                   />
                   <path
                     className="story-route"
                     d={STORY_ROUTE_PATH}
                     fill="none"
-                    stroke="rgba(220,201,160,0.92)"
+                    filter="url(#storyRouteGlow)"
+                    stroke="url(#storyRouteGold)"
                     strokeLinecap="round"
-                    strokeWidth="2.8"
+                    strokeWidth="1.65"
                   />
                   {STORY_ROUTE_POINTS.map(([cx, cy], index) => (
                     <g key={`${cx}-${cy}`} className="story-map-node">
                       <circle
                         cx={cx}
                         cy={cy}
-                        r="18"
-                        fill="rgba(4,16,21,0.88)"
+                        r="16"
+                        fill="rgba(4,16,21,0.72)"
+                        stroke="rgba(250,248,245,0.18)"
+                        strokeWidth="0.8"
                       />
                       <circle
                         cx={cx}
                         cy={cy}
-                        r="7"
+                        r="5.5"
                         fill={
                           index === 0
                             ? "rgba(220,201,160,0.95)"
-                            : "rgba(250,248,245,0.32)"
+                            : "rgba(250,248,245,0.3)"
                         }
+                      />
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r="22"
+                        fill="none"
+                        stroke="rgba(220,201,160,0.16)"
+                        strokeWidth="0.8"
                       />
                     </g>
                   ))}
