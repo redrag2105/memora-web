@@ -507,14 +507,14 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
   }, [lenis]);
 
   useEffect(() => {
-    const previousBodyOverflow = document.body.style.overflow;
-    const previousHtmlOverflow = document.documentElement.style.overflow;
+    // Collection owns scroll lock for the whole visit. Always clear on leave —
+    // never restore a leftover "hidden" from the page-transition overlay race.
     document.body.style.overflow = "hidden";
     document.documentElement.style.overflow = "hidden";
 
     return () => {
-      document.body.style.overflow = previousBodyOverflow;
-      document.documentElement.style.overflow = previousHtmlOverflow;
+      document.body.style.removeProperty("overflow");
+      document.documentElement.style.removeProperty("overflow");
       timelineRef.current?.kill();
       if (unlockTimerRef.current) {
         window.clearTimeout(unlockTimerRef.current);

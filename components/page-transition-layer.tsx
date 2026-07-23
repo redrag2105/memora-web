@@ -7,6 +7,11 @@ import { gsap, prefersReducedMotion } from "@/lib/gsap-setup";
 const TRANSITION_TARGET = "/collection";
 const TRANSITION_FLAG = "bioring:collection-transition";
 
+function clearInlineOverflow() {
+  document.body.style.removeProperty("overflow");
+  document.documentElement.style.removeProperty("overflow");
+}
+
 export function PageTransitionLayer() {
   const router = useRouter();
   const pathname = usePathname();
@@ -14,8 +19,6 @@ export function PageTransitionLayer() {
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const isTransitioningRef = useRef(false);
   const pathnameRef = useRef(pathname);
-  const previousBodyOverflowRef = useRef<string | null>(null);
-  const previousHtmlOverflowRef = useRef<string | null>(null);
 
   useEffect(() => {
     pathnameRef.current = pathname;
@@ -28,18 +31,7 @@ export function PageTransitionLayer() {
       overlayRef.current?.remove();
       overlayRef.current = null;
       isTransitioningRef.current = false;
-
-      if (previousBodyOverflowRef.current !== null) {
-        document.body.style.overflow = previousBodyOverflowRef.current;
-      }
-
-      if (previousHtmlOverflowRef.current !== null) {
-        document.documentElement.style.overflow =
-          previousHtmlOverflowRef.current;
-      }
-
-      previousBodyOverflowRef.current = null;
-      previousHtmlOverflowRef.current = null;
+      clearInlineOverflow();
     };
 
     const handleClick = (event: MouseEvent) => {
@@ -90,8 +82,7 @@ export function PageTransitionLayer() {
       }
 
       isTransitioningRef.current = true;
-      previousBodyOverflowRef.current = document.body.style.overflow;
-      previousHtmlOverflowRef.current = document.documentElement.style.overflow;
+      // Lock scroll only for the expand animation. Destination page re-locks itself.
       document.body.style.overflow = "hidden";
       document.documentElement.style.overflow = "hidden";
       sessionStorage.setItem(TRANSITION_FLAG, "pending");
@@ -178,31 +169,38 @@ export function PageTransitionLayer() {
   }, [router]);
 
   useEffect(() => {
-    if (pathname !== TRANSITION_TARGET || !overlayRef.current) {
+    if (pathname !== TRANSITION_TARGET) {
+      // Navigated away mid-transition (or after): never leave overflow locked.
+      if (isTransitioningRef.current || overlayRef.current) {
+        timelineRef.current?.kill();
+        timelineRef.current = null;
+        overlayRef.current?.remove();
+        overlayRef.current = null;
+        isTransitioningRef.current = false;
+        sessionStorage.removeItem(TRANSITION_FLAG);
+        clearInlineOverflow();
+      }
+      return;
+    }
+
+    if (!overlayRef.current) {
       return;
     }
 
     const overlay = overlayRef.current;
     timelineRef.current?.kill();
+    // Keep overflow locked — collection's mount effect owns lock + cleanup.
+    // Clearing here races collection and can unlock the page mid-visit.
+    isTransitioningRef.current = false;
+
     timelineRef.current = gsap.timeline({
       delay: 0.16,
       onComplete: () => {
         overlay.remove();
-        overlayRef.current = null;
-        isTransitioningRef.current = false;
+        if (overlayRef.current === overlay) {
+          overlayRef.current = null;
+        }
         sessionStorage.removeItem(TRANSITION_FLAG);
-
-        if (previousBodyOverflowRef.current !== null) {
-          document.body.style.overflow = previousBodyOverflowRef.current;
-        }
-
-        if (previousHtmlOverflowRef.current !== null) {
-          document.documentElement.style.overflow =
-            previousHtmlOverflowRef.current;
-        }
-
-        previousBodyOverflowRef.current = null;
-        previousHtmlOverflowRef.current = null;
       },
     });
 

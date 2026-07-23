@@ -26,6 +26,9 @@ export default function LandingOrchestrator() {
       window.scrollTo(0, 0);
       document.documentElement.scrollTop = 0;
       document.body.scrollTop = 0;
+      // Clear any overflow lock left by collection / page-transition races.
+      document.body.style.removeProperty("overflow");
+      document.documentElement.style.removeProperty("overflow");
     }
   }, []);
 
@@ -34,6 +37,8 @@ export default function LandingOrchestrator() {
     window.scrollTo(0, 0);
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
+    document.body.style.removeProperty("overflow");
+    document.documentElement.style.removeProperty("overflow");
     ScrollTrigger.clearScrollMemory("manual");
 
     const smoothScroll = createSmoothScroll();

@@ -275,14 +275,14 @@ export function SectionBioringMelt() {
         className="pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,#fbfaf5_0%,#f6f1e8_48%,#eee7dc_100%)]"
         aria-hidden="true"
       />
-      <div className="bioring-melt-cta pointer-events-none sticky top-[30svh] z-[90] ml-auto mr-[clamp(1.25rem,4vw,4.5rem)] h-0 w-fit opacity-0 max-md:top-[34svh] max-md:mr-5">
+      <div className="bioring-melt-cta pointer-events-none sticky top-[30svh] z-[90] mr-[clamp(1.25rem,4vw,4.5rem)] ml-auto h-0 w-fit opacity-0 max-md:top-[34svh] max-md:mr-5">
         <Link
           href="/collection"
           data-page-transition="collection"
           data-page-transition-color="#fbfaf5"
           data-page-transition-fill="#fbfaf5"
           className={cn(
-            "bioring-melt-cta-button pointer-events-auto group relative grid size-[8.75rem] place-items-center rounded-full border border-[#090706]/18 bg-[#fbfaf5]/34 text-[#090706] shadow-[0_22px_70px_rgba(23,56,68,0.13),inset_0_1px_0_rgba(255,255,255,0.72)] backdrop-blur-md transition-all duration-500 hover:-translate-y-1 hover:border-[#090706]/38 hover:bg-[#fbfaf5]/52 hover:shadow-[0_28px_90px_rgba(23,56,68,0.18),inset_0_1px_0_rgba(255,255,255,0.86)] focus-visible:ring-2 focus-visible:ring-[#090706]/35 focus-visible:ring-offset-2 focus-visible:ring-offset-[#eee7dc] focus-visible:outline-none max-md:size-[7.5rem]",
+            "bioring-melt-cta-button group pointer-events-auto relative grid size-[8.75rem] place-items-center rounded-full border border-[#090706]/18 bg-[#fbfaf5]/34 text-[#090706] shadow-[0_22px_70px_rgba(23,56,68,0.13),inset_0_1px_0_rgba(255,255,255,0.72)] backdrop-blur-md transition-all duration-500 hover:-translate-y-1 hover:border-[#090706]/38 hover:bg-[#fbfaf5]/52 hover:shadow-[0_28px_90px_rgba(23,56,68,0.18),inset_0_1px_0_rgba(255,255,255,0.86)] focus-visible:ring-2 focus-visible:ring-[#090706]/35 focus-visible:ring-offset-2 focus-visible:ring-offset-[#eee7dc] focus-visible:outline-none max-md:size-[7.5rem]",
           )}
           aria-label="Design Now"
         >
@@ -308,7 +308,7 @@ export function SectionBioringMelt() {
               dominantBaseline="middle"
             >
               <textPath href="#designNowOrbit" startOffset="0%">
-                Design Now / Design Now / Design Now /
+                Design Now | Design Now | Design N |
               </textPath>
             </text>
           </svg>
