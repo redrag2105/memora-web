@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import {
   gsap,
   prefersReducedMotion,
@@ -207,13 +208,22 @@ export function AvantHero() {
               <div className="flex items-center gap-4 max-sm:flex-wrap">
                 <Link
                   data-hero-reveal
+                  data-page-transition="collection"
+                  data-page-transition-color="#fffaf6"
+                  data-page-transition-fill="#fbfaf5"
                   href="/collection"
                   className={cn(
                     tw.btnPrimary,
-                    "inline-flex min-w-[220px] items-center justify-center px-7 py-3.5",
+                    "inline-flex min-w-[220px] items-center justify-center gap-2.5 px-7 py-3.5",
                   )}
                 >
-                  View collection
+                  <span data-page-transition-content>Design Now</span>
+                  <ArrowUpRight
+                    data-page-transition-content
+                    className="size-4"
+                    strokeWidth={1.7}
+                    aria-hidden="true"
+                  />
                 </Link>
                 <div
                   data-hero-reveal

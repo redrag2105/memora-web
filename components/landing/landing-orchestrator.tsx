@@ -13,6 +13,7 @@ import { createSmoothScroll } from "@/lib/smooth-scroll";
 import { SectionMorph } from "./sections/section-morph";
 import { SectionProcess } from "./sections/section-process";
 import { SectionMemory } from "./sections/section-memory";
+import { SectionBioringMelt } from "./sections/section-bioring-melt";
 import { SiteFooter } from "@/components/ui/site-footer";
 
 export default function LandingOrchestrator() {
@@ -59,7 +60,7 @@ export default function LandingOrchestrator() {
       <div
         id="top"
         ref={containerRef}
-        className="relative w-full overflow-x-clip"
+        className="relative isolate w-full overflow-x-clip"
       >
         <AvantHero />
         <SectionMorph />
@@ -119,14 +120,19 @@ export default function LandingOrchestrator() {
         </div>
         <SectionProcess />
         <div
-          className="pointer-events-none relative z-30 h-0 w-full overflow-visible"
+          className="pointer-events-none relative z-50 h-0 w-full overflow-visible"
           aria-hidden
         >
           <div className="absolute inset-x-0 top-[-24svh] h-[48svh] bg-[linear-gradient(to_bottom,rgba(5,6,6,0)_0%,rgba(5,6,6,0.22)_24%,rgba(5,6,6,0.46)_48%,rgba(5,6,6,0.24)_74%,rgba(5,6,6,0)_100%)] blur-sm" />
         </div>
         <SectionMemory />
+        <SectionBioringMelt />
 
-        <SiteFooter className="border-t-0" />
+        <div
+          className="relative z-20 h-[10svh] min-h-24 bg-[#eee7dc]"
+          aria-hidden="true"
+        />
+        <SiteFooter className="relative border-t-0" />
       </div>
     </LenisContext.Provider>
   );

@@ -4,6 +4,7 @@ import { Cormorant_Garamond, Lato, Plus_Jakarta_Sans, Geist_Mono } from "next/fo
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { ScrollManager } from "@/components/scroll-manager";
+import { PageTransitionLayer } from "@/components/page-transition-layer";
 
 const lato = Lato({
   subsets: ["latin"],
@@ -49,6 +50,7 @@ export default function RootLayout({
     >
       <body className="antialiased">
         <ScrollManager />
+        <PageTransitionLayer />
         <NuqsAdapter>{children}</NuqsAdapter>
         <Toaster />
       </body>
