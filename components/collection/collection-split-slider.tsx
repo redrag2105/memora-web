@@ -64,7 +64,7 @@ export function CollectionSplitSlider() {
               <h1
                 key={slide.id}
                 ref={(node) => setTitleRef(node, index)}
-                className="absolute max-w-[8.4ch] font-serif text-[clamp(3.05rem,9.2vw,7.9rem)] leading-[0.86] font-medium tracking-normal text-balance text-txt-inverse drop-shadow-[0_18px_48px_rgba(0,0,0,0.45)] will-change-[transform,opacity] md:max-w-[7.6ch]"
+                className="absolute max-w-[10.5ch] whitespace-nowrap px-[0.06em] font-serif text-[clamp(3.05rem,9.2vw,7.9rem)] leading-[0.86] font-medium tracking-normal text-txt-inverse drop-shadow-[0_18px_48px_rgba(0,0,0,0.45)] will-change-[transform,opacity,clip-path]"
               >
                 {slide.title}
               </h1>
@@ -106,18 +106,21 @@ export function CollectionSplitSlider() {
                 >
                   <div
                     ref={(node) => setProductRef(node, index)}
-                    className="relative aspect-[0.72] w-[min(34vw,11.5rem)] transform-gpu will-change-[transform,opacity,clip-path] md:w-[min(17vw,13.75rem)]"
+                    className="relative aspect-[0.72] w-[min(34vw,11.5rem)] transform-gpu will-change-[transform,opacity] md:w-[min(17vw,13.75rem)]"
                   >
-                    {/* Đã gỡ bỏ class shadow ở viền ngoài */}
+                    {/* Frame clips on its own node (synced with media) so offset border isn't parent-clipped */}
                     <div
+                      data-product-frame
                       className={cn(
-                        "pointer-events-none absolute inset-0 rounded-t-full border border-ring-primary/28",
+                        "pointer-events-none absolute inset-0 rounded-t-full border border-ring-primary/28 will-change-[clip-path]",
                         slide.frameOffset,
                       )}
                       aria-hidden="true"
                     />
-                    {/* Đã gỡ bỏ class shadow ở nền ảnh */}
-                    <div className="relative h-full w-full overflow-hidden rounded-t-full bg-white/12">
+                    <div
+                      data-product-media
+                      className="relative h-full w-full overflow-hidden rounded-t-full bg-white/12 will-change-[clip-path]"
+                    >
                       <Image
                         src={slide.productImage}
                         alt={`${slide.title} ring close-up`}

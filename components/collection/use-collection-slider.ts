@@ -3,12 +3,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap-setup";
 import type { CollectionSlide } from "@/components/collection/collection-data";
+import { useLenis } from "@/components/landing/lenis-context";
 
 const WHEEL_THRESHOLD = 26;
 const TOUCH_THRESHOLD = 42;
-const COOLDOWN_MS = 1180;
+/** Brief settle after a chapter tween — long cooldowns blocked continuous scroll. */
+const SETTLE_MS = 90;
+
+/** Media + frame clip as siblings so offset border isn't cut by a parent clipPath. */
+function productClipTargets(el: HTMLElement | null) {
+  if (!el) return null;
+  const media = el.querySelector<HTMLElement>("[data-product-media]");
+  const frame = el.querySelector<HTMLElement>("[data-product-frame]");
+  if (!media || !frame) return null;
+  return [media, frame] as const;
+}
 
 export function useCollectionSlider(slides: CollectionSlide[]) {
+  const lenis = useLenis();
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLElement | null>(null);
   const toneRef = useRef<HTMLDivElement | null>(null);
@@ -22,6 +34,9 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
   const unlockTimerRef = useRef<number | null>(null);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const touchStartYRef = useRef<number | null>(null);
+  /** Queued chapter step while a transition is running (−1 | 0 | 1). */
+  const pendingDirRef = useRef<-1 | 0 | 1>(0);
+  const goToRef = useRef<(nextIndex: number) => void>(() => {});
 
   const setLeftImageRef = useCallback(
     (node: HTMLDivElement | null, index: number) => {
@@ -58,14 +73,25 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
     [],
   );
 
+  const flushPending = useCallback(() => {
+    const pending = pendingDirRef.current;
+    pendingDirRef.current = 0;
+    if (!pending) return;
+    const next = activeIndexRef.current + pending;
+    if (next >= 0 && next < slides.length) {
+      goToRef.current(next);
+    }
+  }, [slides.length]);
+
   const releaseLock = useCallback(() => {
     if (unlockTimerRef.current) {
       window.clearTimeout(unlockTimerRef.current);
     }
     unlockTimerRef.current = window.setTimeout(() => {
       animatingRef.current = false;
-    }, COOLDOWN_MS);
-  }, []);
+      flushPending();
+    }, SETTLE_MS);
+  }, [flushPending]);
 
   const goTo = useCallback(
     (nextIndex: number) => {
@@ -88,6 +114,8 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
       const nextPanel = panelRefs.current[nextIndex];
       const currentProduct = productRefs.current[currentIndex];
       const nextProduct = productRefs.current[nextIndex];
+      const currentClip = productClipTargets(currentProduct);
+      const nextClip = productClipTargets(nextProduct);
       const currentCopy = copyRefs.current[currentIndex];
       const nextCopy = copyRefs.current[nextIndex];
 
@@ -100,6 +128,8 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
         !nextPanel ||
         !currentProduct ||
         !nextProduct ||
+        !currentClip ||
+        !nextClip ||
         !currentCopy ||
         !nextCopy ||
         !toneRef.current
@@ -146,6 +176,9 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
           scale: 1,
           zIndex: 12,
         });
+        gsap.set([...currentClip, ...nextClip], {
+          clipPath: "inset(0% 0% 0% 0%)",
+        });
         activeIndexRef.current = nextIndex;
         setActiveIndex(nextIndex);
         releaseLock();
@@ -182,13 +215,15 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
             autoAlpha: 1,
             zIndex: 12,
           });
+          gsap.set([...currentClip, ...nextClip], {
+            clearProps: "clipPath",
+          });
           releaseLock();
         },
       });
 
       timelineRef.current = tl;
 
-      // 1. CHUẨN BỊ VỊ TRÍ & MẶT NẠ (MASK CẮT SÁT RÌA DO ĐÃ BỎ SHADOW)
       tl.set(nextLeft, {
         yPercent: 104 * leftDirection,
         scale: 1,
@@ -207,15 +242,31 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
           clipPath: "inset(100% 0% 0% 0%)",
           force3D: true,
         })
-        .set([nextProduct, nextCopy], {
+        .set(nextProduct, {
+          autoAlpha: 0,
+          y: rightRevealY,
+          scale: 1,
+          force3D: true,
+        })
+        .set(nextClip, {
+          clipPath: rightHiddenClip,
+        })
+        .set(nextCopy, {
           autoAlpha: 0,
           y: rightRevealY,
           scale: 1,
           clipPath: rightHiddenClip,
           force3D: true,
         })
-
-        // 2. ANIMATE KHUNG NỀN & ẢNH TRÁI (BẤT ĐỐI XỨNG: BÊN PHẢI VÀO TRỄ HƠN)
+        .to(
+          toneRef.current,
+          {
+            backgroundColor: slides[nextIndex].tone,
+            duration: 1.0,
+            ease: "power2.inOut",
+          },
+          0,
+        )
         .to(
           currentLeft,
           {
@@ -237,14 +288,12 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
             force3D: true,
           },
           0,
-        ) // Ảnh trái vào ngay
+        )
         .to(
           nextPanel,
           { yPercent: 0, duration: 1.1, ease: "power4.inOut", force3D: true },
           0.15,
-        ) // Nền phải vào chậm và trễ hơn (0.15s)
-
-        // 3. THU DỌN NỘI DUNG CŨ
+        )
         .to(
           currentTitle,
           {
@@ -262,9 +311,16 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
             y: rightExitY,
             autoAlpha: 0,
             scale: 0.96,
-            clipPath: rightHiddenClip,
             duration: 0.6,
             force3D: true,
+          },
+          0.05,
+        )
+        .to(
+          currentClip,
+          {
+            clipPath: rightHiddenClip,
+            duration: 0.6,
           },
           0.05,
         )
@@ -279,17 +335,23 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
           },
           0.1,
         )
-
-        // 4. XUẤT HIỆN NỘI DUNG MỚI (STAGGER BẤT ĐỐI XỨNG VỚI ẢNH TRÁI)
         .to(
           nextProduct,
           {
             y: 0,
             autoAlpha: 1,
-            clipPath: "inset(0% 0% 0% 0%)", // Mở toàn bộ mặt nạ
             duration: 1.0,
             ease: "power4.out",
             force3D: true,
+          },
+          0.55,
+        )
+        .to(
+          nextClip,
+          {
+            clipPath: "inset(0% 0% 0% 0%)",
+            duration: 1.0,
+            ease: "power4.out",
           },
           0.55,
         )
@@ -321,15 +383,29 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
     [releaseLock, slides],
   );
 
-  const goNext = useCallback(() => {
-    goTo(Math.min(activeIndexRef.current + 1, slides.length - 1));
-  }, [goTo, slides.length]);
-
-  const goPrevious = useCallback(() => {
-    goTo(Math.max(activeIndexRef.current - 1, 0));
+  useEffect(() => {
+    goToRef.current = goTo;
   }, [goTo]);
 
-  // Cập nhật Initial load animation
+  const requestStep = useCallback(
+    (dir: -1 | 1) => {
+      if (animatingRef.current) {
+        pendingDirRef.current = dir;
+        return;
+      }
+      goTo(activeIndexRef.current + dir);
+    },
+    [goTo],
+  );
+
+  const goNext = useCallback(() => {
+    requestStep(1);
+  }, [requestStep]);
+
+  const goPrevious = useCallback(() => {
+    requestStep(-1);
+  }, [requestStep]);
+
   useGSAP(
     () => {
       gsap.set(toneRef.current, { backgroundColor: slides[0]?.tone });
@@ -344,8 +420,13 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
       gsap.set(productRefs.current, {
         autoAlpha: 0,
         y: 64,
-        clipPath: "inset(100% 0% 0% 0%)",
       });
+      gsap.set(
+        productRefs.current.flatMap((node) => productClipTargets(node) ?? []),
+        {
+          clipPath: "inset(100% 0% 0% 0%)",
+        },
+      );
       gsap.set(copyRefs.current, {
         autoAlpha: 0,
         y: 64,
@@ -366,18 +447,43 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
           scale: 1,
           y: 0,
           yPercent: 0,
-          clipPath: "inset(0% 0% 0% 0%)",
           zIndex: 12,
         },
       );
+      const firstClip = productClipTargets(productRefs.current[0]);
+      gsap.set([...(firstClip ?? []), copyRefs.current[0], titleRefs.current[0]], {
+        clipPath: "inset(0% 0% 0% 0%)",
+      });
 
       if (!prefersReducedMotion()) {
         gsap.fromTo(
           [titleRefs.current[0], productRefs.current[0], copyRefs.current[0]],
-          { y: 64, autoAlpha: 0, clipPath: "inset(100% 0% 0% 0%)" },
+          { y: 64, autoAlpha: 0 },
           {
             y: 0,
             autoAlpha: 1,
+            duration: 1.1,
+            stagger: 0.1,
+            ease: "power4.out",
+            delay: 0.3,
+          },
+        );
+        if (firstClip) {
+          gsap.fromTo(
+            firstClip,
+            { clipPath: "inset(100% 0% 0% 0%)" },
+            {
+              clipPath: "inset(0% 0% 0% 0%)",
+              duration: 1.1,
+              ease: "power4.out",
+              delay: 0.4,
+            },
+          );
+        }
+        gsap.fromTo(
+          [titleRefs.current[0], copyRefs.current[0]],
+          { clipPath: "inset(100% 0% 0% 0%)" },
+          {
             clipPath: "inset(0% 0% 0% 0%)",
             duration: 1.1,
             stagger: 0.1,
@@ -390,7 +496,16 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
     { scope: rootRef },
   );
 
-  // ... (Phần logic event listener Scroll/Touch/Keydown giữ nguyên ở dưới đây)
+  // Collection is a full-viewport chapter slider — pause Lenis so it doesn't
+  // steal wheel/touch and block continuous chapter changes.
+  useEffect(() => {
+    if (!lenis) return;
+    lenis.stop();
+    return () => {
+      lenis.start();
+    };
+  }, [lenis]);
+
   useEffect(() => {
     const previousBodyOverflow = document.body.style.overflow;
     const previousHtmlOverflow = document.documentElement.style.overflow;
@@ -450,14 +565,18 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
       }
     };
 
-    root.addEventListener("wheel", handleWheel, { passive: false });
+    // Capture on window so chapter wheel wins over any leftover listeners.
+    window.addEventListener("wheel", handleWheel, {
+      passive: false,
+      capture: true,
+    });
     root.addEventListener("touchstart", handleTouchStart, { passive: true });
     root.addEventListener("touchmove", handleTouchMove, { passive: false });
     root.addEventListener("touchend", handleTouchEnd, { passive: true });
     window.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      root.removeEventListener("wheel", handleWheel);
+      window.removeEventListener("wheel", handleWheel, { capture: true });
       root.removeEventListener("touchstart", handleTouchStart);
       root.removeEventListener("touchmove", handleTouchMove);
       root.removeEventListener("touchend", handleTouchEnd);
