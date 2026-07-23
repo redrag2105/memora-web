@@ -44,6 +44,8 @@ import {
   type RingSize,
   type StoneOption,
 } from "@/components/shop-3d/ring-studio-config";
+import { BioringLogo } from "@/components/ui/bioring-logo";
+import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
 
 gsap.registerPlugin(useGSAP);
@@ -51,6 +53,11 @@ gsap.registerPlugin(useGSAP);
 const PANEL_CHROME = 56;
 const PANEL_DURATION = 0.55;
 const PANEL_EASE = "power3.inOut";
+const STEP_DURATION = 0.35;
+
+/** Pointer + press feedback for designer chrome controls. */
+const pressable =
+  "cursor-pointer transition-[transform,opacity,colors,border-color,background-color] duration-200 ease-out active:scale-95 disabled:cursor-not-allowed disabled:active:scale-100";
 
 /** Map panel body height → ring scale / lift (canvas stays full-bleed). */
 function ringMotionForPanelHeight(bodyH: number, viewportH: number) {
@@ -62,6 +69,11 @@ function ringMotionForPanelHeight(bodyH: number, viewportH: number) {
   };
 }
 
+function prefersReducedMotion() {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 const RingEditorCanvas = dynamic(
   () =>
     import("@/components/shop-3d/ring-editor-canvas").then(
@@ -70,8 +82,8 @@ const RingEditorCanvas = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[#e8e8e8]">
-        <span className="font-sans text-[10px] tracking-[0.28em] text-neutral-500 uppercase">
+      <div className="flex h-full w-full items-center justify-center bg-ring-background-warm">
+        <span className={cn(tw.label, "text-shop-muted")}>
           Loading 3D preview…
         </span>
       </div>
@@ -174,15 +186,15 @@ function swatchFor(design: RingDesign, id: ComponentId): string | null {
         GEMSTONE_OPTIONS.find((g) => g.id === design.gemstone)?.swatch ?? null
       );
     case "size":
-      return "#1a2332";
+      return "#1a3340";
     case "package":
-      return design.package.length > 0 ? "#c4a574" : "#e5e5e5";
+      return design.package.length > 0 ? "#c9ad7a" : "#f2ece3";
     case "engrave-source":
-      return design.engravingSource ? "#c4a574" : "#e5e5e5";
+      return design.engravingSource ? "#c9ad7a" : "#f2ece3";
     case "placement":
-      return design.placement === "inner" ? "#1a2332" : "#d4d4d4";
+      return design.placement === "inner" ? "#1a3340" : "#dcc9a0";
     case "adjust":
-      return "#c4a574";
+      return "#c9ad7a";
     default:
       return null;
   }
@@ -231,10 +243,15 @@ export function RingDesigner({
 
   const panelBodyRef = useRef<HTMLDivElement>(null);
   const panelInnerRef = useRef<HTMLDivElement>(null);
+  const stepContentRef = useRef<HTMLDivElement>(null);
   const chevronRef = useRef<HTMLSpanElement>(null);
   const panelHeightRef = useRef(0);
   const ringMotionRef = useRef({ scale: 1.16, y: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const washRef = useRef<HTMLDivElement>(null);
+  const ctaRef = useRef<HTMLButtonElement>(null);
+  const prevCompleteRef = useRef(false);
 
   const groups = useMemo(() => buildComponentGroups(design), [design]);
   const components = useMemo(() => flattenComponents(groups), [groups]);
@@ -253,6 +270,61 @@ export function RingDesigner({
   const complete = isDesignComplete(design);
   const designCode = useMemo(() => buildDesignCode(design), [design]);
   const engravable = getEngravableFromPackage(design.package);
+
+  // Mount reveal
+  useGSAP(
+    () => {
+      if (prefersReducedMotion()) return;
+      const header = headerRef.current;
+      const wash = washRef.current;
+      if (!header || !wash) return;
+
+      gsap.set(wash, { opacity: 0 });
+      gsap.set(header.querySelectorAll("[data-header-reveal]"), {
+        opacity: 0,
+        y: 14,
+      });
+
+      const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+      tl.to(wash, { opacity: 1, duration: 1.1 }, 0).to(
+        header.querySelectorAll("[data-header-reveal]"),
+        { opacity: 1, y: 0, duration: 0.7, stagger: 0.08 },
+        0.15,
+      );
+    },
+    { scope: rootRef },
+  );
+
+  // Step content transition
+  useGSAP(
+    () => {
+      const el = stepContentRef.current;
+      if (!el || prefersReducedMotion()) return;
+      gsap.fromTo(
+        el,
+        { opacity: 0, y: 10 },
+        { opacity: 1, y: 0, duration: STEP_DURATION, ease: "power3.out" },
+      );
+    },
+    { dependencies: [current?.id], scope: rootRef, revertOnUpdate: true },
+  );
+
+  // Generate CTA enable polish
+  useGSAP(
+    () => {
+      const btn = ctaRef.current;
+      if (!btn || prefersReducedMotion()) return;
+      if (complete && !prevCompleteRef.current) {
+        gsap.fromTo(
+          btn,
+          { scale: 0.96, opacity: 0.7 },
+          { scale: 1, opacity: 1, duration: 0.45, ease: "power3.out" },
+        );
+      }
+      prevCompleteRef.current = complete;
+    },
+    { dependencies: [complete], scope: rootRef },
+  );
 
   // Smooth grow/shrink for step changes + collapse/expand
   useLayoutEffect(() => {
@@ -285,7 +357,6 @@ export function RingDesigner({
 
     body.style.overflowY = "hidden";
 
-    // Height tween drives ring scale/lift every frame — canvas size stays fixed
     gsap.fromTo(
       body,
       { height: from },
@@ -391,13 +462,29 @@ export function RingDesigner({
     patch({ package: next });
   };
 
+  const stepLabel = String(safeIndex + 1).padStart(2, "0");
+  const totalLabel = String(total).padStart(2, "0");
+
   return (
     <div
       ref={rootRef}
-      className="relative h-dvh overflow-hidden bg-[#e8e8e8] text-neutral-900"
+      className="relative h-dvh overflow-hidden bg-ring-background text-ring-primary"
     >
+      {/* Warm paper atmosphere */}
+      <div
+        ref={washRef}
+        className="pointer-events-none absolute inset-0 z-0"
+        aria-hidden
+      >
+        <div className="absolute inset-0 bg-ring-background-warm" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_54%_36%_at_46%_24%,rgba(255,255,255,0.92),transparent_72%),radial-gradient(ellipse_44%_28%_at_72%_66%,rgba(201,173,122,0.2),transparent_74%),radial-gradient(ellipse_40%_28%_at_18%_78%,rgba(23,56,68,0.12),transparent_78%),linear-gradient(180deg,rgba(255,255,255,0.48),transparent_62%)]" />
+        <div className="absolute inset-0 bg-[linear-gradient(122deg,rgba(255,255,255,0.56)_0%,transparent_28%,transparent_60%,rgba(10,21,25,0.06)_100%)]" />
+        <div className="absolute inset-x-[12%] top-[10%] h-40 bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.72),transparent_72%)] blur-2xl" />
+        <div className="absolute inset-x-0 bottom-0 h-[42%] bg-linear-to-t from-ring-background/90 via-ring-background/40 to-transparent" />
+      </div>
+
       {/* Full-viewport 3D stage — never resizes with the panel */}
-      <div className="absolute inset-0 z-0">
+      <div className="absolute inset-0 z-1">
         <RingEditorCanvas
           config={studioConfig}
           motionRef={ringMotionRef}
@@ -405,37 +492,53 @@ export function RingDesigner({
         />
       </div>
 
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between px-5 pt-5 md:px-8 md:pt-7">
-        <div className="pointer-events-auto max-w-[min(100%,22rem)]">
+      <header
+        ref={headerRef}
+        className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between px-5 pt-5 md:px-8 md:pt-7"
+      >
+        <div
+          data-header-reveal
+          className="pointer-events-auto max-w-[min(100%,24rem)]"
+        >
           <Link
             href="/collection"
-            className="mb-3 inline-flex items-center gap-1 font-sans text-[10px] tracking-[0.2em] text-neutral-500 uppercase transition-colors hover:text-neutral-800"
+            className={cn(
+              pressable,
+              "mb-4 inline-flex items-center gap-2 hover:opacity-80",
+            )}
           >
-            <ChevronLeft size={14} />
-            Collection
+            <BioringLogo size="sm" showWordmark={false} />
+            <span className={cn(tw.label, "text-shop-muted")}>Collection</span>
           </Link>
-          <h1 className="font-sans text-base font-medium tracking-tight text-neutral-900 md:text-lg">
+          <p className={cn(tw.label, "mb-2 text-ring-accent")}>Ring Studio</p>
+          <h1 className="font-serif text-[clamp(1.35rem,2.4vw,1.85rem)] leading-[1.05] font-medium tracking-[-0.02em] text-ring-primary">
             {productName}
           </h1>
-          <p className="mt-0.5 font-sans text-sm text-neutral-700">{priceLabel}</p>
+          <p className="mt-1.5 font-serif text-xl text-shop-body italic md:text-2xl">
+            {priceLabel}
+          </p>
+          <div className={cn(tw.headLine, "mt-4")} />
         </div>
 
         <button
+          ref={ctaRef}
+          data-header-reveal
           type="button"
           onClick={handleGenerate}
           disabled={!complete}
           className={cn(
-            "pointer-events-auto rounded-full border px-5 py-2.5 font-sans text-sm font-medium transition-colors",
+            "pointer-events-auto px-6 py-3",
+            pressable,
             complete
-              ? "border-neutral-900 bg-white text-neutral-900 hover:bg-neutral-900 hover:text-white"
-              : "cursor-not-allowed border-neutral-300 bg-white/70 text-neutral-400",
+              ? tw.btnPrimary
+              : "cursor-not-allowed rounded-full border border-ring-primary/12 bg-white/40 font-sans text-[10px] font-medium tracking-[0.32em] text-shop-muted/60 uppercase backdrop-blur-md active:scale-100",
           )}
         >
           Generate Code
         </button>
       </header>
 
-      <div className="absolute inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white shadow-[0_-8px_40px_rgba(0,0,0,0.06)]">
+      <div className="absolute inset-x-0 bottom-0 z-30 border-t border-ring-accent/18 bg-[rgba(255,252,246,0.78)] shadow-[0_-12px_48px_rgba(26,51,64,0.08)] backdrop-blur-xl">
         <div
           className="relative flex shrink-0 items-center justify-between px-4 md:px-6"
           style={{ height: PANEL_CHROME }}
@@ -444,32 +547,46 @@ export function RingDesigner({
             type="button"
             aria-label={panelOpen ? "Collapse panel" : "Expand panel"}
             onClick={() => setPanelOpen((o) => !o)}
-            className="flex size-9 items-center justify-center rounded-full border border-neutral-200 text-neutral-700 transition-colors hover:border-neutral-400"
+            className={cn(
+              pressable,
+              "flex size-9 items-center justify-center rounded-full border border-ring-accent/30 text-ring-primary hover:border-ring-accent/60 hover:bg-white/50",
+            )}
           >
             <span ref={chevronRef} className="inline-flex origin-center">
               <ChevronDown size={18} />
             </span>
           </button>
 
-          <div className="absolute left-1/2 flex -translate-x-1/2 items-center gap-3">
+          <div className="absolute left-1/2 flex -translate-x-1/2 items-center gap-3 md:gap-4">
             <button
               type="button"
               aria-label="Previous component"
               onClick={goPrev}
               disabled={safeIndex === 0}
-              className="flex size-8 items-center justify-center text-neutral-800 disabled:text-neutral-300"
+              className={cn(
+                pressable,
+                "flex size-8 items-center justify-center rounded-full text-ring-primary hover:bg-ring-primary/5 disabled:opacity-25",
+              )}
             >
               <ChevronLeft size={22} />
             </button>
-            <span className="min-w-40 text-center font-sans text-sm font-medium text-neutral-900">
-              {current?.label ?? "—"} {safeIndex + 1}/{total}
-            </span>
+            <div className="min-w-44 text-center md:min-w-52">
+              <p className={cn(tw.label, "mb-0.5 text-ring-accent/70")}>
+                {stepLabel} / {totalLabel}
+              </p>
+              <p className="font-serif text-base font-medium text-ring-primary md:text-lg">
+                {current?.label ?? "—"}
+              </p>
+            </div>
             <button
               type="button"
               aria-label="Next component"
               onClick={goNext}
               disabled={!canGoNext()}
-              className="flex size-8 items-center justify-center text-neutral-800 disabled:text-neutral-300"
+              className={cn(
+                pressable,
+                "flex size-8 items-center justify-center rounded-full text-ring-primary hover:bg-ring-primary/5 disabled:opacity-25",
+              )}
             >
               <ChevronRight size={22} />
             </button>
@@ -478,9 +595,12 @@ export function RingDesigner({
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
-            className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-3.5 py-2 font-sans text-sm text-neutral-800 transition-colors hover:border-neutral-400"
+            className={cn(
+              pressable,
+              "inline-flex items-center gap-2 rounded-full border border-ring-accent/28 bg-white/40 px-3.5 py-2 font-sans text-[10px] tracking-[0.28em] text-ring-primary/80 uppercase hover:border-ring-accent/55 hover:bg-white/70",
+            )}
           >
-            <Menu size={16} />
+            <Menu size={14} />
             Menu
           </button>
         </div>
@@ -491,50 +611,52 @@ export function RingDesigner({
           style={{ height: 0 }}
         >
           <div ref={panelInnerRef} className="px-5 pb-5 md:px-10">
-            {current?.id === "material" && (
-              <MaterialPanel
-                value={design.metal}
-                onChange={(metal) => patch({ metal })}
-              />
-            )}
-            {current?.id === "gemstone" && (
-              <GemstonePanel
-                value={design.gemstone}
-                onChange={(gemstone) => patch({ gemstone })}
-              />
-            )}
-            {current?.id === "size" && (
-              <SizePanel
-                value={design.size}
-                onChange={(size) => patch({ size })}
-              />
-            )}
-            {current?.id === "package" && (
-              <PackagePanel design={design} onToggle={toggleBio} />
-            )}
-            {current?.id === "engrave-source" && (
-              <EngraveSourcePanel
-                engravable={engravable}
-                value={design.engravingSource}
-                onChange={(engravingSource) => patch({ engravingSource })}
-              />
-            )}
-            {current?.id === "placement" && (
-              <PlacementPanel
-                value={design.placement}
-                onChange={(placement) => patch({ placement })}
-              />
-            )}
-            {current?.id === "adjust" && (
-              <AdjustPanel
-                transform={design.transform}
-                onChange={(key, value) =>
-                  patch({
-                    transform: { ...design.transform, [key]: value },
-                  })
-                }
-              />
-            )}
+            <div ref={stepContentRef}>
+              {current?.id === "material" && (
+                <MaterialPanel
+                  value={design.metal}
+                  onChange={(metal) => patch({ metal })}
+                />
+              )}
+              {current?.id === "gemstone" && (
+                <GemstonePanel
+                  value={design.gemstone}
+                  onChange={(gemstone) => patch({ gemstone })}
+                />
+              )}
+              {current?.id === "size" && (
+                <SizePanel
+                  value={design.size}
+                  onChange={(size) => patch({ size })}
+                />
+              )}
+              {current?.id === "package" && (
+                <PackagePanel design={design} onToggle={toggleBio} />
+              )}
+              {current?.id === "engrave-source" && (
+                <EngraveSourcePanel
+                  engravable={engravable}
+                  value={design.engravingSource}
+                  onChange={(engravingSource) => patch({ engravingSource })}
+                />
+              )}
+              {current?.id === "placement" && (
+                <PlacementPanel
+                  value={design.placement}
+                  onChange={(placement) => patch({ placement })}
+                />
+              )}
+              {current?.id === "adjust" && (
+                <AdjustPanel
+                  transform={design.transform}
+                  onChange={(key, value) =>
+                    patch({
+                      transform: { ...design.transform, [key]: value },
+                    })
+                  }
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -549,36 +671,47 @@ export function RingDesigner({
       />
 
       {codeOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="relative w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ring-secondary/45 p-4 backdrop-blur-[3px]">
+          <div className="relative w-full max-w-md rounded-[1.5rem] border border-ring-accent/20 bg-ring-background p-8 shadow-[0_24px_80px_rgba(10,21,25,0.18)]">
+            <div
+              className="pointer-events-none absolute inset-0 rounded-[1.5rem] bg-[radial-gradient(ellipse_70%_50%_at_80%_0%,rgba(201,173,122,0.14),transparent_60%)]"
+              aria-hidden
+            />
             <button
               type="button"
               aria-label="Close"
               onClick={() => setCodeOpen(false)}
-              className="absolute top-4 right-4 flex size-8 items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100"
+              className={cn(
+                pressable,
+                "absolute top-4 right-4 z-10 flex size-8 items-center justify-center rounded-full border border-ring-accent/20 text-shop-muted hover:border-ring-accent/45 hover:text-ring-primary",
+              )}
             >
-              <X size={18} />
+              <X size={16} />
             </button>
-            <p className="font-sans text-[10px] tracking-[0.3em] text-neutral-500 uppercase">
+            <p className={cn(tw.label, "relative text-ring-accent")}>
               Design code
             </p>
-            <h2 className="mt-2 font-serif text-2xl text-neutral-900">
-              Ready for the app
+            <h2 className="relative mt-3 font-serif text-2xl font-medium text-ring-primary md:text-3xl">
+              Ready for the <span className={tw.titleAccent}>app</span>
             </h2>
-            <p className="mt-2 font-sans text-sm leading-relaxed text-neutral-600">
+            <p className="relative mt-3 font-sans text-sm leading-relaxed font-light text-shop-body">
               Paste this code in the BioRing mobile app to load your design.
             </p>
-            <div className="mt-6 rounded-2xl border border-neutral-200 bg-neutral-50 px-4 py-4">
-              <code className="block break-all font-mono text-sm tracking-wide text-neutral-900">
+            <div className="relative mt-6 rounded-2xl border border-ring-accent/18 bg-white/60 px-4 py-4 backdrop-blur-sm">
+              <code className="block break-all font-mono text-sm tracking-wide text-ring-primary">
                 {designCode}
               </code>
             </div>
             <button
               type="button"
               onClick={handleCopy}
-              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1a2332] px-6 py-3.5 font-sans text-sm font-medium tracking-wide text-white uppercase transition-opacity hover:opacity-90"
+              className={cn(
+                tw.btnPrimary,
+                pressable,
+                "relative mt-5 inline-flex w-full items-center justify-center gap-2 px-6 py-3.5",
+              )}
             >
-              <Copy size={16} />
+              <Copy size={14} />
               {copied ? "Copied" : "Copy code"}
             </button>
           </div>
@@ -679,34 +812,46 @@ function ComponentsMenu({
         ref={overlayRef}
         type="button"
         aria-label="Dismiss menu"
-        className="absolute inset-0 bg-black/45 backdrop-blur-[3px]"
+        className="absolute inset-0 bg-ring-secondary/40 backdrop-blur-[3px]"
         onClick={onClose}
       />
       <div
         ref={sheetRef}
-        className="relative max-h-[78vh] overflow-y-auto rounded-t-3xl bg-white px-6 pt-6 pb-10 shadow-2xl will-change-transform md:px-10"
+        className="relative max-h-[78vh] overflow-y-auto rounded-t-[1.75rem] border-t border-ring-accent/20 bg-ring-background px-6 pt-6 pb-10 shadow-[0_-20px_60px_rgba(10,21,25,0.12)] will-change-transform md:px-10"
       >
-        <div className="mb-8 flex items-start justify-between">
-          <div className="flex items-baseline gap-3">
-            <h2 className="font-sans text-lg font-semibold tracking-wide text-neutral-900 uppercase">
-              Components
-            </h2>
-            <span className="font-sans text-lg text-neutral-400">{count}</span>
+        <div
+          className="pointer-events-none absolute inset-0 rounded-t-[1.75rem] bg-[radial-gradient(ellipse_60%_40%_at_90%_0%,rgba(201,173,122,0.12),transparent_55%)]"
+          aria-hidden
+        />
+        <div className="relative mb-8 flex items-start justify-between">
+          <div>
+            <p className={cn(tw.label, "mb-2 text-ring-accent")}>Overview</p>
+            <div className="flex items-baseline gap-3">
+              <h2 className="font-serif text-2xl font-medium text-ring-primary">
+                Components
+              </h2>
+              <span className="font-serif text-xl text-ring-accent/55 italic">
+                {count}
+              </span>
+            </div>
           </div>
           <button
             type="button"
             aria-label="Close components"
             onClick={onClose}
-            className="flex size-9 items-center justify-center rounded-full border border-neutral-200 text-neutral-700 hover:border-neutral-400"
+            className={cn(
+              pressable,
+              "flex size-9 items-center justify-center rounded-full border border-ring-accent/25 text-ring-primary hover:border-ring-accent/55",
+            )}
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
 
-        <div className="flex flex-col gap-10">
+        <div className="relative flex flex-col gap-10">
           {groups.map((group) => (
             <section key={group.id}>
-              <h3 className="mb-4 font-sans text-xs font-semibold tracking-[0.2em] text-neutral-900 uppercase">
+              <h3 className={cn(tw.label, "mb-4 text-shop-muted")}>
                 {group.label}
               </h3>
               <ul className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -718,24 +863,30 @@ function ComponentsMenu({
                       <button
                         type="button"
                         onClick={() => onSelect(comp.id)}
-                        className="flex w-full items-center gap-3 text-left"
+                        className={cn(
+                          pressable,
+                          "flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left",
+                          active
+                            ? "border-ring-accent/40 bg-white/70"
+                            : "border-transparent hover:border-ring-accent/20 hover:bg-white/40",
+                        )}
                       >
                         <span
-                          className="size-7 shrink-0 rounded-full border border-black/10 shadow-inner"
-                          style={{ backgroundColor: swatch ?? "#e5e5e5" }}
+                          className="size-7 shrink-0 rounded-full border border-ring-primary/10 shadow-inner"
+                          style={{ backgroundColor: swatch ?? "#f2ece3" }}
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="block font-sans text-sm text-neutral-900">
+                          <span className="block font-sans text-sm text-ring-primary">
                             {comp.label}
                           </span>
-                          <span className="block truncate font-sans text-xs text-neutral-500">
+                          <span className="block truncate font-sans text-xs text-shop-muted">
                             {summaryFor(design, comp.id)}
                           </span>
                         </span>
                         {active && (
                           <Check
                             size={16}
-                            className="shrink-0 text-neutral-900"
+                            className="shrink-0 text-ring-accent"
                             strokeWidth={2.5}
                           />
                         )}
@@ -748,10 +899,13 @@ function ComponentsMenu({
           ))}
         </div>
 
-        <div className="mt-10 border-t border-neutral-100 pt-5">
+        <div className="relative mt-10 border-t border-ring-accent/12 pt-5">
           <Link
             href="/collection"
-            className="font-sans text-sm text-neutral-600 transition-colors hover:text-neutral-900"
+            className={cn(
+              tw.label,
+              "text-shop-muted transition-colors hover:text-ring-accent",
+            )}
           >
             Change ring model
           </Link>
@@ -778,14 +932,14 @@ function MaterialPanel({
               key={metal.id}
               type="button"
               onClick={() => onChange(metal.id)}
-              className="group flex flex-col items-center gap-2"
+              className={cn(pressable, "group flex flex-col items-center gap-2")}
             >
               <span
                 className={cn(
-                  "relative flex size-12 items-center justify-center rounded-full border-2 transition-all",
+                  "relative flex size-12 items-center justify-center rounded-full border-2 transition-all duration-400",
                   selected
-                    ? "border-neutral-900"
-                    : "border-transparent group-hover:border-neutral-300",
+                    ? "border-ring-accent"
+                    : "border-transparent group-hover:border-ring-accent/35",
                 )}
               >
                 <span
@@ -795,9 +949,9 @@ function MaterialPanel({
               </span>
               <span
                 className={cn(
-                  "min-h-4 font-sans text-xs",
+                  "min-h-4 font-sans text-xs tracking-wide",
                   selected
-                    ? "font-medium text-neutral-900"
+                    ? "font-medium text-ring-primary"
                     : "text-transparent",
                 )}
               >
@@ -828,14 +982,15 @@ function GemstonePanel({
             type="button"
             onClick={() => onChange(gem.id)}
             className={cn(
-              "inline-flex items-center gap-2.5 rounded-full border px-5 py-3 font-sans text-sm transition-colors",
+              pressable,
+              "inline-flex items-center gap-2.5 rounded-full border px-5 py-3 font-sans text-sm",
               selected
-                ? "border-neutral-900 bg-neutral-900 text-white"
-                : "border-neutral-200 text-neutral-700 hover:border-neutral-400",
+                ? "border-ring-primary bg-ring-primary text-txt-inverse"
+                : "border-ring-accent/22 bg-white/40 text-shop-body hover:border-ring-accent/45",
             )}
           >
             <span
-              className="size-4 rounded-full border border-black/10"
+              className="size-4 rounded-full border border-ring-primary/10"
               style={{ backgroundColor: gem.swatch }}
             />
             {gem.label}
@@ -864,13 +1019,16 @@ function SizePanel({
           aria-label="Decrease size"
           disabled={sizeIdx <= 0}
           onClick={() => onChange(SIZE_OPTIONS[Math.max(0, sizeIdx - 1)])}
-          className="flex size-11 items-center justify-center rounded-full border border-neutral-200 text-neutral-800 disabled:opacity-30"
+          className={cn(
+            pressable,
+            "flex size-11 items-center justify-center rounded-full border border-ring-accent/28 text-ring-primary hover:border-ring-accent/55 disabled:opacity-30",
+          )}
         >
           <Minus size={18} />
         </button>
         <div className="min-w-32 text-center">
-          <p className="font-serif text-2xl text-neutral-900">Size {value}</p>
-          <p className="mt-1 font-sans text-xs text-neutral-500">
+          <p className="font-serif text-2xl text-ring-primary">Size {value}</p>
+          <p className="mt-1 font-sans text-xs text-shop-muted">
             {metrics.cir} cir. / {metrics.dia} dia.
           </p>
         </div>
@@ -883,7 +1041,10 @@ function SizePanel({
               SIZE_OPTIONS[Math.min(SIZE_OPTIONS.length - 1, sizeIdx + 1)],
             )
           }
-          className="flex size-11 items-center justify-center rounded-full border border-neutral-200 text-neutral-800 disabled:opacity-30"
+          className={cn(
+            pressable,
+            "flex size-11 items-center justify-center rounded-full border border-ring-accent/28 text-ring-primary hover:border-ring-accent/55 disabled:opacity-30",
+          )}
         >
           <Plus size={18} />
         </button>
@@ -898,10 +1059,11 @@ function SizePanel({
               type="button"
               onClick={() => onChange(size)}
               className={cn(
-                "rounded-full px-4 py-2 font-sans text-sm transition-colors",
+                pressable,
+                "rounded-full px-4 py-2 font-sans text-sm",
                 selected
-                  ? "bg-[#1a2332] text-white"
-                  : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200",
+                  ? "bg-ring-primary text-txt-inverse"
+                  : "bg-white/50 text-shop-muted hover:bg-white/80 hover:text-ring-primary",
               )}
             >
               {size}
@@ -912,11 +1074,14 @@ function SizePanel({
 
       <Link
         href="/collection"
-        className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-4 py-2.5 font-sans text-sm text-neutral-700 transition-colors hover:border-neutral-400 hover:text-neutral-900"
+        className={cn(
+          pressable,
+          "inline-flex items-center gap-2 rounded-full border border-ring-accent/22 bg-white/40 px-4 py-2.5 font-sans text-sm text-shop-body hover:border-ring-accent/45 hover:text-ring-primary",
+        )}
       >
-        <Ruler size={16} className="text-neutral-500" />
+        <Ruler size={16} className="text-ring-accent" />
         Do not know your ring size?
-        <ChevronRight size={16} className="text-neutral-400" />
+        <ChevronRight size={16} className="text-shop-muted" />
       </Link>
     </div>
   );
@@ -931,9 +1096,9 @@ function PackagePanel({
 }) {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4 pt-2">
-      <div className="flex items-start gap-3 rounded-2xl border border-neutral-200 bg-neutral-50 px-4 py-3">
-        <Info size={16} className="mt-0.5 shrink-0 text-neutral-500" />
-        <p className="font-sans text-sm leading-relaxed text-neutral-600">
+      <div className="flex items-start gap-3 rounded-2xl border border-ring-accent/18 bg-white/45 px-4 py-3">
+        <Info size={16} className="mt-0.5 shrink-0 text-ring-accent" />
+        <p className="font-sans text-sm leading-relaxed font-light text-shop-body">
           Select one or more biometrics. Fingerprint and SoundWave can be
           engraved on the ring — if both are selected, choose which one to
           engrave next. Heartbeat is for your memory experience only.
@@ -950,36 +1115,37 @@ function PackagePanel({
                 type="button"
                 onClick={() => onToggle(bio.id)}
                 className={cn(
-                  "flex w-full items-center gap-4 rounded-2xl border px-4 py-3.5 text-left transition-colors",
+                  pressable,
+                  "flex w-full items-center gap-4 rounded-2xl border px-4 py-3.5 text-left",
                   checked
-                    ? "border-neutral-900 bg-white"
-                    : "border-neutral-200 hover:border-neutral-400",
+                    ? "border-ring-accent/45 bg-white/70"
+                    : "border-ring-accent/15 bg-white/30 hover:border-ring-accent/35",
                 )}
               >
                 <span
                   className={cn(
-                    "flex size-10 items-center justify-center rounded-xl",
+                    "flex size-10 items-center justify-center rounded-xl transition-colors",
                     checked
-                      ? "bg-[#1a2332] text-white"
-                      : "bg-neutral-100 text-neutral-700",
+                      ? "bg-ring-primary text-txt-inverse"
+                      : "bg-ring-background-warm text-ring-primary",
                   )}
                 >
                   <Icon size={18} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-sans text-sm font-medium text-neutral-900">
+                  <span className="block font-sans text-sm font-medium text-ring-primary">
                     {bio.label}
                   </span>
-                  <span className="mt-0.5 block font-sans text-xs text-neutral-500">
+                  <span className="mt-0.5 block font-sans text-xs text-shop-muted">
                     {bio.description}
                   </span>
                 </span>
                 <span
                   className={cn(
-                    "flex size-6 shrink-0 items-center justify-center rounded-md border",
+                    "flex size-6 shrink-0 items-center justify-center rounded-md border transition-colors",
                     checked
-                      ? "border-[#c4a574] bg-[#c4a574] text-white"
-                      : "border-neutral-300",
+                      ? "border-ring-accent bg-ring-accent text-ring-secondary"
+                      : "border-ring-primary/20",
                   )}
                 >
                   {checked && <Check size={14} strokeWidth={3} />}
@@ -1004,7 +1170,7 @@ function EngraveSourcePanel({
 }) {
   return (
     <div className="mx-auto flex max-w-xl flex-col items-center gap-4 pt-4">
-      <p className="text-center font-sans text-sm text-neutral-600">
+      <p className="text-center font-sans text-sm font-light text-shop-body">
         You selected both FingerPrint and SoundWave. Choose which one to
         engrave on the ring.
       </p>
@@ -1018,10 +1184,11 @@ function EngraveSourcePanel({
               type="button"
               onClick={() => onChange(id)}
               className={cn(
-                "rounded-full border px-5 py-3 font-sans text-sm transition-colors",
+                pressable,
+                "rounded-full border px-5 py-3 font-sans text-sm",
                 selected
-                  ? "border-neutral-900 bg-neutral-900 text-white"
-                  : "border-neutral-200 text-neutral-700 hover:border-neutral-400",
+                  ? "border-ring-primary bg-ring-primary text-txt-inverse"
+                  : "border-ring-accent/22 bg-white/40 text-shop-body hover:border-ring-accent/45",
               )}
             >
               {label}
@@ -1055,10 +1222,11 @@ function PlacementPanel({
             type="button"
             onClick={() => onChange(opt.id)}
             className={cn(
-              "rounded-2xl border px-4 py-5 text-left transition-colors",
+              pressable,
+              "rounded-2xl border px-4 py-5 text-left",
               selected
-                ? "border-transparent bg-[#1a2332] text-white"
-                : "border-neutral-200 bg-white text-neutral-800 hover:border-neutral-400",
+                ? "border-ring-accent/40 bg-ring-primary text-txt-inverse"
+                : "border-ring-accent/18 bg-white/45 text-ring-primary hover:border-ring-accent/40",
             )}
           >
             <span className="block font-sans text-sm font-medium">
@@ -1067,7 +1235,7 @@ function PlacementPanel({
             <span
               className={cn(
                 "mt-1 block font-sans text-xs",
-                selected ? "text-white/70" : "text-neutral-500",
+                selected ? "text-txt-inverse/70" : "text-shop-muted",
               )}
             >
               {opt.hint}
@@ -1087,7 +1255,7 @@ function AdjustPanel({
   onChange: (key: "orbit" | "scale" | "rotate", value: number) => void;
 }) {
   return (
-    <div className="mx-auto max-w-xl rounded-2xl bg-neutral-50 px-5 py-5">
+    <div className="mx-auto max-w-xl rounded-2xl border border-ring-accent/15 bg-white/45 px-5 py-5">
       <SliderRow
         label="Orbit"
         valueLabel={`${Math.round(transform.orbit)} deg`}
@@ -1139,13 +1307,13 @@ function SliderRow({
   onChange: (value: number) => void;
   className?: string;
 }) {
+  const progress = ((value - min) / (max - min)) * 100;
+
   return (
     <div className={cn("mb-5", className)}>
       <div className="mb-2 flex items-baseline justify-between">
-        <span className="font-sans text-[10px] tracking-[0.22em] text-neutral-500 uppercase">
-          {label}
-        </span>
-        <span className="font-serif text-lg text-neutral-900">{valueLabel}</span>
+        <span className={cn(tw.label, "text-shop-muted")}>{label}</span>
+        <span className="font-serif text-lg text-ring-primary">{valueLabel}</span>
       </div>
       <input
         type="range"
@@ -1154,7 +1322,15 @@ function SliderRow({
         step={step}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-neutral-200 accent-[#c4a574]"
+        style={{
+          background: `linear-gradient(to right, var(--color-ring-accent) 0%, var(--color-ring-accent) ${progress}%, color-mix(in srgb, var(--color-ring-accent) 22%, transparent) ${progress}%, color-mix(in srgb, var(--color-ring-accent) 22%, transparent) 100%)`,
+        }}
+        className={cn(
+          "h-1.5 w-full cursor-pointer appearance-none rounded-full",
+          "[&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-0 [&::-webkit-slider-thumb]:bg-ring-accent [&::-webkit-slider-thumb]:shadow-[0_0_0_3px_rgba(250,247,242,0.95)]",
+          "[&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:appearance-none [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-ring-accent",
+          "[&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-transparent",
+        )}
       />
     </div>
   );

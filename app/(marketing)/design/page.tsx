@@ -1,5 +1,13 @@
 import { RingStudioHub, products } from "@/components/shop";
 
 export default function DesignPage() {
-  return <RingStudioHub products={products} />;
+  const hubProducts = products.map((product) => ({
+    id: product.id,
+    name: product.name,
+    subtitle: product.subtitle,
+    image: product.image,
+    price: product.price,
+  }));
+
+  return <RingStudioHub products={hubProducts} />;
 }
