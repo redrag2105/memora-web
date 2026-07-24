@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
       {
         pathname: "/showcase/**",
       },
+      {
+        pathname: "/models/**",
+      },
     ],
     remotePatterns: [
       {

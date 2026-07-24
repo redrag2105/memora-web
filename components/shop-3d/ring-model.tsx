@@ -77,24 +77,30 @@ export function RingModel({ config, autoRotate = true }: RingModelProps) {
 
   return (
     <group ref={groupRef} rotation={[Math.PI / 2, 0, 0]}>
-      <mesh castShadow receiveShadow>
+      <mesh castShadow receiveShadow renderOrder={10}>
         <torusGeometry args={[ringRadius, tubeRadius, 64, 128]} />
         <meshStandardMaterial
           color={metalColor}
           roughness={roughness}
           metalness={metalness}
-          envMapIntensity={1.35}
+          envMapIntensity={1.75}
+          transparent={false}
+          depthTest
+          depthWrite
         />
       </mesh>
 
-      <mesh>
+      <mesh renderOrder={10}>
         <torusGeometry args={[ringRadius, tubeRadius * 0.92, 64, 128]} />
         <meshStandardMaterial
           color={metalColor}
           roughness={Math.min(roughness + 0.08, 1)}
           metalness={metalness * 0.95}
           side={THREE.BackSide}
-          envMapIntensity={1.1}
+          envMapIntensity={1.35}
+          transparent={false}
+          depthTest
+          depthWrite
         />
       </mesh>
 
