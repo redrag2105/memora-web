@@ -31,6 +31,7 @@ import {
   MaterialPanel,
   PackagePanel,
   PlacementPanel,
+  ReadyPanel,
   SizePanel,
 } from "./panels";
 import {
@@ -263,6 +264,14 @@ export function RingDesigner({
                 transform: { ...design.transform, [key]: value },
               })
             }
+          />
+        )}
+        {current?.id === "ready" && (
+          <ReadyPanel
+            complete={complete}
+            onGenerate={() => {
+              if (complete) setCodeOpen(true);
+            }}
           />
         )}
       </DesignerBottomPanel>

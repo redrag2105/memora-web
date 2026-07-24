@@ -12,7 +12,14 @@ import {
 import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
 
-export function SiteFooter({ className = "" }: { className?: string }) {
+export function SiteFooter({
+  className = "",
+  /** Fill color for the “Back to top” curve — should match the section above. */
+  curveFill = "#eee7dc",
+}: {
+  className?: string;
+  curveFill?: string;
+}) {
   const footerRef = useRef<HTMLElement>(null);
   const hasSurfaceOverride = className.includes("bg-");
 
@@ -27,8 +34,8 @@ export function SiteFooter({ className = "" }: { className?: string }) {
       const rule = footer.querySelector<HTMLElement>(".footer-rule");
 
       gsap.set([backTop, content, rule], { autoAlpha: 0, y: 22 });
+      // Scale from the top edge only — never translate up (that opens a black seam).
       gsap.set(curve, {
-        yPercent: -8,
         scaleY: 0.96,
         transformOrigin: "50% 0%",
       });
@@ -45,7 +52,7 @@ export function SiteFooter({ className = "" }: { className?: string }) {
       });
 
       timeline
-        .to(curve, { yPercent: 0, scaleY: 1, duration: 0.58 }, 0)
+        .to(curve, { scaleY: 1, duration: 0.58 }, 0)
         .to(backTop, { autoAlpha: 1, y: 0, duration: 0.28 }, 0.12)
         .to(content, { autoAlpha: 1, y: 0, duration: 0.5 }, 0.22)
         .to(rule, { autoAlpha: 1, y: 0, duration: 0.36 }, 0.38);
@@ -60,10 +67,16 @@ export function SiteFooter({ className = "" }: { className?: string }) {
       ref={footerRef}
       id="contact"
       className={cn(
-        "relative -mt-px min-h-[29rem] overflow-hidden border-t border-ring-accent/12 px-6 pt-[clamp(10.5rem,18vw,14.5rem)] pb-12 text-center text-txt-inverse md:px-16 md:pb-14",
+        "relative -mt-px min-h-[29rem] overflow-hidden border-t-0 px-6 pt-[clamp(10.5rem,18vw,14.5rem)] pb-12 text-center text-txt-inverse md:px-16 md:pb-14",
         className,
       )}
     >
+      {/* Seals the seam so subpixel gaps never show the dark footer fill. */}
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 z-[15] h-3"
+        style={{ backgroundColor: curveFill }}
+        aria-hidden="true"
+      />
       {!hasSurfaceOverride && (
         <div
           className="pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,#071114_0%,#050707_100%)]"
@@ -71,7 +84,7 @@ export function SiteFooter({ className = "" }: { className?: string }) {
         />
       )}
       <svg
-        className="footer-curve pointer-events-none absolute inset-x-0 top-[-1px] z-20 h-[clamp(10.5rem,18vw,15rem)] w-full will-change-transform"
+        className="footer-curve pointer-events-none absolute inset-x-0 top-0 z-20 h-[clamp(10.5rem,18vw,15rem)] w-full will-change-transform"
         viewBox="0 0 1440 300"
         preserveAspectRatio="none"
         aria-hidden="true"
@@ -79,7 +92,7 @@ export function SiteFooter({ className = "" }: { className?: string }) {
       >
         <path
           d="M0 0H1440V92H1134C928 92 790 148 720 236C650 148 512 92 306 92H0V0Z"
-          fill="#eee7dc"
+          fill={curveFill}
         />
       </svg>
       <div

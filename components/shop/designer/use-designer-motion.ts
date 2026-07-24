@@ -116,17 +116,85 @@ export function useDesignerReveal({
   useGSAP(
     () => {
       const btn = refs.ctaRef.current;
-      if (!btn || prefersReducedMotion()) return;
-      if (complete && !prevCompleteRef.current) {
+      if (!btn) return;
+
+      const root = refs.rootRef.current;
+      const aura = root?.querySelector<HTMLElement>("[data-cta-aura]");
+      const shine = btn.querySelector<HTMLElement>("[data-cta-shine]");
+
+      gsap.killTweensOf([btn, aura, shine].filter(Boolean));
+
+      if (!complete || prefersReducedMotion()) {
+        gsap.set(btn, { clearProps: "scale,boxShadow,filter" });
+        if (aura) gsap.set(aura, { clearProps: "opacity,scale" });
+        if (shine) gsap.set(shine, { clearProps: "opacity,xPercent" });
+        prevCompleteRef.current = complete;
+        return;
+      }
+
+      const justUnlocked = !prevCompleteRef.current;
+      prevCompleteRef.current = complete;
+
+      if (justUnlocked) {
         gsap.fromTo(
           btn,
-          { scale: 0.96, opacity: 0.7 },
-          { scale: 1, opacity: 1, duration: 0.45, ease: "power3.out" },
+          { scale: 0.92, opacity: 0.75 },
+          { scale: 1, opacity: 1, duration: 0.55, ease: "back.out(1.6)" },
         );
       }
-      prevCompleteRef.current = complete;
+
+      const pulse = gsap.timeline({
+        repeat: -1,
+        defaults: { ease: "sine.inOut" },
+      });
+
+      pulse
+        .to(btn, {
+          scale: 1.045,
+          duration: 0.7,
+          boxShadow:
+            "0 12px 34px rgba(201,173,122,0.42), inset 0 1px 0 rgba(255,255,255,0.9)",
+        })
+        .to(btn, {
+          scale: 1,
+          duration: 0.7,
+          boxShadow:
+            "0 10px 28px rgba(201,173,122,0.28), inset 0 1px 0 rgba(255,255,255,0.86)",
+        })
+        .to({}, { duration: 1.15 });
+
+      if (aura) {
+        gsap.set(aura, { opacity: 0.35, scale: 0.85 });
+        pulse.to(
+          aura,
+          { opacity: 0.7, scale: 1.15, duration: 0.7 },
+          0,
+        );
+        pulse.to(
+          aura,
+          { opacity: 0.25, scale: 0.9, duration: 0.7 },
+          0.7,
+        );
+      }
+
+      if (shine) {
+        gsap.set(shine, { opacity: 0, xPercent: -140 });
+        gsap
+          .timeline({ repeat: -1, repeatDelay: 2.4 })
+          .to(shine, {
+            opacity: 0.95,
+            xPercent: 220,
+            duration: 1.05,
+            ease: "power2.inOut",
+          })
+          .set(shine, { opacity: 0, xPercent: -140 });
+      }
     },
-    { dependencies: [complete], scope: refs.rootRef },
+    {
+      dependencies: [complete],
+      scope: refs.rootRef,
+      revertOnUpdate: true,
+    },
   );
 }
 

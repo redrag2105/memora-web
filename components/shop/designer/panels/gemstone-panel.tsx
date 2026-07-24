@@ -15,7 +15,7 @@ export function GemstonePanel({
   onChange: (stone: StoneOption) => void;
 }) {
   return (
-    <div className="mx-auto flex max-w-3xl flex-wrap justify-center gap-2 pt-4">
+    <div className="mx-auto flex max-w-3xl flex-wrap justify-center gap-2.5 pt-4 md:gap-3">
       {GEMSTONE_OPTIONS.map((gem) => {
         const selected = value === gem.id;
         return (
@@ -25,14 +25,14 @@ export function GemstonePanel({
             onClick={() => onChange(gem.id)}
             className={cn(
               pressable,
-              "inline-flex items-center gap-2.5 rounded-full border px-5 py-3 font-sans text-sm",
+              "inline-flex items-center gap-3 rounded-full border px-6 py-3.5 font-sans text-base md:text-lg",
               selected
                 ? "border-ring-primary bg-ring-primary text-txt-inverse"
                 : "border-ring-accent/40 bg-white/50 text-shop-body hover:border-ring-accent/70",
             )}
           >
             <span
-              className="size-4 rounded-full border border-ring-primary/20"
+              className="size-5 rounded-full border border-ring-primary/20"
               style={{ backgroundColor: gem.swatch }}
             />
             {gem.label}

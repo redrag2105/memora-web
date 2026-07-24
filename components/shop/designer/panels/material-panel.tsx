@@ -15,8 +15,8 @@ export function MaterialPanel({
   onChange: (metal: MetalOption) => void;
 }) {
   return (
-    <div className="mx-auto flex max-w-3xl flex-col items-center pt-2 pb-1">
-      <div className="flex flex-wrap justify-center gap-5">
+    <div className="mx-auto flex max-w-3xl flex-col items-center pt-3 pb-1">
+      <div className="flex flex-wrap justify-center gap-6 md:gap-7">
         {METAL_OPTIONS.map((metal) => {
           const selected = value === metal.id;
           return (
@@ -24,24 +24,24 @@ export function MaterialPanel({
               key={metal.id}
               type="button"
               onClick={() => onChange(metal.id)}
-              className={cn(pressable, "group flex flex-col items-center gap-2")}
+              className={cn(pressable, "group flex flex-col items-center gap-2.5")}
             >
               <span
                 className={cn(
-                  "relative flex size-12 items-center justify-center rounded-full border-2 transition-all duration-400",
+                  "relative flex size-14 items-center justify-center rounded-full border-2 transition-all duration-400 md:size-16",
                   selected
                     ? "border-ring-accent"
                     : "border-ring-accent/35 group-hover:border-ring-accent/60",
                 )}
               >
                 <span
-                  className="size-9 rounded-full shadow-inner"
+                  className="size-10 rounded-full shadow-inner md:size-12"
                   style={{ backgroundColor: metal.swatch }}
                 />
               </span>
               <span
                 className={cn(
-                  "min-h-4 font-sans text-xs tracking-wide",
+                  "min-h-5 font-sans text-sm tracking-wide md:text-base",
                   selected
                     ? "font-medium text-ring-primary"
                     : "text-transparent",

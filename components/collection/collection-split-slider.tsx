@@ -188,7 +188,7 @@ export function CollectionSplitSlider() {
                     {slide.description}
                   </p>
                   <Link
-                    href="/#atelier"
+                    href={`/collection/${slide.id}`}
                     className={cn(
                       tw.btnOutline,
                       "mt-7 inline-flex items-center justify-center px-7 py-3",
