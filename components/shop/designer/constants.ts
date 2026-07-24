@@ -1,6 +1,6 @@
 import { Fingerprint, Heart, Mic } from "lucide-react";
 
-export const PANEL_CHROME = 56;
+export const PANEL_CHROME = 64;
 export const PANEL_DURATION = 0.55;
 export const PANEL_EASE = "power3.inOut";
 export const STEP_DURATION = 0.35;

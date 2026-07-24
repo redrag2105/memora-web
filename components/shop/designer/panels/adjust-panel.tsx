@@ -11,7 +11,7 @@ export function AdjustPanel({
   onChange: (key: "orbit" | "scale" | "rotate", value: number) => void;
 }) {
   return (
-    <div className="mx-auto max-w-xl rounded-2xl border border-ring-accent/40 bg-white/50 px-5 py-5">
+    <div className="mx-auto max-w-xl rounded-2xl border border-ring-accent/40 bg-white/50 px-6 py-6">
       <SliderRow
         label="Orbit"
         valueLabel={`${Math.round(transform.orbit)} deg`}

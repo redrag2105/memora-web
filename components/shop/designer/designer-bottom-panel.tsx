@@ -74,11 +74,16 @@ export function DesignerBottomPanel({
           >
             <ChevronLeft size={22} />
           </button>
-          <div className="min-w-44 text-center md:min-w-52">
-            <p className={cn(tw.label, "mb-0.5 text-ring-accent/70")}>
+          <div className="min-w-48 text-center md:min-w-60">
+            <p
+              className={cn(
+                tw.label,
+                "mb-0.5 text-[10px] tracking-[0.34em] text-ring-accent/70 md:text-[11px]",
+              )}
+            >
               {stepLabel} / {totalLabel}
             </p>
-            <p className="font-serif text-base font-medium text-ring-primary md:text-lg">
+            <p className="font-serif text-lg font-medium text-ring-primary md:text-xl">
               {currentLabel}
             </p>
           </div>
@@ -101,10 +106,10 @@ export function DesignerBottomPanel({
           onClick={onOpenMenu}
           className={cn(
             pressable,
-            "inline-flex items-center gap-2 rounded-full border border-ring-accent/45 bg-white/50 px-3.5 py-2 font-sans text-[10px] tracking-[0.28em] text-ring-primary/80 uppercase hover:border-ring-accent/75 hover:bg-white/70",
+            "inline-flex items-center gap-2.5 rounded-full border border-ring-accent/45 bg-white/50 px-4.5 py-2.5 font-sans text-[11px] tracking-[0.3em] text-ring-primary/85 uppercase hover:border-ring-accent/75 hover:bg-white/70 md:px-5 md:text-xs",
           )}
         >
-          <Menu size={14} />
+          <Menu size={16} />
           Menu
         </button>
       </div>

@@ -114,20 +114,27 @@ export function ComponentsMenu({
       />
       <div
         ref={sheetRef}
-        className="relative max-h-[78vh] overflow-y-auto rounded-t-[1.75rem] border-t border-ring-accent/20 bg-ring-background px-6 pt-6 pb-10 shadow-[0_-20px_60px_rgba(10,21,25,0.12)] will-change-transform md:px-10"
+        className="relative max-h-[78vh] overflow-y-auto rounded-t-[1.75rem] border-t border-ring-accent/20 bg-ring-background px-6 pt-7 pb-10 shadow-[0_-20px_60px_rgba(10,21,25,0.12)] will-change-transform md:px-10"
       >
         <div
           className="pointer-events-none absolute inset-0 rounded-t-[1.75rem] bg-[radial-gradient(ellipse_60%_40%_at_90%_0%,rgba(201,173,122,0.12),transparent_55%)]"
           aria-hidden
         />
-        <div className="relative mb-8 flex items-start justify-between">
+        <div className="relative mb-9 flex items-start justify-between">
           <div>
-            <p className={cn(tw.label, "mb-2 text-ring-accent")}>Overview</p>
+            <p
+              className={cn(
+                tw.label,
+                "mb-2.5 text-[11px] tracking-[0.36em] text-ring-accent md:text-xs",
+              )}
+            >
+              Overview
+            </p>
             <div className="flex items-baseline gap-3">
-              <h2 className="font-serif text-2xl font-medium text-ring-primary">
+              <h2 className="font-serif text-3xl font-medium text-ring-primary md:text-4xl">
                 Components
               </h2>
-              <span className="font-serif text-xl text-ring-accent/55 italic">
+              <span className="font-serif text-2xl text-ring-accent/55 italic md:text-3xl">
                 {count}
               </span>
             </div>
@@ -138,20 +145,25 @@ export function ComponentsMenu({
             onClick={onClose}
             className={cn(
               pressable,
-              "flex size-9 items-center justify-center rounded-full border border-ring-accent/25 text-ring-primary hover:border-ring-accent/55",
+              "flex size-11 items-center justify-center rounded-full border border-ring-accent/25 text-ring-primary hover:border-ring-accent/55",
             )}
           >
-            <X size={16} />
+            <X size={18} />
           </button>
         </div>
 
         <div className="relative flex flex-col gap-10">
           {groups.map((group) => (
             <section key={group.id}>
-              <h3 className={cn(tw.label, "mb-4 text-shop-muted")}>
+              <h3
+                className={cn(
+                  tw.label,
+                  "mb-4 text-[11px] tracking-[0.34em] text-shop-muted md:text-xs",
+                )}
+              >
                 {group.label}
               </h3>
-              <ul className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="grid grid-cols-1 gap-x-8 gap-y-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {group.components.map((comp) => {
                   const active = comp.id === currentId;
                   const swatch = swatchFor(design, comp.id);
@@ -162,27 +174,27 @@ export function ComponentsMenu({
                         onClick={() => onSelect(comp.id)}
                         className={cn(
                           pressable,
-                          "flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left",
+                          "flex w-full items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left",
                           active
                             ? "border-ring-accent/65 bg-white/75"
                             : "border-ring-accent/30 hover:border-ring-accent/55 hover:bg-white/45",
                         )}
                       >
                         <span
-                          className="size-7 shrink-0 rounded-full border border-ring-primary/20 shadow-inner"
+                          className="size-8 shrink-0 rounded-full border border-ring-primary/20 shadow-inner"
                           style={{ backgroundColor: swatch ?? "#f2ece3" }}
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="block font-sans text-sm text-ring-primary">
+                          <span className="block font-sans text-base text-ring-primary md:text-lg">
                             {comp.label}
                           </span>
-                          <span className="block truncate font-sans text-xs text-shop-muted">
+                          <span className="mt-0.5 block truncate font-sans text-sm text-shop-muted">
                             {summaryFor(design, comp.id)}
                           </span>
                         </span>
                         {active && (
                           <Check
-                            size={16}
+                            size={18}
                             className="shrink-0 text-ring-accent"
                             strokeWidth={2.5}
                           />
@@ -196,12 +208,12 @@ export function ComponentsMenu({
           ))}
         </div>
 
-        <div className="relative mt-10 border-t border-ring-accent/12 pt-5">
+        <div className="relative mt-10 border-t border-ring-accent/12 pt-6">
           <Link
             href="/collection"
             className={cn(
               tw.label,
-              "text-shop-muted transition-colors hover:text-ring-accent",
+              "text-[11px] tracking-[0.34em] text-shop-muted transition-colors hover:text-ring-accent md:text-xs",
             )}
           >
             Change ring model

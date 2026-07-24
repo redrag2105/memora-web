@@ -17,9 +17,10 @@ export type ComponentId =
   | "package"
   | "engrave-source"
   | "placement"
-  | "adjust";
+  | "adjust"
+  | "ready";
 
-export type ComponentGroupId = "specs" | "package" | "engraving";
+export type ComponentGroupId = "specs" | "package" | "engraving" | "handoff";
 
 export type DesignerComponent = {
   id: ComponentId;
@@ -37,6 +38,7 @@ const GROUP_LABELS: Record<ComponentGroupId, string> = {
   specs: "Specs",
   package: "Choose Package",
   engraving: "Customize Engraving",
+  handoff: "Design Code",
 };
 
 export function buildComponentGroups(design: RingDesign): ComponentGroup[] {
@@ -77,6 +79,12 @@ export function buildComponentGroups(design: RingDesign): ComponentGroup[] {
     });
   }
 
+  groups.push({
+    id: "handoff",
+    label: GROUP_LABELS.handoff,
+    components: [{ id: "ready", label: "All Set", group: "handoff" }],
+  });
+
   return groups;
 }
 
@@ -107,6 +115,8 @@ export function swatchFor(
       return design.placement === "inner" ? "#1a3340" : "#dcc9a0";
     case "adjust":
       return "#c9ad7a";
+    case "ready":
+      return "#c9ad7a";
     default:
       return null;
   }
@@ -134,6 +144,8 @@ export function summaryFor(design: RingDesign, id: ComponentId): string {
       return design.placement === "outer" ? "Outer Band" : "Inner Band";
     case "adjust":
       return `${Math.round(design.transform.orbit)}° · ${Math.round(design.transform.scale * 100)}%`;
+    case "ready":
+      return "Ready for app";
     default:
       return "";
   }
