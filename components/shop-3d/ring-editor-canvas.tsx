@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-
+import gsap from "gsap";
 import {
   Suspense,
   useEffect,
@@ -28,34 +28,51 @@ import {
   type Object3D,
   type PerspectiveCamera as ThreePerspectiveCamera,
 } from "three";
-import { ExhibitionPedestal } from "./exhibition-pedestal";
 import { RingModel } from "./ring-model";
 import type { RingStudioConfig } from "./ring-studio-config";
+import {
+  CAM_X_FAR,
+  CAM_X_NEAR,
+  CAM_Y_FAR,
+  CAM_Y_NEAR,
+  CAM_Z_DEFAULT,
+  CAM_Z_MAX,
+  CAM_Z_MIN,
+  DEFAULT_VIEW_ZOOM,
+  FOV_FAR,
+  FOV_NEAR,
+  RING_BASE_Y,
+  RING_LIFT_LOOK_IGNORE,
+  STAGE_GROUP_Y,
+  VIEW_ZOOM_DURATION,
+  VIEW_ZOOM_EASE,
+  VIEW_ZOOM_WHEEL_SENS,
+  lerpCam,
+  lookAtYBias,
+  ringLiftForZoom,
+  zoomFromCamZ,
+} from "./ring-view-zoom";
 
-/** Animated ring framing — driven by GSAP, applied each frame. */
 export type RingMotion = {
   scale: number;
   y: number;
 };
 
+export type ViewZoomChange = (zoom: number) => void;
+
+export { DEFAULT_VIEW_ZOOM };
+
 type RingEditorCanvasProps = {
   config: RingStudioConfig;
   className?: string;
   motionRef?: MutableRefObject<RingMotion>;
+  onZoomChange?: ViewZoomChange;
 };
 
 type CanvasCursor = "default" | "grab" | "grabbing";
 
-/** Cap top ≈ y -0.1; ring rests just above the statue plinth. */
-const RING_BASE_Y = 0.52;
-/** Ring sits on the plinth without dwarfing it. */
-const RING_DISPLAY_SCALE = 0.48;
-/** Tip the whole display toward the camera so the plinth top faces the user. */
-const STAGE_TILT_X = 0.18;
-
-const CAM_Z_MIN = 3.2;
-const CAM_Z_MAX = 5.6;
-const CAM_Z_DEFAULT = 4.2;
+const RING_DISPLAY_SCALE = 0.28;
+const STAGE_TILT_X = 0.1;
 
 const _qx = new Quaternion();
 const _qy = new Quaternion();
@@ -63,9 +80,15 @@ const _qDelta = new Quaternion();
 const _camRight = new Vector3();
 const _camUp = new Vector3();
 const _parentInv = new Quaternion();
+const _lookTarget = new Vector3(-0.02, STAGE_GROUP_Y + RING_BASE_Y, 0.25);
 
 function createInitialSpinQuat() {
   return new Quaternion().setFromEuler(new Euler(0.12, 0, 0, "YXZ"));
+}
+
+function prefersReducedMotion() {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /**
@@ -112,7 +135,6 @@ function useRingPointerSpin({
         const dy = event.clientY - last.current.y;
         last.current = { x: event.clientX, y: event.clientY };
 
-        // Screen axes from camera → parent-local (stage may be tilted)
         _camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
         _camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
 
@@ -124,7 +146,6 @@ function useRingPointerSpin({
           _camUp.applyQuaternion(_parentInv);
         }
 
-        // Follow the finger: drag right/down moves that side of the ring
         const sens = 0.008;
         _qy.setFromAxisAngle(_camUp, dx * sens);
         _qx.setFromAxisAngle(_camRight, dy * sens);
@@ -174,18 +195,18 @@ function Scene({
   motionRef,
   wrapperRef,
   setCursor,
-  camZRef,
+  zoomStateRef,
   spinQuatRef,
 }: {
   config: RingStudioConfig;
   motionRef: MutableRefObject<RingMotion>;
   wrapperRef: RefObject<HTMLDivElement | null>;
   setCursor: Dispatch<SetStateAction<CanvasCursor>>;
-  camZRef: MutableRefObject<number>;
+  zoomStateRef: MutableRefObject<{ z: number }>;
   spinQuatRef: MutableRefObject<Quaternion>;
 }) {
   const groupRef = useRef<Group | null>(null);
-  const cameraRef = useRef<ThreePerspectiveCamera | null>(null);
+  const { camera } = useThree();
 
   useRingPointerSpin({
     ringRoot: groupRef,
@@ -194,51 +215,70 @@ function Scene({
     spinQuatRef,
   });
 
-  // Own the Three.js mutations here — local refs, not hook/prop values.
   useFrame(() => {
-    const cam = cameraRef.current;
-    if (cam) {
-      cam.position.z = camZRef.current;
-    }
+    const camZ = zoomStateRef.current.z;
+    const t = zoomFromCamZ(camZ);
 
     const group = groupRef.current;
-    if (!group) return;
+    if (group) {
+      const { scale, y } = motionRef.current;
+      const lift = ringLiftForZoom(t);
+      group.scale.setScalar(RING_DISPLAY_SCALE * scale);
+      // Near max zoom, lift the ring clear of the hand.
+      group.position.y = RING_BASE_Y + y * 0.2 + lift;
+      group.quaternion.copy(spinQuatRef.current);
+      // Aim near the ring, but do NOT fully chase the lift — otherwise
+      // the camera recenters and the ring stays glued over the palm.
+      group.getWorldPosition(_lookTarget);
+      _lookTarget.y -= lookAtYBias(t) + lift * RING_LIFT_LOOK_IGNORE;
+    }
 
-    const { scale, y } = motionRef.current;
-
-    group.scale.setScalar(RING_DISPLAY_SCALE * scale);
-    group.position.y = RING_BASE_Y + y * 0.45;
-    group.quaternion.copy(spinQuatRef.current);
+    camera.position.set(
+      lerpCam(CAM_X_FAR, CAM_X_NEAR, t),
+      lerpCam(CAM_Y_FAR, CAM_Y_NEAR, t),
+      camZ,
+    );
+    const persp = camera as ThreePerspectiveCamera;
+    const nextFov = lerpCam(FOV_FAR, FOV_NEAR, t);
+    if (Math.abs(persp.fov - nextFov) > 0.01) {
+      persp.fov = nextFov;
+      persp.updateProjectionMatrix();
+    }
+    camera.lookAt(_lookTarget);
   });
 
   return (
     <>
       <PerspectiveCamera
-        ref={cameraRef}
         makeDefault
-        position={[0.15, 0.85, CAM_Z_DEFAULT]}
-        fov={40}
+        position={[CAM_X_FAR, CAM_Y_FAR, CAM_Z_DEFAULT]}
+        fov={lerpCam(FOV_FAR, FOV_NEAR, DEFAULT_VIEW_ZOOM)}
       />
-
-      <ambientLight intensity={0.34} />
+      {/* Soft atelier lighting — warm key, quiet fill, gentle rim */}
+      <ambientLight intensity={0.42} color="#fff8f0" />
       <directionalLight
-        position={[3.8, 5.5, 3.2]}
-        intensity={1.45}
+        position={[-2.8, 6.2, 5.0]}
+        intensity={1.25}
         castShadow
         shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0002}
+        shadow-bias={-0.0001}
+        color="#fff6ea"
       />
       <directionalLight
-        position={[-3.2, 2.4, -2.2]}
-        intensity={0.42}
+        position={[3.4, 2.4, -1.8]}
+        intensity={0.28}
         color="#c9ad7a"
       />
-      <pointLight position={[1.2, 0.5, 2.2]} intensity={0.22} color="#faf7f2" />
-
-      {/* Tilted toward the viewer — plinth top faces the user */}
-      <group rotation={[STAGE_TILT_X, 0, 0]} position={[0, 0.55, 0.25]}>
-        <ExhibitionPedestal />
-
+      <spotLight
+        position={[0.2, 4.4, 2.6]}
+        angle={0.55}
+        penumbra={0.9}
+        intensity={0.85}
+        color="#fff3e0"
+      />
+      <pointLight position={[1.1, 1.0, 2.4]} intensity={0.18} color="#fffaf4" />
+      <pointLight position={[-1.6, 0.6, 1.2]} intensity={0.12} color="#e8d5b5" />
+      <group rotation={[STAGE_TILT_X, 0, 0]} position={[-0.02, STAGE_GROUP_Y, 0.25]}>
         <group
           ref={groupRef}
           position={[0, RING_BASE_Y, 0]}
@@ -251,15 +291,15 @@ function Scene({
           </mesh>
         </group>
       </group>
-
       <ContactShadows
-        position={[0, -1.55, 0.2]}
-        opacity={0.3}
-        scale={9}
-        blur={3}
-        far={4.5}
+        position={[-0.05, 0.4, 0.2]}
+        opacity={0.2}
+        scale={2.5}
+        blur={2.6}
+        far={1.6}
+        color="#4a4034"
       />
-      <Environment preset="studio" />
+      <Environment preset="apartment" environmentIntensity={0.55} />
     </>
   );
 }
@@ -272,24 +312,61 @@ export function RingEditorCanvas({
   config,
   className = "",
   motionRef = defaultMotion,
+  onZoomChange,
 }: RingEditorCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
-  const camZRef = useRef(CAM_Z_DEFAULT);
+  const targetZRef = useRef(CAM_Z_DEFAULT);
+  const zoomStateRef = useRef({ z: CAM_Z_DEFAULT });
   const spinQuatRef = useRef(createInitialSpinQuat());
+  const onZoomChangeRef = useRef(onZoomChange);
   const [cursor, setCursor] = useState<CanvasCursor>("default");
+
+  useEffect(() => {
+    onZoomChangeRef.current = onZoomChange;
+  }, [onZoomChange]);
+
+  useEffect(() => {
+    onZoomChangeRef.current?.(zoomFromCamZ(zoomStateRef.current.z));
+  }, []);
 
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
 
+    const emitZoom = () => {
+      onZoomChangeRef.current?.(zoomFromCamZ(zoomStateRef.current.z));
+    };
+
+    const zTo = gsap.quickTo(zoomStateRef.current, "z", {
+      duration: VIEW_ZOOM_DURATION,
+      ease: VIEW_ZOOM_EASE,
+      onUpdate: emitZoom,
+    });
+
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      const next = camZRef.current + event.deltaY * 0.0025;
-      camZRef.current = Math.min(CAM_Z_MAX, Math.max(CAM_Z_MIN, next));
+
+      const nextTarget = Math.min(
+        CAM_Z_MAX,
+        Math.max(CAM_Z_MIN, targetZRef.current + event.deltaY * VIEW_ZOOM_WHEEL_SENS),
+      );
+      targetZRef.current = nextTarget;
+
+      if (prefersReducedMotion()) {
+        gsap.killTweensOf(zoomStateRef.current);
+        zoomStateRef.current.z = nextTarget;
+        emitZoom();
+        return;
+      }
+
+      zTo(nextTarget);
     };
 
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      gsap.killTweensOf(zoomStateRef.current);
+    };
   }, []);
 
   return (
@@ -314,7 +391,7 @@ export function RingEditorCanvas({
             motionRef={motionRef}
             wrapperRef={wrapperRef}
             setCursor={setCursor}
-            camZRef={camZRef}
+            zoomStateRef={zoomStateRef}
             spinQuatRef={spinQuatRef}
           />
         </Suspense>

@@ -1,0 +1,58 @@
+"use client";
+
+import { cn } from "@/lib/utils";
+import {
+  METAL_OPTIONS,
+  type MetalOption,
+} from "@/components/shop-3d/ring-studio-config";
+import { pressable } from "../constants";
+
+export function MaterialPanel({
+  value,
+  onChange,
+}: {
+  value: MetalOption;
+  onChange: (metal: MetalOption) => void;
+}) {
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col items-center pt-2 pb-1">
+      <div className="flex flex-wrap justify-center gap-5">
+        {METAL_OPTIONS.map((metal) => {
+          const selected = value === metal.id;
+          return (
+            <button
+              key={metal.id}
+              type="button"
+              onClick={() => onChange(metal.id)}
+              className={cn(pressable, "group flex flex-col items-center gap-2")}
+            >
+              <span
+                className={cn(
+                  "relative flex size-12 items-center justify-center rounded-full border-2 transition-all duration-400",
+                  selected
+                    ? "border-ring-accent"
+                    : "border-ring-accent/35 group-hover:border-ring-accent/60",
+                )}
+              >
+                <span
+                  className="size-9 rounded-full shadow-inner"
+                  style={{ backgroundColor: metal.swatch }}
+                />
+              </span>
+              <span
+                className={cn(
+                  "min-h-4 font-sans text-xs tracking-wide",
+                  selected
+                    ? "font-medium text-ring-primary"
+                    : "text-transparent",
+                )}
+              >
+                {metal.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
