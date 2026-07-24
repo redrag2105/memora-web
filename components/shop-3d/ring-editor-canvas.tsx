@@ -42,6 +42,13 @@ type RingEditorCanvasProps = {
   config: RingStudioConfig;
   className?: string;
   motionRef?: MutableRefObject<RingMotion>;
+  /** Shift the exhibition stage on X (positive = toward the right of the panel). */
+  offsetX?: number;
+  /**
+   * `preview` = demand frameloop + lighter lighting (product pages).
+   * `studio` = continuous render + full quality (Ring Studio).
+   */
+  variant?: "studio" | "preview";
 };
 
 type CanvasCursor = "default" | "grab" | "grabbing";
@@ -83,7 +90,7 @@ function useRingPointerSpin({
   setCursor: Dispatch<SetStateAction<CanvasCursor>>;
   spinQuatRef: MutableRefObject<Quaternion>;
 }) {
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
   const dragging = useRef(false);
   const last = useRef({ x: 0, y: 0 });
   const raycasterRef = useRef(new Raycaster());
@@ -130,6 +137,7 @@ function useRingPointerSpin({
         _qx.setFromAxisAngle(_camRight, dy * sens);
         _qDelta.copy(_qy).multiply(_qx);
         spinQuatRef.current.premultiply(_qDelta);
+        invalidate();
         return;
       }
       setCursor(hitsRing(event.clientX, event.clientY) ? "grab" : "default");
@@ -142,6 +150,7 @@ function useRingPointerSpin({
       last.current = { x: event.clientX, y: event.clientY };
       setCursor("grabbing");
       el.setPointerCapture(event.pointerId);
+      invalidate();
     };
 
     const onPointerUp = (event: PointerEvent) => {
@@ -153,6 +162,7 @@ function useRingPointerSpin({
         /* already released */
       }
       setCursor(hitsRing(event.clientX, event.clientY) ? "grab" : "default");
+      invalidate();
     };
 
     el.addEventListener("pointermove", onPointerMove);
@@ -166,7 +176,7 @@ function useRingPointerSpin({
       el.removeEventListener("pointerup", onPointerUp);
       el.removeEventListener("pointercancel", onPointerUp);
     };
-  }, [camera, ringRoot, setCursor, spinQuatRef, wrapperRef]);
+  }, [camera, invalidate, ringRoot, setCursor, spinQuatRef, wrapperRef]);
 }
 
 function Scene({
@@ -176,6 +186,8 @@ function Scene({
   setCursor,
   camZRef,
   spinQuatRef,
+  offsetX,
+  preview,
 }: {
   config: RingStudioConfig;
   motionRef: MutableRefObject<RingMotion>;
@@ -183,9 +195,12 @@ function Scene({
   setCursor: Dispatch<SetStateAction<CanvasCursor>>;
   camZRef: MutableRefObject<number>;
   spinQuatRef: MutableRefObject<Quaternion>;
+  offsetX: number;
+  preview: boolean;
 }) {
   const groupRef = useRef<Group | null>(null);
   const cameraRef = useRef<ThreePerspectiveCamera | null>(null);
+  const { invalidate } = useThree();
 
   useRingPointerSpin({
     ringRoot: groupRef,
@@ -193,6 +208,11 @@ function Scene({
     setCursor,
     spinQuatRef,
   });
+
+  // Paint once when the scene mounts (needed for demand frameloop).
+  useEffect(() => {
+    invalidate();
+  }, [invalidate, config, offsetX, preview]);
 
   // Own the Three.js mutations here — local refs, not hook/prop values.
   useFrame(() => {
@@ -220,23 +240,26 @@ function Scene({
         fov={40}
       />
 
-      <ambientLight intensity={0.34} />
+      <ambientLight intensity={preview ? 0.48 : 0.34} />
       <directionalLight
         position={[3.8, 5.5, 3.2]}
-        intensity={1.45}
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0002}
+        intensity={preview ? 1.2 : 1.45}
+        castShadow={!preview}
+        shadow-mapSize={preview ? undefined : ([1024, 1024] as [number, number])}
+        shadow-bias={preview ? undefined : -0.0002}
       />
       <directionalLight
         position={[-3.2, 2.4, -2.2]}
-        intensity={0.42}
+        intensity={preview ? 0.55 : 0.42}
         color="#c9ad7a"
       />
       <pointLight position={[1.2, 0.5, 2.2]} intensity={0.22} color="#faf7f2" />
 
       {/* Tilted toward the viewer — plinth top faces the user */}
-      <group rotation={[STAGE_TILT_X, 0, 0]} position={[0, 0.55, 0.25]}>
+      <group
+        rotation={[STAGE_TILT_X, 0, 0]}
+        position={[offsetX, 0.55, 0.25]}
+      >
         <ExhibitionPedestal />
 
         <group
@@ -252,14 +275,17 @@ function Scene({
         </group>
       </group>
 
-      <ContactShadows
-        position={[0, -1.55, 0.2]}
-        opacity={0.3}
-        scale={9}
-        blur={3}
-        far={4.5}
-      />
-      <Environment preset="studio" />
+      {!preview ? (
+        <ContactShadows
+          position={[offsetX, -1.55, 0.2]}
+          opacity={0.3}
+          scale={9}
+          blur={3}
+          far={4.5}
+        />
+      ) : null}
+      {/* Keep IBL for metal look; with demand frameloop this only paints on interact. */}
+      <Environment preset="studio" environmentIntensity={preview ? 0.75 : 1} />
     </>
   );
 }
@@ -272,11 +298,15 @@ export function RingEditorCanvas({
   config,
   className = "",
   motionRef = defaultMotion,
+  offsetX = 0,
+  variant = "studio",
 }: RingEditorCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const camZRef = useRef(CAM_Z_DEFAULT);
   const spinQuatRef = useRef(createInitialSpinQuat());
+  const invalidateRef = useRef<(() => void) | null>(null);
   const [cursor, setCursor] = useState<CanvasCursor>("default");
+  const preview = variant === "preview";
 
   useEffect(() => {
     const el = wrapperRef.current;
@@ -286,6 +316,7 @@ export function RingEditorCanvas({
       event.preventDefault();
       const next = camZRef.current + event.deltaY * 0.0025;
       camZRef.current = Math.min(CAM_Z_MAX, Math.max(CAM_Z_MIN, next));
+      invalidateRef.current?.();
     };
 
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -299,14 +330,21 @@ export function RingEditorCanvas({
       style={{ cursor }}
     >
       <Canvas
-        shadows
-        dpr={[1, 1.75]}
+        shadows={!preview}
+        dpr={preview ? ([1, 1.25] as [number, number]) : ([1, 1.75] as [number, number])}
+        frameloop={preview ? "demand" : "always"}
         gl={{
-          antialias: true,
+          antialias: !preview,
           alpha: true,
           powerPreference: "high-performance",
+          stencil: false,
+          depth: true,
         }}
         className="h-full! w-full!"
+        onCreated={({ invalidate }) => {
+          invalidateRef.current = invalidate;
+          invalidate();
+        }}
       >
         <Suspense fallback={null}>
           <Scene
@@ -316,6 +354,8 @@ export function RingEditorCanvas({
             setCursor={setCursor}
             camZRef={camZRef}
             spinQuatRef={spinQuatRef}
+            offsetX={offsetX}
+            preview={preview}
           />
         </Suspense>
       </Canvas>

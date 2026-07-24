@@ -8,7 +8,7 @@ import { useLenis } from "@/components/landing/lenis-context";
 const WHEEL_THRESHOLD = 26;
 const TOUCH_THRESHOLD = 42;
 /** Brief settle after a chapter tween — long cooldowns blocked continuous scroll. */
-const SETTLE_MS = 90;
+const SETTLE_MS = 500;
 
 /** Media + frame clip as siblings so offset border isn't cut by a parent clipPath. */
 function productClipTargets(el: HTMLElement | null) {
@@ -451,9 +451,12 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
         },
       );
       const firstClip = productClipTargets(productRefs.current[0]);
-      gsap.set([...(firstClip ?? []), copyRefs.current[0], titleRefs.current[0]], {
-        clipPath: "inset(0% 0% 0% 0%)",
-      });
+      gsap.set(
+        [...(firstClip ?? []), copyRefs.current[0], titleRefs.current[0]],
+        {
+          clipPath: "inset(0% 0% 0% 0%)",
+        },
+      );
 
       if (!prefersReducedMotion()) {
         gsap.fromTo(
