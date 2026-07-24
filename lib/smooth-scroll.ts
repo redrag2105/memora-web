@@ -41,6 +41,11 @@ export function createSmoothScroll(
   const lenis = new Lenis({
     ...SMOOTH_SCROLL_OPTIONS,
     ...options,
+    prevent: (node) =>
+      Boolean(
+        node.closest("[data-ai-chat-root]") ||
+          node.closest("[data-lenis-prevent]"),
+      ) || Boolean(options.prevent?.(node)),
   });
 
   registerLenis(lenis);

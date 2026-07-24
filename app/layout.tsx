@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { Cormorant_Garamond, Lato, Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { AiChatWidget } from "@/components/ai";
 import { Toaster } from "@/components/ui/sonner";
 import { ScrollManager } from "@/components/scroll-manager";
 import { PageTransitionLayer } from "@/components/page-transition-layer";
@@ -52,6 +53,7 @@ export default function RootLayout({
         <ScrollManager />
         <PageTransitionLayer />
         <NuqsAdapter>{children}</NuqsAdapter>
+        <AiChatWidget />
         <Toaster />
       </body>
     </html>

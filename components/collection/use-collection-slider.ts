@@ -527,6 +527,13 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
     if (!root) return;
 
     const handleWheel = (event: WheelEvent) => {
+      // Let nested UI (AI chat panel) keep native scroll.
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-ai-chat-root]")
+      ) {
+        return;
+      }
       event.preventDefault();
       if (Math.abs(event.deltaY) < WHEEL_THRESHOLD) return;
       if (event.deltaY > 0) goNext();
@@ -534,14 +541,34 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
     };
 
     const handleTouchStart = (event: TouchEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-ai-chat-root]")
+      ) {
+        touchStartYRef.current = null;
+        return;
+      }
       touchStartYRef.current = event.touches[0]?.clientY ?? null;
     };
 
     const handleTouchMove = (event: TouchEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-ai-chat-root]")
+      ) {
+        return;
+      }
       event.preventDefault();
     };
 
     const handleTouchEnd = (event: TouchEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-ai-chat-root]")
+      ) {
+        touchStartYRef.current = null;
+        return;
+      }
       const startY = touchStartYRef.current;
       const endY = event.changedTouches[0]?.clientY;
       touchStartYRef.current = null;
@@ -555,6 +582,12 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-ai-chat-root]")
+      ) {
+        return;
+      }
       if (event.key === "ArrowDown" || event.key === "PageDown") {
         event.preventDefault();
         goNext();
