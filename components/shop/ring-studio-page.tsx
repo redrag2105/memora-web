@@ -5,18 +5,28 @@ import { Sparkles } from "lucide-react";
 import { Navbar } from "@/components/ui/navbar";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { RingDesigner } from "@/components/shop/ring-designer";
-import { getProductById } from "@/components/shop/product-data";
 import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
+import type { CatalogGemstone, CatalogMaterial } from "@/types/catalog";
 
 type RingStudioPageProps = {
   productId: string;
+  productName?: string;
+  basePrice?: number;
+  baseMaterialId?: string;
+  availableMaterials?: CatalogMaterial[] | null;
+  availableGemstones?: CatalogGemstone[] | null;
 };
 
-export function RingStudioPage({ productId }: RingStudioPageProps) {
-  const product = getProductById(productId);
-
-  if (!product) {
+export function RingStudioPage({
+  productId,
+  productName,
+  basePrice,
+  baseMaterialId,
+  availableMaterials,
+  availableGemstones,
+}: RingStudioPageProps) {
+  if (!productName || basePrice == null) {
     return (
       <main className="flex min-h-screen flex-col bg-ring-background text-ring-primary">
         <Navbar />
@@ -67,9 +77,12 @@ export function RingStudioPage({ productId }: RingStudioPageProps) {
 
   return (
     <RingDesigner
-      productId={product.id}
-      productName={product.name}
-      basePrice={product.price}
+      productId={productId}
+      productName={productName}
+      basePrice={basePrice}
+      baseMaterialId={baseMaterialId}
+      availableMaterials={availableMaterials}
+      availableGemstones={availableGemstones}
     />
   );
 }

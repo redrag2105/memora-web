@@ -8,6 +8,7 @@ import type { CollectionSlide } from "@/components/collection/collection-data";
 import { useCollectionDetailAnimations } from "@/components/collection/product/use-collection-detail-animations";
 import { BioringLogo } from "@/components/ui/bioring-logo";
 import { SiteFooter } from "@/components/ui/site-footer";
+import { formatVND } from "@/lib/formatters";
 import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
 
@@ -20,9 +21,8 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
   useCollectionDetailAnimations(rootRef);
 
   const fromPrice = slide.products.reduce((lowest, product) => {
-    const match = product.priceLabel.match(/[\d,]+/);
-    if (!match) return lowest;
-    const value = Number(match[0].replace(/,/g, ""));
+    const value = product.basePrice;
+    if (!value || value <= 0) return lowest;
     return lowest === 0 || value < lowest ? value : lowest;
   }, 0);
 
@@ -102,9 +102,7 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
               </a>
               <p className={cn(tw.label, "text-ring-primary/40")}>
                 {slide.products.length} designs
-                {fromPrice > 0
-                  ? ` · from $${fromPrice.toLocaleString("en-US")}`
-                  : null}
+                {fromPrice > 0 ? ` · from ${formatVND(fromPrice)}` : null}
               </p>
             </div>
           </div>

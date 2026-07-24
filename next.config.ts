@@ -78,6 +78,11 @@ const nextConfig: NextConfig = {
         hostname: "www.mouser.hn",
         pathname: "/**",
       },
+      {
+        protocol: "https",
+        hostname: "res.cloudinary.com",
+        pathname: "/**",
+      },
     ],
   },
 };

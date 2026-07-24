@@ -5,8 +5,7 @@ import type {
 } from "@/lib/ai/chat-types";
 
 const DEFAULT_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  "https://dexter-perspiratory-inconveniently.ngrok-free.dev/api";
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3000/api";
 
 /** LLM queries can exceed 30–60s — keep client timeout generous. */
 export const CHAT_QUERY_TIMEOUT_MS = 120_000;

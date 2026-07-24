@@ -2,13 +2,21 @@
 
 import {
   BIO_OPTIONS,
-  GEMSTONE_OPTIONS,
-  METAL_OPTIONS,
   packageLabel,
   packageNeedsEngraving,
   getEngravableFromPackage,
   type RingDesign,
 } from "@/components/shop-3d/ring-studio-config";
+import type {
+  StudioGemstoneOption,
+  StudioMaterialOption,
+} from "@/lib/catalog/studio-options";
+import {
+  gemstoneLabel,
+  gemstoneSwatch,
+  materialLabel,
+  materialSwatch,
+} from "@/lib/catalog/studio-options";
 
 export type ComponentId =
   | "material"
@@ -41,16 +49,23 @@ const GROUP_LABELS: Record<ComponentGroupId, string> = {
   handoff: "Design Code",
 };
 
-export function buildComponentGroups(design: RingDesign): ComponentGroup[] {
+export function buildComponentGroups(
+  design: RingDesign,
+  options?: { includeGemstone?: boolean },
+): ComponentGroup[] {
+  const specs: DesignerComponent[] = [
+    { id: "material", label: "Material", group: "specs" },
+  ];
+  if (options?.includeGemstone !== false) {
+    specs.push({ id: "gemstone", label: "Gemstone", group: "specs" });
+  }
+  specs.push({ id: "size", label: "Ring Size", group: "specs" });
+
   const groups: ComponentGroup[] = [
     {
       id: "specs",
       label: GROUP_LABELS.specs,
-      components: [
-        { id: "material", label: "Material", group: "specs" },
-        { id: "gemstone", label: "Gemstone", group: "specs" },
-        { id: "size", label: "Ring Size", group: "specs" },
-      ],
+      components: specs,
     },
     {
       id: "package",
@@ -97,14 +112,16 @@ export function flattenComponents(
 export function swatchFor(
   design: RingDesign,
   id: ComponentId,
+  materials?: StudioMaterialOption[],
+  gemstones?: StudioGemstoneOption[],
 ): string | null {
   switch (id) {
     case "material":
-      return METAL_OPTIONS.find((m) => m.id === design.metal)?.swatch ?? null;
+      return materials
+        ? materialSwatch(design, materials)
+        : null;
     case "gemstone":
-      return (
-        GEMSTONE_OPTIONS.find((g) => g.id === design.gemstone)?.swatch ?? null
-      );
+      return gemstones ? gemstoneSwatch(design, gemstones) : null;
     case "size":
       return "#1a3340";
     case "package":
@@ -122,14 +139,17 @@ export function swatchFor(
   }
 }
 
-export function summaryFor(design: RingDesign, id: ComponentId): string {
+export function summaryFor(
+  design: RingDesign,
+  id: ComponentId,
+  materials?: StudioMaterialOption[],
+  gemstones?: StudioGemstoneOption[],
+): string {
   switch (id) {
     case "material":
-      return METAL_OPTIONS.find((m) => m.id === design.metal)?.label ?? "";
+      return materials ? materialLabel(design, materials) : "";
     case "gemstone":
-      return (
-        GEMSTONE_OPTIONS.find((g) => g.id === design.gemstone)?.label ?? ""
-      );
+      return gemstones ? gemstoneLabel(design, gemstones) : "";
     case "size":
       return `Size ${design.size}`;
     case "package":

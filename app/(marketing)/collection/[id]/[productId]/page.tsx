@@ -1,24 +1,28 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import {
-  getAllCollectionProductParams,
-  getCollectionProductContext,
-} from "@/components/collection/collection-data";
 import { ProductDetailPage } from "@/components/collection/product/product-detail-page";
+import {
+  getAllHydratedCollectionProductParams,
+  getHydratedCollectionProductContext,
+} from "@/lib/catalog/hydrate-collections";
 
 type PageProps = {
   params: Promise<{ id: string; productId: string }>;
 };
 
-export function generateStaticParams() {
-  return getAllCollectionProductParams();
+export async function generateStaticParams() {
+  try {
+    return await getAllHydratedCollectionProductParams();
+  } catch {
+    return [];
+  }
 }
 
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
   const { id, productId } = await params;
-  const ctx = getCollectionProductContext(id, productId);
+  const ctx = await getHydratedCollectionProductContext(id, productId);
   if (!ctx) {
     return { title: "Product — BioRing" };
   }
@@ -33,7 +37,7 @@ export default async function CollectionProductDetailRoute({
   params,
 }: PageProps) {
   const { id, productId } = await params;
-  const ctx = getCollectionProductContext(id, productId);
+  const ctx = await getHydratedCollectionProductContext(id, productId);
   if (!ctx) notFound();
 
   return (

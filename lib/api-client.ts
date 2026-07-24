@@ -2,8 +2,7 @@ import { cookies } from "next/headers";
 import { BoxLogger } from "./box-logger";
 
 const BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  "https://dexter-perspiratory-inconveniently.ngrok-free.dev/api";
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3000/api";
 
 const MAX_RETRIES = 3;
 const RETRY_DELAY = 1000;

@@ -1,23 +1,22 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import {
-  METAL_OPTIONS,
-  type MetalOption,
-} from "@/components/shop-3d/ring-studio-config";
+import type { StudioMaterialOption } from "@/lib/catalog/studio-options";
 import { pressable } from "../constants";
 
 export function MaterialPanel({
   value,
+  options,
   onChange,
 }: {
-  value: MetalOption;
-  onChange: (metal: MetalOption) => void;
+  value: string;
+  options: StudioMaterialOption[];
+  onChange: (metalId: string) => void;
 }) {
   return (
     <div className="mx-auto flex max-w-3xl flex-col items-center pt-3 pb-1">
       <div className="flex flex-wrap justify-center gap-6 md:gap-7">
-        {METAL_OPTIONS.map((metal) => {
+        {options.map((metal) => {
           const selected = value === metal.id;
           return (
             <button
@@ -41,7 +40,7 @@ export function MaterialPanel({
               </span>
               <span
                 className={cn(
-                  "min-h-5 font-sans text-sm tracking-wide md:text-base",
+                  "min-h-5 max-w-28 text-center font-sans text-sm tracking-wide md:text-base",
                   selected
                     ? "font-medium text-ring-primary"
                     : "text-transparent",

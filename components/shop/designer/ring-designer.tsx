@@ -6,9 +6,6 @@ import { useGSAP } from "@gsap/react";
 import {
   buildDesignCode,
   defaultRingDesign,
-  designToStudioConfig,
-  estimateDesignPrice,
-  formatVnd,
   getEngravableFromPackage,
   isDesignComplete,
   type BioOption,
@@ -19,6 +16,15 @@ import {
   flattenComponents,
   type ComponentId,
 } from "@/components/shop/atelier/designer-types";
+import {
+  buildStudioGemstoneOptions,
+  buildStudioMaterialOptions,
+  defaultCatalogRingDesign,
+  designToCatalogStudioConfig,
+  estimateCatalogDesignPrice,
+  formatCatalogPrice,
+} from "@/lib/catalog/studio-options";
+import type { CatalogGemstone, CatalogMaterial } from "@/types/catalog";
 import { ComponentsMenu } from "./components-menu";
 import { DesignCodeModal } from "./design-code-modal";
 import { DesignerBottomPanel } from "./designer-bottom-panel";
@@ -46,15 +52,37 @@ type RingDesignerProps = {
   productId: string;
   productName: string;
   basePrice: number;
+  baseMaterialId?: string;
+  availableMaterials?: CatalogMaterial[] | null;
+  availableGemstones?: CatalogGemstone[] | null;
 };
 
 export function RingDesigner({
   productId,
   productName,
   basePrice,
+  baseMaterialId,
+  availableMaterials,
+  availableGemstones,
 }: RingDesignerProps) {
+  const materials = useMemo(
+    () => buildStudioMaterialOptions(availableMaterials),
+    [availableMaterials],
+  );
+  const gemstones = useMemo(
+    () => buildStudioGemstoneOptions(availableGemstones),
+    [availableGemstones],
+  );
+  const hasCatalogGemstones = (availableGemstones?.length ?? 0) > 0;
+
   const [design, setDesign] = useState<RingDesign>(() =>
-    defaultRingDesign(productId),
+    availableMaterials?.length
+      ? defaultCatalogRingDesign(productId, {
+          materials: buildStudioMaterialOptions(availableMaterials),
+          gemstones: buildStudioGemstoneOptions(availableGemstones),
+          baseMaterialId,
+        })
+      : defaultRingDesign(productId),
   );
   const [componentIndex, setComponentIndex] = useState(0);
   const [panelOpen, setPanelOpen] = useState(true);
@@ -76,7 +104,13 @@ export function RingDesigner({
   const lightSweepRef = useRef<HTMLDivElement>(null);
   const ctaRef = useRef<HTMLButtonElement>(null);
 
-  const groups = useMemo(() => buildComponentGroups(design), [design]);
+  const groups = useMemo(
+    () =>
+      buildComponentGroups(design, {
+        includeGemstone: hasCatalogGemstones || !availableMaterials?.length,
+      }),
+    [design, hasCatalogGemstones, availableMaterials],
+  );
   const components = useMemo(() => flattenComponents(groups), [groups]);
   const total = components.length;
   const safeIndex = Math.min(componentIndex, Math.max(0, total - 1));
@@ -88,8 +122,19 @@ export function RingDesigner({
     }
   }, [componentIndex, total]);
 
-  const studioConfig = useMemo(() => designToStudioConfig(design), [design]);
-  const priceLabel = formatVnd(estimateDesignPrice(basePrice, design));
+  const studioConfig = useMemo(
+    () => designToCatalogStudioConfig(design, materials, gemstones),
+    [design, materials, gemstones],
+  );
+  const priceLabel = formatCatalogPrice(
+    estimateCatalogDesignPrice(
+      basePrice,
+      design,
+      materials,
+      gemstones,
+      baseMaterialId,
+    ),
+  );
   const complete = isDesignComplete(design);
   const designCode = useMemo(() => buildDesignCode(design), [design]);
   const engravable = getEngravableFromPackage(design.package);
@@ -225,12 +270,14 @@ export function RingDesigner({
         {current?.id === "material" && (
           <MaterialPanel
             value={design.metal}
+            options={materials}
             onChange={(metal) => patch({ metal })}
           />
         )}
         {current?.id === "gemstone" && (
           <GemstonePanel
             value={design.gemstone}
+            options={gemstones}
             onChange={(gemstone) => patch({ gemstone })}
           />
         )}
@@ -280,6 +327,8 @@ export function RingDesigner({
         open={menuOpen}
         groups={groups}
         design={design}
+        materials={materials}
+        gemstones={gemstones}
         currentId={current?.id}
         onSelect={jumpTo}
         onClose={() => setMenuOpen(false)}

@@ -49,14 +49,17 @@ export function RingModel({ config, autoRotate = true }: RingModelProps) {
   const groupRef = useRef<THREE.Group>(null);
   const ringRadius = 1;
   const tubeRadius = getTubeRadius(config.width);
-  const metalColor = getMetalColor(config.metal);
-  const { roughness, metalness } = getFinishParams(config.finish);
+  const metalColor = config.metalColor ?? getMetalColor(config.metal);
+  const finishDefaults = getFinishParams(config.finish);
+  const roughness = config.finishRoughness ?? finishDefaults.roughness;
+  const metalness = config.finishMetalness ?? finishDefaults.metalness;
 
   const stoneColor = useMemo(() => {
+    if (config.stoneColor) return config.stoneColor;
     if (config.stone === "diamond") return "#f4f7ff";
     if (config.stone === "sapphire") return "#4a6fa5";
     return "#ffffff";
-  }, [config.stone]);
+  }, [config.stone, config.stoneColor]);
 
   const transform = config.engravingTransform ?? { orbit: 0, scale: 1, rotate: 0 };
   const placement = config.engravingPlacement ?? "outer";
