@@ -12,6 +12,10 @@ import {
   type ComponentGroup,
   type ComponentId,
 } from "@/components/shop/atelier/designer-types";
+import type {
+  StudioGemstoneOption,
+  StudioMaterialOption,
+} from "@/lib/catalog/studio-options";
 import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
 import { pressable } from "./constants";
@@ -20,6 +24,8 @@ type ComponentsMenuProps = {
   open: boolean;
   groups: ComponentGroup[];
   design: RingDesign;
+  materials: StudioMaterialOption[];
+  gemstones: StudioGemstoneOption[];
   currentId?: ComponentId;
   onSelect: (id: ComponentId) => void;
   onClose: () => void;
@@ -29,6 +35,8 @@ export function ComponentsMenu({
   open,
   groups,
   design,
+  materials,
+  gemstones,
   currentId,
   onSelect,
   onClose,
@@ -166,7 +174,12 @@ export function ComponentsMenu({
               <ul className="grid grid-cols-1 gap-x-8 gap-y-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {group.components.map((comp) => {
                   const active = comp.id === currentId;
-                  const swatch = swatchFor(design, comp.id);
+                  const swatch = swatchFor(
+                    design,
+                    comp.id,
+                    materials,
+                    gemstones,
+                  );
                   return (
                     <li key={comp.id} data-menu-item>
                       <button
@@ -189,7 +202,12 @@ export function ComponentsMenu({
                             {comp.label}
                           </span>
                           <span className="mt-0.5 block truncate font-sans text-sm text-shop-muted">
-                            {summaryFor(design, comp.id)}
+                            {summaryFor(
+                              design,
+                              comp.id,
+                              materials,
+                              gemstones,
+                            )}
                           </span>
                         </span>
                         {active && (

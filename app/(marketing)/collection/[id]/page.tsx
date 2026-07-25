@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import {
-  getAllCollectionIds,
-  getCollectionSlideById,
-} from "@/components/collection/collection-data";
+import { getAllCollectionIds } from "@/components/collection/collection-data";
 import { CollectionDetailPage } from "@/components/collection/product/collection-detail-page";
+import { getHydratedCollectionSlideById } from "@/lib/catalog/hydrate-collections";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -18,7 +16,7 @@ export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
   const { id } = await params;
-  const slide = getCollectionSlideById(id);
+  const slide = await getHydratedCollectionSlideById(id);
   if (!slide) {
     return { title: "Collection — BioRing" };
   }
@@ -31,7 +29,7 @@ export async function generateMetadata({
 
 export default async function CollectionDetailRoute({ params }: PageProps) {
   const { id } = await params;
-  const slide = getCollectionSlideById(id);
+  const slide = await getHydratedCollectionSlideById(id);
   if (!slide) notFound();
 
   return <CollectionDetailPage slide={slide} />;

@@ -21,9 +21,15 @@ export type EngravingTransform = {
 /** Config consumed by the 3D ring model. */
 export type RingStudioConfig = {
   metal: MetalOption;
+  /** Override from catalog `renderConfig.colorHex` when present. */
+  metalColor?: string;
   finish: FinishOption;
+  finishRoughness?: number;
+  finishMetalness?: number;
   width: WidthOption;
   stone: StoneOption;
+  /** Override from catalog gemstone `renderConfig.colorHex` when present. */
+  stoneColor?: string;
   engraving: "none" | "fingerprint" | "pulse" | "voice";
   engravingPlacement?: EngravingPlacement;
   engravingTransform?: EngravingTransform;
@@ -32,8 +38,10 @@ export type RingStudioConfig = {
 /** Full design state for the Nike-style designer + mobile design code. */
 export type RingDesign = {
   productId: string;
-  metal: MetalOption;
-  gemstone: StoneOption;
+  /** Catalog material id, or legacy `MetalOption` when using static fallbacks. */
+  metal: string;
+  /** Catalog gemstone id, `"none"`, or legacy `StoneOption`. */
+  gemstone: string;
   size: RingSize;
   package: BioOption[];
   /** Which engravable bio is applied to the ring (required when both FP + SW selected). */
@@ -123,11 +131,25 @@ export function designToStudioConfig(design: RingDesign): RingStudioConfig {
   if (source === "fingerprint") engraving = "fingerprint";
   if (source === "soundwave") engraving = "voice";
 
+  const metal = (
+    METAL_OPTIONS.some((m) => m.id === design.metal)
+      ? design.metal
+      : "yellow-gold"
+  ) as MetalOption;
+
+  const stone = (
+    GEMSTONE_OPTIONS.some((g) => g.id === design.gemstone)
+      ? design.gemstone
+      : design.gemstone === "none"
+        ? "none"
+        : "none"
+  ) as StoneOption;
+
   return {
-    metal: design.metal,
+    metal,
     finish: "polished",
     width: "classic",
-    stone: design.gemstone,
+    stone,
     engraving,
     engravingPlacement: design.placement,
     engravingTransform: design.transform,
@@ -159,6 +181,7 @@ export function packageLabel(pkg: BioOption[]): string {
   return labels.join(" + ");
 }
 
+/** Legacy USD-ish estimate used when catalog options are unavailable. */
 export function estimateDesignPrice(basePrice: number, design: RingDesign): number {
   let total = basePrice;
   if (design.gemstone === "diamond") total += 180;
@@ -170,6 +193,7 @@ export function estimateDesignPrice(basePrice: number, design: RingDesign): numb
   return total;
 }
 
+/** @deprecated Prefer `formatVND` from `@/lib/formatters` for catalog (VND) prices. */
 export function formatVnd(usdApprox: number): string {
   const vnd = Math.round(usdApprox * 25_000);
   return `${vnd.toLocaleString("vi-VN")}₫`;

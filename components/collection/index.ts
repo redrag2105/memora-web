@@ -3,14 +3,14 @@ export { CollectionDetailPage } from "@/components/collection/product/collection
 export { ProductDetailPage } from "@/components/collection/product/product-detail-page";
 export {
   collectionSlides,
+  collectionChapters,
   getCollectionSlideById,
+  getCollectionChapterById,
   getAllCollectionIds,
-  getCollectionProduct,
-  getCollectionProductContext,
-  getAllCollectionProductParams,
 } from "@/components/collection/collection-data";
 export type {
   CollectionSlide,
   CollectionProduct,
   CollectionProductCraftBeat,
+  CollectionChapter,
 } from "@/components/collection/collection-data";
