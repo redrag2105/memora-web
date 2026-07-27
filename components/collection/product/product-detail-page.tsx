@@ -77,7 +77,7 @@ export function ProductDetailPage({
   return (
     <main
       ref={rootRef}
-      className="relative w-full overflow-x-clip text-ring-primary"
+      className={cn(tw.silkShell, "w-full text-ring-primary")}
       style={{ backgroundColor: slide.tone }}
       aria-label={`${product.name} — product details`}
     >
@@ -100,7 +100,10 @@ export function ProductDetailPage({
       {/* —— Details only: 3D | dossier (studies come later) —— */}
       <section
         data-pdp-details
-        className="relative mx-auto grid w-full max-w-[100rem] grid-cols-1 lg:grid-cols-[minmax(0,1.08fr)_minmax(26rem,0.92fr)]"
+        className={cn(
+          tw.silkContent,
+          "mx-auto grid w-full max-w-[100rem] grid-cols-1 lg:grid-cols-[minmax(0,1.08fr)_minmax(26rem,0.92fr)]",
+        )}
         aria-label="Product details"
       >
         <aside
@@ -109,10 +112,13 @@ export function ProductDetailPage({
           className="relative z-20 h-[72svh] min-h-[28rem] touch-none contain-[layout_paint] lg:sticky lg:top-0 lg:h-svh lg:min-h-svh"
         >
           <div
-            className="absolute inset-0 overflow-hidden"
+            className={cn(
+              "absolute inset-0 isolate overflow-hidden",
+              tw.silkOverlay,
+            )}
             style={{ backgroundColor: slide.tone }}
           >
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_50%_42%,rgba(255,255,255,0.55),transparent_72%),linear-gradient(180deg,rgba(255,255,255,0.2)_0%,transparent_40%,rgba(10,21,25,0.06)_100%)]" />
+            <div className="pointer-events-none absolute inset-0 z-1 bg-[radial-gradient(ellipse_60%_50%_at_50%_42%,rgba(255,255,255,0.55),transparent_72%),linear-gradient(180deg,rgba(255,255,255,0.2)_0%,transparent_40%,rgba(10,21,25,0.06)_100%)]" />
             <RingEditorCanvas
               config={studioConfig}
               offsetX={0.16}
@@ -272,8 +278,10 @@ export function ProductDetailPage({
       {/* —— Product studies: only after details are fully past —— */}
       <section
         data-pdp-studies
-        className="relative z-10 border-t border-ring-primary/10 px-[clamp(1.25rem,5vw,4.5rem)] py-[clamp(4rem,10vw,7rem)]"
-        style={{ backgroundColor: slide.tone }}
+        className={cn(
+          tw.silkContent,
+          "border-t border-ring-primary/10 px-[clamp(1.25rem,5vw,4.5rem)] py-[clamp(4rem,10vw,7rem)]",
+        )}
         aria-label="Product studies"
       >
         <div className="mx-auto w-full max-w-[100rem]">
@@ -337,7 +345,10 @@ export function ProductDetailPage({
 
       <nav
         data-pdp-nav
-        className="relative border-t border-ring-primary/10 px-[clamp(1.25rem,4vw,3.5rem)] py-12 md:py-16"
+        className={cn(
+          tw.silkContent,
+          "border-t border-ring-primary/10 px-[clamp(1.25rem,4vw,3.5rem)] py-12 md:py-16",
+        )}
         aria-label="Adjacent pieces"
       >
         <div className="mx-auto flex w-full max-w-[100rem] flex-col gap-8 sm:flex-row sm:items-stretch sm:justify-between">
@@ -387,7 +398,12 @@ export function ProductDetailPage({
         </div>
       </nav>
 
-      <div className="px-[clamp(1.25rem,4vw,3.5rem)] pt-10 pb-[clamp(3.5rem,8vw,5rem)] text-center">
+      <div
+        className={cn(
+          tw.silkContent,
+          "px-[clamp(1.25rem,4vw,3.5rem)] pt-10 pb-[clamp(3.5rem,8vw,5rem)] text-center",
+        )}
+      >
         <Link
           href={studioHref}
           className={cn(
@@ -400,7 +416,7 @@ export function ProductDetailPage({
         </Link>
       </div>
 
-      <SiteFooter curveFill={slide.tone} />
+      <SiteFooter curveFill={slide.tone} curveSilk ambientGlow={false} />
     </main>
   );
 }

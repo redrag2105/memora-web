@@ -30,7 +30,7 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
   return (
     <main
       ref={rootRef}
-      className="relative w-full overflow-x-clip text-ring-primary"
+      className={cn(tw.silkShell, "w-full text-ring-primary")}
       style={{ backgroundColor: slide.tone }}
       aria-label={`${slide.title} collection`}
     >
@@ -51,8 +51,20 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
       </header>
 
       {/* —— Hero —— */}
-      <section className="relative min-h-[100svh] overflow-hidden">
-        <div className="pointer-events-none absolute inset-0">
+      <section className={cn(tw.silkContent, "min-h-svh overflow-hidden")}>
+        {/*
+          Hero washes fade out before the section end so the page silk shell
+          shows through — no hard tone plate cutting into the story below.
+        */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            maskImage:
+              "linear-gradient(180deg, #000 0%, #000 58%, rgba(0,0,0,0.45) 78%, transparent 100%)",
+            WebkitMaskImage:
+              "linear-gradient(180deg, #000 0%, #000 58%, rgba(0,0,0,0.45) 78%, transparent 100%)",
+          }}
+        >
           <Image
             src={slide.leftImage}
             alt=""
@@ -64,13 +76,13 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
           <div
             className="absolute inset-0"
             style={{
-              background: `linear-gradient(180deg, ${slide.tone}ee 0%, ${slide.tone}cc 42%, ${slide.tone} 100%)`,
+              background: `linear-gradient(180deg, ${slide.tone}f2 0%, ${slide.tone}c7 48%, ${slide.tone}66 100%)`,
             }}
           />
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_40%_at_70%_20%,rgba(255,255,255,0.55),transparent_70%)]" />
         </div>
 
-        <div className="relative z-10 mx-auto grid min-h-[100svh] w-full max-w-[94rem] grid-cols-1 items-end gap-10 px-[clamp(1.25rem,5vw,4.5rem)] pt-28 pb-16 md:grid-cols-[minmax(0,1.05fr)_minmax(16rem,0.7fr)] md:items-center md:gap-16 md:pb-20">
+        <div className="relative z-10 mx-auto grid min-h-svh w-full max-w-[94rem] grid-cols-1 items-end gap-10 px-[clamp(1.25rem,5vw,4.5rem)] pt-28 pb-16 md:grid-cols-[minmax(0,1.05fr)_minmax(16rem,0.7fr)] md:items-center md:gap-16 md:pb-20">
           <div className="max-w-[36rem]">
             <p data-hero-reveal className={cn(tw.label, slide.accent, "mb-5")}>
               Chapter {slide.chapter} · {slide.eyebrow}
@@ -140,7 +152,10 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
       {/* —— Story —— */}
       <section
         data-story
-        className="relative px-[clamp(1.25rem,5vw,4.5rem)] py-[clamp(4.5rem,11vw,7.5rem)]"
+        className={cn(
+          tw.silkContent,
+          "px-[clamp(1.25rem,5vw,4.5rem)] py-[clamp(4.5rem,11vw,7.5rem)]",
+        )}
         aria-label="Collection story"
       >
         <div className="mx-auto grid w-full max-w-[94rem] grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-20">
@@ -189,11 +204,11 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
         </div>
       </section>
 
-      {/* —— Products: scroll coverflow —— */}
+      {/* —— Products: dual-track masked slider —— */}
       <section
         id="pieces"
         data-products
-        className="relative"
+        className={tw.silkContent}
         aria-label={`${slide.title} pieces`}
         style={
           {
@@ -221,8 +236,8 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
               data-products-head
               className="max-w-[22rem] font-serif text-[1.05rem] leading-relaxed text-ring-primary/55 italic"
             >
-              Scroll to move through the atelier — the piece at center opens
-              fully. Select any design for the dossier and Ring Studio.
+              One flick, one design — each piece snaps through the frame.
+              Open any design for the dossier and Ring Studio.
             </p>
           </div>
         </div>
@@ -234,50 +249,7 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
         />
       </section>
 
-      {/* —— Coda —— */}
-      <section
-        data-coda
-        className="relative px-[clamp(1.25rem,5vw,4.5rem)] py-[clamp(4.5rem,12vw,7.5rem)] pb-[clamp(5rem,13vw,8.5rem)]"
-        aria-label="Continue"
-      >
-        <div className="relative z-10 mx-auto max-w-[28rem] text-center">
-          <p data-coda-reveal className={cn(tw.label, slide.accent)}>
-            Continue
-          </p>
-          <div
-            data-coda-reveal
-            className="mx-auto mt-5 h-px w-24 bg-linear-to-r from-transparent via-ring-primary/25 to-transparent"
-          />
-          <h2
-            data-coda-reveal
-            className="mt-8 font-serif text-[clamp(2rem,3.8vw,3.2rem)] leading-[1.02] font-medium"
-          >
-            Another chapter{" "}
-            <em className="font-normal text-ring-primary/55 italic">awaits</em>
-          </h2>
-          <p
-            data-coda-reveal
-            className="mx-auto mt-6 max-w-[22rem] font-serif text-[1.08rem] leading-relaxed text-ring-primary/52 italic"
-          >
-            Return to the gallery for the next collection — Studio opens from
-            each piece’s detail page.
-          </p>
-          <div data-coda-reveal className="mt-10">
-            <Link
-              href="/collection"
-              className={cn(
-                tw.btnPrimary,
-                "inline-flex items-center justify-center gap-2.5 px-9 py-3.5",
-              )}
-            >
-              Back to collections
-              <ArrowUpRight className="size-4" strokeWidth={1.7} aria-hidden />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      <SiteFooter curveFill={slide.tone} />
+      <SiteFooter curveFill={slide.tone} curveSilk ambientGlow={false} />
     </main>
   );
 }

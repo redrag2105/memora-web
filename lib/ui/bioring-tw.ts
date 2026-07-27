@@ -24,4 +24,16 @@ export const tw = {
     "font-serif text-[clamp(1.15rem,1.7vw,1.35rem)] font-normal tracking-[0.42em] text-ring-accent/68 uppercase",
   headLine: "h-px w-[4.5rem] bg-linear-to-r from-ring-accent/70 to-transparent",
   motionLayer: "will-change-[transform,opacity]",
+  /**
+   * Wrinkled-silk texture shell — base color via style/bg class.
+   * ::before sits at z-0; pair content with silkContent so UI stays above.
+   * Uses isolate so mix-blend multiplies against the shell tone, not the page behind.
+   * Prefer overflow-x-clip over overflow-hidden so sticky PDP columns keep working.
+   */
+  silkShell:
+    "relative isolate overflow-x-clip before:pointer-events-none before:absolute before:inset-0 before:z-0 before:bg-[url('/image/silk_background.webp')] before:bg-cover before:bg-center before:opacity-[0.35] before:mix-blend-multiply before:content-['']",
+  /** Apply on absolute/relative panels that paint their own tone over the page shell. */
+  silkOverlay:
+    "before:pointer-events-none before:absolute before:inset-0 before:z-0 before:bg-[url('/image/silk_background.webp')] before:bg-cover before:bg-center before:opacity-[0.35] before:mix-blend-multiply before:content-['']",
+  silkContent: "relative z-10",
 } as const;

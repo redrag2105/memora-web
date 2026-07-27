@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { PROMO_FOOTER } from "@/components/landing/promo-content";
 import { landingScrollTrigger } from "@/components/landing/landing-scroll-config";
 import {
@@ -12,16 +12,34 @@ import {
 import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
 
+/** Light tongue that dips for “Back to top” — also used as a knockout hole. */
+const CURVE_PATH =
+  "M0 0H1440V92H1134C928 92 790 148 720 236C650 148 512 92 306 92H0V0Z";
+
+const CURVE_HEIGHT = "h-[clamp(10.5rem,18vw,15rem)]";
+const FOOTER_DARK_TOP = "#071114";
+
 export function SiteFooter({
   className = "",
   /** Fill color for the “Back to top” curve — should match the section above. */
   curveFill = "#eee7dc",
+  /**
+   * Knock out the tongue so the page shell (tone + silk) shows through —
+   * no separate painted fill, so there is no seam with the last section.
+   */
+  curveSilk = false,
+  /** Soft gold/blue radial wash over the dark footer body. */
+  ambientGlow = true,
 }: {
   className?: string;
   curveFill?: string;
+  curveSilk?: boolean;
+  ambientGlow?: boolean;
 }) {
   const footerRef = useRef<HTMLElement>(null);
+  const maskId = `footer-curve-mask-${useId().replace(/:/g, "")}`;
   const hasSurfaceOverride = className.includes("bg-");
+  const knockout = curveSilk && !hasSurfaceOverride;
 
   useGSAP(
     () => {
@@ -34,11 +52,6 @@ export function SiteFooter({
       const rule = footer.querySelector<HTMLElement>(".footer-rule");
 
       gsap.set([backTop, content, rule], { autoAlpha: 0, y: 22 });
-      // Scale from the top edge only — never translate up (that opens a black seam).
-      gsap.set(curve, {
-        scaleY: 0.96,
-        transformOrigin: "50% 0%",
-      });
 
       const timeline = gsap.timeline({
         defaults: { ease: "none" },
@@ -51,15 +64,23 @@ export function SiteFooter({
         }),
       });
 
+      // Knockout curve is a hole into the page shell — do not scaleY (opens a silk seam).
+      if (!knockout && curve) {
+        gsap.set(curve, {
+          scaleY: 0.96,
+          transformOrigin: "50% 0%",
+        });
+        timeline.to(curve, { scaleY: 1, duration: 0.58 }, 0);
+      }
+
       timeline
-        .to(curve, { scaleY: 1, duration: 0.58 }, 0)
         .to(backTop, { autoAlpha: 1, y: 0, duration: 0.28 }, 0.12)
         .to(content, { autoAlpha: 1, y: 0, duration: 0.5 }, 0.22)
         .to(rule, { autoAlpha: 1, y: 0, duration: 0.36 }, 0.38);
 
       requestAnimationFrame(() => ScrollTrigger.refresh());
     },
-    { scope: footerRef },
+    { scope: footerRef, dependencies: [knockout] },
   );
 
   return (
@@ -67,38 +88,93 @@ export function SiteFooter({
       ref={footerRef}
       id="contact"
       className={cn(
-        "relative -mt-px min-h-[29rem] overflow-hidden border-t-0 px-6 pt-[clamp(10.5rem,18vw,14.5rem)] pb-12 text-center text-txt-inverse md:px-16 md:pb-14",
+        "relative z-10 -mt-px min-h-[29rem] overflow-hidden border-t-0 px-6 pt-[clamp(10.5rem,18vw,14.5rem)] pb-12 text-center text-txt-inverse md:px-16 md:pb-14",
         className,
       )}
     >
-      {/* Seals the seam so subpixel gaps never show the dark footer fill. */}
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 z-[15] h-3"
-        style={{ backgroundColor: curveFill }}
-        aria-hidden="true"
-      />
-      {!hasSurfaceOverride && (
+      {knockout ? (
+        <>
+          {/* Dark body starts under the curve zone — tongue stays clear for page silk. */}
+          <div
+            className={cn(
+              "pointer-events-none absolute inset-x-0 bottom-0 z-0 bg-[linear-gradient(180deg,#071114_0%,#050707_100%)]",
+              // Overlap 1px so the lobe SVG and body never flash a hairline.
+              "top-[calc(clamp(10.5rem,18vw,15rem)-1px)]",
+            )}
+            aria-hidden="true"
+          />
+          {/* Dark lobes only; center path is masked out → last section bg continues. */}
+          <svg
+            className={cn(
+              "footer-curve pointer-events-none absolute inset-x-0 top-0 z-20 w-full will-change-transform",
+              CURVE_HEIGHT,
+            )}
+            viewBox="0 0 1440 300"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <defs>
+              <mask
+                id={maskId}
+                maskUnits="userSpaceOnUse"
+                x={0}
+                y={0}
+                width={1440}
+                height={300}
+              >
+                <rect width={1440} height={300} fill="#fff" />
+                <path d={CURVE_PATH} fill="#000" />
+              </mask>
+            </defs>
+            <rect
+              width={1440}
+              height={300}
+              fill={FOOTER_DARK_TOP}
+              mask={`url(#${maskId})`}
+            />
+          </svg>
+        </>
+      ) : (
+        <>
+          {/* Seals the seam so subpixel gaps never show the dark footer fill. */}
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 z-15 h-3"
+            style={{ backgroundColor: curveFill }}
+            aria-hidden="true"
+          />
+          {!hasSurfaceOverride && (
+            <div
+              className="pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,#071114_0%,#050707_100%)]"
+              aria-hidden="true"
+            />
+          )}
+          <svg
+            className={cn(
+              "footer-curve pointer-events-none absolute inset-x-0 top-0 z-20 w-full will-change-transform",
+              CURVE_HEIGHT,
+            )}
+            viewBox="0 0 1440 300"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d={CURVE_PATH} fill={curveFill} />
+          </svg>
+        </>
+      )}
+
+      {ambientGlow ? (
         <div
-          className="pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,#071114_0%,#050707_100%)]"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-[radial-gradient(ellipse_70%_42%_at_50%_18%,rgba(201,173,122,0.12),transparent_64%),radial-gradient(ellipse_76%_48%_at_50%_110%,rgba(26,51,64,0.28),transparent_70%)]",
+            knockout
+              ? "top-[calc(clamp(10.5rem,18vw,15rem)-1px)]"
+              : "inset-0 top-0",
+          )}
           aria-hidden="true"
         />
-      )}
-      <svg
-        className="footer-curve pointer-events-none absolute inset-x-0 top-0 z-20 h-[clamp(10.5rem,18vw,15rem)] w-full will-change-transform"
-        viewBox="0 0 1440 300"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        focusable="false"
-      >
-        <path
-          d="M0 0H1440V92H1134C928 92 790 148 720 236C650 148 512 92 306 92H0V0Z"
-          fill={curveFill}
-        />
-      </svg>
-      <div
-        className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_70%_42%_at_50%_18%,rgba(201,173,122,0.12),transparent_64%),radial-gradient(ellipse_76%_48%_at_50%_110%,rgba(26,51,64,0.28),transparent_70%)]"
-        aria-hidden="true"
-      />
+      ) : null}
       <a
         href="#top"
         className={cn(

@@ -112,7 +112,7 @@ export function CollectionSplitSlider() {
 
         <div
           ref={toneRef}
-          className="relative min-h-[57svh] overflow-hidden md:min-h-0"
+          className="relative isolate min-h-[57svh] overflow-hidden md:min-h-0"
         >
           {collectionSlides.map((slide, index) => (
             <div
@@ -123,6 +123,11 @@ export function CollectionSplitSlider() {
               aria-hidden="true"
             />
           ))}
+          {/* Wrinkled silk — multiplies into whatever tone panel is active. */}
+          <div
+            className="pointer-events-none absolute inset-0 z-[4] bg-[url('/image/silk_background.webp')] bg-cover bg-center opacity-[0.35] mix-blend-multiply"
+            aria-hidden="true"
+          />
           <div className="pointer-events-none absolute inset-0 z-[5] bg-[radial-gradient(ellipse_54%_36%_at_46%_24%,rgba(255,255,255,0.92),transparent_72%),radial-gradient(ellipse_44%_28%_at_72%_66%,rgba(201,173,122,0.2),transparent_74%),radial-gradient(ellipse_40%_28%_at_18%_78%,rgba(23,56,68,0.12),transparent_78%),linear-gradient(180deg,rgba(255,255,255,0.48),transparent_62%)]" />
           <div className="pointer-events-none absolute inset-0 z-[5] bg-[linear-gradient(122deg,rgba(255,255,255,0.56)_0%,transparent_28%,transparent_60%,rgba(10,21,25,0.08)_100%)]" />
           <div className="pointer-events-none absolute inset-x-[12%] top-[12%] z-[6] h-32 bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.72),transparent_72%)] blur-2xl" />

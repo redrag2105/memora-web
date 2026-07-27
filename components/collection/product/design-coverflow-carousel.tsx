@@ -1,23 +1,25 @@
 "use client";
 
 /**
- * Scroll-triggered Horizontal Coverflow
- * -------------------------------------
- * Outer scroll (vertical) → pins a full-viewport stage → translates a
- * horizontal track. Each frame, card distance-from-viewport-center drives
- * scale / opacity / clip-path so the centered card is the focal point.
+ * Dual-track snap slider
+ * ----------------------
+ * Outer (faded) + Inner (masked) tracks share the same TranslateX.
+ * ScrollTrigger pins the stage (no scrub). One wheel/touch tick advances
+ * exactly one card via expo.out — inputs lock until the tween settles.
+ *
+ * Lenis is stopped while the section is armed; wheel is captured on window
+ * (same pattern as the collection chapter slider) so smooth-scroll cannot
+ * swallow the gesture. Never scrollTo pin edges on arm — that retriggers
+ * leave callbacks and kills wheel capture.
  */
 
 import Image from "next/image";
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import type { CollectionProduct } from "@/components/collection/collection-data";
 import { useLenis } from "@/components/landing/lenis-context";
-import {
-  LANDING_SCRUB,
-  landingScrollTrigger,
-} from "@/components/landing/landing-scroll-config";
+import { landingScrollTrigger } from "@/components/landing/landing-scroll-config";
 import {
   gsap,
   prefersReducedMotion,
@@ -33,167 +35,393 @@ type DesignCoverflowCarouselProps = {
   accentClassName?: string;
 };
 
-/** Half-width of influence: past this, card is fully “side” state. */
-const FOCUS_RADIUS_FACTOR = 0.42;
-/** Side cards shrink hard (suck-small) — lower = more dramatic. */
-const SIDE_SCALE = 0.62;
-/** Side opacity floor. */
-const SIDE_OPACITY = 0.42;
-/** Max horizontal crop % on each side when fully inactive. */
-const SIDE_CROP_PCT = 22;
-/**
- * Power < 1 → shrink accelerates faster than linear distance
- * (suck-small feels snappier than the horizontal pull).
- */
-const SHRINK_POWER = 0.58;
+const SLOT_WIDTH =
+  "w-[min(45vw,26rem)] md:w-[min(42vw,28rem)] lg:w-[min(38vw,30rem)]";
+const TRACK_GAP = "gap-[clamp(1.5rem,3.5vw,2.75rem)]";
+const OUTER_OPACITY = 0.4;
 
-function focusAmount(distancePx: number, radiusPx: number) {
-  const t = gsap.utils.clamp(0, 1, distancePx / Math.max(radiusPx, 1));
-  // 1 at center, 0 at edges
-  return 1 - Math.pow(t, SHRINK_POWER);
-}
+const STEP_DURATION = 0.72;
+const STEP_EASE = "expo.out";
+const WHEEL_THRESHOLD = 18;
+const TOUCH_THRESHOLD = 36;
+/** Ignore leftover trackpad inertia after a snap settles. */
+const SETTLE_MS = 200;
+/**
+ * Pin trap only — cards advance while Lenis is frozen, so this is not scrub
+ * travel. Keep moderate: too short flickers, too long leaves a blank spacer.
+ */
+const PIN_END = "+=36%";
+const RELEASE_SCROLL_DURATION = 0.65;
+/** Clear the pin range on exit — tiny pads re-arm immediately. */
+const releaseClearance = () =>
+  Math.max(64, Math.round(window.innerHeight * 0.15));
 
 export function DesignCoverflowCarousel({
   products,
   collectionId,
-  accentClassName,
 }: DesignCoverflowCarouselProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
-  const cardRefs = useRef<(HTMLElement | null)[]>([]);
+  const outerTrackRef = useRef<HTMLDivElement>(null);
+  const innerTrackRef = useRef<HTMLDivElement>(null);
+  const maskRef = useRef<HTMLDivElement>(null);
   const activeIndexRef = useRef(0);
+  const animatingRef = useRef(false);
+  const armedRef = useRef(false);
+  const settleUntilRef = useRef(0);
   const lenis = useLenis();
   const [activeIndex, setActiveIndex] = useState(0);
-
-  // Ensure refs array length matches products
-  useLayoutEffect(() => {
-    cardRefs.current = cardRefs.current.slice(0, products.length);
-  }, [products.length]);
 
   useGSAP(
     () => {
       const root = rootRef.current;
       const stage = stageRef.current;
-      const track = trackRef.current;
-      if (!root || !stage || !track || products.length === 0) return;
-
-      const cards = cardRefs.current.filter(Boolean) as HTMLElement[];
-      if (!cards.length) return;
-
-      const reduced = prefersReducedMotion();
-
-      const applyFocus = () => {
-        const viewportCenter = window.innerWidth * 0.5;
-        const radius = window.innerWidth * FOCUS_RADIUS_FACTOR;
-        let bestIndex = 0;
-        let bestFocus = -1;
-
-        cards.forEach((card, i) => {
-          const rect = card.getBoundingClientRect();
-          const cardCenter = rect.left + rect.width * 0.5;
-          const dist = Math.abs(cardCenter - viewportCenter);
-          const focus = focusAmount(dist, radius);
-
-          if (focus > bestFocus) {
-            bestFocus = focus;
-            bestIndex = i;
-          }
-
-          const scale = gsap.utils.interpolate(SIDE_SCALE, 1, focus);
-          const opacity = gsap.utils.interpolate(SIDE_OPACITY, 1, focus);
-          const crop = gsap.utils.interpolate(SIDE_CROP_PCT, 0, focus);
-          const z = Math.round(10 + focus * 90);
-
-          gsap.set(card, {
-            scale,
-            opacity,
-            zIndex: z,
-            force3D: true,
-          });
-
-          const media = card.querySelector<HTMLElement>("[data-cover-media]");
-          if (media) {
-            gsap.set(media, {
-              clipPath: `inset(0% ${crop}% 0% ${crop}%)`,
-            });
-          }
-
-          const frame = card.querySelector<HTMLElement>("[data-cover-frame]");
-          if (frame) {
-            gsap.set(frame, {
-              opacity: focus > 0.72 ? gsap.utils.mapRange(0.72, 1, 0, 1, focus) : 0,
-            });
-          }
-        });
-
-        if (bestIndex !== activeIndexRef.current) {
-          activeIndexRef.current = bestIndex;
-          setActiveIndex(bestIndex);
-        }
-      };
-
-      if (reduced) {
-        gsap.set(cards, { clearProps: "transform,opacity,zIndex" });
-        cards.forEach((card) => {
-          const media = card.querySelector<HTMLElement>("[data-cover-media]");
-          if (media) gsap.set(media, { clearProps: "clipPath" });
-        });
-        applyFocus();
+      const outerTrack = outerTrackRef.current;
+      const innerTrack = innerTrackRef.current;
+      const mask = maskRef.current;
+      if (
+        !root ||
+        !stage ||
+        !outerTrack ||
+        !innerTrack ||
+        !mask ||
+        products.length === 0
+      ) {
         return;
       }
 
-      // Center first / last cards: side padding = half viewport − half card
-      const measurePadding = () => {
-        const cardW = cards[0]?.getBoundingClientRect().width ?? 280;
-        return Math.max(0, window.innerWidth * 0.5 - cardW * 0.5);
+      const reduced = prefersReducedMotion();
+      const n = products.length;
+      const tracks = [outerTrack, innerTrack];
+      const touchStartY = { current: null as number | null };
+
+      const measureSlot = () => mask.offsetWidth || 1;
+
+      const measureGap = () => {
+        const styles = getComputedStyle(outerTrack);
+        return Number.parseFloat(styles.columnGap || styles.gap) || 0;
       };
 
-      const setTrackPadding = () => {
-        const pad = measurePadding();
-        track.style.paddingLeft = `${pad}px`;
-        track.style.paddingRight = `${pad}px`;
+      const measureStep = () => measureSlot() + measureGap();
+
+      const setOuterPadding = () => {
+        const slot = measureSlot();
+        const pad = Math.max(0, window.innerWidth * 0.5 - slot * 0.5);
+        outerTrack.style.paddingLeft = `${pad}px`;
+        outerTrack.style.paddingRight = `${pad}px`;
       };
 
-      setTrackPadding();
+      const xForIndex = (index: number) => -index * measureStep();
 
-      const getTravel = () => {
-        const max = track.scrollWidth - window.innerWidth;
-        return Math.max(0, max);
+      const setIndex = (index: number) => {
+        activeIndexRef.current = index;
+        setActiveIndex(index);
       };
 
-      // Initial focus before scroll
-      gsap.set(cards, { transformOrigin: "50% 50%" });
-      applyFocus();
+      let activeTween: gsap.core.Tween | null = null;
 
-      const tween = gsap.to(track, {
-        x: () => -getTravel(),
-        ease: "none",
-        scrollTrigger: landingScrollTrigger({
+      const hardSetIndex = (index: number) => {
+        activeTween?.kill();
+        activeTween = null;
+        animatingRef.current = false;
+        settleUntilRef.current = 0;
+        setOuterPadding();
+        gsap.set(tracks, { x: xForIndex(index), force3D: true });
+        setIndex(index);
+      };
+
+      setOuterPadding();
+      hardSetIndex(0);
+
+      if (reduced || n <= 1) {
+        return;
+      }
+
+      const resumePageScroll = () => {
+        lenis?.start();
+      };
+
+      const softScrollTo = (y: number, onComplete?: () => void) => {
+        if (lenis) {
+          lenis.scrollTo(y, {
+            duration: RELEASE_SCROLL_DURATION,
+            force: true,
+            easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+            onComplete,
+          });
+        } else {
+          window.scrollTo({ top: y, behavior: "smooth" });
+          onComplete?.();
+        }
+      };
+
+      // Bound after ScrollTrigger exists — release reads pin.current.
+      const pin = { current: null as ScrollTrigger | null };
+      const releasing = { current: false };
+      let releaseLockTimer: number | null = null;
+
+      const endReleaseLock = () => {
+        if (releaseLockTimer !== null) {
+          window.clearTimeout(releaseLockTimer);
+          releaseLockTimer = null;
+        }
+        releasing.current = false;
+      };
+
+      /** Block re-arm while an intentional exit scroll is in flight. */
+      const beginReleaseLock = () => {
+        releasing.current = true;
+        if (releaseLockTimer !== null) window.clearTimeout(releaseLockTimer);
+        releaseLockTimer = window.setTimeout(
+          endReleaseLock,
+          RELEASE_SCROLL_DURATION * 1000 + 400,
+        );
+      };
+
+      const disarm = () => {
+        if (!armedRef.current) return;
+        armedRef.current = false;
+        window.removeEventListener("wheel", onWheel, { capture: true });
+        window.removeEventListener("touchstart", onTouchStart, {
+          capture: true,
+        });
+        window.removeEventListener("touchmove", onTouchMove, {
+          capture: true,
+        });
+        window.removeEventListener("touchend", onTouchEnd, { capture: true });
+        window.removeEventListener("keydown", onKeyDown);
+        resumePageScroll();
+      };
+
+      const releaseDown = () => {
+        if (releasing.current || !armedRef.current) return;
+        beginReleaseLock();
+        disarm();
+        // Land on the footer, not mid pin-spacer — avoids a blank tone glide.
+        const footer = document.getElementById("contact");
+        if (footer) {
+          if (lenis) {
+            lenis.scrollTo(footer, {
+              offset: 0,
+              duration: RELEASE_SCROLL_DURATION,
+              force: true,
+              easing: (t: number) =>
+                Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+              onComplete: endReleaseLock,
+            });
+          } else {
+            footer.scrollIntoView({ behavior: "smooth", block: "start" });
+            endReleaseLock();
+          }
+          return;
+        }
+        const end = pin.current?.end ?? window.scrollY + 1;
+        softScrollTo(end + releaseClearance(), endReleaseLock);
+      };
+
+      const releaseUp = () => {
+        if (releasing.current || !armedRef.current) return;
+        beginReleaseLock();
+        disarm();
+        const start = pin.current?.start ?? window.scrollY;
+        softScrollTo(Math.max(0, start - releaseClearance()), endReleaseLock);
+      };
+
+      const goTo = (nextIndex: number) => {
+        const currentIndex = activeIndexRef.current;
+        if (
+          animatingRef.current ||
+          nextIndex === currentIndex ||
+          nextIndex < 0 ||
+          nextIndex >= n
+        ) {
+          return;
+        }
+
+        animatingRef.current = true;
+        activeTween?.kill();
+        setIndex(nextIndex);
+
+        activeTween = gsap.to(tracks, {
+          x: xForIndex(nextIndex),
+          duration: STEP_DURATION,
+          ease: STEP_EASE,
+          overwrite: true,
+          onComplete: () => {
+            animatingRef.current = false;
+            settleUntilRef.current = performance.now() + SETTLE_MS;
+            activeTween = null;
+          },
+        });
+      };
+
+      const handleIntent = (direction: 1 | -1) => {
+        if (!armedRef.current || animatingRef.current || releasing.current) {
+          return;
+        }
+        if (performance.now() < settleUntilRef.current) return;
+
+        const index = activeIndexRef.current;
+
+        if (direction > 0) {
+          if (index >= n - 1) {
+            releaseDown();
+            return;
+          }
+          goTo(index + 1);
+          return;
+        }
+
+        if (index <= 0) {
+          releaseUp();
+          return;
+        }
+        goTo(index - 1);
+      };
+
+      const onWheel = (event: WheelEvent) => {
+        if (!armedRef.current) return;
+        if (
+          event.target instanceof Element &&
+          event.target.closest("[data-ai-chat-root]")
+        ) {
+          return;
+        }
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (animatingRef.current || releasing.current) return;
+        if (Math.abs(event.deltaY) < WHEEL_THRESHOLD) return;
+
+        handleIntent(event.deltaY > 0 ? 1 : -1);
+      };
+
+      const onTouchStart = (event: TouchEvent) => {
+        if (!armedRef.current) {
+          touchStartY.current = null;
+          return;
+        }
+        if (
+          event.target instanceof Element &&
+          event.target.closest("[data-ai-chat-root]")
+        ) {
+          touchStartY.current = null;
+          return;
+        }
+        touchStartY.current = event.touches[0]?.clientY ?? null;
+      };
+
+      const onTouchMove = (event: TouchEvent) => {
+        if (!armedRef.current || touchStartY.current === null) return;
+        if (
+          event.target instanceof Element &&
+          event.target.closest("[data-ai-chat-root]")
+        ) {
+          return;
+        }
+        event.preventDefault();
+      };
+
+      const onTouchEnd = (event: TouchEvent) => {
+        if (!armedRef.current || releasing.current) return;
+        const startY = touchStartY.current;
+        const endY = event.changedTouches[0]?.clientY;
+        touchStartY.current = null;
+        if (startY === null || endY === undefined) return;
+
+        const delta = startY - endY;
+        if (Math.abs(delta) < TOUCH_THRESHOLD) return;
+        handleIntent(delta > 0 ? 1 : -1);
+      };
+
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (!armedRef.current || releasing.current) return;
+        if (event.key === "ArrowDown" || event.key === "PageDown") {
+          event.preventDefault();
+          handleIntent(1);
+        }
+        if (event.key === "ArrowUp" || event.key === "PageUp") {
+          event.preventDefault();
+          handleIntent(-1);
+        }
+      };
+
+      const arm = (enterFrom: "top" | "bottom") => {
+        if (armedRef.current || releasing.current) return;
+        armedRef.current = true;
+        hardSetIndex(enterFrom === "top" ? 0 : n - 1);
+
+        // Freeze Lenis only — never scrollTo pin edges here (that retriggers
+        // onLeaveBack / disarm and kills wheel capture).
+        lenis?.stop();
+
+        window.addEventListener("wheel", onWheel, {
+          passive: false,
+          capture: true,
+        });
+        window.addEventListener("touchstart", onTouchStart, {
+          passive: true,
+          capture: true,
+        });
+        window.addEventListener("touchmove", onTouchMove, {
+          passive: false,
+          capture: true,
+        });
+        window.addEventListener("touchend", onTouchEnd, {
+          passive: true,
+          capture: true,
+        });
+        window.addEventListener("keydown", onKeyDown);
+      };
+
+      pin.current = ScrollTrigger.create(
+        landingScrollTrigger({
           trigger: root,
           pin: stage,
-          scrub: LANDING_SCRUB.smooth,
           start: "top top",
-          end: () => `+=${Math.max(getTravel() * 1.15, window.innerHeight * 1.4)}`,
-          anticipatePin: 1,
+          end: PIN_END,
+          // Lenis + fixed pinType: anticipatePin pre-shifts and feels jittery.
+          anticipatePin: 0,
           invalidateOnRefresh: true,
-          onUpdate: applyFocus,
+          onEnter: () => arm("top"),
+          onEnterBack: () => arm("bottom"),
+          onLeave: () => {
+            if (!releasing.current) disarm();
+          },
+          onLeaveBack: () => {
+            if (!releasing.current) disarm();
+          },
           onRefresh: () => {
-            setTrackPadding();
-            applyFocus();
+            setOuterPadding();
+            if (!animatingRef.current) {
+              gsap.set(tracks, {
+                x: xForIndex(activeIndexRef.current),
+                force3D: true,
+              });
+            }
           },
         }),
-      });
+      );
+      // Section already in the pin range (deep-link / refresh mid-page).
+      if (pin.current.isActive) {
+        arm("top");
+      }
 
-      // Lenis + image load can shift layout
       const onResize = () => ScrollTrigger.refresh();
       window.addEventListener("resize", onResize);
-      requestAnimationFrame(() => ScrollTrigger.refresh());
+      const refreshId = window.requestAnimationFrame(() => {
+        ScrollTrigger.refresh();
+      });
 
       return () => {
+        window.cancelAnimationFrame(refreshId);
+        if (releaseLockTimer !== null) window.clearTimeout(releaseLockTimer);
         window.removeEventListener("resize", onResize);
-        tween.scrollTrigger?.kill();
-        tween.kill();
+        disarm();
+        activeTween?.kill();
+        pin.current?.kill();
+        resumePageScroll();
       };
     },
     {
@@ -215,97 +443,145 @@ export function DesignCoverflowCarousel({
     <div
       ref={rootRef}
       className="relative w-full"
-      aria-label="Design coverflow"
+      aria-label="Design gallery"
+      aria-roledescription="carousel"
     >
       <div
         ref={stageRef}
-        className="relative flex h-[100svh] w-full flex-col justify-center overflow-hidden"
+        className="relative flex h-svh w-full flex-col items-center justify-center overflow-hidden"
       >
-        {/* Soft vignette so side cards fall away */}
+        {/* Layer 1 — Outer track */}
         <div
-          className="pointer-events-none absolute inset-0 z-20 bg-[linear-gradient(90deg,color-mix(in_srgb,var(--cover-tone,transparent)_88%,transparent)_0%,transparent_18%,transparent_82%,color-mix(in_srgb,var(--cover-tone,transparent)_88%,transparent)_100%)]"
+          className="pointer-events-none absolute inset-0 z-1 flex items-center overflow-hidden"
           aria-hidden
-        />
-
-        <div
-          ref={trackRef}
-          className="relative z-10 flex w-max flex-nowrap items-center gap-[clamp(1.25rem,3vw,2.75rem)] will-change-transform"
         >
-          {products.map((product, index) => (
-            <article
-              key={product.id}
-              ref={(el) => {
-                cardRefs.current[index] = el;
-              }}
-              data-cover-card=""
-              className="relative w-[min(72vw,22rem)] shrink-0 md:w-[min(38vw,26rem)] lg:w-[min(32vw,28rem)]"
-              style={{ willChange: "transform, opacity" }}
-            >
-              <Link
-                href={`/collection/${collectionId}/${product.id}`}
-                className="group relative block outline-none focus-visible:ring-2 focus-visible:ring-ring-accent/50 focus-visible:ring-offset-4 focus-visible:ring-offset-transparent"
-                aria-current={activeIndex === index ? "true" : undefined}
+          <div
+            ref={outerTrackRef}
+            className={cn(
+              "flex w-max flex-nowrap items-center will-change-transform",
+              TRACK_GAP,
+            )}
+          >
+            {products.map((product) => (
+              <div
+                key={`outer-${product.id}`}
+                data-slot=""
+                className={cn(
+                  "relative flex aspect-3/4 shrink-0 items-center justify-center",
+                  SLOT_WIDTH,
+                )}
               >
-                {/* Active dashed frame — opacity driven by GSAP */}
+                {/* Visual only — no full-size plate; keeps slot for track sync */}
                 <div
-                  data-cover-frame=""
-                  className="pointer-events-none absolute -inset-2 z-30 rounded-[0.35rem] border border-dashed border-ring-accent/55 opacity-0 md:-inset-2.5"
-                  aria-hidden
-                />
-
-                <div
-                  data-cover-media=""
-                  className="relative aspect-[3/4] w-full overflow-hidden bg-white/20 will-change-[clip-path]"
+                  className="relative aspect-3/4 w-[60%] overflow-hidden"
+                  style={{ opacity: OUTER_OPACITY }}
                 >
                   <Image
                     src={product.image}
-                    alt={product.name}
+                    alt=""
                     fill
-                    sizes="(min-width: 1024px) 28rem, 70vw"
-                    className={cn(
-                      "object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]",
-                      product.objectPosition,
-                    )}
+                    sizes="(min-width: 1024px) 18rem, 30vw"
+                    className={cn("object-cover", product.objectPosition)}
                   />
-                  <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.08)_0%,transparent_40%,rgba(10,21,25,0.28)_100%)]" />
-
-                  <span
-                    className={cn(
-                      tw.label,
-                      "absolute top-4 left-4 z-10 text-txt-inverse/80 drop-shadow-sm",
-                    )}
-                  >
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
                 </div>
+              </div>
+            ))}
+          </div>
+        </div>
 
-                <div className="mt-4 flex items-start justify-between gap-3 px-0.5">
-                  <div className="min-w-0">
-                    <h3 className="truncate font-serif text-[clamp(1.25rem,2vw,1.65rem)] leading-[1.05] font-medium tracking-normal text-ring-primary">
-                      {product.name}
-                    </h3>
-                    <p className="mt-1 truncate font-serif text-[0.98rem] leading-snug text-ring-primary/55 italic">
-                      {product.subtitle}
-                    </p>
-                    <p
-                      className={cn(
-                        tw.label,
-                        "mt-2.5 text-ring-primary/40",
-                        accentClassName,
-                      )}
-                    >
-                      {product.metal} · {product.priceLabel}
-                    </p>
+        {/* Layer 2 — Fixed center mask + Layer 3 inner track */}
+        <div
+          ref={maskRef}
+          className={cn(
+            "absolute top-1/2 left-1/2 z-10 aspect-3/4 -translate-x-1/2 -translate-y-1/2 overflow-hidden bg-(--cover-tone,transparent)",
+            SLOT_WIDTH,
+          )}
+        >
+          <div
+            ref={innerTrackRef}
+            className={cn(
+              "absolute top-0 left-0 flex h-full w-max flex-nowrap items-stretch will-change-transform",
+              TRACK_GAP,
+            )}
+          >
+            {products.map((product, index) => {
+              const isActive = activeIndex === index;
+
+              return (
+              <Link
+                key={`inner-${product.id}`}
+                href={`/collection/${collectionId}/${product.id}`}
+                data-slot=""
+                className={cn(
+                  "group relative h-full shrink-0 overflow-hidden bg-white/20 outline-none focus-visible:ring-2 focus-visible:ring-ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
+                  SLOT_WIDTH,
+                )}
+                aria-current={isActive ? "true" : undefined}
+                tabIndex={isActive ? 0 : -1}
+              >
+                <Image
+                  src={product.image}
+                  alt={product.name}
+                  fill
+                  sizes="(min-width: 1024px) 28rem, 45vw"
+                  className={cn(
+                    "object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] group-focus-visible:scale-[1.04]",
+                    product.objectPosition,
+                  )}
+                  priority={index < 2}
+                />
+                <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.08)_0%,transparent_42%,rgba(10,21,25,0.22)_100%)] transition-opacity duration-500 group-hover:opacity-40 group-focus-visible:opacity-40" />
+
+                {/* Frame — inset so it floats off the card edge */}
+                <div
+                  aria-hidden
+                  className={cn(
+                    "pointer-events-none absolute inset-2 z-30 border border-dashed border-ring-primary/45 transition-opacity duration-400 ease-out md:inset-2.5",
+                    isActive ? "opacity-100" : "opacity-0",
+                  )}
+                />
+
+                <span
+                  className={cn(
+                    tw.label,
+                    "absolute top-4 left-4 z-20 rounded-[2px] bg-ring-secondary/55 px-2.5 py-1 text-txt-inverse shadow-[0_1px_2px_rgba(10,21,25,0.18)] backdrop-blur-[6px] transition-opacity duration-400 group-hover:opacity-0 group-focus-visible:opacity-0",
+                  )}
+                >
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+
+                {/* Detail panel — slides up within the card on hover/focus */}
+                <div
+                  className="absolute inset-x-0 bottom-0 z-20 flex translate-y-full flex-col justify-end bg-[linear-gradient(180deg,transparent_0%,rgba(10,21,25,0.62)_24%,rgba(10,21,25,0.94)_100%)] px-5 pt-16 pb-5 transition-transform duration-650 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-y-0 group-focus-visible:translate-y-0 motion-reduce:transition-none motion-reduce:duration-0"
+                >
+                  <div className="flex items-end justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className={cn(tw.label, "mb-2 tracking-[0.18em] text-txt-inverse/90")}>
+                        <span>{String(index + 1).padStart(2, "0")}</span>
+                        <span className="text-txt-inverse/45"> · </span>
+                        <span className="text-ring-accent-soft">{product.metal}</span>
+                      </p>
+                      <h3 className="font-serif text-[clamp(1.2rem,2vw,1.55rem)] leading-[1.05] font-medium tracking-normal text-txt-inverse drop-shadow-[0_1px_8px_rgba(10,21,25,0.35)]">
+                        {product.name}
+                      </h3>
+                      <p className="mt-1.5 line-clamp-2 font-serif text-[0.95rem] leading-snug text-txt-inverse/80 italic">
+                        {product.subtitle}
+                      </p>
+                      <p className={cn(tw.label, "mt-3 text-txt-inverse/70")}>
+                        {product.priceLabel}
+                      </p>
+                    </div>
+                    <ArrowUpRight
+                      className="mb-0.5 size-4 shrink-0 text-txt-inverse/75 transition-colors duration-300 group-hover:text-txt-inverse"
+                      strokeWidth={1.5}
+                      aria-hidden
+                    />
                   </div>
-                  <ArrowUpRight
-                    className="mt-1 size-4 shrink-0 text-ring-primary/45 transition-colors group-hover:text-ring-primary"
-                    strokeWidth={1.5}
-                    aria-hidden
-                  />
                 </div>
               </Link>
-            </article>
-          ))}
+              );
+            })}
+          </div>
         </div>
 
         <p
@@ -314,7 +590,9 @@ export function DesignCoverflowCarousel({
             "pointer-events-none absolute bottom-8 left-1/2 z-30 -translate-x-1/2 text-ring-primary/40",
           )}
         >
-          Scroll to continue
+          {activeIndex >= products.length - 1
+            ? "Scroll to continue"
+            : "Scroll for next design"}
         </p>
       </div>
     </div>
