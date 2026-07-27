@@ -2,9 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRef } from "react";
+import { useRef, type CSSProperties } from "react";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import type { CollectionSlide } from "@/components/collection/collection-data";
+import { DesignCoverflowCarousel } from "@/components/collection/product/design-coverflow-carousel";
 import { useCollectionDetailAnimations } from "@/components/collection/product/use-collection-detail-animations";
 import { BioringLogo } from "@/components/ui/bioring-logo";
 import { SiteFooter } from "@/components/ui/site-footer";
@@ -188,15 +189,20 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
         </div>
       </section>
 
-      {/* —— Products —— */}
+      {/* —— Products: scroll coverflow —— */}
       <section
         id="pieces"
         data-products
-        className="relative px-[clamp(1.25rem,5vw,4.5rem)] pb-[clamp(5rem,12vw,8rem)]"
+        className="relative"
         aria-label={`${slide.title} pieces`}
+        style={
+          {
+            ["--cover-tone"]: slide.tone,
+          } as CSSProperties
+        }
       >
-        <div className="mx-auto w-full max-w-[94rem]">
-          <div className="mb-10 flex flex-wrap items-end justify-between gap-6 md:mb-14">
+        <div className="mx-auto w-full max-w-[94rem] px-[clamp(1.25rem,5vw,4.5rem)] pt-[clamp(3rem,8vw,5rem)]">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-6 md:mb-10">
             <div>
               <p
                 data-products-head
@@ -215,103 +221,17 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
               data-products-head
               className="max-w-[22rem] font-serif text-[1.05rem] leading-relaxed text-ring-primary/55 italic"
             >
-              Open any piece for the full dossier — materials, craft notes, and
-              a path into Ring Studio.
+              Scroll to move through the atelier — the piece at center opens
+              fully. Select any design for the dossier and Ring Studio.
             </p>
           </div>
-
-          <ul className="columns-1 gap-x-8 sm:columns-2 sm:gap-x-10 lg:gap-x-12 [column-fill:balance]">
-            {slide.products.map((product, index) => {
-              const aspectByRhythm = [
-                "aspect-[4/5]",
-                "aspect-[2/3]",
-                "aspect-[1/1]",
-                "aspect-[3/5]",
-              ][index % 4];
-
-              return (
-                <li
-                  key={product.id}
-                  data-product-card
-                  className="mb-8 break-inside-avoid will-change-[transform,clip-path] sm:mb-10 lg:mb-12"
-                >
-                  <Link
-                    href={`/collection/${slide.id}/${product.id}`}
-                    className="group relative block cursor-pointer overflow-hidden bg-white/25 outline-none transition-transform duration-500 ease-out hover:-translate-y-0.5 active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-ring-primary/35 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
-                  >
-                    <div className={cn("relative w-full", aspectByRhythm)}>
-                      <Image
-                        src={product.image}
-                        alt={product.name}
-                        fill
-                        sizes="(min-width: 640px) 45vw, 100vw"
-                        className={cn(
-                          "object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]",
-                          product.objectPosition,
-                        )}
-                      />
-                      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.1)_0%,transparent_42%,rgba(10,21,25,0.18)_100%)] transition-opacity duration-500 group-hover:opacity-40 group-focus-visible:opacity-40" />
-
-                      <span
-                        className={cn(
-                          tw.label,
-                          "absolute top-4 left-4 z-10 text-txt-inverse/78 drop-shadow-sm md:top-5 md:left-5",
-                        )}
-                      >
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-
-                      {/* Footer overlay — slides up from bottom edge on hover/focus */}
-                      <div className="absolute inset-x-0 bottom-0 z-20 translate-y-full transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0 group-focus-visible:translate-y-0">
-                        <div className="bg-[linear-gradient(180deg,transparent_0%,rgba(8,14,16,0.55)_28%,rgba(8,14,16,0.88)_100%)] px-5 pt-12 pb-5 md:px-6 md:pb-6">
-                          <div className="flex items-end justify-between gap-4">
-                            <div className="min-w-0">
-                              <h3 className="font-serif text-[clamp(1.4rem,2.1vw,1.85rem)] leading-[1.05] font-medium tracking-normal text-txt-inverse">
-                                {product.name}
-                              </h3>
-                              <p className="mt-1.5 truncate font-serif text-[1.02rem] leading-snug text-txt-inverse/68 italic">
-                                {product.subtitle}
-                              </p>
-                              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-                                <p
-                                  className={cn(
-                                    tw.label,
-                                    "text-txt-inverse/45",
-                                  )}
-                                >
-                                  {product.metal}
-                                </p>
-                                <span
-                                  className="text-txt-inverse/25"
-                                  aria-hidden
-                                >
-                                  ·
-                                </span>
-                                <p
-                                  className={cn(
-                                    tw.label,
-                                    "text-txt-inverse/55",
-                                  )}
-                                >
-                                  {product.priceLabel}
-                                </p>
-                              </div>
-                            </div>
-                            <ArrowUpRight
-                              className="mb-0.5 size-4 shrink-0 text-txt-inverse/85"
-                              strokeWidth={1.6}
-                              aria-hidden
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
         </div>
+
+        <DesignCoverflowCarousel
+          products={slide.products}
+          collectionId={slide.id}
+          accentClassName={slide.accent}
+        />
       </section>
 
       {/* —— Coda —— */}

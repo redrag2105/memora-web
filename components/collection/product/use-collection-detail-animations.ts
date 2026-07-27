@@ -13,9 +13,6 @@ import {
 } from "@/components/landing/landing-scroll-config";
 import { useLenis } from "@/components/landing/lenis-context";
 
-/** Keep clipped cards clear of the viewport bottom while scrubbing. */
-const CLIP_BOTTOM_GAP = "7rem";
-
 export function useCollectionDetailAnimations(
   rootRef: RefObject<HTMLElement | null>,
 ) {
@@ -32,7 +29,6 @@ export function useCollectionDetailAnimations(
       const storyCopy = root.querySelectorAll<HTMLElement>("[data-story-copy]");
       const storyMedia = root.querySelector<HTMLElement>("[data-story-media]");
       const storySection = root.querySelector<HTMLElement>("[data-story]");
-      const productCards = root.querySelectorAll<HTMLElement>("[data-product-card]");
       const productsHead = root.querySelectorAll<HTMLElement>("[data-products-head]");
       const productsSection = root.querySelector<HTMLElement>("[data-products]");
       const codaReveals = root.querySelectorAll<HTMLElement>("[data-coda-reveal]");
@@ -47,7 +43,6 @@ export function useCollectionDetailAnimations(
             ...storyCopy,
             storyMedia,
             ...productsHead,
-            ...productCards,
             ...codaReveals,
           ],
           { clearProps: "all" },
@@ -114,7 +109,8 @@ export function useCollectionDetailAnimations(
           );
       }
 
-      if (productsSection) {
+      // Coverflow owns product cards; only reveal the section heading here.
+      if (productsSection && productsHead.length) {
         gsap.set(productsHead, { autoAlpha: 0, y: 24 });
         gsap.to(productsHead, {
           autoAlpha: 1,
@@ -127,28 +123,6 @@ export function useCollectionDetailAnimations(
             start: "top 78%",
             toggleActions: "play none none none",
           }),
-        });
-
-        // Each card: melt reveal top → bottom; finish clear of the bottom edge.
-        productCards.forEach((card) => {
-          gsap.fromTo(
-            card,
-            {
-              clipPath: "inset(0% 0% 100% 0%)",
-              y: 40,
-            },
-            {
-              clipPath: "inset(0% 0% 0% 0%)",
-              y: 0,
-              ease: "none",
-              scrollTrigger: landingScrollTrigger({
-                trigger: card,
-                start: `top bottom-=${CLIP_BOTTOM_GAP}`,
-                end: `bottom bottom-=${CLIP_BOTTOM_GAP}`,
-                scrub: LANDING_SCRUB.smooth,
-              }),
-            },
-          );
         });
       }
 
