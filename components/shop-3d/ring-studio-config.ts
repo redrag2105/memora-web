@@ -20,6 +20,8 @@ export type EngravingTransform = {
 
 /** Config consumed by the 3D ring model. */
 export type RingStudioConfig = {
+  /** Optional GLB URL from catalog product `model3dUrl`. */
+  modelUrl?: string;
   metal: MetalOption;
   /** Override from catalog `renderConfig.colorHex` when present. */
   metalColor?: string;
@@ -30,6 +32,10 @@ export type RingStudioConfig = {
   stone: StoneOption;
   /** Override from catalog gemstone `renderConfig.colorHex` when present. */
   stoneColor?: string;
+  stoneTransmission?: number;
+  stoneIor?: number;
+  stoneRoughness?: number;
+  stoneMetalness?: number;
   engraving: "none" | "fingerprint" | "pulse" | "voice";
   engravingPlacement?: EngravingPlacement;
   engravingTransform?: EngravingTransform;

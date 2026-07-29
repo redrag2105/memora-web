@@ -18,6 +18,18 @@ export type CollectionProduct = {
   studioProductId: string;
   /** GLB / 3D model URL from catalog when available */
   model3dUrl?: string;
+  /** Base material swatch from catalog material renderConfig. */
+  metalColor?: string;
+  /** Optional PBR overrides from material renderConfig. */
+  finishRoughness?: number;
+  finishMetalness?: number;
+  /** Primary gemstone label/color resolved from catalog. */
+  stoneLabel?: string;
+  stoneColor?: string;
+  stoneTransmission?: number;
+  stoneIor?: number;
+  stoneRoughness?: number;
+  stoneMetalness?: number;
   leadTime: string;
   widthRange: string;
   engraving: string;

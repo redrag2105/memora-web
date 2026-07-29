@@ -7,3 +7,4 @@ export { RingEditorCanvas } from "./ring-editor-canvas";
 export { ExhibitionPedestal } from "./exhibition-pedestal";
 export { RingModel } from "./ring-model";
 export * from "./ring-studio-config";
+export * from "./biometric-default-textures";

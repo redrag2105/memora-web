@@ -1,14 +1,14 @@
 "use client";
 
-import React, { useRef, useState, useEffect, useCallback } from "react";
-import Link from "next/link";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
-import { Menu, X, ArrowUpRight } from "lucide-react";
 import { subscribeScroll } from "@/components/landing/lenis-scroll-bridge";
 import { BioringLogo } from "@/components/ui/bioring-logo";
 import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
+import { ArrowUpRight, Menu, X } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const SCROLL_TOP_THRESHOLD = 40;
 
@@ -145,12 +145,12 @@ export function Navbar() {
         <div
           className={cn(
             "flex w-full shrink-0 items-center justify-between gap-3",
-            isCompact ? "min-h-12 px-4 sm:px-5" : "min-h-16 px-6",
+            isCompact ? "h-12 px-4 sm:px-5" : "h-16 px-6",
           )}
         >
           <Link
             href="/"
-            className="group shrink-0"
+            className="group flex h-full shrink-0 items-center"
             onClick={() => {
               window.scrollTo({ top: 0, behavior: "smooth" });
 
@@ -166,7 +166,7 @@ export function Navbar() {
             />
           </Link>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex h-full shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               href="/collection"
               className={cn(
@@ -178,14 +178,19 @@ export function Navbar() {
               )}
               title="Ring Studio"
             >
-                Collection
+              Collection
             </Link>
 
             <button
+              type="button"
               onClick={toggleMenu}
-              className="flex cursor-pointer items-center gap-2 text-xs font-medium tracking-[0.22em] text-txt-inverse/55 uppercase transition-colors hover:text-ring-accent"
+              className="flex h-full cursor-pointer items-center gap-2 text-xs font-medium tracking-[0.22em] text-txt-inverse/55 uppercase transition-colors hover:text-ring-accent"
             >
-              <span className={cn(isCompact ? "hidden lg:block" : "hidden md:block")}>
+              <span
+                className={cn(
+                  isCompact ? "hidden lg:block" : "hidden md:block",
+                )}
+              >
                 {isOpen ? "Close" : "Menu"}
               </span>
               <div
@@ -223,14 +228,16 @@ export function Navbar() {
 
           <div className="nav-sidebar hidden h-full w-1/3 flex-col justify-between rounded-3xl border border-ring-accent/15 bg-ring-primary/25 p-6 md:flex">
             <div className="flex items-start justify-between">
-              <div className={cn(tw.label, "text-ring-accent/70")}>Featured</div>
+              <div className={cn(tw.label, "text-ring-accent/70")}>
+                Featured
+              </div>
               <ArrowUpRight size={20} className="text-ring-accent/50" />
             </div>
             <div className="relative flex flex-1 items-center justify-center py-8">
               <div className="h-32 w-32 rounded-full bg-ring-accent/15 blur-2xl" />
               <div className="absolute z-10 text-center font-serif text-2xl leading-tight text-txt-inverse">
                 Fingerprint
-                <span className="mt-1 block text-sm italic text-ring-accent">
+                <span className="mt-1 block text-sm text-ring-accent italic">
                   Collection
                 </span>
               </div>

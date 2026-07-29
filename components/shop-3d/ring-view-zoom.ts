@@ -18,9 +18,9 @@ export const RING_BASE_Y = 0.88;
 /**
  * Dolly range — near plane is 0.3 closer for a larger max zoom size.
  */
-export const CAM_Z_MIN = 3.1;
+export const CAM_Z_MIN = 1.65;
 export const CAM_Z_MAX = 5.25;
-export const CAM_Z_DEFAULT = 4.12;
+export const CAM_Z_DEFAULT = 2.65;
 
 export const CAM_X_FAR = 0.02;
 export const CAM_X_NEAR = 0;
@@ -30,7 +30,7 @@ export const CAM_Y_NEAR = 1.28;
 
 export const FOV_FAR = 40;
 /** Soft FOV tighten at max zoom — readable without oversizing. */
-export const FOV_NEAR = 33;
+export const FOV_NEAR = 29;
 
 /**
  * Look below the ring (upper-frame placement).

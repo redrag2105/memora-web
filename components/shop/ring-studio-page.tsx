@@ -13,6 +13,7 @@ type RingStudioPageProps = {
   productId: string;
   productName?: string;
   basePrice?: number;
+  model3dUrl?: string;
   baseMaterialId?: string;
   availableMaterials?: CatalogMaterial[] | null;
   availableGemstones?: CatalogGemstone[] | null;
@@ -22,6 +23,7 @@ export function RingStudioPage({
   productId,
   productName,
   basePrice,
+  model3dUrl,
   baseMaterialId,
   availableMaterials,
   availableGemstones,
@@ -80,6 +82,7 @@ export function RingStudioPage({
       productId={productId}
       productName={productName}
       basePrice={basePrice}
+      model3dUrl={model3dUrl}
       baseMaterialId={baseMaterialId}
       availableMaterials={availableMaterials}
       availableGemstones={availableGemstones}

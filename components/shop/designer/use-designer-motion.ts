@@ -1,14 +1,14 @@
 "use client";
 
+import { prefersReducedMotion } from "@/components/shop/atelier/designer-types";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 import {
   useLayoutEffect,
   useRef,
   type MutableRefObject,
   type RefObject,
 } from "react";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
-import { prefersReducedMotion } from "@/components/shop/atelier/designer-types";
 import { PANEL_DURATION, PANEL_EASE, STEP_DURATION } from "./constants";
 
 type RevealRefs = {
@@ -165,16 +165,8 @@ export function useDesignerReveal({
 
       if (aura) {
         gsap.set(aura, { opacity: 0.35, scale: 0.85 });
-        pulse.to(
-          aura,
-          { opacity: 0.7, scale: 1.15, duration: 0.7 },
-          0,
-        );
-        pulse.to(
-          aura,
-          { opacity: 0.25, scale: 0.9, duration: 0.7 },
-          0.7,
-        );
+        pulse.to(aura, { opacity: 0.7, scale: 1.15, duration: 0.7 }, 0);
+        pulse.to(aura, { opacity: 0.25, scale: 0.9, duration: 0.7 }, 0.7);
       }
 
       if (shine) {

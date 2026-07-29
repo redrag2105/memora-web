@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductDetailPage } from "@/components/collection/product/product-detail-page";
 import {
-  getAllHydratedCollectionProductParams,
   getHydratedCollectionProductContext,
 } from "@/lib/catalog/hydrate-collections";
 
@@ -11,11 +10,8 @@ type PageProps = {
 };
 
 export async function generateStaticParams() {
-  try {
-    return await getAllHydratedCollectionProductParams();
-  } catch {
-    return [];
-  }
+  // Avoid global catalog fetch at route init; resolve params on demand.
+  return [];
 }
 
 export async function generateMetadata({

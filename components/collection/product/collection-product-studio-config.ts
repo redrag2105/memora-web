@@ -1,11 +1,10 @@
-import type {
-  CollectionProduct,
-} from "@/components/collection/collection-data";
+import type { CollectionProduct } from "@/components/collection/collection-data";
 import type {
   MetalOption,
   RingStudioConfig,
   WidthOption,
 } from "@/components/shop-3d/ring-studio-config";
+import { inferStoneOption } from "@/lib/catalog/studio-options";
 
 /** Map collection product copy → Ring Studio 3D preview config. */
 export function collectionProductToStudioConfig(
@@ -55,12 +54,24 @@ export function collectionProductToStudioConfig(
     : finishText.includes("matte") || finishText.includes("satin")
       ? "matte"
       : "polished";
+  const stone = product.stoneLabel
+    ? inferStoneOption(product.stoneLabel)
+    : "none";
 
   return {
+    modelUrl: product.model3dUrl,
     metal,
+    metalColor: product.metalColor,
     finish,
+    finishRoughness: product.finishRoughness,
+    finishMetalness: product.finishMetalness,
     width,
-    stone: "none",
+    stone,
+    stoneColor: product.stoneColor,
+    stoneTransmission: product.stoneTransmission,
+    stoneIor: product.stoneIor,
+    stoneRoughness: product.stoneRoughness,
+    stoneMetalness: product.stoneMetalness,
     engraving,
     engravingPlacement: engravingText.includes("inner") ? "inner" : "outer",
     engravingTransform: { orbit: 0.15, scale: 1, rotate: 0 },

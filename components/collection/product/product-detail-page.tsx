@@ -16,6 +16,7 @@ import type {
 } from "@/components/collection/collection-data";
 import { collectionProductToStudioConfig } from "@/components/collection/product/collection-product-studio-config";
 import { useProductDetailAnimations } from "@/components/collection/product/use-product-detail-animations";
+import { StudioModelLoading } from "@/components/shop-3d/studio-model-loading";
 import { BioringLogo } from "@/components/ui/bioring-logo";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { tw } from "@/lib/ui/bioring-tw";
@@ -26,7 +27,10 @@ const RingEditorCanvas = dynamic(
     import("@/components/shop-3d/ring-editor-canvas").then(
       (mod) => mod.RingEditorCanvas,
     ),
-  { ssr: false },
+  {
+    ssr: false,
+    loading: () => <StudioModelLoading forceShow />,
+  },
 );
 
 type ProductDetailPageProps = {
@@ -68,6 +72,7 @@ export function ProductDetailPage({
 
   const specs = [
     { label: "Metal", value: product.metal },
+    { label: "Stone", value: product.stoneLabel ?? "None" },
     { label: "Width", value: product.widthRange },
     { label: "Engraving", value: product.engraving },
     { label: "Finish", value: product.finish },
@@ -83,7 +88,7 @@ export function ProductDetailPage({
     >
       <header className="pointer-events-none fixed inset-x-0 top-0 z-50 flex items-center justify-between px-[clamp(1.25rem,4vw,3.5rem)] py-5 md:py-6">
         <Link href="/" className="group pointer-events-auto">
-          <BioringLogo size="md" />
+          <BioringLogo size="md" showMark={false} />
         </Link>
         <Link
           href={collectionHref}

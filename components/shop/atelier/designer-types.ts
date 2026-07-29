@@ -83,15 +83,14 @@ export function buildComponentGroups(
         group: "engraving",
       });
     }
-    engraving.push(
-      { id: "placement", label: "Placement", group: "engraving" },
-      { id: "adjust", label: "Adjust", group: "engraving" },
-    );
-    groups.push({
-      id: "engraving",
-      label: GROUP_LABELS.engraving,
-      components: engraving,
-    });
+    // Placement + Adjust removed — preview uses default transform on the 3D stage.
+    if (engraving.length > 0) {
+      groups.push({
+        id: "engraving",
+        label: GROUP_LABELS.engraving,
+        components: engraving,
+      });
+    }
   }
 
   groups.push({

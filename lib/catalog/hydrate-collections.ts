@@ -10,55 +10,59 @@ import { listAllProducts } from "@/lib/catalog/products";
 import { formatVND } from "@/lib/formatters";
 import type { CatalogProduct } from "@/types/catalog";
 
-const MIN_PER_COLLECTION = 3;
-const MAX_PER_COLLECTION = 4;
+/**
+ * Hard mapping by DB material IDs so collection hydration does not depend on
+ * material display names. Override via env if IDs differ by environment.
+ */
+const COLLECTION_MATERIAL_IDS: Record<string, string> = {
+  aurelia:
+    process.env.COLLECTION_MATERIAL_ID_AURELIA ??
+    "6a43e49f-b7a4-4f40-8b17-061327110002",
+  lavender:
+    process.env.COLLECTION_MATERIAL_ID_LAVENDER ??
+    "6a43e49f-b7a4-4f40-8b17-061327110001",
+  nocturne:
+    process.env.COLLECTION_MATERIAL_ID_NOCTURNE ??
+    "6a43e49f-b7a4-4f40-8b17-061327110004",
+  "rose-memory":
+    process.env.COLLECTION_MATERIAL_ID_ROSE_MEMORY ??
+    "6a43e49f-b7a4-4f40-8b17-061327110003",
+};
 
-/** Split catalog products evenly across chapters (≈3–4 each). */
-export function distributeProducts<T>(
-  items: T[],
-  bucketCount: number,
-): T[][] {
-  if (bucketCount <= 0) return [];
-  if (items.length === 0) return Array.from({ length: bucketCount }, () => []);
+function getCollectionMaterialId(collectionId: string): string | undefined {
+  return COLLECTION_MATERIAL_IDS[collectionId];
+}
 
-  const buckets: T[][] = Array.from({ length: bucketCount }, () => []);
-  const maxTotal = bucketCount * MAX_PER_COLLECTION;
-  const pool = items.slice(0, maxTotal);
+async function fetchProductsByCollectionMaterialId(): Promise<
+  Record<string, CatalogProduct[]>
+> {
+  const grouped = Object.fromEntries(
+    collectionChapters.map((chapter) => [chapter.id, [] as CatalogProduct[]]),
+  ) as Record<string, CatalogProduct[]>;
 
-  // Prefer filling each bucket toward 3–4 before overflowing leftovers.
-  const base = Math.min(
-    MAX_PER_COLLECTION,
-    Math.max(MIN_PER_COLLECTION, Math.floor(pool.length / bucketCount) || MIN_PER_COLLECTION),
+  await Promise.all(
+    collectionChapters.map(async (chapter) => {
+      const materialId = COLLECTION_MATERIAL_IDS[chapter.id];
+      if (!materialId) {
+        console.warn(
+          `[catalog] Missing material ID mapping for collection ${chapter.id}`,
+        );
+        return;
+      }
+
+      try {
+        grouped[chapter.id] = await listAllProducts({ materialId });
+      } catch (error) {
+        console.error(
+          `[catalog] Failed to load products for ${chapter.id} (${materialId}):`,
+          error,
+        );
+        grouped[chapter.id] = [];
+      }
+    }),
   );
 
-  let cursor = 0;
-  for (let i = 0; i < bucketCount; i++) {
-    const remainingBuckets = bucketCount - i;
-    const remainingItems = pool.length - cursor;
-    const take = Math.min(
-      MAX_PER_COLLECTION,
-      Math.max(
-        0,
-        Math.min(base, Math.ceil(remainingItems / remainingBuckets)),
-      ),
-    );
-    buckets[i] = pool.slice(cursor, cursor + take);
-    cursor += take;
-  }
-
-  // Distribute any leftover items (up to max per bucket).
-  while (cursor < pool.length) {
-    let placed = false;
-    for (let i = 0; i < bucketCount && cursor < pool.length; i++) {
-      if (buckets[i].length < MAX_PER_COLLECTION) {
-        buckets[i].push(pool[cursor++]);
-        placed = true;
-      }
-    }
-    if (!placed) break;
-  }
-
-  return buckets;
+  return grouped;
 }
 
 function resolveMetal(product: CatalogProduct): string {
@@ -66,7 +70,72 @@ function resolveMetal(product: CatalogProduct): string {
   const base =
     materials.find((m) => m.id === product.baseMaterialId) ?? materials[0];
   if (!base) return "Custom alloy";
-  return base.name;
+  return base.purity?.trim() ? `${base.name} (${base.purity})` : base.name;
+}
+
+function parseRenderConfig(
+  raw: unknown,
+): Record<string, unknown> | null {
+  if (!raw) return null;
+  if (typeof raw === "object") return raw as Record<string, unknown>;
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function resolveMaterialRender(product: CatalogProduct) {
+  const materials = product.availableMaterials ?? [];
+  const base =
+    materials.find((m) => m.id === product.baseMaterialId) ?? materials[0];
+  if (!base) return { metalColor: undefined, finishRoughness: undefined, finishMetalness: undefined };
+
+  const render = parseRenderConfig(base.renderConfig);
+  const metalColor =
+    typeof render?.colorHex === "string" && render.colorHex.trim()
+      ? render.colorHex.trim()
+      : base.color?.startsWith("#")
+        ? base.color
+        : undefined;
+  const finishRoughness =
+    typeof render?.roughness === "number" ? render.roughness : undefined;
+  const finishMetalness =
+    typeof render?.metalness === "number" ? render.metalness : undefined;
+
+  return { metalColor, finishRoughness, finishMetalness };
+}
+
+function resolveGemstoneRender(product: CatalogProduct) {
+  const gemstone = (product.availableGemstones ?? []).find(
+    (item) => item.isAvailable !== false,
+  );
+  if (!gemstone) return { stoneLabel: undefined, stoneColor: undefined };
+
+  const render = parseRenderConfig(gemstone.renderConfig);
+  const stoneColor =
+    typeof render?.colorHex === "string" && render.colorHex.trim()
+      ? render.colorHex.trim()
+      : gemstone.color?.startsWith("#")
+        ? gemstone.color
+        : undefined;
+  const stoneTransmission =
+    typeof render?.transmission === "number" ? render.transmission : undefined;
+  const stoneIor = typeof render?.ior === "number" ? render.ior : undefined;
+  const stoneRoughness =
+    typeof render?.roughness === "number" ? render.roughness : undefined;
+  const stoneMetalness =
+    typeof render?.metalness === "number" ? render.metalness : undefined;
+
+  return {
+    stoneLabel: gemstone.type,
+    stoneColor,
+    stoneTransmission,
+    stoneIor,
+    stoneRoughness,
+    stoneMetalness,
+  };
 }
 
 function resolveImage(
@@ -93,6 +162,16 @@ export function mapCatalogProductToCollectionProduct(
   const description =
     product.description?.trim() ||
     `${product.name} — made to order with biometric engraving.`;
+  const { metalColor, finishRoughness, finishMetalness } =
+    resolveMaterialRender(product);
+  const {
+    stoneLabel,
+    stoneColor,
+    stoneTransmission,
+    stoneIor,
+    stoneRoughness,
+    stoneMetalness,
+  } = resolveGemstoneRender(product);
 
   return {
     id: product.id,
@@ -105,6 +184,15 @@ export function mapCatalogProductToCollectionProduct(
     objectPosition: editorial.objectPosition,
     studioProductId: product.id,
     model3dUrl: product.model3dUrl || undefined,
+    metalColor,
+    finishRoughness,
+    finishMetalness,
+    stoneLabel,
+    stoneColor,
+    stoneTransmission,
+    stoneIor,
+    stoneRoughness,
+    stoneMetalness,
     leadTime: editorial.leadTime,
     widthRange: editorial.widthRange,
     engraving: editorial.engraving,
@@ -118,12 +206,10 @@ export function mapCatalogProductToCollectionProduct(
 }
 
 export function hydrateSlidesWithProducts(
-  products: CatalogProduct[],
+  groupedProducts: Record<string, CatalogProduct[]>,
 ): CollectionSlide[] {
-  const buckets = distributeProducts(products, collectionChapters.length);
-
-  return collectionChapters.map((chapter, index) => {
-    const chunk = buckets[index] ?? [];
+  return collectionChapters.map((chapter) => {
+    const chunk = groupedProducts[chapter.id] ?? [];
     const productsForChapter = chunk.map((product, slot) =>
       mapCatalogProductToCollectionProduct(
         product,
@@ -139,11 +225,30 @@ export function hydrateSlidesWithProducts(
   });
 }
 
+function hydrateSingleCollectionSlide(
+  collectionId: string,
+  products: CatalogProduct[],
+): CollectionSlide | undefined {
+  const chapter = getCollectionChapterById(collectionId);
+  if (!chapter) return undefined;
+
+  return {
+    ...chapter,
+    products: products.map((product, slot) =>
+      mapCatalogProductToCollectionProduct(
+        product,
+        getProductEditorial(chapter.id, slot),
+        chapter.productImage,
+      ),
+    ),
+  };
+}
+
 export const getHydratedCollectionSlides = cache(
   async (): Promise<CollectionSlide[]> => {
     try {
-      const products = await listAllProducts();
-      return hydrateSlidesWithProducts(products);
+      const groupedProducts = await fetchProductsByCollectionMaterialId();
+      return hydrateSlidesWithProducts(groupedProducts);
     } catch (error) {
       console.error("[catalog] Failed to load products for collections:", error);
       return collectionChapters.map((chapter) => ({
@@ -154,11 +259,35 @@ export const getHydratedCollectionSlides = cache(
   },
 );
 
+const getHydratedCollectionSlideByIdCached = cache(
+  async (id: string): Promise<CollectionSlide | undefined> => {
+    const materialId = getCollectionMaterialId(id);
+    if (!materialId) {
+      console.warn(`[catalog] Missing material ID for collection ${id}`);
+      const chapter = getCollectionChapterById(id);
+      if (!chapter) return undefined;
+      return { ...chapter, products: [] };
+    }
+
+    try {
+      const products = await listAllProducts({ materialId });
+      return hydrateSingleCollectionSlide(id, products);
+    } catch (error) {
+      console.error(
+        `[catalog] Failed to load products for collection ${id} (${materialId}):`,
+        error,
+      );
+      const chapter = getCollectionChapterById(id);
+      if (!chapter) return undefined;
+      return { ...chapter, products: [] };
+    }
+  },
+);
+
 export async function getHydratedCollectionSlideById(
   id: string,
 ): Promise<CollectionSlide | undefined> {
-  const slides = await getHydratedCollectionSlides();
-  return slides.find((slide) => slide.id === id);
+  return getHydratedCollectionSlideByIdCached(id);
 }
 
 export async function getHydratedCollectionProductContext(

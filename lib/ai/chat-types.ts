@@ -1,4 +1,4 @@
-/** Types aligned with docs/ai/knowledge-chat-fe-integration.md */
+/** Types aligned with docs/knowledge-chat-fe-integration.md */
 
 export type ChatSource = {
   documentId?: string;
@@ -34,6 +34,22 @@ export type SuggestedPackage = {
   warranty?: string;
 };
 
+export type ClarificationOption = {
+  label: string;
+  value: string;
+};
+
+export type ClarificationData = {
+  field: string;
+  question: string;
+  inputType: "chips" | "slider";
+  options?: ClarificationOption[];
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+};
+
 export type ChatQueryBody = {
   question: string;
   chatSessionId?: string;
@@ -52,6 +68,9 @@ export type ChatQueryResponse = {
   missingFields: string[];
   productFilters: Record<string, unknown>;
   shouldAskClarifyingQuestion: boolean;
+  clarificationData: ClarificationData | null;
+  /** When BE has enough info (no missing fields) but still returns 0 products. */
+  suggestionChips: QuickChip[];
 };
 
 export type ChatHistoryMessage = {
@@ -103,6 +122,7 @@ export type ChatUiMessage = {
   suggestedPackages?: SuggestedPackage[];
   missingFields?: string[];
   shouldAskClarifyingQuestion?: boolean;
+  clarificationData?: ClarificationData | null;
   productFilters?: Record<string, unknown>;
   createdAt: string;
 };

@@ -1,4 +1,4 @@
-import { fetchClient } from "@/lib/api-client";
+import { fetchClient, type FetchClientOptions } from "@/lib/api-client";
 import type {
   ApiSuccessResponse,
   CatalogProduct,
@@ -8,7 +8,8 @@ import type {
 
 const CATALOG_FETCH_INIT = {
   next: { revalidate: 60 },
-} as RequestInit;
+  withAuthToken: false,
+} as FetchClientOptions;
 
 function buildQuery(params: ListProductsParams = {}): string {
   const search = new URLSearchParams();

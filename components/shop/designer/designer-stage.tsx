@@ -5,8 +5,7 @@ import Image from "next/image";
 import type { MutableRefObject, RefObject } from "react";
 import type { RingStudioConfig } from "@/components/shop-3d/ring-studio-config";
 import type { RingMotion } from "@/components/shop-3d/ring-editor-canvas";
-import { tw } from "@/lib/ui/bioring-tw";
-import { cn } from "@/lib/utils";
+import { StudioModelLoading } from "@/components/shop-3d/studio-model-loading";
 import { HAND_RING_SRC } from "./constants";
 
 const RingEditorCanvas = dynamic(
@@ -16,13 +15,7 @@ const RingEditorCanvas = dynamic(
     ),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-ring-background-warm">
-        <span className={cn(tw.label, "text-shop-muted")}>
-          Loading 3D preview…
-        </span>
-      </div>
-    ),
+    loading: () => <StudioModelLoading forceShow />,
   },
 );
 

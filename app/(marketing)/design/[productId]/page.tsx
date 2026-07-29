@@ -20,6 +20,7 @@ export default async function DesignProductPage({
         productId={catalogProduct.id}
         productName={catalogProduct.name}
         basePrice={catalogProduct.basePrice}
+        model3dUrl={catalogProduct.model3dUrl || undefined}
         baseMaterialId={catalogProduct.baseMaterialId || undefined}
         availableMaterials={catalogProduct.availableMaterials ?? []}
         availableGemstones={catalogProduct.availableGemstones ?? []}

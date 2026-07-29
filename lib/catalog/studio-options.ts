@@ -168,19 +168,22 @@ export function buildStudioMaterialOptions(
 export function buildStudioGemstoneOptions(
   gemstones: CatalogGemstone[] | null | undefined,
 ): StudioGemstoneOption[] {
-  const none: StudioGemstoneOption = {
-    id: "none",
-    label: "None",
-    swatch: "#e8e4dc",
-    stone: "none",
-    price: 0,
-  };
-
   const available = (gemstones ?? [])
     .filter((g) => g.isAvailable !== false)
     .map(gemstoneToStudioOption);
 
-  return [none, ...available];
+  // Stones are required in Ring Studio — never offer "None".
+  if (available.length > 0) return available;
+
+  return [
+    {
+      id: "diamond",
+      label: "Diamond",
+      swatch: defaultSwatchForStone("diamond"),
+      stone: "diamond",
+      price: 0,
+    },
+  ];
 }
 
 export function defaultCatalogRingDesign(
@@ -194,16 +197,20 @@ export function defaultCatalogRingDesign(
   const preferredMetal =
     options.materials.find((m) => m.id === options.baseMaterialId) ??
     options.materials[0];
+  // Match product-detail preview: always start with a real stone.
+  const preferredGem =
+    options.gemstones.find((g) => g.id !== "none") ?? options.gemstones[0];
 
   return {
     productId,
     metal: preferredMetal?.id ?? "yellow-gold",
-    gemstone: "none",
+    gemstone: preferredGem?.id ?? "diamond",
     size: "7",
-    package: [],
-    engravingSource: null,
+    package: ["fingerprint"],
+    engravingSource: "fingerprint",
     placement: "outer",
-    transform: { orbit: 0, scale: 1, rotate: 0 },
+    // Same default placement as collection product detail preview.
+    transform: { orbit: 0.15, scale: 1, rotate: 0 },
   };
 }
 
@@ -211,6 +218,7 @@ export function designToCatalogStudioConfig(
   design: RingDesign,
   materials: StudioMaterialOption[],
   gemstones: StudioGemstoneOption[],
+  modelUrl?: string,
 ): RingStudioConfig {
   const material =
     materials.find((m) => m.id === design.metal) ?? materials[0];
@@ -218,21 +226,27 @@ export function designToCatalogStudioConfig(
     gemstones.find((g) => g.id === design.gemstone) ?? gemstones[0];
 
   const source = resolveEngravingSource(design);
-  let engraving: RingStudioConfig["engraving"] = "none";
-  if (source === "fingerprint") engraving = "fingerprint";
+  // Keep fingerprint preview visible by default (same as product detail).
+  let engraving: RingStudioConfig["engraving"] = "fingerprint";
   if (source === "soundwave") engraving = "voice";
+  else if (source === "fingerprint") engraving = "fingerprint";
+  else if (design.package.length === 1 && design.package[0] === "heartbeat") {
+    engraving = "pulse";
+  }
 
   const metal: MetalOption = material?.metal ?? "yellow-gold";
-  const stone: StoneOption = gemstone?.stone ?? "none";
+  const stone: StoneOption =
+    !gemstone || gemstone.id === "none" ? "diamond" : gemstone.stone;
 
   return {
+    modelUrl,
     metal,
     metalColor: material?.swatch,
     finish: "polished",
     finishRoughness: material?.roughness,
     finishMetalness: material?.metalness,
     width: "classic",
-    stone: gemstone?.id === "none" ? "none" : stone,
+    stone,
     stoneColor: gemstone && gemstone.id !== "none" ? gemstone.swatch : undefined,
     engraving,
     engravingPlacement: design.placement,
@@ -240,8 +254,104 @@ export function designToCatalogStudioConfig(
   };
 }
 
-const PACKAGE_ADDON_VND = 85_000;
-const ENGRAVING_ADDON_VND = 60_000;
+export const PACKAGE_ADDON_VND = 85_000;
+export const ENGRAVING_ADDON_VND = 60_000;
+/** Assumed band weight (g) for metal delta vs base material. */
+export const METAL_BAND_GRAMS = 3;
+
+export type CatalogPriceBreakdown = {
+  basePrice: number;
+  metalDelta: number;
+  gemstonePrice: number;
+  packageAddon: number;
+  engravingAddon: number;
+  /** Size is not priced in Ring Studio. */
+  sizePriced: false;
+  total: number;
+  lines: {
+    key: "base" | "metal" | "gemstone" | "package" | "engraving";
+    label: string;
+    amount: number;
+  }[];
+};
+
+/** Line-item breakdown matching the Ring Studio pricing formula. */
+export function breakdownCatalogDesignPrice(
+  basePrice: number,
+  design: RingDesign,
+  materials: StudioMaterialOption[],
+  gemstones: StudioGemstoneOption[],
+  baseMaterialId?: string,
+): CatalogPriceBreakdown {
+  const material = materials.find((m) => m.id === design.metal);
+  const gemstone = gemstones.find((g) => g.id === design.gemstone);
+  const baseMaterial =
+    materials.find((m) => m.id === baseMaterialId) ?? materials[0];
+
+  let metalDelta = 0;
+  if (material && baseMaterial && material.id !== baseMaterial.id) {
+    const delta = material.pricePerGram - baseMaterial.pricePerGram;
+    if (Number.isFinite(delta) && delta !== 0) {
+      metalDelta = Math.round(delta * METAL_BAND_GRAMS);
+    }
+  }
+
+  const gemstonePrice =
+    gemstone && gemstone.id !== "none" ? gemstone.price : 0;
+  const packageAddon = design.package.length * PACKAGE_ADDON_VND;
+  const engravingAddon =
+    getEngravableFromPackage(design.package).length > 0
+      ? ENGRAVING_ADDON_VND
+      : 0;
+
+  const total = Math.max(
+    0,
+    basePrice + metalDelta + gemstonePrice + packageAddon + engravingAddon,
+  );
+
+  const lines: CatalogPriceBreakdown["lines"] = [
+    { key: "base", label: "Base price", amount: basePrice },
+  ];
+  if (metalDelta !== 0) {
+    lines.push({
+      key: "metal",
+      label: `Metal Δ (×${METAL_BAND_GRAMS}g)`,
+      amount: metalDelta,
+    });
+  }
+  if (gemstonePrice !== 0) {
+    lines.push({
+      key: "gemstone",
+      label: gemstone?.label ?? "Gemstone",
+      amount: gemstonePrice,
+    });
+  }
+  if (packageAddon !== 0) {
+    lines.push({
+      key: "package",
+      label: `Bio package × ${design.package.length}`,
+      amount: packageAddon,
+    });
+  }
+  if (engravingAddon !== 0) {
+    lines.push({
+      key: "engraving",
+      label: "Engraving (FP/SW)",
+      amount: engravingAddon,
+    });
+  }
+
+  return {
+    basePrice,
+    metalDelta,
+    gemstonePrice,
+    packageAddon,
+    engravingAddon,
+    sizePriced: false,
+    total,
+    lines,
+  };
+}
 
 /** Catalog prices are already VND. */
 export function estimateCatalogDesignPrice(
@@ -251,31 +361,13 @@ export function estimateCatalogDesignPrice(
   gemstones: StudioGemstoneOption[],
   baseMaterialId?: string,
 ): number {
-  const material = materials.find((m) => m.id === design.metal);
-  const gemstone = gemstones.find((g) => g.id === design.gemstone);
-  const baseMaterial =
-    materials.find((m) => m.id === baseMaterialId) ?? materials[0];
-
-  let total = basePrice;
-
-  // Relative metal premium vs the product's base material (~3g band).
-  if (material && baseMaterial && material.id !== baseMaterial.id) {
-    const delta = material.pricePerGram - baseMaterial.pricePerGram;
-    if (Number.isFinite(delta) && delta !== 0) {
-      total += Math.round(delta * 3);
-    }
-  }
-
-  if (gemstone && gemstone.id !== "none") {
-    total += gemstone.price;
-  }
-
-  total += design.package.length * PACKAGE_ADDON_VND;
-  if (getEngravableFromPackage(design.package).length > 0) {
-    total += ENGRAVING_ADDON_VND;
-  }
-
-  return Math.max(0, total);
+  return breakdownCatalogDesignPrice(
+    basePrice,
+    design,
+    materials,
+    gemstones,
+    baseMaterialId,
+  ).total;
 }
 
 export function formatCatalogPrice(vnd: number): string {

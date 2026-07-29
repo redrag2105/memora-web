@@ -2,6 +2,7 @@
 
 import { cn } from "@/lib/utils";
 import gsap from "gsap";
+import { AudioLines, Fingerprint, Orbit } from "lucide-react";
 import {
   Suspense,
   useEffect,
@@ -29,7 +30,8 @@ import {
   type PerspectiveCamera as ThreePerspectiveCamera,
 } from "three";
 import { RingModel } from "./ring-model";
-import type { RingStudioConfig } from "./ring-studio-config";
+import { StudioModelLoading } from "./studio-model-loading";
+import type { EngravableBio, RingStudioConfig } from "./ring-studio-config";
 import {
   CAM_X_FAR,
   CAM_X_NEAR,
@@ -42,14 +44,11 @@ import {
   FOV_FAR,
   FOV_NEAR,
   RING_BASE_Y,
-  RING_LIFT_LOOK_IGNORE,
   STAGE_GROUP_Y,
   VIEW_ZOOM_DURATION,
   VIEW_ZOOM_EASE,
   VIEW_ZOOM_WHEEL_SENS,
   lerpCam,
-  lookAtYBias,
-  ringLiftForZoom,
   zoomFromCamZ,
 } from "./ring-view-zoom";
 
@@ -88,10 +87,11 @@ const _qDelta = new Quaternion();
 const _camRight = new Vector3();
 const _camUp = new Vector3();
 const _parentInv = new Quaternion();
-const _lookTarget = new Vector3(-0.02, STAGE_GROUP_Y + RING_BASE_Y, 0.25);
+const _lookTarget = new Vector3();
 
 function createInitialSpinQuat() {
-  return new Quaternion().setFromEuler(new Euler(0.12, 0, 0, "YXZ"));
+  // Start from a premium 3/4 front angle (avoid face-on circle).
+  return new Quaternion().setFromEuler(new Euler(-0.08, -0.62, 0.02, "YXZ"));
 }
 
 function prefersReducedMotion() {
@@ -167,7 +167,9 @@ function useRingPointerSpin({
 
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
-      if (!hitsRing(event.clientX, event.clientY)) return;
+      // Ignore UI controls above the canvas.
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.("[data-ring-ui]")) return;
       dragging.current = true;
       last.current = { x: event.clientX, y: event.clientY };
       setCursor("grabbing");
@@ -210,6 +212,8 @@ function Scene({
   spinQuatRef,
   offsetX,
   preview,
+  autoRotate,
+  activeSurface,
 }: {
   config: RingStudioConfig;
   motionRef: MutableRefObject<RingMotion>;
@@ -219,6 +223,8 @@ function Scene({
   spinQuatRef: MutableRefObject<Quaternion>;
   offsetX: number;
   preview: boolean;
+  autoRotate: boolean;
+  activeSurface: EngravableBio;
 }) {
   const groupRef = useRef<Group | null>(null);
   const cameraRef = useRef<ThreePerspectiveCamera | null>(null);
@@ -234,7 +240,7 @@ function Scene({
   // Paint once when the scene mounts / config changes (needed for demand frameloop).
   useEffect(() => {
     invalidate();
-  }, [invalidate, config, offsetX, preview]);
+  }, [invalidate, config, offsetX, preview, activeSurface]);
 
   useFrame(() => {
     const cam = cameraRef.current;
@@ -246,15 +252,11 @@ function Scene({
     const group = groupRef.current;
     if (group) {
       const { scale, y } = motionRef.current;
-      const lift = ringLiftForZoom(t);
       group.scale.setScalar(RING_DISPLAY_SCALE * scale);
-      // Near max zoom, lift the ring clear of the hand.
-      group.position.y = RING_BASE_Y + y * 0.2 + lift;
+      // Keep model anchored to its center while zooming.
+      group.position.y = RING_BASE_Y + y * 0.2;
       group.quaternion.copy(spinQuatRef.current);
-      // Aim near the ring, but do NOT fully chase the lift — otherwise
-      // the camera recenters and the ring stays glued over the palm.
       group.getWorldPosition(_lookTarget);
-      _lookTarget.y -= lookAtYBias(t) + lift * RING_LIFT_LOOK_IGNORE;
     }
 
     cam.position.set(
@@ -321,10 +323,19 @@ function Scene({
           position={[0, RING_BASE_Y, 0]}
           scale={RING_DISPLAY_SCALE}
         >
-          <RingModel config={config} autoRotate={false} />
-          <mesh visible={false}>
-            <sphereGeometry args={[1.35, 16, 16]} />
-            <meshBasicMaterial />
+          <RingModel
+            config={config}
+            autoRotate={autoRotate}
+            activeSurface={activeSurface}
+          />
+          {/* Invisible but raycastable grab volume around the ring. */}
+          <mesh>
+            <sphereGeometry args={[1.55, 16, 16]} />
+            <meshBasicMaterial
+              transparent
+              opacity={0}
+              depthWrite={false}
+            />
           </mesh>
         </group>
       </group>
@@ -364,7 +375,11 @@ export function RingEditorCanvas({
   const invalidateRef = useRef<(() => void) | null>(null);
   const onZoomChangeRef = useRef(onZoomChange);
   const [cursor, setCursor] = useState<CanvasCursor>("default");
+  const [autoRotate, setAutoRotate] = useState(true);
+  const [activeSurface, setActiveSurface] =
+    useState<EngravableBio>("fingerprint");
   const preview = variant === "preview";
+  const frameLoopMode = !preview || autoRotate ? "always" : "demand";
 
   useEffect(() => {
     onZoomChangeRef.current = onZoomChange;
@@ -373,6 +388,13 @@ export function RingEditorCanvas({
   useEffect(() => {
     onZoomChangeRef.current?.(zoomFromCamZ(zoomStateRef.current.z));
   }, []);
+
+  useEffect(() => {
+    // Reset orientation + surface preview when loading a different model.
+    spinQuatRef.current = createInitialSpinQuat();
+    setActiveSurface("fingerprint");
+    invalidateRef.current?.();
+  }, [config.modelUrl]);
 
   useEffect(() => {
     const el = wrapperRef.current;
@@ -423,7 +445,7 @@ export function RingEditorCanvas({
   return (
     <div
       ref={wrapperRef}
-      className={cn("h-full min-h-0 w-full", className)}
+      className={cn("relative h-full min-h-0 w-full", className)}
       style={{ cursor }}
     >
       <Canvas
@@ -433,7 +455,7 @@ export function RingEditorCanvas({
             ? ([1, 1.25] as [number, number])
             : ([1, 1.75] as [number, number])
         }
-        frameloop={preview ? "demand" : "always"}
+        frameloop={frameLoopMode}
         gl={{
           antialias: !preview,
           alpha: true,
@@ -442,6 +464,7 @@ export function RingEditorCanvas({
           depth: true,
         }}
         className="h-full! w-full!"
+        style={{ touchAction: "none" }}
         onCreated={({ invalidate }) => {
           invalidateRef.current = invalidate;
           invalidate();
@@ -457,9 +480,90 @@ export function RingEditorCanvas({
             spinQuatRef={spinQuatRef}
             offsetX={offsetX}
             preview={preview}
+            autoRotate={autoRotate}
+            activeSurface={activeSurface}
           />
         </Suspense>
       </Canvas>
+      <StudioModelLoading />
+
+      {/* Above the WebGL canvas so toggles stay clickable. */}
+      <div className="pointer-events-none absolute inset-0 z-40">
+        <div
+          data-ring-ui
+          className={cn(
+            "pointer-events-auto absolute z-10 flex gap-2.5",
+            preview
+              ? "bottom-4 left-1/2 -translate-x-1/2 flex-row items-center"
+              : "top-[min(42%,18rem)] left-4 flex-col md:left-6",
+          )}
+        >
+          {(
+            [
+              {
+                id: "fingerprint" as const,
+                label: "Fingerprint",
+                Icon: Fingerprint,
+              },
+              {
+                id: "soundwave" as const,
+                label: "Soundwave",
+                Icon: AudioLines,
+              },
+            ] as const
+          ).map((option) => {
+            const active = activeSurface === option.id;
+            const Icon = option.Icon;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                title={option.label}
+                aria-label={option.label}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => {
+                  setActiveSurface(option.id);
+                  invalidateRef.current?.();
+                }}
+                className={cn(
+                  "flex size-11 items-center justify-center rounded-full border backdrop-blur-md transition-[transform,colors,box-shadow,background-color] duration-300 ease-out",
+                  "active:scale-95",
+                  active
+                    ? "border-ring-primary/25 bg-ring-primary text-white shadow-[0_8px_22px_rgba(26,32,44,0.22)]"
+                    : "border-ring-primary/12 bg-white/70 text-ring-primary/55 shadow-[0_4px_14px_rgba(26,32,44,0.06)] hover:border-ring-primary/22 hover:bg-white/90 hover:text-ring-primary",
+                )}
+                aria-pressed={active}
+              >
+                <Icon
+                  size={18}
+                  strokeWidth={active ? 1.75 : 1.5}
+                  absoluteStrokeWidth
+                />
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            title={autoRotate ? "Auto-rotate on" : "Auto-rotate off"}
+            aria-label={autoRotate ? "Auto-rotate on" : "Auto-rotate off"}
+            aria-pressed={autoRotate}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => {
+              setAutoRotate((prev) => !prev);
+              invalidateRef.current?.();
+            }}
+            className={cn(
+              "flex size-11 items-center justify-center rounded-full border backdrop-blur-md transition-[transform,colors,box-shadow,background-color] duration-300 ease-out active:scale-95",
+              autoRotate
+                ? "border-ring-accent/35 bg-ring-accent/90 text-ring-secondary shadow-[0_8px_22px_rgba(201,173,122,0.28)]"
+                : "border-ring-primary/12 bg-white/70 text-ring-primary/45 shadow-[0_4px_14px_rgba(26,32,44,0.06)] hover:border-ring-primary/22 hover:bg-white/90 hover:text-ring-primary",
+            )}
+          >
+            <Orbit size={17} strokeWidth={1.5} absoluteStrokeWidth />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

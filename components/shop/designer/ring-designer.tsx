@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import {
-  buildDesignCode,
   defaultRingDesign,
   getEngravableFromPackage,
   isDesignComplete,
@@ -16,6 +15,7 @@ import {
   flattenComponents,
   type ComponentId,
 } from "@/components/shop/atelier/designer-types";
+import { createDesignDraft } from "@/lib/catalog/design-drafts";
 import {
   buildStudioGemstoneOptions,
   buildStudioMaterialOptions,
@@ -52,6 +52,7 @@ type RingDesignerProps = {
   productId: string;
   productName: string;
   basePrice: number;
+  model3dUrl?: string;
   baseMaterialId?: string;
   availableMaterials?: CatalogMaterial[] | null;
   availableGemstones?: CatalogGemstone[] | null;
@@ -61,6 +62,7 @@ export function RingDesigner({
   productId,
   productName,
   basePrice,
+  model3dUrl,
   baseMaterialId,
   availableMaterials,
   availableGemstones,
@@ -73,7 +75,6 @@ export function RingDesigner({
     () => buildStudioGemstoneOptions(availableGemstones),
     [availableGemstones],
   );
-  const hasCatalogGemstones = (availableGemstones?.length ?? 0) > 0;
 
   const [design, setDesign] = useState<RingDesign>(() =>
     availableMaterials?.length
@@ -82,13 +83,27 @@ export function RingDesigner({
           gemstones: buildStudioGemstoneOptions(availableGemstones),
           baseMaterialId,
         })
-      : defaultRingDesign(productId),
+      : {
+          ...defaultRingDesign(productId),
+          gemstone: "diamond",
+        },
   );
+  // If options change or legacy "none" is selected, force a real stone.
+  useEffect(() => {
+    if (gemstones.length === 0) return;
+    const valid = gemstones.some((g) => g.id === design.gemstone);
+    if (!valid || design.gemstone === "none") {
+      setDesign((prev) => ({ ...prev, gemstone: gemstones[0].id }));
+    }
+  }, [design.gemstone, gemstones]);
   const [componentIndex, setComponentIndex] = useState(0);
   const [panelOpen, setPanelOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [designCode, setDesignCode] = useState("");
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
   const panelBodyRef = useRef<HTMLDivElement>(null);
   const panelInnerRef = useRef<HTMLDivElement>(null);
@@ -107,9 +122,10 @@ export function RingDesigner({
   const groups = useMemo(
     () =>
       buildComponentGroups(design, {
-        includeGemstone: hasCatalogGemstones || !availableMaterials?.length,
+        // Stones are required — always show the gemstone step.
+        includeGemstone: true,
       }),
-    [design, hasCatalogGemstones, availableMaterials],
+    [design],
   );
   const components = useMemo(() => flattenComponents(groups), [groups]);
   const total = components.length;
@@ -123,8 +139,8 @@ export function RingDesigner({
   }, [componentIndex, total]);
 
   const studioConfig = useMemo(
-    () => designToCatalogStudioConfig(design, materials, gemstones),
-    [design, materials, gemstones],
+    () => designToCatalogStudioConfig(design, materials, gemstones, model3dUrl),
+    [design, materials, gemstones, model3dUrl],
   );
   const priceLabel = formatCatalogPrice(
     estimateCatalogDesignPrice(
@@ -136,7 +152,6 @@ export function RingDesigner({
     ),
   );
   const complete = isDesignComplete(design);
-  const designCode = useMemo(() => buildDesignCode(design), [design]);
   const engravable = getEngravableFromPackage(design.package);
 
   useDesignerReveal({
@@ -208,7 +223,16 @@ export function RingDesigner({
     }
   };
 
+  const handleOpenReview = () => {
+    if (!complete || generating) return;
+    setDesignCode("");
+    setGenerateError(null);
+    setCopied(false);
+    setCodeOpen(true);
+  };
+
   const handleCopy = async () => {
+    if (!designCode) return;
     try {
       await navigator.clipboard.writeText(designCode);
       setCopied(true);
@@ -216,6 +240,29 @@ export function RingDesigner({
     } catch {
       setCopied(false);
     }
+  };
+
+  const handleConfirm = async () => {
+    if (!complete || generating) return;
+    setGenerating(true);
+    setGenerateError(null);
+    try {
+      const result = await createDesignDraft(design);
+      setDesignCode(result.designCode);
+      setCopied(false);
+    } catch (err) {
+      setGenerateError(
+        err instanceof Error ? err.message : "Failed to generate design code",
+      );
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleCloseModal = () => {
+    if (generating) return;
+    setCodeOpen(false);
+    setGenerateError(null);
   };
 
   const toggleBio = (id: BioOption) => {
@@ -244,11 +291,10 @@ export function RingDesigner({
         productName={productName}
         priceLabel={priceLabel}
         complete={complete}
+        generating={generating}
         ctaRef={ctaRef}
         headerRef={headerRef}
-        onGenerate={() => {
-          if (complete) setCodeOpen(true);
-        }}
+        onGenerate={handleOpenReview}
       />
 
       <DesignerBottomPanel
@@ -316,9 +362,8 @@ export function RingDesigner({
         {current?.id === "ready" && (
           <ReadyPanel
             complete={complete}
-            onGenerate={() => {
-              if (complete) setCodeOpen(true);
-            }}
+            generating={generating}
+            onGenerate={handleOpenReview}
           />
         )}
       </DesignerBottomPanel>
@@ -334,14 +379,26 @@ export function RingDesigner({
         onClose={() => setMenuOpen(false)}
       />
 
-      {codeOpen && (
+      {codeOpen ? (
         <DesignCodeModal
-          designCode={designCode}
+          designCode={designCode || null}
+          design={design}
+          productName={productName}
+          priceLabel={priceLabel}
+          materials={materials}
+          gemstones={gemstones}
+          confirming={generating}
+          error={generateError}
           copied={copied}
-          onClose={() => setCodeOpen(false)}
-          onCopy={handleCopy}
+          onClose={handleCloseModal}
+          onConfirm={() => {
+            void handleConfirm();
+          }}
+          onCopy={() => {
+            void handleCopy();
+          }}
         />
-      )}
+      ) : null}
     </div>
   );
 }

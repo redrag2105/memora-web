@@ -7,10 +7,15 @@ import { pressable } from "../constants";
 
 type ReadyPanelProps = {
   complete: boolean;
+  generating?: boolean;
   onGenerate: () => void;
 };
 
-export function ReadyPanel({ complete, onGenerate }: ReadyPanelProps) {
+export function ReadyPanel({
+  complete,
+  generating = false,
+  onGenerate,
+}: ReadyPanelProps) {
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-6 pt-3 pb-1 text-center">
       <span
@@ -56,16 +61,16 @@ export function ReadyPanel({ complete, onGenerate }: ReadyPanelProps) {
       <button
         type="button"
         onClick={onGenerate}
-        disabled={!complete}
+        disabled={!complete || generating}
         className={cn(
           pressable,
           "inline-flex items-center justify-center gap-2.5 px-9 py-4",
-          complete
+          complete && !generating
             ? cn(tw.btnPrimary, "text-[11px] tracking-[0.34em] md:text-xs")
             : "cursor-not-allowed rounded-full border border-ring-primary/12 bg-white/40 font-sans text-[11px] font-medium tracking-[0.32em] text-shop-muted/60 uppercase backdrop-blur-md active:scale-100 md:text-xs",
         )}
       >
-        Generate Code
+        {generating ? "Generating…" : "Generate Code"}
         <ArrowUpRight size={18} strokeWidth={1.7} aria-hidden />
       </button>
 

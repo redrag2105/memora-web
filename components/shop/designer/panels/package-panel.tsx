@@ -55,8 +55,11 @@ export function PackagePanel({
                   <Icon size={20} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-sans text-base font-medium text-ring-primary md:text-lg">
-                    {bio.label}
+                  <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="font-sans text-base font-medium text-ring-primary md:text-lg">
+                      {bio.label}
+                    </span>
+                    <span className="font-sans text-sm text-shop-muted" aria-hidden />
                   </span>
                   <span className="mt-1 block font-sans text-sm leading-snug text-shop-muted">
                     {bio.description}

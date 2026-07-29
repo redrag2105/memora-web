@@ -1,0 +1,95 @@
+{
+  "$schemaComment": "UI strings cho Knowledge Chat — FE load trực tiếp. Sửa label/question/text theo ý product.",
+  "version": 2,
+  "starters": [
+    {
+      "id": "ring",
+      "title": "Tư vấn nhẫn",
+      "items": [
+        { "id": "ring-1", "label": "Nhẫn cầu hôn dưới 10 triệu", "question": "Gợi ý nhẫn cầu hôn dưới 10 triệu" },
+        { "id": "ring-2", "label": "Nhẫn cưới tối giản", "question": "Nhẫn cưới vàng trắng phong cách tối giản" },
+        { "id": "ring-3", "label": "Nhẫn kỷ niệm sapphire", "question": "Nhẫn kỷ niệm ngày cưới có đá sapphire" },
+        { "id": "ring-4", "label": "Nhẫn đeo hằng ngày", "question": "Nhẫn đeo hằng ngày sang trọng dưới 5 triệu" },
+        { "id": "ring-5", "label": "Nhẫn platinum kim cương", "question": "Mẫu nhẫn platinum có kim cương" }
+      ]
+    },
+    {
+      "id": "gemstone",
+      "title": "Tư vấn đá quý",
+      "items": [
+        { "id": "gem-1", "label": "Sapphire vs kim cương", "question": "Sapphire và kim cương khác nhau thế nào?" },
+        { "id": "gem-2", "label": "Đá hợp cầu hôn", "question": "Đá nào hợp cho nhẫn cầu hôn?" },
+        { "id": "gem-3", "label": "Ý nghĩa màu đá", "question": "Ý nghĩa của các màu đá quý" },
+        { "id": "gem-4", "label": "Moissanite có bền không?", "question": "Moissanite có bền không?" },
+        { "id": "gem-5", "label": "Giá đá ruby", "question": "Đá ruby giá bao nhiêu?" }
+      ]
+    },
+    {
+      "id": "package",
+      "title": "Gói dịch vụ",
+      "items": [
+        { "id": "pkg-1", "label": "Các gói dịch vụ", "question": "Có những gói dịch vụ nào?" },
+        { "id": "pkg-2", "label": "Gói premium", "question": "Gói premium bao gồm những gì?" },
+        { "id": "pkg-3", "label": "Khắc vân tay", "question": "Khắc vân tay lên nhẫn như thế nào?" },
+        { "id": "pkg-4", "label": "Nhẫn từ giọng nói", "question": "Nhẫn từ giọng nói hoạt động ra sao?" },
+        { "id": "pkg-5", "label": "So sánh gói", "question": "So sánh gói standard và premium" }
+      ]
+    },
+    {
+      "id": "policy",
+      "title": "Chính sách",
+      "items": [
+        { "id": "pol-1", "label": "Bảo hành", "question": "Chính sách bảo hành như thế nào?" },
+        { "id": "pol-2", "label": "Đổi trả", "question": "Có được đổi trả không?" },
+        { "id": "pol-3", "label": "Giao hàng", "question": "Giao hàng mất bao lâu?" },
+        { "id": "pol-4", "label": "Thanh toán", "question": "Hình thức thanh toán nào được hỗ trợ?" },
+        { "id": "pol-5", "label": "Hủy đơn", "question": "Chính sách hủy đơn hàng" }
+      ]
+    },
+    {
+      "id": "general",
+      "title": "Câu hỏi chung",
+      "items": [
+        { "id": "gen-1", "label": "BIORING là gì?", "question": "BIORING là gì?" },
+        { "id": "gen-2", "label": "Cửa hàng ở đâu?", "question": "Cửa hàng ở đâu?" },
+        { "id": "gen-3", "label": "Liên hệ tư vấn", "question": "Liên hệ tư vấn trực tiếp" }
+      ]
+    }
+  ],
+  "clarificationChipsByMissingField": {
+    "purpose": [
+      { "label": "Cầu hôn", "question": "Nhẫn cầu hôn" },
+      { "label": "Nhẫn cưới", "question": "Nhẫn cưới" },
+      { "label": "Kỷ niệm", "question": "Nhẫn kỷ niệm" },
+      { "label": "Đeo hằng ngày", "question": "Nhẫn đeo hằng ngày" }
+    ],
+    "budgetMax": [
+      { "label": "Dưới 5 triệu", "question": "Ngân sách dưới 5 triệu" },
+      { "label": "5–10 triệu", "question": "Ngân sách từ 5 đến 10 triệu" },
+      { "label": "10–20 triệu", "question": "Ngân sách từ 10 đến 20 triệu" },
+      { "label": "Trên 20 triệu", "question": "Ngân sách trên 20 triệu" }
+    ],
+    "style": [
+      { "label": "Tối giản", "question": "Phong cách tối giản" },
+      { "label": "Sang trọng", "question": "Phong cách sang trọng" },
+      { "label": "Cổ điển", "question": "Phong cách cổ điển" },
+      { "label": "Nổi bật", "question": "Phong cách nổi bật" }
+    ],
+    "stoneColor": [
+      { "label": "Đá xanh", "question": "Đá màu xanh" },
+      { "label": "Đá đỏ", "question": "Đá màu đỏ" },
+      { "label": "Đá trắng", "question": "Đá màu trắng" },
+      { "label": "Đá hồng", "question": "Đá màu hồng" }
+    ]
+  },
+  "emptyProductChips": [],
+  "intentLabels": {
+    "RING_RECOMMENDATION": "Tư vấn nhẫn",
+    "GEMSTONE_ADVICE": "Tư vấn đá",
+    "PACKAGE_QA": "Gói dịch vụ",
+    "POLICY_QA": "Chính sách",
+    "CUSTOM_DESIGN_CONSULTING": "Thiết kế cá nhân hóa",
+    "GENERAL_RAG_QA": "Hỏi tài liệu",
+    "CLARIFICATION": "Làm rõ yêu cầu"
+  }
+}

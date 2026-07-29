@@ -49,7 +49,7 @@ export default function RootLayout({
       lang="en"
       className={`${lato.variable} ${gretha.variable} ${articulat.variable} ${geistMono.variable}`}
     >
-      <body className="antialiased">
+      <body suppressHydrationWarning className="antialiased">
         <ScrollManager />
         <PageTransitionLayer />
         <NuqsAdapter>{children}</NuqsAdapter>
