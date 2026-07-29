@@ -46,17 +46,17 @@ const teamMembers = [
 const processSteps = [
   {
     title: "Design",
-    image: "/image/khac.jpg",
+    image: "/image/ring-engraving.jpg",
     description: "Ring Studio online — metal, stone, width, and engraving layout.",
   },
   {
     title: "Capture",
-    image: "/image/Gold_ring_fingerprint_engraving_202606231943.jpeg",
+    image: "/image/ring-fingerprint-gold.jpeg",
     description: "Live biometrics at the atelier, mapped to your approved design.",
   },
   {
     title: "Deliver",
-    image: "/image/ca4dbae6-f619-483a-85af-d828a5434841.jpg",
+    image: "/image/ring-silver-lavender.png",
     description: "Hand-finished ring with memory card, QR, and Secret.",
   },
 ];

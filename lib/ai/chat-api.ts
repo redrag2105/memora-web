@@ -3,21 +3,14 @@ import type {
   ChatQueryBody,
   ChatQueryResponse,
 } from "@/lib/ai/chat-types";
+import { getApiBaseUrl } from "@/lib/api-base";
 
 /**
  * Web chat uses guest session APIs only:
- * `{GATEWAY}/api/v1/knowledge/chat/guest/*` + cookie `guest_session_id`.
+ * `{API_BASE_URL}/knowledge/chat/guest/*` + cookie `guest_session_id`.
+ * `API_BASE_URL` must end with `/api/v1`.
  */
-function getGatewayOrigin(): string {
-  const raw =
-    process.env.NEXT_PUBLIC_API_URL ||
-    process.env.NEXT_PUBLIC_API_BASE_URL ||
-    "http://localhost:3000";
-  return raw.replace(/\/$/, "").replace(/\/api$/i, "");
-}
-
-const GUEST_CHAT_BASE = () =>
-  `${getGatewayOrigin()}/api/v1/knowledge/chat/guest`;
+const GUEST_CHAT_BASE = () => `${getApiBaseUrl()}/knowledge/chat/guest`;
 
 /** LLM / RAG queries can take a while. */
 export const CHAT_QUERY_TIMEOUT_MS = 120_000;
@@ -99,6 +92,13 @@ async function guestChatFetch<T>(
     if (!res.ok) {
       throw new Error(
         errorMessage(json, res.statusText || `HTTP ${res.status}`),
+      );
+    }
+
+    // Some proxies return empty body (204) on error paths — treat as failure.
+    if (res.status === 204 || json == null || json === "") {
+      throw new Error(
+        errorMessage(json, "Phản hồi trống từ máy chủ. Vui lòng thử lại."),
       );
     }
 
@@ -271,29 +271,49 @@ export async function getChatMessages(
 /**
  * Ensure a guest chat session exists, then ask.
  * Web always goes through session APIs (cookie `guest_session_id`).
+ *
+ * If the cookie was dropped (cross-origin SameSite) and the stored
+ * chatSessionId belongs to another guest, BE returns 404 — recreate once.
  */
 export async function askChat(
   body: ChatQueryBody,
 ): Promise<ChatQueryResponse> {
-  let chatSessionId = body.chatSessionId;
+  const run = async (chatSessionId?: string) => {
+    let sessionId = chatSessionId;
 
-  if (!chatSessionId) {
-    const session = await createChatSession(
-      body.question.slice(0, 80) || "Tư vấn nhẫn",
-    );
-    chatSessionId = session.id;
+    if (!sessionId) {
+      const session = await createChatSession(
+        body.question.slice(0, 80) || "Tư vấn nhẫn",
+      );
+      sessionId = session.id;
+      if (!sessionId) {
+        throw new Error("Không tạo được phiên chat.");
+      }
+      setStoredGuestChatSessionId(sessionId);
+    }
+
+    const raw = await guestChatFetch<unknown>("/query", {
+      method: "POST",
+      body: JSON.stringify({
+        question: body.question,
+        chatSessionId: sessionId,
+      }),
+      timeoutMs: CHAT_QUERY_TIMEOUT_MS,
+    });
+
+    const result = normalizeQueryResponse(raw);
+    if (!result.sessionId) result.sessionId = sessionId;
+    return result;
+  };
+
+  try {
+    return await run(body.chatSessionId);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const sessionLost = /chat session not found/i.test(msg);
+    if (!sessionLost) throw err;
+
+    setStoredGuestChatSessionId(null);
+    return run(undefined);
   }
-
-  const raw = await guestChatFetch<unknown>("/query", {
-    method: "POST",
-    body: JSON.stringify({
-      question: body.question,
-      chatSessionId,
-    }),
-    timeoutMs: CHAT_QUERY_TIMEOUT_MS,
-  });
-
-  const result = normalizeQueryResponse(raw);
-  if (!result.sessionId) result.sessionId = chatSessionId;
-  return result;
 }

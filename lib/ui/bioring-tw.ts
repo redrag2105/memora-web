@@ -31,9 +31,9 @@ export const tw = {
    * Prefer overflow-x-clip over overflow-hidden so sticky PDP columns keep working.
    */
   silkShell:
-    "relative isolate overflow-x-clip before:pointer-events-none before:absolute before:inset-0 before:z-0 before:bg-[url('/image/silk_background.webp')] before:bg-cover before:bg-center before:opacity-[0.35] before:mix-blend-multiply before:content-['']",
+    "relative isolate overflow-x-clip before:pointer-events-none before:absolute before:inset-0 before:z-0 before:bg-[url('/image/silk-background.webp')] before:bg-cover before:bg-center before:opacity-[0.35] before:mix-blend-multiply before:content-['']",
   /** Apply on absolute/relative panels that paint their own tone over the page shell. */
   silkOverlay:
-    "before:pointer-events-none before:absolute before:inset-0 before:z-0 before:bg-[url('/image/silk_background.webp')] before:bg-cover before:bg-center before:opacity-[0.35] before:mix-blend-multiply before:content-['']",
+    "before:pointer-events-none before:absolute before:inset-0 before:z-0 before:bg-[url('/image/silk-background.webp')] before:bg-cover before:bg-center before:opacity-[0.35] before:mix-blend-multiply before:content-['']",
   silkContent: "relative z-10",
 } as const;

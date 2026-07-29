@@ -1,18 +1,38 @@
-version: "3.9"
+name: bioring-web
+
+# Arcane: paste this as Compose; paste .env as Environment.
+# Image: ${DOCKER_USERNAME}/bioring-web:${IMAGE_TAG}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
 
 services:
   web:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ${DOCKER_USERNAME:-kietmn}/bioring-web:${IMAGE_TAG:-latest}
+    pull_policy: ${PULL_POLICY:-always}
     container_name: bioring-web
-    ports:
-      - "3000:3000"
-    env_file:
-      - .env
-    environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - GHN_TOKEN=098f69c0-23ab-11f1-b69a-52449c36ecb5
-      - NEXT_PUBLIC_API_URL=https://dexter-perspiratory-inconveniently.ngrok-free.dev
     restart: unless-stopped
+    logging: *default-logging
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      HOSTNAME: 0.0.0.0
+      API_BASE_URL: ${API_BASE_URL}
+    ports:
+      - '${WEB_PORT:-3000}:3000'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 25s

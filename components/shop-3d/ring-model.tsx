@@ -511,7 +511,7 @@ export function RingModel({
         <group position={[0, ringRadius + tubeRadius * 0.35, 0]}>
           <mesh castShadow>
             <octahedronGeometry args={[tubeRadius * 1.35, 0]} />
-            <meshStandardMaterial
+            <meshPhysicalMaterial
               color={stoneColor}
               roughness={stoneRoughness}
               metalness={stoneMetalness}

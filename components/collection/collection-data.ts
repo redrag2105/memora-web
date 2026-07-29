@@ -86,7 +86,7 @@ export const collectionChapters: CollectionChapter[] = [
     description:
       "A luminous gold band carrying the private texture of touch, hand-finished for vows, anniversaries, and memory rituals.",
     chapter: "01",
-    leftImage: "/image/Gold_ring_fingerprint_engraving_202606231943.jpeg",
+    leftImage: "/image/ring-fingerprint-gold.jpeg",
     productImage: "/image/ring-gold-velvet.png",
     leftObject: "object-[center_48%]",
     productObject: "object-[center_50%]",
@@ -106,7 +106,7 @@ export const collectionChapters: CollectionChapter[] = [
     description:
       "A restrained silver silhouette made for low light, crisp tailoring, and the quiet drama of a ring seen close.",
     chapter: "02",
-    leftImage: "/image/khac.jpg",
+    leftImage: "/image/ring-engraving.jpg",
     productImage: "/image/ring-silver-pedestal.png",
     leftObject: "object-[center_50%]",
     productObject: "object-[center_50%]",
@@ -126,7 +126,7 @@ export const collectionChapters: CollectionChapter[] = [
     description:
       "Warm metal and personal engraving meet in a romantic edition designed to feel inherited from tomorrow.",
     chapter: "03",
-    leftImage: "/image/f7a0d28e-651c-4a85-ab8e-81263210534e.jpg",
+    leftImage: "/image/ring-rose-gold.png",
     productImage: "/image/ring-rose-gold.png",
     leftObject: "object-[center_48%]",
     productObject: "object-[center_52%]",
@@ -146,7 +146,7 @@ export const collectionChapters: CollectionChapter[] = [
     description:
       "An ethereal ring study with a clean biometric line, balanced between jewelry object and personal keepsake.",
     chapter: "04",
-    leftImage: "/image/ca4dbae6-f619-483a-85af-d828a5434841.jpg",
+    leftImage: "/image/ring-silver-lavender.png",
     productImage: "/image/ring-silver-lavender.png",
     leftObject: "object-[center_45%]",
     productObject: "object-[center_52%]",

@@ -1,10 +1,10 @@
 /** Section 2 — slides, master texture, copy & metrics */
 
 export const MORPH_IMAGES = {
-  slide1: "/image/khac.jpg",
-  slide2: "/image/Gold_ring_fingerprint_engraving_202606231943.jpeg",
-  slide3: "/image/hoanthanh.png",
-  master: "/image/f7a0d28e-651c-4a85-ab8e-81263210534e.jpg",
+  slide1: "/image/ring-engraving.jpg",
+  slide2: "/image/ring-fingerprint-gold.jpeg",
+  slide3: "/image/ring-finished.png",
+  master: "/image/ring-rose-gold.png",
 } as const;
 
 export const MORPH_STORY_A =

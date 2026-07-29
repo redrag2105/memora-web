@@ -1,9 +1,7 @@
 import type { RingDesign } from "@/components/shop-3d/ring-studio-config";
 import { resolveEngravingSource } from "@/components/shop-3d/ring-studio-config";
+import { apiUrl } from "@/lib/api-base";
 import type { ApiSuccessResponse } from "@/types/catalog";
-
-const DEFAULT_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3000/api";
 
 const FP_PLACEHOLDER =
   "https://cdn.bioring.com/placeholder/fingerprint-default.svg";
@@ -40,12 +38,6 @@ export type CreateDesignDraftResult = {
   designCode: string;
 };
 
-function apiUrl(path: string): string {
-  const base = DEFAULT_BASE.replace(/\/$/, "");
-  const suffix = path.startsWith("/") ? path : `/${path}`;
-  return `${base}${suffix}`;
-}
-
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     value,
@@ -79,7 +71,7 @@ function positionFromDesign(design: RingDesign): {
   };
 }
 
-/** Build POST /v1/design/drafts body from Ring Studio state. */
+/** Build POST /api/v1/design/drafts body from Ring Studio state. */
 export function buildCreateDesignDraftBody(
   design: RingDesign,
 ): CreateDesignDraftBody {
@@ -167,7 +159,7 @@ export async function createDesignDraft(
   design: RingDesign,
 ): Promise<CreateDesignDraftResult> {
   const body = buildCreateDesignDraftBody(design);
-  const res = await fetch(apiUrl("/v1/design/drafts"), {
+  const res = await fetch(apiUrl("/design/drafts"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",

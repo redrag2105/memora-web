@@ -1460,26 +1460,26 @@ function MessageBubble({ message }: { message: ChatUiMessage }) {
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
-            p: ({ children }: { children: ReactNode }) => (
+            p: ({ children }: { children?: ReactNode }) => (
               <p className="m-0 whitespace-pre-wrap leading-relaxed">
                 {children}
               </p>
             ),
-            strong: ({ children }: { children: ReactNode }) => (
+            strong: ({ children }: { children?: ReactNode }) => (
               <strong className="font-semibold text-ring-accent/90">
                 {children}
               </strong>
             ),
-            em: ({ children }: { children: ReactNode }) => (
+            em: ({ children }: { children?: ReactNode }) => (
               <em className="italic text-ring-primary/85">{children}</em>
             ),
-            ul: ({ children }: { children: ReactNode }) => (
+            ul: ({ children }: { children?: ReactNode }) => (
               <ul className="list-disc pl-5 space-y-1">{children}</ul>
             ),
-            ol: ({ children }: { children: ReactNode }) => (
+            ol: ({ children }: { children?: ReactNode }) => (
               <ol className="list-decimal pl-5 space-y-1">{children}</ol>
             ),
-            li: ({ children }: { children: ReactNode }) => <li>{children}</li>,
+            li: ({ children }: { children?: ReactNode }) => <li>{children}</li>,
             code: ({
               inline,
               className,
@@ -1487,7 +1487,7 @@ function MessageBubble({ message }: { message: ChatUiMessage }) {
             }: {
               inline?: boolean;
               className?: string;
-              children: ReactNode;
+              children?: ReactNode;
             }) => {
               const isInline = inline ?? !className;
               if (isInline) {

@@ -4,7 +4,7 @@ const BLOGS: Blog[] = [
   {
     id: "atelier-memory-wave",
     title: "The memory wave behind every BioRing",
-    image: "/image/Gold_ring_fingerprint_engraving_202606231943.jpeg",
+    image: "/image/ring-fingerprint-gold.jpeg",
     createdAt: "2026-06-21T00:00:00.000Z",
     status: true,
     category: "Craft",
@@ -13,7 +13,7 @@ const BLOGS: Blog[] = [
   {
     id: "fingerprint-engraving-notes",
     title: "Fingerprint engraving, finished by hand",
-    image: "/image/khac.jpg",
+    image: "/image/ring-engraving.jpg",
     createdAt: "2026-06-14T00:00:00.000Z",
     status: true,
     category: "Atelier",
@@ -22,7 +22,7 @@ const BLOGS: Blog[] = [
   {
     id: "private-memory-cards",
     title: "Private memory cards for modern heirlooms",
-    image: "/image/ca4dbae6-f619-483a-85af-d828a5434841.jpg",
+    image: "/image/ring-silver-lavender.png",
     createdAt: "2026-05-30T00:00:00.000Z",
     status: false,
     category: "Memory",

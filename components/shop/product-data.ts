@@ -38,11 +38,11 @@ export const products: Product[] = [
       "18K gold band with multi-layer fingerprint engraving. Designed in Ring Studio, finalized with live biometrics at the atelier.",
     longDescription:
       "The Aurelia ring captures your unique fingerprint in fine gold lines — adjustable placement, depth, and scale. Each piece is hand-finished after biometric capture at the atelier and ships with a private memory card.",
-    image: "/image/Gold_ring_fingerprint_engraving_202606231943.jpeg",
+    image: "/image/ring-fingerprint-gold.jpeg",
     gallery: [
-      "/image/Gold_ring_fingerprint_engraving_202606231943.jpeg",
-      "/image/khac.jpg",
-      "/image/hoanthanh.png",
+      "/image/ring-fingerprint-gold.jpeg",
+      "/image/ring-engraving.jpg",
+      "/image/ring-finished.png",
     ],
     icon: Fingerprint,
     features: ["18K gold", "Live biometric capture", "Memory card included"],
@@ -79,11 +79,11 @@ export const products: Product[] = [
       "Your heartbeat rendered as a continuous waveform along the band. Captured at the atelier and engraved with micron-level accuracy.",
     longDescription:
       "The Pulse Wave Band transforms a live heartbeat reading into an elegant gold line — a rhythm made permanent. Pair with voice or fingerprint engraving for a fully personal composition.",
-    image: "/image/khac.jpg",
+    image: "/image/ring-engraving.jpg",
     gallery: [
-      "/image/khac.jpg",
-      "/image/Gold_ring_fingerprint_engraving_202606231943.jpeg",
-      "/image/f7a0d28e-651c-4a85-ab8e-81263210534e.jpg",
+      "/image/ring-engraving.jpg",
+      "/image/ring-fingerprint-gold.jpeg",
+      "/image/ring-rose-gold.png",
     ],
     icon: Heart,
     features: ["Live pulse capture", "Waveform engraving", "Ring Studio design"],
@@ -120,11 +120,11 @@ export const products: Product[] = [
       "Spoken words translated into a precise engraved pattern. Ideal for vows, names, or a message only the wearer understands.",
     longDescription:
       "Record at the atelier or upload via the app. Our engravers map your voice wave into a pattern that wraps the band — subtle from afar, deeply personal up close.",
-    image: "/image/hoanthanh.png",
+    image: "/image/ring-finished.png",
     gallery: [
-      "/image/hoanthanh.png",
-      "/image/khac.jpg",
-      "/image/ca4dbae6-f619-483a-85af-d828a5434841.jpg",
+      "/image/ring-finished.png",
+      "/image/ring-engraving.jpg",
+      "/image/ring-silver-lavender.png",
     ],
     icon: Sparkles,
     features: ["Voice waveform", "Custom width", "Private memory page"],
@@ -160,11 +160,11 @@ export const products: Product[] = [
       "A crafted memory card with QR and Secret — unlock voice, messages, dates, and biometrics on a private page for the one you share it with.",
     longDescription:
       "Every BioRing ships with a memory card. This standalone edition lets you gift or replace a card for an existing ring, with custom theme and encrypted content.",
-    image: "/image/ca4dbae6-f619-483a-85af-d828a5434841.jpg",
+    image: "/image/ring-silver-lavender.png",
     gallery: [
-      "/image/ca4dbae6-f619-483a-85af-d828a5434841.jpg",
-      "/image/f7a0d28e-651c-4a85-ab8e-81263210534e.jpg",
-      "/image/Gold_ring_fingerprint_engraving_202606231943.jpeg",
+      "/image/ring-silver-lavender.png",
+      "/image/ring-rose-gold.png",
+      "/image/ring-fingerprint-gold.jpeg",
     ],
     icon: Gem,
     features: ["QR + Secret", "Custom theme", "Encrypted content"],

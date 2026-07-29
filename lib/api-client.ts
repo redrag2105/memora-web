@@ -1,9 +1,6 @@
 import { cookies } from "next/headers";
+import { apiUrl } from "./api-base";
 import { BoxLogger } from "./box-logger";
-
-const BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:3000/api"
-).replace(/\/+$/, "");
 
 const MAX_RETRIES = 3;
 const RETRY_DELAY = 1000;
@@ -19,7 +16,7 @@ export async function fetchClient<T>(
   options: FetchClientOptions = {},
 ): Promise<T> {
   const { withAuthToken = true, ...requestOptions } = options;
-  const url = `${BASE_URL}${endpoint}`;
+  const url = apiUrl(endpoint);
   const method = (requestOptions.method || "GET").toUpperCase();
   const logger = new BoxLogger(endpoint, method);
 
@@ -71,7 +68,7 @@ export async function fetchClient<T>(
         attempt++;
         const backoff = RETRY_DELAY * attempt;
         console.warn(
-          `[fetchClient] 500+ error on GET ${endpoint}, retrying in ${backoff}ms (attempt ${attempt}/${MAX_RETRIES})...`,
+          `[fetchClient] 500+ error on GET ${url}, retrying in ${backoff}ms (attempt ${attempt}/${MAX_RETRIES})...`,
         );
         await delay(backoff);
         continue;
@@ -113,7 +110,7 @@ export async function fetchClient<T>(
         attempt++;
         const backoff = RETRY_DELAY * attempt;
         console.warn(
-          `[fetchClient] Network/Unreachable error on GET ${endpoint}, retrying in ${backoff}ms (attempt ${attempt}/${MAX_RETRIES})...`,
+          `[fetchClient] Network/Unreachable error on GET ${url}, retrying in ${backoff}ms (attempt ${attempt}/${MAX_RETRIES})...`,
         );
         await delay(backoff);
         continue;
@@ -123,5 +120,5 @@ export async function fetchClient<T>(
     }
   }
 
-  throw new Error(`Max retries reached for ${endpoint}`);
+  throw new Error(`Max retries reached for ${url}`);
 }

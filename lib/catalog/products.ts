@@ -22,12 +22,12 @@ function buildQuery(params: ListProductsParams = {}): string {
   return qs ? `?${qs}` : "";
 }
 
-/** GET /api/v1/products — `BASE_URL` already includes `/api`. */
+/** GET /api/v1/products — `API_BASE_URL` already includes `/api/v1`. */
 export async function listProducts(
   params: ListProductsParams = {},
 ): Promise<CatalogProductsPage> {
   const response = await fetchClient<ApiSuccessResponse<CatalogProductsPage>>(
-    `/v1/products${buildQuery({ page: 1, limit: 100, ...params })}`,
+    `/products${buildQuery({ page: 1, limit: 100, ...params })}`,
     CATALOG_FETCH_INIT,
   );
   return response.data;
@@ -40,7 +40,7 @@ export async function getProductById(
   try {
     const response = await fetchClient<
       ApiSuccessResponse<{ product: CatalogProduct }>
-    >(`/v1/products/${id}`, CATALOG_FETCH_INIT);
+    >(`/products/${id}`, CATALOG_FETCH_INIT);
     return response.data.product;
   } catch {
     return null;

@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRef, type CSSProperties } from "react";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
@@ -8,6 +7,7 @@ import type { CollectionSlide } from "@/components/collection/collection-data";
 import { DesignCoverflowCarousel } from "@/components/collection/product/design-coverflow-carousel";
 import { useCollectionDetailAnimations } from "@/components/collection/product/use-collection-detail-animations";
 import { BioringLogo } from "@/components/ui/bioring-logo";
+import { LocalImage } from "@/components/ui/local-image";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { formatVND } from "@/lib/formatters";
 import { tw } from "@/lib/ui/bioring-tw";
@@ -65,7 +65,7 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
               "linear-gradient(180deg, #000 0%, #000 58%, rgba(0,0,0,0.45) 78%, transparent 100%)",
           }}
         >
-          <Image
+          <LocalImage
             src={slide.leftImage}
             alt=""
             fill
@@ -134,7 +134,7 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
                 data-hero-media
                 className="relative h-full w-full overflow-hidden rounded-t-full bg-white/20 will-change-[transform,opacity,clip-path]"
               >
-                <Image
+                <LocalImage
                   src={slide.productImage}
                   alt={`${slide.title} collection`}
                   fill
@@ -164,7 +164,7 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
               data-story-media
               className="absolute inset-0 will-change-[transform,clip-path]"
             >
-              <Image
+              <LocalImage
                 src={slide.leftImage}
                 alt=""
                 fill

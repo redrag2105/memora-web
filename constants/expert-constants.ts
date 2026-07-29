@@ -27,7 +27,7 @@ export const MOCK_EXPERTS: Expert[] = [
     experience: 7,
     rating: 4.9,
     tags: ["Fingerprint", "Sizing", "Care"],
-    image: "/image/Gold_ring_fingerprint_engraving_202606231943.jpeg",
+    image: "/image/ring-fingerprint-gold.jpeg",
   },
   {
     id: "minh-tran",
@@ -38,7 +38,7 @@ export const MOCK_EXPERTS: Expert[] = [
     experience: 5,
     rating: 4.8,
     tags: ["Voice Engraving", "Memory Setup"],
-    image: "/image/hoanthanh.png",
+    image: "/image/ring-finished.png",
   },
   {
     id: "hannah-le",
@@ -49,6 +49,6 @@ export const MOCK_EXPERTS: Expert[] = [
     experience: 9,
     rating: 5.0,
     tags: ["Sizing", "Care"],
-    image: "/image/khac.jpg",
+    image: "/image/ring-engraving.jpg",
   },
 ];
