@@ -16,6 +16,7 @@ import {
   LANDING_SCRUB,
 } from "@/components/landing/landing-scroll-config";
 import { useLenis } from "@/components/landing/lenis-context";
+import { DesignCodeLookup } from "@/components/landing/design-code-lookup";
 
 export function AvantHero() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -225,6 +226,7 @@ export function AvantHero() {
                     aria-hidden="true"
                   />
                 </Link>
+                <DesignCodeLookup />
                 <div
                   data-hero-reveal
                   className="h-px w-16 bg-ring-accent/55 max-sm:hidden"
