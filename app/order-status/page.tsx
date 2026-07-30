@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { ArrowLeft, Check, Clock3, PackageCheck } from "lucide-react";
 import { BioringLogo } from "@/components/ui/bioring-logo";
-import { getGuestOrderTimeline } from "@/lib/order-status";
+import { buildGuestOrderTimeline } from "@/lib/order-status";
+import { lookupOrderByCode } from "@/lib/orders/lookup";
 import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
 
@@ -15,14 +16,52 @@ export default async function OrderStatusPage({
   searchParams,
 }: OrderStatusPageProps) {
   const params = await searchParams;
-  const timeline = getGuestOrderTimeline(params.code);
-  const currentItem = timeline.items[timeline.currentIndex];
+  const rawCode = Array.isArray(params.code) ? params.code[0] : params.code;
+
+  const lookup = rawCode
+    ? await lookupOrderByCode(rawCode)
+    : ({ status: "empty" } as const);
+
+  const timeline =
+    lookup.status === "found"
+      ? buildGuestOrderTimeline(rawCode, lookup.order, "found")
+      : lookup.status === "not_walk_in"
+        ? buildGuestOrderTimeline(rawCode, lookup.order, "not_walk_in")
+        : lookup.status === "error"
+          ? buildGuestOrderTimeline(
+              rawCode,
+              null,
+              "error",
+              lookup.message,
+            )
+          : lookup.status === "empty"
+            ? buildGuestOrderTimeline(rawCode, null, "empty")
+            : buildGuestOrderTimeline(rawCode, null, "not_found");
+
+  const currentItem =
+    timeline.currentIndex >= 0
+      ? timeline.items[timeline.currentIndex]
+      : undefined;
   const completedCount = timeline.items.filter(
     (item) => item.state === "completed",
   ).length;
-  const progress = Math.round(
-    ((timeline.currentIndex + 1) / timeline.items.length) * 100,
-  );
+  const progress =
+    timeline.currentIndex >= 0
+      ? Math.round(
+          ((timeline.currentIndex + 1) / timeline.items.length) * 100,
+        )
+      : 0;
+
+  const statusTitle =
+    timeline.kind === "found"
+      ? timeline.currentLabel
+      : timeline.kind === "empty"
+        ? "Enter an order code"
+        : timeline.kind === "error"
+          ? "Lookup unavailable"
+          : timeline.kind === "not_walk_in"
+            ? "Walk-in orders only"
+            : "Order not found";
 
   return (
     <main className="min-h-screen bg-[#f7f1e8] text-ring-primary">
@@ -51,7 +90,7 @@ export default async function OrderStatusPage({
               <div className="overflow-hidden rounded-md border border-white/46 bg-white/54 shadow-[0_30px_90px_rgba(10,21,25,0.12),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-2xl">
                 <div className="border-b border-ring-primary/8 px-6 pt-6 pb-5 sm:px-7 sm:pt-7">
                   <p className={cn(tw.label, "text-ring-accent/90")}>
-                    Guest order tracking
+                    Walk-in guest tracking
                   </p>
                   <h1 className="mt-5 font-serif text-[clamp(3rem,7vw,5.15rem)] leading-[0.88] font-medium">
                     Order
@@ -65,10 +104,10 @@ export default async function OrderStatusPage({
                   <dl className="grid gap-4">
                     <div>
                       <dt className="font-sans text-[9px] tracking-[0.28em] text-shop-muted/58 uppercase">
-                        Design code
+                        Order code
                       </dt>
                       <dd className="mt-2 rounded-full border border-ring-primary/12 bg-[#fbfaf5]/82 px-4 py-2 font-mono text-xs tracking-[0.14em] text-ring-primary/88">
-                        {timeline.designCode || "Not provided"}
+                        {timeline.orderCode || "Not provided"}
                       </dd>
                     </div>
                     <div>
@@ -77,39 +116,47 @@ export default async function OrderStatusPage({
                       </dt>
                       <dd className="mt-2 rounded-md border border-ring-accent/20 bg-ring-accent/10 px-4 py-3">
                         <span className="block font-serif text-2xl leading-none text-ring-primary">
-                          {currentItem?.label}
+                          {statusTitle}
                         </span>
-                        <span className="mt-2 inline-flex items-center gap-2 text-xs text-shop-muted/88">
-                          <Clock3 className="size-3.5 text-ring-accent" />
-                          {currentItem?.time}
-                        </span>
+                        {timeline.found ? (
+                          <span className="mt-2 inline-flex items-center gap-2 text-xs text-shop-muted/88">
+                            <Clock3 className="size-3.5 text-ring-accent" />
+                            {currentItem?.time || timeline.updatedAtLabel}
+                          </span>
+                        ) : (
+                          <span className="mt-2 block text-xs leading-relaxed text-shop-muted/88">
+                            {timeline.message}
+                          </span>
+                        )}
                       </dd>
                     </div>
                   </dl>
 
-                  <div className="mt-6 rounded-md border border-ring-primary/10 bg-[#fbfaf5]/62 p-4">
-                    <div className="flex items-end justify-between gap-4">
-                      <div>
-                        <p className="font-sans text-[9px] tracking-[0.28em] text-shop-muted/68 uppercase">
-                          Progress
-                        </p>
-                        <p className="mt-1 font-serif text-3xl leading-none text-ring-primary">
-                          {progress}%
+                  {timeline.found && (
+                    <div className="mt-6 rounded-md border border-ring-primary/10 bg-[#fbfaf5]/62 p-4">
+                      <div className="flex items-end justify-between gap-4">
+                        <div>
+                          <p className="font-sans text-[9px] tracking-[0.28em] text-shop-muted/68 uppercase">
+                            Progress
+                          </p>
+                          <p className="mt-1 font-serif text-3xl leading-none text-ring-primary">
+                            {progress}%
+                          </p>
+                        </div>
+                        <p className="text-right text-xs leading-relaxed text-shop-muted/82">
+                          {completedCount} completed
+                          <br />
+                          {timeline.items.length} total stages
                         </p>
                       </div>
-                      <p className="text-right text-xs leading-relaxed text-shop-muted/82">
-                        {completedCount} completed
-                        <br />
-                        {timeline.items.length} total stages
-                      </p>
+                      <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-ring-primary/10">
+                        <div
+                          className="h-full rounded-full bg-ring-accent"
+                          style={{ width: `${progress}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-ring-primary/10">
-                      <div
-                        className="h-full rounded-full bg-ring-accent"
-                        style={{ width: `${progress}%` }}
-                      />
-                    </div>
-                  </div>
+                  )}
                 </div>
               </div>
             </aside>
@@ -126,96 +173,128 @@ export default async function OrderStatusPage({
                 </div>
                 <div className="flex items-center gap-2 rounded-full border border-ring-primary/10 bg-white/58 px-4 py-2 text-xs text-shop-muted shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]">
                   <PackageCheck className="size-4 text-ring-accent" />
-                  Status and time only
+                  Walk-in customers
                 </div>
               </div>
 
-              <ol className="px-4 py-3 sm:px-5 lg:px-6">
-                {timeline.items.map((item, index) => {
-                  const isCompleted = item.state === "completed";
-                  const isCurrent = item.state === "current";
-                  const isUpcoming = item.state === "upcoming";
+              {!timeline.found ? (
+                <div className="px-6 py-16 text-center">
+                  <p className="font-serif text-2xl text-ring-primary/70">
+                    {timeline.kind === "not_walk_in"
+                      ? "Not a walk-in order"
+                      : timeline.kind === "error"
+                        ? "Could not check status"
+                        : timeline.kind === "empty"
+                          ? "No order timeline to show"
+                          : "Order not found"}
+                  </p>
+                  <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-shop-muted/80">
+                    {timeline.message}
+                  </p>
+                  <p className="mx-auto mt-4 max-w-md text-xs leading-relaxed text-shop-muted/65">
+                    Use the numeric{" "}
+                    <span className="font-mono tracking-wider">order_code</span>{" "}
+                    printed on your atelier / walk-in receipt (for example{" "}
+                    <span className="font-mono">1785240361617506</span>).
+                  </p>
+                  <Link
+                    href="/"
+                    className={cn(
+                      tw.label,
+                      "mt-8 inline-flex text-ring-accent transition-colors hover:text-ring-primary",
+                    )}
+                  >
+                    Back to tracking
+                  </Link>
+                </div>
+              ) : (
+                <ol className="px-4 py-3 sm:px-5 lg:px-6">
+                  {timeline.items.map((item, index) => {
+                    const isCompleted = item.state === "completed";
+                    const isCurrent = item.state === "current";
+                    const isUpcoming = item.state === "upcoming";
 
-                  return (
-                    <li
-                      key={item.code}
-                      className="grid grid-cols-[1.7rem_1fr] gap-3"
-                    >
-                      <div className="relative flex justify-center">
-                        <span
-                          className={cn(
-                            "relative z-10 mt-3 grid size-5 place-items-center rounded-full border text-[8px] transition-colors",
-                            isCompleted &&
-                              "border-ring-accent/72 bg-[#fbfaf5] text-ring-primary shadow-[0_0_0_3px_rgba(201,173,122,0.12)]",
-                            isCurrent &&
-                              "size-7 border-ring-primary bg-ring-primary text-txt-inverse shadow-[0_0_0_5px_rgba(201,173,122,0.16),0_10px_24px_rgba(10,21,25,0.12)]",
-                            isUpcoming &&
-                              "border-ring-primary/12 bg-[#fffdf9] text-ring-primary/32",
-                          )}
-                        >
-                          {isCompleted ? (
-                            <Check className="size-2.5" strokeWidth={2} />
-                          ) : isCurrent ? (
-                            <Clock3 className="size-3.5" strokeWidth={1.7} />
-                          ) : (
-                            index + 1
-                          )}
-                        </span>
-                        {index < timeline.items.length - 1 && (
+                    return (
+                      <li
+                        key={item.code}
+                        className="grid grid-cols-[1.7rem_1fr] gap-3"
+                      >
+                        <div className="relative flex justify-center">
                           <span
                             className={cn(
-                              "absolute top-9 bottom-[-0.5rem] w-px",
-                              isCompleted
-                                ? "bg-linear-to-b from-ring-accent/45 via-ring-accent/22 to-ring-accent/10"
-                                : isCurrent
-                                  ? "bg-linear-to-b from-ring-primary/26 via-ring-accent/16 to-ring-primary/8"
-                                  : "bg-ring-primary/7",
+                              "relative z-10 mt-3 grid size-5 place-items-center rounded-full border text-[8px] transition-colors",
+                              isCompleted &&
+                                "border-ring-accent/72 bg-[#fbfaf5] text-ring-primary shadow-[0_0_0_3px_rgba(201,173,122,0.12)]",
+                              isCurrent &&
+                                "size-7 border-ring-primary bg-ring-primary text-txt-inverse shadow-[0_0_0_5px_rgba(201,173,122,0.16),0_10px_24px_rgba(10,21,25,0.12)]",
+                              isUpcoming &&
+                                "border-ring-primary/12 bg-[#fffdf9] text-ring-primary/32",
                             )}
-                          />
-                        )}
-                      </div>
+                          >
+                            {isCompleted ? (
+                              <Check className="size-2.5" strokeWidth={2} />
+                            ) : isCurrent ? (
+                              <Clock3 className="size-3.5" strokeWidth={1.7} />
+                            ) : (
+                              index + 1
+                            )}
+                          </span>
+                          {index < timeline.items.length - 1 && (
+                            <span
+                              className={cn(
+                                "absolute top-9 bottom-[-0.5rem] w-px",
+                                isCompleted
+                                  ? "bg-linear-to-b from-ring-accent/45 via-ring-accent/22 to-ring-accent/10"
+                                  : isCurrent
+                                    ? "bg-linear-to-b from-ring-primary/26 via-ring-accent/16 to-ring-primary/8"
+                                    : "bg-ring-primary/7",
+                              )}
+                            />
+                          )}
+                        </div>
 
-                      <div
-                        className={cn(
-                          "py-1.5",
-                          index < timeline.items.length - 1 &&
-                            "border-b border-ring-primary/7",
-                        )}
-                      >
                         <div
                           className={cn(
-                            "flex min-h-11 items-center justify-between gap-4 rounded-md px-3 py-2 transition-colors max-sm:flex-col max-sm:items-start max-sm:gap-1.5",
-                            isCurrent &&
-                              "border border-ring-accent/22 bg-[linear-gradient(90deg,rgba(201,173,122,0.12),rgba(255,255,255,0.36))] shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]",
+                            "py-1.5",
+                            index < timeline.items.length - 1 &&
+                              "border-b border-ring-primary/7",
                           )}
                         >
-                          <p
+                          <div
                             className={cn(
-                              "font-serif text-[1.32rem] leading-tight font-medium",
-                              isUpcoming
-                                ? "text-ring-primary/34"
-                                : "text-ring-primary",
+                              "flex min-h-11 items-center justify-between gap-4 rounded-md px-3 py-2 transition-colors max-sm:flex-col max-sm:items-start max-sm:gap-1.5",
+                              isCurrent &&
+                                "border border-ring-accent/22 bg-[linear-gradient(90deg,rgba(201,173,122,0.12),rgba(255,255,255,0.36))] shadow-[inset_0_1px_0_rgba(255,255,255,0.78)]",
                             )}
                           >
-                            {item.label}
-                          </p>
-                          <time
-                            className={cn(
-                              "shrink-0 text-right font-sans text-xs leading-relaxed",
-                              isUpcoming
-                                ? "text-ring-primary/28"
-                                : "text-shop-muted/78",
-                              isCurrent && "text-ring-accent",
-                            )}
-                          >
-                            {item.time}
-                          </time>
+                            <p
+                              className={cn(
+                                "font-serif text-[1.32rem] leading-tight font-medium",
+                                isUpcoming
+                                  ? "text-ring-primary/34"
+                                  : "text-ring-primary",
+                              )}
+                            >
+                              {item.label}
+                            </p>
+                            <time
+                              className={cn(
+                                "shrink-0 text-right font-sans text-xs leading-relaxed",
+                                isUpcoming
+                                  ? "text-ring-primary/28"
+                                  : "text-shop-muted/78",
+                                isCurrent && "text-ring-accent",
+                              )}
+                            >
+                              {item.time}
+                            </time>
+                          </div>
                         </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
             </section>
           </div>
         </div>

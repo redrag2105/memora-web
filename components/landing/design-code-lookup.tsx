@@ -24,7 +24,7 @@ export function DesignCodeLookup({ className }: DesignCodeLookupProps) {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const normalized = code.trim().toUpperCase();
+    const normalized = code.trim();
     if (!normalized) return;
 
     setOpen(false);
@@ -42,7 +42,7 @@ export function DesignCodeLookup({ className }: DesignCodeLookupProps) {
             className,
           )}
         >
-          Have a code?
+          Tracking Order Status
         </button>
       </DialogTrigger>
 
@@ -59,11 +59,12 @@ export function DesignCodeLookup({ className }: DesignCodeLookupProps) {
               BioRing Atelier
             </p>
             <DialogTitle className="font-serif text-[2.45rem] leading-[0.95] font-medium text-txt-inverse">
-              Track your ring
+              Track your order
             </DialogTitle>
             <DialogDescription className="max-w-[23rem] text-sm leading-relaxed text-txt-inverse/60">
-              Enter your saved design code to view the status timeline for your
-              custom piece.
+              Enter your walk-in order code to check production and delivery
+              status. This tracker is for atelier / walk-in customers only —
+              no sign-in required.
             </DialogDescription>
           </DialogHeader>
 
@@ -72,10 +73,10 @@ export function DesignCodeLookup({ className }: DesignCodeLookupProps) {
             className="relative mt-7 rounded-md border border-ring-accent-soft/18 bg-black/18 p-3 shadow-[inset_0_1px_0_rgba(250,248,245,0.08)]"
           >
             <label
-              htmlFor="landing-design-code"
+              htmlFor="landing-order-code"
               className="mb-3 block px-1 font-sans text-[9px] font-medium tracking-[0.28em] text-ring-accent-soft/76 uppercase"
             >
-              Already have a design code?
+              Order code
             </label>
             <div className="flex items-center gap-2 max-sm:flex-col max-sm:items-stretch">
               <div className="relative min-w-0 flex-1">
@@ -85,10 +86,11 @@ export function DesignCodeLookup({ className }: DesignCodeLookupProps) {
                   aria-hidden="true"
                 />
                 <input
-                  id="landing-design-code"
+                  id="landing-order-code"
                   value={code}
                   onChange={(event) => setCode(event.target.value)}
-                  placeholder="BR-2026-ATELIER"
+                  placeholder="1785240361617506"
+                  inputMode="numeric"
                   autoComplete="off"
                   className="h-12 w-full rounded-full border border-ring-accent-soft/20 bg-black/28 pr-4 pl-11 font-mono text-[12px] tracking-[0.16em] text-txt-inverse transition-all duration-300 outline-none placeholder:text-txt-inverse/28 focus:border-ring-accent-soft/55 focus:bg-black/38 focus:ring-2 focus:ring-ring-accent-soft/16"
                 />
@@ -98,7 +100,7 @@ export function DesignCodeLookup({ className }: DesignCodeLookupProps) {
                 disabled={!code.trim()}
                 className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full border border-ring-accent-soft/35 bg-txt-inverse/88 px-6 font-sans text-[10px] font-medium tracking-[0.26em] text-ring-primary uppercase shadow-[0_12px_28px_rgba(0,0,0,0.16),inset_0_1px_0_rgba(255,255,255,0.82)] transition-all duration-300 hover:-translate-y-0.5 hover:border-ring-accent-soft/65 hover:bg-white disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-45 max-sm:w-full"
               >
-                View
+                Track
                 <ArrowRight
                   className="size-3.5"
                   strokeWidth={1.8}

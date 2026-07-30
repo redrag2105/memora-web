@@ -1,3 +1,5 @@
+import type { LookupOrder } from "@/lib/orders/lookup";
+
 export type OrderStatusCode =
   | "AWAITING_SUBMIT"
   | "AWAITING_DEPOSIT_1"
@@ -40,48 +42,128 @@ export const ORDER_STATUS_TIMELINE: GuestOrderStatus[] = [
   { code: "CANCELLED", label: "Cancelled" },
 ];
 
-const DEFAULT_CURRENT_STATUS: OrderStatusCode = "IN_PRODUCTION";
-
-function normalizeDesignCode(code: string | string[] | undefined) {
+function normalizeOrderCode(code: string | string[] | undefined) {
   const value = Array.isArray(code) ? code[0] : code;
-  return (value ?? "").trim().toUpperCase();
+  return (value ?? "").trim();
 }
 
-export function getGuestOrderTimeline(code: string | string[] | undefined) {
-  const designCode = normalizeDesignCode(code);
-  const currentStatus = DEFAULT_CURRENT_STATUS;
-  const currentIndex = ORDER_STATUS_TIMELINE.findIndex(
-    (item) => item.code === currentStatus,
-  );
-  const baseDate = new Date("2026-07-22T09:30:00+07:00");
+function normalizeStatus(status: string | undefined): OrderStatusCode | null {
+  if (!status) return null;
+  const upper = status.trim().toUpperCase() as OrderStatusCode;
+  return ORDER_STATUS_TIMELINE.some((item) => item.code === upper)
+    ? upper
+    : null;
+}
+
+function formatTime(iso?: string) {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleString("en-US", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Bangkok",
+  });
+}
+
+export type GuestOrderLookupKind =
+  | "found"
+  | "not_found"
+  | "not_walk_in"
+  | "error"
+  | "empty";
+
+export type GuestOrderTimeline = {
+  orderCode: string;
+  kind: GuestOrderLookupKind;
+  found: boolean;
+  currentStatus: OrderStatusCode | null;
+  currentIndex: number;
+  currentLabel: string;
+  updatedAtLabel: string;
+  captureRoute?: string;
+  message?: string;
+  items: Array<
+    GuestOrderStatus & {
+      state: "completed" | "current" | "upcoming";
+      time: string;
+    }
+  >;
+};
+
+const WALK_IN_ONLY_MESSAGE =
+  "This status check is only for walk-in customer orders. Online / app orders are tracked in the BioRing mobile app.";
+
+/** Build guest tracking timeline from lookup API order (or empty / not found). */
+export function buildGuestOrderTimeline(
+  orderCodeInput: string | string[] | undefined,
+  order: LookupOrder | null,
+  kind: GuestOrderLookupKind = order ? "found" : "not_found",
+  message?: string,
+): GuestOrderTimeline {
+  const orderCode =
+    order?.orderCode?.trim() || normalizeOrderCode(orderCodeInput);
+  const currentStatus =
+    kind === "found" ? normalizeStatus(order?.status) : null;
+  const currentIndex = currentStatus
+    ? ORDER_STATUS_TIMELINE.findIndex((item) => item.code === currentStatus)
+    : -1;
+
+  const isTerminalFail =
+    currentStatus === "REJECTED" || currentStatus === "CANCELLED";
+
+  const resolvedMessage =
+    message ||
+    (kind === "not_found"
+      ? WALK_IN_ONLY_MESSAGE
+      : kind === "not_walk_in"
+        ? WALK_IN_ONLY_MESSAGE
+        : kind === "empty"
+          ? "Enter a walk-in order code from your atelier receipt."
+          : undefined);
 
   return {
-    designCode,
+    orderCode,
+    kind,
+    found: kind === "found",
     currentStatus,
     currentIndex,
+    currentLabel:
+      ORDER_STATUS_TIMELINE.find((item) => item.code === currentStatus)
+        ?.label || (kind === "found" && order ? order.status : "Not found"),
+    updatedAtLabel: formatTime(order?.updatedAt || order?.createdAt),
+    captureRoute: order?.captureRoute,
+    message: resolvedMessage,
     items: ORDER_STATUS_TIMELINE.map((item, index) => {
-      const eventDate = new Date(baseDate);
-      eventDate.setDate(baseDate.getDate() + index);
+      let state: "completed" | "current" | "upcoming" = "upcoming";
+
+      if (currentIndex >= 0) {
+        if (isTerminalFail) {
+          state =
+            item.code === currentStatus
+              ? "current"
+              : index < currentIndex
+                ? "completed"
+                : "upcoming";
+        } else if (index < currentIndex) {
+          state = "completed";
+        } else if (index === currentIndex) {
+          state = "current";
+        }
+      }
 
       return {
         ...item,
-        state:
-          index < currentIndex
-            ? "completed"
-            : index === currentIndex
-              ? "current"
-              : "upcoming",
+        state,
         time:
-          index <= currentIndex
-            ? eventDate.toLocaleString("en-US", {
-                day: "2-digit",
-                month: "short",
-                year: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-                timeZone: "Asia/Bangkok",
-              })
-            : "Pending",
+          state === "upcoming"
+            ? "Pending"
+            : state === "current"
+              ? formatTime(order?.updatedAt || order?.createdAt)
+              : "Done",
       };
     }),
   };
