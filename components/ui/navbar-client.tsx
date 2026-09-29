@@ -8,6 +8,7 @@ import { Menu, X, ArrowUpRight } from "lucide-react";
 
 const menuLinks = [
   { label: "Home", href: "/" },
+  { label: "Prototype", href: "/demo" },
   { label: "Living Memory", href: "/#living-memory" },
   { label: "Manifesto", href: "/#manifesto" },
   { label: "Atelier", href: "/#atelier" },

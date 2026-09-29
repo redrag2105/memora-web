@@ -1,10 +1,7 @@
 "use client";
 
 import {
-  BIO_OPTIONS,
   packageLabel,
-  packageNeedsEngraving,
-  getEngravableFromPackage,
   type RingDesign,
 } from "@/components/shop-3d/ring-studio-config";
 import type {
@@ -23,12 +20,9 @@ export type ComponentId =
   | "gemstone"
   | "size"
   | "package"
-  | "engrave-source"
-  | "placement"
-  | "adjust"
   | "ready";
 
-export type ComponentGroupId = "specs" | "package" | "engraving" | "handoff";
+export type ComponentGroupId = "specs" | "package" | "handoff";
 
 export type DesignerComponent = {
   id: ComponentId;
@@ -45,8 +39,7 @@ export type ComponentGroup = {
 const GROUP_LABELS: Record<ComponentGroupId, string> = {
   specs: "Specs",
   package: "Choose Package",
-  engraving: "Customize Engraving",
-  handoff: "Design Code",
+  handoff: "Add to cart",
 };
 
 export function buildComponentGroups(
@@ -70,28 +63,11 @@ export function buildComponentGroups(
     {
       id: "package",
       label: GROUP_LABELS.package,
-      components: [{ id: "package", label: "Biometrics", group: "package" }],
+      components: [
+        { id: "package", label: "Personalization", group: "package" },
+      ],
     },
   ];
-
-  if (packageNeedsEngraving(design.package)) {
-    const engraving: DesignerComponent[] = [];
-    if (getEngravableFromPackage(design.package).length === 2) {
-      engraving.push({
-        id: "engrave-source",
-        label: "Engraving Source",
-        group: "engraving",
-      });
-    }
-    // Placement + Adjust removed — preview uses default transform on the 3D stage.
-    if (engraving.length > 0) {
-      groups.push({
-        id: "engraving",
-        label: GROUP_LABELS.engraving,
-        components: engraving,
-      });
-    }
-  }
 
   groups.push({
     id: "handoff",
@@ -116,21 +92,13 @@ export function swatchFor(
 ): string | null {
   switch (id) {
     case "material":
-      return materials
-        ? materialSwatch(design, materials)
-        : null;
+      return materials ? materialSwatch(design, materials) : null;
     case "gemstone":
       return gemstones ? gemstoneSwatch(design, gemstones) : null;
     case "size":
       return "#1a3340";
     case "package":
-      return design.package.length > 0 ? "#c9ad7a" : "#f2ece3";
-    case "engrave-source":
-      return design.engravingSource ? "#c9ad7a" : "#f2ece3";
-    case "placement":
-      return design.placement === "inner" ? "#1a3340" : "#dcc9a0";
-    case "adjust":
-      return "#c9ad7a";
+      return design.package ? "#c9ad7a" : "#f2ece3";
     case "ready":
       return "#c9ad7a";
     default:
@@ -153,18 +121,8 @@ export function summaryFor(
       return `Size ${design.size}`;
     case "package":
       return packageLabel(design.package);
-    case "engrave-source": {
-      if (!design.engravingSource) return "Choose one";
-      return (
-        BIO_OPTIONS.find((b) => b.id === design.engravingSource)?.label ?? ""
-      );
-    }
-    case "placement":
-      return design.placement === "outer" ? "Outer Band" : "Inner Band";
-    case "adjust":
-      return `${Math.round(design.transform.orbit)}° · ${Math.round(design.transform.scale * 100)}%`;
     case "ready":
-      return "Ready for app";
+      return "Ready to save";
     default:
       return "";
   }

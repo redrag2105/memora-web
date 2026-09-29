@@ -1,5 +1,9 @@
 # BioRing — Page Roadmap
 
+> **Archived planning baseline (11/06/2026).** This roadmap describes the old
+> five-flow model. Use [`docs/new-flows/MEMORA_MAIN_FLOWS_MASTER.md`](../new-flows/MEMORA_MAIN_FLOWS_MASTER.md)
+> as the business source of truth and `/demo` as the current prototype index.
+
 Thư mục này bổ sung cho [`docs/flows/`](../flows/) — mô tả **page nào cần làm** để cover đủ 5 micro-flows (MF-01 → MF-05).
 
 | File | Mô tả |

@@ -11,31 +11,31 @@ import { BIO_ICONS, pressable } from "../constants";
 
 export function PackagePanel({
   design,
-  onToggle,
+  onChange,
 }: {
   design: RingDesign;
-  onToggle: (id: BioOption) => void;
+  onChange: (id: BioOption) => void;
 }) {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5 pt-2">
       <div className="flex items-start gap-3 rounded-2xl border border-ring-accent/35 bg-white/50 px-5 py-4">
         <Info size={18} className="mt-0.5 shrink-0 text-ring-accent" />
         <p className="font-sans text-base leading-relaxed font-light text-shop-body md:text-[1.05rem]">
-          Select one or more biometrics. Fingerprint and SoundWave can be
-          engraved on the ring — if both are selected, choose which one to
-          engrave next. Heartbeat is for your memory experience only.
+          Choose exactly one package for this ring. This is a fixed preview;
+          the actual fingerprint or waveform is collected and adjusted only
+          after the Order is created.
         </p>
       </div>
 
       <ul className="flex flex-col gap-2.5">
         {BIO_OPTIONS.map((bio) => {
           const Icon = BIO_ICONS[bio.id];
-          const checked = design.package.includes(bio.id);
+          const checked = design.package === bio.id;
           return (
             <li key={bio.id}>
               <button
                 type="button"
-                onClick={() => onToggle(bio.id)}
+                onClick={() => onChange(bio.id)}
                 className={cn(
                   pressable,
                   "flex w-full items-center gap-4 rounded-2xl border px-5 py-4 text-left",
@@ -67,7 +67,7 @@ export function PackagePanel({
                 </span>
                 <span
                   className={cn(
-                    "flex size-7 shrink-0 items-center justify-center rounded-md border transition-colors",
+                    "flex size-7 shrink-0 items-center justify-center rounded-full border transition-colors",
                     checked
                       ? "border-ring-accent bg-ring-accent text-ring-secondary"
                       : "border-ring-primary/35",

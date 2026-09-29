@@ -11,6 +11,8 @@ import { getApiBaseUrl } from "@/lib/api-base";
  * `API_BASE_URL` must end with `/api/v1`.
  */
 const GUEST_CHAT_BASE = () => `${getApiBaseUrl()}/knowledge/chat/guest`;
+const USE_PROTOTYPE_CHAT = process.env.NEXT_PUBLIC_USE_REAL_API !== "true";
+const MOCK_CHAT_STORAGE_KEY = "bioring.prototype.chat";
 
 /** LLM / RAG queries can take a while. */
 export const CHAT_QUERY_TIMEOUT_MS = 120_000;
@@ -32,6 +34,53 @@ export type ChatMessagesPage = {
   hasMore: boolean;
   nextCursor: string | null;
 };
+
+type MockChatStore = {
+  sessions: ChatSession[];
+  messages: Record<string, ChatHistoryMessage[]>;
+};
+
+function readMockChatStore(): MockChatStore {
+  if (typeof window === "undefined") return { sessions: [], messages: {} };
+  try {
+    const raw = window.localStorage.getItem(MOCK_CHAT_STORAGE_KEY);
+    return raw
+      ? (JSON.parse(raw) as MockChatStore)
+      : { sessions: [], messages: {} };
+  } catch {
+    return { sessions: [], messages: {} };
+  }
+}
+
+function writeMockChatStore(store: MockChatStore): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MOCK_CHAT_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // The chat still works for the current interaction when storage is blocked.
+  }
+}
+
+function mockId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function mockAnswer(question: string): string {
+  const normalized = question.toLowerCase();
+  if (normalized.includes("budget") || normalized.includes("price")) {
+    return "For the prototype, start with **Aurelia Line** or **Nocturne Band**. The price shown in Studio is an estimate; a Provisional Quote is created only after you continue to an Order.";
+  }
+  if (normalized.includes("sound") || normalized.includes("voice")) {
+    return "Choose the **Soundwave** package. MF-01 shows only a fixed preview. After the Order and deposit, you record or upload audio from your own device and adjust the waveform created from that audio.";
+  }
+  if (normalized.includes("finger")) {
+    return "Choose the **Fingerprint** package. The Studio uses a fixed preview; the actual fingerprint is captured in store by Staff after the Order deposit is confirmed.";
+  }
+  if (normalized.includes("two") || normalized.includes("couple")) {
+    return "Add Ring Item 2 in Studio. If both rings use the same package, you will explicitly choose a **shared** or **separate** source. Each ring still keeps its own design and Memory.";
+  }
+  return "I can help you compare **Fingerprint** and **Soundwave**, choose a material, or configure one or two rings before adding them to your cart. I only recommend options—the final choice remains yours.";
+}
 
 function unwrapData<T>(payload: unknown): T {
   if (
@@ -135,9 +184,9 @@ function normalizeQueryResponse(raw: unknown): ChatQueryResponse {
 }
 
 function normalizeSession(raw: unknown): ChatSession {
-  const root = unwrapData<
-    ChatSession | { session: ChatSession; id?: string }
-  >(raw);
+  const root = unwrapData<ChatSession | { session: ChatSession; id?: string }>(
+    raw,
+  );
 
   if (
     typeof root === "object" &&
@@ -174,9 +223,21 @@ export function setStoredGuestChatSessionId(sessionId: string | null): void {
 }
 
 /** POST /api/v1/knowledge/chat/guest/sessions */
-export async function createChatSession(
-  title?: string,
-): Promise<ChatSession> {
+export async function createChatSession(title?: string): Promise<ChatSession> {
+  if (USE_PROTOTYPE_CHAT) {
+    const store = readMockChatStore();
+    const now = new Date().toISOString();
+    const session = {
+      id: mockId("chat"),
+      title: title || "Guided consultation",
+      createdAt: now,
+      updatedAt: now,
+    } satisfies ChatSession;
+    store.sessions.unshift(session);
+    store.messages[session.id] = [];
+    writeMockChatStore(store);
+    return session;
+  }
   const raw = await guestChatFetch<unknown>("/sessions", {
     method: "POST",
     body: JSON.stringify(title ? { title } : {}),
@@ -186,10 +247,9 @@ export async function createChatSession(
 
 /** GET /api/v1/knowledge/chat/guest/sessions */
 export async function listChatSessions(): Promise<ChatSession[]> {
+  if (USE_PROTOTYPE_CHAT) return readMockChatStore().sessions;
   const raw = await guestChatFetch<unknown>("/sessions", { method: "GET" });
-  const data = unwrapData<
-    ChatSession[] | { sessions: ChatSession[] }
-  >(raw);
+  const data = unwrapData<ChatSession[] | { sessions: ChatSession[] }>(raw);
   if (Array.isArray(data)) return data;
   if (
     typeof data === "object" &&
@@ -238,6 +298,10 @@ export async function getChatMessages(
   sessionId: string,
   opts: { limit?: number; before?: string | null } = {},
 ): Promise<ChatMessagesPage> {
+  if (USE_PROTOTYPE_CHAT) {
+    const messages = readMockChatStore().messages[sessionId] ?? [];
+    return { messages, hasMore: false, nextCursor: null };
+  }
   const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
   const params = new URLSearchParams({ limit: String(limit) });
   if (opts.before) params.set("before", opts.before);
@@ -275,9 +339,63 @@ export async function getChatMessages(
  * If the cookie was dropped (cross-origin SameSite) and the stored
  * chatSessionId belongs to another guest, BE returns 404 — recreate once.
  */
-export async function askChat(
-  body: ChatQueryBody,
-): Promise<ChatQueryResponse> {
+export async function askChat(body: ChatQueryBody): Promise<ChatQueryResponse> {
+  if (USE_PROTOTYPE_CHAT) {
+    let sessionId = body.chatSessionId;
+    if (!sessionId) {
+      const session = await createChatSession(
+        body.question.slice(0, 80) || "Guided consultation",
+      );
+      sessionId = session.id;
+      setStoredGuestChatSessionId(sessionId);
+    }
+
+    const store = readMockChatStore();
+    const now = new Date().toISOString();
+    const answer = mockAnswer(body.question);
+    const userMessage: ChatHistoryMessage = {
+      id: mockId("user"),
+      sessionId,
+      role: "user",
+      content: body.question,
+      createdAt: now,
+    };
+    const assistantMessage: ChatHistoryMessage = {
+      id: mockId("assistant"),
+      sessionId,
+      role: "assistant",
+      content: answer,
+      intent: "guided_selling",
+      type: "answer",
+      createdAt: now,
+    };
+    store.messages[sessionId] = [
+      ...(store.messages[sessionId] ?? []),
+      userMessage,
+      assistantMessage,
+    ];
+    store.sessions = store.sessions.map((session) =>
+      session.id === sessionId ? { ...session, updatedAt: now } : session,
+    );
+    writeMockChatStore(store);
+
+    return {
+      messageId: assistantMessage.id,
+      sessionId,
+      type: "answer",
+      intent: "guided_selling",
+      answer,
+      sources: [],
+      suggestedProducts: [],
+      suggestedPackages: [],
+      missingFields: [],
+      productFilters: {},
+      shouldAskClarifyingQuestion: false,
+      clarificationData: null,
+      suggestionChips: [],
+    };
+  }
+
   const run = async (chatSessionId?: string) => {
     let sessionId = chatSessionId;
 

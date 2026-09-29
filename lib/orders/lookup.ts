@@ -1,5 +1,3 @@
-import { apiUrl } from "@/lib/api-base";
-
 export type LookupOrder = {
   id: string;
   orderCode: string;
@@ -15,93 +13,57 @@ export type LookupOrder = {
   updatedAt?: string;
 };
 
-type ApiEnvelope<T> = {
-  data?: T;
-  order?: LookupOrder;
-};
-
-function unwrapOrder(payload: unknown): LookupOrder | null {
-  if (!payload || typeof payload !== "object") return null;
-
-  const root = payload as ApiEnvelope<{ order?: LookupOrder } | LookupOrder>;
-
-  if (root.data) {
-    const data = root.data;
-    if (typeof data === "object" && data !== null && "order" in data && data.order) {
-      return data.order;
-    }
-    if (
-      typeof data === "object" &&
-      data !== null &&
-      "orderCode" in data &&
-      typeof (data as LookupOrder).orderCode === "string"
-    ) {
-      return data as LookupOrder;
-    }
-  }
-
-  if (root.order) return root.order;
-
-  if (
-    "orderCode" in root &&
-    typeof (root as unknown as LookupOrder).orderCode === "string"
-  ) {
-    return root as unknown as LookupOrder;
-  }
-
-  return null;
-}
-
 export type LookupOrderResult =
   | { status: "found"; order: LookupOrder }
   | { status: "not_found" }
   | { status: "not_walk_in"; order: LookupOrder }
   | { status: "error"; message: string };
 
-function isWalkInOrder(order: LookupOrder): boolean {
-  const route = (order.captureRoute || "").trim().toUpperCase();
-  // Walk-in / atelier guest orders are OFFLINE in BE.
-  // Empty route still allowed (legacy rows) if order exists via public lookup.
-  return !route || route === "OFFLINE" || route === "WALK_IN" || route === "ATELIER";
-}
+const prototypeOrders: LookupOrder[] = [
+  {
+    id: "order-demo-source",
+    orderCode: "BR-DEMO",
+    status: "SOURCE_COLLECTION",
+    captureRoute: "HYBRID",
+    totalPrice: 18_400_000,
+    paidAmount: 5_520_000,
+    remainingAmount: 12_880_000,
+    customerName: "Prototype Customer",
+    createdAt: "2026-09-20T03:00:00.000Z",
+    updatedAt: "2026-09-25T08:30:00.000Z",
+  },
+  {
+    id: "order-demo-production",
+    orderCode: "BR-LOCKED",
+    status: "IN_PRODUCTION",
+    captureRoute: "HYBRID",
+    totalPrice: 18_400_000,
+    paidAmount: 12_880_000,
+    remainingAmount: 5_520_000,
+    customerName: "Prototype Customer",
+    createdAt: "2026-09-10T03:00:00.000Z",
+    updatedAt: "2026-09-25T09:15:00.000Z",
+  },
+  {
+    id: "order-demo-handover",
+    orderCode: "BR-HANDOVER",
+    status: "READY_FOR_HANDOVER",
+    captureRoute: "HYBRID",
+    totalPrice: 18_400_000,
+    paidAmount: 12_880_000,
+    remainingAmount: 5_520_000,
+    customerName: "Prototype Customer",
+    createdAt: "2026-09-01T03:00:00.000Z",
+    updatedAt: "2026-09-25T10:00:00.000Z",
+  },
+];
 
-/** POST /api/v1/orders/lookup — public guest order status by order_code. */
+/** Local prototype lookup. No request leaves the browser/server process. */
 export async function lookupOrderByCode(
   orderCode: string,
 ): Promise<LookupOrderResult> {
-  const code = orderCode.trim();
+  const code = orderCode.trim().toUpperCase();
   if (!code) return { status: "not_found" };
-
-  try {
-    const res = await fetch(apiUrl("/orders/lookup"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderCode: code }),
-      cache: "no-store",
-    });
-
-    if (res.status === 404) return { status: "not_found" };
-
-    const json: unknown = await res.json().catch(() => null);
-    if (!res.ok) {
-      return {
-        status: "error",
-        message: "Unable to look up this order right now. Please try again.",
-      };
-    }
-
-    const order = unwrapOrder(json);
-    if (!order) return { status: "not_found" };
-
-    if (!isWalkInOrder(order)) {
-      return { status: "not_walk_in", order };
-    }
-
-    return { status: "found", order };
-  } catch {
-    return {
-      status: "error",
-      message: "Unable to reach the order service. Please try again.",
-    };
-  }
+  const order = prototypeOrders.find((item) => item.orderCode === code);
+  return order ? { status: "found", order } : { status: "not_found" };
 }

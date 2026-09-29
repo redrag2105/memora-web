@@ -1,22 +1,18 @@
 import type { LookupOrder } from "@/lib/orders/lookup";
 
 export type OrderStatusCode =
-  | "AWAITING_SUBMIT"
-  | "AWAITING_DEPOSIT_1"
-  | "PENDING_REVIEW"
-  | "REVISION_REQUIRED"
-  | "AWAITING_DEPOSIT"
+  | "ORDER_CREATED"
   | "DEPOSIT_PAID"
+  | "SOURCE_COLLECTION"
+  | "SOURCES_READY"
+  | "READY_FOR_REVIEW"
+  | "MANAGER_APPROVED"
+  | "DESIGN_LOCKED"
   | "IN_PRODUCTION"
-  | "PENDING_QC"
-  | "AWAITING_REMAINING"
-  | "READY_FOR_DELIVERY"
-  | "SHIPPING"
-  | "READY_FOR_PICKUP"
-  | "DELIVERED"
-  | "COMPLETED"
-  | "REJECTED"
-  | "CANCELLED";
+  | "QC_PASSED"
+  | "READY_FOR_HANDOVER"
+  | "HANDED_OVER"
+  | "COMPLETED";
 
 export type GuestOrderStatus = {
   code: OrderStatusCode;
@@ -24,22 +20,18 @@ export type GuestOrderStatus = {
 };
 
 export const ORDER_STATUS_TIMELINE: GuestOrderStatus[] = [
-  { code: "AWAITING_SUBMIT", label: "Awaiting submit" },
-  { code: "AWAITING_DEPOSIT_1", label: "Awaiting IoT payment" },
-  { code: "PENDING_REVIEW", label: "Pending review" },
-  { code: "REVISION_REQUIRED", label: "Revision required" },
-  { code: "AWAITING_DEPOSIT", label: "Awaiting deposit" },
+  { code: "ORDER_CREATED", label: "Order created" },
   { code: "DEPOSIT_PAID", label: "Deposit paid" },
+  { code: "SOURCE_COLLECTION", label: "Collecting personalization sources" },
+  { code: "SOURCES_READY", label: "Sources accepted" },
+  { code: "READY_FOR_REVIEW", label: "Ready for review" },
+  { code: "MANAGER_APPROVED", label: "Manager approved" },
+  { code: "DESIGN_LOCKED", label: "Production design locked" },
   { code: "IN_PRODUCTION", label: "In production" },
-  { code: "PENDING_QC", label: "Pending QC" },
-  { code: "AWAITING_REMAINING", label: "Awaiting remaining payment" },
-  { code: "READY_FOR_DELIVERY", label: "Ready for delivery" },
-  { code: "SHIPPING", label: "Shipping" },
-  { code: "READY_FOR_PICKUP", label: "Ready for pickup" },
-  { code: "DELIVERED", label: "Delivered" },
+  { code: "QC_PASSED", label: "Quality check passed" },
+  { code: "READY_FOR_HANDOVER", label: "Ready for handover" },
+  { code: "HANDED_OVER", label: "Handed over" },
   { code: "COMPLETED", label: "Completed" },
-  { code: "REJECTED", label: "Rejected" },
-  { code: "CANCELLED", label: "Cancelled" },
 ];
 
 function normalizeOrderCode(code: string | string[] | undefined) {
@@ -94,10 +86,9 @@ export type GuestOrderTimeline = {
   >;
 };
 
-const WALK_IN_ONLY_MESSAGE =
-  "This status check is only for walk-in customer orders. Online / app orders are tracked in the BioRing mobile app.";
+const NOT_FOUND_MESSAGE =
+  "Try one of the prototype orders: BR-DEMO, BR-LOCKED, or BR-HANDOVER.";
 
-/** Build guest tracking timeline from lookup API order (or empty / not found). */
 export function buildGuestOrderTimeline(
   orderCodeInput: string | string[] | undefined,
   order: LookupOrder | null,
@@ -106,24 +97,18 @@ export function buildGuestOrderTimeline(
 ): GuestOrderTimeline {
   const orderCode =
     order?.orderCode?.trim() || normalizeOrderCode(orderCodeInput);
-  const currentStatus =
-    kind === "found" ? normalizeStatus(order?.status) : null;
+  const currentStatus = kind === "found" ? normalizeStatus(order?.status) : null;
   const currentIndex = currentStatus
     ? ORDER_STATUS_TIMELINE.findIndex((item) => item.code === currentStatus)
     : -1;
 
-  const isTerminalFail =
-    currentStatus === "REJECTED" || currentStatus === "CANCELLED";
-
   const resolvedMessage =
     message ||
-    (kind === "not_found"
-      ? WALK_IN_ONLY_MESSAGE
-      : kind === "not_walk_in"
-        ? WALK_IN_ONLY_MESSAGE
-        : kind === "empty"
-          ? "Enter a walk-in order code from your atelier receipt."
-          : undefined);
+    (kind === "empty"
+      ? "Enter a prototype order code to inspect its lifecycle."
+      : kind === "not_found" || kind === "not_walk_in"
+        ? NOT_FOUND_MESSAGE
+        : undefined);
 
   return {
     orderCode,
@@ -132,29 +117,18 @@ export function buildGuestOrderTimeline(
     currentStatus,
     currentIndex,
     currentLabel:
-      ORDER_STATUS_TIMELINE.find((item) => item.code === currentStatus)
-        ?.label || (kind === "found" && order ? order.status : "Not found"),
+      ORDER_STATUS_TIMELINE.find((item) => item.code === currentStatus)?.label ||
+      (kind === "found" && order ? order.status : "Not found"),
     updatedAtLabel: formatTime(order?.updatedAt || order?.createdAt),
     captureRoute: order?.captureRoute,
     message: resolvedMessage,
     items: ORDER_STATUS_TIMELINE.map((item, index) => {
-      let state: "completed" | "current" | "upcoming" = "upcoming";
-
-      if (currentIndex >= 0) {
-        if (isTerminalFail) {
-          state =
-            item.code === currentStatus
-              ? "current"
-              : index < currentIndex
-                ? "completed"
-                : "upcoming";
-        } else if (index < currentIndex) {
-          state = "completed";
-        } else if (index === currentIndex) {
-          state = "current";
-        }
-      }
-
+      const state =
+        index < currentIndex
+          ? "completed"
+          : index === currentIndex
+            ? "current"
+            : "upcoming";
       return {
         ...item,
         state,

@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BioRing Web Prototype
 
-## Getting Started
+This Next.js app is a mock-first prototype for the business flows documented in
+[`docs/new-flows`](./docs/new-flows). It does not require `bioring-be` for the
+catalog, MF-01 Design Draft, guided-selling chat, or demo order tracking.
 
-First, run the development server:
+## Run locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:5175/demo](http://localhost:5175/demo) for the prototype
+control room.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Implemented prototype boundary
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Local deterministic catalog and product detail pages.
+- MF-01 Design Draft with one or two Ring Items.
+- Exactly one Fingerprint or Soundwave package per Ring Item.
+- Shared/separate Source Plan when two Ring Items use the same package.
+- Estimated Draft price and local save/resume via `localStorage`.
+- MF-01 → MF-02 handoff with a Provisional Quote, mock 30% Deposit, and
+  package/source-plan-aware collection checklist.
+- Deterministic guided-selling chat with no network request.
+- Mock lifecycle orders: `BR-DEMO`, `BR-LOCKED`, and `BR-HANDOVER`.
 
-## Learn More
+The remainder of MF-02 and the operational MF-03–MF-06 workspaces are
+intentionally represented only by lifecycle scenarios for now.
 
-To learn more about Next.js, take a look at the following resources:
+## Data boundaries
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Catalog fixtures: `lib/prototype/catalog.ts`
+- Design Draft domain and persistence: `lib/prototype/design-draft.ts`
+- Mock order lookup: `lib/orders/lookup.ts`
+- Mock guided-selling responses: `lib/ai/chat-api.ts`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The async catalog and Draft functions are retained as repository-like
+boundaries so real API adapters can replace the mock implementations later.

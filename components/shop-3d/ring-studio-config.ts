@@ -4,10 +4,10 @@ export type WidthOption = "slim" | "classic" | "bold";
 export type StoneOption = "none" | "diamond" | "sapphire";
 export type RingSize = "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12";
 
-/** Biometric package options — multi-select yields up to 7 packages. */
-export type BioOption = "fingerprint" | "heartbeat" | "soundwave";
+/** MF-01 permits exactly one personalization package per Ring Item. */
+export type BioOption = "fingerprint" | "soundwave";
 
-/** Engraving that can be cut into the metal. Heartbeat is not engravable on-ring. */
+/** Personalization artwork supported by the MF-01 prototype. */
 export type EngravableBio = "fingerprint" | "soundwave";
 
 export type EngravingPlacement = "outer" | "inner";
@@ -49,9 +49,7 @@ export type RingDesign = {
   /** Catalog gemstone id, `"none"`, or legacy `StoneOption`. */
   gemstone: string;
   size: RingSize;
-  package: BioOption[];
-  /** Which engravable bio is applied to the ring (required when both FP + SW selected). */
-  engravingSource: EngravableBio | null;
+  package: BioOption | null;
   placement: EngravingPlacement;
   transform: EngravingTransform;
 };
@@ -84,12 +82,6 @@ export const BIO_OPTIONS: {
     engravable: true,
   },
   {
-    id: "heartbeat",
-    label: "HeartBeat",
-    description: "Capture a pulse for your memory experience (not engraved on-ring).",
-    engravable: false,
-  },
-  {
     id: "soundwave",
     label: "SoundWave",
     description: "Engrave a voice or sound waveform on the band.",
@@ -102,33 +94,23 @@ export const defaultRingDesign = (productId: string): RingDesign => ({
   metal: "yellow-gold",
   gemstone: "none",
   size: "7",
-  package: [],
-  engravingSource: null,
+  package: null,
   placement: "outer",
   transform: { orbit: 0, scale: 1, rotate: 0 },
 });
 
-export function getEngravableFromPackage(pkg: BioOption[]): EngravableBio[] {
-  const out: EngravableBio[] = [];
-  if (pkg.includes("fingerprint")) out.push("fingerprint");
-  if (pkg.includes("soundwave")) out.push("soundwave");
-  return out;
+export function getEngravableFromPackage(
+  pkg: BioOption | null,
+): EngravableBio[] {
+  return pkg ? [pkg] : [];
 }
 
-export function packageNeedsEngraving(pkg: BioOption[]): boolean {
-  return getEngravableFromPackage(pkg).length > 0;
-}
-
-/** Package-only heartbeat → design path complete after package step. */
-export function packageIsHeartbeatOnly(pkg: BioOption[]): boolean {
-  return pkg.length === 1 && pkg[0] === "heartbeat";
+export function packageNeedsEngraving(pkg: BioOption | null): boolean {
+  return pkg !== null;
 }
 
 export function resolveEngravingSource(design: RingDesign): EngravableBio | null {
-  const engravable = getEngravableFromPackage(design.package);
-  if (engravable.length === 0) return null;
-  if (engravable.length === 1) return engravable[0];
-  return design.engravingSource;
+  return design.package;
 }
 
 export function designToStudioConfig(design: RingDesign): RingStudioConfig {
@@ -174,17 +156,12 @@ export const SIZE_METRICS: Record<RingSize, { cir: string; dia: string }> = {
 };
 
 export function isDesignComplete(design: RingDesign): boolean {
-  if (design.package.length === 0) return false;
-  const engravable = getEngravableFromPackage(design.package);
-  if (engravable.length === 0) return true;
-  if (engravable.length === 1) return true;
-  return design.engravingSource !== null;
+  return design.package !== null;
 }
 
-export function packageLabel(pkg: BioOption[]): string {
-  if (pkg.length === 0) return "No package";
-  const labels = BIO_OPTIONS.filter((b) => pkg.includes(b.id)).map((b) => b.label);
-  return labels.join(" + ");
+export function packageLabel(pkg: BioOption | null): string {
+  if (!pkg) return "Choose a package";
+  return BIO_OPTIONS.find((option) => option.id === pkg)?.label ?? pkg;
 }
 
 /** Legacy USD-ish estimate used when catalog options are unavailable. */
@@ -194,7 +171,7 @@ export function estimateDesignPrice(basePrice: number, design: RingDesign): numb
   if (design.gemstone === "sapphire") total += 120;
   if (design.metal === "platinum") total += 90;
   if (design.metal === "white-gold" || design.metal === "rose-gold") total += 40;
-  total += design.package.length * 85;
+  if (design.package) total += 85;
   if (resolveEngravingSource(design)) total += 60;
   return total;
 }
@@ -207,7 +184,7 @@ export function formatVnd(usdApprox: number): string {
 
 export function buildDesignCode(design: RingDesign): string {
   const source = resolveEngravingSource(design) ?? "none";
-  const pkg = [...design.package].sort().join("+") || "none";
+  const pkg = design.package ?? "none";
   const t = design.transform;
   const raw = [
     "BR",
@@ -287,16 +264,8 @@ export function buildDesignCodeFromConfig(
     gemstone: config.stone,
     package:
       config.engraving === "fingerprint"
-        ? ["fingerprint"]
-        : config.engraving === "voice"
-          ? ["soundwave"]
-          : config.engraving === "pulse"
-            ? ["heartbeat"]
-            : [],
-    engravingSource:
-      config.engraving === "fingerprint"
         ? "fingerprint"
-        : config.engraving === "voice"
+        : config.engraving === "voice" || config.engraving === "pulse"
           ? "soundwave"
           : null,
   };

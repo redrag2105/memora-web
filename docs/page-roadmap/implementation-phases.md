@@ -1,5 +1,8 @@
 # Implementation Phases — Page Build Order
 
+> **Archived:** this sequence targets the previous five-flow model. The active
+> prototype sequence starts with the mock-first MF-01 Draft workspace.
+
 Gợi ý thứ tự triển khai để có **demo end-to-end** sớm nhất, dựa trên [`pages-to-build.md`](./pages-to-build.md).
 
 ---

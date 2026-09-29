@@ -1,5 +1,8 @@
 # Pages To Build — BioRing Web
 
+> **Archived:** route and priority assumptions below predate the six new main
+> flows in `docs/new-flows` and must not be used as the implementation contract.
+
 > Đối chiếu 5 flow docs (`docs/flows/mf-01` … `mf-05`) với codebase hiện tại.  
 > **Legend:** ✅ Có · 🟡 Partial · ❌ Chưa có
 

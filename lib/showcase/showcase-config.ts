@@ -74,7 +74,7 @@ export const SHOWCASE_FEATURES = [
   {
     eyebrow: "Biometrics",
     title: "Touch becomes identity",
-    body: "Fingerprint and heartbeat capture at partner stores — a bond you can wear, not just remember.",
+    body: "Fingerprint capture at partner stores and personal soundwave upload — a bond you can wear, not just remember.",
     image: RING_IMAGES.silverSlate,
     align: "left" as const,
   },
@@ -89,7 +89,7 @@ export const SHOWCASE_STORY_CHAPTERS = [
   {
     index: "02",
     headline: "Every touch leaves a trace.",
-    body: "Fingerprint and heartbeat capture — identity woven into the metal itself.",
+    body: "Fingerprint and soundwave personalization — memory woven into the metal itself.",
   },
   {
     index: "03",

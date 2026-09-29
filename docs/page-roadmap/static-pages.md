@@ -1,5 +1,8 @@
 # Pages Có Thể Code Cứng (Không Cần API)
 
+> **Archived reference:** specific routes and rules below are from the previous
+> flow baseline. Keep only the general mock-first implementation guidance.
+
 > Trang/shell UI có thể làm **ngay** với mock data, `localStorage`, hoặc file JSON tĩnh.  
 > Khi có API, chỉ thay data layer — giữ nguyên UI.
 

@@ -28,12 +28,7 @@ export function collectionProductToStudioConfig(
 
   let engraving: RingStudioConfig["engraving"] = "fingerprint";
   if (
-    engravingText.includes("pulse") ||
-    engravingText.includes("heartbeat") ||
-    engravingText.includes("wave")
-  ) {
-    engraving = "pulse";
-  } else if (
+    engravingText.includes("wave") ||
     engravingText.includes("voice") ||
     engravingText.includes("phrase") ||
     engravingText.includes("vow")

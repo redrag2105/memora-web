@@ -1,7 +1,6 @@
 "use client";
 
 import { prepareRingModelScene } from "@/components/3d/prepare-ring-model";
-import { RING_MODEL_PATH } from "@/components/3d/ring-model-config";
 import { useFrame, useLoader } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -240,7 +239,73 @@ function buildSurfaceMaterial(
   });
 }
 
-export function RingModel({
+function ProceduralRingModel({
+  config,
+  autoRotate = true,
+}: RingModelProps) {
+  const groupRef = useRef<THREE.Group>(null);
+  const metalColor = config.metalColor ?? getMetalColor(config.metal);
+  const finishDefaults = getFinishParams(config.finish);
+  const roughness = config.finishRoughness ?? finishDefaults.roughness;
+  const metalness = config.finishMetalness ?? finishDefaults.metalness;
+  const tubeRadius = getTubeRadius(config.width);
+  const stoneColor =
+    config.stoneColor ??
+    (config.stone === "sapphire" ? "#4a6fa5" : "#f4f7ff");
+
+  useFrame((_, delta) => {
+    if (!groupRef.current || !autoRotate) return;
+    groupRef.current.rotation.y += delta * 0.42;
+  });
+
+  return (
+    <group ref={groupRef} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh castShadow receiveShadow>
+        <torusGeometry args={[1, tubeRadius, 48, 160]} />
+        <meshStandardMaterial
+          color={metalColor}
+          roughness={roughness}
+          metalness={metalness}
+          envMapIntensity={1.35}
+        />
+      </mesh>
+
+      {config.stone !== "none" ? (
+        <group position={[0, 1 + tubeRadius * 0.35, 0]}>
+          <mesh castShadow>
+            <octahedronGeometry args={[tubeRadius * 1.35, 1]} />
+            <meshPhysicalMaterial
+              color={stoneColor}
+              roughness={config.stoneRoughness ?? 0.04}
+              metalness={config.stoneMetalness ?? 0}
+              transmission={config.stoneTransmission ?? 0.92}
+              ior={config.stoneIor ?? 2.2}
+              thickness={0.8}
+              envMapIntensity={2}
+            />
+          </mesh>
+          <mesh position={[0, -tubeRadius * 0.5, 0]}>
+            <cylinderGeometry
+              args={[
+                tubeRadius * 0.35,
+                tubeRadius * 0.55,
+                tubeRadius * 0.6,
+                16,
+              ]}
+            />
+            <meshStandardMaterial
+              color={metalColor}
+              roughness={roughness}
+              metalness={metalness}
+            />
+          </mesh>
+        </group>
+      ) : null}
+    </group>
+  );
+}
+
+function LoadedRingModel({
   config,
   autoRotate = true,
   activeSurface = "fingerprint",
@@ -253,7 +318,7 @@ export function RingModel({
   const finishDefaults = getFinishParams(config.finish);
   const roughness = config.finishRoughness ?? finishDefaults.roughness;
   const metalness = config.finishMetalness ?? finishDefaults.metalness;
-  const modelUrl = config.modelUrl?.trim() || RING_MODEL_PATH;
+  const modelUrl = config.modelUrl?.trim() as string;
   const gltf = useLoader(GLTFLoader, modelUrl);
 
   const loadedMaps = useLoader(THREE.TextureLoader, [
@@ -542,5 +607,18 @@ export function RingModel({
         </group>
       )}
     </group>
+  );
+}
+
+/**
+ * Catalog GLBs are optional in prototype mode. Keep loader hooks isolated in a
+ * child component so an absent URL renders deterministic procedural geometry
+ * instead of requesting the legacy, nonexistent `/models/ring.glb` asset.
+ */
+export function RingModel(props: RingModelProps) {
+  return props.config.modelUrl?.trim() ? (
+    <LoadedRingModel {...props} />
+  ) : (
+    <ProceduralRingModel {...props} />
   );
 }

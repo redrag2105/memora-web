@@ -16,28 +16,36 @@ import type {
   StudioGemstoneOption,
   StudioMaterialOption,
 } from "@/lib/catalog/studio-options";
+import { getPrototypeProduct } from "@/lib/prototype/catalog";
+import type { PrototypeDesignDraft } from "@/lib/prototype/design-draft";
 import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
 import { pressable } from "./constants";
 
 type ComponentsMenuProps = {
   open: boolean;
+  draft: PrototypeDesignDraft;
+  activeRingId: string;
   groups: ComponentGroup[];
   design: RingDesign;
   materials: StudioMaterialOption[];
   gemstones: StudioGemstoneOption[];
   currentId?: ComponentId;
+  onSelectRing: (ringId: string) => void;
   onSelect: (id: ComponentId) => void;
   onClose: () => void;
 };
 
 export function ComponentsMenu({
   open,
+  draft,
+  activeRingId,
   groups,
   design,
   materials,
   gemstones,
   currentId,
+  onSelectRing,
   onSelect,
   onClose,
 }: ComponentsMenuProps) {
@@ -46,9 +54,20 @@ export function ComponentsMenu({
   const overlayRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const count = groups.reduce((n, g) => n + g.components.length, 0);
+  const activeRingIndex = Math.max(
+    0,
+    draft.items.findIndex((item) => item.id === activeRingId),
+  );
 
   useEffect(() => {
-    if (open) setPresent(true);
+    if (!open) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) setPresent(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [open]);
 
   useGSAP(
@@ -136,14 +155,14 @@ export function ComponentsMenu({
                 "mb-2.5 text-[11px] tracking-[0.36em] text-ring-accent md:text-xs",
               )}
             >
-              Overview
+              Studio overview
             </p>
             <div className="flex items-baseline gap-3">
               <h2 className="font-serif text-3xl font-medium text-ring-primary md:text-4xl">
-                Components
+                Ring menu
               </h2>
               <span className="font-serif text-2xl text-ring-accent/55 italic md:text-3xl">
-                {count}
+                {activeRingIndex + 1}/{draft.items.length}
               </span>
             </div>
           </div>
@@ -160,7 +179,99 @@ export function ComponentsMenu({
           </button>
         </div>
 
-        <div className="relative flex flex-col gap-10">
+        <div className="relative mb-9">
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <h3
+              className={cn(
+                tw.label,
+                "text-[11px] tracking-[0.34em] text-shop-muted md:text-xs",
+              )}
+            >
+              Choose a ring
+            </h3>
+            <span className="font-sans text-[10px] tracking-[0.14em] text-shop-muted uppercase">
+              {draft.items.length === 1 ? "1 item" : "2 items"}
+            </span>
+          </div>
+          <div
+            className={cn(
+              "grid gap-3",
+              draft.items.length === 2 ? "md:grid-cols-2" : "max-w-xl",
+            )}
+          >
+            {draft.items.map((item, index) => {
+              const selected = item.id === activeRingId;
+              const product = getPrototypeProduct(item.design.productId);
+              const packageLabel = item.design.package
+                ? item.design.package === "fingerprint"
+                  ? "Fingerprint"
+                  : "Soundwave"
+                : "Package not selected";
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-menu-item
+                  onClick={() => onSelectRing(item.id)}
+                  className={cn(
+                    pressable,
+                    "group flex min-w-0 items-center gap-4 rounded-2xl border p-4 text-left",
+                    selected
+                      ? "border-ring-primary bg-ring-primary text-white shadow-[0_12px_30px_rgba(10,21,25,0.12)]"
+                      : "border-ring-accent/25 bg-white/45 text-ring-primary hover:border-ring-accent/60 hover:bg-white/70",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "grid size-10 shrink-0 place-items-center rounded-xl border font-serif text-lg",
+                      selected
+                        ? "border-white/15 bg-white/10 text-ring-accent-soft"
+                        : "border-ring-accent/20 bg-ring-accent/10 text-ring-primary",
+                    )}
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={cn(
+                        "block truncate font-serif text-xl",
+                        selected ? "text-white" : "text-ring-primary",
+                      )}
+                    >
+                      {product?.name ?? item.name}
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-1 block truncate font-sans text-[10px] tracking-[0.14em] uppercase",
+                        selected ? "text-white/55" : "text-shop-muted",
+                      )}
+                    >
+                      {packageLabel}
+                    </span>
+                  </span>
+                  {selected ? (
+                    <Check
+                      size={18}
+                      className="shrink-0 text-ring-accent-soft"
+                      strokeWidth={2.5}
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="relative flex flex-col gap-10 border-t border-ring-accent/12 pt-8">
+          <div className="flex items-baseline justify-between gap-4">
+            <h3 className="font-serif text-2xl text-ring-primary">
+              Ring {activeRingIndex + 1} components
+            </h3>
+            <span className="font-serif text-xl text-ring-accent/55 italic">
+              {count}
+            </span>
+          </div>
           {groups.map((group) => (
             <section key={group.id}>
               <h3
@@ -202,12 +313,7 @@ export function ComponentsMenu({
                             {comp.label}
                           </span>
                           <span className="mt-0.5 block truncate font-sans text-sm text-shop-muted">
-                            {summaryFor(
-                              design,
-                              comp.id,
-                              materials,
-                              gemstones,
-                            )}
+                            {summaryFor(design, comp.id, materials, gemstones)}
                           </span>
                         </span>
                         {active && (

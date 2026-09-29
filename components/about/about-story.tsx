@@ -13,17 +13,17 @@ const storyContent = [
   {
     year: "2019",
     title: "The atelier opens",
-    text: "BioRing began in a small goldsmith studio where our founder asked a simple question: what if a ring could hold more than metal — voice, pulse, and touch, preserved forever?",
+    text: "BioRing began in a small goldsmith studio where our founder asked a simple question: what if a ring could hold more than metal — voice and touch, preserved forever?",
   },
   {
     year: "2021",
     title: "Biometric capture",
-    text: "We paired master craftsmen with IoT sensors at the atelier. Fingerprint, heartbeat, and voice could finally be translated into precise engravings — not symbols, but data made beautiful.",
+    text: "We paired master craftsmen with supported capture tools. Fingerprint and voice could be translated into precise engravings — not symbols, but memory made beautiful.",
   },
   {
     year: "2023",
     title: "Ring Studio",
-    text: "Ring Studio launched online: design metal, stone, and width without sign-in. Thousands of design codes now travel from screen to atelier, where each piece is completed by hand.",
+    text: "Ring Studio launched online: design metal, stone, and width without sign-in. Configured rings can move from cart to Order or sync to another device before each piece is completed by hand.",
   },
   {
     year: "2026",
@@ -88,7 +88,9 @@ export function AboutStory() {
       <div className="mx-auto max-w-5xl px-6 lg:px-8">
         {/* Section header */}
         <div className="mb-20 lg:mb-32">
-          <span className={cn(tw.label, "text-ring-primary/45")}>Our story</span>
+          <span className={cn(tw.label, "text-ring-primary/45")}>
+            Our story
+          </span>
           <h2 className="mt-4 max-w-2xl font-serif text-4xl leading-tight font-medium text-ring-primary lg:text-5xl xl:text-6xl">
             A journey of growth,
             <br />

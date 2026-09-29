@@ -8,7 +8,7 @@ import { tw } from "@/lib/ui/bioring-tw";
 import { cn } from "@/lib/utils";
 
 const STORY_NOTES = [
-  "A sketch becomes a private design code.",
+  "A sketch becomes a configured cart item.",
   "Hands and biometric traces enter the atelier.",
   "Metal, stone, and memory are shaped together.",
   "The ring leaves with a secret only one person can open.",

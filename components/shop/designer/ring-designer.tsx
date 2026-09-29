@@ -3,10 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   defaultRingDesign,
-  getEngravableFromPackage,
-  isDesignComplete,
   type BioOption,
   type RingDesign,
 } from "@/components/shop-3d/ring-studio-config";
@@ -15,7 +15,7 @@ import {
   flattenComponents,
   type ComponentId,
 } from "@/components/shop/atelier/designer-types";
-import { createDesignDraft } from "@/lib/catalog/design-drafts";
+import { saveDesignToCart } from "@/lib/catalog/design-drafts";
 import {
   buildStudioGemstoneOptions,
   buildStudioMaterialOptions,
@@ -24,19 +24,31 @@ import {
   estimateCatalogDesignPrice,
   formatCatalogPrice,
 } from "@/lib/catalog/studio-options";
+import {
+  addProductRing,
+  createPrototypeDraft,
+  loadPrototypeDraft,
+  removeSecondRing,
+  savePrototypeDraft,
+  savePrototypeOrderSelection,
+  touchDraft,
+  validatePrototypeDraft,
+  type PrototypeDesignDraft,
+} from "@/lib/prototype/design-draft";
+import { getPrototypeCustomerSession } from "@/lib/prototype/auth";
+import { getPrototypeProduct } from "@/lib/prototype/catalog";
+import { createPrototypeOrderId } from "@/lib/prototype/orders";
 import type { CatalogGemstone, CatalogMaterial } from "@/types/catalog";
 import { ComponentsMenu } from "./components-menu";
 import { DesignCodeModal } from "./design-code-modal";
 import { DesignerBottomPanel } from "./designer-bottom-panel";
 import { DesignerHeader } from "./designer-header";
 import { DesignerStage } from "./designer-stage";
+import { DraftRingSwitcher } from "./draft-ring-switcher";
 import {
-  AdjustPanel,
-  EngraveSourcePanel,
   GemstonePanel,
   MaterialPanel,
   PackagePanel,
-  PlacementPanel,
   ReadyPanel,
   SizePanel,
 } from "./panels";
@@ -45,6 +57,9 @@ import {
   useDesignerReveal,
 } from "./use-designer-motion";
 import { RING_MOTION_DEFAULT } from "./constants";
+import { AddRingPicker } from "./add-ring-picker";
+import { CartSyncDialog } from "./cart-sync-dialog";
+import { PrototypeLoginDialog } from "./prototype-login-dialog";
 
 gsap.registerPlugin(useGSAP);
 
@@ -67,17 +82,10 @@ export function RingDesigner({
   availableMaterials,
   availableGemstones,
 }: RingDesignerProps) {
-  const materials = useMemo(
-    () => buildStudioMaterialOptions(availableMaterials),
-    [availableMaterials],
-  );
-  const gemstones = useMemo(
-    () => buildStudioGemstoneOptions(availableGemstones),
-    [availableGemstones],
-  );
+  const router = useRouter();
 
-  const [design, setDesign] = useState<RingDesign>(() =>
-    availableMaterials?.length
+  const [draft, setDraft] = useState<PrototypeDesignDraft>(() => {
+    const initialDesign = availableMaterials?.length
       ? defaultCatalogRingDesign(productId, {
           materials: buildStudioMaterialOptions(availableMaterials),
           gemstones: buildStudioGemstoneOptions(availableGemstones),
@@ -86,24 +94,23 @@ export function RingDesigner({
       : {
           ...defaultRingDesign(productId),
           gemstone: "diamond",
-        },
-  );
-  // If options change or legacy "none" is selected, force a real stone.
-  useEffect(() => {
-    if (gemstones.length === 0) return;
-    const valid = gemstones.some((g) => g.id === design.gemstone);
-    if (!valid || design.gemstone === "none") {
-      setDesign((prev) => ({ ...prev, gemstone: gemstones[0].id }));
-    }
-  }, [design.gemstone, gemstones]);
+        };
+    return createPrototypeDraft(productId, initialDesign, productName);
+  });
+  const [activeRingId, setActiveRingId] = useState("ring-1");
   const [componentIndex, setComponentIndex] = useState(0);
   const [panelOpen, setPanelOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [reviewAction, setReviewAction] = useState<"cart" | "order">("cart");
   const [generating, setGenerating] = useState(false);
-  const [designCode, setDesignCode] = useState("");
+  const [syncToken, setSyncToken] = useState("");
+  const [savedCartItemCount, setSavedCartItemCount] = useState(0);
+  const [syncPromptOpen, setSyncPromptOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
+  const [addRingOpen, setAddRingOpen] = useState(false);
+  const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
 
   const panelBodyRef = useRef<HTMLDivElement>(null);
   const panelInnerRef = useRef<HTMLDivElement>(null);
@@ -117,14 +124,86 @@ export function RingDesigner({
   const handStageRef = useRef<HTMLDivElement>(null);
   const handImageRef = useRef<HTMLImageElement>(null);
   const lightSweepRef = useRef<HTMLDivElement>(null);
-  const ctaRef = useRef<HTMLButtonElement>(null);
+
+  const activeItem =
+    draft.items.find((item) => item.id === activeRingId) ?? draft.items[0];
+  const design = activeItem.design;
+  const activeCatalogProduct = getPrototypeProduct(design.productId);
+  const activeProductName = activeCatalogProduct?.name ?? activeItem.name;
+  const activeModel3dUrl =
+    activeCatalogProduct?.model3dUrl ??
+    (design.productId === productId ? model3dUrl : undefined);
+  const materials = useMemo(
+    () =>
+      buildStudioMaterialOptions(
+        activeCatalogProduct?.availableMaterials ??
+          (design.productId === productId ? availableMaterials : []),
+      ),
+    [activeCatalogProduct, availableMaterials, design.productId, productId],
+  );
+  const gemstones = useMemo(
+    () =>
+      buildStudioGemstoneOptions(
+        activeCatalogProduct?.availableGemstones ??
+          (design.productId === productId ? availableGemstones : []),
+      ),
+    [activeCatalogProduct, availableGemstones, design.productId, productId],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const restoreDraft = () => {
+      if (cancelled) return;
+      const stored = loadPrototypeDraft(productId);
+      if (!stored) return;
+      setDraft(stored);
+      setActiveRingId(stored.items[0].id);
+    };
+    queueMicrotask(restoreDraft);
+    window.addEventListener("pageshow", restoreDraft);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("pageshow", restoreDraft);
+    };
+  }, [productId]);
+
+  const updateDraft = (
+    updater: (current: PrototypeDesignDraft) => PrototypeDesignDraft,
+  ) => {
+    setDraft((current) => {
+      const next = touchDraft(updater(current));
+      savePrototypeDraft(next);
+      return next;
+    });
+  };
+
+  const updateActiveDesign = (updater: (current: RingDesign) => RingDesign) => {
+    updateDraft((current) => ({
+      ...current,
+      items: current.items.map((item) =>
+        item.id === activeItem.id
+          ? { ...item, design: updater(item.design) }
+          : item,
+      ),
+    }));
+  };
+
+  // If catalog options change or a legacy "none" is restored, select a real stone.
+  useEffect(() => {
+    if (gemstones.length === 0) return;
+    const valid = gemstones.some((gemstone) => gemstone.id === design.gemstone);
+    if (!valid || design.gemstone === "none") {
+      updateActiveDesign((current) => ({
+        ...current,
+        gemstone: gemstones[0].id,
+      }));
+    }
+    // updateActiveDesign intentionally follows the currently selected Ring Item.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRingId, design.gemstone, gemstones]);
 
   const groups = useMemo(
-    () =>
-      buildComponentGroups(design, {
-        // Stones are required — always show the gemstone step.
-        includeGemstone: true,
-      }),
+    () => buildComponentGroups(design, { includeGemstone: true }),
     [design],
   );
   const components = useMemo(() => flattenComponents(groups), [groups]);
@@ -139,20 +218,39 @@ export function RingDesigner({
   }, [componentIndex, total]);
 
   const studioConfig = useMemo(
-    () => designToCatalogStudioConfig(design, materials, gemstones, model3dUrl),
-    [design, materials, gemstones, model3dUrl],
+    () =>
+      designToCatalogStudioConfig(
+        design,
+        materials,
+        gemstones,
+        activeModel3dUrl,
+      ),
+    [design, materials, gemstones, activeModel3dUrl],
   );
-  const priceLabel = formatCatalogPrice(
-    estimateCatalogDesignPrice(
-      basePrice,
-      design,
-      materials,
-      gemstones,
-      baseMaterialId,
-    ),
-  );
-  const complete = isDesignComplete(design);
-  const engravable = getEngravableFromPackage(design.package);
+  const estimatedTotal = draft.items.reduce((totalPrice, item) => {
+    const itemProduct = getPrototypeProduct(item.design.productId);
+    const itemMaterials = buildStudioMaterialOptions(
+      itemProduct?.availableMaterials ??
+        (item.design.productId === productId ? availableMaterials : []),
+    );
+    const itemGemstones = buildStudioGemstoneOptions(
+      itemProduct?.availableGemstones ??
+        (item.design.productId === productId ? availableGemstones : []),
+    );
+    return (
+      totalPrice +
+      estimateCatalogDesignPrice(
+        itemProduct?.basePrice ?? basePrice,
+        item.design,
+        itemMaterials,
+        itemGemstones,
+        itemProduct?.baseMaterialId ?? baseMaterialId,
+      )
+    );
+  }, 0);
+  const priceLabel = `Estimated ${formatCatalogPrice(estimatedTotal)}`;
+  const validation = validatePrototypeDraft(draft);
+  const complete = validation.valid;
 
   useDesignerReveal({
     refs: {
@@ -162,17 +260,16 @@ export function RingDesigner({
       handStageRef,
       handImageRef,
       lightSweepRef,
-      ctaRef,
       stepContentRef,
     },
     stepId: current?.id,
-    complete,
   });
 
   useDesignerPanelMotion({
     panelOpen,
     stepId: current?.id,
-    packageLength: design.package.length,
+    packageLength: design.package ? 1 : 0,
+    contentKey: `${complete}:${validation.issues.join("|")}`,
     rootRef,
     panelBodyRef,
     panelInnerRef,
@@ -181,65 +278,72 @@ export function RingDesigner({
   });
 
   const patch = (partial: Partial<RingDesign>) => {
-    setDesign((prev) => {
-      const next = { ...prev, ...partial };
-      if (partial.package) {
-        const nextEngravable = getEngravableFromPackage(partial.package);
-        if (nextEngravable.length === 1) {
-          next.engravingSource = nextEngravable[0];
-        } else if (nextEngravable.length === 0) {
-          next.engravingSource = null;
-        } else if (
-          next.engravingSource &&
-          !nextEngravable.includes(next.engravingSource)
-        ) {
-          next.engravingSource = null;
-        }
-      }
-      return next;
-    });
+    updateActiveDesign((currentDesign) => ({ ...currentDesign, ...partial }));
+    if (Object.hasOwn(partial, "package")) {
+      updateDraft((currentDraft) => ({ ...currentDraft, sourcePlan: null }));
+    }
   };
 
   const canGoNext = () => {
-    if (!current) return false;
-    if (safeIndex >= total - 1) return false;
-    if (current.id === "package" && design.package.length === 0) return false;
-    if (current.id === "engrave-source" && !design.engravingSource) return false;
+    if (!current || safeIndex >= total - 1) return false;
+    if (current.id === "package" && !design.package) return false;
     return true;
   };
 
-  const goPrev = () => setComponentIndex((i) => Math.max(0, i - 1));
+  const goPrev = () => setComponentIndex((index) => Math.max(0, index - 1));
   const goNext = () => {
     if (!canGoNext()) return;
-    setComponentIndex((i) => Math.min(total - 1, i + 1));
+    setComponentIndex((index) => Math.min(total - 1, index + 1));
   };
 
   const jumpTo = (id: ComponentId) => {
-    const idx = components.findIndex((c) => c.id === id);
-    if (idx >= 0) {
-      setComponentIndex(idx);
+    const index = components.findIndex((component) => component.id === id);
+    if (index >= 0) {
+      setComponentIndex(index);
       setMenuOpen(false);
       setPanelOpen(true);
     }
   };
 
-  const handleOpenReview = () => {
-    if (!complete || generating) return;
-    setDesignCode("");
-    setGenerateError(null);
-    setCopied(false);
-    setCodeOpen(true);
+  const selectRing = (ringId: string) => {
+    setActiveRingId(ringId);
+    setComponentIndex(0);
+    setPanelOpen(true);
   };
 
-  const handleCopy = async () => {
-    if (!designCode) return;
-    try {
-      await navigator.clipboard.writeText(designCode);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
+  const handleOpenAddRing = () => {
+    setAddRingOpen(true);
+  };
+
+  const handleAddRing = (secondProductId: string) => {
+    const secondProduct = getPrototypeProduct(secondProductId);
+    if (!secondProduct) return;
+    const secondDesign = defaultCatalogRingDesign(secondProduct.id, {
+      materials: buildStudioMaterialOptions(secondProduct.availableMaterials),
+      gemstones: buildStudioGemstoneOptions(secondProduct.availableGemstones),
+      baseMaterialId: secondProduct.baseMaterialId,
+    });
+    updateDraft((current) =>
+      addProductRing(current, secondDesign, secondProduct.name),
+    );
+    setActiveRingId("ring-2");
+    setComponentIndex(0);
+    setAddRingOpen(false);
+  };
+
+  const handleRemoveSecondRing = () => {
+    updateDraft(removeSecondRing);
+    setActiveRingId("ring-1");
+    setComponentIndex(0);
+  };
+
+  const handleOpenReview = (action: "cart" | "order") => {
+    if (!complete || generating) return;
+    setReviewAction(action);
+    setSyncToken("");
+    setSavedCartItemCount(0);
+    setGenerateError(null);
+    setCodeOpen(true);
   };
 
   const handleConfirm = async () => {
@@ -247,12 +351,18 @@ export function RingDesigner({
     setGenerating(true);
     setGenerateError(null);
     try {
-      const result = await createDesignDraft(design);
-      setDesignCode(result.designCode);
-      setCopied(false);
-    } catch (err) {
+      const result = await saveDesignToCart({ ...draft, sourcePlan: null });
+      setSyncToken(result.syncToken);
+      setSavedCartItemCount(result.items.length);
+      setCodeOpen(false);
+      toast.success(
+        `${result.items.length} ${result.items.length === 1 ? "ring" : "rings"} added to cart`,
+        { description: "Saved in this browser—no sign-in required." },
+      );
+      setSyncPromptOpen(true);
+    } catch (error) {
       setGenerateError(
-        err instanceof Error ? err.message : "Failed to generate design code",
+        error instanceof Error ? error.message : "Failed to add items to cart",
       );
     } finally {
       setGenerating(false);
@@ -265,12 +375,34 @@ export function RingDesigner({
     setGenerateError(null);
   };
 
-  const toggleBio = (id: BioOption) => {
-    const has = design.package.includes(id);
-    const next = has
-      ? design.package.filter((b) => b !== id)
-      : [...design.package, id];
-    patch({ package: next });
+  const handleContinueToOrder = async () => {
+    if (!complete || generating) return;
+    setGenerating(true);
+    try {
+      await saveDesignToCart({ ...draft, sourcePlan: null });
+      savePrototypeDraft({ ...draft, sourcePlan: null });
+      const orderId = pendingOrderId ?? createPrototypeOrderId();
+      setPendingOrderId(orderId);
+      savePrototypeOrderSelection(orderId, { ...draft, sourcePlan: null });
+      if (getPrototypeCustomerSession()) {
+        router.replace(`/orders/${encodeURIComponent(orderId)}`);
+      } else {
+        setCodeOpen(false);
+        setLoginOpen(true);
+      }
+    } catch (error) {
+      toast.error("Could not create the Order", {
+        description:
+          error instanceof Error ? error.message : "Please try again.",
+      });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const choosePackage = (personalizationPackage: BioOption) => {
+    if (design.package === personalizationPackage) return;
+    patch({ package: personalizationPackage });
   };
 
   return (
@@ -288,13 +420,17 @@ export function RingDesigner({
       />
 
       <DesignerHeader
-        productName={productName}
+        productName={`${activeProductName} · Ring ${draft.items.findIndex((item) => item.id === activeItem.id) + 1}`}
         priceLabel={priceLabel}
-        complete={complete}
-        generating={generating}
-        ctaRef={ctaRef}
         headerRef={headerRef}
-        onGenerate={handleOpenReview}
+      />
+
+      <DraftRingSwitcher
+        draft={draft}
+        activeRingId={activeRingId}
+        onSelect={selectRing}
+        onAdd={handleOpenAddRing}
+        onRemoveSecond={handleRemoveSecondRing}
       />
 
       <DesignerBottomPanel
@@ -308,7 +444,7 @@ export function RingDesigner({
         panelInnerRef={panelInnerRef}
         stepContentRef={stepContentRef}
         chevronRef={chevronRef}
-        onTogglePanel={() => setPanelOpen((o) => !o)}
+        onTogglePanel={() => setPanelOpen((open) => !open)}
         onPrev={goPrev}
         onNext={goNext}
         onOpenMenu={() => setMenuOpen(true)}
@@ -328,75 +464,83 @@ export function RingDesigner({
           />
         )}
         {current?.id === "size" && (
-          <SizePanel
-            value={design.size}
-            onChange={(size) => patch({ size })}
-          />
+          <SizePanel value={design.size} onChange={(size) => patch({ size })} />
         )}
         {current?.id === "package" && (
-          <PackagePanel design={design} onToggle={toggleBio} />
-        )}
-        {current?.id === "engrave-source" && (
-          <EngraveSourcePanel
-            engravable={engravable}
-            value={design.engravingSource}
-            onChange={(engravingSource) => patch({ engravingSource })}
-          />
-        )}
-        {current?.id === "placement" && (
-          <PlacementPanel
-            value={design.placement}
-            onChange={(placement) => patch({ placement })}
-          />
-        )}
-        {current?.id === "adjust" && (
-          <AdjustPanel
-            transform={design.transform}
-            onChange={(key, value) =>
-              patch({
-                transform: { ...design.transform, [key]: value },
-              })
-            }
-          />
+          <PackagePanel design={design} onChange={choosePackage} />
         )}
         {current?.id === "ready" && (
           <ReadyPanel
             complete={complete}
+            issues={validation.issues}
             generating={generating}
-            onGenerate={handleOpenReview}
+            onGenerate={() => handleOpenReview("cart")}
+            onContinueToOrder={() => handleOpenReview("order")}
           />
         )}
       </DesignerBottomPanel>
 
       <ComponentsMenu
         open={menuOpen}
+        draft={draft}
+        activeRingId={activeRingId}
         groups={groups}
         design={design}
         materials={materials}
         gemstones={gemstones}
         currentId={current?.id}
+        onSelectRing={selectRing}
         onSelect={jumpTo}
         onClose={() => setMenuOpen(false)}
       />
 
       {codeOpen ? (
         <DesignCodeModal
-          designCode={designCode || null}
-          design={design}
-          productName={productName}
+          action={reviewAction}
+          draft={draft}
           priceLabel={priceLabel}
-          materials={materials}
-          gemstones={gemstones}
           confirming={generating}
           error={generateError}
-          copied={copied}
           onClose={handleCloseModal}
           onConfirm={() => {
-            void handleConfirm();
+            if (reviewAction === "cart") {
+              void handleConfirm();
+            } else {
+              void handleContinueToOrder();
+            }
           }}
-          onCopy={() => {
-            void handleCopy();
+        />
+      ) : null}
+
+      {syncPromptOpen && syncToken ? (
+        <CartSyncDialog
+          itemCount={savedCartItemCount}
+          syncToken={syncToken}
+          onClose={() => setSyncPromptOpen(false)}
+        />
+      ) : null}
+
+      {loginOpen ? (
+        <PrototypeLoginDialog
+          onClose={() => setLoginOpen(false)}
+          onSuccess={(session) => {
+            setLoginOpen(false);
+            toast.success(`Logged in as ${session.email}`);
+            const orderId = pendingOrderId ?? createPrototypeOrderId();
+            savePrototypeOrderSelection(orderId, {
+              ...draft,
+              sourcePlan: null,
+            });
+            router.replace(`/orders/${encodeURIComponent(orderId)}`);
           }}
+        />
+      ) : null}
+
+      {addRingOpen ? (
+        <AddRingPicker
+          firstProductId={draft.items[0].design.productId}
+          onClose={() => setAddRingOpen(false)}
+          onSelectProduct={handleAddRing}
         />
       ) : null}
     </div>

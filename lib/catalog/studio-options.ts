@@ -206,8 +206,7 @@ export function defaultCatalogRingDesign(
     metal: preferredMetal?.id ?? "yellow-gold",
     gemstone: preferredGem?.id ?? "diamond",
     size: "7",
-    package: ["fingerprint"],
-    engravingSource: "fingerprint",
+    package: null,
     placement: "outer",
     // Same default placement as collection product detail preview.
     transform: { orbit: 0.15, scale: 1, rotate: 0 },
@@ -230,9 +229,6 @@ export function designToCatalogStudioConfig(
   let engraving: RingStudioConfig["engraving"] = "fingerprint";
   if (source === "soundwave") engraving = "voice";
   else if (source === "fingerprint") engraving = "fingerprint";
-  else if (design.package.length === 1 && design.package[0] === "heartbeat") {
-    engraving = "pulse";
-  }
 
   const metal: MetalOption = material?.metal ?? "yellow-gold";
   const stone: StoneOption =
@@ -298,7 +294,7 @@ export function breakdownCatalogDesignPrice(
 
   const gemstonePrice =
     gemstone && gemstone.id !== "none" ? gemstone.price : 0;
-  const packageAddon = design.package.length * PACKAGE_ADDON_VND;
+  const packageAddon = design.package ? PACKAGE_ADDON_VND : 0;
   const engravingAddon =
     getEngravableFromPackage(design.package).length > 0
       ? ENGRAVING_ADDON_VND
@@ -329,7 +325,7 @@ export function breakdownCatalogDesignPrice(
   if (packageAddon !== 0) {
     lines.push({
       key: "package",
-      label: `Bio package × ${design.package.length}`,
+      label: "Personalization package",
       amount: packageAddon,
     });
   }

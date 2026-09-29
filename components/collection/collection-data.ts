@@ -115,7 +115,7 @@ export const collectionChapters: CollectionChapter[] = [
     accent: "text-[#526775]",
     story: [
       "Nocturne collects cool metal studies — matte faces, long shadows, engraving that appears only when light rakes the band.",
-      "Pulse and print share the same quiet grammar; each product shifts width, finish, and how much the mark is allowed to speak.",
+      "Soundwave and print share the same quiet grammar; each product shifts width, finish, and how much the mark is allowed to speak.",
     ],
   },
   {
@@ -293,14 +293,14 @@ export const collectionProductEditorials: Record<
   ],
   nocturne: [
     {
-      subtitle: "Heartbeat waveform",
+      subtitle: "Personal soundwave",
       objectPosition: "object-[center_50%]",
       leadTime: "12 – 18 days",
       widthRange: "2.4 – 3.2 mm",
-      engraving: "Live pulse waveform",
+      engraving: "Customer-provided soundwave",
       finish: "Matte graphite",
       story: [
-        "Pulse is captured at the atelier and mapped as a shallow waveform that prefers dusk over daylight glare.",
+        "Audio is provided from the Customer’s personal device and mapped as a shallow waveform that prefers dusk over daylight glare.",
         "The silhouette stays architectural; the rhythm is the only ornament.",
       ],
       craftBeats: [
@@ -321,7 +321,7 @@ export const collectionProductEditorials: Record<
         },
       ],
       memoryNote:
-        "Pulse’s page keeps the waveform archive — a short note, a date, light enough to stay private.",
+        "The private page keeps the soundwave archive — a short note, a date, light enough to stay personal.",
     },
     {
       subtitle: "Brushed plane, shallow print",
@@ -359,7 +359,7 @@ export const collectionProductEditorials: Record<
       objectPosition: "object-[center_50%]",
       leadTime: "14 – 20 days",
       widthRange: "2.8 – 3.6 mm",
-      engraving: "Pulse or print, corner-set",
+      engraving: "Soundwave or print, corner-set",
       finish: "Soft-square satin",
       story: [
         "Edge borrows from joinery more than jewelry: planes meet, corners ease, engraving can sit like a seal on one face.",
@@ -374,7 +374,7 @@ export const collectionProductEditorials: Record<
         {
           label: "02 — Engraving",
           title: "Corner-set mark",
-          body: "Pulse or print placed like a maker’s stamp — one face, clear intent.",
+          body: "Soundwave or print placed like a maker’s stamp — one face, clear intent.",
         },
         {
           label: "03 — Finish",
@@ -628,7 +628,7 @@ const FALLBACK_EDITORIAL: CollectionProductEditorial = {
     {
       label: "02 — Engraving",
       title: "Your mark",
-      body: "Fingerprint, pulse, or voice pattern is cut with adjustable depth until the atelier seal.",
+      body: "Fingerprint or voice pattern is cut with adjustable depth after the production design is approved.",
     },
     {
       label: "03 — Finish",

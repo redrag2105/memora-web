@@ -1,4 +1,4 @@
-import { Fingerprint, Heart, Mic } from "lucide-react";
+import { Fingerprint, Mic } from "lucide-react";
 
 export const PANEL_CHROME = 64;
 export const PANEL_DURATION = 0.55;
@@ -15,6 +15,5 @@ export const pressable =
 
 export const BIO_ICONS = {
   fingerprint: Fingerprint,
-  heartbeat: Heart,
   soundwave: Mic,
 } as const;

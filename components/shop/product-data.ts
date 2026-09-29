@@ -72,13 +72,13 @@ export const products: Product[] = [
   },
   {
     id: "2",
-    name: "Pulse Wave Band",
-    subtitle: "Heartbeat waveform in gold",
+    name: "Whisper Wave Band",
+    subtitle: "Personal soundwave in gold",
     price: 720,
     description:
-      "Your heartbeat rendered as a continuous waveform along the band. Captured at the atelier and engraved with micron-level accuracy.",
+      "Your voice rendered as a continuous waveform along the band, generated from audio you provide on your personal device.",
     longDescription:
-      "The Pulse Wave Band transforms a live heartbeat reading into an elegant gold line — a rhythm made permanent. Pair with voice or fingerprint engraving for a fully personal composition.",
+      "The Whisper Wave Band transforms personal audio into an elegant gold line — a moment made permanent after review and approval.",
     image: "/image/ring-engraving.jpg",
     gallery: [
       "/image/ring-engraving.jpg",
@@ -86,7 +86,7 @@ export const products: Product[] = [
       "/image/ring-rose-gold.png",
     ],
     icon: Heart,
-    features: ["Live pulse capture", "Waveform engraving", "Ring Studio design"],
+    features: ["Personal audio", "Waveform engraving", "Ring Studio design"],
     badge: "NEW",
     specifications: [
       { label: "Metal", value: "14K / 18K options" },
@@ -95,7 +95,7 @@ export const products: Product[] = [
       { label: "Memory page", value: "Voice + waveform" },
     ],
     components: [
-      "Heartbeat-engraved band",
+      "Soundwave-engraved band",
       "Memory card with Secret",
       "Digital waveform archive",
       "Sizing guide",

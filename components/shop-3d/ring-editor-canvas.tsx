@@ -74,6 +74,8 @@ type RingEditorCanvasProps = {
   variant?: "studio" | "preview";
   /** Fires when wheel zoom changes (0 = far, 1 = near). */
   onZoomChange?: ViewZoomChange;
+  /** Locks the visible personalization and hides the package preview buttons. */
+  lockedSurface?: EngravableBio;
 };
 
 type CanvasCursor = "default" | "grab" | "grabbing";
@@ -281,15 +283,14 @@ function Scene({
         fov={lerpCam(FOV_FAR, FOV_NEAR, DEFAULT_VIEW_ZOOM)}
       />
 
-      <ambientLight
-        intensity={preview ? 0.5 : 0.42}
-        color="#fff8f0"
-      />
+      <ambientLight intensity={preview ? 0.5 : 0.42} color="#fff8f0" />
       <directionalLight
         position={[-2.8, 6.2, 5.0]}
         intensity={preview ? 1.1 : 1.25}
         castShadow={!preview}
-        shadow-mapSize={preview ? undefined : ([1024, 1024] as [number, number])}
+        shadow-mapSize={
+          preview ? undefined : ([1024, 1024] as [number, number])
+        }
         shadow-bias={preview ? undefined : -0.0001}
         color="#fff6ea"
       />
@@ -331,11 +332,7 @@ function Scene({
           {/* Invisible but raycastable grab volume around the ring. */}
           <mesh>
             <sphereGeometry args={[1.55, 16, 16]} />
-            <meshBasicMaterial
-              transparent
-              opacity={0}
-              depthWrite={false}
-            />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
           </mesh>
         </group>
       </group>
@@ -367,6 +364,7 @@ export function RingEditorCanvas({
   offsetX = 0,
   variant = "studio",
   onZoomChange,
+  lockedSurface,
 }: RingEditorCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const targetZRef = useRef(CAM_Z_DEFAULT);
@@ -376,8 +374,10 @@ export function RingEditorCanvas({
   const onZoomChangeRef = useRef(onZoomChange);
   const [cursor, setCursor] = useState<CanvasCursor>("default");
   const [autoRotate, setAutoRotate] = useState(true);
-  const [activeSurface, setActiveSurface] =
-    useState<EngravableBio>("fingerprint");
+  const [activeSurface, setActiveSurface] = useState<EngravableBio>(
+    lockedSurface ?? "fingerprint",
+  );
+  const displayedSurface = lockedSurface ?? activeSurface;
   const preview = variant === "preview";
   const frameLoopMode = !preview || autoRotate ? "always" : "demand";
 
@@ -390,11 +390,10 @@ export function RingEditorCanvas({
   }, []);
 
   useEffect(() => {
-    // Reset orientation + surface preview when loading a different model.
+    // Reset orientation when loading a different model or locked surface.
     spinQuatRef.current = createInitialSpinQuat();
-    setActiveSurface("fingerprint");
     invalidateRef.current?.();
-  }, [config.modelUrl]);
+  }, [config.modelUrl, lockedSurface]);
 
   useEffect(() => {
     const el = wrapperRef.current;
@@ -481,7 +480,7 @@ export function RingEditorCanvas({
             offsetX={offsetX}
             preview={preview}
             autoRotate={autoRotate}
-            activeSurface={activeSurface}
+            activeSurface={displayedSurface}
           />
         </Suspense>
       </Canvas>
@@ -498,50 +497,52 @@ export function RingEditorCanvas({
               : "top-[min(42%,18rem)] left-4 flex-col md:left-6",
           )}
         >
-          {(
-            [
-              {
-                id: "fingerprint" as const,
-                label: "Fingerprint",
-                Icon: Fingerprint,
-              },
-              {
-                id: "soundwave" as const,
-                label: "Soundwave",
-                Icon: AudioLines,
-              },
-            ] as const
-          ).map((option) => {
-            const active = activeSurface === option.id;
-            const Icon = option.Icon;
-            return (
-              <button
-                key={option.id}
-                type="button"
-                title={option.label}
-                aria-label={option.label}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => {
-                  setActiveSurface(option.id);
-                  invalidateRef.current?.();
-                }}
-                className={cn(
-                  "flex size-11 items-center justify-center rounded-full border backdrop-blur-md transition-[transform,colors,box-shadow,background-color] duration-300 ease-out",
-                  "active:scale-95",
-                  active
-                    ? "border-ring-primary/25 bg-ring-primary text-white shadow-[0_8px_22px_rgba(26,32,44,0.22)]"
-                    : "border-ring-primary/12 bg-white/70 text-ring-primary/55 shadow-[0_4px_14px_rgba(26,32,44,0.06)] hover:border-ring-primary/22 hover:bg-white/90 hover:text-ring-primary",
-                )}
-                aria-pressed={active}
-              >
-                <Icon
-                  size={18}
-                  strokeWidth={active ? 1.75 : 1.5}
-                  absoluteStrokeWidth
-                />
-              </button>
-            );
-          })}
+          {!lockedSurface
+            ? (
+                [
+                  {
+                    id: "fingerprint" as const,
+                    label: "Fingerprint",
+                    Icon: Fingerprint,
+                  },
+                  {
+                    id: "soundwave" as const,
+                    label: "Soundwave",
+                    Icon: AudioLines,
+                  },
+                ] as const
+              ).map((option) => {
+                const active = activeSurface === option.id;
+                const Icon = option.Icon;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    title={option.label}
+                    aria-label={option.label}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() => {
+                      setActiveSurface(option.id);
+                      invalidateRef.current?.();
+                    }}
+                    className={cn(
+                      "flex size-11 cursor-pointer items-center justify-center rounded-full border backdrop-blur-md transition-[transform,colors,box-shadow,background-color] duration-300 ease-out",
+                      "active:scale-95",
+                      active
+                        ? "border-ring-primary/25 bg-ring-primary text-white shadow-[0_8px_22px_rgba(26,32,44,0.22)]"
+                        : "border-ring-primary/12 bg-white/70 text-ring-primary/55 shadow-[0_4px_14px_rgba(26,32,44,0.06)] hover:border-ring-primary/22 hover:bg-white/90 hover:text-ring-primary",
+                    )}
+                    aria-pressed={active}
+                  >
+                    <Icon
+                      size={18}
+                      strokeWidth={active ? 1.75 : 1.5}
+                      absoluteStrokeWidth
+                    />
+                  </button>
+                );
+              })
+            : null}
 
           <button
             type="button"
@@ -554,7 +555,7 @@ export function RingEditorCanvas({
               invalidateRef.current?.();
             }}
             className={cn(
-              "flex size-11 items-center justify-center rounded-full border backdrop-blur-md transition-[transform,colors,box-shadow,background-color] duration-300 ease-out active:scale-95",
+              "flex size-11 cursor-pointer items-center justify-center rounded-full border backdrop-blur-md transition-[transform,colors,box-shadow,background-color] duration-300 ease-out active:scale-95",
               autoRotate
                 ? "border-ring-accent/35 bg-ring-accent/90 text-ring-secondary shadow-[0_8px_22px_rgba(201,173,122,0.28)]"
                 : "border-ring-primary/12 bg-white/70 text-ring-primary/45 shadow-[0_4px_14px_rgba(26,32,44,0.06)] hover:border-ring-primary/22 hover:bg-white/90 hover:text-ring-primary",

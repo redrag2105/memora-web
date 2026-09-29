@@ -11,7 +11,7 @@ export const MORPH_STORY_A =
   "Every ring begins as an idea — refined in Ring Studio, perfected at the atelier, and preserved forever in a private memory card.";
 
 export const MORPH_STORY_B =
-  "Fingerprint, heartbeat, and voice — captured at the atelier and engraved in gold with micron-level precision, unique to you alone.";
+  "Fingerprint and voice — collected through their supported channels and engraved in gold with micron-level precision, unique to you alone.";
 
 /** @deprecated Use MORPH_STORY_A */
 export const MORPH_STORY = MORPH_STORY_A;

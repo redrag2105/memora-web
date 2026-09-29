@@ -25,7 +25,7 @@ const teamMembers = [
     role: "Head of atelier technology",
     image:
       "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?q=80&w=2070&auto=format&fit=crop",
-    bio: "Built the IoT capture stack for fingerprint, pulse, and voice at the atelier.",
+    bio: "Built the supported capture journey for in-store fingerprints and customer-provided soundwaves.",
   },
   {
     name: "Sarah Williams",
@@ -52,7 +52,7 @@ const processSteps = [
   {
     title: "Capture",
     image: "/image/ring-fingerprint-gold.jpeg",
-    description: "Live biometrics at the atelier, mapped to your approved design.",
+    description: "Supported source collection mapped to the Customer-approved design.",
   },
   {
     title: "Deliver",
