@@ -1,6 +1,6 @@
 "use client";
 
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 import Image from "next/image";
@@ -18,7 +18,7 @@ const teamMembers = [
     role: "Founder & creative director",
     image:
       "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=1976&auto=format&fit=crop",
-    bio: "Goldsmith and product designer. Founded BioRing to merge biometric data with hand engraving.",
+    bio: "Goldsmith and product designer. Founded Memora to merge biometric data with hand engraving.",
   },
   {
     name: "David Park",
@@ -47,12 +47,14 @@ const processSteps = [
   {
     title: "Design",
     image: "/image/ring-engraving.jpg",
-    description: "Ring Studio online — metal, stone, width, and engraving layout.",
+    description:
+      "Ring Studio online — metal, stone, width, and engraving layout.",
   },
   {
     title: "Capture",
     image: "/image/ring-fingerprint-gold.jpeg",
-    description: "Supported source collection mapped to the Customer-approved design.",
+    description:
+      "Supported source collection mapped to the Customer-approved design.",
   },
   {
     title: "Deliver",
@@ -108,7 +110,12 @@ export function AboutTeam() {
                 <h3 className="team-name text-lg font-medium text-ring-primary">
                   {member.name}
                 </h3>
-                <p className={cn(tw.bodySm, "team-name mt-1 text-ring-primary/50")}>
+                <p
+                  className={cn(
+                    tw.bodySm,
+                    "team-name mt-1 text-ring-primary/50",
+                  )}
+                >
                   {member.role}
                 </p>
               </div>
@@ -128,7 +135,9 @@ export function AboutProcess() {
     <section className={cn(tw.surfaceLight, "py-32")}>
       <div className={tw.container}>
         <div className="mb-20 max-w-2xl">
-          <span className={cn(tw.label, "text-ring-primary/45")}>Our process</span>
+          <span className={cn(tw.label, "text-ring-primary/45")}>
+            Our process
+          </span>
           <h2
             ref={headingRef}
             className="mt-4 font-serif text-4xl leading-tight font-medium text-ring-primary lg:text-5xl"
@@ -148,16 +157,29 @@ export function AboutProcess() {
               </div>
 
               <div
-                className={cn(luxuryFrame, "relative aspect-[4/3] overflow-hidden")}
+                className={cn(
+                  luxuryFrame,
+                  "relative aspect-[4/3] overflow-hidden",
+                )}
               >
-                <Image src={step.image} alt={step.title} fill className="object-cover" />
+                <Image
+                  src={step.image}
+                  alt={step.title}
+                  fill
+                  className="object-cover"
+                />
               </div>
 
               <div className="mt-6">
                 <h3 className="team-name font-serif text-2xl font-medium text-ring-primary">
                   {step.title}
                 </h3>
-                <p className={cn(tw.bodyLg, "team-name mt-3 text-ring-primary/65")}>
+                <p
+                  className={cn(
+                    tw.bodyLg,
+                    "team-name mt-3 text-ring-primary/65",
+                  )}
+                >
                   {step.description}
                 </p>
               </div>

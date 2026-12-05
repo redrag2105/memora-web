@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -17,9 +24,9 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap-setup";
 import {
-  BIORING_EASE_IN,
-  BIORING_EASE_OUT,
-} from "@/components/landing/bioring-motion";
+  MEMORA_EASE_IN,
+  MEMORA_EASE_OUT,
+} from "@/components/landing/memora-motion";
 import {
   askChat,
   getChatMessages,
@@ -42,7 +49,7 @@ import type {
   SuggestedProduct,
 } from "@/lib/ai/chat-types";
 import { formatVND } from "@/lib/formatters";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 function newId() {
@@ -106,8 +113,7 @@ const glass = {
     "rounded-full border border-ring-primary/15 bg-ring-primary/88 text-txt-inverse shadow-[0_0_28px_rgba(201,173,122,0.16),0_10px_32px_rgba(10,21,25,0.14),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl",
   bubbleSoft:
     "rounded-full border border-ring-accent/20 bg-white/50 text-ring-primary/82 shadow-[0_6px_20px_rgba(10,21,25,0.04),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-lg transition-all duration-500 hover:border-ring-accent/45 hover:bg-white/75 hover:text-ring-primary",
-  chip:
-    "rounded-full border border-ring-accent/22 bg-white/45 text-ring-primary/80 backdrop-blur-md transition-all duration-500 hover:border-ring-accent/50 hover:bg-white/70 hover:text-ring-primary",
+  chip: "rounded-full border border-ring-accent/22 bg-white/45 text-ring-primary/80 backdrop-blur-md transition-all duration-500 hover:border-ring-accent/50 hover:bg-white/70 hover:text-ring-primary",
   iconBtn:
     "flex size-8 items-center justify-center rounded-full border border-ring-primary/12 bg-white/50 text-shop-muted backdrop-blur-md transition-all duration-500 hover:border-ring-accent/40 hover:bg-white/80 hover:text-ring-primary",
   composer:
@@ -125,7 +131,9 @@ export function AiChatWidget() {
   const [sessionId, setSessionId] = useState<string | undefined>();
   const [messages, setMessages] = useState<ChatUiMessage[]>([]);
   const [chips, setChips] = useState<QuickChip[]>([]);
-  const [clarification, setClarification] = useState<ClarificationData | null>(null);
+  const [clarification, setClarification] = useState<ClarificationData | null>(
+    null,
+  );
   const [draft, setDraft] = useState("");
   const [isPending, setIsPending] = useState(false);
   const [retryQuestion, setRetryQuestion] = useState<string | null>(null);
@@ -169,7 +177,9 @@ export function AiChatWidget() {
     (async () => {
       setHistoryLoading(true);
       try {
-        const sessions = await listChatSessions().catch(() => [] as ChatSession[]);
+        const sessions = await listChatSessions().catch(
+          () => [] as ChatSession[],
+        );
         if (cancelled) return;
         const sorted = sortSessionsDesc(sessions);
         setPastSessions(sorted);
@@ -229,8 +239,7 @@ export function AiChatWidget() {
       });
       setHasMore(page.hasMore);
       setNextCursor(
-        page.nextCursor ??
-          (page.hasMore && older[0]?.id ? older[0].id : null),
+        page.nextCursor ?? (page.hasMore && older[0]?.id ? older[0].id : null),
       );
 
       requestAnimationFrame(() => {
@@ -302,7 +311,7 @@ export function AiChatWidget() {
             y: 0,
             duration: 0.42,
             stagger: 0.04,
-            ease: BIORING_EASE_OUT,
+            ease: MEMORA_EASE_OUT,
           },
           0.06,
         );
@@ -390,7 +399,17 @@ export function AiChatWidget() {
       return;
     }
     el.scrollTop = el.scrollHeight;
-  }, [present, open, historyLoading, isEmpty, messages, chips, isPending, clarification, retryQuestion]);
+  }, [
+    present,
+    open,
+    historyLoading,
+    isEmpty,
+    messages,
+    chips,
+    isPending,
+    clarification,
+    retryQuestion,
+  ]);
 
   function onMessageListScroll() {
     const el = listRef.current;
@@ -457,7 +476,7 @@ export function AiChatWidget() {
             y: 0,
             scale: 1,
             duration: 0.78,
-            ease: BIORING_EASE_OUT,
+            ease: MEMORA_EASE_OUT,
           },
         );
       } else {
@@ -472,7 +491,7 @@ export function AiChatWidget() {
           y: 12,
           scale: 0.985,
           duration: 0.32,
-          ease: BIORING_EASE_IN,
+          ease: MEMORA_EASE_IN,
           transformOrigin: "50% 100%",
           onComplete: () => setFaqPresent(false),
         });
@@ -791,7 +810,7 @@ export function AiChatWidget() {
                     "text-ring-accent/95 drop-shadow-[0_2px_10px_rgba(201,173,122,0.18)]",
                   )}
                 >
-                  BioRing AI
+                  Memora AI
                 </span>
               </h2>
             </div>
@@ -805,9 +824,12 @@ export function AiChatWidget() {
                   }}
                   className={cn(
                     glass.iconBtn,
-                    showSessionHistory && "border-ring-accent/40 bg-white/80 text-ring-primary",
+                    showSessionHistory &&
+                      "border-ring-accent/40 bg-white/80 text-ring-primary",
                   )}
-                  aria-label={showSessionHistory ? "Đóng lịch sử chat" : "Lịch sử chat"}
+                  aria-label={
+                    showSessionHistory ? "Đóng lịch sử chat" : "Lịch sử chat"
+                  }
                   title={showSessionHistory ? "Đóng lịch sử" : "Lịch sử chat"}
                   aria-pressed={showSessionHistory}
                 >
@@ -869,7 +891,9 @@ export function AiChatWidget() {
                 {(hasMore || loadingMore) && (
                   <div className="flex justify-center py-1">
                     <span className="font-sans text-[10px] tracking-[0.16em] text-txt-muted/80 uppercase">
-                      {loadingMore ? "Đang tải thêm…" : "Cuộn lên để xem tin cũ"}
+                      {loadingMore
+                        ? "Đang tải thêm…"
+                        : "Cuộn lên để xem tin cũ"}
                     </span>
                   </div>
                 )}
@@ -891,7 +915,7 @@ export function AiChatWidget() {
                       disabled={isPending}
                       className={cn(
                         "w-full rounded-2xl border border-ring-accent/20 bg-white/45 px-4 py-3 text-center font-sans text-[12px] font-medium text-ring-primary/90",
-                        "backdrop-blur-xl transition-all duration-500 hover:border-ring-accent/45 hover:bg-white/70 hover:-translate-y-0.5",
+                        "backdrop-blur-xl transition-all duration-500 hover:-translate-y-0.5 hover:border-ring-accent/45 hover:bg-white/70",
                         "motion-reduce:hover:translate-y-0",
                       )}
                     >
@@ -906,7 +930,7 @@ export function AiChatWidget() {
           <form
             data-chat-layer=""
             onSubmit={onSubmit}
-            className="relative z-50 shrink-0 px-4 pt-2 pb-4 isolate"
+            className="relative isolate z-50 shrink-0 px-4 pt-2 pb-4"
           >
             {!isEmpty && faqPresent && (
               <div
@@ -1016,7 +1040,7 @@ export function AiChatWidget() {
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={open ? "Close AI chat" : "Open AI chat"}
-        className="pointer-events-auto group relative w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring-accent/40 focus-visible:ring-offset-0"
+        className="group pointer-events-auto relative w-11 focus-visible:ring-2 focus-visible:ring-ring-accent/40 focus-visible:ring-offset-0 focus-visible:outline-none"
       >
         <span
           ref={fabRef}
@@ -1051,7 +1075,7 @@ export function AiChatWidget() {
           <span
             className={cn(
               "origin-center py-0.5 font-sans text-[11px] font-medium tracking-[0.22em] uppercase",
-              "[writing-mode:vertical-rl] rotate-180",
+              "rotate-180 [writing-mode:vertical-rl]",
               open ? "text-txt-inverse/85" : "text-ring-primary/90",
             )}
           >
@@ -1106,7 +1130,7 @@ function SessionHistoryList({
         className={cn(
           "flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-1",
           "pr-1.5",
-          "[scrollbar-width:thin] [scrollbar-color:var(--color-ring-accent)_transparent]",
+          "[scrollbar-color:var(--color-ring-accent)_transparent] [scrollbar-width:thin]",
           "[&::-webkit-scrollbar]:block [&::-webkit-scrollbar]:w-[5px]",
           "[&::-webkit-scrollbar-track]:bg-transparent",
           "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-ring-accent",
@@ -1136,16 +1160,15 @@ function SessionHistoryList({
                 </span>
                 {(session.updatedAt || session.createdAt) && (
                   <span className="mt-1 block font-sans text-[10px] leading-tight tracking-[0.04em] text-txt-muted">
-                    {new Date(session.updatedAt || session.createdAt || "").toLocaleString(
-                      "vi-VN",
-                      {
-                        day: "2-digit",
-                        month: "2-digit",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      },
-                    )}
+                    {new Date(
+                      session.updatedAt || session.createdAt || "",
+                    ).toLocaleString("vi-VN", {
+                      day: "2-digit",
+                      month: "2-digit",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
                   </span>
                 )}
               </span>
@@ -1154,7 +1177,9 @@ function SessionHistoryList({
                 strokeWidth={1.5}
                 className={cn(
                   "shrink-0 transition-transform duration-500 group-hover:translate-x-0.5",
-                  active ? "text-ring-accent/85" : "text-ring-accent/45 group-hover:text-ring-accent/80",
+                  active
+                    ? "text-ring-accent/85"
+                    : "text-ring-accent/45 group-hover:text-ring-accent/80",
                 )}
               />
             </button>
@@ -1198,14 +1223,16 @@ function EmptyStarters({
       return;
     }
 
-    const items = Array.from(listEl.querySelectorAll<HTMLElement>("[data-faq-item]"));
+    const items = Array.from(
+      listEl.querySelectorAll<HTMLElement>("[data-faq-item]"),
+    );
 
     gsap.set(listEl, { autoAlpha: 0, y: 10 });
     gsap.to(listEl, {
       autoAlpha: 1,
       y: 0,
       duration: 0.22,
-      ease: BIORING_EASE_OUT,
+      ease: MEMORA_EASE_OUT,
     });
 
     if (items.length) {
@@ -1216,7 +1243,7 @@ function EmptyStarters({
           autoAlpha: 1,
           y: 0,
           duration: 0.2,
-          ease: BIORING_EASE_OUT,
+          ease: MEMORA_EASE_OUT,
           stagger: 0.03,
         },
       );
@@ -1233,7 +1260,7 @@ function EmptyStarters({
       </p>
 
       <div className="mt-5 flex flex-col gap-4">
-        <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {tabGroups.map((group) => {
             const isActive = group.id === activeGroup?.id;
             return (
@@ -1244,10 +1271,10 @@ function EmptyStarters({
                 aria-pressed={isActive}
                 disabled={disabled}
                 className={cn(
-                  "shrink-0 whitespace-nowrap px-3.5 py-2 font-sans text-[11px] leading-none tracking-[0.16em] uppercase rounded-full border transition-all duration-500",
+                  "shrink-0 rounded-full border px-3.5 py-2 font-sans text-[11px] leading-none tracking-[0.16em] whitespace-nowrap uppercase transition-all duration-500",
                   isActive
-                    ? "border-ring-accent/70 bg-white/90 text-ring-accent/95 ring-1 ring-ring-accent/25 shadow-[0_10px_22px_rgba(201,173,122,0.12)]"
-                    : "border-ring-accent/25 bg-white/55 text-ring-accent/80 hover:bg-white/80 hover:border-ring-accent/45 hover:shadow-[0_10px_26px_rgba(10,21,25,0.07)] hover:-translate-y-0.5 motion-reduce:hover:translate-y-0",
+                    ? "border-ring-accent/70 bg-white/90 text-ring-accent/95 shadow-[0_10px_22px_rgba(201,173,122,0.12)] ring-1 ring-ring-accent/25"
+                    : "border-ring-accent/25 bg-white/55 text-ring-accent/80 hover:-translate-y-0.5 hover:border-ring-accent/45 hover:bg-white/80 hover:shadow-[0_10px_26px_rgba(10,21,25,0.07)] motion-reduce:hover:translate-y-0",
                   disabled && "opacity-40",
                 )}
               >
@@ -1270,7 +1297,7 @@ function EmptyStarters({
                   disabled={disabled}
                   onClick={() => onPick(item.question)}
                   className={cn(
-                    "transform-gpu backface-hidden px-3.5 py-2 text-left font-sans text-[12px] leading-snug font-medium disabled:opacity-40",
+                    "transform-gpu px-3.5 py-2 text-left font-sans text-[12px] leading-snug font-medium backface-hidden disabled:opacity-40",
                     glass.bubbleSoft,
                     "hover:-translate-y-0.5 hover:shadow-[0_14px_40px_rgba(10,21,25,0.10)] motion-reduce:hover:translate-y-0",
                   )}
@@ -1296,7 +1323,7 @@ function EmptyStarters({
                   disabled={disabled}
                   onClick={() => onPick(item.question)}
                   className={cn(
-                    "transform-gpu backface-hidden px-3.5 py-2 text-left font-sans text-[12px] leading-snug font-medium disabled:opacity-40",
+                    "transform-gpu px-3.5 py-2 text-left font-sans text-[12px] leading-snug font-medium backface-hidden disabled:opacity-40",
                     glass.bubbleSoft,
                     "hover:-translate-y-0.5 hover:shadow-[0_14px_40px_rgba(10,21,25,0.10)] motion-reduce:hover:translate-y-0",
                   )}
@@ -1336,7 +1363,7 @@ function FaqStarters({
   return (
     <div className="relative z-10 p-3">
       <div className="mb-2 flex items-start gap-2">
-        <div className="flex min-w-0 flex-1 flex-nowrap gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex min-w-0 flex-1 flex-nowrap gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {tabGroups.map((group) => {
             const isActive = group.id === activeGroup?.id;
             return (
@@ -1347,10 +1374,10 @@ function FaqStarters({
                 aria-pressed={isActive}
                 disabled={disabled}
                 className={cn(
-                  "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 font-sans text-[10px] font-medium tracking-widest uppercase transition-all duration-500",
+                  "shrink-0 rounded-full border px-3 py-1.5 font-sans text-[10px] font-medium tracking-widest whitespace-nowrap uppercase transition-all duration-500",
                   isActive
                     ? "border-ring-accent/52 bg-white/86 text-ring-accent/92 shadow-[0_6px_18px_rgba(201,173,122,0.12)]"
-                    : "border-ring-accent/20 bg-white/48 text-ring-accent/78 hover:bg-white/70 hover:border-ring-accent/35",
+                    : "border-ring-accent/20 bg-white/48 text-ring-accent/78 hover:border-ring-accent/35 hover:bg-white/70",
                   disabled && "opacity-40",
                 )}
               >
@@ -1381,7 +1408,7 @@ function FaqStarters({
               disabled={disabled}
               onClick={() => onPick(item.question)}
               className={cn(
-                "transform-gpu backface-hidden rounded-full border border-ring-accent/14 bg-white/52 px-3.5 py-2 text-left font-sans text-[12px] leading-snug font-medium text-ring-primary/88 disabled:opacity-40",
+                "transform-gpu rounded-full border border-ring-accent/14 bg-white/52 px-3.5 py-2 text-left font-sans text-[12px] leading-snug font-medium text-ring-primary/88 backface-hidden disabled:opacity-40",
                 glass.bubbleSoft,
                 "hover:-translate-y-0.5 hover:border-ring-accent/38 hover:bg-white/76 hover:shadow-[0_10px_26px_rgba(10,21,25,0.08)] motion-reduce:hover:translate-y-0",
               )}
@@ -1405,7 +1432,7 @@ function FaqStarters({
                 disabled={disabled}
                 onClick={() => onPick(item.question)}
                 className={cn(
-                  "transform-gpu backface-hidden rounded-full border border-ring-accent/14 bg-white/52 px-3.5 py-2 text-left font-sans text-[12px] leading-snug font-medium text-ring-primary/88 disabled:opacity-40",
+                  "transform-gpu rounded-full border border-ring-accent/14 bg-white/52 px-3.5 py-2 text-left font-sans text-[12px] leading-snug font-medium text-ring-primary/88 backface-hidden disabled:opacity-40",
                   glass.bubbleSoft,
                   "hover:-translate-y-0.5 hover:border-ring-accent/38 hover:bg-white/76 hover:shadow-[0_10px_26px_rgba(10,21,25,0.08)] motion-reduce:hover:translate-y-0",
                 )}
@@ -1460,52 +1487,52 @@ function MessageBubble({ message }: { message: ChatUiMessage }) {
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
-            p: ({ children }: { children?: ReactNode }) => (
-              <p className="m-0 whitespace-pre-wrap leading-relaxed">
-                {children}
-              </p>
-            ),
-            strong: ({ children }: { children?: ReactNode }) => (
-              <strong className="font-semibold text-ring-accent/90">
-                {children}
-              </strong>
-            ),
-            em: ({ children }: { children?: ReactNode }) => (
-              <em className="italic text-ring-primary/85">{children}</em>
-            ),
-            ul: ({ children }: { children?: ReactNode }) => (
-              <ul className="list-disc pl-5 space-y-1">{children}</ul>
-            ),
-            ol: ({ children }: { children?: ReactNode }) => (
-              <ol className="list-decimal pl-5 space-y-1">{children}</ol>
-            ),
-            li: ({ children }: { children?: ReactNode }) => <li>{children}</li>,
-            code: ({
-              inline,
-              className,
-              children,
-            }: {
-              inline?: boolean;
-              className?: string;
-              children?: ReactNode;
-            }) => {
-              const isInline = inline ?? !className;
-              if (isInline) {
+              p: ({ children }: { children?: ReactNode }) => (
+                <p className="m-0 leading-relaxed whitespace-pre-wrap">
+                  {children}
+                </p>
+              ),
+              strong: ({ children }: { children?: ReactNode }) => (
+                <strong className="font-semibold text-ring-accent/90">
+                  {children}
+                </strong>
+              ),
+              em: ({ children }: { children?: ReactNode }) => (
+                <em className="text-ring-primary/85 italic">{children}</em>
+              ),
+              ul: ({ children }: { children?: ReactNode }) => (
+                <ul className="list-disc space-y-1 pl-5">{children}</ul>
+              ),
+              ol: ({ children }: { children?: ReactNode }) => (
+                <ol className="list-decimal space-y-1 pl-5">{children}</ol>
+              ),
+              li: ({ children }: { children?: ReactNode }) => (
+                <li>{children}</li>
+              ),
+              code: ({
+                inline,
+                className,
+                children,
+              }: {
+                inline?: boolean;
+                className?: string;
+                children?: ReactNode;
+              }) => {
+                const isInline = inline ?? !className;
+                if (isInline) {
+                  return (
+                    <code className="rounded-lg bg-white/55 px-1.5 py-0.5 font-mono text-[12px]">
+                      {children}
+                    </code>
+                  );
+                }
                 return (
-                  <code className="rounded-lg bg-white/55 px-1.5 py-0.5 font-mono text-[12px]">
-                    {children}
-                  </code>
+                  <pre className="overflow-x-auto rounded-xl border border-ring-accent/18 bg-white/55 px-3 py-2">
+                    <code className="font-mono text-[12px]">{children}</code>
+                  </pre>
                 );
-              }
-              return (
-                <pre className="overflow-x-auto rounded-xl border border-ring-accent/18 bg-white/55 px-3 py-2">
-                  <code className="font-mono text-[12px]">
-                    {children}
-                  </code>
-                </pre>
-              );
-            },
-          }}
+              },
+            }}
           >
             {message.content}
           </ReactMarkdown>
@@ -1589,7 +1616,7 @@ function ProductCard({ product }: { product: SuggestedProduct }) {
           className={cn(
             "mr-1 flex size-7 shrink-0 items-center justify-center rounded-full border border-ring-accent/20 bg-white/60 text-ring-accent/60",
             "transition-all duration-500",
-            "group-hover:border-ring-accent/50 group-hover:bg-white group-hover:text-ring-accent group-hover:translate-x-0.5",
+            "group-hover:translate-x-0.5 group-hover:border-ring-accent/50 group-hover:bg-white group-hover:text-ring-accent",
             "motion-reduce:group-hover:translate-x-0",
           )}
         >
@@ -1602,7 +1629,7 @@ function ProductCard({ product }: { product: SuggestedProduct }) {
 
 function PackageCard({ pkg }: { pkg: SuggestedPackage }) {
   return (
-    <article className="rounded-4xl border border-ring-accent/18 bg-white/55 px-3.5 py-3 backdrop-blur-xl shadow-[0_8px_24px_rgba(10,21,25,0.05),inset_0_1px_0_rgba(255,255,255,0.9)]">
+    <article className="rounded-4xl border border-ring-accent/18 bg-white/55 px-3.5 py-3 shadow-[0_8px_24px_rgba(10,21,25,0.05),inset_0_1px_0_rgba(255,255,255,0.9)] backdrop-blur-xl">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="font-serif text-[15px] font-medium text-ring-primary">
           {pkg.name}
@@ -1727,7 +1754,9 @@ function BudgetSlider({
         <button
           type="button"
           onClick={() =>
-            onConfirm(`Ngân sách dưới ${(value / 1_000_000).toLocaleString("vi-VN")} triệu`)
+            onConfirm(
+              `Ngân sách dưới ${(value / 1_000_000).toLocaleString("vi-VN")} triệu`,
+            )
           }
           className={cn(
             "px-3.5 py-1.5 font-sans text-[11px] font-light",

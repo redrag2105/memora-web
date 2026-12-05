@@ -4,6 +4,7 @@ import type {
   CatalogProduct,
   ListProductsParams,
 } from "@/types/catalog";
+import { certifiedGemstones } from "./certified-gemstones";
 
 const materials = {
   gold: {
@@ -95,7 +96,7 @@ function product(
     ...input,
     model3dUrl: "",
     availableMaterials: allMaterials,
-    availableGemstones: gemstones,
+    availableGemstones: [...gemstones, ...certifiedGemstones],
   };
 }
 

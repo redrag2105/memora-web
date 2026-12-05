@@ -25,7 +25,7 @@ const MEMORY_STORY_CARDS: MemoryStoryCard[] = [
     place: "PRIVATE CARD",
     index: "01",
     image: "/image/memory-promise.png",
-    imageAlt: "A BioRing promise memory card",
+    imageAlt: "A Memora promise memory card",
     tone: "bg-[#ebe5da]",
     imageTone: "bg-[#d9d1c5]",
     objectPosition: "50% 50%",
@@ -37,7 +37,7 @@ const MEMORY_STORY_CARDS: MemoryStoryCard[] = [
     place: "MEMORY ROOM",
     index: "02",
     image: "/image/voice-note.png",
-    imageAlt: "A BioRing voice note memory card",
+    imageAlt: "A Memora voice note memory card",
     tone: "bg-[#d9e2df]",
     imageTone: "bg-[#d4d9d4]",
     objectPosition: "50% 52%",
@@ -61,7 +61,7 @@ const MEMORY_STORY_CARDS: MemoryStoryCard[] = [
     place: "HIDDEN PLACE",
     index: "04",
     image: "/image/ring-finished.png",
-    imageAlt: "A completed BioRing design memory",
+    imageAlt: "A completed Memora design memory",
     tone: "bg-[#d5ddd9]",
     imageTone: "bg-[#d2d2ca]",
     objectPosition: "50% 50%",
@@ -70,10 +70,10 @@ const MEMORY_STORY_CARDS: MemoryStoryCard[] = [
     id: "seal",
     kicker: "Final seal",
     title: "Only For One",
-    place: "BIORING",
+    place: "MEMORA",
     index: "05",
     image: "/image/memory-seal.jpg",
-    imageAlt: "Only for one BioRing memory artwork",
+    imageAlt: "Only for one Memora memory artwork",
     tone: "bg-[#eee8df]",
     imageTone: "bg-[#e3d9cf]",
     objectPosition: "50% 48%",
@@ -129,7 +129,7 @@ function MemoryStoryPanel({
         </div>
 
         <div className="pointer-events-none absolute top-[69vh] right-[4vw] hidden text-right font-sans text-[10px] leading-none tracking-[0.3em] text-[#152b31]/50 uppercase md:block">
-          BioRing
+          Memora
         </div>
 
         <div className="pointer-events-none absolute right-[4vw] bottom-[4.6vh] left-[4vw] flex min-w-[72vw] justify-center text-center">
@@ -152,7 +152,7 @@ export function SectionMemory() {
       ref={sectionRef}
       id="memory"
       className="section-memory-portal relative z-20 -mt-px h-[560svh] overflow-clip bg-[#050606]"
-      aria-label="BioRing memory card portal"
+      aria-label="Memora memory card portal"
     >
       <div className="memory-portal-pin sticky top-0 h-svh min-h-svh overflow-hidden bg-[#050606]">
         <div className="memory-process-echo pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_28%,rgba(220,201,160,0.2),transparent_26%),radial-gradient(circle_at_82%_58%,rgba(142,221,232,0.22),transparent_34%),radial-gradient(ellipse_at_50%_42%,rgba(238,250,253,0.11),transparent_48%),linear-gradient(135deg,#07151a_0%,#16303a_42%,#071012_100%)]" />
@@ -162,7 +162,7 @@ export function SectionMemory() {
           <div className="memory-portal-visual relative aspect-video w-[min(150vw,62rem)] origin-center will-change-transform md:w-[min(112vw,76rem)]">
             <div className="memory-portal-core absolute top-1/2 left-1/2 z-10 aspect-square w-[31.6%] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full bg-[radial-gradient(circle_at_42%_32%,#ffffff_0%,#f7fdff_42%,#d8f4fb_72%,#b8e6f0_100%)] opacity-0 shadow-[inset_0_0_42px_rgba(84,177,194,0.2),0_0_80px_rgba(128,219,235,0.24)]">
               <div className="memory-portal-text-track absolute top-1/2 left-0 flex w-[235%] -translate-y-1/2 items-center justify-center will-change-transform">
-                <span className="memory-portal-text block whitespace-nowrap font-serif text-[clamp(1.45rem,4.6vw,4.4rem)] leading-none font-medium tracking-normal text-[#163844] opacity-0">
+                <span className="memory-portal-text block font-serif text-[clamp(1.45rem,4.6vw,4.4rem)] leading-none font-medium tracking-normal whitespace-nowrap text-[#163844] opacity-0">
                   Your memory card
                 </span>
               </div>

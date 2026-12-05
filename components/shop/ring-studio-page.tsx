@@ -5,7 +5,7 @@ import { Sparkles } from "lucide-react";
 import { Navbar } from "@/components/ui/navbar";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { RingDesigner } from "@/components/shop/ring-designer";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import type { CatalogGemstone, CatalogMaterial } from "@/types/catalog";
 

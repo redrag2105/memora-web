@@ -1,4 +1,4 @@
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { blogParamsCache } from "@/lib/search-params";
 import { getBlogs } from "@/server/services/blog-services";

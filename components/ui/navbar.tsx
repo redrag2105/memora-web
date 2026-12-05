@@ -1,17 +1,18 @@
 "use client";
 
 import { subscribeScroll } from "@/components/landing/lenis-scroll-bridge";
-import { BioringLogo } from "@/components/ui/bioring-logo";
+import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
+import { MemoraLogo } from "@/components/ui/memora-logo";
 import {
-  getPrototypeCustomerSession,
-  PROTOTYPE_SESSION_UPDATED_EVENT,
-  type PrototypeCustomerSession,
-} from "@/lib/prototype/auth";
+  loadGuestContact,
+  GUEST_CONTACT_UPDATED_EVENT,
+  type GuestContact,
+} from "@/lib/prototype/guest-contact";
 import {
   loadPrototypeSavedCart,
   PROTOTYPE_CART_UPDATED_EVENT,
 } from "@/lib/prototype/cart";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
@@ -34,6 +35,8 @@ import {
 } from "react";
 
 const SCROLL_TOP_THRESHOLD = 40;
+const MENU_TRANSITION_PROPERTIES =
+  "border-radius,background-color,box-shadow,border-color";
 
 const menuLinks = [
   { label: "Home", href: "/" },
@@ -45,35 +48,53 @@ const menuLinks = [
 ];
 
 export function Navbar() {
+  const { production, accountEnabled, guestCartEnabled } = useStorefrontMode();
+  const showAccount = !production || accountEnabled;
+  const showCart = !production || guestCartEnabled;
+  const collectionPath = production ? "/collection/catalog" : "/collection";
+  const ordersPath = production ? "/account/orders" : "/order-status";
+  const cartPath = production ? "/collection/guest-cart" : "/cart";
+  const accountPath = production ? "/account" : "/profile";
+  const links = production ? menuLinks.flatMap((link) => {
+    if (link.href === "/demo") return [];
+    if (link.href === "/order-status") return showAccount ? [{ ...link, href: ordersPath }] : [];
+    if (link.href === "/cart") return showCart ? [{ ...link, href: cartPath }] : [];
+    return [link.href === "/collection" ? { ...link, href: collectionPath } : link];
+  }) : menuLinks;
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isAtTop, setIsAtTop] = useState(true);
-  const [session, setSession] = useState<PrototypeCustomerSession | null>(null);
+  const isAtTopRef = useRef(true);
+  const [contact, setContact] = useState<GuestContact | null>(null);
   const [cartCount, setCartCount] = useState(0);
   const tl = useRef<gsap.core.Timeline | null>(null);
 
   useEffect(() => {
     return subscribeScroll((scrollY) => {
-      setIsAtTop(scrollY < SCROLL_TOP_THRESHOLD);
+      const nextIsAtTop = scrollY < SCROLL_TOP_THRESHOLD;
+      if (nextIsAtTop === isAtTopRef.current) return;
+      isAtTopRef.current = nextIsAtTop;
+      setIsAtTop(nextIsAtTop);
     });
   }, []);
 
   useEffect(() => {
+    if (production) return;
     let cancelled = false;
     const refreshCustomerUi = () => {
       if (cancelled) return;
-      setSession(getPrototypeCustomerSession());
+      setContact(loadGuestContact());
       setCartCount(loadPrototypeSavedCart().length);
     };
     queueMicrotask(refreshCustomerUi);
-    window.addEventListener(PROTOTYPE_SESSION_UPDATED_EVENT, refreshCustomerUi);
+    window.addEventListener(GUEST_CONTACT_UPDATED_EVENT, refreshCustomerUi);
     window.addEventListener(PROTOTYPE_CART_UPDATED_EVENT, refreshCustomerUi);
     window.addEventListener("focus", refreshCustomerUi);
     return () => {
       cancelled = true;
       window.removeEventListener(
-        PROTOTYPE_SESSION_UPDATED_EVENT,
+        GUEST_CONTACT_UPDATED_EVENT,
         refreshCustomerUi,
       );
       window.removeEventListener(
@@ -82,7 +103,7 @@ export function Navbar() {
       );
       window.removeEventListener("focus", refreshCustomerUi);
     };
-  }, []);
+  }, [production]);
 
   useEffect(() => {
     if (isOpen) {
@@ -97,10 +118,11 @@ export function Navbar() {
 
   const closeMenu = useCallback(() => {
     if (isOpen && containerRef.current) {
-      tl.current?.reverse();
-      tl.current?.eventCallback("onReverseComplete", () => {
-        gsap.set(containerRef.current, { clearProps: "width,height" });
+      // GSAP owns menu dimensions; CSS transitions only own the scroll morph.
+      gsap.set(containerRef.current, {
+        transitionProperty: MENU_TRANSITION_PROPERTIES,
       });
+      tl.current?.reverse();
       setIsOpen(false);
     }
   }, [isOpen]);
@@ -120,7 +142,20 @@ export function Navbar() {
     () => {
       if (!containerRef.current || !contentRef.current) return;
 
-      tl.current = gsap.timeline({ paused: true });
+      // Keep the closed menu out of painting and hit testing, including its blur.
+      gsap.set(contentRef.current, { autoAlpha: 0 });
+      tl.current = gsap.timeline({
+        paused: true,
+        onComplete: () => {
+          gsap.set(containerRef.current, { clearProps: "transitionProperty" });
+        },
+        onReverseComplete: () => {
+          gsap.set(containerRef.current, {
+            clearProps: "width,height,transitionProperty",
+          });
+        },
+      });
+      tl.current.set(contentRef.current, { autoAlpha: 1 }, 0);
 
       tl.current.to(containerRef.current, {
         width: "96vw",
@@ -157,14 +192,14 @@ export function Navbar() {
 
   const toggleMenu = () => {
     if (isOpen) {
-      tl.current?.reverse();
-      tl.current?.eventCallback("onReverseComplete", () => {
-        gsap.set(containerRef.current, { clearProps: "width,height" });
-      });
+      closeMenu();
     } else {
+      gsap.set(containerRef.current, {
+        transitionProperty: MENU_TRANSITION_PROPERTIES,
+      });
       tl.current?.play();
+      setIsOpen(true);
     }
-    setIsOpen(!isOpen);
   };
 
   const isFlat = isAtTop && !isOpen;
@@ -185,10 +220,10 @@ export function Navbar() {
           "pointer-events-auto flex origin-top flex-col overscroll-contain",
           "transition-[width,height,border-radius,background-color,box-shadow,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
           isFlat
-            ? "h-16 w-full max-w-none rounded-none border-b border-ring-accent/15 bg-ring-secondary/55 shadow-none backdrop-blur-xl"
+            ? "h-16 w-full max-w-none rounded-none border-b border-ring-accent/15 bg-ring-secondary shadow-none"
             : isOpen
-              ? "h-16 w-full max-w-none rounded-[28px] border border-ring-accent/25 bg-ring-secondary/92 shadow-2xl shadow-black/40 backdrop-blur-2xl"
-              : "h-12 w-[min(100%,24rem)] rounded-full border border-ring-accent/28 bg-ring-secondary/92 shadow-[0_10px_40px_rgba(0,0,0,0.32)] backdrop-blur-2xl",
+              ? "h-16 w-full max-w-none rounded-[28px] border border-ring-accent/25 bg-ring-secondary shadow-2xl shadow-black/40"
+              : "h-12 w-[min(100%,24rem)] rounded-full border border-ring-accent/28 bg-ring-secondary shadow-[0_10px_40px_rgba(0,0,0,0.32)]",
         )}
         onWheel={(e) => isOpen && e.stopPropagation()}
         onTouchMove={(e) => isOpen && e.stopPropagation()}
@@ -206,12 +241,11 @@ export function Navbar() {
               window.scrollTo({ top: 0, behavior: "smooth" });
 
               if (isOpen) {
-                setIsOpen(false);
-                tl.current?.reverse();
+                closeMenu();
               }
             }}
           >
-            <BioringLogo
+            <MemoraLogo
               size={isCompact ? "sm" : "md"}
               showWordmark={isCompact ? "responsive" : true}
             />
@@ -225,17 +259,17 @@ export function Navbar() {
             aria-label="Primary"
           >
             <Link
-              href="/collection"
+              href={collectionPath}
               className="font-sans text-[9px] tracking-[0.22em] text-txt-inverse/52 uppercase transition-colors hover:text-ring-accent"
             >
               Collection
             </Link>
-            <Link
-              href="/order-status"
+            {showAccount && <Link
+              href={ordersPath}
               className="font-sans text-[9px] tracking-[0.22em] text-txt-inverse/52 uppercase transition-colors hover:text-ring-accent"
             >
               Orders
-            </Link>
+            </Link>}
             <Link
               href="/about"
               className="font-sans text-[9px] tracking-[0.22em] text-txt-inverse/52 uppercase transition-colors hover:text-ring-accent"
@@ -245,9 +279,9 @@ export function Navbar() {
           </nav>
 
           <div className="flex h-full shrink-0 items-center gap-1.5 sm:gap-2">
-            <Link
-              href="/cart"
-              aria-label={`Cart with ${cartCount} ${cartCount === 1 ? "item" : "items"}`}
+            {showCart && <Link
+              href={cartPath}
+              aria-label={production ? "Cart" : `Cart with ${cartCount} ${cartCount === 1 ? "item" : "items"}`}
               title="Cart"
               className={cn(
                 "relative grid place-items-center rounded-full border border-ring-accent/15 bg-white/4 text-txt-inverse/65 transition-colors hover:border-ring-accent/40 hover:bg-white/8 hover:text-ring-accent",
@@ -260,23 +294,23 @@ export function Navbar() {
                   {cartCount > 9 ? "9+" : cartCount}
                 </span>
               ) : null}
-            </Link>
+            </Link>}
 
-            <div className="group/account relative flex h-full items-center">
+            {showAccount && <div className="group/account relative flex h-full items-center">
               <Link
-                href="/profile"
-                aria-label="Open profile"
-                title={session ? session.email : "Profile"}
+                href={accountPath}
+                aria-label="Open My Memora"
+                title={contact?.name ?? "My Memora"}
                 className={cn(
                   "grid place-items-center rounded-full border text-[10px] font-semibold uppercase transition-all",
-                  session
+                  contact
                     ? "border-ring-accent/45 bg-ring-accent text-ring-secondary"
                     : "border-ring-accent/15 bg-ring-primary/25 text-txt-inverse/65 hover:border-ring-accent/40 hover:text-ring-accent",
                   isCompact ? "size-7" : "size-8",
                 )}
               >
-                {session ? (
-                  session.email.slice(0, 1)
+                {contact ? (
+                  contact.name.slice(0, 1)
                 ) : (
                   <UserRound size={isCompact ? 14 : 15} strokeWidth={1.7} />
                 )}
@@ -286,32 +320,33 @@ export function Navbar() {
                 <div className="overflow-hidden rounded-2xl border border-ring-accent/22 bg-ring-secondary/96 p-2 text-txt-inverse shadow-[0_22px_60px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
                   <div className="border-b border-ring-accent/12 px-3 py-3">
                     <p className="truncate font-serif text-lg text-txt-inverse">
-                      {session ? "Your BioRing account" : "Guest customer"}
+                      {contact?.name ?? "My Memora"}
                     </p>
                     <p className="mt-1 truncate font-sans text-[10px] text-txt-inverse/48">
-                      {session?.email ?? "Log in when you create an Order"}
+                      {contact?.email ??
+                        (production ? "Your account and orders" : "Your orders, cart, and contact details")}
                     </p>
                   </div>
                   <div className="py-1">
                     <QuickAccountLink
-                      href="/profile"
+                      href={accountPath}
                       icon={<UserRound size={15} />}
-                      label="Profile"
+                      label="My details"
                     />
                     <QuickAccountLink
-                      href="/order-status"
+                      href={ordersPath}
                       icon={<PackageSearch size={15} />}
                       label="Orders"
                     />
-                    <QuickAccountLink
-                      href="/cart"
+                    {showCart && <QuickAccountLink
+                      href={cartPath}
                       icon={<ShoppingBag size={15} />}
                       label={`Cart${cartCount ? ` · ${cartCount}` : ""}`}
-                    />
+                    />}
                   </div>
                 </div>
               </div>
-            </div>
+            </div>}
 
             <button
               type="button"
@@ -329,18 +364,17 @@ export function Navbar() {
 
         <div
           ref={contentRef}
-          className="flex w-full flex-1 flex-col gap-8 overflow-y-auto px-6 pb-6 opacity-100 md:flex-row"
+          aria-hidden={!isOpen}
+          inert={!isOpen}
+          className="invisible flex min-h-0 w-full flex-1 flex-col gap-8 overflow-y-auto px-6 pb-6 md:flex-row"
         >
           <div className="flex flex-1 flex-col justify-center gap-2 md:gap-4 md:pl-12">
-            {menuLinks.map((link, idx) => (
+            {links.map((link, idx) => (
               <div key={idx} className="overflow-hidden">
                 <Link
                   href={link.href}
                   className="nav-link-item block font-serif text-4xl leading-[1.1] text-txt-inverse transition-colors duration-300 hover:text-ring-accent md:text-6xl"
-                  onClick={() => {
-                    setIsOpen(false);
-                    tl.current?.reverse();
-                  }}
+                  onClick={closeMenu}
                 >
                   {link.label}
                 </Link>
@@ -369,12 +403,9 @@ export function Navbar() {
                 Personal engraving — voice and touch preserved in gold.
               </p>
               <Link
-                href="/collection"
+                href={collectionPath}
                 className={cn(tw.btnPrimary, "block w-full py-3 text-center")}
-                onClick={() => {
-                  setIsOpen(false);
-                  tl.current?.reverse();
-                }}
+                onClick={closeMenu}
               >
                 Collection
               </Link>

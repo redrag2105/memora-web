@@ -2,7 +2,7 @@
 
 import type { ReactNode, RefObject } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Menu } from "lucide-react";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { PANEL_CHROME, pressable } from "./constants";
 

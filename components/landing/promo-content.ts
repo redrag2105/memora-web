@@ -1,4 +1,4 @@
-/** BioRing landing — section copy */
+/** Memora landing — section copy */
 
 export const PROMO_JOURNEY = {
   label: "Journey",
@@ -77,5 +77,6 @@ export const PROMO_FOOTER = {
     { label: "Journey", href: "#journey" },
     { label: "Memory", href: "#memory" },
     { label: "Atelier", href: "#atelier" },
+    { label: "Biometric privacy", href: "/privacy/biometrics" },
   ],
 } as const;

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { BIOMETRIC_TOUCH } from "../promo-content";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 const luxuryFrame =
@@ -15,7 +15,7 @@ export function BiometricTouchPanel() {
       aria-label={BIOMETRIC_TOUCH.label}
     >
       <div
-        className="pointer-events-none absolute -right-8 -top-12 font-serif text-[8rem] font-light leading-none text-ring-accent/5 md:text-[11rem]"
+        className="pointer-events-none absolute -top-12 -right-8 font-serif text-[8rem] leading-none font-light text-ring-accent/5 md:text-[11rem]"
         aria-hidden
       >
         02
@@ -26,10 +26,10 @@ export function BiometricTouchPanel() {
           <p className={cn("biometric-touch-label mb-3", tw.label)}>
             {BIOMETRIC_TOUCH.label}
           </p>
-          <h3 className="font-serif text-[clamp(1.85rem,3.2vw,2.65rem)] font-medium leading-[1.12] tracking-[-0.02em] text-txt-inverse transition-colors duration-500">
+          <h3 className="font-serif text-[clamp(1.85rem,3.2vw,2.65rem)] leading-[1.12] font-medium tracking-[-0.02em] text-txt-inverse transition-colors duration-500">
             {BIOMETRIC_TOUCH.title}
           </h3>
-          <p className="mt-3 font-sans text-base font-light leading-[1.75] tracking-[0.01em] text-txt-muted">
+          <p className="mt-3 font-sans text-base leading-[1.75] font-light tracking-[0.01em] text-txt-muted">
             {BIOMETRIC_TOUCH.body}
           </p>
 
@@ -76,7 +76,7 @@ export function BiometricTouchPanel() {
           </div>
         </div>
 
-        <div className="biometric-touch-visual relative md:hidden md:col-span-7">
+        <div className="biometric-touch-visual relative md:col-span-7 md:hidden">
           <div
             className={cn(
               "biometric-touch-frame relative overflow-hidden will-change-[clip-path,transform]",

@@ -7,7 +7,7 @@
 
 declare global {
   interface Window {
-    __BIORING_API_BASE_URL__?: string;
+    __MEMORA_API_BASE_URL__?: string;
   }
 }
 
@@ -24,7 +24,7 @@ export function resolveServerApiBaseUrl(): string {
 
 export function getApiBaseUrl(): string {
   if (typeof window !== "undefined") {
-    const fromWindow = window.__BIORING_API_BASE_URL__;
+    const fromWindow = window.__MEMORA_API_BASE_URL__;
     if (fromWindow) return normalizeBase(fromWindow);
   }
 

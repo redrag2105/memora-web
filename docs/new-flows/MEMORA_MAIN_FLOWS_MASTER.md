@@ -1,5 +1,7 @@
 # MEMORA — Tổng hợp Main Flow MF-01 đến MF-06
 
+> **Historical customer-web copy.** Use [Portal main flows](../../../bioring-web-portal/docs/new-flow/) for the current product rules. [CURRENT_STATE](../CURRENT_STATE.md) records what is implemented locally and what still needs alignment.
+
 > Source of truth nghiệp vụ sau baseline review ngày 18/09/2026. Context/Use Case diagrams được cập nhật ở bước cuối sau khi tài liệu text ổn định.
 
 ## 1. Actor model đã chốt

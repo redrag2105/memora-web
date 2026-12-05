@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { gsap, prefersReducedMotion } from "@/lib/gsap-setup";
 
 const TRANSITION_TARGET = "/collection";
-const TRANSITION_FLAG = "bioring:collection-transition";
+const TRANSITION_FLAG = "memora:collection-transition";
 
 function clearInlineOverflow() {
   document.body.style.removeProperty("overflow");
@@ -90,7 +90,7 @@ export function PageTransitionLayer() {
       const computed = window.getComputedStyle(cta);
       const overlay = document.createElement("div");
       overlay.setAttribute("aria-hidden", "true");
-      overlay.className = "bioring-page-transition-overlay";
+      overlay.className = "memora-page-transition-overlay";
       Object.assign(overlay.style, {
         position: "fixed",
         top: `${rect.top}px`,

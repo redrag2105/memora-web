@@ -1,6 +1,6 @@
 "use client";
 
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 interface BlogHeaderProps {
@@ -9,7 +9,7 @@ interface BlogHeaderProps {
 }
 
 export function BlogHeader({
-  title = "BioRing journal",
+  title = "Memora journal",
   description = "Stories on craft, biometrics, memory cards, and the atelier experience.",
 }: BlogHeaderProps) {
   return (

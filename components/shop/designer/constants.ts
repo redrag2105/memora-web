@@ -1,4 +1,4 @@
-import { Fingerprint, Mic } from "lucide-react";
+import { Circle, Fingerprint, Mic } from "lucide-react";
 
 export const PANEL_CHROME = 64;
 export const PANEL_DURATION = 0.55;
@@ -14,6 +14,7 @@ export const pressable =
   "cursor-pointer transition-[transform,opacity,colors,border-color,background-color] duration-200 ease-out active:scale-95 disabled:cursor-not-allowed disabled:active:scale-100";
 
 export const BIO_ICONS = {
+  none: Circle,
   fingerprint: Fingerprint,
   soundwave: Mic,
 } as const;

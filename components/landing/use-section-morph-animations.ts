@@ -15,10 +15,10 @@ import {
 import { landingScrollTrigger, LANDING_SCRUB } from "./landing-scroll-config";
 import { useLenis } from "./lenis-context";
 import {
-  BIORING_EASE_IN,
-  BIORING_EASE_OUT,
-  BIORING_EASE_SCROLL,
-} from "./bioring-motion";
+  MEMORA_EASE_IN,
+  MEMORA_EASE_OUT,
+  MEMORA_EASE_SCROLL,
+} from "./memora-motion";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -41,11 +41,21 @@ export function useSectionMorphAnimations(
       const mm = gsap.matchMedia();
 
       mm.add("(prefers-reduced-motion: reduce)", () => {
-        const clipWrapper = section.querySelector<HTMLElement>(".morph-clip-wrapper");
-        const imageA = section.querySelector<HTMLElement>(".morph-image-inner-a");
-        const imageB = section.querySelector<HTMLElement>(".morph-image-inner-b");
-        const master = section.querySelector<HTMLElement>(".morph-master-layer");
-        const masterInner = section.querySelector<HTMLElement>(".morph-master-inner");
+        const clipWrapper = section.querySelector<HTMLElement>(
+          ".morph-clip-wrapper",
+        );
+        const imageA = section.querySelector<HTMLElement>(
+          ".morph-image-inner-a",
+        );
+        const imageB = section.querySelector<HTMLElement>(
+          ".morph-image-inner-b",
+        );
+        const master = section.querySelector<HTMLElement>(
+          ".morph-master-layer",
+        );
+        const masterInner = section.querySelector<HTMLElement>(
+          ".morph-master-inner",
+        );
         const textA = section.querySelector<HTMLElement>(".morph-text-block-a");
         const textB = section.querySelector<HTMLElement>(".morph-text-block-b");
 
@@ -62,15 +72,33 @@ export function useSectionMorphAnimations(
 
       mm.add("(prefers-reduced-motion: no-preference)", () => {
         const pinEl = section.querySelector<HTMLElement>(".section-morph-pin");
-        const clipWrapper = section.querySelector<HTMLElement>(".morph-clip-wrapper");
-        const imageA = section.querySelector<HTMLElement>(".morph-image-inner-a");
-        const imageB = section.querySelector<HTMLElement>(".morph-image-inner-b");
-        const masterLayer = section.querySelector<HTMLElement>(".morph-master-layer");
-        const masterInner = section.querySelector<HTMLElement>(".morph-master-inner");
-        const textBlockA = section.querySelector<HTMLElement>(".morph-text-block-a");
-        const textBlockB = section.querySelector<HTMLElement>(".morph-text-block-b");
-        const progressFill = section.querySelector<HTMLElement>(".morph-progress-fill");
-        const phaseLabel = section.querySelector<HTMLElement>(".morph-phase-current");
+        const clipWrapper = section.querySelector<HTMLElement>(
+          ".morph-clip-wrapper",
+        );
+        const imageA = section.querySelector<HTMLElement>(
+          ".morph-image-inner-a",
+        );
+        const imageB = section.querySelector<HTMLElement>(
+          ".morph-image-inner-b",
+        );
+        const masterLayer = section.querySelector<HTMLElement>(
+          ".morph-master-layer",
+        );
+        const masterInner = section.querySelector<HTMLElement>(
+          ".morph-master-inner",
+        );
+        const textBlockA = section.querySelector<HTMLElement>(
+          ".morph-text-block-a",
+        );
+        const textBlockB = section.querySelector<HTMLElement>(
+          ".morph-text-block-b",
+        );
+        const progressFill = section.querySelector<HTMLElement>(
+          ".morph-progress-fill",
+        );
+        const phaseLabel = section.querySelector<HTMLElement>(
+          ".morph-phase-current",
+        );
 
         if (
           !pinEl ||
@@ -131,7 +159,7 @@ export function useSectionMorphAnimations(
           {
             clipPath: clipEnd,
             duration: MORPH_MORPH_DUR,
-            ease: BIORING_EASE_SCROLL,
+            ease: MEMORA_EASE_SCROLL,
           },
           0,
         );
@@ -142,7 +170,7 @@ export function useSectionMorphAnimations(
             autoAlpha: 0,
             y: -16,
             duration: crossfadeDur * 0.32,
-            ease: BIORING_EASE_IN,
+            ease: MEMORA_EASE_IN,
           },
           crossfadeStart,
         );
@@ -158,7 +186,7 @@ export function useSectionMorphAnimations(
           {
             autoAlpha: 0,
             duration: crossfadeDur * 0.5,
-            ease: BIORING_EASE_IN,
+            ease: MEMORA_EASE_IN,
           },
           crossfadeStart,
         );
@@ -168,7 +196,7 @@ export function useSectionMorphAnimations(
           {
             autoAlpha: 1,
             duration: crossfadeDur * 0.62,
-            ease: BIORING_EASE_OUT,
+            ease: MEMORA_EASE_OUT,
           },
           image2VisibleAt,
         );
@@ -180,7 +208,7 @@ export function useSectionMorphAnimations(
             y: 0,
             visibility: "visible" as const,
             duration: crossfadeDur * 0.55,
-            ease: BIORING_EASE_OUT,
+            ease: MEMORA_EASE_OUT,
           },
           image2VisibleAt,
         );
@@ -190,7 +218,7 @@ export function useSectionMorphAnimations(
           {
             clipPath: clipFull,
             duration: MORPH_EXPAND_DUR,
-            ease: BIORING_EASE_SCROLL,
+            ease: MEMORA_EASE_SCROLL,
           },
           MORPH_PHASE.morphEnd,
         );
@@ -202,16 +230,24 @@ export function useSectionMorphAnimations(
             y: -18,
             visibility: "hidden" as const,
             duration: MORPH_EXPAND_DUR * 0.32,
-            ease: BIORING_EASE_IN,
+            ease: MEMORA_EASE_IN,
           },
           MORPH_PHASE.morphEnd,
         );
 
-        tl.set(textBlockA, { autoAlpha: 0, visibility: "hidden" }, MORPH_PHASE.morphEnd);
+        tl.set(
+          textBlockA,
+          { autoAlpha: 0, visibility: "hidden" },
+          MORPH_PHASE.morphEnd,
+        );
 
         tl.to(
           masterLayer,
-          { autoAlpha: 1, duration: MORPH_EXPAND_DUR, ease: BIORING_EASE_SCROLL },
+          {
+            autoAlpha: 1,
+            duration: MORPH_EXPAND_DUR,
+            ease: MEMORA_EASE_SCROLL,
+          },
           MORPH_PHASE.morphEnd,
         );
 
@@ -220,14 +256,14 @@ export function useSectionMorphAnimations(
           {
             autoAlpha: 0,
             duration: MORPH_EXPAND_DUR * 0.5,
-            ease: BIORING_EASE_IN,
+            ease: MEMORA_EASE_IN,
           },
           MORPH_PHASE.morphEnd + MORPH_EXPAND_DUR * 0.18,
         );
 
         tl.to(
           masterInner,
-          { scale: 1, duration: MORPH_EXPAND_DUR, ease: BIORING_EASE_OUT },
+          { scale: 1, duration: MORPH_EXPAND_DUR, ease: MEMORA_EASE_OUT },
           MORPH_PHASE.morphEnd,
         );
 

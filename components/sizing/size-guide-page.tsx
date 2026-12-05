@@ -8,9 +8,9 @@ import {
   SIZE_OPTIONS,
   type RingSize,
 } from "@/components/shop-3d/ring-studio-config";
-import { BioringLogo } from "@/components/ui/bioring-logo";
+import { MemoraLogo } from "@/components/ui/memora-logo";
 import { SiteFooter } from "@/components/ui/site-footer";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 type MeasureMode = "diameter" | "circumference";
@@ -46,13 +46,8 @@ export function SizeGuidePage() {
   const [input, setInput] = useState("");
 
   const valueMm = Number.parseFloat(input.replace(",", "."));
-  const match = useMemo(
-    () => nearestSize(valueMm, mode),
-    [valueMm, mode],
-  );
-  const matchRow = match
-    ? SIZE_ROWS.find((row) => row.size === match)
-    : null;
+  const match = useMemo(() => nearestSize(valueMm, mode), [valueMm, mode]);
+  const matchRow = match ? SIZE_ROWS.find((row) => row.size === match) : null;
 
   return (
     <main className="relative min-h-dvh overflow-x-clip bg-ring-background text-ring-primary">
@@ -63,7 +58,7 @@ export function SizeGuidePage() {
 
       <header className="relative z-20 flex items-center justify-between px-[clamp(1.25rem,4vw,3.5rem)] py-5 md:py-6">
         <Link href="/" className="group">
-          <BioringLogo size="md" />
+          <MemoraLogo size="md" />
         </Link>
         <Link
           href="/collection"
@@ -98,7 +93,7 @@ export function SizeGuidePage() {
           </h1>
           <p className="mt-6 max-w-xl font-serif text-[clamp(1.15rem,2vw,1.35rem)] leading-relaxed text-ring-primary/55 italic">
             Two quiet methods — a ring you already own, or a strip of paper —
-            then match to BioRing’s atelier chart.
+            then match to Memora’s atelier chart.
           </p>
         </div>
       </section>
@@ -110,7 +105,9 @@ export function SizeGuidePage() {
       >
         <div className="mx-auto grid max-w-5xl gap-14 lg:grid-cols-2 lg:gap-16">
           <article>
-            <p className={cn(tw.label, "mb-4 text-ring-accent/70")}>Method 01</p>
+            <p className={cn(tw.label, "mb-4 text-ring-accent/70")}>
+              Method 01
+            </p>
             <h2 className="font-serif text-[clamp(1.65rem,2.8vw,2.1rem)] leading-[1.05] font-medium">
               Use a ring that fits
             </h2>
@@ -128,7 +125,7 @@ export function SizeGuidePage() {
               <li className="flex gap-3">
                 <span className="font-serif text-ring-accent/70">2</span>
                 <span>
-                  Enter that number below. We’ll suggest the closest BioRing
+                  Enter that number below. We’ll suggest the closest Memora
                   size.
                 </span>
               </li>
@@ -136,7 +133,9 @@ export function SizeGuidePage() {
           </article>
 
           <article>
-            <p className={cn(tw.label, "mb-4 text-ring-accent/70")}>Method 02</p>
+            <p className={cn(tw.label, "mb-4 text-ring-accent/70")}>
+              Method 02
+            </p>
             <h2 className="font-serif text-[clamp(1.65rem,2.8vw,2.1rem)] leading-[1.05] font-medium">
               Paper strip on your finger
             </h2>
@@ -249,7 +248,7 @@ export function SizeGuidePage() {
         <div className="mx-auto max-w-5xl">
           <p className={cn(tw.label, "mb-4 text-ring-accent")}>Chart</p>
           <h2 className="mb-10 font-serif text-[clamp(1.75rem,3vw,2.25rem)] leading-[1.05] font-medium">
-            BioRing size reference
+            Memora size reference
           </h2>
 
           <div className="overflow-x-auto">

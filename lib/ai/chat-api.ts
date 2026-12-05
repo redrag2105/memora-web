@@ -4,6 +4,11 @@ import type {
   ChatQueryResponse,
 } from "@/lib/ai/chat-types";
 import { getApiBaseUrl } from "@/lib/api-base";
+import {
+  legacyStorageKey,
+  readAndMigrateStorageValue,
+  storageKey,
+} from "@/lib/brand";
 
 /**
  * Web chat uses guest session APIs only:
@@ -12,12 +17,15 @@ import { getApiBaseUrl } from "@/lib/api-base";
  */
 const GUEST_CHAT_BASE = () => `${getApiBaseUrl()}/knowledge/chat/guest`;
 const USE_PROTOTYPE_CHAT = process.env.NEXT_PUBLIC_USE_REAL_API !== "true";
-const MOCK_CHAT_STORAGE_KEY = "bioring.prototype.chat";
+const MOCK_CHAT_STORAGE_KEY = storageKey("prototype.chat");
+const LEGACY_MOCK_CHAT_STORAGE_KEY = legacyStorageKey("prototype.chat");
 
 /** LLM / RAG queries can take a while. */
 export const CHAT_QUERY_TIMEOUT_MS = 120_000;
 
-export const GUEST_CHAT_SESSION_STORAGE_KEY = "bioring.guestChatSessionId";
+export const GUEST_CHAT_SESSION_STORAGE_KEY = storageKey("guestChatSessionId");
+const LEGACY_GUEST_CHAT_SESSION_STORAGE_KEY =
+  legacyStorageKey("guestChatSessionId");
 
 export type ChatSession = {
   id: string;
@@ -43,7 +51,11 @@ type MockChatStore = {
 function readMockChatStore(): MockChatStore {
   if (typeof window === "undefined") return { sessions: [], messages: {} };
   try {
-    const raw = window.localStorage.getItem(MOCK_CHAT_STORAGE_KEY);
+    const raw = readAndMigrateStorageValue(
+      window.localStorage,
+      MOCK_CHAT_STORAGE_KEY,
+      [LEGACY_MOCK_CHAT_STORAGE_KEY],
+    );
     return raw
       ? (JSON.parse(raw) as MockChatStore)
       : { sessions: [], messages: {} };
@@ -203,7 +215,11 @@ function normalizeSession(raw: unknown): ChatSession {
 export function getStoredGuestChatSessionId(): string | null {
   if (typeof window === "undefined") return null;
   try {
-    return window.localStorage.getItem(GUEST_CHAT_SESSION_STORAGE_KEY);
+    return readAndMigrateStorageValue(
+      window.localStorage,
+      GUEST_CHAT_SESSION_STORAGE_KEY,
+      [LEGACY_GUEST_CHAT_SESSION_STORAGE_KEY],
+    );
   } catch {
     return null;
   }
@@ -214,6 +230,7 @@ export function setStoredGuestChatSessionId(sessionId: string | null): void {
   try {
     if (!sessionId) {
       window.localStorage.removeItem(GUEST_CHAT_SESSION_STORAGE_KEY);
+      window.localStorage.removeItem(LEGACY_GUEST_CHAT_SESSION_STORAGE_KEY);
       return;
     }
     window.localStorage.setItem(GUEST_CHAT_SESSION_STORAGE_KEY, sessionId);

@@ -11,7 +11,7 @@ import {
   AboutProcess,
   AboutStats,
 } from "@/components/about";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 export default function AboutPage() {
@@ -35,10 +35,16 @@ export default function AboutPage() {
             experience.
           </p>
           <div className="mt-10 flex flex-col justify-center gap-4 sm:flex-row">
-            <Link href="/collection" className={cn(tw.btnPrimary, "inline-flex px-10 py-4")}>
+            <Link
+              href="/collection"
+              className={cn(tw.btnPrimary, "inline-flex px-10 py-4")}
+            >
               View Collection
             </Link>
-            <Link href="/#atelier" className={cn(tw.btnOutline, "inline-flex px-10 py-4")}>
+            <Link
+              href="/#atelier"
+              className={cn(tw.btnOutline, "inline-flex px-10 py-4")}
+            >
               Find an atelier
             </Link>
           </div>

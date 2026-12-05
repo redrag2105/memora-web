@@ -16,7 +16,11 @@ out
 # local env files
 .env
 .env.*
-!.env.example
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.pfx
 
 # editor / ide
 .vscode

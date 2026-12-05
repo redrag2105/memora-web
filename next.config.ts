@@ -3,6 +3,13 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   devIndicators: false,
   output: "standalone",
+  logging: { incomingRequests: { ignore: [/^\/reset-password\/?\?/] } },
+  async headers() {
+    return ["/forgot-password", "/account/reset-password"].map((source) => ({
+      source,
+      headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+    }));
+  },
   images: {
     localPatterns: [
       {

@@ -1,0 +1,39 @@
+/** Shared Memora Tailwind class strings — no custom CSS. */
+
+export const tw = {
+  label:
+    "font-sans text-[9px] font-normal tracking-[0.34em] text-ring-accent/70 uppercase md:text-[10px] md:tracking-[0.38em]",
+  bodyLg: "font-sans text-lg font-light leading-[1.72] tracking-[0.012em]",
+  bodySm: "font-sans text-sm font-light leading-relaxed",
+  sectionTitle:
+    "font-serif text-[clamp(2.75rem,5.5vw,4.5rem)] font-medium leading-[1.04] tracking-[-0.03em]",
+  titleAccent: "font-normal text-ring-accent italic",
+  sectionPadding: "px-[clamp(1.5rem,5vw,4rem)] py-[clamp(6rem,14vw,9rem)]",
+  container: "mx-auto w-full max-w-6xl",
+  surfaceDark:
+    "bg-ring-secondary bg-[radial-gradient(ellipse_120%_80%_at_100%_0%,color-mix(in_srgb,var(--color-ring-primary)_55%,transparent),transparent_55%),radial-gradient(ellipse_80%_60%_at_0%_100%,color-mix(in_srgb,var(--color-ring-accent)_6%,transparent),transparent_50%)] text-txt-inverse",
+  surfaceLight:
+    "bg-ring-background bg-[radial-gradient(ellipse_90%_70%_at_80%_20%,color-mix(in_srgb,var(--color-ring-accent)_7%,transparent),transparent_60%)] text-ring-primary",
+  btnPrimary:
+    "rounded-full border border-ring-accent/55 bg-[rgba(255,252,246,0.78)] font-sans text-[10px] font-medium tracking-[0.32em] text-ring-primary/88 uppercase shadow-[0_10px_28px_rgba(201,173,122,0.14),inset_0_1px_0_rgba(255,255,255,0.86)] backdrop-blur-md transition-all duration-500 hover:-translate-y-0.5 hover:border-ring-accent/80 hover:bg-white/90 hover:text-ring-primary",
+  btnOutline:
+    "rounded-full border border-ring-primary/18 bg-transparent font-sans text-[10px] font-medium tracking-[0.32em] text-ring-primary/72 uppercase backdrop-blur-md transition-all duration-500 hover:-translate-y-0.5 hover:border-ring-accent/55 hover:bg-white/45 hover:text-ring-primary",
+  footer:
+    "border-t border-ring-accent/12 bg-[linear-gradient(180deg,#071114_0%,#050707_100%)] text-txt-inverse",
+  footerMark:
+    "font-serif text-[clamp(1.15rem,1.7vw,1.35rem)] font-normal tracking-[0.42em] text-ring-accent/68 uppercase",
+  headLine: "h-px w-[4.5rem] bg-linear-to-r from-ring-accent/70 to-transparent",
+  motionLayer: "will-change-[transform,opacity]",
+  /**
+   * Wrinkled-silk texture shell — base color via style/bg class.
+   * ::before sits at z-0; pair content with silkContent so UI stays above.
+   * Uses isolate so mix-blend multiplies against the shell tone, not the page behind.
+   * Prefer overflow-x-clip over overflow-hidden so sticky PDP columns keep working.
+   */
+  silkShell:
+    "relative isolate overflow-x-clip before:pointer-events-none before:absolute before:inset-0 before:z-0 before:bg-[url('/image/silk-background.webp')] before:bg-cover before:bg-center before:opacity-[0.35] before:mix-blend-multiply before:content-['']",
+  /** Apply on absolute/relative panels that paint their own tone over the page shell. */
+  silkOverlay:
+    "before:pointer-events-none before:absolute before:inset-0 before:z-0 before:bg-[url('/image/silk-background.webp')] before:bg-cover before:bg-center before:opacity-[0.35] before:mix-blend-multiply before:content-['']",
+  silkContent: "relative z-10",
+} as const;

@@ -1,6 +1,6 @@
 "use client";
 
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 import type { Expert, ExpertSortOption } from "@/types/expert-types";
@@ -66,7 +66,9 @@ export function ExpertGrid({ experts }: { experts: Expert[] }) {
             {expert.name}
           </h3>
           <p className="mt-1 text-ring-accent">{expert.specialty}</p>
-          <p className="mt-4 text-sm leading-6 text-ring-primary/60">{expert.bio}</p>
+          <p className="mt-4 text-sm leading-6 text-ring-primary/60">
+            {expert.bio}
+          </p>
           <div className="mt-5 flex flex-wrap gap-2">
             {expert.tags.map((tag) => (
               <span

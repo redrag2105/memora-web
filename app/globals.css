@@ -47,7 +47,7 @@
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
 
-  /* BioRing brand tokens (Tailwind utilities) */
+  /* Memora brand tokens (Tailwind utilities) */
   --color-ring-primary: #1a3340;
   --color-ring-secondary: #0a1519;
   --color-ring-accent: #c9ad7a;
@@ -94,10 +94,10 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
-  /* BioRing motion tokens */
-  --bioring-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --bioring-duration-fast: 0.65s;
-  --bioring-duration-slow: 1.8s;
+  /* Memora motion tokens */
+  --memora-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --memora-duration-fast: 0.65s;
+  --memora-duration-slow: 1.8s;
 
   /* Legacy Cipher motion (shop pages) */
   --cipher-ease: cubic-bezier(0.625, 0.05, 0, 1);

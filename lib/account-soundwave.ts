@@ -1,0 +1,35 @@
+import { z } from "zod";
+
+export const maxSoundwaveBytes = 10 * 1024 * 1024;
+export const soundwaveUploadOrderStatus = "DESIGN_IN_PROGRESS";
+export const soundwaveContentType = z.enum(["audio/wav", "audio/mpeg", "audio/mp4", "audio/aac"]);
+export const soundwaveAccept = "audio/wav,audio/mpeg,audio/mp4,audio/aac,.wav,.mp3,.m4a,.aac";
+export const soundwaveDuration = z.number().int().min(3000).max(30_000);
+export const soundwaveOfferSchema = z.object({
+  url: z.url(), headers: z.record(z.string(), z.string()), expiresAt: z.number().int(), ticket: z.string().min(1),
+});
+export const soundwaveUploadErrorCode = z.enum(["UPLOAD_FILE_MISSING", "UPLOAD_INVALID", "SOURCE_LOCKED_BY_RING"]);
+export type SoundwaveUploadErrorCode = z.infer<typeof soundwaveUploadErrorCode>;
+
+export function hasPaidSoundwaveDeposit(payments: ReadonlyArray<{
+  transactionType: string; paymentStage: string; status: string; amount: number; currency: string;
+}>) {
+  return payments.some(({ transactionType, paymentStage, status, amount, currency }) =>
+    transactionType === "PAYMENT" && ["P1", "DEPOSIT_P1"].includes(paymentStage) &&
+    status === "SUCCEEDED" && amount > 0 && currency === "VND",
+  ) && !payments.some(({ transactionType }) => /refund|chargeback/i.test(transactionType));
+}
+
+export function getSoundwaveContentType(file: File) {
+  const mime = file.type === "audio/x-wav" ? "audio/wav" : file.type === "audio/x-m4a" ? "audio/mp4" : file.type;
+  const contentType = soundwaveContentType.safeParse(mime);
+  if (contentType.success) return contentType.data;
+  if (mime && mime !== "application/octet-stream") return null;
+  switch (file.name.split(".").at(-1)?.toLowerCase()) {
+    case "wav": return "audio/wav";
+    case "mp3": return "audio/mpeg";
+    case "m4a": return "audio/mp4";
+    case "aac": return "audio/aac";
+    default: return null;
+  }
+}

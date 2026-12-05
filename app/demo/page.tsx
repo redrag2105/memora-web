@@ -3,22 +3,23 @@
 import Link from "next/link";
 import { RotateCcw, ArrowUpRight, Database, Route } from "lucide-react";
 import { toast } from "sonner";
-import { BioringLogo } from "@/components/ui/bioring-logo";
-import { tw } from "@/lib/ui/bioring-tw";
+import { MemoraLogo } from "@/components/ui/memora-logo";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import { BRAND, legacyStorageKey } from "@/lib/brand";
 
 const scenarios = [
   {
     phase: "MF-01",
     title: "One or two-ring cart selection",
-    body: "Configure Ring Items, choose exactly one package per ring, set a Source Plan, and save locally.",
+    body: "Configure one or two rings, choose a package for each, and add them to the cart. Choose the personalization plan at checkout.",
     href: "/design/aurelia-signature",
     cta: "Open Studio",
   },
   {
     phase: "MF-02",
     title: "Customer Orders",
-    body: "Review the account Order list after the first deposit, with lifecycle tabs and customer-created Orders.",
+    body: "Review guest Orders saved in this browser after the first deposit, with lifecycle tabs and sample Orders.",
     href: "/order-status",
     cta: "View Orders",
   },
@@ -43,7 +44,11 @@ export default function DemoPage() {
     const keys = Array.from(
       { length: window.localStorage.length },
       (_, index) => window.localStorage.key(index),
-    ).filter((key): key is string => Boolean(key?.startsWith("bioring.")));
+    ).filter(
+      (key): key is string =>
+        Boolean(key?.startsWith(`${BRAND.slug}.`)) ||
+        Boolean(key?.startsWith(legacyStorageKey(""))),
+    );
     keys.forEach((key) => window.localStorage.removeItem(key));
     toast.success("Prototype data reset");
   };
@@ -51,8 +56,8 @@ export default function DemoPage() {
   return (
     <main className="min-h-screen bg-ring-background px-5 py-6 text-ring-primary sm:px-8 lg:px-12">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between rounded-full border border-ring-primary/10 bg-white/65 px-5 py-3 backdrop-blur-xl">
-        <Link href="/" aria-label="BioRing home">
-          <BioringLogo size="sm" />
+        <Link href="/" aria-label="Memora home">
+          <MemoraLogo size="sm" />
         </Link>
         <button
           type="button"

@@ -30,7 +30,7 @@ export const shareToFacebook = (product: ShareableProduct) => {
 // Share to Twitter/X
 export const shareToTwitter = (product: ShareableProduct) => {
   const url = getProductUrl(product.id);
-  const text = `Discover ${product.name} from BioRing — ${product.subtitle}`;
+  const text = `Discover ${product.name} from Memora — ${product.subtitle}`;
   const shareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
 
   window.open(shareUrl, "_blank", "width=600,height=400,scrollbars=yes");
@@ -47,14 +47,16 @@ export const shareToPinterest = (product: ShareableProduct) => {
 // Share via Email
 export const shareViaEmail = (product: ShareableProduct) => {
   const url = getProductUrl(product.id);
-  const subject = `${product.name} — BioRing`;
+  const subject = `${product.name} — Memora`;
   const body = `I found this amazing orchid cultivation product:\n\n${product.name}\n${product.description}\n\nPrice: $${product.price}\n\nCheck it out here: ${url}`;
 
   window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 };
 
 // Copy link to clipboard
-export const copyProductLink = async (product: ShareableProduct): Promise<boolean> => {
+export const copyProductLink = async (
+  product: ShareableProduct,
+): Promise<boolean> => {
   const url = getProductUrl(product.id);
 
   try {
@@ -81,7 +83,9 @@ export const copyProductLink = async (product: ShareableProduct): Promise<boolea
 };
 
 // Native Web Share API (for mobile)
-export const nativeShare = async (product: ShareableProduct): Promise<boolean> => {
+export const nativeShare = async (
+  product: ShareableProduct,
+): Promise<boolean> => {
   const url = getProductUrl(product.id);
 
   if (navigator.share) {

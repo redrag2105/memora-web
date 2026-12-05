@@ -1,0 +1,74 @@
+import { z } from "zod";
+
+const id = z.uuid().transform((value) => value.toLowerCase());
+const reference = z.string().min(1).max(120);
+const amount = z.number().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
+const date = z.iso.datetime({ offset: true });
+const publishedStatuses = z.enum([
+  "ISSUED", "PUBLISHED", "ACTIVE", "CONFIRMED", "ACCEPTED", "REJECTED", "SUPERSEDED", "EXPIRED", "INVALIDATED",
+]);
+const requiresIssueDate = new Set(["ACTIVE", "SUPERSEDED", "EXPIRED", "INVALIDATED"]);
+const issuedAt = z.preprocess((value) => value === "" ? undefined : value, date.nullish());
+const quoteDataSchema = z.object({
+  id, quoteNo: reference, quoteType: reference, versionNo: z.int().positive(), status: publishedStatuses,
+  subtotalAmount: amount.nonnegative(), deliveryAmount: amount.nonnegative(), adjustmentAmount: amount,
+  totalAmount: amount.nonnegative(), currency: z.string().regex(/^[A-Z]{3}$/), createdAt: date, issuedAt,
+});
+export const accountQuoteSummarySchema = quoteDataSchema.refine((quote) =>
+  !requiresIssueDate.has(quote.status) || Boolean(quote.issuedAt));
+export type AccountQuoteSummary = z.infer<typeof accountQuoteSummarySchema>;
+
+const priceLineSchema = z.object({
+  componentType: reference,
+  description: z.string().max(500).nullish(),
+  quantity: z.number().positive(),
+  unitAmount: amount,
+  lineAmount: amount,
+});
+const priceLines = z.array(priceLineSchema.extend({
+  ringItemId: z.union([id, z.literal(""), z.null()]).optional(),
+}));
+const quoteRows = z.array(z.looseObject({ status: reference }));
+const listResponse = z.object({
+  statusCode: z.literal(200),
+  data: z.union([z.object({ orderId: id, quotes: quoteRows.default([]) }), quoteRows]),
+});
+const detailResponse = z.object({ statusCode: z.literal(200), data: z.looseObject({ status: reference }) });
+export const accountQuoteDetailSchema = z.object({
+  quote: accountQuoteSummarySchema,
+  lines: z.array(priceLineSchema.extend({ ringNumber: z.int().min(1).max(2).optional() })),
+});
+
+function isPublishedQuote(status: string, issueTimestamp: unknown) {
+  return publishedStatuses.safeParse(status).success &&
+    (!requiresIssueDate.has(status) || date.safeParse(issueTimestamp).success);
+}
+
+export function readOrderQuotes(payload: unknown, orderId: string) {
+  const { data } = listResponse.parse(payload);
+  if (!Array.isArray(data) && data.orderId !== orderId) throw new Error("Unexpected order quotes");
+  const quotes = (Array.isArray(data) ? data : data.quotes)
+    .filter((row) => isPublishedQuote(row.status, row.issuedAt)).map((row) => accountQuoteSummarySchema.parse(row));
+  if (new Set(quotes.map((quote) => quote.id)).size !== quotes.length) throw new Error("Duplicate order quotes");
+  return quotes;
+}
+
+export function readPublishedOrderQuote(
+  payload: unknown, selected: AccountQuoteSummary, rings: readonly { id: string; itemNo: number }[],
+) {
+  const { data } = detailResponse.parse(payload);
+  if (!isPublishedQuote(data.status, data.issuedAt)) return null;
+  const quote = accountQuoteSummarySchema.parse(data);
+  if (quote.id !== selected.id || quote.versionNo !== selected.versionNo || quote.quoteNo !== selected.quoteNo ||
+      quote.quoteType !== selected.quoteType || quote.currency !== selected.currency ||
+      quote.totalAmount !== selected.totalAmount || quote.subtotalAmount !== selected.subtotalAmount ||
+      quote.deliveryAmount !== selected.deliveryAmount || quote.adjustmentAmount !== selected.adjustmentAmount) return null;
+  const ringNumbers = new Map(rings.map((ring) => [ring.id.toLowerCase(), ring.itemNo]));
+  const lines = priceLines.parse(data.items === undefined ? [] : data.items).map(({ ringItemId, ...line }) => {
+    if (!ringItemId) return line;
+    const ringNumber = ringNumbers.get(ringItemId);
+    if (ringNumber === undefined) throw new Error("Quote line belongs to an unrelated ring");
+    return { ...line, ringNumber };
+  });
+  return accountQuoteDetailSchema.parse({ quote, lines });
+}

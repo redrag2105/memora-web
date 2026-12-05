@@ -1,56 +1,51 @@
 import type { PrototypeDesignDraft, SourcePlan } from "./design-draft";
+import { loadGuestContact, type GuestContact } from "./guest-contact";
+import { isAllNoneSelection, orderRequiresSourcePlan, resolveOrderSourcePlan } from "./order-policy";
+import type { PlainFulfillment } from "./plain-order";
+import {
+  legacyStorageKey,
+  readAndMigrateStorageValue,
+  storageKey as brandStorageKey,
+} from "@/lib/brand";
 
 export type PrototypeOrderWorkspace = {
   version: 3;
   sourcePlan: SourcePlan | null;
   depositPaid: boolean;
+  contact: GuestContact | null;
+  fulfillment?: PlainFulfillment;
 };
 
 function storageKey(orderId: string): string {
-  return `bioring.prototype.order.${orderId}.workspace`;
+  return `${brandStorageKey("prototype.order")}.${orderId}.workspace`;
 }
 
-export function orderRequiresSourcePlan(
-  selection: PrototypeDesignDraft,
-): boolean {
-  const [first, second] = selection.items;
-  return Boolean(
-    second &&
-    first.design.package &&
-    first.design.package === second.design.package,
-  );
+function legacyWorkspaceKey(orderId: string): string {
+  return `${legacyStorageKey("prototype.order")}.${orderId}.workspace`;
 }
 
-function defaultOrderSourcePlan(
-  selection: PrototypeDesignDraft,
-): SourcePlan | null {
-  const [first, second] = selection.items;
-  if (
-    second?.design.package &&
-    first.design.package &&
-    first.design.package !== second.design.package
-  ) {
-    return "separate";
-  }
-  return null;
-}
+export { orderRequiresSourcePlan };
 
 export function createPrototypeOrderWorkspace(
   orderId: string,
   selection: PrototypeDesignDraft,
 ): PrototypeOrderWorkspace {
-  const sourcePlan = defaultOrderSourcePlan(selection);
+  const sourcePlan = resolveOrderSourcePlan(selection, null);
   const legacyDepositPaid =
     typeof window !== "undefined" &&
+    !isAllNoneSelection(selection) &&
     !orderRequiresSourcePlan(selection) &&
-    window.localStorage.getItem(
-      `bioring.prototype.order.${orderId}.deposit`,
+    readAndMigrateStorageValue(
+      window.localStorage,
+      `${brandStorageKey("prototype.order")}.${orderId}.deposit`,
+      [`${legacyStorageKey("prototype.order")}.${orderId}.deposit`],
     ) === "paid";
 
   return {
     version: 3,
     sourcePlan,
     depositPaid: legacyDepositPaid,
+    contact: loadGuestContact(),
   };
 }
 
@@ -73,22 +68,30 @@ export function loadPrototypeOrderWorkspace(
   if (typeof window === "undefined") return fallback;
 
   try {
-    const raw = window.localStorage.getItem(storageKey(orderId));
+    const raw = readAndMigrateStorageValue(
+      window.localStorage,
+      storageKey(orderId),
+      [legacyWorkspaceKey(orderId)],
+    );
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as {
       version?: number;
       sourcePlan?: SourcePlan | null;
       depositPaid?: boolean;
+      contact?: GuestContact | null;
+      fulfillment?: PlainFulfillment;
     };
     if (parsed.version !== 3) return fallback;
 
-    const sourcePlan = parsed.sourcePlan ?? fallback.sourcePlan;
+    const sourcePlan = resolveOrderSourcePlan(selection, parsed.sourcePlan ?? null);
 
     return {
       version: 3,
       sourcePlan,
+      contact: parsed.contact ?? fallback.contact,
+      fulfillment: parsed.fulfillment,
       depositPaid:
-        orderRequiresSourcePlan(selection) && !sourcePlan
+        isAllNoneSelection(selection) || (orderRequiresSourcePlan(selection) && !sourcePlan)
           ? false
           : Boolean(parsed.depositPaid),
     };

@@ -27,7 +27,7 @@ export function registerLenis(instance: Lenis | null) {
   lenisInstance = instance;
 
   if (instance) {
-    if (document.body.classList.contains("bioring-scroll-locked")) {
+    if (document.body.classList.contains("memora-scroll-locked")) {
       instance.stop();
     }
     bindLenisScroll(instance);
@@ -35,7 +35,9 @@ export function registerLenis(instance: Lenis | null) {
 }
 
 /** Lenis-aware scroll position; falls back to window when Lenis is absent. */
-export function subscribeScroll(onScroll: (scroll: number) => void): () => void {
+export function subscribeScroll(
+  onScroll: (scroll: number) => void,
+): () => void {
   scrollListeners.add(onScroll);
 
   if (lenisInstance) {

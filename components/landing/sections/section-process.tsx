@@ -2,9 +2,10 @@
 
 import Image from "next/image";
 import { useRef } from "react";
+import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
 import { PROMO_JOURNEY, PROMO_STEPS } from "../promo-content";
 import { useSectionProcessAnimations } from "../use-section-process-animations";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 const STORY_NOTES = [
@@ -25,6 +26,13 @@ const STORY_ROUTE_PATH =
   "M166 175 C282 96 390 96 483 165 C390 218 322 260 262 345 C344 405 432 396 506 335";
 
 export function SectionProcess() {
+  const { production } = useStorefrontMode();
+  const steps = production ? [
+    { ...PROMO_STEPS[0], title: "Explore the collection", body: "Browse ring designs and see the available metals, sizes and personalization options." },
+    { ...PROMO_STEPS[1], title: "Prepare the engraving", body: "For personalized rings, Fingerprint uses a capture at the atelier and SoundWave uses a recording." },
+    PROMO_STEPS[2],
+    { ...PROMO_STEPS[3], body: "Eligible rings can include a private Memory linked to a QR card." },
+  ] : PROMO_STEPS;
   const sectionRef = useRef<HTMLElement>(null);
   useSectionProcessAnimations(sectionRef);
 
@@ -36,7 +44,7 @@ export function SectionProcess() {
         "section-process relative z-10 w-full overflow-clip lg:h-[320svh]",
         tw.surfaceDark,
       )}
-      aria-label="BioRing storytelling process"
+      aria-label="Memora storytelling process"
     >
       <div className="pointer-events-none absolute inset-x-0 top-0 z-30 h-40 bg-linear-to-b from-black/45 to-transparent" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-52 bg-linear-to-t from-black/48 to-transparent" />
@@ -67,7 +75,7 @@ export function SectionProcess() {
             </header>
 
             <div className="story-copy-window relative mt-8 max-w-[min(38rem,calc(100vw-2.5rem))] space-y-12 lg:mt-12 lg:min-h-[25rem] lg:space-y-0 lg:border-l lg:border-txt-inverse/10 lg:pl-8">
-              {PROMO_STEPS.map((step, index) => (
+              {steps.map((step, index) => (
                 <article
                   key={step.id}
                   className="story-chapter relative w-full will-change-[transform,opacity] lg:absolute lg:top-0 lg:left-0"
@@ -110,14 +118,14 @@ export function SectionProcess() {
                     {step.body}
                   </p>
                   <p className="mt-7 max-w-[27rem] border-l border-ring-accent-soft/28 pl-5 font-serif text-[clamp(1.28rem,2vw,1.76rem)] leading-[1.18] font-light text-ring-accent-soft/84">
-                    {STORY_NOTES[index]}
+                    {production && index === 0 ? "Find the ring that feels right." : STORY_NOTES[index]}
                   </p>
                 </article>
               ))}
             </div>
 
             <div className="story-progress mt-8 hidden max-w-[28rem] items-center gap-3 lg:flex">
-              {PROMO_STEPS.map((step, index) => (
+              {steps.map((step, index) => (
                 <span
                   key={step.id}
                   className="story-progress-segment h-px flex-1 origin-left bg-txt-inverse/16"
@@ -146,7 +154,7 @@ export function SectionProcess() {
             </div>
 
             <div className="story-visuals absolute inset-0 z-10 [perspective:1400px]">
-              {PROMO_STEPS.map((step, index) => (
+              {steps.map((step, index) => (
                 <figure
                   key={step.id}
                   className={cn(

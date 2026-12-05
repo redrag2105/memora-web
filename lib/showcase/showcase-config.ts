@@ -35,7 +35,7 @@ export const SHOWCASE_SPEC_FEATURES = [
   {
     number: "01",
     title: "The Core",
-    body: "NFC memory chip and biometric sensor array — the intelligence at the heart of every BioRing.",
+    body: "NFC memory chip and biometric sensor array — the intelligence at the heart of every Memora.",
   },
   {
     number: "02",
@@ -60,7 +60,7 @@ export const SHOWCASE_FEATURES = [
   {
     eyebrow: "Craft",
     title: "Microscopic precision",
-    body: "Every BioRing is milled to tolerances measured in microns — a surface you feel before you see.",
+    body: "Every Memora is milled to tolerances measured in microns — a surface you feel before you see.",
     image: RING_IMAGES.goldVelvet,
     align: "left" as const,
   },

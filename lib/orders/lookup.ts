@@ -22,7 +22,7 @@ export type LookupOrderResult =
 const prototypeOrders: LookupOrder[] = [
   {
     id: "order-demo-source",
-    orderCode: "BR-DEMO",
+    orderCode: "MEMORA-DEMO",
     status: "SOURCE_COLLECTION",
     captureRoute: "HYBRID",
     totalPrice: 18_400_000,
@@ -34,7 +34,7 @@ const prototypeOrders: LookupOrder[] = [
   },
   {
     id: "order-demo-production",
-    orderCode: "BR-LOCKED",
+    orderCode: "MEMORA-LOCKED",
     status: "IN_PRODUCTION",
     captureRoute: "HYBRID",
     totalPrice: 18_400_000,
@@ -46,7 +46,7 @@ const prototypeOrders: LookupOrder[] = [
   },
   {
     id: "order-demo-handover",
-    orderCode: "BR-HANDOVER",
+    orderCode: "MEMORA-HANDOVER",
     status: "READY_FOR_HANDOVER",
     captureRoute: "HYBRID",
     totalPrice: 18_400_000,

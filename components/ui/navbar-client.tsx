@@ -178,7 +178,7 @@ export function NavbarClient({
 
   const brandTextClass = isShowcaseHome
     ? "font-sans text-lg font-bold tracking-tight text-text-main"
-    : "font-sans text-lg font-bold tracking-tight text-bioring-ink";
+    : "font-sans text-lg font-bold tracking-tight text-ring-primary";
 
   const menuBtnClass = isShowcaseHome
     ? "flex cursor-pointer items-center gap-2 text-xs font-bold tracking-widest text-text-muted uppercase transition-colors hover:text-text-accent"
@@ -186,7 +186,7 @@ export function NavbarClient({
 
   const menuLinkClass = isShowcaseHome
     ? "nav-link-item block font-serif text-5xl leading-[1.1] text-text-main transition-colors duration-300 hover:text-text-accent md:text-7xl"
-    : "nav-link-item block font-serif text-5xl leading-[1.1] text-ink transition-colors duration-300 hover:text-bioring-gold-deep md:text-7xl";
+    : "nav-link-item block font-serif text-5xl leading-[1.1] text-ink transition-colors duration-300 hover:text-ring-accent md:text-7xl";
 
   const menuSidebarClass =
     "nav-sidebar hidden h-full w-1/3 flex-col justify-between rounded-3xl border border-ink/5 bg-white p-6 md:flex";
@@ -225,19 +225,14 @@ export function NavbarClient({
               }
             }}
           >
-            <span className="font-serif text-2xl font-bold text-bioring-gold italic">
+            <span className="font-serif text-2xl font-bold text-ring-accent italic">
               ○
             </span>
-            <span className={brandTextClass}>
-              BioRing
-            </span>
+            <span className={brandTextClass}>Memora</span>
           </Link>
 
           <div className="flex items-center gap-3">
-            <button
-              onClick={toggleMenu}
-              className={menuBtnClass}
-            >
+            <button onClick={toggleMenu} className={menuBtnClass}>
               <span className="hidden md:block">
                 {isOpen ? "Close" : "Menu"}
               </span>
@@ -271,13 +266,13 @@ export function NavbarClient({
 
           <div className={menuSidebarClass}>
             <div className="flex items-start justify-between">
-              <div className="text-xs font-bold tracking-widest text-bioring-gold uppercase">
+              <div className="text-xs font-bold tracking-widest text-ring-accent uppercase">
                 Featured
               </div>
               <ArrowUpRight size={20} className="text-ink/40" />
             </div>
             <div className="relative flex flex-1 items-center justify-center py-8">
-              <div className="h-32 w-32 animate-pulse rounded-full bg-linear-to-tr from-bioring-gold to-bioring-rose opacity-80 blur-xl" />
+              <div className="h-32 w-32 animate-pulse rounded-full bg-linear-to-tr from-ring-accent to-ring-accent-soft opacity-80 blur-xl" />
               <div className="absolute z-10 font-serif text-3xl text-ink italic">
                 Voice Ring
               </div>
@@ -288,7 +283,7 @@ export function NavbarClient({
               </p>
               <Link
                 href="/collection"
-                className="block w-full cursor-pointer rounded-xl bg-ink py-3 text-center text-sm font-bold text-white transition-colors hover:bg-bioring-gold-deep"
+                className="block w-full cursor-pointer rounded-xl bg-ink py-3 text-center text-sm font-bold text-white transition-colors hover:bg-ring-primary"
               >
                 View Collection
               </Link>
@@ -302,7 +297,7 @@ export function NavbarClient({
                 href={link.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="uppercase transition-colors hover:text-bioring-gold-deep"
+                className="uppercase transition-colors hover:text-ring-accent"
               >
                 {link.label}
               </a>

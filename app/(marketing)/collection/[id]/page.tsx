@@ -18,11 +18,11 @@ export async function generateMetadata({
   const { id } = await params;
   const slide = await getHydratedCollectionSlideById(id);
   if (!slide) {
-    return { title: "Collection — BioRing" };
+    return { title: "Collection — Memora" };
   }
 
   return {
-    title: `${slide.title} Collection — BioRing`,
+    title: `${slide.title} Collection — Memora`,
     description: slide.description,
   };
 }

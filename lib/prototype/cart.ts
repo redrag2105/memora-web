@@ -1,9 +1,7 @@
 import type { RingDesign } from "@/components/shop-3d/ring-studio-config";
-import {
-  buildPrototypeDesignCode,
-  savePrototypeDraft,
-  type PrototypeDesignDraft,
-} from "./design-draft";
+import { savePrototypeDraft, type PrototypeDesignDraft } from "./design-draft";
+import { buildCartSyncToken, parseCartSyncToken } from "./cart-sync";
+import { getPrototypeProduct } from "./catalog";
 
 export type PrototypeCartItem = {
   id: string;
@@ -25,9 +23,10 @@ export type PrototypeCartSaveResult = {
   syncToken: string;
 };
 
-const PROTOTYPE_CART_COOKIE_PREFIX = "bioring_cart_";
+const PROTOTYPE_CART_COOKIE_PREFIX = "memora_cart_";
+const LEGACY_CART_COOKIE_PREFIX = "bioring_cart_";
 const CART_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
-export const PROTOTYPE_CART_UPDATED_EVENT = "bioring:cart-updated";
+export const PROTOTYPE_CART_UPDATED_EVENT = "memora:cart-updated";
 
 /** Seed items used by the add-ring picker before the full cart page exists. */
 export const prototypeCartItems: PrototypeCartItem[] = [
@@ -45,26 +44,44 @@ export const prototypeCartItems: PrototypeCartItem[] = [
 
 export function loadPrototypeSavedCart(): PrototypeSavedCartItem[] {
   if (typeof document === "undefined") return [];
-  return document.cookie.split("; ").flatMap((entry) => {
+  const byId = new Map<string, PrototypeSavedCartItem>();
+  // Read current cookies first so legacy migration never overwrites a newer design.
+  const entries = document.cookie
+    .split("; ")
+    .sort(
+      (left, right) =>
+        Number(right.startsWith(PROTOTYPE_CART_COOKIE_PREFIX)) -
+        Number(left.startsWith(PROTOTYPE_CART_COOKIE_PREFIX)),
+    );
+  entries.forEach((entry) => {
     const separator = entry.indexOf("=");
-    if (separator < 0) return [];
+    if (separator < 0) return;
     const name = entry.slice(0, separator);
-    if (!name.startsWith(PROTOTYPE_CART_COOKIE_PREFIX)) return [];
+    const isCurrent = name.startsWith(PROTOTYPE_CART_COOKIE_PREFIX);
+    const isLegacy = name.startsWith(LEGACY_CART_COOKIE_PREFIX);
+    if (!isCurrent && !isLegacy) return;
 
     try {
       const parsed = JSON.parse(
         decodeURIComponent(entry.slice(separator + 1)),
       ) as PrototypeSavedCartItem;
-      return parsed?.id && parsed?.design?.productId ? [parsed] : [];
+      if (!parsed?.id || !parsed?.design?.productId) return;
+      if (isLegacy && byId.has(parsed.id)) return;
+      byId.set(parsed.id, parsed);
+      if (isLegacy) {
+        document.cookie = `${cartCookieName(parsed.id)}=${encodeURIComponent(JSON.stringify(parsed))}; Path=/; Max-Age=${CART_COOKIE_MAX_AGE}; SameSite=Lax`;
+      }
     } catch {
-      return [];
+      // Ignore malformed prototype cart cookies.
     }
   });
+  return [...byId.values()];
 }
 
 export function removePrototypeCartItem(itemId: string): void {
   if (typeof document === "undefined") return;
   document.cookie = `${cartCookieName(itemId)}=; Path=/; Max-Age=0; SameSite=Lax`;
+  document.cookie = `${legacyCartCookieName(itemId)}=; Path=/; Max-Age=0; SameSite=Lax`;
   window.dispatchEvent(new Event(PROTOTYPE_CART_UPDATED_EVENT));
 }
 
@@ -72,31 +89,35 @@ function cartCookieName(itemId: string): string {
   return `${PROTOTYPE_CART_COOKIE_PREFIX}${encodeURIComponent(itemId)}`;
 }
 
-function buildCartSyncPayload(items: PrototypeSavedCartItem[]): string {
-  if (typeof window === "undefined") {
-    return buildPrototypeDesignCode({
-      id: "sync-fallback",
-      version: 2,
-      items: items.map((item, index) => ({
-        id: item.ringItemId,
-        name: `Ring ${index + 1}`,
-        design: item.design,
-      })),
-      sourcePlan: null,
-      updatedAt: items[0]?.addedAt ?? new Date(0).toISOString(),
-    });
-  }
+function legacyCartCookieName(itemId: string): string {
+  return `${LEGACY_CART_COOKIE_PREFIX}${encodeURIComponent(itemId)}`;
+}
 
-  const bytes = new TextEncoder().encode(JSON.stringify(items));
-  let binary = "";
-  bytes.forEach((byte) => {
-    binary += String.fromCharCode(byte);
-  });
-  return window
-    .btoa(binary)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
+/** Import validated designs without overwriting items already in this browser. */
+export function importPrototypeCartToken(token: string): number {
+  const incoming = parseCartSyncToken(token);
+  if (incoming.some((item) => !getPrototypeProduct(item.productId))) {
+    throw new Error(
+      "This QR contains a collection that is no longer available.",
+    );
+  }
+  const existingIds = new Set(loadPrototypeSavedCart().map((item) => item.id));
+  const added = incoming.filter((item) => !existingIds.has(item.id));
+  try {
+    for (const item of added) {
+      document.cookie = `${cartCookieName(item.id)}=${encodeURIComponent(JSON.stringify(item))}; Path=/; Max-Age=${CART_COOKIE_MAX_AGE}; SameSite=Lax`;
+    }
+    const savedIds = new Set(loadPrototypeSavedCart().map((item) => item.id));
+    if (added.some((item) => !savedIds.has(item.id))) throw new Error();
+  } catch {
+    for (const item of added)
+      document.cookie = `${cartCookieName(item.id)}=; Path=/; Max-Age=0; SameSite=Lax`;
+    throw new Error(
+      "The cart could not be imported. Enable cookies and try again.",
+    );
+  }
+  window.dispatchEvent(new Event(PROTOTYPE_CART_UPDATED_EVENT));
+  return added.length;
 }
 
 /**
@@ -124,6 +145,7 @@ export function savePrototypeCartSelection(
         .filter((item) => item.selectionId === selectionId)
         .forEach((item) => {
           document.cookie = `${cartCookieName(item.id)}=; Path=/; Max-Age=0; SameSite=Lax`;
+          document.cookie = `${legacyCartCookieName(item.id)}=; Path=/; Max-Age=0; SameSite=Lax`;
         });
       items.forEach((item) => {
         document.cookie = `${cartCookieName(item.id)}=${encodeURIComponent(JSON.stringify(item))}; Path=/; Max-Age=${CART_COOKIE_MAX_AGE}; SameSite=Lax`;
@@ -145,6 +167,6 @@ export function savePrototypeCartSelection(
 
   return {
     items,
-    syncToken: buildCartSyncPayload(items),
+    syncToken: buildCartSyncToken(items),
   };
 }

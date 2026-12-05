@@ -22,10 +22,14 @@ export function MarketingScrollProvider({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  // The cart has no scroll-linked scenes; let the browser scroll it directly.
+  const useNativeScroll = pathname === "/cart";
   const [lenis, setLenis] = useState<Lenis | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
 
   useEffect(() => {
+    if (useNativeScroll) return;
+
     const smoothScroll = createSmoothScroll();
     lenisRef.current = smoothScroll.lenis;
     resetScrollPosition(smoothScroll.lenis);
@@ -39,17 +43,23 @@ export function MarketingScrollProvider({
       lenisRef.current = null;
       setLenis(null);
     };
-  }, []);
+  }, [useNativeScroll]);
 
   // Client navigations keep this provider mounted — reset Lenis/window scroll.
   useLayoutEffect(() => {
+    if (useNativeScroll) {
+      resetScrollPosition();
+      return;
+    }
     resetScrollPosition(lenisRef.current ?? lenis);
     ScrollTrigger.clearScrollMemory("manual");
     const refreshId = window.requestAnimationFrame(() => {
       ScrollTrigger.refresh();
     });
     return () => window.cancelAnimationFrame(refreshId);
-  }, [pathname, lenis]);
+  }, [pathname, lenis, useNativeScroll]);
 
-  return <LenisContext.Provider value={lenis}>{children}</LenisContext.Provider>;
+  return (
+    <LenisContext.Provider value={lenis}>{children}</LenisContext.Provider>
+  );
 }

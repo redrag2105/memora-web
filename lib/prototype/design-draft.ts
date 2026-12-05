@@ -3,6 +3,13 @@ import {
   isDesignComplete,
   type RingDesign,
 } from "@/components/shop-3d/ring-studio-config";
+import {
+  BRAND,
+  legacyStorageKey,
+  readAndMigrateStorageValue,
+  storageKey as brandStorageKey,
+} from "@/lib/brand";
+import { validDesignBenefits, withRingPackage } from "./ring-benefit-options";
 
 export type SourcePlan = "shared" | "separate";
 
@@ -17,6 +24,7 @@ export type PrototypeDesignDraft = {
   version: 2;
   items: DraftRingItem[];
   sourcePlan: SourcePlan | null;
+  cartEntries?: { id: string; addedAt: string }[];
   updatedAt: string;
 };
 
@@ -25,9 +33,17 @@ export type DraftValidation = {
   issues: string[];
 };
 
-export const PROTOTYPE_DRAFT_STORAGE_PREFIX = "bioring.prototype.draft";
-const PROTOTYPE_ACTIVE_DRAFT_PREFIX = "bioring.prototype.active-draft";
-const PROTOTYPE_ORDER_SELECTION_PREFIX = "bioring.prototype.order-selection";
+export const PROTOTYPE_DRAFT_STORAGE_PREFIX =
+  brandStorageKey("prototype.draft");
+const PROTOTYPE_ACTIVE_DRAFT_PREFIX = brandStorageKey("prototype.active-draft");
+const PROTOTYPE_ORDER_SELECTION_PREFIX = brandStorageKey(
+  "prototype.order-selection",
+);
+const LEGACY_DRAFT_STORAGE_PREFIX = legacyStorageKey("prototype.draft");
+const LEGACY_ACTIVE_DRAFT_PREFIX = legacyStorageKey("prototype.active-draft");
+const LEGACY_ORDER_SELECTION_PREFIX = legacyStorageKey(
+  "prototype.order-selection",
+);
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -60,8 +76,7 @@ export function addProductRing(
 ): PrototypeDesignDraft {
   if (draft.items.length >= 2) return draft;
   const nextDesign = {
-    ...design,
-    package: null,
+    ...withRingPackage(design, null),
     transform: { ...design.transform },
   } satisfies RingDesign;
 
@@ -100,6 +115,7 @@ export function validatePrototypeDraft(
     if (!isDesignComplete(item.design)) {
       issues.push(`Ring ${index + 1} needs one personalization package.`);
     }
+    if (!validDesignBenefits(item.design)) issues.push(`Check the care and Memory options for Ring ${index + 1}.`);
   });
 
   return { valid: issues.length === 0, issues };
@@ -109,12 +125,20 @@ export function touchDraft(draft: PrototypeDesignDraft): PrototypeDesignDraft {
   return { ...draft, updatedAt: nowIso() };
 }
 
-function storageKey(draftId: string): string {
+function draftStorageKey(draftId: string): string {
   return `${PROTOTYPE_DRAFT_STORAGE_PREFIX}.${draftId}`;
+}
+
+function legacyDraftStorageKey(draftId: string): string {
+  return `${LEGACY_DRAFT_STORAGE_PREFIX}.${draftId}`;
 }
 
 function activeDraftKey(productId: string): string {
   return `${PROTOTYPE_ACTIVE_DRAFT_PREFIX}.${productId}`;
+}
+
+function legacyActiveDraftKey(productId: string): string {
+  return `${LEGACY_ACTIVE_DRAFT_PREFIX}.${productId}`;
 }
 
 function migrateDraft(raw: string): PrototypeDesignDraft | null {
@@ -143,7 +167,11 @@ export function loadPrototypeDraftById(
 ): PrototypeDesignDraft | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(storageKey(draftId));
+    const raw = readAndMigrateStorageValue(
+      window.localStorage,
+      draftStorageKey(draftId),
+      [legacyDraftStorageKey(draftId)],
+    );
     if (!raw) return null;
     return migrateDraft(raw);
   } catch {
@@ -156,8 +184,10 @@ export function loadPrototypeDraft(
 ): PrototypeDesignDraft | null {
   if (typeof window === "undefined") return null;
   try {
-    const activeDraftId = window.localStorage.getItem(
+    const activeDraftId = readAndMigrateStorageValue(
+      window.localStorage,
       activeDraftKey(productId),
+      [legacyActiveDraftKey(productId)],
     );
     if (activeDraftId) {
       const active = loadPrototypeDraftById(activeDraftId);
@@ -168,8 +198,10 @@ export function loadPrototypeDraft(
     if (deterministic) return deterministic;
 
     // Migrate the original product-keyed v1 prototype in place.
-    const legacyRaw = window.localStorage.getItem(
+    const legacyRaw = readAndMigrateStorageValue(
+      window.localStorage,
       `${PROTOTYPE_DRAFT_STORAGE_PREFIX}.${productId}`,
+      [`${LEGACY_DRAFT_STORAGE_PREFIX}.${productId}`],
     );
     if (!legacyRaw) return null;
     const migrated = migrateDraft(legacyRaw);
@@ -186,8 +218,10 @@ export function loadPrototypeDraftForOrder(
 ): PrototypeDesignDraft | null {
   if (typeof window !== "undefined") {
     try {
-      const snapshot = window.localStorage.getItem(
+      const snapshot = readAndMigrateStorageValue(
+        window.localStorage,
         `${PROTOTYPE_ORDER_SELECTION_PREFIX}.${orderId}`,
+        [`${LEGACY_ORDER_SELECTION_PREFIX}.${orderId}`],
       );
       if (snapshot) return migrateDraft(snapshot);
     } catch {
@@ -216,12 +250,17 @@ export function savePrototypeOrderSelection(
 export function clearPrototypeDraft(draft: PrototypeDesignDraft): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(storageKey(draft.id));
+    window.localStorage.removeItem(draftStorageKey(draft.id));
+    window.localStorage.removeItem(legacyDraftStorageKey(draft.id));
     new Set(draft.items.map((item) => item.design.productId)).forEach(
       (productId) => {
         const key = activeDraftKey(productId);
         if (window.localStorage.getItem(key) === draft.id) {
           window.localStorage.removeItem(key);
+        }
+        const legacyKey = legacyActiveDraftKey(productId);
+        if (window.localStorage.getItem(legacyKey) === draft.id) {
+          window.localStorage.removeItem(legacyKey);
         }
       },
     );
@@ -235,7 +274,10 @@ export function savePrototypeDraft(draft: PrototypeDesignDraft): void {
   try {
     const productId = draft.items[0]?.design.productId;
     if (!productId) return;
-    window.localStorage.setItem(storageKey(draft.id), JSON.stringify(draft));
+    window.localStorage.setItem(
+      draftStorageKey(draft.id),
+      JSON.stringify(draft),
+    );
     window.localStorage.setItem(activeDraftKey(productId), draft.id);
   } catch {
     // The in-memory prototype remains usable in private/quota-limited modes.
@@ -260,5 +302,5 @@ export function buildPrototypeDesignCode(draft: PrototypeDesignDraft): string {
       package: item.design.package,
     })),
   };
-  return `BR-${shortHash(JSON.stringify(portable))}`;
+  return `${BRAND.designCodePrefix}-${shortHash(JSON.stringify(portable))}`;
 }

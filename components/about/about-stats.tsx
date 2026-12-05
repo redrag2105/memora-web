@@ -1,6 +1,6 @@
 "use client";
 
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 import { useStatsAnimation } from "./use-about-animations";
@@ -36,7 +36,9 @@ export function AboutStats() {
                   {stat.suffix}
                 </span>
               </div>
-              <p className={cn(tw.label, "mt-3 text-txt-muted")}>{stat.label}</p>
+              <p className={cn(tw.label, "mt-3 text-txt-muted")}>
+                {stat.label}
+              </p>
             </div>
           ))}
         </div>

@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductDetailPage } from "@/components/collection/product/product-detail-page";
-import {
-  getHydratedCollectionProductContext,
-} from "@/lib/catalog/hydrate-collections";
+import { getHydratedCollectionProductContext } from "@/lib/catalog/hydrate-collections";
 
 type PageProps = {
   params: Promise<{ id: string; productId: string }>;
@@ -20,11 +18,11 @@ export async function generateMetadata({
   const { id, productId } = await params;
   const ctx = await getHydratedCollectionProductContext(id, productId);
   if (!ctx) {
-    return { title: "Product — BioRing" };
+    return { title: "Product — Memora" };
   }
 
   return {
-    title: `${ctx.product.name} — ${ctx.slide.title} | BioRing`,
+    title: `${ctx.product.name} — ${ctx.slide.title} | Memora`,
     description: ctx.product.description,
   };
 }

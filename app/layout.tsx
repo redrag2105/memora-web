@@ -1,11 +1,19 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
-import { Cormorant_Garamond, Lato, Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
+import {
+  Cormorant_Garamond,
+  Lato,
+  Plus_Jakarta_Sans,
+  Geist_Mono,
+} from "next/font/google";
 import "./globals.css";
 import { AiChatWidget } from "@/components/ai";
 import { Toaster } from "@/components/ui/sonner";
 import { ScrollManager } from "@/components/scroll-manager";
 import { PageTransitionLayer } from "@/components/page-transition-layer";
+import { StorefrontModeProvider } from "@/components/shared/storefront-mode-provider";
+import { getStorefrontMode } from "@/server/storefront-mode";
 
 const lato = Lato({
   subsets: ["latin"],
@@ -34,27 +42,31 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "BioRing — Personalized Rings",
+  title: "Memora — Personalized Rings",
   description:
-    "O2O jewelry prototype. Configure one or two rings, choose Fingerprint or Soundwave personalization, and preserve a private Memory with every piece.",
+    "Explore Memora rings and learn how Fingerprint and SoundWave personalization preserve a memory.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  await connection();
+  const mode = getStorefrontMode();
   return (
     <html
       lang="en"
       className={`${lato.variable} ${gretha.variable} ${articulat.variable} ${geistMono.variable}`}
     >
       <body suppressHydrationWarning className="antialiased">
-        <ScrollManager />
-        <PageTransitionLayer />
-        <NuqsAdapter>{children}</NuqsAdapter>
-        <AiChatWidget />
-        <Toaster />
+        <StorefrontModeProvider mode={mode}>
+          <ScrollManager />
+          <PageTransitionLayer />
+          <NuqsAdapter>{children}</NuqsAdapter>
+          {!mode.production && <AiChatWidget />}
+          <Toaster />
+        </StorefrontModeProvider>
       </body>
     </html>
   );

@@ -17,9 +17,9 @@ import type {
 import { collectionProductToStudioConfig } from "@/components/collection/product/collection-product-studio-config";
 import { useProductDetailAnimations } from "@/components/collection/product/use-product-detail-animations";
 import { StudioModelLoading } from "@/components/shop-3d/studio-model-loading";
-import { BioringLogo } from "@/components/ui/bioring-logo";
+import { MemoraLogo } from "@/components/ui/memora-logo";
 import { SiteFooter } from "@/components/ui/site-footer";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 const RingEditorCanvas = dynamic(
@@ -88,7 +88,7 @@ export function ProductDetailPage({
     >
       <header className="pointer-events-none fixed inset-x-0 top-0 z-50 flex items-center justify-between px-[clamp(1.25rem,4vw,3.5rem)] py-5 md:py-6">
         <Link href="/" className="group pointer-events-auto">
-          <BioringLogo size="md" showMark={false} />
+          <MemoraLogo size="md" showMark={false} />
         </Link>
         <Link
           href={collectionHref}

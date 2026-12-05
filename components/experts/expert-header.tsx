@@ -1,6 +1,6 @@
 "use client";
 
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 interface ExpertHeaderProps {

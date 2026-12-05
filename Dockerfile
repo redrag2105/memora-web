@@ -1,27 +1,22 @@
-# BIORING Web (Next.js standalone)
-# Build:  bash deploy/build-and-push.sh
-# Runtime API is set via API_BASE_URL in compose / Arcane (not baked).
+# MEMORA Web (Next.js standalone)
+# Supply the v1 API base and optional Account credentials at runtime.
 
 FROM node:22-alpine AS builder
 
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# Optional placeholder for SSG during image build only.
-# Production traffic uses runtime API_BASE_URL from compose.
-ARG API_BASE_URL=http://localhost:3000/api/v1
-ENV API_BASE_URL=$API_BASE_URL
-
 COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
-RUN npm run build
+RUN npm run build -- --webpack
 
 FROM node:22-alpine AS runner
 
 WORKDIR /app
 ENV NODE_ENV=production \
+    MEMORA_PRODUCTION=true \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
     NEXT_TELEMETRY_DISABLED=1

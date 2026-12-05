@@ -1,8 +1,8 @@
-# BioRing Web Prototype
+# Memora Customer Web
 
-This Next.js app is a mock-first prototype for the business flows documented in
-[`docs/new-flows`](./docs/new-flows). It does not require `bioring-be` for the
-catalog, MF-01 Design Draft, guided-selling chat, or demo order tracking.
+For current implementation, open [CURRENT_STATE](docs/CURRENT_STATE.md). The [Portal main flows](../bioring-web-portal/docs/new-flow/) define product rules. [DECISIONS](docs/DECISIONS.md) records customer-web implementation decisions.
+
+This Next.js app provides the live Memora catalog and optional Account workflows. Local development also includes a browser-local preview of checkout and ordering.
 
 ## Run locally
 
@@ -14,26 +14,101 @@ npm run dev
 Open [http://localhost:5175/demo](http://localhost:5175/demo) for the prototype
 control room.
 
+## Production deployment
+
+For deployment, place the ignored `.env` beside `compose.yaml`, using [.env.example](.env.example) as its template. Set `IMAGE_TAG` to the reviewed image in your registry. For Account, set `MEMORA_ACCOUNT_ORIGIN` to the real browser-facing HTTPS origin. Use the target environment's private session key. For deployments without Compose, inject the same settings at runtime from the platform's secret store.
+
+```bash
+docker compose --env-file .env config --quiet
+docker compose --env-file .env up -d
+```
+
+Use disposable test accounts on the loopback Next dev server. Keep machine-only settings in `.env.development.local`. Precedence in Next.js lets the host's runtime environment override dotenv files. Compose uses its explicit environment list and the image excludes dotenv files. Use `npm run build` when packaging standalone output. Its post-build step removes dotenv copies that Next can otherwise include.
+
+Set `MEMORA_PRODUCTION=true` on hosted production services. The Docker image and Compose already set it. Set `MEMORA_PUBLIC_API_BASE_URL` to the deployed HTTPS v1 base and `IMAGE_TAG` to the reviewed image tag when using Compose. The service defaults to a loopback listener on the host. Keep that default for a same-host HTTPS reverse proxy, or configure a dedicated ingress network or private bind address. `GET /api/health` reports process health without checking third-party services.
+
+Production serves the live Ring Catalog. To enable Account, set the API base, canonical HTTPS web origin and a unique session secret for this deployment. Guest Cart and Consultation are independently enabled by their flags. Old Studio, checkout and browser-local order links lead to the live Catalog, Account Orders or Guest Cart when available. Account and Cart remain independently usable while order creation and payment are integrated.
+
+Startup validation reports setting names. Session encryption secrets belong in server-only runtime variables that are shared by replicas of the same deployment. Generate different secrets for staging, production and Portal. A rotation invalidates existing sessions. Keep passwords, reset links, bearer tokens and presigned uploads out of deployment logs, URLs shared for support and client-visible `NEXT_PUBLIC_*` variables. Redact the password-reset query at the reverse proxy as well.
+
+### Connect the standalone account on staging
+
+The Account page uses the v1 Memora API for email registration, OTP verification, email/password sign-in, profile reads and edits, password changes and session revocation. To enable it, set these **server-only** variables in the web app environment.
+
+| Variable | Value |
+| --- | --- |
+| `MEMORA_ACCOUNT_API_BASE_URL` | Staging Memora API base ending in `/api/v1`. Use HTTPS for remote APIs. |
+| `MEMORA_ACCOUNT_SESSION_SECRET` | 32 random bytes encoded as 64 hexadecimal characters. Use the same value on every web instance in the environment. |
+| `MEMORA_ACCOUNT_ORIGIN` | Canonical public web origin with scheme and port, without a path. Required in production mode when Account is configured. Set it on staging when a proxy terminates HTTPS or changes the internal host. |
+
+Generate a secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Store it in the environment's secret configuration. Do not commit it.
+
+Open `/profile` → **Account** or go to `/account`. The session is held in an encrypted HttpOnly cookie scoped to `/api/account`. Checkout, cart, guest contact details and local orders still use browser-local data. Before enabling the page for customers, verify OTP email delivery, sign-in, account data, refresh after reload, and logout on the actual staging API.
+
+Use a staging account with both a local password and Google sign-in to test **Disconnect Google sign-in**. Confirm with its current password, verify the account now reports password sign-in, and check that the active session and the password still work.
+
+In **Account → Orders**, a ready invoice or receipt has a PDF download action. Use a staging order with issued documents and verify both downloads, a document still being generated, and an access attempt using a different account.
+
+Use an owned order with version history on two rings to test **View version history** and an All-NONE pickup order to test **View store handover status**. Account Orders uses the server's customer authorization. Check with a second account and compare the **Next payment** panel against `nextPayment` for a seeded order.
+
+In Account Orders, test **View order activity** with recorded timestamps and **View quote details** with published prices for two rings. Test **View engraving limits** on the current Fingerprint version with an accepted consent and a ready source. Also verify a replaced source, stale quote and denied account on staging.
+
+The sign-in screen also links to **Forgot password**. Set the BE email action base to the staging customer web origin. The email link lands on `/reset-password`, then opens the form at `/account/reset-password`. Configure ingress log redaction for the arrival token. In Account, verify phone set and clear separately from guest checkout contact. Use a seeded sale-pickup claim and test account to verify **Claims**, including a published service quote and another account's denied access.
+
+From a signed-in account, **My Memories** reads the list and details of Memory cards already assigned to that account. Verify with an owner and a second account before exposing the page to customers. The web currently shows metadata, activation status, and PIN protection status. Content, PIN unlock and invitations need the remaining Memory contracts. Password recovery needs the backend email action link confirmed.
+
+Set `MEMORA_ACCOUNT_MEMORY_GRANTS=true` to show existing access grants on an active card in **My Memories**. Use a test owner, a second account and seeded grants. The owner reviews the selected recipient and confirms revocation. Verify that the grant becomes revoked and can no longer open the session. Media links already issued may work until they expire.
+
+Set `MEMORA_MEMORY_PIN_SETTINGS=true` on staging to enable PIN setup and change for an active, unlocked card owned by the signed-in account. Test with a provisioned card. The API accepts the PIN in the request body. The older memory content and invitation access endpoints still need an agreed unlock contract.
+
+Set `MEMORA_ACCOUNT_MEMORY_NOTES=true` to test **Saved notes** in My Memories with an active, unlocked, PIN-free Memory card. Verify that only active text appears and that a different owner or a card with a PIN cannot load notes through this view.
+
+Set `MEMORA_ACCOUNT_AI_CONSULTATION=true` alongside the Account settings to enable **Account → Consultation** on staging. Test with a signed-in user, a second account for access checks, and a staging API with LightRAG enabled. The page uses its own signed-in conversation history. Test service errors by refreshing history before sending again.
+
+With the same Account API base, session secret and origin settings, enable `MEMORA_GUEST_CART=true` or `MEMORA_GUEST_CONSULTATION=true` to try the separate Guest Cart or Guest Consultation from the live Ring Catalog. Both use a browser-scoped encrypted HttpOnly guest cookie with the expiry provided when issued. For Guest Cart use the BAR ring with No personalization and no stones, estimate, then add it to the guest cart. Test resizing, removing, copying and checking the price of one or two selected designs. Use a separate browser profile to confirm guest data stays isolated. A fresh guest session starts with an empty cart and conversation history. The checkout and Cart Migration contracts are tracked in the BE handoff.
+
+Set `MEMORA_ACCOUNT_CLAIM_QUOTE_ACCEPTANCE=true` alongside the Account settings to enable service quote acceptance in **Account → Claims** on staging. Use an owned sale-pickup maintenance claim in `DECISION_PENDING` with a current `ISSUED` VND quote, complete line items and a consistent total. Verify its expiry, replacement by a new version, and the state after reload if the response is lost. The submitted action confirms the quote and leaves payment as a separate step.
+
+To verify the single-ring SoundWave upload in **Account → Orders**, set `MEMORA_ACCOUNT_SOUNDWAVE_UPLOAD=true` and `MEMORA_ACCOUNT_SOUNDWAVE_STORAGE_ORIGIN` to the exact presigned storage origin. Use a staging SoundWave order with one ring, a successful P1 payment and an accepted consent for that ring. Verify with synthetic audio and a storage origin that allows browser PUT requests from staging. The upload is a file of 3 to 30 seconds and at most 10 MiB. The customer selects a 3-second segment.
+
+The staging test must also cover retry in the same tab, URL expiration, and a second device trying to start an upload. The BE contract can replace a PENDING upload for the same consent. Leave the flag off until BE confirms cross-device behavior.
+
+### Enable catalog price estimates on staging
+
+Set `MEMORA_PUBLIC_PRICE_ESTIMATES=true` in the web server environment and set `MEMORA_PUBLIC_API_BASE_URL` to the v1 API for the price dataset you want to verify. Open **Collection → Ring catalog → View specifications** and estimate a ring with no stones. The server validates the selected template, variant, target size and package, then asks pricing for the VND breakdown. This estimate covers the ring blank, personalization and resizing. It does not add a ring to the cart or hold stock.
+
+Leave `MEMORA_PUBLIC_PRICE_ESTIMATES` unset until the pricing dataset is approved for the target environment.
+
+On staging, also set `MEMORA_PUBLIC_STANDARD_STONE_ESTIMATES=true` to try the verified lab-grown diamond option on **Bar Ring**, White Gold 18K, size 12, No personalization. The estimate includes the stone's own price line. The supported option appears only when the catalog and exact configuration still match.
+
 ## Implemented prototype boundary
 
 - Local deterministic catalog and product detail pages.
-- MF-01 Design Draft with one or two Ring Items.
-- Exactly one Fingerprint or Soundwave package per Ring Item.
-- Shared/separate Source Plan when two Ring Items use the same package.
-- Estimated Draft price and local save/resume via `localStorage`.
-- MF-01 → MF-02 handoff with a Provisional Quote, mock 30% Deposit, and
-  package/source-plan-aware collection checklist.
+- Studio selection with one or two Ring Items, including different collections.
+- No personalization, Fingerprint or SoundWave per Ring Item.
+- Independent cookie cart items, multi-select QR export/import, and browser-local Studio resume.
+- Browser-local checkout with name, phone, and email. Shared/separate Source Plan is chosen at checkout for two rings with the same package. The live MF01 identity gate will be added when checkout is integrated.
+- Provisional quote, simulated 30% deposit, and package-aware collection for personalized rings.
+- All-NONE guest checkout without a deposit, final quote confirmation, Final QC, full settlement, date booking and QR handover.
 - Deterministic guided-selling chat with no network request.
-- Mock lifecycle orders: `BR-DEMO`, `BR-LOCKED`, and `BR-HANDOVER`.
+- Mock lifecycle orders: `MEMORA-DEMO`, `MEMORA-LOCKED`, and `MEMORA-HANDOVER`.
 
-The remainder of MF-02 and the operational MF-03–MF-06 workspaces are
-intentionally represented only by lifecycle scenarios for now.
+### Try an All-NONE order
+
+Choose **No personalization** on every ring in the Studio. Continue to checkout from the Studio or cart, enter guest contact details, and choose Store pickup or Home delivery. Use **Local workflow preview** on the placed order to issue a sample quote, then confirm it as the customer. Use the preview again to start sample production and record Final QC.
+
+- For pickup, choose today in the Ho Chi Minh City calendar, then simulate online payment or use the local preview to record Store cash. The same preview can record handover on the booked day after the QR is available.
+- For home delivery, simulate the full online payment, then book a date and optionally choose another date. The earliest date is two calendar days after the sample Final QC notice.
+
+Atelier, cash and handover preview controls are available in development. This journey uses browser-local records. Sharing the order with Portal requires the shared service for identity, order and quote versions, production and QC events, payments, capacity and recipient proof.
 
 ## Data boundaries
 
 - Catalog fixtures: `lib/prototype/catalog.ts`
 - Design Draft domain and persistence: `lib/prototype/design-draft.ts`
 - Mock order lookup: `lib/orders/lookup.ts`
+- Guest contact validation/prefill: `lib/prototype/guest-contact.ts`
+- Cart and QR handoff: `lib/prototype/cart.ts`, `lib/prototype/cart-sync.ts`
 - Mock guided-selling responses: `lib/ai/chat-api.ts`
 
 The async catalog and Draft functions are retained as repository-like

@@ -5,7 +5,7 @@ import Link from "next/link";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { Check, X } from "lucide-react";
-import type { RingDesign } from "@/components/shop-3d/ring-studio-config";
+import { packageLabel, type RingDesign } from "@/components/shop-3d/ring-studio-config";
 import {
   swatchFor,
   summaryFor,
@@ -18,7 +18,7 @@ import type {
 } from "@/lib/catalog/studio-options";
 import { getPrototypeProduct } from "@/lib/prototype/catalog";
 import type { PrototypeDesignDraft } from "@/lib/prototype/design-draft";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { pressable } from "./constants";
 
@@ -202,12 +202,6 @@ export function ComponentsMenu({
             {draft.items.map((item, index) => {
               const selected = item.id === activeRingId;
               const product = getPrototypeProduct(item.design.productId);
-              const packageLabel = item.design.package
-                ? item.design.package === "fingerprint"
-                  ? "Fingerprint"
-                  : "Soundwave"
-                : "Package not selected";
-
               return (
                 <button
                   key={item.id}
@@ -247,7 +241,7 @@ export function ComponentsMenu({
                         selected ? "text-white/55" : "text-shop-muted",
                       )}
                     >
-                      {packageLabel}
+                      {packageLabel(item.design.package)}
                     </span>
                   </span>
                   {selected ? (

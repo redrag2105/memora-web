@@ -10,7 +10,7 @@ export function ApiBaseScript() {
   return (
     <script
       dangerouslySetInnerHTML={{
-        __html: `window.__BIORING_API_BASE_URL__=${JSON.stringify(apiBase)};`,
+        __html: `window.__MEMORA_API_BASE_URL__=${JSON.stringify(apiBase)};`,
       }}
     />
   );

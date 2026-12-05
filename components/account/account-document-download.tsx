@@ -1,0 +1,77 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Download } from "lucide-react";
+import { accountClient } from "@/lib/account-client";
+
+const unavailable = "This document is temporarily unavailable. Please try again.";
+const signIn = "Sign in to download this document.";
+
+export function AccountDocumentDownload({ orderId, transactionId, className }: {
+  orderId: string;
+  transactionId?: string;
+  className: string;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const activeRequest = useRef<AbortController | null>(null);
+  const kind = transactionId ? "receipt" : "invoice";
+
+  useEffect(() => () => activeRequest.current?.abort(), []);
+
+  async function download() {
+    if (activeRequest.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    activeRequest.current = controller;
+    setError(undefined);
+    setPending(true);
+    try {
+      const query = new URLSearchParams({ order: orderId, download: "pdf" });
+      if (transactionId) query.set("receipt", transactionId);
+      const request = () => fetch(`/api/account/orders?${query}`, {
+        credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+      });
+      let response = await request();
+      if (response.status === 401) {
+        const session = await accountClient.session();
+        signal.throwIfAborted();
+        if (session.state === "signed-out") {
+          setError(signIn);
+          return;
+        }
+        response = await request();
+      }
+      if (!response.ok) {
+        setError(response.status === 401 ? signIn : response.status === 404
+          ? "This order or document is unavailable." : unavailable);
+        return;
+      }
+      if (response.headers.get("Content-Type") !== "application/pdf") throw new Error(unavailable);
+      const pdf = await response.blob();
+      signal.throwIfAborted();
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${kind}-${transactionId ?? orderId}.pdf`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      if (!signal.aborted) setError(unavailable);
+    } finally {
+      activeRequest.current = null;
+      if (!signal.aborted) setPending(false);
+    }
+  }
+
+  return (
+    <div className="mt-4 min-w-0" aria-busy={pending}>
+      <button type="button" className={`${className} disabled:cursor-wait disabled:opacity-60`} disabled={pending} onClick={download}>
+        <Download size={16} aria-hidden /> {pending ? "Preparing download…" : `Download ${kind} PDF`}
+      </button>
+      {error && <p className="mt-2 text-sm" role="alert">{error}</p>}
+    </div>
+  );
+}

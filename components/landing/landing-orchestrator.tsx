@@ -4,7 +4,7 @@ import React, { useRef, useLayoutEffect, useEffect, useState } from "react";
 import type Lenis from "lenis";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useCipherAnimations } from "./use-cipher-animations";
-import { useBioringPromoAnimations } from "./use-bioring-promo-animations";
+import { useMemoraPromoAnimations } from "./use-memora-promo-animations";
 import { LenisContext } from "./lenis-context";
 
 import { AvantHero } from "./sections/avant-hero";
@@ -13,7 +13,7 @@ import { createSmoothScroll } from "@/lib/smooth-scroll";
 import { SectionMorph } from "./sections/section-morph";
 import { SectionProcess } from "./sections/section-process";
 import { SectionMemory } from "./sections/section-memory";
-import { SectionBioringMelt } from "./sections/section-bioring-melt";
+import { SectionMemoraMelt } from "./sections/section-memora-melt";
 import { SiteFooter } from "@/components/ui/site-footer";
 
 export default function LandingOrchestrator() {
@@ -58,7 +58,7 @@ export default function LandingOrchestrator() {
   }, []);
 
   useCipherAnimations(containerRef);
-  useBioringPromoAnimations(containerRef);
+  useMemoraPromoAnimations(containerRef);
 
   return (
     <LenisContext.Provider value={lenis}>
@@ -131,7 +131,7 @@ export default function LandingOrchestrator() {
           <div className="absolute inset-x-0 top-[-24svh] h-[48svh] bg-[linear-gradient(to_bottom,rgba(5,6,6,0)_0%,rgba(5,6,6,0.22)_24%,rgba(5,6,6,0.46)_48%,rgba(5,6,6,0.24)_74%,rgba(5,6,6,0)_100%)] blur-sm" />
         </div>
         <SectionMemory />
-        <SectionBioringMelt />
+        <SectionMemoraMelt />
 
         <div
           className="relative z-20 h-[10svh] min-h-24 bg-[#eee7dc]"

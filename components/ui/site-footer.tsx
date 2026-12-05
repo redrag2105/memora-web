@@ -9,7 +9,7 @@ import {
   ScrollTrigger,
   useGSAP,
 } from "@/lib/gsap-setup";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 /** Light tongue that dips for “Back to top” — also used as a knockout hole. */
@@ -192,7 +192,7 @@ export function SiteFooter({
       <div className="footer-content relative z-30 mx-auto flex min-h-[13.5rem] w-full max-w-6xl flex-col justify-center gap-9 opacity-0 will-change-[transform,opacity]">
         <div className="grid items-center gap-12 text-center md:grid-cols-2">
           <div className="mx-auto max-w-xs md:mx-0 md:text-left">
-            <p className={tw.footerMark}>BioRing</p>
+            <p className={tw.footerMark}>Memora</p>
             <p className="mt-5 font-sans text-xs leading-[1.85] font-light tracking-[0.08em] text-txt-inverse/48 uppercase">
               Private memory jewelry crafted for one recipient, one secret, and
               one ring.
@@ -225,7 +225,7 @@ export function SiteFooter({
 
         <div className="flex flex-col items-center gap-5 text-center md:flex-row md:justify-between">
           <p className={cn(tw.label, "text-txt-inverse/32")}>
-            Copyright 2026 BioRing
+            Copyright 2026 Memora
           </p>
           <p className={cn(tw.label, "text-ring-accent/34")}>
             Secret QR / Biometric Engraving / Atelier Finish

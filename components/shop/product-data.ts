@@ -159,7 +159,7 @@ export const products: Product[] = [
     description:
       "A crafted memory card with QR and Secret — unlock voice, messages, dates, and biometrics on a private page for the one you share it with.",
     longDescription:
-      "Every BioRing ships with a memory card. This standalone edition lets you gift or replace a card for an existing ring, with custom theme and encrypted content.",
+      "Every Memora ships with a memory card. This standalone edition lets you gift or replace a card for an existing ring, with custom theme and encrypted content.",
     image: "/image/ring-silver-lavender.png",
     gallery: [
       "/image/ring-silver-lavender.png",
@@ -172,7 +172,7 @@ export const products: Product[] = [
       { label: "Material", value: "Metal card, matte finish" },
       { label: "Content", value: "Voice, text, dates, biometrics" },
       { label: "Delivery", value: "3 – 5 days" },
-      { label: "Pairing", value: "Any BioRing design" },
+      { label: "Pairing", value: "Any Memora design" },
     ],
     components: [
       "Physical memory card",

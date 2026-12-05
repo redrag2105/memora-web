@@ -1,6 +1,6 @@
 "use client";
 
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 import { useRef, useEffect } from "react";
@@ -13,7 +13,7 @@ const storyContent = [
   {
     year: "2019",
     title: "The atelier opens",
-    text: "BioRing began in a small goldsmith studio where our founder asked a simple question: what if a ring could hold more than metal — voice and touch, preserved forever?",
+    text: "Memora began in a small goldsmith studio where our founder asked a simple question: what if a ring could hold more than metal — voice and touch, preserved forever?",
   },
   {
     year: "2021",

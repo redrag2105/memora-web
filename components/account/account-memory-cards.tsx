@@ -1,0 +1,219 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { z } from "zod";
+import { MemoryGrantManagement } from "@/components/account/memory-grant-management";
+import { MemoryPinSettings } from "@/components/account/memory-pin-settings";
+import { MemorySavedNotes } from "@/components/account/memory-saved-notes";
+import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { memoryCardSchema, memoryPageSchema, type MemoryCard, type MemoryPage } from "@/lib/memory-cards";
+import { isEligibleForSavedNotes } from "@/lib/memory-notes";
+
+type Selection = { page: number; cardId?: string };
+type View =
+  | { state: "loading" | "signed-out" }
+  | { state: "error"; message: string }
+  | { state: "list"; result: MemoryPage }
+  | { state: "detail"; card: MemoryCard };
+
+const actionClass = "inline-flex w-fit min-w-0 cursor-pointer items-center gap-2 rounded-full border border-ring-primary/20 bg-white px-4 py-2.5 text-sm font-semibold hover:border-ring-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary";
+const panelClass = "rounded-2xl border border-ring-primary/12 bg-white/75 p-4 sm:p-6";
+const unavailable = "Memory cards are temporarily unavailable. Please try again.";
+const statuses = { ACTIVE: "Active", PENDING: "Pending activation", DISABLED: "Disabled", DELETED: "Deleted" };
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh",
+});
+const timeFormat = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
+});
+
+async function requestMemory(selection: Selection, signal: AbortSignal): Promise<View> {
+  const query = selection.cardId
+    ? new URLSearchParams({ card: selection.cardId })
+    : new URLSearchParams({ page: String(selection.page) });
+  const path = `/api/account/memory?${query}`;
+  const request = () => fetch(path, { credentials: "same-origin", cache: "no-store", signal });
+  let response = await request();
+  if (response.status === 401) {
+    const session = await accountClient.session();
+    if (session.state === "signed-out") return { state: "signed-out" };
+    response = await request();
+  }
+  const payload: unknown = await response.json();
+  if (!response.ok) {
+    const error = z.object({ error: z.string() }).safeParse(payload);
+    return { state: "error", message: error.success ? error.data.error : unavailable };
+  }
+  if (selection.cardId) {
+    const { card } = z.object({ card: memoryCardSchema }).parse(payload);
+    return { state: "detail", card };
+  }
+  return { state: "list", result: memoryPageSchema.parse(payload) };
+}
+
+function CardStatus({ card }: { card: MemoryCard }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <span className="font-semibold">{statuses[card.status]}</span>
+      {card.isLocked && <span className="text-red-800">PIN locked</span>}
+    </div>
+  );
+}
+
+export function AccountMemoryCards({ pinSettingsEnabled, grantManagementEnabled, notesEnabled }: {
+  pinSettingsEnabled: boolean;
+  grantManagementEnabled: boolean;
+  notesEnabled: boolean;
+}) {
+  const [selection, setSelection] = useState<Selection>({ page: 1 });
+  const [view, setView] = useState<View>({ state: "loading" });
+  const activeRequest = useRef<AbortController | null>(null);
+  const panelHeading = useRef<HTMLHeadingElement>(null);
+  const moveFocus = useRef(false);
+
+  const load = useCallback((target: Selection) => {
+    activeRequest.current?.abort();
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    requestMemory(target, controller.signal).then(
+      (next) => { if (!controller.signal.aborted) setView(next); },
+      () => { if (!controller.signal.aborted) setView({ state: "error", message: unavailable }); },
+    );
+  }, []);
+
+  useEffect(() => {
+    load(selection);
+    return () => activeRequest.current?.abort();
+  }, [load, selection]);
+
+  useEffect(() => {
+    function recheck() {
+      setView({ state: "loading" });
+      load(selection);
+    }
+    function onMessage(event: MessageEvent<unknown>) {
+      if (event.data !== accountSessionChanged) return;
+      activeRequest.current?.abort();
+      setView({ state: "loading" });
+      setSelection({ page: 1 });
+    }
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) recheck();
+    }
+    const channel = getAccountSessionChannel();
+    channel?.addEventListener("message", onMessage);
+    window.addEventListener("focus", recheck);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      channel?.removeEventListener("message", onMessage);
+      window.removeEventListener("focus", recheck);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [load, selection]);
+
+  useEffect(() => {
+    if (view.state !== "loading" && moveFocus.current) {
+      moveFocus.current = false;
+      panelHeading.current?.focus();
+    }
+  }, [view]);
+
+  function select(target: Selection) {
+    activeRequest.current?.abort();
+    moveFocus.current = true;
+    setView({ state: "loading" });
+    setSelection(target);
+  }
+
+  return (
+    <section className="mt-6" aria-busy={view.state === "loading"}>
+      {view.state === "loading" && <p role="status">Loading Memory cards…</p>}
+      {view.state === "signed-out" && (
+        <div className={panelClass}>
+          <h2 ref={panelHeading} tabIndex={-1} className="text-lg font-semibold">Sign in to view your cards</h2>
+          <Link href="/account" className={`${actionClass} mt-4`}>Go to Account</Link>
+        </div>
+      )}
+      {view.state === "error" && (
+        <div className={panelClass}>
+          <h2 ref={panelHeading} tabIndex={-1} className="text-lg font-semibold">Could not load Memory cards</h2>
+          <p role="alert" className="mt-2 text-sm">{view.message}</p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button type="button" className={actionClass} onClick={() => select({ ...selection })}>Try again</button>
+            {selection.cardId && <button type="button" className={actionClass} onClick={() => select({ page: selection.page })}>Back to cards</button>}
+          </div>
+        </div>
+      )}
+      {view.state === "list" && (
+        <>
+          <h2 ref={panelHeading} tabIndex={-1} className="mb-3 text-lg font-semibold">Your cards</h2>
+          {view.result.cards.length ? (
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {view.result.cards.map((card) => (
+                <li key={card.id} className={panelClass}>
+                  <CardStatus card={card} />
+                  <p className="mt-2 text-sm">Created {dateFormat.format(new Date(card.createdAt))}</p>
+                  <p className="mt-1 wrap-anywhere text-xs text-ring-primary/75">Ring reference {card.ringItemId}</p>
+                  <button
+                    type="button"
+                    className={`${actionClass} mt-4`}
+                    onClick={() => select({ page: view.result.page, cardId: card.id })}
+                    aria-label={`View Memory card for ring ${card.ringItemId}`}
+                  >
+                    View card <ArrowRight size={16} aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className={panelClass}>{view.result.page === 1 ? "You have no Memory cards yet." : "There are no cards on this page."}</p>}
+          {(view.result.totalPages > 1 || view.result.page > 1) && (
+            <nav aria-label="Memory card pages" className="mt-5 flex flex-wrap items-center gap-3">
+              {view.result.page > 1 && (
+                <button type="button" className={actionClass} onClick={() => select({ page: view.result.page - 1 })}>Previous</button>
+              )}
+              <span className="text-sm">Page {view.result.page}</span>
+              {view.result.page < view.result.totalPages && (
+                <button type="button" className={actionClass} onClick={() => select({ page: view.result.page + 1 })}>Next</button>
+              )}
+            </nav>
+          )}
+        </>
+      )}
+      {view.state === "detail" && (
+        <div className={panelClass}>
+          <button type="button" className={actionClass} onClick={() => select({ page: selection.page })}>
+            <ArrowLeft size={16} aria-hidden /> Back to cards
+          </button>
+          <h2 ref={panelHeading} tabIndex={-1} className="mt-4 text-lg font-semibold">Card details</h2>
+          <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+            <div><dt className="font-medium">Status</dt><dd className="mt-1"><CardStatus card={view.card} /></dd></div>
+            <div><dt className="font-medium">PIN protection</dt><dd className="mt-1">{view.card.hasPin ? "PIN set" : "No PIN set"}</dd></div>
+            <div><dt className="font-medium">Created</dt><dd className="mt-1">{dateFormat.format(new Date(view.card.createdAt))}</dd></div>
+            {view.card.activatedAt && <div><dt className="font-medium">Activated</dt><dd className="mt-1">{dateFormat.format(new Date(view.card.activatedAt))}</dd></div>}
+            {view.card.isLocked && view.card.lockedUntil && <div><dt className="font-medium">Locked until (Vietnam time)</dt><dd className="mt-1">{timeFormat.format(new Date(view.card.lockedUntil))}</dd></div>}
+            <div className="min-w-0"><dt className="font-medium">Ring reference</dt><dd className="mt-1 wrap-anywhere">{view.card.ringItemId}</dd></div>
+          </dl>
+          {pinSettingsEnabled && view.card.status === "ACTIVE" && !view.card.isLocked && (
+            <MemoryPinSettings
+              key={view.card.id}
+              cardId={view.card.id}
+              hasPin={view.card.hasPin}
+              onRefresh={() => select({ ...selection })}
+              onSaved={() => setView((current) => current.state === "detail" && current.card.id === view.card.id
+                ? { state: "detail", card: { ...current.card, hasPin: true } }
+                : current)}
+            />
+          )}
+          {grantManagementEnabled && view.card.status === "ACTIVE" && (
+            <MemoryGrantManagement key={view.card.id} cardId={view.card.id} />
+          )}
+          {notesEnabled && isEligibleForSavedNotes(view.card) && (
+            <MemorySavedNotes key={view.card.id} cardId={view.card.id} />
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

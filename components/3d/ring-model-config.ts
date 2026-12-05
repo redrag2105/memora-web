@@ -1,4 +1,4 @@
-/** Canonical BioRing mesh (public/models/ring.glb) */
+/** Canonical Memora mesh (public/models/ring.glb) */
 export const RING_MODEL_PATH = "/models/ring.glb";
 
 /** Band lies in the XZ plane — stand upright, crown facing up */

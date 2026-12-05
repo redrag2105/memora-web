@@ -13,7 +13,8 @@ import {
 } from "@/lib/catalog/studio-options";
 import { getPrototypeProduct } from "@/lib/prototype/catalog";
 import type { PrototypeDesignDraft } from "@/lib/prototype/design-draft";
-import { tw } from "@/lib/ui/bioring-tw";
+import { RingBenefitSummary } from "@/components/shop/ring-benefit-summary";
+import { tw } from "@/lib/ui/memora-tw";
 import { useDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
 import { cn } from "@/lib/utils";
 import { pressable } from "./constants";
@@ -77,7 +78,7 @@ export function DesignCodeModal({
           <p className="relative mt-3 font-sans text-sm leading-relaxed font-light text-shop-body">
             {action === "cart"
               ? "Each configured ring below will be saved in this browser as a separate cart item. No account is required."
-              : "Check every configured ring before continuing. You will be asked to log in if there is no active customer session."}
+              : "Check every configured ring before continuing. Add your name, phone number, and email at checkout."}
           </p>
 
           <div className="relative mt-6">
@@ -136,6 +137,7 @@ export function DesignCodeModal({
                         );
                       })}
                     </div>
+                    <RingBenefitSummary benefits={item.design} />
                   </div>
                 );
               })}

@@ -1,11 +1,17 @@
-export type MetalOption = "yellow-gold" | "white-gold" | "rose-gold" | "platinum";
+import type { RingBenefitOptions } from "@/lib/prototype/ring-benefit-options";
+
+export type MetalOption =
+  | "yellow-gold"
+  | "white-gold"
+  | "rose-gold"
+  | "platinum";
 export type FinishOption = "polished" | "brushed" | "matte";
 export type WidthOption = "slim" | "classic" | "bold";
 export type StoneOption = "none" | "diamond" | "sapphire";
 export type RingSize = "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12";
 
 /** MF-01 permits exactly one personalization package per Ring Item. */
-export type BioOption = "fingerprint" | "soundwave";
+export type BioOption = "none" | "fingerprint" | "soundwave";
 
 /** Personalization artwork supported by the MF-01 prototype. */
 export type EngravableBio = "fingerprint" | "soundwave";
@@ -42,7 +48,7 @@ export type RingStudioConfig = {
 };
 
 /** Full design state for the Nike-style designer + mobile design code. */
-export type RingDesign = {
+export type RingDesign = RingBenefitOptions & {
   productId: string;
   /** Catalog material id, or legacy `MetalOption` when using static fallbacks. */
   metal: string;
@@ -54,20 +60,37 @@ export type RingDesign = {
   transform: EngravingTransform;
 };
 
-export const METAL_OPTIONS: { id: MetalOption; label: string; swatch: string }[] = [
+export const METAL_OPTIONS: {
+  id: MetalOption;
+  label: string;
+  swatch: string;
+}[] = [
   { id: "yellow-gold", label: "Yellow Gold", swatch: "#c9a227" },
   { id: "white-gold", label: "White Gold", swatch: "#d8dde6" },
   { id: "rose-gold", label: "Rose Gold", swatch: "#b76e79" },
   { id: "platinum", label: "Platinum", swatch: "#a8b0bc" },
 ];
 
-export const GEMSTONE_OPTIONS: { id: StoneOption; label: string; swatch: string }[] = [
+export const GEMSTONE_OPTIONS: {
+  id: StoneOption;
+  label: string;
+  swatch: string;
+}[] = [
   { id: "none", label: "None", swatch: "#e8e4dc" },
   { id: "diamond", label: "Diamond", swatch: "#f4f7ff" },
   { id: "sapphire", label: "Sapphire", swatch: "#3d5a8a" },
 ];
 
-export const SIZE_OPTIONS: RingSize[] = ["5", "6", "7", "8", "9", "10", "11", "12"];
+export const SIZE_OPTIONS: RingSize[] = [
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "10",
+  "11",
+  "12",
+];
 
 export const BIO_OPTIONS: {
   id: BioOption;
@@ -75,6 +98,12 @@ export const BIO_OPTIONS: {
   description: string;
   engravable: boolean;
 }[] = [
+  {
+    id: "none",
+    label: "No personalization",
+    description: "Keep the band as designed, without an engraving.",
+    engravable: false,
+  },
   {
     id: "fingerprint",
     label: "FingerPrint",
@@ -102,15 +131,17 @@ export const defaultRingDesign = (productId: string): RingDesign => ({
 export function getEngravableFromPackage(
   pkg: BioOption | null,
 ): EngravableBio[] {
-  return pkg ? [pkg] : [];
+  return pkg === "fingerprint" || pkg === "soundwave" ? [pkg] : [];
 }
 
 export function packageNeedsEngraving(pkg: BioOption | null): boolean {
-  return pkg !== null;
+  return getEngravableFromPackage(pkg).length > 0;
 }
 
-export function resolveEngravingSource(design: RingDesign): EngravableBio | null {
-  return design.package;
+export function resolveEngravingSource(
+  design: RingDesign,
+): EngravableBio | null {
+  return getEngravableFromPackage(design.package)[0] ?? null;
 }
 
 export function designToStudioConfig(design: RingDesign): RingStudioConfig {
@@ -156,7 +187,7 @@ export const SIZE_METRICS: Record<RingSize, { cir: string; dia: string }> = {
 };
 
 export function isDesignComplete(design: RingDesign): boolean {
-  return design.package !== null;
+  return BIO_OPTIONS.some(({ id }) => id === design.package);
 }
 
 export function packageLabel(pkg: BioOption | null): string {
@@ -165,13 +196,17 @@ export function packageLabel(pkg: BioOption | null): string {
 }
 
 /** Legacy USD-ish estimate used when catalog options are unavailable. */
-export function estimateDesignPrice(basePrice: number, design: RingDesign): number {
+export function estimateDesignPrice(
+  basePrice: number,
+  design: RingDesign,
+): number {
   let total = basePrice;
   if (design.gemstone === "diamond") total += 180;
   if (design.gemstone === "sapphire") total += 120;
   if (design.metal === "platinum") total += 90;
-  if (design.metal === "white-gold" || design.metal === "rose-gold") total += 40;
-  if (design.package) total += 85;
+  if (design.metal === "white-gold" || design.metal === "rose-gold")
+    total += 40;
+  if (packageNeedsEngraving(design.package)) total += 85;
   if (resolveEngravingSource(design)) total += 60;
   return total;
 }
@@ -201,9 +236,9 @@ export function buildDesignCode(design: RingDesign): string {
   ].join("|");
 
   if (typeof window === "undefined") {
-    return `BIORING-${btoa(raw).replace(/=+$/, "").slice(0, 16).toUpperCase()}`;
+    return `MEMORA-${btoa(raw).replace(/=+$/, "").slice(0, 16).toUpperCase()}`;
   }
-  return `BIORING-${btoa(unescape(encodeURIComponent(raw)))
+  return `MEMORA-${btoa(unescape(encodeURIComponent(raw)))
     .replace(/=+$/, "")
     .slice(0, 20)
     .toUpperCase()}`;
@@ -222,7 +257,10 @@ export function getMetalColor(metal: MetalOption): string {
   }
 }
 
-export function getFinishParams(finish: FinishOption): { roughness: number; metalness: number } {
+export function getFinishParams(finish: FinishOption): {
+  roughness: number;
+  metalness: number;
+} {
   switch (finish) {
     case "polished":
       return { roughness: 0.18, metalness: 1 };

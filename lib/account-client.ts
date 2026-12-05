@@ -1,0 +1,152 @@
+import { z } from "zod";
+
+const signedOutSchema = z.object({ state: z.literal("signed-out") });
+const refreshRequiredSchema = z.object({ state: z.literal("refresh-required") });
+const signedInSchema = z.object({
+  state: z.literal("signed-in"),
+  account: z.object({
+    id: z.string(),
+    email: z.string(),
+    fullName: z.string(),
+    phone: z.string().max(30).optional(),
+    emailVerifiedAt: z.string().optional(),
+    authProvider: z.enum(["LOCAL", "GOOGLE", "HYBRID"]).optional(),
+  }),
+});
+const sessionSchema = z.discriminatedUnion("state", [signedOutSchema, refreshRequiredSchema, signedInSchema]);
+const settledSessionSchema = z.discriminatedUnion("state", [signedOutSchema, signedInSchema]);
+const settingsSchema = z.discriminatedUnion("state", [
+  signedOutSchema.extend({ completed: z.literal(true).optional() }), refreshRequiredSchema, signedInSchema,
+]);
+const emailCodeSchema = z.object({
+  expiresInSeconds: z.number().int().nonnegative().optional(),
+  alreadyVerified: z.boolean().optional(),
+});
+const recoveryAcceptedSchema = z.object({ accepted: z.literal(true) });
+const recoveryCompletedSchema = signedOutSchema.extend({ completed: z.literal(true) });
+
+type AccountSession = z.infer<typeof sessionSchema>;
+export type SettledAccountSession = z.infer<typeof settledSessionSchema>;
+type AccountSettingsSession = Exclude<z.infer<typeof settingsSchema>, { state: "refresh-required" }>;
+type SessionLock = <T>(task: () => Promise<T>) => Promise<T>;
+
+let inTabQueue = Promise.resolve();
+let sessionChannel: BroadcastChannel | null = null;
+
+export const accountSessionChanged = "session-changed";
+
+export function getAccountSessionChannel() {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return null;
+  sessionChannel ??= new BroadcastChannel("memora-account-session");
+  return sessionChannel;
+}
+
+async function notifyAccountSessionChange<T>(request: Promise<T>): Promise<T> {
+  const result = await request;
+  getAccountSessionChannel()?.postMessage(accountSessionChanged);
+  return result;
+}
+
+export async function withAccountSessionLock<T>(task: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    return await navigator.locks.request("memora-account-session", task);
+  }
+  const result = inTabQueue.then(task);
+  inTabQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+export async function resolveAccountSession(
+  read: () => Promise<AccountSession>,
+  refresh: () => Promise<SettledAccountSession>,
+  lock: SessionLock,
+): Promise<SettledAccountSession> {
+  const initial = await read();
+  if (initial.state !== "refresh-required") return initial;
+  return lock(async () => {
+    const current = await read();
+    return current.state === "refresh-required" ? refresh() : current;
+  });
+}
+
+const unavailable = "The account service is temporarily unavailable. Please try again.";
+type SettingsAction = "profile" | "password" | "disconnect-google" | "logout-all";
+
+export class AccountRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function requestAccount<T>(
+  action: "session" | "login" | "register" | "confirm" | "resend" | "refresh" | "logout" | "forgot-password" | "reset-password" | SettingsAction,
+  schema: z.ZodType<T>,
+  body?: object,
+): Promise<T> {
+  const response = await fetch(`/api/account/${action}`, {
+    method: body === undefined ? "GET" : "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(() => { throw new Error(unavailable); });
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const failure = z.object({ error: z.string().min(1) }).safeParse(payload);
+    throw new AccountRequestError(failure.success ? failure.data.error : unavailable, response.status);
+  }
+  const result = schema.safeParse(payload);
+  if (!result.success) throw new Error(unavailable);
+  return result.data;
+}
+
+type LoginBody = { email: string; password: string };
+type RegisterBody = LoginBody & { fullName: string; confirmPassword: string };
+
+async function submitSettings(
+  action: SettingsAction, body: { accountId: string } & Record<string, string | null | undefined>,
+): Promise<AccountSettingsSession> {
+  return withAccountSessionLock(async () => {
+    const result = await requestAccount(action, settingsSchema, body);
+    if (result.state !== "refresh-required") return result;
+
+    // A refresh-required response is sent before the upstream mutation runs.
+    const refreshed = await requestAccount("refresh", settledSessionSchema, {});
+    if (refreshed.state === "signed-out") return refreshed;
+    if (refreshed.account.id !== body.accountId) throw new Error("Your signed-in account changed. Try again from your account page.");
+
+    const retried = await requestAccount(action, settingsSchema, body);
+    if (retried.state === "refresh-required") throw new Error(unavailable);
+    return retried;
+  });
+}
+
+export const accountClient = {
+  session: () => resolveAccountSession(
+    () => requestAccount("session", sessionSchema),
+    () => requestAccount("refresh", settledSessionSchema, {}),
+    withAccountSessionLock,
+  ),
+  login: (body: LoginBody) =>
+    withAccountSessionLock(() => notifyAccountSessionChange(requestAccount("login", signedInSchema, body))),
+  register: (body: RegisterBody) =>
+    withAccountSessionLock(() => requestAccount("register", emailCodeSchema, body)),
+  confirm: (body: { email: string; otp: string }) =>
+    withAccountSessionLock(() => notifyAccountSessionChange(requestAccount("confirm", signedInSchema, body))),
+  resend: (body: { email: string }) =>
+    withAccountSessionLock(() => requestAccount("resend", emailCodeSchema, body)),
+  logout: () =>
+    withAccountSessionLock(() => notifyAccountSessionChange(requestAccount("logout", signedOutSchema, {}))),
+  updateProfile: (body: { accountId: string; fullName?: string; phone?: string | null }) => submitSettings("profile", body),
+  changePassword: (body: { accountId: string; currentPassword: string; password: string; confirmPassword: string }) =>
+    notifyAccountSessionChange(submitSettings("password", body)),
+  disconnectGoogle: (body: { accountId: string; currentPassword: string }) =>
+    notifyAccountSessionChange(submitSettings("disconnect-google", body)),
+  logoutAll: (accountId: string) => notifyAccountSessionChange(submitSettings("logout-all", { accountId })),
+  forgotPassword: (email: string) => requestAccount("forgot-password", recoveryAcceptedSchema, { email }),
+  resetPassword: (body: { requestId: string; password: string; confirmPassword: string }) =>
+    withAccountSessionLock(() => notifyAccountSessionChange(requestAccount("reset-password", recoveryCompletedSchema, body))),
+};

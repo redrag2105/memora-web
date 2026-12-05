@@ -1,6 +1,6 @@
 "use client";
 
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 import { useRef } from "react";
@@ -72,7 +72,9 @@ export function MagneticButton({
           />
         </>
       ) : (
-        <span className="relative z-10 flex items-center gap-2">{children}</span>
+        <span className="relative z-10 flex items-center gap-2">
+          {children}
+        </span>
       )}
     </button>
   );

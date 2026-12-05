@@ -3,25 +3,38 @@
 import { useState } from "react";
 import { Smartphone, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { useDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
 import { cn } from "@/lib/utils";
 import { pressable } from "./constants";
+import { cartSyncQrValue } from "@/lib/prototype/cart-sync";
 
 type CartSyncDialogProps = {
   itemCount: number;
   syncToken: string;
   onClose: () => void;
+  initialShowQr?: boolean;
 };
 
 export function CartSyncDialog({
   itemCount,
   syncToken,
   onClose,
+  initialShowQr = false,
 }: CartSyncDialogProps) {
   useDialogScrollLock();
-  const [showQr, setShowQr] = useState(false);
-  const syncValue = `bioring://cart/sync/${encodeURIComponent(syncToken)}`;
+  const [showQr, setShowQr] = useState(initialShowQr);
+  let syncValue = "";
+  let qrError: string | null = null;
+  try {
+    syncValue = cartSyncQrValue(
+      syncToken,
+      typeof window === "undefined" ? undefined : window.location.origin,
+    );
+  } catch (error) {
+    qrError =
+      error instanceof Error ? error.message : "Could not generate this QR.";
+  }
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ring-secondary/45 p-3 backdrop-blur-[4px] sm:p-6">
@@ -29,7 +42,7 @@ export function CartSyncDialog({
         role="dialog"
         aria-modal="true"
         aria-label={showQr ? "Cart sync QR" : "Sync cart items"}
-        className="relative w-full max-w-md overflow-hidden rounded-[1.75rem] border border-ring-accent/20 bg-ring-background p-6 shadow-[0_28px_90px_rgba(10,21,25,0.22)] sm:p-8"
+        className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-[1.75rem] border border-ring-accent/20 bg-ring-background p-6 shadow-[0_28px_90px_rgba(10,21,25,0.22)] sm:p-8"
       >
         <div
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_55%_at_85%_0%,rgba(201,173,122,0.15),transparent_62%)]"
@@ -71,18 +84,26 @@ export function CartSyncDialog({
                 {itemCount === 1 ? "item" : "items"} to another device.
               </p>
               <div className="mx-auto mt-7 grid w-fit place-items-center rounded-[1.5rem] border border-ring-accent/20 bg-white p-5 shadow-[0_16px_40px_rgba(10,21,25,0.08)]">
-                <QRCodeSVG
-                  value={syncValue}
-                  size={210}
-                  level="M"
-                  bgColor="#ffffff"
-                  fgColor="#17313b"
-                  title="Cart sync QR code"
-                />
+                {qrError ? (
+                  <p role="alert" className="max-w-xs text-sm text-shop-muted">
+                    {qrError}
+                  </p>
+                ) : (
+                  <QRCodeSVG
+                    value={syncValue}
+                    size={210}
+                    level="M"
+                    bgColor="#ffffff"
+                    fgColor="#17313b"
+                    title="Cart sync QR code"
+                    className="h-auto max-w-full"
+                  />
+                )}
               </div>
               <p className="mx-auto mt-4 max-w-xs text-center text-xs leading-relaxed text-shop-muted">
                 Scan this from the other device. This page does not detect
-                whether the QR has been scanned.
+                whether the QR has been scanned. Open the link to add the items
+                to that device’s cart.
               </p>
               <button
                 type="button"

@@ -4,10 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { BioringLogo } from "@/components/ui/bioring-logo";
+import { MemoraLogo } from "@/components/ui/memora-logo";
 import { collectionSlides } from "@/components/collection/collection-data";
 import { useCollectionSlider } from "@/components/collection/use-collection-slider";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap-setup";
 import { COLLECTION_TRANSITION_FLAG } from "@/components/page-transition-layer";
 
@@ -58,13 +58,19 @@ export function CollectionSplitSlider() {
     <main
       ref={rootRef}
       className="relative h-[100svh] min-h-[640px] w-full overflow-hidden bg-ring-secondary text-ring-primary"
-      aria-label="BioRing collection split-screen slider"
+      aria-label="Memora collection split-screen slider"
     >
       <header className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between px-[clamp(1.25rem,4vw,3.5rem)] py-5 md:py-7">
         <Link href="/" className="group pointer-events-auto">
-          <BioringLogo size="md" />
+          <MemoraLogo size="md" />
         </Link>
-        <div className="pointer-events-auto h-10 w-10" aria-hidden="true" />
+        <Link
+          href="/collection/catalog"
+          prefetch={false}
+          className="pointer-events-auto rounded-full border border-white/30 bg-ring-secondary px-4 py-2.5 text-sm font-medium text-txt-inverse transition-colors hover:border-ring-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring-accent"
+        >
+          Ring catalog
+        </Link>
       </header>
 
       <section className="grid h-full w-full grid-cols-1 md:grid-cols-2">
@@ -95,7 +101,7 @@ export function CollectionSplitSlider() {
               <h1
                 key={slide.id}
                 ref={(node) => setTitleRef(node, index)}
-                className="absolute max-w-[10.5ch] whitespace-nowrap px-[0.06em] font-serif text-[clamp(3.05rem,9.2vw,7.9rem)] leading-[0.86] font-medium tracking-normal text-txt-inverse drop-shadow-[0_18px_48px_rgba(0,0,0,0.45)] will-change-[transform,opacity,clip-path]"
+                className="absolute max-w-[10.5ch] px-[0.06em] font-serif text-[clamp(3.05rem,9.2vw,7.9rem)] leading-[0.86] font-medium tracking-normal whitespace-nowrap text-txt-inverse drop-shadow-[0_18px_48px_rgba(0,0,0,0.45)] will-change-[transform,opacity,clip-path]"
               >
                 {slide.title}
               </h1>

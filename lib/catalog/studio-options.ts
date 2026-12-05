@@ -9,6 +9,8 @@ import {
   resolveEngravingSource,
 } from "@/components/shop-3d/ring-studio-config";
 import { formatVND } from "@/lib/formatters";
+import { LIFETIME_POLISHING } from "@/lib/prototype/ring-benefit-options";
+import { isKnownCertifiedStone } from "@/lib/prototype/certified-gemstones";
 import type { CatalogGemstone, CatalogMaterial } from "@/types/catalog";
 
 export type StudioMaterialOption = {
@@ -27,6 +29,9 @@ export type StudioGemstoneOption = {
   swatch: string;
   stone: StoneOption;
   price: number;
+  certificate?: string;
+  cut?: string;
+  clarity?: string;
 };
 
 type MaterialRenderConfig = {
@@ -147,6 +152,9 @@ export function gemstoneToStudioOption(
     swatch,
     stone,
     price: gemstone.price ?? 0,
+    ...(isKnownCertifiedStone(gemstone.id) && {
+      certificate: gemstone.certificationCode, cut: gemstone.cut, clarity: gemstone.clarity,
+    }),
   };
 }
 
@@ -265,7 +273,7 @@ export type CatalogPriceBreakdown = {
   sizePriced: false;
   total: number;
   lines: {
-    key: "base" | "metal" | "gemstone" | "package" | "engraving";
+    key: "base" | "metal" | "gemstone" | "package" | "engraving" | "maintenance";
     label: string;
     amount: number;
   }[];
@@ -294,16 +302,18 @@ export function breakdownCatalogDesignPrice(
 
   const gemstonePrice =
     gemstone && gemstone.id !== "none" ? gemstone.price : 0;
-  const packageAddon = design.package ? PACKAGE_ADDON_VND : 0;
+  const hasEngraving = getEngravableFromPackage(design.package).length > 0;
+  const packageAddon = hasEngraving ? PACKAGE_ADDON_VND : 0;
   const engravingAddon =
-    getEngravableFromPackage(design.package).length > 0
+    hasEngraving
       ? ENGRAVING_ADDON_VND
       : 0;
+  const maintenancePrice = design.maintenancePlan === LIFETIME_POLISHING.code ? LIFETIME_POLISHING.price : 0;
 
   const total = Math.max(
     0,
     basePrice + metalDelta + gemstonePrice + packageAddon + engravingAddon,
-  );
+  ) + maintenancePrice;
 
   const lines: CatalogPriceBreakdown["lines"] = [
     { key: "base", label: "Base price", amount: basePrice },
@@ -336,6 +346,7 @@ export function breakdownCatalogDesignPrice(
       amount: engravingAddon,
     });
   }
+  if (maintenancePrice) lines.push({ key: "maintenance", label: LIFETIME_POLISHING.label, amount: maintenancePrice });
 
   return {
     basePrice,
@@ -381,7 +392,8 @@ export function gemstoneLabel(
   design: RingDesign,
   gemstones: StudioGemstoneOption[],
 ): string {
-  return gemstones.find((g) => g.id === design.gemstone)?.label ?? "";
+  const option = gemstones.find((g) => g.id === design.gemstone);
+  return option?.certificate ? `${option.label} · ${option.certificate}` : option?.label ?? "";
 }
 
 export function materialSwatch(

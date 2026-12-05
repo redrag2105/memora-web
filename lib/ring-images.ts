@@ -1,4 +1,4 @@
-/** Local BioRing product photography — public/image */
+/** Local Memora product photography — public/image */
 export const RING_IMAGES = {
   goldVelvet: "/image/ring-gold-velvet.png",
   silverSlate: "/image/ring-silver-slate.png",

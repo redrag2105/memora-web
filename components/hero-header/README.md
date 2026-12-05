@@ -1,4 +1,4 @@
-# BioRing Hero Header — Portable Export
+# Memora Hero Header — Portable Export
 
 Folder độc lập để copy sang dự án Next.js khác. Gồm hero fullscreen với video nền, intro GSAP, nav header, scroll lock, và parallax chuột.
 
@@ -13,7 +13,7 @@ hero-header/
 │   └── ScrollManager.tsx     # Tùy chọn — reset scroll khi load
 ├── hooks/
 │   ├── use-occupied-hero-motion.ts
-│   ├── use-bioring-scroll-lock.ts
+│   ├── use-memora-scroll-lock.ts
 │   └── use-in-view.ts
 ├── lib/
 │   ├── landing-scroll-config.ts
@@ -106,21 +106,21 @@ export default function Page() {
 
 Chỉnh `hero-config.ts`:
 
-| Constant | Mô tả |
-|----------|--------|
-| `HERO_VIDEO_URL` | Đường dẫn video trong `public/` |
-| `HERO_TITLE` | Tiêu đề lớn (animation từng chữ) |
-| `HERO_TAGLINE` | 2 dòng tagline |
+| Constant         | Mô tả                                     |
+| ---------------- | ----------------------------------------- |
+| `HERO_VIDEO_URL` | Đường dẫn video trong `public/`           |
+| `HERO_TITLE`     | Tiêu đề lớn (animation từng chữ)          |
+| `HERO_TAGLINE`   | 2 dòng tagline                            |
 | `HERO_NAV_LINKS` | Nav links — `href` phải khớp `id` section |
 
 Nếu đổi số lượng nav links, cập nhật `grid-cols-2` trong `HeroNav.tsx` cho khớp.
 
 ## Hành vi
 
-1. **Scroll lock** — Chặn scroll cho đến khi intro animation kết thúc (event `bioring:travel-complete`) hoặc sau 9.5s fallback.
+1. **Scroll lock** — Chặn scroll cho đến khi intro animation kết thúc (event `memora:travel-complete`) hoặc sau 9.5s fallback.
 2. **Title drift** — Sau intro, title thu nhỏ và drift lên góc phải header.
 3. **Video** — Autoplay có âm thanh nếu browser cho phép; mute khi scroll ra khỏi hero; nút toggle góc dưới phải.
-4. **Nav click** — Scroll tới section + unlock scroll (`bioring:force-unlock`).
+4. **Nav click** — Scroll tới section + unlock scroll (`memora:force-unlock`).
 
 ## Path alias
 

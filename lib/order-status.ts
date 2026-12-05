@@ -87,7 +87,7 @@ export type GuestOrderTimeline = {
 };
 
 const NOT_FOUND_MESSAGE =
-  "Try one of the prototype orders: BR-DEMO, BR-LOCKED, or BR-HANDOVER.";
+  "Try one of the prototype orders: MEMORA-DEMO, MEMORA-LOCKED, or MEMORA-HANDOVER.";
 
 export function buildGuestOrderTimeline(
   orderCodeInput: string | string[] | undefined,
@@ -97,7 +97,8 @@ export function buildGuestOrderTimeline(
 ): GuestOrderTimeline {
   const orderCode =
     order?.orderCode?.trim() || normalizeOrderCode(orderCodeInput);
-  const currentStatus = kind === "found" ? normalizeStatus(order?.status) : null;
+  const currentStatus =
+    kind === "found" ? normalizeStatus(order?.status) : null;
   const currentIndex = currentStatus
     ? ORDER_STATUS_TIMELINE.findIndex((item) => item.code === currentStatus)
     : -1;
@@ -117,8 +118,8 @@ export function buildGuestOrderTimeline(
     currentStatus,
     currentIndex,
     currentLabel:
-      ORDER_STATUS_TIMELINE.find((item) => item.code === currentStatus)?.label ||
-      (kind === "found" && order ? order.status : "Not found"),
+      ORDER_STATUS_TIMELINE.find((item) => item.code === currentStatus)
+        ?.label || (kind === "found" && order ? order.status : "Not found"),
     updatedAtLabel: formatTime(order?.updatedAt || order?.createdAt),
     captureRoute: order?.captureRoute,
     message: resolvedMessage,

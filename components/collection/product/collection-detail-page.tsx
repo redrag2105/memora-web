@@ -6,11 +6,11 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import type { CollectionSlide } from "@/components/collection/collection-data";
 import { DesignCoverflowCarousel } from "@/components/collection/product/design-coverflow-carousel";
 import { useCollectionDetailAnimations } from "@/components/collection/product/use-collection-detail-animations";
-import { BioringLogo } from "@/components/ui/bioring-logo";
+import { MemoraLogo } from "@/components/ui/memora-logo";
 import { LocalImage } from "@/components/ui/local-image";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { formatVND } from "@/lib/formatters";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 type CollectionDetailPageProps = {
@@ -36,7 +36,7 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
     >
       <header className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between px-[clamp(1.25rem,4vw,3.5rem)] py-5 md:py-7">
         <Link href="/" className="group pointer-events-auto">
-          <BioringLogo size="md" />
+          <MemoraLogo size="md" />
         </Link>
         <Link
           href="/collection"
@@ -89,7 +89,7 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
             </p>
             <h1
               data-hero-reveal
-              className="max-w-[10.5ch] whitespace-nowrap px-[0.04em] font-serif text-[clamp(3.4rem,10vw,7.4rem)] leading-[0.86] font-medium tracking-normal text-ring-primary"
+              className="max-w-[10.5ch] px-[0.04em] font-serif text-[clamp(3.4rem,10vw,7.4rem)] leading-[0.86] font-medium tracking-normal whitespace-nowrap text-ring-primary"
             >
               {slide.title}
             </h1>
@@ -111,7 +111,11 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
                 )}
               >
                 View pieces
-                <ArrowUpRight className="size-4" strokeWidth={1.7} aria-hidden />
+                <ArrowUpRight
+                  className="size-4"
+                  strokeWidth={1.7}
+                  aria-hidden
+                />
               </a>
               <p className={cn(tw.label, "text-ring-primary/40")}>
                 {slide.products.length} designs
@@ -236,8 +240,8 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
               data-products-head
               className="max-w-[22rem] font-serif text-[1.05rem] leading-relaxed text-ring-primary/55 italic"
             >
-              One flick, one design — each piece snaps through the frame.
-              Open any design for the dossier and Ring Studio.
+              One flick, one design — each piece snaps through the frame. Open
+              any design for the dossier and Ring Studio.
             </p>
           </div>
         </div>

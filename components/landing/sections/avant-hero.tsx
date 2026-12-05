@@ -9,7 +9,7 @@ import {
   ScrollTrigger,
   useGSAP,
 } from "@/lib/gsap-setup";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import {
   landingScrollTrigger,
@@ -17,8 +17,10 @@ import {
 } from "@/components/landing/landing-scroll-config";
 import { useLenis } from "@/components/landing/lenis-context";
 import { DesignCodeLookup } from "@/components/landing/design-code-lookup";
+import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
 
 export function AvantHero() {
+  const { production } = useStorefrontMode();
   const sectionRef = useRef<HTMLElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const ambientRef = useRef<HTMLDivElement>(null);
@@ -177,7 +179,7 @@ export function AvantHero() {
               data-hero-reveal
               className={cn(tw.label, "mb-5 text-ring-accent-soft/90")}
             >
-              BioRing Atelier
+              Memora Atelier
             </p>
 
             <h1 className="font-serif text-[clamp(3.8rem,9.7vw,8.8rem)] leading-[0.84] font-medium text-txt-inverse uppercase">
@@ -212,13 +214,13 @@ export function AvantHero() {
                   data-page-transition="collection"
                   data-page-transition-color="#fffaf6"
                   data-page-transition-fill="#fbfaf5"
-                  href="/collection"
+                  href={production ? "/collection/catalog" : "/collection"}
                   className={cn(
                     tw.btnPrimary,
                     "inline-flex min-w-[220px] items-center justify-center gap-2.5 px-7 py-3.5",
                   )}
                 >
-                  <span data-page-transition-content>Design Now</span>
+                  <span data-page-transition-content>{production ? "Browse rings" : "Design Now"}</span>
                   <ArrowUpRight
                     data-page-transition-content
                     className="size-4"

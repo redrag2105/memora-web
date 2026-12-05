@@ -6,6 +6,7 @@ import {
   savePrototypeCartSelection,
   type PrototypeSavedCartItem,
 } from "@/lib/prototype/cart";
+import { prototypeCertifiedIssue } from "@/lib/prototype/orders";
 
 export type SaveDesignToCartResult = {
   items: PrototypeSavedCartItem[];
@@ -23,6 +24,7 @@ export async function saveDesignToCart(
   if (!validation.valid) {
     throw new Error(validation.issues[0] ?? "The design is incomplete.");
   }
-
+  const issue = prototypeCertifiedIssue(selection);
+  if (issue) throw new Error(issue);
   return savePrototypeCartSelection(selection);
 }

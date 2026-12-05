@@ -26,7 +26,7 @@ import {
   ScrollTrigger,
   useGSAP,
 } from "@/lib/gsap-setup";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 type DesignCoverflowCarouselProps = {
@@ -205,8 +205,7 @@ export function DesignCoverflowCarousel({
               offset: 0,
               duration: RELEASE_SCROLL_DURATION,
               force: true,
-              easing: (t: number) =>
-                Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+              easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
               onComplete: endReleaseLock,
             });
           } else {
@@ -508,77 +507,82 @@ export function DesignCoverflowCarousel({
               const isActive = activeIndex === index;
 
               return (
-              <Link
-                key={`inner-${product.id}`}
-                href={`/collection/${collectionId}/${product.id}`}
-                data-slot=""
-                className={cn(
-                  "group relative h-full shrink-0 overflow-hidden bg-white/20 outline-none focus-visible:ring-2 focus-visible:ring-ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
-                  SLOT_WIDTH,
-                )}
-                aria-current={isActive ? "true" : undefined}
-                tabIndex={isActive ? 0 : -1}
-              >
-                <Image
-                  src={product.image}
-                  alt={product.name}
-                  fill
-                  sizes="(min-width: 1024px) 28rem, 45vw"
+                <Link
+                  key={`inner-${product.id}`}
+                  href={`/collection/${collectionId}/${product.id}`}
+                  data-slot=""
                   className={cn(
-                    "object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] group-focus-visible:scale-[1.04]",
-                    product.objectPosition,
+                    "group relative h-full shrink-0 overflow-hidden bg-white/20 outline-none focus-visible:ring-2 focus-visible:ring-ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
+                    SLOT_WIDTH,
                   )}
-                  priority={index < 2}
-                />
-                <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.08)_0%,transparent_42%,rgba(10,21,25,0.22)_100%)] transition-opacity duration-500 group-hover:opacity-40 group-focus-visible:opacity-40" />
-
-                {/* Frame — inset so it floats off the card edge */}
-                <div
-                  aria-hidden
-                  className={cn(
-                    "pointer-events-none absolute inset-2 z-30 border border-dashed border-ring-primary/45 transition-opacity duration-400 ease-out md:inset-2.5",
-                    isActive ? "opacity-100" : "opacity-0",
-                  )}
-                />
-
-                <span
-                  className={cn(
-                    tw.label,
-                    "absolute top-4 left-4 z-20 rounded-[2px] bg-ring-secondary/55 px-2.5 py-1 text-txt-inverse shadow-[0_1px_2px_rgba(10,21,25,0.18)] backdrop-blur-[6px] transition-opacity duration-400 group-hover:opacity-0 group-focus-visible:opacity-0",
-                  )}
+                  aria-current={isActive ? "true" : undefined}
+                  tabIndex={isActive ? 0 : -1}
                 >
-                  {String(index + 1).padStart(2, "0")}
-                </span>
+                  <Image
+                    src={product.image}
+                    alt={product.name}
+                    fill
+                    sizes="(min-width: 1024px) 28rem, 45vw"
+                    className={cn(
+                      "object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] group-focus-visible:scale-[1.04]",
+                      product.objectPosition,
+                    )}
+                    priority={index < 2}
+                  />
+                  <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.08)_0%,transparent_42%,rgba(10,21,25,0.22)_100%)] transition-opacity duration-500 group-hover:opacity-40 group-focus-visible:opacity-40" />
 
-                {/* Detail panel — slides up within the card on hover/focus */}
-                <div
-                  className="absolute inset-x-0 bottom-0 z-20 flex translate-y-full flex-col justify-end bg-[linear-gradient(180deg,transparent_0%,rgba(10,21,25,0.62)_24%,rgba(10,21,25,0.94)_100%)] px-5 pt-16 pb-5 transition-transform duration-650 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-y-0 group-focus-visible:translate-y-0 motion-reduce:transition-none motion-reduce:duration-0"
-                >
-                  <div className="flex items-end justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className={cn(tw.label, "mb-2 tracking-[0.18em] text-txt-inverse/90")}>
-                        <span>{String(index + 1).padStart(2, "0")}</span>
-                        <span className="text-txt-inverse/45"> · </span>
-                        <span className="text-ring-accent-soft">{product.metal}</span>
-                      </p>
-                      <h3 className="font-serif text-[clamp(1.2rem,2vw,1.55rem)] leading-[1.05] font-medium tracking-normal text-txt-inverse drop-shadow-[0_1px_8px_rgba(10,21,25,0.35)]">
-                        {product.name}
-                      </h3>
-                      <p className="mt-1.5 line-clamp-2 font-serif text-[0.95rem] leading-snug text-txt-inverse/80 italic">
-                        {product.subtitle}
-                      </p>
-                      <p className={cn(tw.label, "mt-3 text-txt-inverse/70")}>
-                        {product.priceLabel}
-                      </p>
+                  {/* Frame — inset so it floats off the card edge */}
+                  <div
+                    aria-hidden
+                    className={cn(
+                      "pointer-events-none absolute inset-2 z-30 border border-dashed border-ring-primary/45 transition-opacity duration-400 ease-out md:inset-2.5",
+                      isActive ? "opacity-100" : "opacity-0",
+                    )}
+                  />
+
+                  <span
+                    className={cn(
+                      tw.label,
+                      "absolute top-4 left-4 z-20 rounded-[2px] bg-ring-secondary/55 px-2.5 py-1 text-txt-inverse shadow-[0_1px_2px_rgba(10,21,25,0.18)] backdrop-blur-[6px] transition-opacity duration-400 group-hover:opacity-0 group-focus-visible:opacity-0",
+                    )}
+                  >
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+
+                  {/* Detail panel — slides up within the card on hover/focus */}
+                  <div className="absolute inset-x-0 bottom-0 z-20 flex translate-y-full flex-col justify-end bg-[linear-gradient(180deg,transparent_0%,rgba(10,21,25,0.62)_24%,rgba(10,21,25,0.94)_100%)] px-5 pt-16 pb-5 transition-transform duration-650 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-y-0 group-focus-visible:translate-y-0 motion-reduce:transition-none motion-reduce:duration-0">
+                    <div className="flex items-end justify-between gap-3">
+                      <div className="min-w-0">
+                        <p
+                          className={cn(
+                            tw.label,
+                            "mb-2 tracking-[0.18em] text-txt-inverse/90",
+                          )}
+                        >
+                          <span>{String(index + 1).padStart(2, "0")}</span>
+                          <span className="text-txt-inverse/45"> · </span>
+                          <span className="text-ring-accent-soft">
+                            {product.metal}
+                          </span>
+                        </p>
+                        <h3 className="font-serif text-[clamp(1.2rem,2vw,1.55rem)] leading-[1.05] font-medium tracking-normal text-txt-inverse drop-shadow-[0_1px_8px_rgba(10,21,25,0.35)]">
+                          {product.name}
+                        </h3>
+                        <p className="mt-1.5 line-clamp-2 font-serif text-[0.95rem] leading-snug text-txt-inverse/80 italic">
+                          {product.subtitle}
+                        </p>
+                        <p className={cn(tw.label, "mt-3 text-txt-inverse/70")}>
+                          {product.priceLabel}
+                        </p>
+                      </div>
+                      <ArrowUpRight
+                        className="mb-0.5 size-4 shrink-0 text-txt-inverse/75 transition-colors duration-300 group-hover:text-txt-inverse"
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
                     </div>
-                    <ArrowUpRight
-                      className="mb-0.5 size-4 shrink-0 text-txt-inverse/75 transition-colors duration-300 group-hover:text-txt-inverse"
-                      strokeWidth={1.5}
-                      aria-hidden
-                    />
                   </div>
-                </div>
-              </Link>
+                </Link>
               );
             })}
           </div>

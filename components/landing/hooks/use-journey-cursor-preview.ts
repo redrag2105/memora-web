@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { BIORING_EASE_IN, BIORING_EASE_OUT } from "../bioring-motion";
+import { MEMORA_EASE_IN, MEMORA_EASE_OUT } from "../memora-motion";
 
 gsap.registerPlugin(useGSAP);
 
@@ -45,7 +45,8 @@ export function useJourneyCursorPreview(
       const image = imageRef.current;
 
       if (!section || !preview || !image) return;
-      if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+      if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches)
+        return;
 
       const inner = preview.querySelector<HTMLElement>(
         ".promo-journey-cursor-preview-inner",
@@ -86,7 +87,11 @@ export function useJourneyCursorPreview(
       let pendingY = 0;
       let activeCopy: HTMLElement | null = null;
 
-      const placeBesideCopy = (copy: HTMLElement, clientX: number, clientY: number) => {
+      const placeBesideCopy = (
+        copy: HTMLElement,
+        clientX: number,
+        clientY: number,
+      ) => {
         const width = preview.offsetWidth || PREVIEW_W;
         const height = preview.offsetHeight || PREVIEW_H;
         const rect = copy.getBoundingClientRect();
@@ -94,7 +99,8 @@ export function useJourneyCursorPreview(
           ? gsap.utils.clamp(0, 1, (clientX - rect.left) / rect.width)
           : 0.5;
 
-        let left = rect.right + PREVIEW_SIDE_GAP + (progressX - 0.5) * PREVIEW_FLOAT_X;
+        let left =
+          rect.right + PREVIEW_SIDE_GAP + (progressX - 0.5) * PREVIEW_FLOAT_X;
         let top = clientY - height / 2;
 
         const localMinTop = rect.top - PREVIEW_FLOAT_Y;
@@ -122,7 +128,11 @@ export function useJourneyCursorPreview(
         rotateTo(gsap.utils.clamp(-3, 3, dx * 0.06));
       };
 
-      const scheduleMove = (copy: HTMLElement, clientX: number, clientY: number) => {
+      const scheduleMove = (
+        copy: HTMLElement,
+        clientX: number,
+        clientY: number,
+      ) => {
         pendingX = clientX;
         pendingY = clientY;
         activeCopy = copy;
@@ -148,12 +158,12 @@ export function useJourneyCursorPreview(
         gsap.fromTo(
           inner,
           { scale: 0.95, autoAlpha: 0.75 },
-          { scale: 1, autoAlpha: 1, duration: 0.28, ease: BIORING_EASE_OUT },
+          { scale: 1, autoAlpha: 1, duration: 0.28, ease: MEMORA_EASE_OUT },
         );
         gsap.to(preview, {
           autoAlpha: 1,
           duration: 0.26,
-          ease: BIORING_EASE_OUT,
+          ease: MEMORA_EASE_OUT,
         });
       };
 
@@ -165,7 +175,7 @@ export function useJourneyCursorPreview(
         gsap.to(preview, {
           autoAlpha: 0,
           duration: 0.22,
-          ease: BIORING_EASE_IN,
+          ease: MEMORA_EASE_IN,
         });
       };
 

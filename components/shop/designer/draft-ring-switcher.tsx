@@ -3,6 +3,7 @@
 import gsap from "gsap";
 import { CopyPlus, Minus, Plus } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
+import { packageLabel } from "@/components/shop-3d/ring-studio-config";
 import { prefersReducedMotion } from "@/components/shop/atelier/designer-types";
 import type { PrototypeDesignDraft } from "@/lib/prototype/design-draft";
 import { getPrototypeProduct } from "@/lib/prototype/catalog";
@@ -206,11 +207,6 @@ export function DraftRingSwitcher({
           {draft.items.map((item, index) => {
             const selected = item.id === activeRingId;
             const product = getPrototypeProduct(item.design.productId);
-            const packageLabel = item.design.package
-              ? item.design.package === "fingerprint"
-                ? "Fingerprint"
-                : "Soundwave"
-              : "Choose package";
             return (
               <button
                 key={item.id}
@@ -226,7 +222,7 @@ export function DraftRingSwitcher({
                 )}
               >
                 <span className="block truncate font-sans text-[9px] tracking-[0.2em] whitespace-nowrap uppercase opacity-60">
-                  Ring Item {index + 1} · {packageLabel}
+                  Ring Item {index + 1} · {packageLabel(item.design.package)}
                 </span>
                 <span className="mt-0.5 block truncate font-serif text-base">
                   {product?.name ?? item.name}

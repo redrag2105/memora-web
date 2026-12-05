@@ -16,6 +16,7 @@ import {
   type ComponentId,
 } from "@/components/shop/atelier/designer-types";
 import { saveDesignToCart } from "@/lib/catalog/design-drafts";
+import { withRingPackage } from "@/lib/prototype/ring-benefit-options";
 import {
   buildStudioGemstoneOptions,
   buildStudioMaterialOptions,
@@ -35,9 +36,9 @@ import {
   validatePrototypeDraft,
   type PrototypeDesignDraft,
 } from "@/lib/prototype/design-draft";
-import { getPrototypeCustomerSession } from "@/lib/prototype/auth";
 import { getPrototypeProduct } from "@/lib/prototype/catalog";
-import { createPrototypeOrderId } from "@/lib/prototype/orders";
+import { createPrototypeOrderId, loadPrototypeOrderById, prototypeCertifiedIssue } from "@/lib/prototype/orders";
+import { useCertifiedStock } from "@/lib/prototype/use-certified-stock";
 import type { CatalogGemstone, CatalogMaterial } from "@/types/catalog";
 import { ComponentsMenu } from "./components-menu";
 import { DesignCodeModal } from "./design-code-modal";
@@ -59,7 +60,6 @@ import {
 import { RING_MOTION_DEFAULT } from "./constants";
 import { AddRingPicker } from "./add-ring-picker";
 import { CartSyncDialog } from "./cart-sync-dialog";
-import { PrototypeLoginDialog } from "./prototype-login-dialog";
 
 gsap.registerPlugin(useGSAP);
 
@@ -107,7 +107,6 @@ export function RingDesigner({
   const [syncToken, setSyncToken] = useState("");
   const [savedCartItemCount, setSavedCartItemCount] = useState(0);
   const [syncPromptOpen, setSyncPromptOpen] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [addRingOpen, setAddRingOpen] = useState(false);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
@@ -249,7 +248,10 @@ export function RingDesigner({
     );
   }, 0);
   const priceLabel = `Estimated ${formatCatalogPrice(estimatedTotal)}`;
-  const validation = validatePrototypeDraft(draft);
+  const certifiedStock = useCertifiedStock();
+  const certifiedIssue = prototypeCertifiedIssue(draft, certifiedStock);
+  const draftValidation = validatePrototypeDraft(draft);
+  const validation = certifiedIssue ? { valid: false, issues: [...draftValidation.issues, certifiedIssue] } : draftValidation;
   const complete = validation.valid;
 
   useDesignerReveal({
@@ -379,17 +381,15 @@ export function RingDesigner({
     if (!complete || generating) return;
     setGenerating(true);
     try {
-      await saveDesignToCart({ ...draft, sourcePlan: null });
-      savePrototypeDraft({ ...draft, sourcePlan: null });
-      const orderId = pendingOrderId ?? createPrototypeOrderId();
+      const { items } = await saveDesignToCart({ ...draft, sourcePlan: null });
+      const orderId = pendingOrderId && !loadPrototypeOrderById(pendingOrderId)
+        ? pendingOrderId : createPrototypeOrderId();
       setPendingOrderId(orderId);
-      savePrototypeOrderSelection(orderId, { ...draft, sourcePlan: null });
-      if (getPrototypeCustomerSession()) {
-        router.replace(`/orders/${encodeURIComponent(orderId)}`);
-      } else {
-        setCodeOpen(false);
-        setLoginOpen(true);
-      }
+      savePrototypeOrderSelection(orderId, {
+        ...draft, sourcePlan: null, cartEntries: items.map(({ id, addedAt }) => ({ id, addedAt })),
+      });
+      setCodeOpen(false);
+      router.replace(`/orders/${encodeURIComponent(orderId)}`);
     } catch (error) {
       toast.error("Could not create the Order", {
         description:
@@ -402,7 +402,8 @@ export function RingDesigner({
 
   const choosePackage = (personalizationPackage: BioOption) => {
     if (design.package === personalizationPackage) return;
-    patch({ package: personalizationPackage });
+    const next = withRingPackage(design, personalizationPackage);
+    patch({ package: next.package, memoryEnabled: next.memoryEnabled });
   };
 
   return (
@@ -460,6 +461,8 @@ export function RingDesigner({
           <GemstonePanel
             value={design.gemstone}
             options={gemstones}
+            unavailable={certifiedStock}
+            usedByOtherRing={new Set(draft.items.filter(({ id }) => id !== activeItem.id).map(({ design }) => design.gemstone))}
             onChange={(gemstone) => patch({ gemstone })}
           />
         )}
@@ -467,7 +470,7 @@ export function RingDesigner({
           <SizePanel value={design.size} onChange={(size) => patch({ size })} />
         )}
         {current?.id === "package" && (
-          <PackagePanel design={design} onChange={choosePackage} />
+          <PackagePanel design={design} onChange={choosePackage} onBenefitsChange={patch} />
         )}
         {current?.id === "ready" && (
           <ReadyPanel
@@ -517,22 +520,6 @@ export function RingDesigner({
           itemCount={savedCartItemCount}
           syncToken={syncToken}
           onClose={() => setSyncPromptOpen(false)}
-        />
-      ) : null}
-
-      {loginOpen ? (
-        <PrototypeLoginDialog
-          onClose={() => setLoginOpen(false)}
-          onSuccess={(session) => {
-            setLoginOpen(false);
-            toast.success(`Logged in as ${session.email}`);
-            const orderId = pendingOrderId ?? createPrototypeOrderId();
-            savePrototypeOrderSelection(orderId, {
-              ...draft,
-              sourcePlan: null,
-            });
-            router.replace(`/orders/${encodeURIComponent(orderId)}`);
-          }}
         />
       ) : null}
 

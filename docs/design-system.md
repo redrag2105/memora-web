@@ -1,14 +1,14 @@
-# BioRing Design System
+# Memora Design System
 
-Tài liệu style toàn diện để tái tạo giao diện BioRing trên dự án mới (web y chang vibe / font / màu / motion).
+Tài liệu style toàn diện để tái tạo giao diện Memora trên dự án mới (web y chang vibe / font / màu / motion).
 
 Nguồn chuẩn trong repo gốc:
 
-- `lib/theme/bioring-theme.ts`
-- `lib/ui/bioring-tw.ts`
+- `lib/theme/memora-theme.ts`
+- `lib/ui/memora-tw.ts`
 - `app/globals.css`
 - `app/layout.tsx` (fonts)
-- `components/landing/bioring-motion.ts`
+- `components/landing/memora-motion.ts`
 - `lib/gsap-setup.ts`
 - `lib/smooth-scroll.ts`
 
@@ -16,13 +16,13 @@ Nguồn chuẩn trong repo gốc:
 
 ## 1. Vibe & Brand Personality
 
-| Thuộc tính | Mô tả |
-|---|---|
-| **Ngành** | Luxury jewelry / O2O personalized rings |
-| **Tông cảm xúc** | Thanh lịch, ấm, tối giản, editorial, “atelier” |
-| **Không khí** | Cream ấm + navy sâu + vàng champagne; nhiều khoảng thở; ánh sáng mềm |
-| **Tone chữ** | Ít chữ, tracking rộng cho label; display serif lớn cho headline |
-| **Không làm** | Purple-indigo AI default, glow neon, pill dày bóng nhiều lớp, dark mode mặc định, card dày đặc trên hero |
+| Thuộc tính       | Mô tả                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| **Ngành**        | Luxury jewelry / O2O personalized rings                                                                  |
+| **Tông cảm xúc** | Thanh lịch, ấm, tối giản, editorial, “atelier”                                                           |
+| **Không khí**    | Cream ấm + navy sâu + vàng champagne; nhiều khoảng thở; ánh sáng mềm                                     |
+| **Tone chữ**     | Ít chữ, tracking rộng cho label; display serif lớn cho headline                                          |
+| **Không làm**    | Purple-indigo AI default, glow neon, pill dày bóng nhiều lớp, dark mode mặc định, card dày đặc trên hero |
 
 **Nguyên tắc bố cục**
 
@@ -38,32 +38,32 @@ Nguồn chuẩn trong repo gốc:
 
 ### 2.1 Brand tokens (dùng chính)
 
-| Token | Hex (CSS / Tailwind) | Hex (TS constant) | Vai trò |
-|---|---|---|---|
-| `ring-primary` | `#1A3340` | `#1A3642` | Navy chính — text, CTA tối |
-| `ring-secondary` | `#0A1519` | `#0C1F27` | Nền tối sâu / footer / surfaces dark |
-| `ring-accent` | `#C9AD7A` | `#B69B7A` | Champagne gold — accent, label, border |
-| `ring-accent-soft` | `#DCC9A0` | — | Gold nhạt hơn |
-| `ring-background` | `#FAF7F2` | `#F8F7F5` | Nền trang ấm (cream) |
-| `ring-background-warm` | `#F2ECE3` | — | Cream ấm hơn (panel / studio) |
-| `shop-body` | `#243440` | — | Body text trên nền sáng |
-| `shop-muted` | `#475C66` | — | Secondary text |
-| `txt-inverse` | `#FAF8F5` | `#FFFFFF` (gần) | Text trên nền tối |
-| `txt-muted` | `#9EA3A8` | `#8C939A` | Placeholder / meta |
+| Token                  | Hex (CSS / Tailwind) | Hex (TS constant) | Vai trò                                |
+| ---------------------- | -------------------- | ----------------- | -------------------------------------- |
+| `ring-primary`         | `#1A3340`            | `#1A3642`         | Navy chính — text, CTA tối             |
+| `ring-secondary`       | `#0A1519`            | `#0C1F27`         | Nền tối sâu / footer / surfaces dark   |
+| `ring-accent`          | `#C9AD7A`            | `#B69B7A`         | Champagne gold — accent, label, border |
+| `ring-accent-soft`     | `#DCC9A0`            | —                 | Gold nhạt hơn                          |
+| `ring-background`      | `#FAF7F2`            | `#F8F7F5`         | Nền trang ấm (cream)                   |
+| `ring-background-warm` | `#F2ECE3`            | —                 | Cream ấm hơn (panel / studio)          |
+| `shop-body`            | `#243440`            | —                 | Body text trên nền sáng                |
+| `shop-muted`           | `#475C66`            | —                 | Secondary text                         |
+| `txt-inverse`          | `#FAF8F5`            | `#FFFFFF` (gần)   | Text trên nền tối                      |
+| `txt-muted`            | `#9EA3A8`            | `#8C939A`         | Placeholder / meta                     |
 
 ### 2.2 Semantic (TS)
 
 ```ts
-btnPrimaryBg: "#B69B7A"
-btnPrimaryHover: "#A08768"
-btnDisabledBg: "#EAE7E1"
-btnDisabledText: "#A8A39C"
-borderLight: "#E6E4E0"
-statusError: "#A85A54"
-statusSuccess: "#4A6B5C"
-studioBackground: "#F6F4EF"
-textMain: "#1E2328"
-textBody: "#4A525A"
+btnPrimaryBg: "#B69B7A";
+btnPrimaryHover: "#A08768";
+btnDisabledBg: "#EAE7E1";
+btnDisabledText: "#A8A39C";
+borderLight: "#E6E4E0";
+statusError: "#A85A54";
+statusSuccess: "#4A6B5C";
+studioBackground: "#F6F4EF";
+textMain: "#1E2328";
+textBody: "#4A525A";
 ```
 
 ### 2.3 Surface patterns
@@ -104,12 +104,12 @@ border-top: ring-accent / 12%
 
 ### 3.1 Font stack (Next.js / Google Fonts)
 
-| Role | Font | CSS variable | Tailwind |
-|---|---|---|---|
-| **Sans (body / UI)** | Lato 400, 700 | `--font-lato` | `font-sans` |
-| **Serif (display / titles)** | Cormorant Garamond 400–700 + italic | `--font-gretha` | `font-serif` |
-| **Alt sans (legacy shop)** | Plus Jakarta Sans 400 | `--font-articulat` | `font-articulat` |
-| **Mono** | Geist Mono | `--font-geist-mono` | `font-mono` |
+| Role                         | Font                                | CSS variable        | Tailwind         |
+| ---------------------------- | ----------------------------------- | ------------------- | ---------------- |
+| **Sans (body / UI)**         | Lato 400, 700                       | `--font-lato`       | `font-sans`      |
+| **Serif (display / titles)** | Cormorant Garamond 400–700 + italic | `--font-gretha`     | `font-serif`     |
+| **Alt sans (legacy shop)**   | Plus Jakarta Sans 400               | `--font-articulat`  | `font-articulat` |
+| **Mono**                     | Geist Mono                          | `--font-geist-mono` | `font-mono`      |
 
 ```ts
 // app/layout.tsx pattern
@@ -189,12 +189,12 @@ font-sans text-[10px] font-medium tracking-[0.32em] uppercase
 
 ### 4.1 Radius
 
-| Token | Value | Dùng |
-|---|---|---|
-| `--radius` | `0.25rem` (4px) | Base shadcn — góc sắc, sang |
-| CTA pills | `rounded-full` | Nút primary / outline |
-| Cards / panels | `rounded-xl` → `rounded-[1.35rem]`–`1.5rem` | Modal, chat panel |
-| Cipher legacy | `4px` | Shop cũ |
+| Token          | Value                                       | Dùng                        |
+| -------------- | ------------------------------------------- | --------------------------- |
+| `--radius`     | `0.25rem` (4px)                             | Base shadcn — góc sắc, sang |
+| CTA pills      | `rounded-full`                              | Nút primary / outline       |
+| Cards / panels | `rounded-xl` → `rounded-[1.35rem]`–`1.5rem` | Modal, chat panel           |
+| Cipher legacy  | `4px`                                       | Shop cũ                     |
 
 ### 4.2 Section rhythm
 
@@ -268,9 +268,9 @@ open panel sang trái; close chậm hơn open (~700ms vs 500ms)
 ### 6.1 CSS motion tokens
 
 ```css
---bioring-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
---bioring-duration-fast: 0.65s;
---bioring-duration-slow: 1.8s;
+--memora-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+--memora-duration-fast: 0.65s;
+--memora-duration-slow: 1.8s;
 
 /* legacy shop */
 --cipher-ease: cubic-bezier(0.625, 0.05, 0, 1);
@@ -283,23 +283,23 @@ open panel sang trái; close chậm hơn open (~700ms vs 500ms)
 ```ts
 gsap.defaults({ ease: "power3.out", duration: 0.5 });
 
-BIORING_EASE_OUT = "power3.out"
-BIORING_EASE_EXPO = "expo.out"
-BIORING_EASE_IN = "power3.in"
-BIORING_EASE_INOUT = "power3.inOut"
-BIORING_EASE_SCROLL = "sine.inOut"
+MEMORA_EASE_OUT = "power3.out";
+MEMORA_EASE_EXPO = "expo.out";
+MEMORA_EASE_IN = "power3.in";
+MEMORA_EASE_INOUT = "power3.inOut";
+MEMORA_EASE_SCROLL = "sine.inOut";
 
-DURATION = { fast: 0.65, medium: 1.1, slow: 1.8, reveal: 2.6 }
+DURATION = { fast: 0.65, medium: 1.1, slow: 1.8, reveal: 2.6 };
 ```
 
 ### 6.3 Custom eases (luxury / hardware feel)
 
 ```ts
-"ring-glide"  // panel / chat open
-"ring-scale"  // scale reveals
-"machined"    // precision IoT
-"chassis-slot"
-CustomWiggle: "haptic", "alert-pulse"
+"ring-glide"; // panel / chat open
+"ring-scale"; // scale reveals
+"machined"; // precision IoT
+"chassis-slot";
+CustomWiggle: ("haptic", "alert-pulse");
 ```
 
 ### 6.4 Motion rules
@@ -315,12 +315,12 @@ CustomWiggle: "haptic", "alert-pulse"
 ### 6.5 Smooth scroll (Lenis)
 
 ```ts
-duration: 1.26
-easing: expo-ish (1.001 - Math.pow(2, -10 * t))
-lerp: 0.078
-wheelMultiplier: 0.74
-syncTouch: true
-overscroll: false
+duration: 1.26;
+easing: expo - ish(1.001 - Math.pow(2, -10 * t));
+lerp: 0.078;
+wheelMultiplier: 0.74;
+syncTouch: true;
+overscroll: false;
 ```
 
 - Sync Lenis với GSAP ScrollTrigger via `scrollerProxy` + ticker.
@@ -361,19 +361,19 @@ shadcn/ui (radius nhỏ 0.25rem) — chỉ cho primitive
 
 :root {
   --radius: 0.25rem;
-  --bioring-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --bioring-duration-fast: 0.65s;
-  --bioring-duration-slow: 1.8s;
+  --memora-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --memora-duration-fast: 0.65s;
+  --memora-duration-slow: 1.8s;
 }
 ```
 
-### Shared class kit (port `lib/ui/bioring-tw.ts`)
+### Shared class kit (port `lib/ui/memora-tw.ts`)
 
 Copy nguyên object `tw` (label, sectionTitle, titleAccent, btnPrimary, btnOutline, surfaceLight, surfaceDark, footer, headLine, …).
 
 ---
 
-## 8. Checklist “nhìn giống BioRing”
+## 8. Checklist “nhìn giống Memora”
 
 - [ ] Nền cream `#FAF7F2`, chữ navy `#1A3340`, accent gold `#C9AD7A`
 - [ ] Headline = Cormorant Garamond; body/UI = Lato light + wide tracking labels
@@ -388,17 +388,17 @@ Copy nguyên object `tw` (label, sectionTitle, titleAccent, btnPrimary, btnOutli
 
 ## 9. File map tham chiếu nhanh
 
-| Cần | File |
-|---|---|
-| Hex constants | `lib/theme/bioring-theme.ts` |
-| Class recipes | `lib/ui/bioring-tw.ts` |
-| CSS tokens | `app/globals.css` |
-| Fonts | `app/layout.tsx` |
-| Motion constants | `components/landing/bioring-motion.ts` |
-| GSAP setup / custom eases | `lib/gsap-setup.ts` |
-| Lenis | `lib/smooth-scroll.ts` |
-| Logo | `components/ui/bioring-logo.tsx` |
+| Cần                       | File                                  |
+| ------------------------- | ------------------------------------- |
+| Hex constants             | `lib/theme/memora-theme.ts`           |
+| Class recipes             | `lib/ui/memora-tw.ts`                 |
+| CSS tokens                | `app/globals.css`                     |
+| Fonts                     | `app/layout.tsx`                      |
+| Motion constants          | `components/landing/memora-motion.ts` |
+| GSAP setup / custom eases | `lib/gsap-setup.ts`                   |
+| Lenis                     | `lib/smooth-scroll.ts`                |
+| Logo                      | `components/ui/memora-logo.tsx`       |
 
 ---
 
-*Tài liệu này mô tả design system FE BioRing web tại thời điểm xuất bản. Khi clone sang dự án mới: giữ token + recipe trước, rồi mới đổi nội dung thương hiệu.*
+_Tài liệu này mô tả design system FE Memora web tại thời điểm xuất bản. Khi clone sang dự án mới: giữ token + recipe trước, rồi mới đổi nội dung thương hiệu._

@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { RefObject } from "react";
 import type { CatalogPriceBreakdown } from "@/lib/catalog/studio-options";
 import { formatVND } from "@/lib/formatters";
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { pressable } from "./constants";
 

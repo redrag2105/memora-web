@@ -1,6 +1,6 @@
 "use client";
 
-import { tw } from "@/lib/ui/bioring-tw";
+import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 import { useHeroAnimation } from "./use-about-animations";
@@ -17,7 +17,9 @@ export function AboutHero() {
 
       <div className="relative z-10 mx-auto max-w-6xl px-6 py-32 lg:px-8">
         <div className="mb-8 overflow-hidden">
-          <p className={cn(tw.label, "animate-fade-in-up text-ring-primary/50")}>
+          <p
+            className={cn(tw.label, "animate-fade-in-up text-ring-primary/50")}
+          >
             Our mission
           </p>
         </div>
