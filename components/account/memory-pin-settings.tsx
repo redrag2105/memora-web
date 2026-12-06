@@ -10,7 +10,7 @@ const unavailable = "Could not save the PIN. Check the card before trying again.
 const resultSchema = z.object({ success: z.literal(true) });
 const errorSchema = z.object({ error: z.string().min(1) });
 
-function PinField({ label, name }: { label: string; name: string }) {
+export function PinField({ label, name }: { label: string; name: string }) {
   return (
     <label className="grid gap-1.5 text-sm font-medium">
       {label}

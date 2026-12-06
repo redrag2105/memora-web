@@ -21,12 +21,16 @@ export const memoryPageSchema = z.object({
 export type MemoryCard = z.infer<typeof memoryCardSchema>;
 export type MemoryPage = z.infer<typeof memoryPageSchema>;
 
+const upstreamCard = memoryCardSchema.extend({
+  // Default false proto3 scalars may be omitted by the gateway.
+  hasPin: z.boolean().default(false), isLocked: z.boolean().default(false),
+});
 const apiList = z.object({
-  data: z.array(memoryCardSchema),
+  data: z.array(upstreamCard),
   meta: memoryPageSchema.pick({ page: true, totalPages: true }),
 });
 const apiDetail = z.object({
-  data: memoryCardSchema.extend({ isOwner: z.boolean().default(false), pinLockedUntil: time.nullish() }),
+  data: upstreamCard.extend({ isOwner: z.boolean().default(false), pinLockedUntil: time.nullish() }),
 });
 
 export function readMemoryPage(payload: unknown, expectedPage: number): MemoryPage {

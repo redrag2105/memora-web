@@ -60,7 +60,7 @@ const paymentDetailsSchema = paymentSchema.extend({
   failedAt: date.nullish(), receiptIssuedAt: date.nullish(),
 });
 export const accountPaymentViewSchema = z.object({
-  order: orderDetailSchema, payment: paymentDetailsSchema, canWatchStatus: z.literal(true).optional(),
+  order: orderDetailSchema, payment: paymentDetailsSchema, canWatchStatus: z.literal(true).optional(), canResumePayOs: z.literal(true).optional(),
 });
 const pendingPaymentSchema = z.object({ expiresAt: date.optional() });
 const nextPaymentSchema = z.object({
@@ -142,12 +142,24 @@ export type AccountRingHistory = z.infer<typeof accountRingHistorySchema>;
 export type AccountPaymentView = z.infer<typeof accountPaymentViewSchema>;
 const pickupSessionStatus = z.enum(["CREATED", "VERIFIED", "EXPIRED"]);
 const pickupSessionDetails = z.object({ expiresAt: date, verifiedAt: date.optional(), verificationExpiresAt: date.optional() });
+const pickupDates = z.array(z.iso.date()).max(31);
+const pickupBookingSnapshot = z.string().regex(/^[a-f0-9]{64}$/);
+const pickupSchedule = {
+  scheduledDate: z.iso.date().optional(),
+  booking: z.object({ dates: pickupDates.min(1), snapshot: pickupBookingSnapshot }).optional(),
+  staffRescheduleRequired: z.literal(true).optional(),
+};
 export const accountPickupProgressSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("COMPLETED"), completedAt: date }),
-  z.object({ status: pickupSessionStatus, scheduledDate: z.iso.date().optional(), sessionDetails: pickupSessionDetails.optional() }),
-  z.object({ status: z.literal("NOT_STARTED"), scheduledDate: z.iso.date().optional() }),
+  z.object({ status: pickupSessionStatus, ...pickupSchedule, sessionDetails: pickupSessionDetails.optional() }),
+  z.object({ status: z.literal("NOT_STARTED"), ...pickupSchedule }),
   z.object({ status: z.literal("RECOVERY_IN_PROGRESS") }),
 ]);
+export const pickupAppointmentInput = z.strictObject({
+  orderId: z.uuid().transform((value) => value.toLowerCase()),
+  date: z.iso.date(),
+  snapshot: pickupBookingSnapshot,
+});
 
 function envelope<T extends z.ZodType>(data: T) {
   return z.object({ statusCode: z.literal(200), data });
@@ -173,7 +185,8 @@ const ringCertificatesResponse = envelope(ringVersionReferenceSchema.pick({
   })).default([]),
 }));
 const pickupProgressResponse = envelope(z.object({
-  orderStatus: reference.optional(), handoverStatus: reference.optional(), appointment: z.unknown(),
+  orderStatus: reference.optional(), handoverStatus: reference.optional(),
+  appointment: z.unknown(), availablePickupDates: z.unknown(),
 }).and(z.discriminatedUnion("status", [
   z.object({ status: z.literal("COMPLETED"), handoverId: z.uuid(), completedAt: date, sessionId: z.uuid().optional() }),
   z.object({ status: pickupSessionStatus, sessionId: z.uuid(), completedAt: z.never().optional(), handoverId: z.never().optional() }),
@@ -181,6 +194,7 @@ const pickupProgressResponse = envelope(z.object({
     sessionId: z.never().optional(), completedAt: z.never().optional(), handoverId: z.never().optional() }),
 ])));
 const pickupAppointment = z.object({ appointmentId: z.uuid(), date: z.iso.date(), status: z.literal("SCHEDULED") });
+export const pickupAppointmentResponse = envelope(pickupAppointment);
 const pickupSessionResponse = envelope(pickupSessionDetails.extend({
   sessionId: z.uuid(), status: pickupSessionStatus.or(z.literal("COMPLETED")),
   verificationExpiresAt: date.optional().catch(undefined), claimId: z.never().optional(),
@@ -243,7 +257,7 @@ export function readOrderRings(payload: unknown) {
 }
 
 export function readOrderPickupProgress(payload: unknown, currentOrderStatus: string) {
-  const { data: { orderStatus, handoverStatus, appointment, ...progress } } = pickupProgressResponse.parse(payload);
+  const { data: { orderStatus, handoverStatus, appointment, availablePickupDates, ...progress } } = pickupProgressResponse.parse(payload);
   const { status, sessionId } = progress;
   const newContract = Boolean(orderStatus && handoverStatus === status);
   if (status === "RECOVERY_IN_PROGRESS" && !newContract) throw new Error("Unexpected store handover recovery status");
@@ -251,11 +265,16 @@ export function readOrderPickupProgress(payload: unknown, currentOrderStatus: st
 
   const scheduled = newContract && orderStatus === currentOrderStatus && status !== "COMPLETED" && status !== "RECOVERY_IN_PROGRESS"
     ? pickupAppointment.safeParse(appointment).data : undefined;
+  const bookingDates = newContract && orderStatus === "READY_FOR_HANDOVER" && orderStatus === currentOrderStatus &&
+    status !== "COMPLETED" && status !== "RECOVERY_IN_PROGRESS" &&
+    (scheduled || (appointment === undefined && status === "NOT_STARTED"))
+    ? pickupDates.safeParse(availablePickupDates).data : undefined;
   return {
     ...progress,
     sessionId: status === "COMPLETED" ? undefined : sessionId,
     appointmentId: scheduled?.appointmentId,
     scheduledDate: scheduled?.date,
+    bookingDates,
   };
 }
 

@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   const openUpstream = (timeout: number) =>
     guestOrdersUpstream(baseUrl, session, AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]));
   const readCurrent = async (read: ReturnType<typeof openUpstream>) => {
-    const quote = await loadGuestQuote(read, orderId, quoteId, quoteVersion);
+    const quote = await loadGuestQuote(read, orderId, quoteId, quoteVersion, "confirmation");
     const current = quote && reviewGuestFinalQuote(orderId, quote, session, secret);
     return current?.review.snapshot === snapshot ? current : null;
   };

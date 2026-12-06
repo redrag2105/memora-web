@@ -100,10 +100,6 @@ const duplicateResponse = z.object({
   statusCode: z.literal(201),
   data: z.object({ draft: upstreamItem, currency }),
 });
-const draftResponse = z.object({
-  statusCode: z.literal(200),
-  data: z.object({ draft: upstreamItem }),
-});
 const reviewIssue = z.object({
   draftId,
   code: z.enum(["PRICE_CHANGED", "REPRICING_FAILED", "DRAFT_NOT_IN_CART"]),
@@ -137,11 +133,6 @@ export function readGuestCart(input: unknown): GuestCart {
     throw new Error("Invalid guest cart summary");
   }
   return guestCartSchema.parse(data);
-}
-
-export function readGuestCartDraft(input: unknown): GuestCartItem | null {
-  const result = draftResponse.safeParse(input);
-  return result.success ? guestCartItemSchema.parse(result.data.data.draft) : null;
 }
 
 export function isSameGuestCartItem(a: GuestCartItem, b: GuestCartItem) {

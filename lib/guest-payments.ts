@@ -24,7 +24,7 @@ const receiptSummary = receiptSchema.omit({ orderNo: true, paymentStage: true })
 
 export const guestPaymentHistorySchema = z.object({ orderId: id, payments: z.array(attempt) });
 export const guestPaymentViewSchema = z.object({
-  orderId: id, payment: attemptDetail, receiptAvailable: z.literal(true).optional(),
+  orderId: id, payment: attemptDetail, receiptAvailable: z.literal(true).optional(), canResumePayOs: z.literal(true).optional(),
 });
 export const guestReceiptViewSchema = z.object({
   orderId: id,

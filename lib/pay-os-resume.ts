@@ -1,0 +1,47 @@
+import { z } from "zod";
+
+const id = z.uuid();
+const expiry = z.iso.datetime({ offset: true });
+const money = z.int().positive();
+const stage = z.enum(["DEPOSIT_P1", "MILESTONE_P2", "FINAL_P3", "FULL_PAYMENT"]);
+const expectedStatus = { DEPOSIT_P1: "AWAITING_P1", MILESTONE_P2: "AWAITING_P2", FINAL_P3: "READY_FOR_HANDOVER", FULL_PAYMENT: "READY_FOR_HANDOVER" };
+export const payOsCheckoutUrl = z.string().max(512).regex(/^https:\/\/pay\.payos\.vn\/web\/[A-Za-z0-9_-]+$/);
+export const payOsResumeCommand = z.strictObject({ orderId: id, paymentId: id, amount: money });
+export const payOsResumeResult = z.object({ url: payOsCheckoutUrl, expiresAt: expiry });
+
+const order = z.object({ statusCode: z.literal(200), data: z.object({
+  id, status: z.string(), currentQuote: z.object({ quoteId: id, quoteType: z.string(), status: z.string(), currency: z.literal("VND") }),
+  nextPayment: z.object({ stage, amountDue: money, currency: z.literal("VND"), canPay: z.literal(true),
+    pendingAttempt: z.object({ transactionId: id, expiresAt: expiry }) }),
+}) });
+const transaction = z.object({ statusCode: z.literal(200), data: z.object({
+  id, orderId: id, amount: money, currency: z.literal("VND"), paymentStage: stage, status: z.literal("PENDING"),
+  transactionType: z.literal("PAYMENT"), paymentMethod: z.literal("PAYOS"), provider: z.literal("PAYOS"), metadataJson: z.string().max(8192),
+}) });
+const storedLink = z.object({ checkoutUrl: payOsCheckoutUrl });
+
+export function pendingPayOsOrder(payload: unknown, orderId: string, paymentId: string) {
+  const parsed = order.safeParse(payload).data?.data;
+  if (!parsed || parsed.id !== orderId) return null;
+  const { currentQuote, nextPayment, status } = parsed;
+  const { pendingAttempt, stage, amountDue } = nextPayment;
+  const provisional = stage === "DEPOSIT_P1";
+  if (pendingAttempt.transactionId !== paymentId || Date.parse(pendingAttempt.expiresAt) <= Date.now() || expectedStatus[stage] !== status ||
+      currentQuote.quoteType !== (provisional ? "PROVISIONAL" : "FINAL") || currentQuote.status !== (provisional ? "ISSUED" : "ACCEPTED")) return null;
+  return { quoteId: currentQuote.quoteId, stage, amount: amountDue, expiresAt: pendingAttempt.expiresAt };
+}
+
+export function readPendingPayOsLink(payload: unknown, orderId: string, paymentId: string, pending: NonNullable<ReturnType<typeof pendingPayOsOrder>>) {
+  const payment = transaction.safeParse(payload).data?.data;
+  if (!payment || payment.id !== paymentId || payment.orderId !== orderId || payment.paymentStage !== pending.stage || payment.amount !== pending.amount) return null;
+  try {
+    return storedLink.safeParse(JSON.parse(payment.metadataJson)).data?.checkoutUrl ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function canResumePayOs(order: unknown, payment: unknown, orderId: string, paymentId: string, guest = false) {
+  const pending = pendingPayOsOrder(order, orderId, paymentId);
+  return Boolean(pending && (!guest || pending.stage === "FULL_PAYMENT") && readPendingPayOsLink(payment, orderId, paymentId, pending));
+}

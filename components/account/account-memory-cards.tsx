@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { z } from "zod";
+import { MemoryFirstPhoto } from "@/components/account/memory-first-photo";
 import { MemoryGrantManagement } from "@/components/account/memory-grant-management";
+import { MemoryPinReset } from "@/components/account/memory-pin-reset";
 import { MemoryPinSettings } from "@/components/account/memory-pin-settings";
 import { MemorySavedNotes } from "@/components/account/memory-saved-notes";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
@@ -62,13 +64,11 @@ function CardStatus({ card }: { card: MemoryCard }) {
   );
 }
 
-export function AccountMemoryCards({ pinSettingsEnabled, grantManagementEnabled, notesEnabled }: {
-  pinSettingsEnabled: boolean;
-  grantManagementEnabled: boolean;
-  notesEnabled: boolean;
-}) {
+export function AccountMemoryCards() {
   const [selection, setSelection] = useState<Selection>({ page: 1 });
   const [view, setView] = useState<View>({ state: "loading" });
+  const [resetCardId, setResetCardId] = useState<string | null>(null);
+  const [pinChangeCount, setPinChangeCount] = useState(0);
   const activeRequest = useRef<AbortController | null>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
@@ -78,8 +78,16 @@ export function AccountMemoryCards({ pinSettingsEnabled, grantManagementEnabled,
     const controller = new AbortController();
     activeRequest.current = controller;
     requestMemory(target, controller.signal).then(
-      (next) => { if (!controller.signal.aborted) setView(next); },
-      () => { if (!controller.signal.aborted) setView({ state: "error", message: unavailable }); },
+      (next) => {
+        if (controller.signal.aborted) return;
+        setView(next);
+        setResetCardId(next.state === "detail" && next.card.status === "ACTIVE" && next.card.hasPin ? next.card.id : null);
+      },
+      () => {
+        if (controller.signal.aborted) return;
+        setView({ state: "error", message: unavailable });
+        setResetCardId(null);
+      },
     );
   }, []);
 
@@ -90,13 +98,13 @@ export function AccountMemoryCards({ pinSettingsEnabled, grantManagementEnabled,
 
   useEffect(() => {
     function recheck() {
-      setView({ state: "loading" });
       load(selection);
     }
     function onMessage(event: MessageEvent<unknown>) {
       if (event.data !== accountSessionChanged) return;
       activeRequest.current?.abort();
       setView({ state: "loading" });
+      setResetCardId(null);
       setSelection({ page: 1 });
     }
     function onPageShow(event: PageTransitionEvent) {
@@ -124,6 +132,7 @@ export function AccountMemoryCards({ pinSettingsEnabled, grantManagementEnabled,
     activeRequest.current?.abort();
     moveFocus.current = true;
     setView({ state: "loading" });
+    setResetCardId(null);
     setSelection(target);
   }
 
@@ -195,23 +204,35 @@ export function AccountMemoryCards({ pinSettingsEnabled, grantManagementEnabled,
             {view.card.isLocked && view.card.lockedUntil && <div><dt className="font-medium">Locked until (Vietnam time)</dt><dd className="mt-1">{timeFormat.format(new Date(view.card.lockedUntil))}</dd></div>}
             <div className="min-w-0"><dt className="font-medium">Ring reference</dt><dd className="mt-1 wrap-anywhere">{view.card.ringItemId}</dd></div>
           </dl>
-          {pinSettingsEnabled && view.card.status === "ACTIVE" && !view.card.isLocked && (
+          {view.card.status === "ACTIVE" && !view.card.isLocked && (
             <MemoryPinSettings
-              key={view.card.id}
+              key={`pin-${view.card.id}`}
               cardId={view.card.id}
               hasPin={view.card.hasPin}
               onRefresh={() => select({ ...selection })}
-              onSaved={() => setView((current) => current.state === "detail" && current.card.id === view.card.id
-                ? { state: "detail", card: { ...current.card, hasPin: true } }
-                : current)}
+              onSaved={() => {
+                setPinChangeCount((count) => count + 1);
+                setView((current) => current.state === "detail" && current.card.id === view.card.id
+                  ? { state: "detail", card: { ...current.card, hasPin: true } }
+                  : current);
+              }}
             />
           )}
-          {grantManagementEnabled && view.card.status === "ACTIVE" && (
-            <MemoryGrantManagement key={view.card.id} cardId={view.card.id} />
+          {view.card.status === "ACTIVE" && (
+            <MemoryGrantManagement key={`grants-${view.card.id}`} cardId={view.card.id} />
           )}
-          {notesEnabled && isEligibleForSavedNotes(view.card) && (
-            <MemorySavedNotes key={view.card.id} cardId={view.card.id} />
+          {isEligibleForSavedNotes(view.card) && (
+            <MemorySavedNotes key={`${view.card.id}-${view.card.hasPin}-${pinChangeCount}`} cardId={view.card.id} hasPin={view.card.hasPin}
+              onRefresh={() => select({ ...selection })} />
           )}
+          {view.card.status === "ACTIVE" && !view.card.hasPin && !view.card.isLocked &&
+            <MemoryFirstPhoto key={`photo-${view.card.id}`} cardId={view.card.id} />}
+        </div>
+      )}
+      {resetCardId && (
+        <div className={`${panelClass} mt-4`} hidden={view.state !== "detail" || view.card.id !== resetCardId}>
+          <MemoryPinReset key={resetCardId} cardId={resetCardId} onRefresh={() => select({ ...selection })}
+            onSaved={() => { setView({ state: "loading" }); load(selection); }} />
         </div>
       )}
     </section>

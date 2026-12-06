@@ -13,9 +13,10 @@ export class GuestOrderUpstreamError extends Error {
   }
 }
 
-export function guestOrdersJson(data: unknown, status = 200, cookie?: string) {
+export function guestOrdersJson(data: unknown, status = 200, cookies?: string | readonly string[]) {
   const headers = new Headers({ "Cache-Control": "private, no-store" });
-  if (cookie) headers.set("Set-Cookie", cookie);
+  if (typeof cookies === "string") headers.append("Set-Cookie", cookies);
+  else for (const cookie of cookies ?? []) headers.append("Set-Cookie", cookie);
   return Response.json(data, { status, headers });
 }
 

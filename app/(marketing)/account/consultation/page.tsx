@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { AccountConsultation } from "@/components/account/account-consultation";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
+import { isGuestConsultationEnabled } from "@/server/guest/config";
 
 export const metadata: Metadata = { title: "Consultation | Memora", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ export default function AccountConsultationPage() {
       </header>
       <div className="mx-auto mt-8 max-w-3xl sm:mt-12">
         <h1 className="font-serif text-4xl leading-tight sm:text-5xl">Consultation</h1>
-        <AccountConsultation />
+        <AccountConsultation canMoveGuest={isGuestConsultationEnabled()} />
       </div>
     </main>
   );

@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
+import { GuestConsultationTransfer } from "@/components/account/guest-consultation-transfer";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { ensureGuestSession, getGuestSessionChannel, guestSessionChanged, restartGuestSession } from "@/lib/guest-session-client";
+import { consultationOwnerChanged } from "@/lib/consultation-claim";
 import {
   consultationAnswer, consultationConversations, consultationCreated, consultationMessages, consultationQuestionMax,
   type consultationWrite,
@@ -58,7 +60,7 @@ function mergePage<T extends { id: string }>(previous: T[], current: T[]) {
   return [...entries.values()];
 }
 
-export function AccountConsultation({ audience = "account" }: { audience?: Audience }) {
+export function AccountConsultation({ audience = "account", canMoveGuest = false }: { audience?: Audience; canMoveGuest?: boolean }) {
   const [threads, setThreads] = useState<Conversations>();
   const [current, setCurrent] = useState<Selection>();
   const [history, setHistory] = useState<Messages>();
@@ -141,7 +143,8 @@ export function AccountConsultation({ audience = "account" }: { audience?: Audie
       void list();
     }
     function onMessage(event: MessageEvent<unknown>) {
-      if (event.data === (audience === "guest" ? guestSessionChanged : accountSessionChanged)) sessionChange();
+      if (event.data === (audience === "guest" ? guestSessionChanged : accountSessionChanged) ||
+          event.data === consultationOwnerChanged) sessionChange();
     }
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) sessionChange();
@@ -274,6 +277,7 @@ export function AccountConsultation({ audience = "account" }: { audience?: Audie
     <section className="mt-6 space-y-4" aria-busy={pending}>
       {feedback && <p className={`${panel} text-sm`} role="alert">{feedback}</p>}
       {pending && <p className="text-sm" role="status">{current ? "Consultation in progress…" : "Loading conversations…"}</p>}
+      {canMoveGuest && threads && !current && <GuestConsultationTransfer refresh={list} className={panel} buttonClass={button} />}
       {!current ? (
         <section className={panel} aria-labelledby="consultation-history-title">
           <h2 id="consultation-history-title" ref={heading} tabIndex={-1} className="text-lg font-semibold">Your conversations</h2>

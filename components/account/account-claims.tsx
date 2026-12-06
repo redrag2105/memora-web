@@ -3,12 +3,16 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { AccountClaimCancellation, type ClaimCancellationOutcome } from "@/components/account/account-claim-cancellation";
 import { AccountClaimEvidence } from "@/components/account/account-claim-evidence";
+import { AccountClaimHandback } from "@/components/account/account-claim-handback";
 import { AccountClaimQuoteAcceptance } from "@/components/account/account-claim-quote-acceptance";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import {
-  accountClaimsPageSchema, accountClaimViewSchema, claimStatus, type AccountClaimsPage, type AccountClaimView, type ClaimStatus,
+  accountClaimEligibilitySchema, accountClaimsPageSchema, accountClaimViewSchema, claimStatus, claimWorkspacePath,
+  type AccountClaimsPage, type AccountClaimView, type ClaimAudience, type ClaimStatus,
 } from "@/lib/account-claims";
+import { guestOrderAccessChanged, openGuestOrderChannel } from "@/lib/guest-orders";
 
 type Selection = { page: number; claimId?: string; status?: ClaimStatus };
 type View =
@@ -26,11 +30,11 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 const claimTypes = { WARRANTY: "Warranty", MAINTENANCE: "Maintenance", RETURN: "Return" };
 const claimStatuses = {
   DRAFT: "Draft", SUBMITTED: "Submitted", TRIAGE_PENDING: "Awaiting review", INSPECTION_REQUIRED: "Inspection required",
-  DECISION_PENDING: "Decision pending", RESOLUTION_IN_PROGRESS: "Resolution in progress",
+  DECISION_PENDING: "Decision pending", NEED_MORE_INFO: "More information needed", RESOLUTION_IN_PROGRESS: "Resolution in progress",
   READY_FOR_RETURN: "Ready for return", CLOSED: "Closed", REJECTED: "Rejected", CANCELLED: "Cancelled",
 };
 const quoteStatuses = {
-  ISSUED: "Issued", ACCEPTED: "Accepted", EXPIRED: "Expired", REJECTED: "Rejected",
+  ISSUED: "Issued", ACCEPTED: "Accepted", EXPIRED: "Expired", REJECTED: "Rejected", DECLINED: "Declined",
   SUPERSEDED: "Superseded", CANCELLED: "Cancelled", INVALIDATED: "Invalidated",
 };
 
@@ -38,15 +42,15 @@ function ClaimTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateFormat.format(new Date(value))}</time>;
 }
 
-async function requestClaims(selection: Selection, signal: AbortSignal): Promise<View> {
+async function requestClaims(selection: Selection, audience: ClaimAudience, signal: AbortSignal): Promise<View> {
   const query = new URLSearchParams({ page: String(selection.page) });
   if (selection.claimId) query.set("claim", selection.claimId);
   if (selection.status) query.set("status", selection.status);
-  const request = () => fetch(`/api/account/claims?${query}`, {
+  const request = () => fetch(`${claimWorkspacePath(audience)}?${query}`, {
     credentials: "same-origin", cache: "no-store", redirect: "error", signal,
   });
   let response = await request();
-  if (response.status === 401) {
+  if (audience === "account" && response.status === 401) {
     const session = await accountClient.session();
     signal.throwIfAborted();
     if (session.state === "signed-out") return { state: "signed-out" };
@@ -68,8 +72,11 @@ async function requestClaims(selection: Selection, signal: AbortSignal): Promise
   return { state: "list", result };
 }
 
-function ClaimDetail({ result, retry, page, listStatus }: {
+function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, onCancelOutcome, audience }: {
   result: AccountClaimView; retry: () => Promise<boolean>; page: number; listStatus?: ClaimStatus;
+  onCancelAttempt: (active: boolean) => void;
+  onCancelOutcome: (outcome: ClaimCancellationOutcome) => void;
+  audience: ClaimAudience;
 }) {
   const { detail, quotes } = result;
   return (
@@ -90,7 +97,13 @@ function ClaimDetail({ result, retry, page, listStatus }: {
           </ol>
         )}
       </section>
-      <AccountClaimEvidence key={detail.summary.claimId} detail={detail} page={page} listStatus={listStatus} refresh={retry} className={panelClass} />
+      {detail.summary.status === "READY_FOR_RETURN" && <AccountClaimHandback key={detail.summary.claimId}
+        claimId={detail.summary.claimId} page={page} listStatus={listStatus} className={panelClass} buttonClass={actionClass} audience={audience} />}
+      <AccountClaimCancellation key={detail.summary.claimId} summary={detail.summary} cancellation={result.cancellation}
+        page={page} listStatus={listStatus} className={panelClass} buttonClass={actionClass}
+        onAttempt={onCancelAttempt} onOutcome={onCancelOutcome} audience={audience} />
+      <ClaimEligibility key={`eligibility-${detail.summary.claimId}`} claimId={detail.summary.claimId} page={page} status={listStatus} audience={audience} />
+      <AccountClaimEvidence key={detail.summary.claimId} detail={detail} page={page} listStatus={listStatus} refresh={retry} className={panelClass} audience={audience} />
       <section className={panelClass} aria-labelledby="service-quotes-heading">
         <h3 id="service-quotes-heading" className="text-lg font-semibold">Service quotes</h3>
         {quotes.state === "unavailable" ? (
@@ -125,12 +138,75 @@ function ClaimDetail({ result, retry, page, listStatus }: {
   );
 }
 
-export function AccountClaims() {
+type Eligibility = ReturnType<typeof accountClaimEligibilitySchema.parse>["eligibility"];
+
+function ClaimEligibility({ claimId, page, status, audience }: { claimId: string; page: number; status?: ClaimStatus; audience: ClaimAudience }) {
+  const [view, setView] = useState<{ state: "idle" | "loading" | "error" } | { state: "ready"; result: Eligibility }>({ state: "idle" });
+  const activeRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => activeRequest.current?.abort(), []);
+
+  async function load() {
+    if (activeRequest.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    activeRequest.current = controller;
+    setView({ state: "loading" });
+    const query = new URLSearchParams({ page: String(page), claim: claimId, eligibility: "summary" });
+    if (status) query.set("status", status);
+    const request = () => fetch(`${claimWorkspacePath(audience)}?${query}`, { credentials: "same-origin", cache: "no-store", redirect: "error", signal });
+    try {
+      let response = await request();
+      if (audience === "account" && response.status === 401 && (await accountClient.session()).state === "signed-in") {
+        signal.throwIfAborted();
+        response = await request();
+      }
+      if (!response.ok) throw new Error("Eligibility unavailable");
+      const data = accountClaimEligibilitySchema.parse(await response.json());
+      signal.throwIfAborted();
+      if (data.claimId !== claimId) throw new Error("Eligibility was returned for another claim");
+      setView({ state: "ready", result: data.eligibility });
+    } catch {
+      if (!signal.aborted) setView({ state: "error" });
+    } finally {
+      activeRequest.current = null;
+    }
+  }
+
+  const availability = (open: boolean) => open ? "Open at submission" : "Closed at submission";
+  return (
+    <section className={panelClass} aria-labelledby="claim-eligibility-heading">
+      <h3 id="claim-eligibility-heading" className="text-lg font-semibold">Coverage at submission</h3>
+      {view.state === "error" && <p className="mt-2 text-sm" role="status">Coverage could not be loaded.</p>}
+      {view.state === "ready" ? (
+        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+          <div><dt className="font-medium">Warranty window</dt>
+            <dd>{availability(view.result.warranty.coveredAtSubmission)} · Ends <ClaimTime value={view.result.warranty.until} /></dd></div>
+          <div><dt className="font-medium">Direct return window</dt>
+            <dd>{availability(view.result.directReturn.openAtSubmission)} · Ends <ClaimTime value={view.result.directReturn.until} /></dd></div>
+          <div><dt className="font-medium">Maintenance plan</dt>
+            <dd>{view.result.plan ? (view.result.plan.usableAtSubmission ? "Usable at submission" : "Unavailable at submission") : "No purchased plan"}</dd></div>
+        </dl>
+      ) : (
+        <button type="button" className={`${actionClass} mt-3 disabled:cursor-default disabled:opacity-60`}
+          disabled={view.state === "loading"} onClick={() => void load()}>
+          {view.state === "loading" ? "Loading coverage…" : "View coverage"}
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function AccountClaims({ audience = "account" }: { audience?: ClaimAudience }) {
   const [selection, setSelection] = useState<Selection>({ page: 1 });
   const [view, setView] = useState<View>({ state: "loading" });
   const activeRequest = useRef<AbortController | null>(null);
+  const cancellationInProgress = useRef(false);
+  const [cancellationNotice, setCancellationNotice] = useState<(ClaimCancellationOutcome & { claimNo: string })>();
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
+  const onCancelAttempt = useCallback((active: boolean) => {
+    cancellationInProgress.current = active;
+  }, []);
 
   const load = useCallback((target: Selection, keepDetail = false) => {
     activeRequest.current?.abort();
@@ -142,8 +218,8 @@ export function AccountClaims() {
         ? previous : next);
       return next.state === "detail" && next.result.quotes.state === "ready";
     }
-    return requestClaims(target, controller.signal).then(accept, () => accept({ state: "error", message: unavailable }));
-  }, []);
+    return requestClaims(target, audience, controller.signal).then(accept, () => accept({ state: "error", message: unavailable }));
+  }, [audience]);
 
   useEffect(() => {
     load(selection);
@@ -152,30 +228,32 @@ export function AccountClaims() {
 
   useEffect(() => {
     function recheck() {
-      load(selection);
+      if (!cancellationInProgress.current) load(selection);
     }
     function onMessage(event: MessageEvent<unknown>) {
-      if (event.data !== accountSessionChanged) return;
+      if (event.data !== (audience === "guest" ? guestOrderAccessChanged : accountSessionChanged)) return;
       activeRequest.current?.abort();
+      setCancellationNotice(undefined);
       setView({ state: "loading" });
       setSelection({ page: 1 });
     }
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) {
         setView({ state: "loading" });
-        recheck();
+        load(selection);
       }
     }
-    const channel = getAccountSessionChannel();
+    const channel = audience === "guest" ? openGuestOrderChannel() : getAccountSessionChannel();
     channel?.addEventListener("message", onMessage);
     window.addEventListener("focus", recheck);
     window.addEventListener("pageshow", onPageShow);
     return () => {
       channel?.removeEventListener("message", onMessage);
+      if (audience === "guest") channel?.close();
       window.removeEventListener("focus", recheck);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [load, selection]);
+  }, [audience, load, selection]);
 
   useEffect(() => {
     if (view.state !== "loading" && moveFocus.current) {
@@ -187,6 +265,7 @@ export function AccountClaims() {
   function select(target: Selection, focusHeading = true) {
     activeRequest.current?.abort();
     moveFocus.current = focusHeading;
+    setCancellationNotice(undefined);
     setView({ state: "loading" });
     setSelection(target);
   }
@@ -195,6 +274,13 @@ export function AccountClaims() {
   const retry = () => select({ ...selection });
   return (
     <section className="mt-6" aria-busy={view.state === "loading"}>
+      {cancellationNotice && view.state !== "signed-out" && (
+        "receipt" in cancellationNotice ? (
+          <p role="status" className={`${panelClass} mb-4 text-sm wrap-anywhere`}>
+            Claim {cancellationNotice.claimNo} was cancelled on <ClaimTime value={cancellationNotice.receipt.cancelledAt} />.
+          </p>
+        ) : <p role="alert" className={`${panelClass} mb-4 text-sm`}>{cancellationNotice.error}</p>
+      )}
       {!selection.claimId && view.state !== "signed-out" && (
         <label className="mb-4 grid max-w-xs gap-1 text-sm font-semibold">
           Claim status
@@ -208,8 +294,10 @@ export function AccountClaims() {
       {view.state === "loading" && <p role="status">Loading claims…</p>}
       {view.state === "signed-out" && (
         <div className={panelClass}>
-          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Sign in to view your claims</h2>
-          <Link href="/account" className={`${actionClass} mt-4`}>Go to Account</Link>
+          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">{audience === "guest" ? "Verify your email to view your guest claims" : "Sign in to view your claims"}</h2>
+          <Link href={audience === "guest" ? "/order-status?view=guest" : "/account"} className={`${actionClass} mt-4`}>
+            {audience === "guest" ? "Verify email in Guest Orders" : "Go to Account"}
+          </Link>
         </div>
       )}
       {view.state === "error" && (
@@ -260,7 +348,11 @@ export function AccountClaims() {
             <ArrowLeft size={16} aria-hidden /> Back to claims
           </button>
           <h2 ref={heading} tabIndex={-1} className="mb-4 text-xl font-semibold wrap-anywhere">{view.result.detail.summary.claimNo}</h2>
-          <ClaimDetail result={view.result} page={selection.page} listStatus={selection.status} retry={() => load(selection, true)} />
+          <ClaimDetail result={view.result} page={selection.page} listStatus={selection.status} retry={() => load(selection, true)} audience={audience}
+            onCancelAttempt={onCancelAttempt} onCancelOutcome={(outcome) => {
+              select({ page: 1, status: selection.status });
+              setCancellationNotice({ ...outcome, claimNo: view.result.detail.summary.claimNo });
+            }} />
         </>
       )}
     </section>

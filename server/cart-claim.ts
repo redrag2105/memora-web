@@ -1,0 +1,279 @@
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import {
+  accountCartReviewInput, cartItemConfiguration, claimReceipt, readAccountCartReview, readActiveCart, summarizeCartItem, type ActiveCart,
+} from "../lib/catalog/account-cart.ts";
+import { getAccountConfig, type AccountConfig } from "./account/config.ts";
+import { readAccountSessionCookie, type AccountSession } from "./account/session.ts";
+import { isGuestCartEnabled } from "./guest/config.ts";
+import { readGuestOrdersBody } from "./guest/orders-http.ts";
+import { readGuestSession } from "./guest/session.ts";
+
+const unavailable = "The account cart is temporarily unavailable.";
+const guestUnavailable = "The guest cart could not be checked.";
+const reviewChanged = "Your cart or session changed. Refresh the carts before trying again.";
+const uncertain = "The move could not be confirmed. Refresh the carts to see where your rings were saved.";
+const bridgeName = "memora_cart_claim";
+const bridgePath = "/api/account/cart/claim";
+const bridgeContext = Buffer.from(bridgeName + ":v1");
+const reviewPattern = /^[a-f0-9]{64}\.[a-f0-9]{64}$/;
+const bridgeSchema = z.object({
+  review: z.string().regex(reviewPattern), token: z.string().regex(/^gs_[A-Za-z0-9_-]{43}$/), expiresAt: z.int(),
+});
+type ClaimBridge = z.infer<typeof bridgeSchema>;
+type GuestSession = NonNullable<ReturnType<typeof readGuestSession>>;
+
+function json(data: unknown, status = 200, cookie?: string) {
+  return Response.json(data, { status, headers: { "Cache-Control": "private, no-store", ...(cookie && { "Set-Cookie": cookie }) } });
+}
+
+function error(status: number, code: string, message: string, cookie?: string) {
+  return json({ code, error: message }, status, cookie);
+}
+
+function getSession(request: Request, config: AccountConfig) {
+  const session = readAccountSessionCookie(request.headers.get("Cookie"), config.secret);
+  return session && session.accessExpiresAt > Date.now() ? session : null;
+}
+
+function digest(secret: Buffer, context: string, data: unknown) {
+  return createHmac("sha256", secret).update(context).update("\0").update(JSON.stringify(data)).digest("hex");
+}
+
+function accountReviewKey(cart: ActiveCart, item: ActiveCart["items"][number], session: AccountSession, config: AccountConfig) {
+  if (item.personalizationPackage !== "NONE" || item.memoryEnabled || !item.estimatedPrice) return;
+  return digest(config.secret, "account-cart-estimate", [session.accessToken, cart.id, cart.expiresAt,
+    cartItemConfiguration(item), summarizeCartItem(item), item.estimatedPriceAt]);
+}
+
+function accountCartView(cart: ActiveCart, session: AccountSession, config: AccountConfig) {
+  return {
+    cart: { items: cart.items.map((item) => ({ ...summarizeCartItem(item), draftId: item.draftId,
+      reviewKey: accountReviewKey(cart, item, session, config) })), totalEstimatedPrice: cart.totalEstimatedPrice },
+    claimKey: isGuestCartEnabled() ? digest(config.secret, "account-cart-claim", [session.accessToken, cart.id]) : undefined,
+  };
+}
+
+function guestPreview(cart: ActiveCart, token: string, config: AccountConfig) {
+  return {
+    items: cart.items.map(summarizeCartItem),
+    revision: cart.items.length ? digest(config.secret, "guest-cart-claim", [token, cart.id, cart.expiresAt,
+      cart.items.map((item) => [cartItemConfiguration(item), summarizeCartItem(item)]).sort((a, b) =>
+        JSON.stringify(a).localeCompare(JSON.stringify(b)))]) : undefined,
+  };
+}
+
+function upstream(request: Request, config: AccountConfig) {
+  return async (credentials: { bearer?: string; guest?: string }, action?: "claim" | { selectedDraftIds: string[] }) => {
+    const review = typeof action === "object";
+    const path = action === "claim" ? "/cart/claim-guest" : review ? "/cart/validate-checkout" : "/cart";
+    const response = await fetch(config.baseUrl + path, {
+      method: action ? "POST" : "GET",
+      headers: { Accept: "application/json", ...(credentials.bearer && { Authorization: `Bearer ${credentials.bearer}` }),
+        ...(credentials.guest && { "X-Guest-Session": credentials.guest }), ...(review && { "Content-Type": "application/json" }) },
+      body: review ? JSON.stringify(action) : undefined,
+      cache: "no-store", credentials: "omit", redirect: "error",
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(action === "claim" ? 24_000 : 10_000)]),
+    });
+    if (response.status !== 200) {
+      void response.body?.cancel().catch(() => undefined);
+      throw new CartUpstreamError(response.status);
+    }
+    return response.json() as Promise<unknown>;
+  };
+}
+
+class CartUpstreamError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super("Cart unavailable");
+    this.status = status;
+  }
+}
+
+function writeVerified(request: Request, config: AccountConfig) {
+  const url = new URL(request.url);
+  return !url.search && request.headers.get("Origin") === (config.origin ?? url.origin);
+}
+
+function bridgeCookie(value: string, maxAge: number, request: Request, config: AccountConfig) {
+  const secure = (config.origin ?? request.url).startsWith("https:") ? "; Secure" : "";
+  return `${bridgeName}=${value}; Path=${bridgePath}; Max-Age=${maxAge}; HttpOnly${secure}; SameSite=Strict`;
+}
+
+function stageBridge(session: GuestSession, review: string, request: Request, config: AccountConfig) {
+  const now = Date.now();
+  const expiresAt = Math.min(now + 45_000, session.expiresAt);
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", config.secret, nonce).setAAD(bridgeContext);
+  const body = Buffer.concat([cipher.update(JSON.stringify({ token: session.token, expiresAt, review })), cipher.final()]);
+  const value = Buffer.concat([nonce, cipher.getAuthTag(), body]).toString("base64url");
+  return bridgeCookie(value, Math.max(0, Math.floor((expiresAt - now) / 1000)), request, config);
+}
+
+function readBridge(request: Request, config: AccountConfig): ClaimBridge | null {
+  const prefix = bridgeName + "=";
+  const matching = request.headers.get("Cookie")?.split(";").map((part) => part.trim()).filter((part) => part.startsWith(prefix));
+  if (matching?.length !== 1) return null;
+  const value = matching[0].slice(prefix.length);
+  if (!/^[A-Za-z0-9_-]{40,420}$/.test(value)) return null;
+  const packet = Buffer.from(value, "base64url");
+  if (packet.toString("base64url") !== value) return null;
+  try {
+    const cipher = createDecipheriv("aes-256-gcm", config.secret, packet.subarray(0, 12))
+      .setAAD(bridgeContext).setAuthTag(packet.subarray(12, 28));
+    const proof = bridgeSchema.parse(JSON.parse(Buffer.concat([cipher.update(packet.subarray(28)), cipher.final()]).toString("utf8")));
+    return proof.expiresAt > Date.now() ? proof : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function readAccountCart(request: Request) {
+  const config = getAccountConfig();
+  if (!config) return error(404, "disabled", unavailable);
+  const session = getSession(request, config);
+  if (!session) return error(401, "account-session", "Refresh your account session to view your cart.");
+  try {
+    const current = readActiveCart(await upstream(request, config)({ bearer: session.accessToken }));
+    return json(accountCartView(current, session, config));
+  } catch (cause) {
+    return cause instanceof CartUpstreamError && cause.status === 401
+      ? error(401, "account-session", "Refresh your account session to view your cart.")
+      : error(502, "unavailable", unavailable);
+  }
+}
+
+export async function reviewAccountCart(request: Request) {
+  const sessionMessage = "Refresh your account session to check estimates.";
+  const unavailableEstimate = "The latest estimates could not be checked. Try again.";
+  const changed = () => error(409, "changed", "The selected rings changed. Refresh your cart and check their estimates again.");
+  const config = getAccountConfig();
+  if (!config) return error(404, "disabled", unavailableEstimate);
+  if (!writeVerified(request, config)) return error(403, "unverified", "This cart request could not be verified.");
+  const session = getSession(request, config);
+  if (!session) return error(401, "account-session", sessionMessage);
+  const input = accountCartReviewInput.safeParse(await readGuestOrdersBody(request, 768));
+  if (!input.success) return error(400, "invalid-selection", "Select one or two eligible rings from your account cart.");
+  const send = upstream(request, config);
+  const credentials = { bearer: session.accessToken };
+  const readCart = async () => readActiveCart(await send(credentials));
+  const matchSelection = (cart: ActiveCart) => input.data.selected.flatMap(({ draftId, reviewKey }) => {
+    const item = cart.items.find((candidate) => candidate.draftId === draftId);
+    if (!item) return [];
+    const expected = accountReviewKey(cart, item, session, config);
+    return expected && timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(reviewKey, "hex")) ? [item] : [];
+  });
+
+  try {
+    const selected = matchSelection(await readCart());
+    if (selected.length !== input.data.selected.length) return changed();
+    if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
+    const checked = await send(credentials, { selectedDraftIds: selected.map(({ draftId }) => draftId) });
+    if (matchSelection(await readCart()).length !== selected.length) return changed();
+    if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
+    const result = readAccountCartReview(checked, selected);
+    if (!result.isValid && result.issues.some(({ code }) => code === "DRAFT_NOT_IN_CART")) return changed();
+    return json(result);
+  } catch (cause) {
+    if (cause instanceof CartUpstreamError) {
+      if (cause.status === 401) return error(401, "account-session", sessionMessage);
+      if ([400, 404, 409].includes(cause.status)) return changed();
+      if (cause.status === 429) return error(429, "rate-limit", "Wait a moment before checking estimates again.");
+    }
+    return error(502, "unavailable", unavailableEstimate);
+  }
+}
+
+export async function previewGuestClaim(request: Request) {
+  const config = getAccountConfig();
+  if (!config || !isGuestCartEnabled()) return error(404, "disabled", guestUnavailable);
+  const guest = readGuestSession(request.headers.get("Cookie"), config.secret);
+  if (!guest) return json({ items: [] });
+  try {
+    const current = readActiveCart(await upstream(request, config)({ guest: guest.token }));
+    return json(guestPreview(current, guest.token, config));
+  } catch (cause) {
+    return cause instanceof CartUpstreamError && cause.status === 401
+      ? error(401, "guest-session", "This guest session has expired.")
+      : error(502, "unavailable", guestUnavailable);
+  }
+}
+
+export function prepareGuestClaim(request: Request) {
+  const config = getAccountConfig();
+  if (!config || !isGuestCartEnabled()) return error(404, "disabled", guestUnavailable);
+  if (!writeVerified(request, config)) return error(403, "unverified", "This cart request could not be verified.");
+  const review = request.headers.get("X-Cart-Claim-Review");
+  if (!review || !reviewPattern.test(review)) return error(400, "invalid-review", reviewChanged);
+  const guest = readGuestSession(request.headers.get("Cookie"), config.secret);
+  if (!guest) return error(401, "guest-session", "This guest session has expired.");
+  // The existing guest and account cookies have disjoint paths. Only the claim
+  // endpoint receives this short-lived proof. The original guest session stays intact.
+  return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store",
+    "Set-Cookie": stageBridge(guest, review, request, config) } });
+}
+
+function reconcileClaim(before: ActiveCart, account: ActiveCart, guest: ActiveCart) {
+  if (guest.id !== before.id) throw new Error("The guest cart changed during the claim");
+  return before.items.flatMap((item) => {
+    const kept = guest.items.find(({ draftId }) => draftId === item.draftId);
+    const moved = account.items.find(({ draftId }) => draftId === item.draftId);
+    const matches = (candidate: typeof item | undefined) => candidate &&
+      JSON.stringify(cartItemConfiguration(candidate)) === JSON.stringify(cartItemConfiguration(item));
+    if (kept && !moved && matches(kept)) return [];
+    if (kept || !moved || !matches(moved)) throw new Error("A guest draft could not be located after the claim");
+    return [{ draftId: item.draftId, previousEstimatedPrice: item.estimatedPrice, estimatedPrice: moved.estimatedPrice,
+      priceChanged: item.estimatedPrice !== moved.estimatedPrice }];
+  });
+}
+
+export async function claimGuestCart(request: Request) {
+  const config = getAccountConfig();
+  if (!config || !isGuestCartEnabled()) return error(404, "disabled", unavailable);
+  if (!writeVerified(request, config)) return error(403, "unverified", "This cart request could not be verified.");
+  const clear = bridgeCookie("", 0, request, config);
+  const session = getSession(request, config);
+  if (!session) return error(401, "account-session", "Refresh your account session before moving the rings.", clear);
+  const bridge = readBridge(request, config);
+  if (!bridge || bridge.review !== request.headers.get("X-Cart-Claim-Review")) return error(409, "changed", reviewChanged, clear);
+  const [accountKey, guestRevision] = bridge.review.split(".");
+  const send = upstream(request, config);
+  const bearer = session.accessToken;
+  const guest = bridge.token;
+  const getAccount = async () => readActiveCart(await send({ bearer }));
+  const getGuest = async () => readActiveCart(await send({ guest }));
+
+  let attemptedWrite = false;
+  try {
+    const [from, target] = await Promise.all([getGuest(), getAccount()]);
+    if (accountCartView(target, session, config).claimKey !== accountKey ||
+        guestPreview(from, guest, config).revision !== guestRevision ||
+        target.items.some(({ draftId }) => from.items.some((item) => item.draftId === draftId)) ||
+        bridge.expiresAt <= Date.now() || session.accessExpiresAt <= Date.now()) {
+      return error(409, "changed", reviewChanged, clear);
+    }
+
+    attemptedWrite = true;
+    const receipt = await send({ bearer, guest }, "claim").then((body) => claimReceipt.safeParse(body)).catch(() => null);
+    const [account, remaining] = await Promise.all([getAccount(), getGuest()]);
+    if (account.id !== target.id) return error(502, "uncertain", uncertain, clear);
+    const moved = reconcileClaim(from, account, remaining);
+    if (receipt?.success) {
+      const recorded = receipt.data.data;
+      const matched = recorded.drafts.length === moved.length && moved.every((item) => recorded.drafts.some((draft) =>
+        draft.sourceDraftId === item.draftId && draft.draftId === item.draftId && draft.estimatedPrice === item.estimatedPrice &&
+        draft.previousEstimatedPrice === item.previousEstimatedPrice && draft.priceChanged === item.priceChanged));
+      const unresolved = from.items.filter(({ draftId }) => !moved.some((item) => item.draftId === draftId));
+      const issuesMatch = unresolved.length === recorded.issues.length && unresolved.every(({ draftId }) =>
+        recorded.issues.some((issue) => issue.draftId === draftId));
+      if (recorded.cartId !== account.id || !matched || !issuesMatch) return error(502, "uncertain", uncertain, clear);
+    } else if (!moved.length) {
+      return error(502, "uncertain", uncertain, clear);
+    }
+    return json({ ...accountCartView(account, session, config), guest: guestPreview(remaining, guest, config),
+      moved: moved.length, repriced: moved.filter(({ priceChanged }) => priceChanged).length }, 200, clear);
+  } catch {
+    return attemptedWrite ? error(502, "uncertain", uncertain, clear) : error(502, "unavailable", "The carts could not be checked. Try refreshing.", clear);
+  }
+}

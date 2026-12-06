@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
-import { readGuestOrder, readGuestQuote, readGuestQuotes } from "../../lib/guest-orders.ts";
+import { loadOrderQuote } from "../../lib/account-order-quote.ts";
+import { readGuestOrder } from "../../lib/guest-orders.ts";
 import { readFinalQuoteAudit, reviewFinalQuote } from "../account/final-confirmation.ts";
 import type { GuestOrderAccess } from "./order-session.ts";
 
@@ -16,16 +17,14 @@ export function hasGuestConfirmationIdentity(session: GuestOrderAccess): session
 }
 
 export async function loadGuestQuote(
-  read: Read, orderId: string, quoteId: string, version: number,
+  read: Read, orderId: string, quoteId: string, version: number, source: "display" | "confirmation",
 ) {
   const path = `/orders/${orderId}`;
   const orderPayload = await read(path);
   const order = readGuestOrder(orderPayload, orderId);
   if (!order) return null;
-  const quotePath = `${path}/quotes`;
-  const quotes = readGuestQuotes(await read(quotePath), orderId);
-  const selected = await readGuestQuote(quotes, () => read(`${quotePath}/${quoteId}`), orderId, quoteId, version, order.references);
-  return selected && { ...selected, orderPayload };
+  const selected = await loadOrderQuote(read, { orderId, quoteId, version, rings: order.references, source, requireListOrderId: true });
+  return selected?.detail ? { quotePayload: selected.quotePayload, detail: selected.detail, orderPayload } : null;
 }
 
 export function reviewGuestFinalQuote(

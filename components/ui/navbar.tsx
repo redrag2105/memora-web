@@ -49,7 +49,7 @@ const menuLinks = [
 
 export function Navbar() {
   const { production, accountEnabled, guestCartEnabled } = useStorefrontMode();
-  const showCart = !production || guestCartEnabled;
+  const showCart = !production || accountEnabled || guestCartEnabled;
   const collectionPath = "/collection";
   const ordersPath = "/order-status";
   const cartPath = "/cart";
@@ -67,7 +67,8 @@ export function Navbar() {
   const [guestContact, setGuestContact] = useState<GuestContact | null>(null);
   const contact = accountEnabled ? null : guestContact;
   const [cartCount, setCartCount] = useState(0);
-  const visibleCartCount = guestCartEnabled ? 0 : cartCount;
+  const showLocalCartCount = !production && !accountEnabled && !guestCartEnabled;
+  const visibleCartCount = showLocalCartCount ? cartCount : 0;
   const tl = useRef<gsap.core.Timeline | null>(null);
 
   useEffect(() => {
@@ -80,12 +81,12 @@ export function Navbar() {
   }, []);
 
   useEffect(() => {
-    if (accountEnabled && (!showCart || guestCartEnabled)) return;
+    if (accountEnabled) return;
     let cancelled = false;
     const refreshCustomerUi = () => {
       if (cancelled) return;
       if (!accountEnabled) setGuestContact(loadGuestContact());
-      if (showCart && !guestCartEnabled) setCartCount(loadPrototypeSavedCart().length);
+      if (showLocalCartCount) setCartCount(loadPrototypeSavedCart().length);
     };
     queueMicrotask(refreshCustomerUi);
     window.addEventListener(GUEST_CONTACT_UPDATED_EVENT, refreshCustomerUi);
@@ -103,7 +104,7 @@ export function Navbar() {
       );
       window.removeEventListener("focus", refreshCustomerUi);
     };
-  }, [accountEnabled, guestCartEnabled, showCart]);
+  }, [accountEnabled, showLocalCartCount]);
 
   useEffect(() => {
     if (isOpen) {
@@ -281,7 +282,7 @@ export function Navbar() {
           <div className="flex h-full shrink-0 items-center gap-1.5 sm:gap-2">
             {showCart && <Link
               href={cartPath}
-              aria-label={guestCartEnabled ? "Cart" : `Cart with ${visibleCartCount} ${visibleCartCount === 1 ? "item" : "items"}`}
+              aria-label={showLocalCartCount ? `Cart with ${cartCount} ${cartCount === 1 ? "item" : "items"}` : "Cart"}
               title="Cart"
               className={cn(
                 "relative grid place-items-center rounded-full border border-ring-accent/15 bg-white/4 text-txt-inverse/65 transition-colors hover:border-ring-accent/40 hover:bg-white/8 hover:text-ring-accent",

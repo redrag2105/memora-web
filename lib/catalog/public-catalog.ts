@@ -30,7 +30,7 @@ const catalogDetailSchema = z.object({
 });
 const catalogRingModelSchema = z.object({
   statusCode: z.literal(200),
-  data: z.object({ templateId: uuid, glbUrl: z.url() }),
+  data: z.object({ templateId: uuid, glbUrl: z.url(), model3dAssetKey: z.string().optional() }),
 });
 export const publicRingPackageSchema = z.enum(["NONE", "FINGERPRINT", "SOUNDWAVE"]);
 const materialSchema = z.object({
@@ -173,7 +173,12 @@ export async function readPublicRingTemplate(id: string, read: ReadPublicApi): P
   return { ...data, status };
 }
 
-export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: ReadPublicApi): Promise<string | undefined> {
+export function publicRingAssetKey(value: string) {
+  const path = value.replace(/^https:\/\/cdn\.memora\.style(?=\/)/, "").replace(/^\//, "");
+  return /^models\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.glb$/i.test(path) ? path : undefined;
+}
+
+export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: ReadPublicApi, expectedAssetKey?: string): Promise<string | undefined> {
   const template = templateSchema.safeParse(ring).data;
   if (!template || !storefrontTemplateCodes.includes(template.templateCode)) return undefined;
 
@@ -185,6 +190,13 @@ export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: Rea
   if (url.origin !== "https://cdn.memora.style" || url.username || url.password ||
       !url.pathname.startsWith("/models/") || !url.pathname.toLowerCase().endsWith(".glb")) {
     return undefined;
+  }
+  if (expectedAssetKey !== undefined) {
+    const expected = publicRingAssetKey(expectedAssetKey);
+    const reported = response.data.model3dAssetKey;
+    // Released records can omit model3dAssetKey. The CDN path still identifies the exact catalog object.
+    if (!expected || url.search || url.hash || publicRingAssetKey(url.pathname) !== expected ||
+        (reported && publicRingAssetKey(reported) !== expected)) return undefined;
   }
   return url.href;
 }

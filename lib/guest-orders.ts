@@ -1,8 +1,14 @@
 import { z } from "zod";
-import { accountQuoteSummarySchema, readOrderQuotes, readPublishedOrderQuote } from "./account-order-quote.ts";
+import { canStartOrderClaim } from "./account-claim-submission.ts";
+import { accountQuoteSummarySchema, readOrderQuotes } from "./account-order-quote.ts";
 import {
   accountOrdersPageSchema, orderCancellationStatusSchema, orderListStatusSchema, readAccountOrderDetail, readOrderRings, type OrderListStatus,
 } from "./account-orders.ts";
+
+export const guestOrderAccessChanged = "guest-order-access-changed";
+export function openGuestOrderChannel() {
+  return typeof BroadcastChannel === "function" ? new BroadcastChannel("memora-guest-orders") : null;
+}
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const boundedNumber = (max: number) => z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(z.int().max(max));
@@ -19,9 +25,9 @@ const selection = z.union([
 ]);
 const date = z.iso.datetime({ offset: true });
 const label = z.string().min(1).max(500);
-const guestRing = z.object({ itemNo: z.int().min(1).max(2), templateName: label });
-const quoteOrder = z.object({ data: z.object({ orderId: id }) });
-const optionalQuoteOrder = z.object({ data: z.object({ orderId: id.optional() }) });
+const guestRing = z.object({ itemNo: z.int().min(1).max(2), templateName: label,
+  claimTarget: z.object({ ringItemId: id, versionId: id }).optional(),
+});
 const orderSummary = accountOrdersPageSchema.shape.orders.element;
 const guestOrderSummary = orderSummary.extend({ totalAmount: orderSummary.shape.totalAmount.nullable().default(null) });
 const pagination = accountOrdersPageSchema.omit({ orders: true });
@@ -84,14 +90,15 @@ export function readGuestOrder(payload: unknown, orderId: string) {
   return {
     order: detail.order,
     ...(detail.cancellation && { cancellation: detail.cancellation }),
-    rings: rings.map(({ itemNo, templateName }) => ({ itemNo, templateName })),
+    rings: rings.map(({ id: ringItemId, itemNo, templateName, currentVersionId }) => ({ itemNo, templateName,
+      ...(canStartOrderClaim(detail.order) && { claimTarget: { ringItemId, versionId: currentVersionId } }),
+    })),
     references: rings.map(({ id, itemNo }) => ({ id, itemNo })),
   };
 }
 
 export function readGuestQuotes(payload: unknown, orderId: string) {
-  if (quoteOrder.parse(payload).data.orderId !== orderId) throw new Error("Unexpected guest order quotes");
-  return readOrderQuotes(payload, orderId);
+  return readOrderQuotes(payload, orderId, true);
 }
 
 export function readGuestInvoice(payload: unknown, order: { id: string; orderNo: string }) {
@@ -101,18 +108,4 @@ export function readGuestInvoice(payload: unknown, order: { id: string; orderNo:
     throw new Error("Unexpected guest invoice");
   }
   return summary;
-}
-
-export async function readGuestQuote(
-  quotes: ReturnType<typeof readGuestQuotes>, load: () => Promise<unknown>, orderId: string,
-  quoteId: string, version: number, rings: readonly { id: string; itemNo: number }[],
-) {
-  const selected = quotes.find(({ id, versionNo }) => id === quoteId && versionNo === version);
-  if (!selected) return null;
-  const payload = await load();
-  const { data } = optionalQuoteOrder.parse(payload);
-  // The deployed quote DTO omits orderId. The exact order path and its fresh quote list supply the binding.
-  if (data.orderId && data.orderId !== orderId) return null;
-  const detail = readPublishedOrderQuote(payload, selected, rings);
-  return detail && { detail, quotePayload: payload };
 }

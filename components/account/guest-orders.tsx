@@ -1,17 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { z } from "zod";
 import { AccountDocumentDownload } from "@/components/account/account-document-download";
+import { AccountOrderClaim } from "@/components/account/account-order-claim";
+import { GuestOrderLink } from "@/components/account/guest-order-link";
 import { OrderStatusFilter } from "@/components/account/order-status-filter";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
 import { AccountPickupStatus } from "@/components/account/account-pickup-status";
+import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
+import { OrderDeliveryAppointment } from "@/components/account/order-delivery-appointment";
+import { OrderRedeliveryPayment } from "@/components/account/order-redelivery-payment";
+import { ResumePayOs } from "@/components/account/resume-pay-os";
+import { OrderDeliveryRecipient } from "@/components/account/order-delivery-recipient";
+import { PreProductionCancellation } from "@/components/account/pre-production-cancellation";
 import {
   accountFinalQuoteDetailSchema, finalQuoteAwaitingConfirmation, finalQuoteConfirmationInput, finalQuoteReceiptSchema,
   type finalQuoteReviewSchema,
 } from "@/lib/account-final-confirmation";
-import { guestInvoiceViewSchema, guestOrdersPageSchema, guestOrderViewSchema, type GuestOrdersPage } from "@/lib/guest-orders";
+import { guestInvoiceViewSchema, guestOrderAccessChanged, guestOrdersPageSchema, guestOrderViewSchema, openGuestOrderChannel, type GuestOrdersPage } from "@/lib/guest-orders";
 import { guestPaymentHistorySchema, guestPaymentViewSchema, guestReceiptViewSchema } from "@/lib/guest-payments";
+import { canStartOrderClaim } from "@/lib/account-claim-submission";
 import type { OrderListStatus } from "@/lib/account-orders";
 
 type Selection = {
@@ -28,12 +38,23 @@ type View = { state: "loading" | "email" | "otp" } |
   { state: "payment"; selection: Selection; result: z.output<typeof guestPaymentViewSchema> } |
   { state: "receipt"; selection: Selection; result: z.output<typeof guestReceiptViewSchema>["receipt"] };
 type AccessAction = { action: "request"; email: string } | { action: "confirm"; otp: string } | { action: "clear" };
+
+function GuestRingClaim({ orderId, ringNo, target }: { orderId: string; ringNo: number; target: { ringItemId: string; versionId: string } }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-2">
+      <button type="button" className={buttonClass} aria-expanded={open} aria-label={`${open ? "Close claim form" : "Start a claim"} for ring ${ringNo}`}
+        onClick={() => setOpen(!open)}>{open ? "Close claim form" : "Start a claim"}</button>
+      {open && <AccountOrderClaim audience="guest" orderId={orderId} {...target} buttonClass={buttonClass} />}
+    </div>
+  );
+}
+
 type QuoteConfirmation = { state: "sending" } | { state: "check"; message: string } |
   { state: "confirmed"; receipt: z.output<typeof finalQuoteReceiptSchema> };
 
 const ordersPath = "/api/guest/orders";
 const firstPage = { page: 1 };
-const accessChanged = "guest-order-access-changed";
 const panelClass = "min-w-0 rounded-2xl border border-ring-primary/12 bg-white/75 p-4 sm:p-6";
 const buttonClass = "inline-flex w-fit min-h-10 max-w-full cursor-pointer items-center rounded-full border border-ring-primary/20 bg-white px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:cursor-default disabled:opacity-60";
 const fieldClass = "w-full min-w-0 rounded-lg border border-ring-primary/20 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring-primary";
@@ -102,6 +123,7 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
   const [accessPending, setAccessPending] = useState<AccessAction["action"]>();
   const [accessError, setAccessError] = useState<string>();
   const [quoteConfirmation, setQuoteConfirmation] = useState<QuoteConfirmation>();
+  const [linked, setLinked] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
   const writeRequest = useRef<AbortController | null>(null);
   const quoteAttempted = useRef(false);
@@ -110,6 +132,17 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
   const moveFocus = useRef<"heading" | "confirmation" | false>(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const confirmationFeedback = useRef<HTMLParagraphElement>(null);
+  const linkHeading = useRef<HTMLHeadingElement>(null);
+
+  const onAccountLinked = useCallback(() => {
+    activeRequest.current?.abort();
+    setLinked(true);
+    accessChannel.current?.postMessage(guestOrderAccessChanged);
+  }, []);
+
+  useEffect(() => {
+    if (linked) linkHeading.current?.focus();
+  }, [linked]);
 
   const load = useCallback((selection: Selection, focus: typeof moveFocus.current = "heading", background = false) => {
     activeRequest.current?.abort();
@@ -196,11 +229,11 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
   }, []);
 
   useEffect(() => {
-    const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("memora-guest-orders") : null;
+    const channel = openGuestOrderChannel();
     accessChannel.current = channel;
     if (channel) {
       channel.onmessage = (event: MessageEvent<unknown>) => {
-        if (event.data === accessChanged) load(firstPage, false);
+        if (event.data === guestOrderAccessChanged) load(firstPage, false);
       };
     }
     load(initialSelection, false);
@@ -228,12 +261,12 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
 
   useEffect(() => {
     const recheck = () => {
-      if (!activeRequest.current && ["list", "order", "quote", "invoice", "payments", "payment", "receipt"].includes(view.state)) {
+      if (!linked && !activeRequest.current && ["list", "order", "quote", "invoice", "payments", "payment", "receipt"].includes(view.state)) {
         load(lastSelection.current, false, true);
       }
     };
     const onPageShow = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
+      if (linked || !event.persisted) return;
       const selection = lastSelection.current;
       load(isManualSubview(selection) ? orderSelection(selection) : selection, false);
     };
@@ -243,7 +276,7 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
       window.removeEventListener("focus", recheck);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [load, view.state]);
+  }, [linked, load, view.state]);
 
   async function updateAccess(input: AccessAction) {
     if (writeRequest.current) return;
@@ -267,7 +300,7 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
         return;
       }
       successSchema.parse(payload);
-      accessChannel.current?.postMessage(accessChanged);
+      accessChannel.current?.postMessage(guestOrderAccessChanged);
       if (input.action === "confirm") load(initialSelection);
       else {
         moveFocus.current = "heading";
@@ -341,6 +374,13 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
       : view.selection.paymentId ? { label: "Back to payment activity", selection: { ...orderSelection(view.selection), payments: true as const } }
       : view.selection.quote || isManualSubview(view.selection) ? { label: "Back to order", selection: orderSelection(view.selection) }
         : { label: "Back to orders", selection: { page: view.selection.page, status: view.selection.status } }
+  );
+  if (linked) return (
+    <section className={`${panelClass} mt-6`}>
+      <h2 ref={linkHeading} tabIndex={-1} className="text-lg font-semibold">Guest orders linked</h2>
+      <p className="mt-2 text-sm">Open Account Orders to view these orders while signed in.</p>
+      <Link href={initialOrderId ? `/order-status?order=${initialOrderId}` : "/order-status"} prefetch={false} className={`${buttonClass} mt-3`}>View account orders</Link>
+    </section>
   );
   return (
     <section className="mt-6 space-y-4" aria-busy={view.state === "loading" || pending}>
@@ -437,15 +477,43 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
             )}
           </div>
           {view.result.storeHandoverStatusAvailable && <AccountPickupStatus key={view.result.order.id}
-            orderId={view.result.order.id} buttonClass={buttonClass} panelClass={panelClass}
+            orderId={view.result.order.id} pickupReady={view.result.order.status === "READY_FOR_HANDOVER"}
+            buttonClass={buttonClass} panelClass={panelClass}
             onGuestAccessExpired={() => load(view.selection, false)} />}
+          {view.result.order.fulfillmentMode === "DELIVERY" && ["READY_FOR_HANDOVER", "COMPLETED"].includes(view.result.order.status) && (
+            <>
+              <OrderDeliveryQr key={`delivery-${view.result.order.id}`} orderId={view.result.order.id} scope="guest"
+                buttonClass={buttonClass} panelClass={panelClass} />
+              {view.result.order.status === "READY_FOR_HANDOVER" && (
+                <>
+                  <OrderDeliveryAppointment key={`appointment-${view.result.order.id}`} orderId={view.result.order.id} scope="guest"
+                    buttonClass={buttonClass} panelClass={panelClass} />
+                  <OrderRedeliveryPayment key={`redelivery-payment-${view.result.order.id}`} orderId={view.result.order.id} scope="guest"
+                    buttonClass={buttonClass} panelClass={panelClass} />
+                </>
+              )}
+              <OrderDeliveryRecipient key={`recipient-${view.result.order.id}`} orderId={view.result.order.id} scope="guest"
+                buttonClass={buttonClass} panelClass={panelClass} />
+            </>
+          )}
           <OrderCancellationRequest key={`cancel-${view.result.order.id}`} actor="guest" orderId={view.result.order.id}
             orderStatus={view.result.order.status} current={view.result.cancellation} buttonClass={buttonClass} panelClass={panelClass} />
+          <PreProductionCancellation key={`cancel-before-production-${view.result.order.id}`} audience="guest" orderId={view.result.order.id}
+            orderNo={view.result.order.orderNo} orderStatus={view.result.order.status} buttonClass={buttonClass} panelClass={panelClass}
+            onCheckOrder={() => load(view.selection, false)} />
           {view.result.rings.length > 0 && (
             <div className={panelClass}>
               <h3 className="text-lg font-semibold">Rings in this order</h3>
               <ul className="mt-2 divide-y divide-ring-primary/12 text-sm">
-                {view.result.rings.map((ring) => <li key={ring.itemNo} className="py-2 wrap-anywhere"><strong>Ring {ring.itemNo}</strong> · {ring.templateName}</li>)}
+                {view.result.rings.map((ring) => (
+                  <li key={ring.itemNo} className="py-2 wrap-anywhere">
+                    <strong>Ring {ring.itemNo}</strong> · {ring.templateName}
+                    {ring.claimTarget && canStartOrderClaim(view.result.order) && (
+                      <GuestRingClaim key={`${view.result.order.id}:${ring.claimTarget.versionId}`} orderId={view.result.order.id}
+                        ringNo={ring.itemNo} target={ring.claimTarget} />
+                    )}
+                  </li>
+                ))}
               </ul>
             </div>
           )}
@@ -570,6 +638,8 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className={buttonClass} disabled={pending}
               onClick={() => load(view.selection)}>Refresh payment status</button>
+            {view.result.canResumePayOs && <ResumePayOs key={view.result.payment.id} scope="guest" orderId={view.result.orderId}
+              paymentId={view.result.payment.id} amount={view.result.payment.amount} buttonClass={buttonClass} />}
             {view.result.receiptAvailable === true && <button type="button" className={buttonClass} disabled={pending}
               onClick={() => load({ ...view.selection, receipt: true })}>View receipt summary</button>}
           </div>
@@ -597,6 +667,8 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
             onClick={() => load(view.selection)}>Refresh receipt summary</button>
         </div>
       )}
+      {(view.state === "list" || view.state === "email") &&
+        <GuestOrderLink recoverOnly={view.state === "email"} done={onAccountLinked} panelClass={panelClass} buttonClass={buttonClass} />}
       {canEndAccess && <button type="button" disabled={pending} className={buttonClass} onClick={() => void updateAccess({ action: "clear" })}>End guest access</button>}
     </section>
   );

@@ -22,6 +22,8 @@ export type MemoryGrantReview = z.infer<typeof memoryGrantReviewSchema>;
 export const memoryGrantRevocation = z.strictObject({
   cardId: id, grantId: id, recipientEmail: memoryGrantEmail, confirmed: z.literal(true),
 });
+export const memoryGrantInvitation = z.strictObject({ cardId: id, recipientEmail: memoryGrantEmail.max(254), confirmed: z.literal(true) });
+export const memoryGrantInvitationResult = memoryGrantsSchema.extend({ invitationId: id });
 const upstreamGrant = customerGrant.omit({ maskedEmail: true }).extend({
   memoryCardId: id,
   granteeEmail: memoryGrantEmail,
@@ -31,6 +33,9 @@ const upstreamList = z.object({
   data: z.object({ items: z.array(upstreamGrant).default([]) }),
 });
 export const memoryGrantRevokedResponse = z.object({ statusCode: z.literal(200), data: z.object({ success: z.literal(true) }) });
+export const memoryGrantInvitationReceipt = z.object({ statusCode: z.literal(201), data: z.object({
+  grantId: id, memoryCardId: id, granteeEmail: memoryGrantEmail, expiresAt: date,
+}) });
 
 export function readMemoryGrants(payload: unknown, cardId: string) {
   const { data: { items } } = upstreamList.parse(payload);

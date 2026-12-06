@@ -1,0 +1,229 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { z } from "zod";
+import { AccountField, accountPrimaryButton, accountTextButton } from "@/components/account/account-form";
+import { memoryRecipientView } from "@/lib/memory-recipient";
+
+type Recipient = z.output<typeof memoryRecipientView>;
+type Screen = Recipient | { state: "loading" | "check" | "concealed" | "expired" | "end-failed" };
+type Action = { action: "challenge" | "dismiss-invitation" } | { action: "redeem"; otp: string } | { action: "unlock"; pin: string };
+const endpoint = "/api/memory/invitation";
+const issue = z.object({ error: z.string().min(1).max(240), code: z.string().optional() });
+const unavailable = "This memory could not be opened. Try again.";
+const noAccess = "This invitation is unavailable. Ask the sender for a new invitation.";
+const dismissFailed = "Could not dismiss this invitation. Check access before trying again.";
+const expiryFormat = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
+
+export function MemoryRecipient() {
+  const [screen, setScreen] = useState<Screen>({ state: "loading" });
+  const [clock, setClock] = useState(() => Date.now());
+  const [pending, setPending] = useState<"check" | Action["action"] | "end" | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const active = useRef<AbortController | null>(null);
+  const notes = useRef<HTMLElement | null>(null);
+  const channel = useRef<BroadcastChannel | null>(null);
+
+  const conceal = useCallback((state: "check" | "concealed" | "expired" | "unavailable" = "concealed") => {
+    if (notes.current) notes.current.hidden = true;
+    active.current?.abort();
+    active.current = null;
+    setPending(null);
+    setError("");
+    setNotice("");
+    setScreen({ state });
+  }, []);
+
+  const send = useCallback(async (action?: Action | "view" | "end") => {
+    if (active.current || document.hidden) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    active.current = controller;
+    const dismissing = typeof action === "object" && action.action === "dismiss-invitation";
+    setPending(typeof action === "object" ? action.action : action === "end" ? "end" : "check");
+    setError("");
+    setNotice("");
+    if (action === "end") {
+      if (notes.current) notes.current.hidden = true;
+      setScreen({ state: "concealed" });
+    }
+
+    try {
+      const response = await fetch(action === "view" ? `${endpoint}?view=notes` : endpoint, {
+        credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+        method: action === "end" ? "DELETE" : typeof action === "object" ? "POST" : "GET",
+        ...(typeof action === "object" && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) }),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      signal.throwIfAborted();
+      if (document.hidden) return;
+      if (!response.ok) {
+        const failure = issue.safeParse(payload).data;
+        if (action === "end") setScreen({ state: "end-failed" });
+        else if (response.status === 410) setScreen({ state: "unavailable" });
+        else if (dismissing || failure?.code === "uncertain" ||
+            (typeof action === "object" && (response.status === 409 || (action.action === "redeem" && response.status === 429)))) {
+          setScreen({ state: "check" });
+        }
+        else if (!action || action === "view") setScreen({ state: action === "view" ? "concealed" : "check" });
+        setError(failure?.error ?? (action === "end" ? "Could not end access. Try again." : dismissing ? dismissFailed : unavailable));
+        return;
+      }
+      const value = memoryRecipientView.parse(payload);
+      const now = Date.now();
+      setClock(now);
+      setScreen(value.state === "ready" && value.expiresAt <= now ? { state: "expired" } : value);
+      if (action === "end") channel.current?.postMessage("ended");
+      if (typeof action === "object" && value.state === "verified") {
+        if (action.action === "redeem") {
+          setNotice("Your email code was verified.");
+          channel.current?.postMessage("changed");
+        } else if (dismissing) setNotice("You can reopen the previous memory on this browser.");
+        else if (action.action === "challenge") setNotice("This invitation is unavailable. You can still open the previous memory.");
+      }
+    } catch {
+      if (!signal.aborted) {
+        if (action === "end") setScreen({ state: "end-failed" });
+        else if (dismissing) setScreen({ state: "check" });
+        else if (!action || action === "view") setScreen({ state: action === "view" ? "concealed" : "check" });
+        setError(action === "end" ? "Could not end access. Try again." : dismissing ? dismissFailed : unavailable);
+      }
+    } finally {
+      if (active.current === controller) {
+        active.current = null;
+        setPending(null);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel !== "undefined") channel.current = new BroadcastChannel("memora-invited-memory");
+    const update = (event: MessageEvent<unknown>) => {
+      if (event.data === "ended") conceal("unavailable");
+      if (event.data === "changed") conceal("check");
+    };
+    channel.current?.addEventListener("message", update);
+    const hide = () => {
+      if (notes.current) conceal();
+      else if (active.current) conceal("check");
+    };
+    const visibility = () => { if (document.hidden) hide(); };
+    window.addEventListener("pagehide", hide);
+    document.addEventListener("visibilitychange", visibility);
+    if (document.hidden) conceal("check");
+    else void send();
+    return () => {
+      active.current?.abort();
+      active.current = null;
+      channel.current?.close();
+      channel.current = null;
+      window.removeEventListener("pagehide", hide);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [conceal, send]);
+
+  const deadline = screen.state === "ready" || screen.state === "code" ? screen.expiresAt : undefined;
+  const retryAt = screen.state === "code" ? screen.retryAt : undefined;
+  useEffect(() => {
+    if (screen.state === "ready" && deadline !== undefined) {
+      const timer = window.setTimeout(() => conceal("expired"), Math.max(0, deadline - Date.now()));
+      return () => window.clearTimeout(timer);
+    }
+    if (screen.state !== "code") return;
+    const next = [deadline, retryAt].filter((value): value is number => value !== undefined && value > clock);
+    if (!next.length) return;
+    const timer = window.setTimeout(() => setClock(Date.now()), Math.max(1, Math.min(...next) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [clock, conceal, deadline, retryAt, screen.state]);
+
+  function submit(event: FormEvent<HTMLFormElement>, action: "redeem" | "unlock") {
+    event.preventDefault();
+    if (active.current) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const value = fields.get(action === "redeem" ? "otp" : "pin");
+    form.reset();
+    if (typeof value !== "string" || !(action === "redeem" ? /^\d{6}$/ : /^\d{4,6}$/).test(value)) return;
+    void send(action === "redeem" ? { action, otp: value } : { action, pin: value });
+  }
+
+  const codeExpired = screen.state === "code" && deadline !== undefined && deadline <= clock;
+  const canResend = screen.state === "code" && retryAt !== undefined && retryAt <= clock;
+  const inviting = screen.state === "invitation" || screen.state === "code";
+  const canEnd = !inviting && !["loading", "unavailable"].includes(screen.state);
+
+  return (
+    <section className="mx-auto mt-8 max-w-xl rounded-3xl border border-ring-primary/12 bg-white/75 p-5 sm:mt-14 sm:p-8"
+      aria-labelledby="invited-memory-title" aria-busy={pending !== null}>
+      <h1 id="invited-memory-title" className="font-serif text-4xl leading-tight sm:text-5xl">Shared memory</h1>
+      {error && <p className="mt-4 wrap-anywhere text-sm text-red-800" role="alert">{error}</p>}
+      {notice && <p className="mt-4 text-sm" role="status">{notice}</p>}
+      {pending === "check" || screen.state === "loading" ? <p className="mt-4 text-sm" role="status">Checking access…</p> : null}
+      {screen.state === "unavailable" && <p className="mt-4 text-sm" role="status">{noAccess}</p>}
+      {screen.state === "check" && <button type="button" className={`${accountPrimaryButton} mt-5`} disabled={pending !== null} onClick={() => void send()}>
+        Check access
+      </button>}
+      {screen.state === "invitation" && <>
+        <p className="mt-4 text-sm">Verify the email address where you received this invitation.</p>
+        <button type="button" className={`${accountPrimaryButton} mt-5`} disabled={pending !== null} onClick={() => void send({ action: "challenge" })}>
+          {pending === "challenge" ? "Sending code…" : "Send email code"}
+        </button>
+      </>}
+      {screen.state === "code" && <>
+        <p className="mt-4 wrap-anywhere text-sm">The code was sent to {screen.maskedEmail}.</p>
+        {codeExpired ? <p className="mt-3 text-sm" role="status">This code has expired. Send a new code to continue.</p> : (
+          <form method="post" className="mt-5 grid gap-4" onSubmit={(event) => submit(event, "redeem")}>
+            <AccountField name="otp" label="Six-digit email code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}"
+              minLength={6} maxLength={6} required disabled={pending !== null} />
+            <button type="submit" className={`${accountPrimaryButton} justify-self-start`} disabled={pending !== null}>
+              {pending === "redeem" ? "Verifying…" : "Verify code"}
+            </button>
+          </form>
+        )}
+        <button type="button" className={`${accountTextButton} mt-5`} disabled={!canResend || pending !== null} onClick={() => void send({ action: "challenge" })}>
+          {pending === "challenge" ? "Sending code…" : "Send a new code"}
+        </button>
+        {!canResend && <p className="mt-2 text-sm text-shop-muted">You can request another code shortly.</p>}
+      </>}
+      {screen.state === "locked" && <>
+        <p className="mt-4 text-sm">Enter the Memory PIN shared with you by its owner.</p>
+        <form method="post" className="mt-5 grid gap-4" onSubmit={(event) => submit(event, "unlock")}>
+          <AccountField name="pin" label="Memory PIN" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,6}"
+            minLength={4} maxLength={6} required disabled={pending !== null} />
+          <button type="submit" className={`${accountPrimaryButton} justify-self-start`} disabled={pending !== null}>
+            {pending === "unlock" ? "Unlocking…" : "Unlock memory"}
+          </button>
+        </form>
+      </>}
+      {["verified", "concealed", "expired"].includes(screen.state) && <>
+        {screen.state === "verified" && !notice && <p className="mt-4 text-sm" role="status">This browser has a verified Memory session.</p>}
+        {screen.state === "expired" && <p className="mt-4 text-sm" role="status">This view expired. Open the memory again to check access.</p>}
+        <button type="button" className={`${accountPrimaryButton} mt-5`} disabled={pending !== null} onClick={() => void send("view")}>
+          Show memory
+        </button>
+      </>}
+      {screen.state === "ready" && (
+        <section ref={notes} className="mt-5 min-w-0" aria-label="Shared memory notes">
+          {screen.notes.length ? <ul className="grid gap-3">
+            {screen.notes.map(({ id, title, text }) => <li key={id} className="min-w-0 rounded-2xl border border-ring-primary/12 bg-white p-4">
+              {title && <h2 className="font-serif text-2xl wrap-anywhere">{title}</h2>}
+              <p className={`${title ? "mt-2 " : ""}text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere`}>{text}</p>
+            </li>)}
+          </ul> : <p className="text-sm">There are no text notes in this memory.</p>}
+          <p className="mt-4 text-sm text-shop-muted">Visible until <time dateTime={new Date(screen.expiresAt).toISOString()}>{expiryFormat.format(screen.expiresAt)}</time> (Vietnam time).</p>
+          <button type="button" className={`${accountTextButton} mt-4`} onClick={() => conceal()}>
+            Hide memory
+          </button>
+        </section>
+      )}
+      {inviting && <button type="button" className={`${accountTextButton} mt-5 block`} disabled={pending !== null}
+        onClick={() => void send({ action: "dismiss-invitation" })}>
+        {pending === "dismiss-invitation" ? "Dismissing invitation…" : "Dismiss this invitation"}
+      </button>}
+      {canEnd && <button type="button" className={`${accountTextButton} mt-5 block`} disabled={pending !== null} onClick={() => void send("end")}>
+        {pending === "end" ? "Ending access…" : screen.state === "end-failed" ? "Retry ending access" : "End access on this browser"}
+      </button>}
+    </section>
+  );
+}

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { guestOrderCookie, readGuestOrderAccess, readGuestOrderChallenge } from "../../../../../server/guest/order-session.ts";
+import { guestOrderCookie, guestOrderLinkCookie, readGuestOrderAccess, readGuestOrderChallenge,
+  readGuestOrderLinkOffer } from "../../../../../server/guest/order-session.ts";
 import { guestOrdersJson as json, guestOrdersRequest, readGuestOrdersBody } from "../../../../../server/guest/orders-http.ts";
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(320));
@@ -36,9 +37,11 @@ export async function POST(request: Request) {
       return json({ error: unavailable }, 502);
     }
     const payload: unknown = await response.json();
-    const verified = confirming ? readGuestOrderAccess(payload, started) : readGuestOrderChallenge(payload, started);
+    const verified = confirming ? readGuestOrderAccess(payload, started) : readGuestOrderChallenge(payload, started, command.email);
     if (verified.expiresAt <= Date.now()) return json({ error: unavailable }, 502);
-    return json({ ok: true }, 200, guestOrderCookie(verified, config.secret, config.secure));
+    const link = confirming && session?.kind === "challenge" ? readGuestOrderLinkOffer(payload, session.email, started) : null;
+    return json({ ok: true }, 200, [guestOrderCookie(verified, config.secret, config.secure),
+      guestOrderLinkCookie(link, config.secret, config.secure)]);
   } catch {
     return json({ error: unavailable }, 502);
   }

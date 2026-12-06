@@ -5,16 +5,24 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { z } from "zod";
 import { AccountDocumentDownload } from "@/components/account/account-document-download";
+import { AccountOrderClaim } from "@/components/account/account-order-claim";
 import { AccountOrderQuote } from "@/components/account/account-order-quote";
 import { AccountOrderTimelinePanel } from "@/components/account/account-order-timeline";
 import { AccountPickupStatus } from "@/components/account/account-pickup-status";
+import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
+import { OrderDeliveryAppointment } from "@/components/account/order-delivery-appointment";
+import { OrderRedeliveryPayment } from "@/components/account/order-redelivery-payment";
+import { ResumePayOs } from "@/components/account/resume-pay-os";
+import { OrderDeliveryRecipient } from "@/components/account/order-delivery-recipient";
 import { AccountRingConstraints } from "@/components/account/account-ring-constraints";
 import { AccountSourceProcessing } from "@/components/account/account-source-processing";
 import { AccountSoundwaveSource } from "@/components/account/account-soundwave-source";
 import { AccountSoundwaveUpload } from "@/components/account/account-soundwave-upload";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
 import { OrderStatusFilter } from "@/components/account/order-status-filter";
+import { PreProductionCancellation } from "@/components/account/pre-production-cancellation";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { canStartOrderClaim } from "@/lib/account-claim-submission";
 import {
   accountOrdersPageSchema, accountOrderViewSchema, accountPaymentViewSchema, accountRingHistorySchema, customerIdentityRequired, receiptSchema,
   type AccountOrdersPage, type AccountOrderView, type AccountOrderReceipt, type AccountPaymentView, type AccountRingHistory,
@@ -22,8 +30,8 @@ import {
 } from "@/lib/account-orders";
 import { hasPaidSoundwaveDeposit, soundwaveUploadOrderStatus } from "@/lib/account-soundwave";
 
-type Selection = { page: number; status?: OrderListStatus; orderId?: string; transactionId?: string; paymentId?: string; ringId?: string };
-type View = { state: "loading" | "signed-out" | "identity-required" } | { state: "error"; message: string } |
+type Selection = { page: number; status?: OrderListStatus; orderId?: string; transactionId?: string; paymentId?: string; ringId?: string; claim?: true };
+type View = { state: "loading" | "signed-out" | "identity-required" } | { state: "error"; message: string; status?: number } |
   { state: "list"; result: AccountOrdersPage } | { state: "order"; result: AccountOrderView } |
   { state: "receipt"; result: AccountOrderReceipt } | { state: "ring"; result: AccountRingHistory } |
   { state: "payment"; result: AccountPaymentView };
@@ -79,7 +87,7 @@ async function requestOrders(target: Selection, signal: AbortSignal): Promise<Vi
     if (!target.orderId && response.status === 403 && error.data?.code === customerIdentityRequired) {
       return { state: "identity-required" };
     }
-    return { state: "error", message: error.success ? error.data.error : unavailable };
+    return { state: "error", message: error.success ? error.data.error : unavailable, status: response.status };
   }
   if (target.transactionId) return { state: "receipt", result: receiptResponseSchema.parse(payload).receipt };
   if (target.paymentId) {
@@ -309,7 +317,10 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
     const controller = new AbortController();
     activeRequest.current = controller;
     requestOrders(target, controller.signal).then(
-      (next) => { if (!controller.signal.aborted && !(background && next.state === "error")) setView(next); },
+      (next) => {
+        const retain = background && next.state === "error" && ![401, 403, 404].includes(next.status ?? 0);
+        if (!controller.signal.aborted && !retain) setView(next);
+      },
       () => { if (!controller.signal.aborted && !background) setView({ state: "error", message: unavailable }); },
     );
   }, []);
@@ -321,6 +332,8 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
 
   const canWatchPayment = view.state === "payment" && view.result.canWatchStatus &&
     view.result.order.id === selection.orderId && view.result.payment.id === selection.paymentId;
+  const viewingDelivery = view.state === "order" && view.result.order.id === selection.orderId &&
+    view.result.order.fulfillmentMode === "DELIVERY";
   useEffect(() => {
     const { orderId, paymentId } = selection;
     if (!canWatchPayment || !orderId || !paymentId || watchedPayment.current === selection) return;
@@ -341,7 +354,7 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
   useEffect(() => {
     function recheck() {
       if (uploadOpen) return;
-      if (canWatchPayment) {
+      if (canWatchPayment || viewingDelivery || selection.claim) {
         load(selection, true);
         return;
       }
@@ -371,7 +384,7 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
       window.removeEventListener("focus", recheck);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [canWatchPayment, load, selection, uploadOpen]);
+  }, [canWatchPayment, load, selection, uploadOpen, viewingDelivery]);
 
   useEffect(() => {
     if (view.state !== "loading" && moveFocus.current) {
@@ -389,6 +402,8 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
   }
 
   const listSelection = { page: selection.page, status: selection.status };
+  const claimVersion = view.state === "ring" && selection.claim && canStartOrderClaim(view.result.order)
+    ? view.result.versions.find(({ isCurrent }) => isCurrent) : undefined;
   const back = selection.transactionId || selection.paymentId || selection.ringId
     ? { text: "Back to order", target: { ...listSelection, orderId: selection.orderId } }
     : { text: "Back to orders", target: listSelection };
@@ -480,11 +495,31 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
           </div>
           <OrderCancellationRequest key={`cancel-${view.result.order.id}`} actor="account" orderId={view.result.order.id}
             orderStatus={view.result.order.status} current={view.result.cancellation} buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
+          <PreProductionCancellation key={`cancel-before-production-${view.result.order.id}`} audience="account" orderId={view.result.order.id}
+            orderNo={view.result.order.orderNo} orderStatus={view.result.order.status} buttonClass={actionClass} panelClass={`${panelClass} mt-4`}
+            onCheckOrder={() => select({ ...selection })} />
           <NextPayment record={view.result.nextPayment} />
           <AccountOrderTimelinePanel key={`timeline-${view.result.order.id}`} orderId={view.result.order.id}
             buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
           {view.result.storeHandoverStatusAvailable && (
-            <AccountPickupStatus key={`pickup-${view.result.order.id}`} orderId={view.result.order.id} buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
+            <AccountPickupStatus key={`pickup-${view.result.order.id}`} orderId={view.result.order.id}
+              pickupReady={view.result.order.status === "READY_FOR_HANDOVER"} buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
+          )}
+          {view.result.order.fulfillmentMode === "DELIVERY" && ["READY_FOR_HANDOVER", "COMPLETED"].includes(view.result.order.status) && (
+            <>
+              <OrderDeliveryQr key={`delivery-${view.result.order.id}`} orderId={view.result.order.id} scope="account"
+                buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
+              {view.result.order.status === "READY_FOR_HANDOVER" && (
+                <>
+                  <OrderDeliveryAppointment key={`appointment-${view.result.order.id}`} orderId={view.result.order.id} scope="account"
+                    buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
+                  <OrderRedeliveryPayment key={`redelivery-payment-${view.result.order.id}`} orderId={view.result.order.id} scope="account"
+                    buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
+                </>
+              )}
+              <OrderDeliveryRecipient key={`recipient-${view.result.order.id}`} orderId={view.result.order.id} scope="account"
+                buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
+            </>
           )}
           {view.result.rings.length > 0 && (
             <section className={`${panelClass} mt-4`}>
@@ -493,10 +528,16 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
                 {view.result.rings.map((ring) => (
                   <li key={ring.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                     <p className="min-w-0 wrap-anywhere"><span className="font-semibold">Ring {ring.itemNo}</span> · {ring.templateName}</p>
-                    <button type="button" className={actionClass} aria-label={`View version history for ring ${ring.itemNo}`}
-                      onClick={() => select({ ...selection, ringId: ring.id })}>
-                      View version history
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className={actionClass} aria-label={`View version history for ring ${ring.itemNo}`}
+                        onClick={() => select({ ...selection, ringId: ring.id })}>
+                        View version history
+                      </button>
+                      {canStartOrderClaim(view.result.order) && <button type="button" className={actionClass}
+                        aria-label={`Start a claim for ring ${ring.itemNo}`} onClick={() => select({ ...selection, ringId: ring.id, claim: true })}>
+                        Start a claim
+                      </button>}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -548,6 +589,8 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
           </dl>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className={actionClass} onClick={() => select({ ...selection })}>Refresh payment status</button>
+            {view.result.canResumePayOs && <ResumePayOs key={view.result.payment.id} scope="account" orderId={view.result.order.id}
+              paymentId={view.result.payment.id} amount={view.result.payment.amount} buttonClass={actionClass} />}
             {view.result.payment.status === "SUCCEEDED" && view.result.payment.transactionType === "PAYMENT" && view.result.payment.amount > 0 && (
               <button type="button" className={actionClass}
                 onClick={() => select({ ...selection, paymentId: undefined, transactionId: view.result.payment.id })}>
@@ -560,9 +603,15 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
       {view.state === "ring" && (
         <div className={panelClass}>
           {backButton()}
-          <h2 ref={heading} tabIndex={-1} className="mt-4 text-lg font-semibold wrap-anywhere">Ring {view.result.ring.itemNo} version history</h2>
+          <h2 ref={heading} tabIndex={-1} className="mt-4 text-lg font-semibold wrap-anywhere">
+            {selection.claim ? `Start a claim for ring ${view.result.ring.itemNo}` : `Ring ${view.result.ring.itemNo} version history`}
+          </h2>
           <p className="mt-1 text-sm text-ring-primary/75 wrap-anywhere">Order {view.result.order.orderNo} · {view.result.ring.templateName}</p>
-          <ol className="mt-3 divide-y divide-ring-primary/12">
+          {selection.claim && (claimVersion ? (
+            <AccountOrderClaim key={claimVersion.id} orderId={view.result.order.id} ringItemId={view.result.ring.id}
+              versionId={claimVersion.id} buttonClass={actionClass} />
+          ) : <p className="mt-4 text-sm" role="status">This ring cannot start a claim from this order.</p>)}
+          {!selection.claim && <ol className="mt-3 divide-y divide-ring-primary/12">
             {view.result.versions.map((version) => (
               <li key={version.id} className="py-3 text-sm">
                 <h3 className="font-semibold">Version {version.versionNo}{version.isCurrent ? " · Current version" : ""}</h3>
@@ -598,7 +647,7 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
                 )}
               </li>
             ))}
-          </ol>
+          </ol>}
           {view.result.replacementCertificates && (
             <RingReplacementCertificates certificates={view.result.replacementCertificates} />
           )}

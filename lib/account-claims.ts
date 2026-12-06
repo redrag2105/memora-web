@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+export type ClaimAudience = "account" | "guest";
+export const claimWorkspacePath = (audience: ClaimAudience) => audience === "guest" ? "/api/guest/orders/claims" : "/api/account/claims";
+export const claimPageHref = (audience: ClaimAudience) => audience === "guest" ? "/account/claims?view=guest" : "/account/claims";
+import { claimPhotoLimit, claimUploadTicket } from "./account-claim-photos.ts";
+
 export const claimPageSize = 12;
 export const claimPageNumber = z.int().min(1).max(2_147_483_647);
 const id = z.uuid().transform((value) => value.toLowerCase());
@@ -7,7 +12,7 @@ const date = z.iso.datetime({ offset: true });
 const reference = z.string().min(1).max(120);
 export const claimStatus = z.enum([
   "DRAFT", "SUBMITTED", "TRIAGE_PENDING", "INSPECTION_REQUIRED", "DECISION_PENDING",
-  "RESOLUTION_IN_PROGRESS", "READY_FOR_RETURN", "CLOSED", "REJECTED", "CANCELLED",
+  "NEED_MORE_INFO", "RESOLUTION_IN_PROGRESS", "READY_FOR_RETURN", "CLOSED", "REJECTED", "CANCELLED",
 ]);
 export type ClaimStatus = z.infer<typeof claimStatus>;
 const claimSummary = z.object({
@@ -20,7 +25,7 @@ const claimSummary = z.object({
 const summaryProof = claimSummary.extend({ orderId: id, ringItemId: id });
 const pagination = z.object({ page: claimPageNumber, totalPages: z.int().nonnegative() });
 const timeline = z.array(z.object({ status: claimStatus, occurredAt: date }));
-const quoteStatus = z.enum(["ISSUED", "ACCEPTED", "EXPIRED", "REJECTED", "SUPERSEDED", "CANCELLED", "INVALIDATED"]);
+const quoteStatus = z.enum(["ISSUED", "ACCEPTED", "EXPIRED", "REJECTED", "DECLINED", "SUPERSEDED", "CANCELLED", "INVALIDATED"]);
 const publicQuote = z.object({
   id,
   quoteNo: reference,
@@ -48,20 +53,37 @@ const quoteReviewTerms = z.object({
   adjustmentAmount: z.int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
   items: z.array(quoteReviewLine).min(1).max(30),
 });
-const quoteSnapshot = z.string().regex(/^[a-f0-9]{64}$/);
-const quoteReview = z.object({ terms: quoteReviewTerms, snapshot: quoteSnapshot });
+const reviewSnapshot = z.string().regex(/^[a-f0-9]{64}$/);
+const quoteReview = z.object({ terms: quoteReviewTerms, snapshot: reviewSnapshot });
 export const claimQuoteAcceptanceInput = z.strictObject({
   action: z.literal("acceptQuote"),
   claimId: id,
   page: claimPageNumber,
   listStatus: claimStatus.optional(),
   quoteId: id,
-  snapshot: quoteSnapshot,
+  snapshot: reviewSnapshot,
   confirmed: z.literal(true),
 });
 export const claimQuoteAcceptanceReceipt = z.object({ quoteId: id, acceptedAt: date });
+const claimCancellationReview = z.object({ snapshot: reviewSnapshot });
+export const claimCancellationInput = z.strictObject({
+  ...claimCancellationReview.shape,
+  action: z.literal("cancelClaim"),
+  claimId: id,
+  page: claimPageNumber,
+  listStatus: claimStatus.optional(),
+  requestId: z.uuidv4().transform((value) => value.toLowerCase()),
+  confirmed: z.literal(true),
+});
+export const claimCancellationReceipt = z.object({ claimId: id, status: z.literal("CANCELLED"), cancelledAt: date });
+export type ClaimCancellationReceipt = z.infer<typeof claimCancellationReceipt>;
 export const claimEvidenceNote = z.string().trim().min(1).max(1000);
 export const claimEvidenceReceipt = z.object({ evidenceId: id, createdAt: date });
+export const claimPhotoAttachment = z.strictObject({
+  action: z.literal("attachPhotos"), claimId: id, page: claimPageNumber, listStatus: claimStatus.optional(),
+  requestId: z.uuidv4().transform((value) => value.toLowerCase()), evidenceNote: claimEvidenceNote.optional(),
+  tickets: z.array(claimUploadTicket).min(1).max(claimPhotoLimit).refine((tickets) => new Set(tickets).size === tickets.length),
+});
 export const claimEvidenceInput = z.strictObject({
   claimId: id, page: claimPageNumber, requestId: z.uuidv4().transform((value) => value.toLowerCase()), evidenceNote: claimEvidenceNote,
   listStatus: claimStatus.optional(),
@@ -70,8 +92,19 @@ const evidenceEntry = claimEvidenceReceipt.extend({ evidenceNote: claimEvidenceN
 const detailFields = z.object({ handedOverAt: date, timeline, evidence: z.array(evidenceEntry).default([]) });
 
 export const accountClaimsPageSchema = pagination.extend({ claims: z.array(claimSummary).max(claimPageSize) });
+const claimEligibility = z.object({
+  warranty: z.object({ until: date, coveredAtSubmission: z.boolean().default(false) }),
+  directReturn: z.object({ until: date, openAtSubmission: z.boolean().default(false) }),
+  plan: z.object({
+    planCode: z.enum(["POLISHING_3Y", "LIFETIME_POLISHING"]), usableAtSubmission: z.boolean().default(false),
+  }).nullable(),
+});
+export const accountClaimEligibilitySchema = z.object({ claimId: id, eligibility: claimEligibility });
 export const accountClaimViewSchema = z.object({
-  detail: detailFields.extend({ summary: claimSummary }),
+  detail: detailFields.extend({ summary: claimSummary, photoEvidence: z.array(claimEvidenceReceipt.extend({
+    count: z.int().positive().max(claimPhotoLimit),
+  })).optional() }),
+  cancellation: claimCancellationReview.optional(),
   quotes: z.discriminatedUnion("state", [
     z.object({ state: z.literal("ready"), items: z.array(publicQuote), review: quoteReview.optional() }),
     z.object({ state: z.literal("unavailable") }),
@@ -80,7 +113,7 @@ export const accountClaimViewSchema = z.object({
 export type AccountClaimsPage = z.infer<typeof accountClaimsPageSchema>;
 export type AccountClaimView = z.infer<typeof accountClaimViewSchema>;
 export type ClaimEvidenceInput = z.infer<typeof claimEvidenceInput>;
-type ClaimProof = z.infer<typeof summaryProof>;
+export type ClaimProof = z.infer<typeof summaryProof>;
 
 function envelope<T extends z.ZodType>(data: T) {
   return z.object({ statusCode: z.literal(200), data });
@@ -89,7 +122,12 @@ function envelope<T extends z.ZodType>(data: T) {
 const pageResponse = envelope(z.array(summaryProof).max(claimPageSize)).extend({
   meta: pagination.extend({ limit: z.literal(claimPageSize), total: z.int().nonnegative() }),
 });
-const detailResponse = envelope(detailFields.extend({ summary: summaryProof }));
+const upstreamEvidence = z.array(claimEvidenceReceipt.extend({
+  evidenceNote: z.string().trim().max(1000).default(""),
+  photos: z.array(z.object({ uploadId: id })).max(claimPhotoLimit).default([]),
+}).refine(({ evidenceNote, photos }) => Boolean(evidenceNote || photos.length) &&
+  new Set(photos.map(({ uploadId }) => uploadId)).size === photos.length)).default([]);
+const detailResponse = envelope(detailFields.extend({ summary: summaryProof, evidence: upstreamEvidence }));
 const quoteListResponse = envelope(z.object({
   // An empty repeated field can be omitted by the gRPC loader.
   quotes: z.array(z.looseObject({ status: reference, claimId: id.optional(), orderId: id.optional() })).default([]),
@@ -121,14 +159,57 @@ export function discloseClaimsPage({ proofs, page, totalPages }: ReturnType<type
 }
 
 export function readClaimDetail(payload: unknown, selected: ClaimProof) {
-  const { summary, ...detail } = detailResponse.parse(payload).data;
-  if (summary.claimId !== selected.claimId || summary.orderId !== selected.orderId ||
-      summary.ringItemId !== selected.ringItemId || summary.claimNo !== selected.claimNo) return null;
-  return { summary: claimSummary.parse(summary), ...detail };
+  const detail = readOwnedClaim(payload, selected.claimId);
+  if (!detail || !matchesClaimSelection(detail.summary, selected)) return null;
+  const { evidencePhotos, ...safe } = detail;
+  const photoEvidence = evidencePhotos.map(({ evidenceId, createdAt, uploads }) => ({ evidenceId, createdAt, count: uploads.length }));
+  return { ...safe, summary: claimSummary.parse(detail.summary), ...(photoEvidence.length && { photoEvidence }) };
+}
+
+export function readOwnedClaim(payload: unknown, claimId: string) {
+  const { summary, evidence, ...detail } = detailResponse.parse(payload).data;
+  if (summary.claimId !== claimId) return null;
+  if (new Set(evidence.map(({ evidenceId }) => evidenceId)).size !== evidence.length) throw new Error("Duplicate claim evidence");
+  return { ...detail, summary,
+    evidence: evidence.filter(({ evidenceNote }) => evidenceNote !== "").map((item) => evidenceEntry.parse(item)),
+    evidencePhotos: evidence.filter(({ photos }) => photos.length).map(({ evidenceId, createdAt, evidenceNote, photos }) =>
+      ({ evidenceId, createdAt, evidenceNote, uploads: photos.map(({ uploadId }) => uploadId).sort() })),
+  };
+}
+
+export function matchesClaimSelection(summary: ClaimProof, selected: ClaimProof) {
+  return summary.claimId === selected.claimId && summary.orderId === selected.orderId &&
+    summary.ringItemId === selected.ringItemId && summary.claimNo === selected.claimNo;
+}
+
+export function canCancelClaim(status: ClaimStatus) {
+  // Use the early states explicitly listed in the deployed AFTER-019 contract.
+  return status === "SUBMITTED" || status === "TRIAGE_PENDING" || status === "DECISION_PENDING";
+}
+
+export function readClaimCancellationReceipt(payload: unknown, claimId: string) {
+  const data = envelope(claimCancellationReceipt).parse(payload).data;
+  if (data.claimId !== claimId) throw new Error("Unexpected claim cancellation receipt");
+  return data;
+}
+
+export function readClaimCancellationState({ summary, timeline }: Pick<AccountClaimView["detail"], "summary" | "timeline">) {
+  const last = timeline.at(-1);
+  if (summary.status !== "CANCELLED" || last?.status !== "CANCELLED") return null;
+  return { claimId: summary.claimId, status: "CANCELLED" as const, cancelledAt: last.occurredAt };
+}
+
+export function readClaimEligibility(payload: unknown, expectedHandover: string) {
+  const { data: { handedOverAt, ...eligibility } } = envelope(claimEligibility.extend({ handedOverAt: date })).parse(payload);
+  const handover = Date.parse(handedOverAt);
+  if (handover !== Date.parse(expectedHandover) || [eligibility.warranty, eligibility.directReturn].some(({ until }) => Date.parse(until) < handover)) {
+    throw new Error("Unexpected claim eligibility.");
+  }
+  return eligibility;
 }
 
 export function canAddClaimEvidence(status: string) {
-  return status === "SUBMITTED" || status === "TRIAGE_PENDING";
+  return status === "SUBMITTED" || status === "TRIAGE_PENDING" || status === "NEED_MORE_INFO";
 }
 
 export function readClaimEvidenceReceipt(payload: unknown, requestId: string) {

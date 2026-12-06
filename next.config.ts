@@ -3,9 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   devIndicators: false,
   output: "standalone",
-  logging: { incomingRequests: { ignore: [/^\/reset-password\/?\?/] } },
+  logging: { incomingRequests: { ignore: [/^\/reset-password\/?\?/, /^\/design\/shared\/?\?/, /^\/memory\/redeem(?:\/|\?|$)/] } },
   async headers() {
-    return ["/forgot-password", "/account/reset-password"].map((source) => ({
+    return ["/forgot-password", "/account/reset-password", "/design/shared", "/memory/redeem", "/memory/invitation"].map((source) => ({
       source,
       headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
     }));

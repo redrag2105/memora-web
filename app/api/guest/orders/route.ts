@@ -1,12 +1,14 @@
 import { guestOrderQuery, readGuestInvoice, readGuestOrder, readGuestOrderPage, readGuestQuotes } from "../../../../lib/guest-orders.ts";
 import { accountPickupProgressSchema, orderListPath, readOrderPickupProgress } from "../../../../lib/account-orders.ts";
 import { readGuestPayment, readGuestPaymentHistory, readGuestReceipt } from "../../../../lib/guest-payments.ts";
+import { canResumePayOs } from "../../../../lib/pay-os-resume.ts";
+import { pickupAppointmentRoute, pickupBookingFields } from "../../../../server/account/pickup-appointment.ts";
 import { readSalesDocumentPdf, salesDocumentDownload } from "../../../../server/account/sales-document.ts";
 import { isGuestOrderInvoiceEnabled, isGuestOrderPaymentsEnabled } from "../../../../server/guest/config.ts";
 import {
   guestFinalQuoteConfirmationEnabled, hasGuestConfirmationIdentity, loadGuestQuote, readGuestFinalConfirmation, reviewGuestFinalQuote,
 } from "../../../../server/guest/final-confirmation.ts";
-import { guestOrderCookie } from "../../../../server/guest/order-session.ts";
+import { guestOrderCookie, guestOrderLinkCookie } from "../../../../server/guest/order-session.ts";
 import {
   fetchGuestOrderPdf, GuestOrderUpstreamError, guestOrdersJson as json, guestOrdersRequest, guestOrdersUnavailable, guestOrdersUpstream,
 } from "../../../../server/guest/orders-http.ts";
@@ -44,7 +46,7 @@ export async function GET(request: Request) {
       return json(readGuestOrderPage(await read(orderListPath(page, status)), page, status));
     }
     if ("quote" in query) {
-      const selected = await loadGuestQuote(read, query.order, query.quote, query.quoteVersion);
+      const selected = await loadGuestQuote(read, query.order, query.quote, query.quoteVersion, "display");
       if (!selected) return json({ error: missing }, 404);
       if (!guestFinalQuoteConfirmationEnabled() || !hasGuestConfirmationIdentity(session)) return json(selected.detail);
       const current = reviewGuestFinalQuote(query.order, selected, session, config.secret);
@@ -59,14 +61,17 @@ export async function GET(request: Request) {
       }
     }
     const orderPath = `/orders/${query.order}`;
-    const result = readGuestOrder(await read(orderPath), query.order);
+    const orderPayload = await read(orderPath);
+    const result = readGuestOrder(orderPayload, query.order);
     if (!result) return json({ error: missing }, 404);
     const { order, rings, cancellation } = result;
     const storeHandoverStatusAvailable = order.fulfillmentMode === "PICKUP";
     if ("pickup" in query) {
       if (!storeHandoverStatusAvailable) return json({ error: "Store handover status is unavailable for this order." }, 404);
       const progress = readOrderPickupProgress(await read(`${orderPath}/handover`), order.status);
-      return json(accountPickupProgressSchema.parse(progress));
+      return json(accountPickupProgressSchema.parse({
+        ...progress, ...pickupBookingFields(progress, order.id, config.secret, { "X-Guest-Access": session.credential }),
+      }));
     }
     const verifiedGuest = session;
     async function downloadDocument(path: string, paymentId?: string) {
@@ -98,10 +103,12 @@ export async function GET(request: Request) {
     const paymentId = "payment" in query ? query.payment : receiptId;
     if (paymentId) {
       const paymentPath = `${orderPath}/payments/${paymentId}`;
-      const payment = readGuestPayment(await read(paymentPath), order.id, paymentId);
+      const paymentPayload = await read(paymentPath);
+      const payment = readGuestPayment(paymentPayload, order.id, paymentId);
       if (!payment) return json({ error: "This payment attempt is unavailable." }, 404);
       const receiptAvailable = payment.status === "SUCCEEDED";
-      if ("payment" in query) return json({ orderId: order.id, payment, ...(receiptAvailable && { receiptAvailable }) });
+      if ("payment" in query) return json({ orderId: order.id, payment, ...(receiptAvailable && { receiptAvailable }),
+        ...(session.identityId && canResumePayOs(orderPayload, paymentPayload, order.id, paymentId, true) && { canResumePayOs: true }) });
       if (!receiptAvailable) return json({ error: "This payment attempt is unavailable." }, 404);
       try {
         const path = `${paymentPath}/receipt`;
@@ -140,9 +147,18 @@ export async function GET(request: Request) {
   }
 }
 
+export function PUT(request: Request) {
+  const config = guestOrdersRequest(request);
+  const session = config?.session;
+  return pickupAppointmentRoute(request, config, session?.kind === "access" ? {
+    credentials: { "X-Guest-Access": session.credential }, expiresAt: session.expiresAt,
+  } : undefined);
+}
+
 export async function DELETE(request: Request) {
   const config = guestOrdersRequest(request);
   if (!config) return json({ error: "Guest orders are unavailable." }, 404);
   if (!config.sameOrigin || config.url.search) return json({ error: "This request could not be verified." }, 403);
-  return json({ ok: true }, 200, guestOrderCookie(null, config.secret, config.secure));
+  return json({ ok: true }, 200, [guestOrderCookie(null, config.secret, config.secure),
+    guestOrderLinkCookie(null, config.secret, config.secure)]);
 }

@@ -21,18 +21,6 @@ export function getAccountConfig(env = process.env): AccountConfig | null {
   };
 }
 
-export function isMemoryPinSettingsEnabled() {
-  return process.env.MEMORA_MEMORY_PIN_SETTINGS === "true";
-}
-
-export function isMemoryGrantManagementEnabled() {
-  return process.env.MEMORA_ACCOUNT_MEMORY_GRANTS === "true";
-}
-
-export function isMemoryNotesEnabled() {
-  return process.env.MEMORA_ACCOUNT_MEMORY_NOTES === "true";
-}
-
 export function isFingerprintPlacementCheckEnabled(env = process.env) {
   return env.MEMORA_ACCOUNT_FP_PLACEMENT_CHECK === "true";
 }

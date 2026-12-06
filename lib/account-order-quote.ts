@@ -38,7 +38,7 @@ const listResponse = z.object({
   statusCode: z.literal(200),
   data: z.union([z.object({ orderId: id, quotes: quoteRows.default([]) }), quoteRows]),
 });
-const detailResponse = z.object({ statusCode: z.literal(200), data: z.looseObject({ status: reference }) });
+const detailResponse = z.object({ statusCode: z.literal(200), data: z.looseObject({ status: reference, orderId: id.optional() }) });
 export const accountQuoteDetailSchema = z.object({
   quote: accountQuoteSummarySchema,
   lines: z.array(priceLineSchema.extend({ ringNumber: z.int().min(1).max(2).optional() })),
@@ -49,20 +49,26 @@ function isPublishedQuote(status: string, issueTimestamp: unknown) {
     (!requiresIssueDate.has(status) || date.safeParse(issueTimestamp).success);
 }
 
-export function readOrderQuotes(payload: unknown, orderId: string) {
+function readPublishedQuoteRows(payload: unknown, orderId: string, requireOrderId: boolean) {
   const { data } = listResponse.parse(payload);
-  if (!Array.isArray(data) && data.orderId !== orderId) throw new Error("Unexpected order quotes");
-  const quotes = (Array.isArray(data) ? data : data.quotes)
-    .filter((row) => isPublishedQuote(row.status, row.issuedAt)).map((row) => accountQuoteSummarySchema.parse(row));
-  if (new Set(quotes.map((quote) => quote.id)).size !== quotes.length) throw new Error("Duplicate order quotes");
+  if (Array.isArray(data) ? requireOrderId : data.orderId !== orderId) {
+    throw new Error(requireOrderId ? "Unexpected guest order quotes" : "Unexpected order quotes");
+  }
+  const quotes = (Array.isArray(data) ? data : data.quotes).filter((row) => isPublishedQuote(row.status, row.issuedAt))
+    .map((row) => ({ row, summary: accountQuoteSummarySchema.parse(row) }));
+  if (new Set(quotes.map(({ summary }) => summary.id)).size !== quotes.length) throw new Error("Duplicate order quotes");
   return quotes;
 }
 
+export function readOrderQuotes(payload: unknown, orderId: string, requireOrderId = false) {
+  return readPublishedQuoteRows(payload, orderId, requireOrderId).map(({ summary }) => summary);
+}
+
 export function readPublishedOrderQuote(
-  payload: unknown, selected: AccountQuoteSummary, rings: readonly { id: string; itemNo: number }[],
+  payload: unknown, selected: AccountQuoteSummary, rings: readonly { id: string; itemNo: number }[], orderId?: string,
 ) {
   const { data } = detailResponse.parse(payload);
-  if (!isPublishedQuote(data.status, data.issuedAt)) return null;
+  if ((data.orderId && orderId && data.orderId !== orderId) || !isPublishedQuote(data.status, data.issuedAt)) return null;
   const quote = accountQuoteSummarySchema.parse(data);
   if (quote.id !== selected.id || quote.versionNo !== selected.versionNo || quote.quoteNo !== selected.quoteNo ||
       quote.quoteType !== selected.quoteType || quote.currency !== selected.currency ||
@@ -76,4 +82,23 @@ export function readPublishedOrderQuote(
     return { ...line, ringNumber };
   });
   return accountQuoteDetailSchema.parse({ quote, lines });
+}
+
+export async function loadOrderQuote(read: (path: string) => Promise<unknown>, {
+  orderId, quoteId, version, rings, source, requireListOrderId = false,
+}: {
+  orderId: string; quoteId: string; version: number; rings: readonly { id: string; itemNo: number }[];
+  source: "display" | "confirmation"; requireListOrderId?: boolean;
+}) {
+  const path = `/orders/${orderId}/quotes`;
+  const selected = readPublishedQuoteRows(await read(path), orderId, requireListOrderId)
+    .find(({ summary }) => summary.id === quoteId && summary.versionNo === version);
+  if (!selected) return null;
+  const { row, summary } = selected;
+  if (row.orderId !== undefined && id.parse(row.orderId) !== orderId) throw new Error("Unexpected order quote");
+
+  // Both endpoints use FullQuoteDetail. Older lists can omit the line items entirely.
+  const quotePayload = source === "display" && row.items !== undefined
+    ? { statusCode: 200, data: row } : await read(`${path}/${quoteId}`);
+  return { quotePayload, detail: readPublishedOrderQuote(quotePayload, summary, rings, orderId) };
 }

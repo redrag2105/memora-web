@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { finalQuoteConfirmationInput } from "../../../../lib/account-final-confirmation.ts";
-import { readPublishedOrderQuote } from "../../../../lib/account-order-quote.ts";
+import { loadOrderQuote } from "../../../../lib/account-order-quote.ts";
 import { readOrderTimeline } from "../../../../lib/account-order-timeline.ts";
+import { canResumePayOs } from "../../../../lib/pay-os-resume.ts";
 import {
   accountPickupProgressSchema, customerIdentityRequired, orderListPath, orderListStatusSchema, readAccountOrderDetail,
   readOrderConfirmations, readOrderConsents, readOrderInvoice, readOrderPage, readOrderPayment,
@@ -16,6 +17,7 @@ import {
   finalQuoteConfirmationEnabled, readFinalQuoteAudit, readFinalQuoteWrite, reviewFinalQuote,
 } from "../../../../server/account/final-confirmation.ts";
 import { canWatchPayosAttempt, paymentStatusStreamEnabled, readPaymentSucceededSignal } from "../../../../server/account/payment-status-stream.ts";
+import { pickupAppointmentRoute, pickupBookingFields } from "../../../../server/account/pickup-appointment.ts";
 import { readSalesDocumentPdf, salesDocumentDownload } from "../../../../server/account/sales-document.ts";
 import { readAccountSessionCookie, type AccountSession } from "../../../../server/account/session.ts";
 
@@ -98,14 +100,6 @@ function ordersUpstream(baseUrl: string, { accessToken, accessExpiresAt }: Accou
 }
 
 type ReadOrderRecord = (path: string) => Promise<unknown>;
-
-async function readExactQuote(read: ReadOrderRecord, orderId: string, quoteId: string, version: number, rings: ReturnType<typeof readOrderRings>) {
-  const path = `/orders/${orderId}/quotes`;
-  const selected = readOrderQuotes(await read(path), orderId).find(({ id, versionNo }) => id === quoteId && versionNo === version);
-  if (!selected) return null;
-  const quotePayload = await read(`${path}/${quoteId}`);
-  return { quotePayload, detail: readPublishedOrderQuote(quotePayload, selected, rings) };
-}
 
 async function readSection<T>(read: () => Promise<T>, allowMissing = false) {
   try {
@@ -195,7 +189,8 @@ export async function GET(request: Request) {
       const payment = readOrderPayment(paymentPayload, orderId, paymentId);
       if (!payment) return respond({ error: "This payment is unavailable." }, 404);
       const canWatchStatus = paymentStatusStreamEnabled() && canWatchPayosAttempt(paymentPayload, payment);
-      if (!paymentUpdate) return respond({ order, payment, ...(canWatchStatus && { canWatchStatus }) });
+      if (!paymentUpdate) return respond({ order, payment, ...(canWatchStatus && { canWatchStatus }),
+        ...(canResumePayOs(payload, paymentPayload, orderId, paymentId) && { canResumePayOs: true }) });
       if (!canWatchStatus) return noPaymentUpdate();
 
       const waitMs = Math.min(30_000, session.accessExpiresAt - Date.now());
@@ -216,7 +211,7 @@ export async function GET(request: Request) {
 
     const rings = readOrderRings(payload);
     if (quoteId && quoteVersion) {
-      const selected = await readExactQuote(read, orderId, quoteId, quoteVersion, rings);
+      const selected = await loadOrderQuote(read, { orderId, quoteId, version: quoteVersion, rings, source: "display" });
       if (!selected) return respond({ error: "This quote is unavailable for this order." }, 404);
       const { detail, quotePayload } = selected;
       if (!detail) return respond({ error: "This quote changed. Refresh the order to see its latest details." }, 409);
@@ -310,27 +305,31 @@ export async function GET(request: Request) {
     if (pickup) {
       if (!storeHandoverStatusAvailable) return respond({ error: "Store handover status is unavailable for this order." }, 404);
       const handoverPath = `${path}/handover`;
+      const pickupView = (progress: ReturnType<typeof readOrderPickupProgress> & { sessionDetails?: unknown }) =>
+        respond(accountPickupProgressSchema.parse({
+          ...progress, ...pickupBookingFields(progress, orderId, config.secret, { Authorization: `Bearer ${session.accessToken}` }),
+        }));
       const progress = readOrderPickupProgress(await read(handoverPath), order.status);
-      if (!progress.sessionId) return respond(accountPickupProgressSchema.parse(progress));
+      if (!progress.sessionId) return pickupView(progress);
 
       const sessionId = progress.sessionId;
-      const session = await readSection(async () => readOrderPickupSession(
+      const sessionInfo = await readSection(async () => readOrderPickupSession(
         await read(`/fulfillment/handover-sessions/${sessionId}`), sessionId,
       ));
-      if (session.state !== "ready") return respond(accountPickupProgressSchema.parse(progress));
+      if (sessionInfo.state !== "ready") return pickupView(progress);
 
       const latest = readOrderPickupProgress(await read(handoverPath), order.status);
-      const { status, expiresAt, verifiedAt, verificationExpiresAt } = session.value;
+      const { status, expiresAt, verifiedAt, verificationExpiresAt } = sessionInfo.value;
       if (latest.sessionId !== sessionId || latest.status !== status || latest.appointmentId !== progress.appointmentId) {
-        return respond(accountPickupProgressSchema.parse(latest));
+        return pickupView(latest);
       }
       const verification = status === "VERIFIED" && verifiedAt ? {
         verifiedAt,
         ...(verificationExpiresAt && Date.parse(verificationExpiresAt) > Date.parse(verifiedAt) && { verificationExpiresAt }),
       } : {};
-      return respond(accountPickupProgressSchema.parse({
+      return pickupView({
         ...latest, sessionDetails: { expiresAt, ...verification },
-      }));
+      });
     }
     if (ringId) {
       const ring = rings.find(({ id }) => id === ringId);
@@ -375,6 +374,14 @@ export async function GET(request: Request) {
       : pickup ? "Store handover status is temporarily unavailable. Please try again."
       : paymentId ? paymentUnavailable : download ? documentUnavailable : unavailable }, 502);
   }
+}
+
+export function PUT(request: Request) {
+  const config = getAccountConfig();
+  const session = config && readAccountSessionCookie(request.headers.get("Cookie"), config.secret);
+  return pickupAppointmentRoute(request, config, session ? {
+    credentials: { Authorization: `Bearer ${session.accessToken}` }, expiresAt: session.accessExpiresAt,
+  } : undefined);
 }
 
 async function readConfirmationInput(request: Request) {
@@ -424,7 +431,9 @@ export async function POST(request: Request) {
   async function readCurrent(read: ReadOrderRecord) {
     const orderPayload = await read(path);
     if (!readAccountOrderDetail(orderPayload, orderId)) throw new OrderReadError(404);
-    const selected = await readExactQuote(read, orderId, quoteId, quoteVersion, readOrderRings(orderPayload));
+    const selected = await loadOrderQuote(read, {
+      orderId, quoteId, version: quoteVersion, rings: readOrderRings(orderPayload), source: "confirmation",
+    });
     if (!selected?.detail) return null;
     const current = reviewFinalQuote({ orderId, orderPayload, quotePayload: selected.quotePayload, detail: selected.detail, secret });
     return current?.review.snapshot === snapshot ? current : null;

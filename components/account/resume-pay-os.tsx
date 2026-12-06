@@ -1,0 +1,55 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { payOsResumeResult } from "@/lib/pay-os-resume";
+
+const failure = z.object({ error: z.string().min(1).max(250) });
+const unavailable = "The PayOS link is temporarily unavailable. Refresh payment status to try again.";
+
+export function ResumePayOs({ orderId, paymentId, amount, scope, buttonClass }: {
+  orderId: string; paymentId: string; amount: number; scope: "account" | "guest"; buttonClass: string;
+}) {
+  const active = useRef<AbortController | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function resume() {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setPending(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/${scope}/orders/payment-resume`, {
+        method: "POST", body: JSON.stringify({ orderId, paymentId, amount }), headers: { "Content-Type": "application/json" },
+        signal: controller.signal, credentials: "same-origin", cache: "no-store", redirect: "error",
+      });
+      const payload: unknown = await response.json();
+      controller.signal.throwIfAborted();
+      if (!response.ok) {
+        setError(failure.safeParse(payload).data?.error ?? unavailable);
+        return;
+      }
+      const link = payOsResumeResult.parse(payload);
+      if (Date.parse(link.expiresAt) <= Date.now()) {
+        setError("This PayOS link expired. Refresh payment status.");
+        return;
+      }
+      window.location.assign(link.url);
+    } catch {
+      if (!controller.signal.aborted) setError(unavailable);
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+
+  return <>
+    <button type="button" className={buttonClass} disabled={pending} onClick={() => void resume()}>
+      {pending ? "Checking PayOS…" : "Resume PayOS payment"}
+    </button>
+    {error && <p role="alert" className="w-full text-sm text-red-800">{error}</p>}
+  </>;
+}

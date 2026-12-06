@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AccountMemoryCards } from "@/components/account/account-memory-cards";
 import { MemoraLogo } from "@/components/ui/memora-logo";
-import { getAccountConfig, isMemoryGrantManagementEnabled, isMemoryNotesEnabled, isMemoryPinSettingsEnabled } from "@/server/account/config";
+import { getAccountConfig } from "@/server/account/config";
 
 export const metadata: Metadata = { title: "Memory cards | Memora", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -18,8 +18,7 @@ export default function AccountMemoryPage() {
       </header>
       <div className="mx-auto mt-8 max-w-3xl sm:mt-12">
         <h1 className="font-serif text-4xl leading-tight sm:text-5xl">Memory cards</h1>
-        <AccountMemoryCards pinSettingsEnabled={isMemoryPinSettingsEnabled()} grantManagementEnabled={isMemoryGrantManagementEnabled()}
-          notesEnabled={isMemoryNotesEnabled()} />
+        <AccountMemoryCards />
       </div>
     </main>
   );

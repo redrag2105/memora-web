@@ -15,6 +15,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { AccountFooter } from "@/components/account/account-footer";
+import { DesignCodeActions } from "@/components/cart/design-code-actions";
+import { DesignCodePreview } from "@/components/cart/design-code-preview";
+import { useAccountCart } from "@/components/cart/use-account-cart";
 import { guestCartCheckIssueLabels, guestCartPendingLabels, useGuestCart } from "@/components/cart/use-guest-cart";
 import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
 import { CartSyncDialog } from "@/components/shop/designer/cart-sync-dialog";
@@ -51,7 +54,8 @@ import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 export default function CartPage() {
-  const { guestCartEnabled } = useStorefrontMode();
+  const { accountEnabled, guestCartEnabled, production } = useStorefrontMode();
+  if (accountEnabled) return <AccountCart guestCartEnabled={guestCartEnabled} production={production} />;
   return guestCartEnabled ? <LiveCart /> : <LocalCart />;
 }
 
@@ -213,7 +217,7 @@ function LocalCart() {
         </>
       ) : <EmptyCart catalogHref="/collection" />}
       summary={(
-        <CartSummary selectedCount={selectedIds.length} total={total}>
+        <CartSummary ringCount={selectedIds.length} total={total}>
           <button
             type="button"
             onClick={goToOrder}
@@ -256,7 +260,123 @@ const summaryButton = cn(
   "inline-flex w-full items-center justify-center gap-2 bg-ring-accent px-6 py-3.5 text-ring-secondary hover:bg-ring-accent-soft disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:translate-y-0",
 );
 
-function LiveCart() {
+const accountPackageName = { NONE: "No personalization", FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave" };
+const accountEstimateIssue = {
+  PRICE_CHANGED: "The latest price differs from this ring’s saved estimate.",
+  REPRICING_FAILED: "A current estimate is unavailable for this ring.",
+  DRAFT_NOT_IN_CART: "This ring is no longer in your cart.",
+};
+
+function AccountCart({ guestCartEnabled, production }: { guestCartEnabled: boolean; production: boolean }) {
+  const {
+    state, refresh, claim, claiming, feedback, selected, review, reviewing, reviewError, toggleSelection, checkEstimates,
+  } = useAccountCart();
+  if (state.phase === "signed-out") {
+    if (guestCartEnabled) return <LiveCart canSignIn />;
+    if (!production) return <LocalCart />;
+    return <CartLayout label="Account cart" description="Sign in to view rings saved to your account." summary={null}
+      items={<Link href="/profile" className={cartButton}>Sign in</Link>} />;
+  }
+
+  const items = state.phase === "ready" ? state.account.cart.items : [];
+  const guest = state.phase === "ready" ? state.guest : null;
+  const canCheck = items.some((item) => item.reviewKey);
+  const estimateBlocked = claiming || reviewing || reviewError?.refreshCart || feedback?.error;
+  const selectedTotal = items.filter(({ draftId }) => selected.includes(draftId)).reduce((sum, item) => sum + item.estimatedPrice, 0);
+  return (
+    <CartLayout
+      label="Account cart"
+      description="Rings saved to your Memora account."
+      busy={state.phase === "loading" || claiming || reviewing}
+      items={<>
+        {state.phase === "loading" && <p role="status" className="text-sm">Loading account cart…</p>}
+        {state.phase === "error" && <div className="rounded-[1.75rem] border border-ring-primary/15 bg-white/60 p-5">
+          <p role="alert" className="text-sm text-red-800">{state.message}</p>
+          <button type="button" className={cn("mt-4", cartButton)} onClick={() => void refresh()}>Refresh cart</button>
+        </div>}
+        {state.phase === "ready" && <>
+          <DesignCodePreview scope="account" />
+          {feedback && <p role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-red-800")}>{feedback.message}</p>}
+          {claiming && <p role="status" className="text-sm">Moving guest rings and checking your carts…</p>}
+          {state.guestError && <p role="status" className="text-sm text-ring-primary/75">{state.guestError}</p>}
+          {guest?.revision && <section aria-labelledby="guest-rings-title" className="rounded-[1.75rem] border border-ring-primary/15 bg-white/60 p-5 sm:p-6">
+            <h2 id="guest-rings-title" className="font-serif text-2xl">Rings saved as a guest</h2>
+            <p className="mt-2 text-sm text-shop-muted">Move all eligible rings from this guest cart to your account. Estimates may update.</p>
+            <ul className="mt-4 divide-y divide-ring-primary/10">
+              {guest.items.map((item, index) => <li key={index} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 text-sm">
+                <span className="min-w-0 wrap-anywhere">{item.templateName} · {item.materialName} · Size {item.targetSize}</span>
+                <span className="font-semibold">{item.estimatedPrice ? formatVND(item.estimatedPrice) : "Estimate unavailable"}</span>
+              </li>)}
+            </ul>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <button type="button" className={cn("mt-3", cartButton)} disabled={claiming || reviewing || feedback?.error}>Move guest rings</button>
+              </AlertDialogTrigger>
+              <AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-sm">
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Move guest rings to your account?</AlertDialogTitle>
+                  <AlertDialogDescription>All eligible rings in this guest cart will move to your signed-in account. Rings that cannot be moved will stay in the guest cart.</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction disabled={claiming} onClick={() => void claim()}>Move rings</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </section>}
+          {items.length ? items.map((item, index) => {
+            const selectedItem = selected.includes(item.draftId);
+            const issue = review?.isValid === false ? review.issues.find(({ draftId }) => draftId === item.draftId) : undefined;
+            return <CartItemCard key={item.draftId} index={index} name={item.templateName}
+              price={item.estimatedPrice || null} packageName={accountPackageName[item.personalizationPackage]}
+              selected={selectedItem} onToggle={item.reviewKey ? () => toggleSelection(item.draftId) : undefined}
+              disableToggle={estimateBlocked || (!selectedItem && selected.length >= 2)}
+              details={<>
+                <Detail label="Material" value={item.materialName} />
+                <Detail label="Gemstones" value={item.gemstoneCount ? String(item.gemstoneCount) : "None"} />
+                <Detail label="Ring size" value={`Size ${item.targetSize}`} />
+                <Detail label="Memory" value={item.memoryEnabled ? "Included" : "Off"} />
+                {item.hasMaintenance && <Detail label="Maintenance" value="Included" />}
+              </>}
+            >
+              {issue && <p className="mt-3 text-sm text-red-800">{accountEstimateIssue[issue.code]}</p>}
+              <div className="flex flex-wrap gap-x-2">
+                <DesignCodeActions scope="account" draftId={item.draftId} disabled={claiming || reviewing} />
+                <DesignCodeActions scope="account" draftId={item.draftId} disabled={claiming || reviewing} purpose="PREVIEW_LINK" />
+              </div>
+            </CartItemCard>;
+          }) : <EmptyCart catalogHref="/collection/catalog" />}
+        </>}
+      </>}
+      summary={state.phase === "ready" && (
+        <CartSummary ringCount={canCheck ? selected.length : items.length} allRings={!canCheck}
+          total={canCheck ? review?.totalEstimatedPrice ?? (selected.length ? selectedTotal : null) : state.account.cart.totalEstimatedPrice}
+          totalLabel={review?.totalEstimatedPrice ? "Latest estimate" : canCheck ? "Saved estimate" : undefined}>
+          {canCheck && <button type="button" className={summaryButton} disabled={!selected.length || estimateBlocked}
+            onClick={() => void checkEstimates()}>
+            {reviewing ? "Checking estimates…" : "Check latest estimates"} <ArrowRight size={14} />
+          </button>}
+          {items.length > 0 && <p className="mt-3 text-center text-xs text-white/75">
+            {canCheck ? "Select one or two rings without personalization to check their estimates." : "Estimate checks are available for rings without personalization that have a saved price."}
+            {" "}Order placement is currently unavailable.
+          </p>}
+          {review && <p role="status" className="mt-3 text-center text-sm">
+            {review.isValid ? `Estimate checked for the selected rings · ${formatVND(review.totalEstimatedPrice)}` :
+              review.totalEstimatedPrice ? "The saved prices changed. See the notes on your selected rings." :
+                "The latest total is unavailable. See the notes on your selected rings."}
+          </p>}
+          {reviewError && <p role="alert" className="mt-3 text-sm text-white">{reviewError.message}</p>}
+          <button type="button" disabled={claiming || reviewing} className={cn(canCheck
+            ? "mx-auto mt-4 block rounded-sm text-sm text-white/80 underline underline-offset-4 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-50"
+            : cn("mt-4", summaryButton))}
+            onClick={() => void refresh()}>Refresh cart</button>
+        </CartSummary>
+      )}
+    />
+  );
+}
+
+function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
   const {
     state, pending, feedback, selected, review, sizeEditor, load, change, openSize, closeSize, saveSize,
     checkEstimates, toggleSelection,
@@ -291,6 +411,10 @@ function LiveCart() {
         )}
         {pending && <p role="status" className="text-sm">{guestCartPendingLabels[pending]}</p>}
         {feedback && <p role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-red-800")}>{feedback.text}</p>}
+        <DesignCodePreview scope="guest" />
+        {canSignIn && items.length > 0 && <p className="text-sm text-ring-primary/75">
+          <Link href="/profile" className="font-semibold underline underline-offset-4">Sign in</Link> to move your guest rings to your account.
+        </p>}
         {expiresAt && items.length > 0 && <p className="text-sm text-ring-primary/70">Guest cart expires <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</p>}
         {state.phase === "ready" && (items.length ? items.map((item, index) => {
           const selectedItem = selected.includes(item.draftId);
@@ -352,12 +476,16 @@ function LiveCart() {
                   )}
                 </div>
               )}
+              <div className="flex flex-wrap gap-x-2">
+                <DesignCodeActions scope="guest" draftId={item.draftId} disabled={cartLocked || Boolean(editor)} />
+                <DesignCodeActions scope="guest" draftId={item.draftId} disabled={cartLocked || Boolean(editor)} purpose="PREVIEW_LINK" />
+              </div>
             </CartItemCard>
           );
         }) : <EmptyCart catalogHref="/collection/catalog" />)}
       </>}
       summary={state.phase === "ready" && (
-        <CartSummary selectedCount={selected.length} total={review?.isValid ? review.totalEstimatedPrice : total}>
+        <CartSummary ringCount={selected.length} total={review?.isValid ? review.totalEstimatedPrice : total}>
           <button type="button" className={summaryButton} disabled={!selected.length || cartLocked}
             onClick={checkEstimates}>
             Check latest estimates <ArrowRight size={14} />
@@ -443,17 +571,19 @@ function EmptyCart({ catalogHref }: { catalogHref: string }) {
   );
 }
 
-function CartSummary({ selectedCount, total, children }: { selectedCount: number; total: number; children: ReactNode }) {
+function CartSummary({ ringCount, allRings, total, totalLabel = "Estimated total", children }: {
+  ringCount: number; allRings?: boolean; total: number | null; totalLabel?: string; children: ReactNode;
+}) {
   return (
     <div className="rounded-[1.75rem] border border-ring-primary/10 bg-ring-primary p-6 text-white shadow-[0_24px_70px_rgba(10,21,25,0.14)]">
       <p className={cn(tw.label, "text-ring-accent-soft")}>Summary</p>
       <div className="mt-6 flex items-center justify-between border-b border-white/10 pb-4 text-sm">
         <span className="text-white/55">Ring items</span>
-        <span>{selectedCount} selected</span>
+        <span>{ringCount} {allRings ? "saved" : "selected"}</span>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-2 py-5">
-        <span className="text-sm text-white/55">Estimated total</span>
-        <span className="font-serif text-2xl text-ring-accent-soft">{formatVND(total)}</span>
+        <span className="text-sm text-white/55">{totalLabel}</span>
+        <span className="font-serif text-2xl text-ring-accent-soft">{total === null ? "—" : formatVND(total)}</span>
       </div>
       {children}
     </div>
@@ -525,14 +655,14 @@ function LocalCartItemCard({
 function CartItemCard({ name, thumbnail, price, packageName, index, selected, onToggle, disableToggle, details, children }: {
   name: string;
   thumbnail?: string;
-  price: number;
+  price: number | null;
   packageName: string;
   index: number;
-  selected: boolean;
-  onToggle: () => void;
+  selected?: boolean;
+  onToggle?: () => void;
   disableToggle?: boolean;
   details: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <article
@@ -557,7 +687,7 @@ function CartItemCard({ name, thumbnail, price, packageName, index, selected, on
           <span className="absolute top-4 left-4 rounded-full border border-white/25 bg-ring-secondary/90 px-3 py-1 font-sans text-[8px] tracking-[0.2em] text-white uppercase">
             Ring {index + 1}
           </span>
-          <button
+          {onToggle && <button
             type="button"
             onClick={onToggle}
             disabled={disableToggle}
@@ -575,7 +705,7 @@ function CartItemCard({ name, thumbnail, price, packageName, index, selected, on
             ) : (
               <span className="size-2 rounded-full border border-current" />
             )}
-          </button>
+          </button>}
         </div>
         <div className="flex min-w-0 flex-col p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2">
@@ -583,7 +713,7 @@ function CartItemCard({ name, thumbnail, price, packageName, index, selected, on
               <p className={cn(tw.label, "text-ring-accent")}>{packageName}</p>
               <h2 className="mt-2 wrap-anywhere font-serif text-3xl">{name}</h2>
             </div>
-            <p className="break-words font-serif text-xl">{formatVND(price)}</p>
+            <p className="break-words font-serif text-xl">{price === null ? "Estimate unavailable" : formatVND(price)}</p>
           </div>
           <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-ring-primary/8 py-4 text-sm">
             {details}

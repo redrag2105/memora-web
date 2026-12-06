@@ -1,6 +1,6 @@
 import {
   guestCartDraftDetailQuerySchema, guestCartPostSchema, guestCartRemoveSchema, guestCartTemplateCode, guestCartUpdateSchema,
-  isSameGuestCartItem, readGuestCart, readGuestCartAbandonReceipt, readGuestCartDraft, readGuestCartDuplicateReceipt, readGuestCartRemoveReceipt,
+  isSameGuestCartItem, readGuestCart, readGuestCartAbandonReceipt, readGuestCartDuplicateReceipt, readGuestCartRemoveReceipt,
   readGuestCartReview, readGuestCartWriteReceipt, type GuestCart,
 } from "../../../../lib/catalog/guest-cart.ts";
 import { estimatePublicRing, PublicRingEstimateError } from "../../../../lib/catalog/public-ring-estimate.ts";
@@ -136,21 +136,7 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
       const { cartId, draftId } = draftQuery.data;
       const member = current.items.find((item) => item.draftId === draftId);
       if (current.id !== cartId || !member) return issue(409, "changed", conflict);
-
-      let payload: unknown;
-      try {
-        payload = await fetchApi(`/design/drafts/${member.draftId}`, "GET", undefined, true);
-      } catch (error) {
-        if (error instanceof CartUpstreamError && [403, 404, 409].includes(error.status)) return issue(409, "changed", conflict);
-        throw error;
-      }
-      const item = readGuestCartDraft(payload);
-      if (!item || !isSameGuestCartItem(item, member)) return issue(409, "changed", conflict);
-
-      const latest = await cart();
-      const latestMember = latest.items.find((candidate) => candidate.draftId === draftId);
-      if (latest.id !== cartId || !latestMember || !isSameGuestCartItem(item, latestMember)) return issue(409, "changed", conflict);
-      return respond({ cartId, item });
+      return respond({ cartId, item: member });
     }
     const raw = await readInput(request);
     if (method === "POST") {
