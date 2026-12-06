@@ -32,3 +32,7 @@ export function isMemoryGrantManagementEnabled() {
 export function isMemoryNotesEnabled() {
   return process.env.MEMORA_ACCOUNT_MEMORY_NOTES === "true";
 }
+
+export function isFingerprintPlacementCheckEnabled(env = process.env) {
+  return env.MEMORA_ACCOUNT_FP_PLACEMENT_CHECK === "true";
+}

@@ -1,0 +1,106 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { OrderCancellationStatus } from "@/components/account/order-cancellation-status";
+import type { AccountOrderView } from "@/lib/account-orders";
+import {
+  cancellationCommandResponse, cancellationReason, cancellationReviewResponse, postLockCancellationOrderStatus,
+} from "@/lib/order-cancellation";
+
+type Cancellation = NonNullable<AccountOrderView["cancellation"]>;
+
+export function OrderCancellationRequest({ actor, orderId, orderStatus, current, buttonClass, panelClass }: {
+  actor: "account" | "guest";
+  orderId: string;
+  orderStatus: string;
+  current?: Cancellation;
+  buttonClass: string;
+  panelClass: string;
+}) {
+  const reasonId = useId();
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const request = useRef<AbortController | null>(null);
+  const [snapshot, setSnapshot] = useState<string | null>(null);
+  const [opened, setOpened] = useState(false);
+  const [reason, setReason] = useState("");
+  const [outcome, setOutcome] = useState<Cancellation>();
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const eligible = postLockCancellationOrderStatus.safeParse(orderStatus).success && (!current || current.status === "REJECTED");
+  const endpoint = `/api/${actor}/orders/cancellation`;
+
+  useEffect(() => {
+    if (!eligible) return;
+    const controller = new AbortController();
+    void fetch(`${endpoint}?${new URLSearchParams({ order: orderId })}`, {
+      cache: "no-store", credentials: "same-origin", signal: controller.signal,
+    }).then(async (response) => {
+      if (!response.ok) return;
+      const result = cancellationReviewResponse.safeParse(await response.json()).data;
+      if (!controller.signal.aborted) setSnapshot(result?.review ?? null);
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [eligible, endpoint, orderId]);
+
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => { if (opened) textarea.current?.focus(); }, [opened]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const validReason = cancellationReason.safeParse(reason).data;
+    if (!validReason || !eligible || !snapshot || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST", credentials: "same-origin", cache: "no-store", signal: controller.signal,
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, snapshot, reason: validReason }),
+      });
+      const payload: unknown = await response.json();
+      if (controller.signal.aborted) return;
+      const result = cancellationCommandResponse.safeParse(payload).data;
+      if (response.ok && result?.orderId === orderId) {
+        setOutcome(result.cancellation);
+        setReason("");
+        return;
+      }
+      setProblem(response.status === 409 ? "This order changed. Reopen it to review the current options."
+        : response.status === 401 ? "Renew access and reopen this order to check the cancellation status."
+          : "We could not verify the request. Reopen this order to check its cancellation status.");
+    } catch {
+      if (!controller.signal.aborted) setProblem("We could not verify the request. Reopen this order to check its cancellation status.");
+    } finally {
+      if (!controller.signal.aborted) {
+        setSnapshot(null);
+        setBusy(false);
+      }
+      request.current = null;
+    }
+  }
+
+  const recorded = outcome ?? current;
+  return (
+    <>
+      {recorded && <OrderCancellationStatus record={recorded} className={panelClass} />}
+      {problem && <p role="alert" className={`${panelClass} text-sm`}>{problem}</p>}
+      {eligible && snapshot && !outcome && (
+        <section className={panelClass} aria-label="Request order cancellation">
+          {opened ? (
+            <form onSubmit={submit}>
+              <h3 className="text-lg font-semibold">Request cancellation</h3>
+              <p className="mt-2 text-sm leading-relaxed">The Memora team will review your request. Production can continue while the request is under review. Any deduction is limited to the amount already paid.</p>
+              <label htmlFor={reasonId} className="mt-4 block text-sm font-medium">Reason for cancellation</label>
+              <textarea id={reasonId} ref={textarea} value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)}
+                rows={4} maxLength={1000} required className="mt-2 w-full resize-y rounded-xl border border-ring-primary/25 bg-white/80 px-3 py-2 text-sm" />
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="submit" className={buttonClass} disabled={busy || !reason.trim()}>{busy ? "Sending request…" : "Send request"}</button>
+                <button type="button" className={buttonClass} disabled={busy} onClick={() => setOpened(false)}>Keep order</button>
+              </div>
+            </form>
+          ) : <button type="button" className={buttonClass} onClick={() => setOpened(true)}>Request cancellation</button>}
+        </section>
+      )}
+    </>
+  );
+}

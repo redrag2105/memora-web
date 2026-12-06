@@ -34,7 +34,7 @@ const consentsResponse = z.object({
     })),
   }),
 });
-const placementResponse = z.object({
+export const fingerprintPlacementReferenceSchema = z.object({
   statusCode: z.literal(200),
   data: z.object({
     ringItemId: id,
@@ -53,7 +53,9 @@ const placementResponse = z.object({
 type RingTarget = { id: string; currentVersionId: string; personalizationPackage?: string };
 type Read = (path: string) => Promise<unknown>;
 
-async function readActiveEvidence(orderId: string, ringId: string, read: Read) {
+export async function readActivePersonalizationEvidence(
+  orderId: string, ringId: string, read: Read, packageType: "FINGERPRINT" | "SOUNDWAVE",
+) {
   const path = `/orders/${orderId}`;
   const [sources, consents] = await Promise.all([
     read(`${path}/personalization-sources`).then((payload) => sourcesResponse.parse(payload).data),
@@ -61,9 +63,11 @@ async function readActiveEvidence(orderId: string, ringId: string, read: Read) {
   ]);
   if (consents.some((consent) => consent.orderId !== orderId)) return null;
 
-  const linked = sources.filter((candidate) => candidate.status !== "DELETED" && candidate.ringItemIds.includes(ringId));
-  const accepted = consents.filter((candidate) => candidate.consentType === "FINGERPRINT_PROCESSING" &&
-    candidate.status === "ACCEPTED" && candidate.revokedAt === null && candidate.ringItemIds.includes(ringId));
+  const liveSources = sources.filter(({ status }) => status !== "DELETED");
+  const activeConsents = consents.filter((candidate) => candidate.consentType === `${packageType}_PROCESSING` &&
+    candidate.status === "ACCEPTED" && candidate.revokedAt === null);
+  const linked = liveSources.filter(({ ringItemIds }) => ringItemIds.includes(ringId));
+  const accepted = activeConsents.filter(({ ringItemIds }) => ringItemIds.includes(ringId));
   if (linked.length !== 1 || accepted.length !== 1) return null;
 
   const [source] = linked;
@@ -71,9 +75,20 @@ async function readActiveEvidence(orderId: string, ringId: string, read: Read) {
   const exactScope = source.ringItemIds.length === consent.ringItemIds.length &&
     new Set(source.ringItemIds).size === source.ringItemIds.length &&
     source.ringItemIds.every((itemId) => consent.ringItemIds.includes(itemId));
-  if (source.sourceType !== "FINGERPRINT" || source.status !== "READY" || source.bindingMode === null ||
+  if (source.sourceType !== packageType || source.status !== "READY" || source.bindingMode === null ||
     !source.acceptedAt || Date.parse(source.acceptedAt) < Date.parse(consent.acceptedAt) || !exactScope) return null;
-  return { sourceId: source.sourceId, consentId: consent.consentId };
+  if (packageType === "SOUNDWAVE" && source.bindingMode === "SHARED") {
+    const overlaps = ({ ringItemIds }: { ringItemIds: string[] }) =>
+      ringItemIds.some((itemId) => source.ringItemIds.includes(itemId));
+    if (liveSources.some((candidate) => candidate !== source && overlaps(candidate)) ||
+      activeConsents.some((candidate) => candidate !== consent && overlaps(candidate))) return null;
+  }
+  return { sourceId: source.sourceId, consentId: consent.consentId, bindingMode: source.bindingMode, ringItemIds: source.ringItemIds };
+}
+
+export async function readActiveFingerprintEvidence(orderId: string, ringId: string, read: Read) {
+  const evidence = await readActivePersonalizationEvidence(orderId, ringId, read, "FINGERPRINT");
+  return evidence && { sourceId: evidence.sourceId, consentId: evidence.consentId };
 }
 
 export async function readFingerprintConstraints({ orderId, ring, read, readCurrentRing }: {
@@ -83,16 +98,16 @@ export async function readFingerprintConstraints({ orderId, ring, read, readCurr
   readCurrentRing: () => Promise<RingTarget | undefined>;
 }) {
   if (ring.personalizationPackage !== "FINGERPRINT") return null;
-  const evidence = await readActiveEvidence(orderId, ring.id, read);
+  const evidence = await readActiveFingerprintEvidence(orderId, ring.id, read);
   if (!evidence) return null;
 
-  const { data } = placementResponse.parse(await read(`/orders/${orderId}/items/${ring.id}/placement`));
+  const { data } = fingerprintPlacementReferenceSchema.parse(await read(`/orders/${orderId}/items/${ring.id}/placement`));
   if (data.ringItemId !== ring.id || data.ringItemVersionId !== ring.currentVersionId ||
     data.sourceId !== evidence.sourceId) return null;
 
   const [currentRing, currentEvidence] = await Promise.all([
     readCurrentRing(),
-    readActiveEvidence(orderId, ring.id, read),
+    readActiveFingerprintEvidence(orderId, ring.id, read),
   ]);
   if (currentRing?.id !== ring.id || currentRing.currentVersionId !== ring.currentVersionId ||
     currentRing.personalizationPackage !== "FINGERPRINT" || currentEvidence?.sourceId !== evidence.sourceId ||

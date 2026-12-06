@@ -9,16 +9,21 @@ import { AccountOrderQuote } from "@/components/account/account-order-quote";
 import { AccountOrderTimelinePanel } from "@/components/account/account-order-timeline";
 import { AccountPickupStatus } from "@/components/account/account-pickup-status";
 import { AccountRingConstraints } from "@/components/account/account-ring-constraints";
+import { AccountSourceProcessing } from "@/components/account/account-source-processing";
+import { AccountSoundwaveSource } from "@/components/account/account-soundwave-source";
 import { AccountSoundwaveUpload } from "@/components/account/account-soundwave-upload";
+import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
+import { OrderStatusFilter } from "@/components/account/order-status-filter";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import {
-  accountOrdersPageSchema, accountOrderViewSchema, accountPaymentViewSchema, accountRingHistorySchema, receiptSchema,
+  accountOrdersPageSchema, accountOrderViewSchema, accountPaymentViewSchema, accountRingHistorySchema, customerIdentityRequired, receiptSchema,
   type AccountOrdersPage, type AccountOrderView, type AccountOrderReceipt, type AccountPaymentView, type AccountRingHistory,
+  type OrderListStatus,
 } from "@/lib/account-orders";
 import { hasPaidSoundwaveDeposit, soundwaveUploadOrderStatus } from "@/lib/account-soundwave";
 
-type Selection = { page: number; orderId?: string; transactionId?: string; paymentId?: string; ringId?: string };
-type View = { state: "loading" | "signed-out" } | { state: "error"; message: string } |
+type Selection = { page: number; status?: OrderListStatus; orderId?: string; transactionId?: string; paymentId?: string; ringId?: string };
+type View = { state: "loading" | "signed-out" | "identity-required" } | { state: "error"; message: string } |
   { state: "list"; result: AccountOrdersPage } | { state: "order"; result: AccountOrderView } |
   { state: "receipt"; result: AccountOrderReceipt } | { state: "ring"; result: AccountRingHistory } |
   { state: "payment"; result: AccountPaymentView };
@@ -29,7 +34,7 @@ const unavailable = "Orders are temporarily unavailable. Please try again.";
 const orderDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
 const orderTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const receiptResponseSchema = z.object({ receipt: receiptSchema });
-const errorSchema = z.object({ error: z.string() });
+const errorSchema = z.object({ error: z.string(), code: z.string().optional() });
 const knownLabels = new Map(Object.entries({
   AWAITING_P1: "Awaiting initial payment", AWAITING_P2: "Awaiting production payment",
   AWAITING_P3: "Awaiting final payment", DELIVERY: "Home delivery", PICKUP: "Store pickup", PAYOS: "PayOS",
@@ -56,6 +61,7 @@ function money(amount: number, currency: string) {
 
 async function requestOrders(target: Selection, signal: AbortSignal): Promise<View> {
   const query = new URLSearchParams(target.orderId ? { order: target.orderId } : { page: String(target.page) });
+  if (!target.orderId && target.status) query.set("status", target.status);
   if (target.transactionId) query.set("receipt", target.transactionId);
   if (target.paymentId) query.set("payment", target.paymentId);
   if (target.ringId) query.set("ring", target.ringId);
@@ -70,6 +76,9 @@ async function requestOrders(target: Selection, signal: AbortSignal): Promise<Vi
   const payload: unknown = await response.json();
   if (!response.ok) {
     const error = errorSchema.safeParse(payload);
+    if (!target.orderId && response.status === 403 && error.data?.code === customerIdentityRequired) {
+      return { state: "identity-required" };
+    }
     return { state: "error", message: error.success ? error.data.error : unavailable };
   }
   if (target.transactionId) return { state: "receipt", result: receiptResponseSchema.parse(payload).receipt };
@@ -95,6 +104,38 @@ async function requestOrders(target: Selection, signal: AbortSignal): Promise<Vi
 
 function Info({ caption, children }: { caption: string; children: ReactNode }) {
   return <div className="min-w-0"><dt className="font-medium">{caption}</dt><dd className="mt-1 wrap-anywhere">{children}</dd></div>;
+}
+
+function RingReplacementCertificates({ certificates }: {
+  certificates: NonNullable<AccountRingHistory["replacementCertificates"]>;
+}) {
+  return (
+    <section className="mt-6 border-t border-ring-primary/12 pt-4" aria-labelledby="ring-replacement-certificates">
+      <h3 id="ring-replacement-certificates" className="font-semibold">Gemstone replacement certificates</h3>
+      {certificates.state === "unavailable" ? (
+        <p className="mt-2 text-sm text-ring-primary/75">Certificate references are temporarily unavailable.</p>
+      ) : certificates.state !== "ready" || certificates.value.length === 0 ? (
+        <p className="mt-2 text-sm text-ring-primary/75">No replacement certificates have been published for this ring.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-ring-primary/12">
+          {certificates.value.map(({ previous, replacement }) => (
+            <li key={JSON.stringify([previous, replacement])} className="py-3">
+              <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                <Info caption="Previous gemstone">
+                  <span className="block">{previous.provider}</span>
+                  <span className="block">Certificate {previous.certificateNo}</span>
+                </Info>
+                <Info caption="Replacement gemstone">
+                  <span className="block">{replacement.provider}</span>
+                  <span className="block">Certificate {replacement.certificateNo}</span>
+                </Info>
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 function LineItems({ items, currency }: {
@@ -156,8 +197,9 @@ function NextPayment({ record }: { record: AccountOrderView["nextPayment"] }) {
   );
 }
 
-function OrderRecords({ result, openReceipt, openPayment }: {
+function OrderRecords({ result, openReceipt, openPayment, refresh }: {
   result: AccountOrderView; openReceipt: (transactionId: string) => void; openPayment: (transactionId: string) => void;
+  refresh: () => void;
 }) {
   return (
     <div className="mt-4 grid gap-3">
@@ -191,7 +233,7 @@ function OrderRecords({ result, openReceipt, openPayment }: {
           <ul className="mt-2 grid divide-y divide-ring-primary/12">
             {quotes.map((quote) => (
               <li key={quote.id} className="py-3">
-                <AccountOrderQuote orderId={result.order.id} quote={quote} buttonClass={actionClass} />
+                <AccountOrderQuote orderId={result.order.id} quote={quote} buttonClass={actionClass} onConfirmed={refresh} />
               </li>
             ))}
           </ul>
@@ -250,21 +292,25 @@ function OrderRecords({ result, openReceipt, openPayment }: {
   );
 }
 
-export function AccountOrders({ soundwaveEnabled = false }: { soundwaveEnabled?: boolean }) {
-  const [selection, setSelection] = useState<Selection>({ page: 1 });
+export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled = false, guestOrdersEnabled = false, initialOrderId }: {
+  soundwaveEnabled?: boolean; placementCheckEnabled?: boolean; guestOrdersEnabled?: boolean;
+  initialOrderId?: string;
+}) {
+  const [selection, setSelection] = useState<Selection>({ page: 1, orderId: initialOrderId });
   const [view, setView] = useState<View>({ state: "loading" });
   const [uploadOpen, setUploadOpen] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
+  const watchedPayment = useRef<Selection | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
 
-  const load = useCallback((target: Selection) => {
+  const load = useCallback((target: Selection, background = false) => {
     activeRequest.current?.abort();
     const controller = new AbortController();
     activeRequest.current = controller;
     requestOrders(target, controller.signal).then(
-      (next) => { if (!controller.signal.aborted) setView(next); },
-      () => { if (!controller.signal.aborted) setView({ state: "error", message: unavailable }); },
+      (next) => { if (!controller.signal.aborted && !(background && next.state === "error")) setView(next); },
+      () => { if (!controller.signal.aborted && !background) setView({ state: "error", message: unavailable }); },
     );
   }, []);
 
@@ -273,9 +319,32 @@ export function AccountOrders({ soundwaveEnabled = false }: { soundwaveEnabled?:
     return () => activeRequest.current?.abort();
   }, [load, selection]);
 
+  const canWatchPayment = view.state === "payment" && view.result.canWatchStatus &&
+    view.result.order.id === selection.orderId && view.result.payment.id === selection.paymentId;
+  useEffect(() => {
+    const { orderId, paymentId } = selection;
+    if (!canWatchPayment || !orderId || !paymentId || watchedPayment.current === selection) return;
+    watchedPayment.current = selection;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(45_000)]);
+    const query = new URLSearchParams({ order: orderId, payment: paymentId, paymentUpdate: "once" });
+    void fetch(`/api/account/orders?${query}`, {
+      cache: "no-store", credentials: "same-origin", mode: "same-origin", redirect: "error", signal,
+    }).then(async (response) => {
+      if (response.status === 200 && (await response.json()).refresh === true && !signal.aborted) load(selection, true);
+    }).catch(() => {
+      // Manual refresh remains available if the event or connection is lost.
+    });
+    return () => controller.abort();
+  }, [canWatchPayment, load, selection]);
+
   useEffect(() => {
     function recheck() {
       if (uploadOpen) return;
+      if (canWatchPayment) {
+        load(selection, true);
+        return;
+      }
       setView({ state: "loading" });
       load(selection);
     }
@@ -302,7 +371,7 @@ export function AccountOrders({ soundwaveEnabled = false }: { soundwaveEnabled?:
       window.removeEventListener("focus", recheck);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [load, selection, uploadOpen]);
+  }, [canWatchPayment, load, selection, uploadOpen]);
 
   useEffect(() => {
     if (view.state !== "loading" && moveFocus.current) {
@@ -319,9 +388,10 @@ export function AccountOrders({ soundwaveEnabled = false }: { soundwaveEnabled?:
     setSelection(target);
   }
 
+  const listSelection = { page: selection.page, status: selection.status };
   const back = selection.transactionId || selection.paymentId || selection.ringId
-    ? { text: "Back to order", target: { page: selection.page, orderId: selection.orderId } }
-    : { text: "Back to orders", target: { page: selection.page } };
+    ? { text: "Back to order", target: { ...listSelection, orderId: selection.orderId } }
+    : { text: "Back to orders", target: listSelection };
   const backButton = () => (
     <button type="button" className={actionClass} onClick={() => select(back.target)}>
       <ArrowLeft size={16} aria-hidden /> {back.text}
@@ -344,7 +414,15 @@ export function AccountOrders({ soundwaveEnabled = false }: { soundwaveEnabled?:
       {view.state === "signed-out" && (
         <div className={panelClass}>
           <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Sign in to view your orders</h2>
-          <Link href="/account" className={`${actionClass} mt-4`}>Go to Account</Link>
+          <Link href="/profile" className={`${actionClass} mt-4`}>Go to Account</Link>
+        </div>
+      )}
+      {view.state === "identity-required" && (
+        <div className={panelClass}>
+          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Account orders unavailable</h2>
+          <p className="mt-2 text-sm">This account needs a customer identity to show its orders.</p>
+          {guestOrdersEnabled && <p className="mt-2 text-sm">For a guest order, choose View guest orders and verify the email you used at checkout.</p>}
+          <button type="button" className={`${actionClass} mt-4`} onClick={() => select({ ...listSelection, page: 1 })}>Try again</button>
         </div>
       )}
       {view.state === "error" && (
@@ -359,7 +437,10 @@ export function AccountOrders({ soundwaveEnabled = false }: { soundwaveEnabled?:
       )}
       {view.state === "list" && (
         <>
-          <h2 ref={heading} tabIndex={-1} className="mb-3 text-lg font-semibold">Your orders</h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Your orders</h2>
+            <OrderStatusFilter value={selection.status} onChange={(status) => select({ page: 1, status })} />
+          </div>
           {view.result.orders.length ? (
             <ul className="grid gap-3 sm:grid-cols-2">
               {view.result.orders.map((order) => (
@@ -368,18 +449,19 @@ export function AccountOrders({ soundwaveEnabled = false }: { soundwaveEnabled?:
                   <p className="mt-1 text-sm">{label(order.status)} · {orderDate.format(new Date(order.createdAt))}</p>
                   <p className="mt-1 text-sm">{order.itemsCount} {order.itemsCount === 1 ? "ring" : "rings"} · {money(order.totalAmount, order.currency)}</p>
                   <button type="button" className={`${actionClass} mt-4`} aria-label={`View order ${order.orderNo}`}
-                    onClick={() => select({ page: view.result.page, orderId: order.id })}>
+                    onClick={() => select({ ...listSelection, orderId: order.id })}>
                     View order <ArrowRight size={16} aria-hidden />
                   </button>
                 </li>
               ))}
             </ul>
-          ) : <p className={panelClass}>{view.result.page === 1 ? "You have no orders in this account yet." : "There are no orders on this page."}</p>}
+          ) : <p className={panelClass}>{view.result.page > 1 ? "There are no orders on this page."
+            : selection.status ? "No orders match this status." : "You have no orders in this account yet."}</p>}
           {(view.result.totalPages > 1 || view.result.page > 1) && (
             <nav aria-label="Order history pages" className="mt-5 flex flex-wrap items-center gap-3">
-              {view.result.page > 1 && <button type="button" className={actionClass} onClick={() => select({ page: view.result.page - 1 })}>Previous</button>}
+              {view.result.page > 1 && <button type="button" className={actionClass} onClick={() => select({ ...listSelection, page: view.result.page - 1 })}>Previous</button>}
               <span className="text-sm">Page {view.result.page}</span>
-              {view.result.page < view.result.totalPages && <button type="button" className={actionClass} onClick={() => select({ page: view.result.page + 1 })}>Next</button>}
+              {view.result.page < view.result.totalPages && <button type="button" className={actionClass} onClick={() => select({ ...listSelection, page: view.result.page + 1 })}>Next</button>}
             </nav>
           )}
         </>
@@ -396,11 +478,13 @@ export function AccountOrders({ soundwaveEnabled = false }: { soundwaveEnabled?:
               <Info caption="Last updated">{orderTime.format(new Date(view.result.order.updatedAt))}</Info>
             </dl>
           </div>
+          <OrderCancellationRequest key={`cancel-${view.result.order.id}`} actor="account" orderId={view.result.order.id}
+            orderStatus={view.result.order.status} current={view.result.cancellation} buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
           <NextPayment record={view.result.nextPayment} />
-          <AccountOrderTimelinePanel key={view.result.order.id} orderId={view.result.order.id}
+          <AccountOrderTimelinePanel key={`timeline-${view.result.order.id}`} orderId={view.result.order.id}
             buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
           {view.result.storeHandoverStatusAvailable && (
-            <AccountPickupStatus key={view.result.order.id} orderId={view.result.order.id} buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
+            <AccountPickupStatus key={`pickup-${view.result.order.id}`} orderId={view.result.order.id} buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
           )}
           {view.result.rings.length > 0 && (
             <section className={`${panelClass} mt-4`}>
@@ -427,7 +511,7 @@ export function AccountOrders({ soundwaveEnabled = false }: { soundwaveEnabled?:
             </section>
           )}
           <OrderRecords result={view.result} openReceipt={(transactionId) => select({ ...selection, transactionId })}
-            openPayment={(paymentId) => select({ ...selection, paymentId })} />
+            openPayment={(paymentId) => select({ ...selection, paymentId })} refresh={() => load(selection, true)} />
         </>
       )}
       {view.state === "receipt" && selection.orderId && selection.transactionId && (
@@ -453,7 +537,7 @@ export function AccountOrders({ soundwaveEnabled = false }: { soundwaveEnabled?:
           <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
             <Info caption="Payment stage">{label(view.result.payment.paymentStage)}</Info>
             <Info caption="Type">{label(view.result.payment.transactionType)}</Info>
-            <Info caption="Status">{label(view.result.payment.status)}</Info>
+            <Info caption="Status"><span aria-live="polite">{label(view.result.payment.status)}</span></Info>
             <Info caption="Amount">{money(view.result.payment.amount, view.result.payment.currency)}</Info>
             {view.result.payment.paymentMethod && <Info caption="Method">{label(view.result.payment.paymentMethod)}</Info>}
             <Info caption="Requested">{orderTime.format(new Date(view.result.payment.requestedAt))}</Info>
@@ -490,13 +574,34 @@ export function AccountOrders({ soundwaveEnabled = false }: { soundwaveEnabled?:
                   <Info caption="Personalization">{version.personalizationPackage === "NONE"
                     ? "No personalization" : personalizationLabels[version.personalizationPackage]}</Info>
                 </dl>
+                {version.isCurrent && version.personalizationPackage !== "NONE" && (
+                  <AccountSourceProcessing orderId={view.result.order.id} ringId={view.result.ring.id} versionId={version.id}
+                    key={version.id} buttonClass={actionClass} />
+                )}
                 {version.isCurrent && version.personalizationPackage === "FINGERPRINT" && (
-                  <AccountRingConstraints orderId={view.result.order.id} ringId={view.result.ring.id} versionId={version.id}
+                  <>
+                    <AccountRingConstraints orderId={view.result.order.id} ringId={view.result.ring.id} versionId={version.id}
+                      buttonClass={actionClass} />
+                    {placementCheckEnabled && (
+                      <Link className={`${actionClass} mt-3`} prefetch={false} href={{
+                        pathname: `/orders/${view.result.order.id}/personalize`,
+                        query: { ring: view.result.ring.id, version: version.id },
+                      }}>
+                        Check Fingerprint placement
+                      </Link>
+                    )}
+                  </>
+                )}
+                {view.result.soundwaveSourceAvailable && version.isCurrent && version.personalizationPackage === "SOUNDWAVE" && (
+                  <AccountSoundwaveSource orderId={view.result.order.id} ringId={view.result.ring.id} versionId={version.id}
                     buttonClass={actionClass} />
                 )}
               </li>
             ))}
           </ol>
+          {view.result.replacementCertificates && (
+            <RingReplacementCertificates certificates={view.result.replacementCertificates} />
+          )}
         </div>
       )}
     </section>

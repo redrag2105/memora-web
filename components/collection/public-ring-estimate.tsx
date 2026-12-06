@@ -43,6 +43,7 @@ export function PublicRingEstimate({
   templateCode,
   templateId,
   variants,
+  defaultVariantId,
   packages,
   standardStone,
   guestCartEnabled = false,
@@ -50,13 +51,15 @@ export function PublicRingEstimate({
   templateCode: string;
   templateId: string;
   variants: EstimateVariant[];
+  defaultVariantId?: string | null;
   packages: { value: PublicRingPackage; label: string }[];
   standardStone?: PublicStandardEstimateStone;
   guestCartEnabled?: boolean;
 }) {
   const headingId = useId();
-  const [variantId, setVariantId] = useState(variants[0]?.id ?? "");
-  const [targetSize, setTargetSize] = useState(() => String(variants[0]?.standardSize ?? ""));
+  const initialVariant = defaultVariantId === undefined ? variants[0] : variants.find(({ id }) => id === defaultVariantId);
+  const [variantId, setVariantId] = useState(initialVariant?.id ?? "");
+  const [targetSize, setTargetSize] = useState(() => String(initialVariant?.standardSize ?? ""));
   const [personalizationPackage, setPackage] = useState<PublicRingPackage | "">(
     packages.find(({ value }) => value === "NONE")?.value ?? packages[0]?.value ?? "",
   );
@@ -141,8 +144,11 @@ export function PublicRingEstimate({
         {standardStone ? "Estimate the ring in VND. The price excludes a care plan." :
           "Estimate for a ring without gemstones or a care plan. Prices are in VND."}
       </p>
-      {variant && packages.length ? (
+      {variants.length && packages.length ? (
         <>
+          {defaultVariantId === null && !variant && (
+            <p className="mt-3 text-sm" role="status">The linked material is unavailable for estimates. Choose a material and size to continue.</p>
+          )}
           <form method="post" onSubmit={submit} className="mt-5">
             <div className="grid gap-4 md:grid-cols-[1.35fr_0.85fr_1fr]">
               <label className="grid min-w-0 content-start gap-1.5 text-sm font-semibold">
@@ -151,6 +157,7 @@ export function PublicRingEstimate({
                   name="variantId"
                   value={variantId}
                   className={controlClass}
+                  required
                   onChange={(event) => {
                     const next = variants.find(({ id }) => id === event.target.value);
                     if (!next) return;
@@ -159,6 +166,7 @@ export function PublicRingEstimate({
                     setTargetSize(String(next.standardSize));
                   }}
                 >
+                  {!variant && <option value="" disabled>Choose material and size</option>}
                   {variants.map(({ id, materialName, standardSize }) => (
                     <option key={id} value={id}>{materialName} · Size {standardSize}</option>
                   ))}
@@ -172,11 +180,12 @@ export function PublicRingEstimate({
                     type="number"
                     inputMode="decimal"
                     step="any"
-                    min={variant.minSize}
-                    max={variant.maxSize}
+                    min={variant?.minSize}
+                    max={variant?.maxSize}
                     value={targetSize}
                     className={controlClass}
-                    aria-describedby={`${headingId}-size-range`}
+                    aria-describedby={variant ? `${headingId}-size-range` : undefined}
+                    disabled={!variant}
                     required
                     onChange={(event) => {
                       changeConfiguration();
@@ -184,11 +193,9 @@ export function PublicRingEstimate({
                     }}
                   />
                 </label>
-                <p id={`${headingId}-size-range`} className="mt-1.5 text-xs text-ring-primary/75">
-                  {variant.minSize === variant.maxSize
-                    ? `Size ${variant.standardSize}`
-                    : `Sizes ${variant.minSize}–${variant.maxSize}`}
-                </p>
+                {variant && <p id={`${headingId}-size-range`} className="mt-1.5 text-xs text-ring-primary/75">
+                  {variant.minSize === variant.maxSize ? `Size ${variant.standardSize}` : `Sizes ${variant.minSize}–${variant.maxSize}`}
+                </p>}
               </div>
               <label className="grid min-w-0 content-start gap-1.5 text-sm font-semibold">
                 Personalization package
@@ -230,7 +237,7 @@ export function PublicRingEstimate({
             ) : null}
             <button
               type="submit"
-              disabled={state.phase === "pending"}
+              disabled={!variant || state.phase === "pending"}
               className="mt-4 rounded-full bg-ring-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-ring-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:opacity-60"
             >
               Estimate price

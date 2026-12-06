@@ -3,9 +3,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { PublicRingEstimate } from "@/components/collection/public-ring-estimate";
 import { PublicRingPreview } from "@/components/collection/public-ring-preview";
+import { PublicRingTemplateList } from "@/components/collection/public-ring-template-list";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { guestCartTemplateCode } from "@/lib/catalog/guest-cart";
-import { isProductionDeployment } from "@/lib/deployment-config";
 import {
   filterPublicRingTemplatesByMaterial,
   listPublicCatalogMaterials,
@@ -88,14 +88,19 @@ async function RingModelPreview({ ring }: { ring: PublicRingTemplate }) {
     : <p className="mt-5 text-sm text-ring-primary/80" role="status">The 3D preview is temporarily unavailable.</p>;
 }
 
-async function RingSpecifications({ ring, showDescription }: { ring: PublicRingTemplate; showDescription: boolean }) {
-  const view = await readPublicRingSpecificationView(ring, readMemoraPublicApi);
+async function RingSpecifications({ ring, showDescription, requestedMaterial }: {
+  ring: PublicRingTemplate;
+  showDescription: boolean;
+  requestedMaterial?: PublicCatalogMaterial["materialCode"] | null;
+}) {
+  const view = await readPublicRingSpecificationView(ring, readMemoraPublicApi, requestedMaterial ?? undefined);
   const specifications = view.state === "complete" ? view.specifications : null;
   const publicEstimates = isMemoraPublicPriceEstimatesEnabled();
   const guestCartEnabled = isGuestCartEnabled() && ring.templateCode === guestCartTemplateCode;
   const standardStone = specifications && isMemoraPublicStandardStoneEstimatesEnabled()
     ? await readPublicStandardStone(ring, specifications, readMemoraPublicApi).catch(() => undefined)
     : undefined;
+  const defaultVariantId = requestedMaterial === undefined ? undefined : specifications?.preferredEstimateVariantId ?? null;
 
   return (
     <section id="specifications" aria-labelledby="specifications-title" className="mt-8 rounded-2xl border border-ring-primary/15 bg-white/50 p-5 sm:p-7">
@@ -145,10 +150,11 @@ async function RingSpecifications({ ring, showDescription }: { ring: PublicRingT
       ) : <p className="mt-3 text-sm" role="status">Specifications are temporarily unavailable.</p>}
       {specifications && (publicEstimates || guestCartEnabled) && (
         <PublicRingEstimate
-          key={ring.id}
+          key={`${ring.id}:${defaultVariantId ?? (defaultVariantId === null ? "choose" : "default")}`}
           templateCode={ring.templateCode}
           templateId={ring.id}
           variants={specifications.estimateVariants}
+          defaultVariantId={defaultVariantId}
           packages={specifications.packages.filter((value) => publicEstimates || value === "NONE")
             .map((value) => ({ value, label: packageNames[value] }))}
           standardStone={standardStone}
@@ -174,9 +180,8 @@ export default async function PublicRingCatalogPage({
   const selectedMaterial = materials?.find((item) => item.materialCode === materialCode);
   const filter = selectedMaterial && templates && await filterPublicRingTemplatesByMaterial(templates, selectedMaterial.id, readMemoraPublicApi);
   const browseHref = materialCode ? `/collection/catalog?material=${materialCode}` : "/collection/catalog";
-  const production = isProductionDeployment();
-  const backPath = exactId ? browseHref : production ? "/" : "/collection";
-  const backLabel = !exactId ? (production ? "Back to home" : "Back to collections") : materialCode ? "Back to filtered rings" : "Browse all rings";
+  const backPath = exactId ? browseHref : "/collection";
+  const backLabel = !exactId ? "Back to collections" : materialCode ? "Back to filtered rings" : "Browse all rings";
   const visibleTemplates = filter ? filter.matches : templates;
   const unavailableFilter = !exactId && !materials?.length;
   const invalidFilter = !exactId && Boolean(material) && !selectedMaterial && !unavailableFilter;
@@ -192,7 +197,7 @@ export default async function PublicRingCatalogPage({
           <Link href="/" aria-label="Memora home"><MemoraLogo size="md" /></Link>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             {isGuestCartEnabled() && (
-              <Link href="/collection/guest-cart" className="text-sm font-semibold underline decoration-ring-primary/35 underline-offset-4">
+              <Link href="/cart" className="text-sm font-semibold underline decoration-ring-primary/35 underline-offset-4">
                 Guest cart
               </Link>
             )}
@@ -213,7 +218,8 @@ export default async function PublicRingCatalogPage({
           </Link>
         )}
 
-        {selected && <RingSpecifications ring={selected} showDescription={Boolean(exactId)} />}
+        {selected && <RingSpecifications ring={selected} showDescription={Boolean(exactId)}
+          requestedMaterial={material ? materialCode ?? null : undefined} />}
         {selected === null && <p className="mt-6 text-sm">The ring details are temporarily unavailable.</p>}
         {(templates || exactId) && ring && selected === undefined && (
           <p className="mt-6 text-sm">That ring is unavailable in this catalog.</p>
@@ -244,25 +250,7 @@ export default async function PublicRingCatalogPage({
               : selectedMaterial ? "No rings are listed in this material." : "No ring templates are currently listed."}
           </p>
         ) : (
-          <ul aria-label="Ring templates" className="mt-10 divide-y divide-ring-primary/15 border-y border-ring-primary/15">
-            {visibleTemplates.map(({ id, name, description }) => (
-              <li key={id} className="grid gap-3 py-6 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-6">
-                <div>
-                  <h2 className="font-serif text-2xl leading-tight">{name}</h2>
-                  <p lang="vi" className="mt-2 max-w-2xl text-sm leading-relaxed text-ring-primary/80">{description}</p>
-                </div>
-                <Link
-                  href={`/collection/catalog?ring=${encodeURIComponent(id)}${selectedMaterial ? `&material=${selectedMaterial.materialCode}` : ""}#specifications`}
-                  prefetch={false}
-                  aria-current={selected?.id === id ? "page" : undefined}
-                  aria-label={`View specifications for ${name}`}
-                  className="justify-self-start text-sm font-semibold underline decoration-ring-primary/35 underline-offset-4 hover:decoration-current"
-                >
-                  View specifications
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <PublicRingTemplateList templates={visibleTemplates} materialCode={selectedMaterial?.materialCode} currentTemplateId={selected?.id} />
         )}
       </div>
     </main>

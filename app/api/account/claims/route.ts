@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
-  canAddClaimEvidence, canReviewClaimQuote, claimEvidenceInput, claimPageNumber, claimPageSize,
+  canAddClaimEvidence, canReviewClaimQuote, claimEvidenceInput, claimPageNumber, claimPageSize, claimStatus,
   claimQuoteAcceptanceInput, discloseClaimsPage, readClaimDetail, readClaimEvidenceReceipt,
   readClaimPage, readClaimQuoteAcceptanceReceipt, readClaimQuoteReview, readClaimQuotes,
-  type AccountClaimView,
+  type AccountClaimView, type ClaimStatus,
 } from "../../../../lib/account-claims.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
 import { readAccountSessionCookie } from "../../../../server/account/session.ts";
@@ -12,6 +12,7 @@ import { readAccountSessionCookie } from "../../../../server/account/session.ts"
 const selectionSchema = z.strictObject({
   page: z.string().regex(/^\d{1,10}$/).transform(Number).pipe(claimPageNumber).optional(),
   claim: z.uuid().transform((id) => id.toLowerCase()).optional(),
+  status: claimStatus.optional(),
 }).refine(({ page, claim }) => !claim || page !== undefined);
 
 const unavailable = "Claims are temporarily unavailable. Please try again.";
@@ -77,6 +78,12 @@ function claimsUpstream(request: Request, baseUrl: string, accessToken: string, 
   };
 }
 
+async function loadClaimPage(read: ReturnType<typeof claimsUpstream>, page: number, status?: ClaimStatus) {
+  const query = new URLSearchParams({ page: String(page), limit: String(claimPageSize) });
+  if (status) query.set("status", status);
+  return readClaimPage(await read(`/claims?${query}`), page, status);
+}
+
 export async function GET(request: Request) {
   const config = getAccountConfig();
   if (!config) return respond({ error: unavailable }, 503);
@@ -86,14 +93,14 @@ export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const selection = selectionSchema.safeParse(Object.fromEntries(query));
   if (!selection.success || query.size !== new Set(query.keys()).size) {
-    return respond({ error: "Choose a valid claim and page." }, 400);
+    return respond({ error: "Choose a valid claim, page or status." }, 400);
   }
 
-  const { page = 1, claim } = selection.data;
+  const { page = 1, claim, status } = selection.data;
   const read = claimsUpstream(request, config.baseUrl, session.accessToken, session.accessExpiresAt);
 
   try {
-    const pageData = readClaimPage(await read(`/claims?page=${page}&limit=${claimPageSize}`), page);
+    const pageData = await loadClaimPage(read, page, status);
     if (!claim) return respond(discloseClaimsPage(pageData));
 
     const selected = pageData.proofs.find(({ claimId }) => claimId === claim);
@@ -150,9 +157,9 @@ async function readClaimForm(request: Request) {
 async function acceptClaimQuote(
   form: z.infer<typeof claimQuoteAcceptanceInput>, send: ReturnType<typeof claimsUpstream>,
 ) {
-  const { claimId, page, quoteId, snapshot } = form;
+  const { claimId, page, listStatus, quoteId, snapshot } = form;
   try {
-    const { proofs } = readClaimPage(await send(`/claims?page=${page}&limit=${claimPageSize}`), page);
+    const { proofs } = await loadClaimPage(send, page, listStatus);
     const selected = proofs.find((claim) => claim.claimId === claimId);
     if (!selected) return respond({ error: missing }, 404);
     const path = `/claims/${selected.claimId}`;
@@ -198,9 +205,9 @@ export async function POST(request: Request) {
   }
   const form = claimEvidenceInput.safeParse(payload);
   if (!form.success) return respond({ error: "Enter a note of up to 1,000 characters for a valid claim." }, 400);
-  const { claimId, page, requestId, evidenceNote } = form.data;
+  const { claimId, page, listStatus, requestId, evidenceNote } = form.data;
   try {
-    const pageData = readClaimPage(await send(`/claims?page=${page}&limit=${claimPageSize}`), page);
+    const pageData = await loadClaimPage(send, page, listStatus);
     const selected = pageData.proofs.find((claim) => claim.claimId === claimId);
     if (!selected) return respond({ error: missing }, 404);
     const path = `/claims/${selected.claimId}`;

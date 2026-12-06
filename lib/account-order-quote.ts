@@ -11,7 +11,7 @@ const requiresIssueDate = new Set(["ACTIVE", "SUPERSEDED", "EXPIRED", "INVALIDAT
 const issuedAt = z.preprocess((value) => value === "" ? undefined : value, date.nullish());
 const quoteDataSchema = z.object({
   id, quoteNo: reference, quoteType: reference, versionNo: z.int().positive(), status: publishedStatuses,
-  subtotalAmount: amount.nonnegative(), deliveryAmount: amount.nonnegative(), adjustmentAmount: amount,
+  subtotalAmount: amount.nonnegative().default(0), deliveryAmount: amount.nonnegative().default(0), adjustmentAmount: amount.default(0),
   totalAmount: amount.nonnegative(), currency: z.string().regex(/^[A-Z]{3}$/), createdAt: date, issuedAt,
 });
 export const accountQuoteSummarySchema = quoteDataSchema.refine((quote) =>
@@ -22,8 +22,13 @@ const priceLineSchema = z.object({
   componentType: reference,
   description: z.string().max(500).nullish(),
   quantity: z.number().positive(),
-  unitAmount: amount,
-  lineAmount: amount,
+  unitAmount: amount.default(0),
+  lineAmount: amount.default(0),
+  maintenancePlan: z.object({
+    planCode: reference, policyVersion: reference,
+    coveredServices: z.array(reference).default([]), excludedServices: z.array(reference).default([]),
+    maxCompletedBenefits: z.int().nonnegative().default(0), periodMonths: z.int().nonnegative().default(0),
+  }).nullish(),
 });
 const priceLines = z.array(priceLineSchema.extend({
   ringItemId: z.union([id, z.literal(""), z.null()]).optional(),

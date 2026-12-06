@@ -17,10 +17,8 @@ import {
 } from "@/components/landing/landing-scroll-config";
 import { useLenis } from "@/components/landing/lenis-context";
 import { DesignCodeLookup } from "@/components/landing/design-code-lookup";
-import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
 
 export function AvantHero() {
-  const { production } = useStorefrontMode();
   const sectionRef = useRef<HTMLElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const ambientRef = useRef<HTMLDivElement>(null);
@@ -214,13 +212,13 @@ export function AvantHero() {
                   data-page-transition="collection"
                   data-page-transition-color="#fffaf6"
                   data-page-transition-fill="#fbfaf5"
-                  href={production ? "/collection/catalog" : "/collection"}
+                  href="/collection"
                   className={cn(
                     tw.btnPrimary,
                     "inline-flex min-w-[220px] items-center justify-center gap-2.5 px-7 py-3.5",
                   )}
                 >
-                  <span data-page-transition-content>{production ? "Browse rings" : "Design Now"}</span>
+                  <span data-page-transition-content>Browse rings</span>
                   <ArrowUpRight
                     data-page-transition-content
                     className="size-4"

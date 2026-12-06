@@ -37,6 +37,7 @@ const materialSchema = z.object({
   id: z.string(),
   name: z.string().trim().min(1),
   status: z.string(),
+  materialCode: z.string().optional().catch(undefined),
 });
 const storefrontMaterialCodes = ["WG14K", "WG18K", "YG18K", "RG18K", "PT950"] as const;
 export const publicCatalogMaterialCodeSchema = z.enum(storefrontMaterialCodes);
@@ -188,20 +189,25 @@ export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: Rea
   return url.href;
 }
 
-export async function readPublicRingSpecifications(id: string, read: ReadPublicApi) {
-  const { materials, packages, slots, estimateConfigurations } = await readPublicRingCatalogDetails(id, read);
+export async function readPublicRingSpecifications(
+  id: string, read: ReadPublicApi, preferredMaterialCode?: PublicCatalogMaterial["materialCode"],
+) {
+  const { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId } =
+    await readPublicRingCatalogDetails(id, read, preferredMaterialCode);
   const estimateVariants: PublicRingEstimateVariant[] = estimateConfigurations.map(
     ({ id, materialName, standardSize, minSize, maxSize }) => ({ id, materialName, standardSize, minSize, maxSize }),
   );
-  return { materials, packages, slots, estimateVariants };
+  return { materials, packages, slots, estimateVariants, preferredEstimateVariantId };
 }
 
-export async function readPublicRingSpecificationView(ring: PublicRingTemplate, read: ReadPublicApi) {
+export async function readPublicRingSpecificationView(
+  ring: PublicRingTemplate, read: ReadPublicApi, preferredMaterialCode?: PublicCatalogMaterial["materialCode"],
+) {
   const template = templateSchema.safeParse(ring).data;
   if (!template || !storefrontTemplateCodes.includes(template.templateCode)) return { state: "unavailable" as const };
   const templateId = template.id.toLowerCase();
   try {
-    const specifications = await readPublicRingSpecifications(templateId, read);
+    const specifications = await readPublicRingSpecifications(templateId, read, preferredMaterialCode);
     return { state: "complete" as const, specifications };
   } catch {
     try {
@@ -220,7 +226,9 @@ export async function readPublicRingSpecificationView(ring: PublicRingTemplate, 
   }
 }
 
-export async function readPublicRingCatalogDetails(id: string, read: ReadPublicApi) {
+export async function readPublicRingCatalogDetails(
+  id: string, read: ReadPublicApi, preferredMaterialCode?: PublicCatalogMaterial["materialCode"],
+) {
   if (!uuid.safeParse(id).success) throw new Error("Invalid ring template ID");
   const [configuration, resizePolicies] = await Promise.all([
     read(`/catalog/templates/${id}/configuration-options`).then((response) => specificationsSchema.parse(response)),
@@ -287,5 +295,12 @@ export async function readPublicRingCatalogDetails(id: string, read: ReadPublicA
     }
   }
 
-  return { materials, packages, slots, estimateConfigurations };
+  const preferredMaterials = preferredMaterialCode
+    ? data.availableMaterials.filter(({ materialCode }) => materialCode === preferredMaterialCode)
+    : [];
+  const preferredEstimateVariantId = preferredMaterials.length === 1
+    ? estimateConfigurations.find(({ materialId }) => materialId === preferredMaterials[0].id)?.id
+    : undefined;
+
+  return { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId };
 }

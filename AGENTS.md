@@ -7,7 +7,7 @@ Read `docs/CURRENT_STATE.md` first. Read `docs/DECISIONS.md` only when the task 
 - Scope is this repository unless the user explicitly names another project.
 - Brand: Memora. Folder remains `bioring-web`. Preserve existing uncommitted work.
 - Keep catalog, Studio and Cart open to guests. Before Create Order, any Fingerprint or SoundWave item requires a signed-in customer. All-NONE can proceed as a guest after email verification.
-- Prototype uses browser-local data and mocked operations. Do not enable real APIs or payments without a request.
+- Integrate released APIs into the approved feature pages and URLs. Keep browser-local workflows in development and keep unfinished actions out of the live record path.
 - Use `../bioring-web-portal/docs/new-flow/` for the current main flows. `docs/DECISIONS.md` records customer web decisions and local implementation details. `docs/new-flows/` is historical.
 - Inspect only the relevant files. Use targeted `rg` searches and bounded reads, not a repository dump.
 - Give brief progress updates. Avoid repeated approvals, restating plans, and running the same successful checks twice.

@@ -252,7 +252,6 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
     <main className="min-h-svh bg-ring-background px-5 pb-14 text-ring-primary sm:px-8">
       <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 py-6">
         <Link href="/" aria-label="Memora home"><MemoraLogo /></Link>
-        <Link href="/profile" className={textButton}>Back to My Memora</Link>
       </header>
 
       <section
@@ -299,7 +298,7 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
               </fieldset>
             </form>
             <div className="mt-6 grid gap-4 border-t border-ring-primary/12 pt-5">
-              <Link href="/account/orders" className={textButton}>Orders</Link>
+              <Link href="/order-status" className={textButton}>Orders</Link>
               <Link href="/account/claims" className={textButton}>Claims</Link>
               <Link href="/account/memory" className={textButton}>My Memories</Link>
               {consultationEnabled && <Link href="/account/consultation" className={textButton}>Consultation</Link>}

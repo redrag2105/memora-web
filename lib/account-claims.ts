@@ -5,10 +5,11 @@ export const claimPageNumber = z.int().min(1).max(2_147_483_647);
 const id = z.uuid().transform((value) => value.toLowerCase());
 const date = z.iso.datetime({ offset: true });
 const reference = z.string().min(1).max(120);
-const claimStatus = z.enum([
+export const claimStatus = z.enum([
   "DRAFT", "SUBMITTED", "TRIAGE_PENDING", "INSPECTION_REQUIRED", "DECISION_PENDING",
   "RESOLUTION_IN_PROGRESS", "READY_FOR_RETURN", "CLOSED", "REJECTED", "CANCELLED",
 ]);
+export type ClaimStatus = z.infer<typeof claimStatus>;
 const claimSummary = z.object({
   claimId: id,
   claimNo: reference,
@@ -53,6 +54,7 @@ export const claimQuoteAcceptanceInput = z.strictObject({
   action: z.literal("acceptQuote"),
   claimId: id,
   page: claimPageNumber,
+  listStatus: claimStatus.optional(),
   quoteId: id,
   snapshot: quoteSnapshot,
   confirmed: z.literal(true),
@@ -62,6 +64,7 @@ export const claimEvidenceNote = z.string().trim().min(1).max(1000);
 export const claimEvidenceReceipt = z.object({ evidenceId: id, createdAt: date });
 export const claimEvidenceInput = z.strictObject({
   claimId: id, page: claimPageNumber, requestId: z.uuidv4().transform((value) => value.toLowerCase()), evidenceNote: claimEvidenceNote,
+  listStatus: claimStatus.optional(),
 });
 const evidenceEntry = claimEvidenceReceipt.extend({ evidenceNote: claimEvidenceNote });
 const detailFields = z.object({ handedOverAt: date, timeline, evidence: z.array(evidenceEntry).default([]) });
@@ -102,11 +105,12 @@ const serviceQuoteWithLines = publishedQuote.extend({
   items: z.array(quoteReviewLine.extend({ ringItemId: id.nullish() })).min(1).max(30),
 });
 
-export function readClaimPage(payload: unknown, page: number) {
+export function readClaimPage(payload: unknown, page: number, status?: ClaimStatus) {
   const { data, meta } = pageResponse.parse(payload);
   const available = Math.max(0, meta.total - (page - 1) * claimPageSize);
   if (meta.page !== page || meta.totalPages !== Math.ceil(meta.total / claimPageSize) ||
-      data.length !== Math.min(claimPageSize, available) || new Set(data.map(({ claimId }) => claimId)).size !== data.length) {
+      data.length !== Math.min(claimPageSize, available) || new Set(data.map(({ claimId }) => claimId)).size !== data.length ||
+      (status !== undefined && data.some((row) => row.status !== status))) {
     throw new Error("Unexpected claim page");
   }
   return { proofs: data, page, totalPages: meta.totalPages };

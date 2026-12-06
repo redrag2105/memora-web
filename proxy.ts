@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { productionDestination } from "@/lib/storefront-mode";
+import { storefrontDestination } from "@/lib/storefront-mode";
 import { getStorefrontMode } from "@/server/storefront-mode";
 
 export function proxy(request: NextRequest) {
-  const destination = productionDestination(request.nextUrl.pathname, getStorefrontMode());
+  const destination = storefrontDestination(request.nextUrl.pathname, getStorefrontMode());
   if (!destination) return NextResponse.next();
 
   return NextResponse.redirect(new URL(destination, request.url), {
@@ -13,6 +13,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/demo/:path*", "/design/:path*", "/product/:path*", "/cart", "/profile", "/order-status",
-    "/orders/:path*", "/collection/:path*"],
+  matcher: ["/demo/:path*", "/design/:path*", "/product/:path*", "/cart", "/orders/:path*", "/collection/:path*"],
 };

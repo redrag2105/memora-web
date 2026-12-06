@@ -8,7 +8,6 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowUpRight } from "lucide-react";
 import { landingScrollTrigger } from "../landing-scroll-config";
 import { useLenis } from "../lenis-context";
-import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
 import { cn } from "@/lib/utils";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -112,7 +111,6 @@ function MemoraMeltWordmark() {
 }
 
 export function SectionMemoraMelt() {
-  const { production } = useStorefrontMode();
   const sectionRef = useRef<HTMLElement>(null);
   const lenis = useLenis();
 
@@ -278,14 +276,14 @@ export function SectionMemoraMelt() {
       />
       <div className="memora-melt-cta pointer-events-none sticky top-[30svh] z-[90] mr-[clamp(1.25rem,4vw,4.5rem)] ml-auto h-0 w-fit opacity-0 max-md:top-[34svh] max-md:mr-5">
         <Link
-          href={production ? "/collection/catalog" : "/collection"}
+          href="/collection"
           data-page-transition="collection"
           data-page-transition-color="#fbfaf5"
           data-page-transition-fill="#fbfaf5"
           className={cn(
             "memora-melt-cta-button group pointer-events-auto relative grid size-[8.75rem] place-items-center rounded-full border border-[#090706]/18 bg-[#fbfaf5]/34 text-[#090706] shadow-[0_22px_70px_rgba(23,56,68,0.13),inset_0_1px_0_rgba(255,255,255,0.72)] backdrop-blur-md transition-all duration-500 hover:-translate-y-1 hover:border-[#090706]/38 hover:bg-[#fbfaf5]/52 hover:shadow-[0_28px_90px_rgba(23,56,68,0.18),inset_0_1px_0_rgba(255,255,255,0.86)] focus-visible:ring-2 focus-visible:ring-[#090706]/35 focus-visible:ring-offset-2 focus-visible:ring-offset-[#eee7dc] focus-visible:outline-none max-md:size-[7.5rem]",
           )}
-          aria-label={production ? "Browse rings" : "Design Now"}
+          aria-label="Browse rings"
         >
           <span
             className="absolute inset-[0.55rem] rounded-full border border-[#090706]/12"
@@ -309,7 +307,7 @@ export function SectionMemoraMelt() {
               dominantBaseline="middle"
             >
               <textPath href="#designNowOrbit" startOffset="0%">
-                {production ? "Browse Rings | Browse Rings | Browse | " : "Design Now | Design Now | Design N |"}
+                Browse Rings | Browse Rings | Browse |
               </textPath>
             </text>
           </svg>

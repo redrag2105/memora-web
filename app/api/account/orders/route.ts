@@ -1,21 +1,32 @@
 import { z } from "zod";
+import { finalQuoteConfirmationInput } from "../../../../lib/account-final-confirmation.ts";
 import { readPublishedOrderQuote } from "../../../../lib/account-order-quote.ts";
 import { readOrderTimeline } from "../../../../lib/account-order-timeline.ts";
 import {
-  readAccountOrderDetail, readOrderConfirmations, readOrderConsents, readOrderInvoice, readOrderPage, readOrderPayment,
-  readOrderPayments, readOrderPersonalizationSources, readOrderPickupProgress, readOrderQuotes, readOrderReceipt, readOrderRings, readRingVersions,
+  accountPickupProgressSchema, customerIdentityRequired, orderListPath, orderListStatusSchema, readAccountOrderDetail,
+  readOrderConfirmations, readOrderConsents, readOrderInvoice, readOrderPage, readOrderPayment,
+  readOrderPayments, readOrderPersonalizationSources, readOrderPickupProgress, readOrderPickupSession, readOrderQuotes, readOrderReceipt,
+  readOrderRings, readRingReplacementCertificates, readRingVersions,
 } from "../../../../lib/account-orders.ts";
-import { readFingerprintConstraints } from "../../../../lib/account-ring-constraints.ts";
+import { readActivePersonalizationEvidence, readFingerprintConstraints } from "../../../../lib/account-ring-constraints.ts";
+import { readSoundwaveSourceSummary, soundwaveSourceScope } from "../../../../lib/account-soundwave-source.ts";
+import { readRingSourceProcessing, selectRingProcessingSource } from "../../../../lib/account-source-processing.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
-import { readSalesDocumentPdf } from "../../../../server/account/sales-document.ts";
-import { readAccountSessionCookie } from "../../../../server/account/session.ts";
+import {
+  finalQuoteConfirmationEnabled, readFinalQuoteAudit, readFinalQuoteWrite, reviewFinalQuote,
+} from "../../../../server/account/final-confirmation.ts";
+import { canWatchPayosAttempt, paymentStatusStreamEnabled, readPaymentSucceededSignal } from "../../../../server/account/payment-status-stream.ts";
+import { readSalesDocumentPdf, salesDocumentDownload } from "../../../../server/account/sales-document.ts";
+import { readAccountSessionCookie, type AccountSession } from "../../../../server/account/session.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const querySchema = z.strictObject({
   page: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive()).optional(),
+  status: orderListStatusSchema.optional(),
   order: id.optional(),
   receipt: id.optional(),
   payment: id.optional(),
+  paymentUpdate: z.literal("once").optional(),
   ring: id.optional(),
   pickup: z.literal("status").optional(),
   timeline: z.literal("activity").optional(),
@@ -23,12 +34,18 @@ const querySchema = z.strictObject({
   quoteVersion: z.string().regex(/^\d{1,10}$/).transform(Number).pipe(z.int().min(1).max(2147483647)).optional(),
   placement: id.optional(),
   placementVersion: id.optional(),
+  wavecode: id.optional(),
+  wavecodeVersion: id.optional(),
+  processing: id.optional(),
+  processingVersion: id.optional(),
   download: z.literal("pdf").optional(),
-}).refine(({ page, order, receipt, payment, ring, pickup, timeline, quote, quoteVersion, placement, placementVersion, download }) => {
-  const subviews = [payment, ring, pickup, timeline, quote, placement].filter(Boolean).length;
-  return !(page && order) && (!(receipt || download || subviews) || Boolean(order)) &&
-    subviews + Number(Boolean(receipt)) <= 1 && !(download && subviews) &&
-    Boolean(quote) === Boolean(quoteVersion) && Boolean(placement) === Boolean(placementVersion);
+}).refine(({ page, status, order, receipt, payment, paymentUpdate, ring, pickup, timeline, quote, quoteVersion, placement, placementVersion,
+  wavecode, wavecodeVersion, processing, processingVersion, download }) => {
+  const subviews = [payment, ring, pickup, timeline, quote, placement, wavecode, processing].filter(Boolean).length;
+  return !((page || status) && order) && (!(receipt || download || subviews) || Boolean(order)) &&
+    subviews + Number(Boolean(receipt)) <= 1 && !(download && subviews) && (!paymentUpdate || Boolean(payment)) &&
+    Boolean(quote) === Boolean(quoteVersion) && Boolean(placement) === Boolean(placementVersion) &&
+    Boolean(wavecode) === Boolean(wavecodeVersion) && Boolean(processing) === Boolean(processingVersion);
 });
 
 const unavailable = "Orders are temporarily unavailable. Please try again.";
@@ -36,6 +53,12 @@ const missing = "This order or document is unavailable.";
 const documentUnavailable = "This document is temporarily unavailable. Please try again.";
 const paymentUnavailable = "Payment details are temporarily unavailable. Please try again.";
 const placementUnavailable = "Engraving limits are unavailable for this ring.";
+const wavecodeUnavailable = "SoundWave source details are temporarily unavailable. Please try again.";
+const processingUnavailable = "Source processing status is temporarily unavailable. Please try again.";
+const confirmationStale = "This quote can no longer be confirmed. Refresh the order and review its current quote.";
+const confirmationUncertain = "We could not verify whether the quote was confirmed. Check its status before continuing.";
+const confirmationSignIn = "Sign in again to confirm the final quote.";
+const noPrimaryIdentity = z.object({ statusCode: z.literal(200), data: z.object({ primary: z.null() }) });
 
 class OrderReadError extends Error {
   readonly status: number;
@@ -48,6 +71,40 @@ class OrderReadError extends Error {
 
 function respond(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+function noPaymentUpdate() {
+  return new Response(null, { status: 204, headers: { "Cache-Control": "private, no-store" } });
+}
+
+function ordersUpstream(baseUrl: string, { accessToken, accessExpiresAt }: AccountSession, signal: AbortSignal) {
+  return async function fetchRecord(path: string, accept: "application/json" | "application/pdf" | "text/event-stream", write?: { quoteId: string }) {
+    signal.throwIfAborted();
+    if (accessExpiresAt <= Date.now()) throw new OrderReadError(401);
+    const response = await fetch(baseUrl + path, {
+      headers: { Accept: accept, Authorization: `Bearer ${accessToken}`, ...(write && { "Content-Type": "application/json" }) },
+      ...(write && { method: "POST", body: JSON.stringify(write) }),
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+      signal,
+    });
+    if (!response.ok || (write && response.status !== 200)) {
+      void response.body?.cancel().catch(() => undefined);
+      throw new OrderReadError(response.ok ? 502 : response.status);
+    }
+    return response;
+  };
+}
+
+type ReadOrderRecord = (path: string) => Promise<unknown>;
+
+async function readExactQuote(read: ReadOrderRecord, orderId: string, quoteId: string, version: number, rings: ReturnType<typeof readOrderRings>) {
+  const path = `/orders/${orderId}/quotes`;
+  const selected = readOrderQuotes(await read(path), orderId).find(({ id, versionNo }) => id === quoteId && versionNo === version);
+  if (!selected) return null;
+  const quotePayload = await read(`${path}/${quoteId}`);
+  return { quotePayload, detail: readPublishedOrderQuote(quotePayload, selected, rings) };
 }
 
 async function readSection<T>(read: () => Promise<T>, allowMissing = false) {
@@ -77,40 +134,42 @@ export async function GET(request: Request) {
   }
 
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]);
-  const { baseUrl } = config;
-  const { accessToken, accessExpiresAt } = session;
-  async function fetchRecord(path: string, accept: "application/json" | "application/pdf") {
-    if (accessExpiresAt <= Date.now()) throw new OrderReadError(401);
-    const response = await fetch(baseUrl + path, {
-      headers: { Accept: accept, Authorization: `Bearer ${accessToken}` },
-      credentials: "omit",
-      cache: "no-store",
-      redirect: "error",
-      signal,
-    });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new OrderReadError(response.status);
-    }
-    return response;
-  }
+  const fetchRecord = ordersUpstream(config.baseUrl, session, signal);
   const read = async (path: string): Promise<unknown> => (await fetchRecord(path, "application/json")).json();
 
   const {
-    order: orderId, page = 1, receipt: transactionId, payment: paymentId, ring: ringId, pickup, timeline,
-    quote: quoteId, quoteVersion, placement: placementRingId, placementVersion, download,
+    order: orderId, page = 1, status, receipt: transactionId, payment: paymentId, paymentUpdate, ring: ringId, pickup, timeline,
+    quote: quoteId, quoteVersion, placement: placementRingId, placementVersion, wavecode: wavecodeRingId, wavecodeVersion,
+    processing: processingRingId, processingVersion, download,
   } = selection.data;
+  if (paymentUpdate) {
+    if (!paymentStatusStreamEnabled()) return respond({ error: paymentUnavailable }, 404);
+    if (request.headers.get("Sec-Fetch-Site") !== "same-origin") {
+      return respond({ error: paymentUnavailable }, 403);
+    }
+  }
   try {
     // The BE scopes both Order reads to the bearer account and omits customer identity fields.
     if (!orderId) {
-      return respond(readOrderPage(await read(`/orders?page=${page}&limit=12`), page));
+      try {
+        return respond(readOrderPage(await read(orderListPath(page, status)), page, status));
+      } catch (cause) {
+        if (cause instanceof OrderReadError && cause.status === 400) {
+          // Commerce rejects signed-in list requests that lack a primary customer identity.
+          const identity = await readSection(() => read("/identities/me"));
+          if (identity.state === "ready" && noPrimaryIdentity.safeParse(identity.value).success) {
+            return respond({ code: customerIdentityRequired, error: "Account orders require a customer identity." }, 403);
+          }
+        }
+        throw cause;
+      }
     }
 
     const path = `/orders/${orderId}`;
     const payload = await read(path);
     const detail = readAccountOrderDetail(payload, orderId);
     if (!detail) return respond({ error: missing }, 404);
-    const { order, nextPayment } = detail;
+    const { order, nextPayment, cancellation } = detail;
 
     if (download) {
       const documentPath = transactionId ? `${path}/payments/${transactionId}/receipt` : `${path}/invoice`;
@@ -122,14 +181,7 @@ export async function GET(request: Request) {
       }
 
       const pdf = await readSalesDocumentPdf(await fetchRecord(`${documentPath}?format=pdf`, "application/pdf"), signal);
-      const filename = transactionId ? `receipt-${transactionId}.pdf` : `invoice-${orderId}.pdf`;
-      return new Response(pdf, { headers: {
-        "Cache-Control": "private, no-store",
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${filename}"`,
-        "Content-Length": String(pdf.length),
-        "X-Content-Type-Options": "nosniff",
-      } });
+      return salesDocumentDownload(pdf, orderId, transactionId);
     }
 
     if (transactionId) {
@@ -139,19 +191,48 @@ export async function GET(request: Request) {
     }
 
     if (paymentId) {
-      const payment = readOrderPayment(await read(`${path}/payments/${paymentId}`), orderId, paymentId);
-      return payment ? respond({ order, payment }) : respond({ error: "This payment is unavailable." }, 404);
+      const paymentPayload = await read(`${path}/payments/${paymentId}`);
+      const payment = readOrderPayment(paymentPayload, orderId, paymentId);
+      if (!payment) return respond({ error: "This payment is unavailable." }, 404);
+      const canWatchStatus = paymentStatusStreamEnabled() && canWatchPayosAttempt(paymentPayload, payment);
+      if (!paymentUpdate) return respond({ order, payment, ...(canWatchStatus && { canWatchStatus }) });
+      if (!canWatchStatus) return noPaymentUpdate();
+
+      const waitMs = Math.min(30_000, session.accessExpiresAt - Date.now());
+      if (waitMs <= 0) return noPaymentUpdate();
+      const updateSignal = AbortSignal.any([request.signal, AbortSignal.timeout(waitMs)]);
+      try {
+        const openEvents = ordersUpstream(config.baseUrl, session, updateSignal);
+        const stream = await openEvents(`${path}/payments/stream`, "text/event-stream");
+        return await readPaymentSucceededSignal(stream, orderId, paymentId, updateSignal)
+          ? respond({ refresh: true }) : noPaymentUpdate();
+      } catch (cause) {
+        if (updateSignal.aborted) return noPaymentUpdate();
+        throw cause;
+      }
     }
 
     if (timeline) return respond(readOrderTimeline(await read(`${path}/timeline`), order));
 
     const rings = readOrderRings(payload);
-    if (quoteId) {
-      const selected = readOrderQuotes(await read(`${path}/quotes`), orderId)
-        .find(({ id, versionNo }) => id === quoteId && versionNo === quoteVersion);
+    if (quoteId && quoteVersion) {
+      const selected = await readExactQuote(read, orderId, quoteId, quoteVersion, rings);
       if (!selected) return respond({ error: "This quote is unavailable for this order." }, 404);
-      const quote = readPublishedOrderQuote(await read(`${path}/quotes/${quoteId}`), selected, rings);
-      return quote ? respond(quote) : respond({ error: "This quote changed. Refresh the order to see its latest details." }, 409);
+      const { detail, quotePayload } = selected;
+      if (!detail) return respond({ error: "This quote changed. Refresh the order to see its latest details." }, 409);
+      if (finalQuoteConfirmationEnabled()) {
+        const current = reviewFinalQuote({ orderId, orderPayload: payload, quotePayload, detail, secret: config.secret });
+        if (current?.quote.status === "ISSUED") return respond({ ...detail, review: current.review });
+        if (current?.quote.status === "ACCEPTED") {
+          const receipt = await readSection(async () => readFinalQuoteAudit(
+            await read(`${path}/final-confirmations`), orderId, current.quote, current.items, current.status,
+          ));
+          if (receipt.state === "ready" && receipt.value) {
+            return respond({ ...detail, confirmation: { ...receipt.value, snapshot: current.review.snapshot } });
+          }
+        }
+      }
+      return respond(detail);
     }
     if (placementRingId) {
       const ring = rings.find(({ id }) => id === placementRingId);
@@ -170,18 +251,100 @@ export async function GET(request: Request) {
       });
       return limits ? respond(limits) : respond({ error: placementUnavailable }, 404);
     }
+    if (wavecodeRingId && wavecodeVersion) {
+      const ring = rings.find(({ id }) => id === wavecodeRingId);
+      if (ring?.personalizationPackage !== "SOUNDWAVE") return respond({ error: missing }, 404);
+      const versionChanged = "The current ring version changed. Reopen its version history.";
+      if (ring.currentVersionId !== wavecodeVersion) return respond({ error: versionChanged }, 409);
+      const view = { orderId, ringId: wavecodeRingId, versionId: wavecodeVersion };
+      const empty = { ...view, source: { state: "unavailable" } };
+      const readEvidence = () => readActivePersonalizationEvidence(orderId, wavecodeRingId, read, "SOUNDWAVE");
+      const evidence = await readEvidence();
+      if (!evidence) return respond(empty);
+      const scope = soundwaveSourceScope(evidence, rings);
+      if (!scope) return respond(empty);
+
+      const source = readSoundwaveSourceSummary(await read(`/personalization-sources/${evidence.sourceId}/wavecode`));
+      const [latest, currentEvidence] = await Promise.all([read(path), readEvidence()]);
+      const currentRings = readOrderRings(latest);
+      const currentRing = currentRings.find(({ id }) => id === wavecodeRingId);
+      if (!readAccountOrderDetail(latest, orderId) || currentRing?.currentVersionId !== wavecodeVersion ||
+        currentRing.personalizationPackage !== "SOUNDWAVE") {
+        return respond({ error: versionChanged }, 409);
+      }
+      if (currentEvidence?.sourceId !== evidence.sourceId || currentEvidence.consentId !== evidence.consentId ||
+        currentEvidence.bindingMode !== evidence.bindingMode || soundwaveSourceScope(currentEvidence, currentRings) !== scope) {
+        return respond(empty);
+      }
+      return respond({ ...view, source, ...(source.state === "ready" && scope === "shared" && { sharedSource: true }) });
+    }
+
+    if (processingRingId && processingVersion) {
+      const ring = rings.find(({ id }) => id === processingRingId);
+      const kind = ring?.personalizationPackage;
+      if (!ring || (kind !== "FINGERPRINT" && kind !== "SOUNDWAVE")) return respond({ error: missing }, 404);
+      const versionChanged = "The current ring version changed. Reopen its version history.";
+      if (ring.currentVersionId !== processingVersion) return respond({ error: versionChanged }, 409);
+      const view = { orderId, ringId: processingRingId, versionId: processingVersion };
+      const empty = { ...view, processing: { state: "unavailable" } };
+      const sourcePath = `${path}/personalization-sources`;
+      const sourceForRing = (sources: unknown, records: typeof rings) =>
+        selectRingProcessingSource(sources, processingRingId, kind, records);
+      const source = sourceForRing(await read(sourcePath), rings);
+      if (!source) return respond(empty);
+
+      const value = readRingSourceProcessing(await read(`/personalization-sources/${source.sourceId}/processing`), source.sourceId, kind);
+      const [latest, latestSources] = await Promise.all([read(path), read(sourcePath)]);
+      const latestRings = readOrderRings(latest);
+      const current = latestRings.find(({ id }) => id === processingRingId);
+      if (!readAccountOrderDetail(latest, orderId) || current?.currentVersionId !== processingVersion ||
+        current.personalizationPackage !== kind) return respond({ error: versionChanged }, 409);
+      const currentSource = sourceForRing(latestSources, latestRings);
+      if (currentSource?.sourceId !== source.sourceId || currentSource.bindingMode !== source.bindingMode ||
+        currentSource.ringScope !== source.ringScope) return respond(empty);
+      return respond({ ...view, processing: { state: "ready", value } });
+    }
 
     const storeHandoverStatusAvailable = order.fulfillmentMode === "PICKUP" && rings.length > 0 &&
-      rings.every(({ personalizationPackage }) => personalizationPackage === "NONE");
+      rings.every(({ personalizationPackage }) => personalizationPackage !== undefined);
     if (pickup) {
       if (!storeHandoverStatusAvailable) return respond({ error: "Store handover status is unavailable for this order." }, 404);
-      return respond(readOrderPickupProgress(await read(`${path}/handover`)));
+      const handoverPath = `${path}/handover`;
+      const progress = readOrderPickupProgress(await read(handoverPath), order.status);
+      if (!progress.sessionId) return respond(accountPickupProgressSchema.parse(progress));
+
+      const sessionId = progress.sessionId;
+      const session = await readSection(async () => readOrderPickupSession(
+        await read(`/fulfillment/handover-sessions/${sessionId}`), sessionId,
+      ));
+      if (session.state !== "ready") return respond(accountPickupProgressSchema.parse(progress));
+
+      const latest = readOrderPickupProgress(await read(handoverPath), order.status);
+      const { status, expiresAt, verifiedAt, verificationExpiresAt } = session.value;
+      if (latest.sessionId !== sessionId || latest.status !== status || latest.appointmentId !== progress.appointmentId) {
+        return respond(accountPickupProgressSchema.parse(latest));
+      }
+      const verification = status === "VERIFIED" && verifiedAt ? {
+        verifiedAt,
+        ...(verificationExpiresAt && Date.parse(verificationExpiresAt) > Date.parse(verifiedAt) && { verificationExpiresAt }),
+      } : {};
+      return respond(accountPickupProgressSchema.parse({
+        ...latest, sessionDetails: { expiresAt, ...verification },
+      }));
     }
     if (ringId) {
       const ring = rings.find(({ id }) => id === ringId);
       if (!ring) return respond({ error: "This ring is unavailable." }, 404);
-      const versions = readRingVersions(await read(`${path}/items/${ring.id}/versions`), orderId, ring);
-      return respond({ order, ring: { id: ring.id, itemNo: ring.itemNo, templateName: ring.templateName }, versions });
+      const ringPath = `${path}/items/${ring.id}`;
+      const certificatesEligible = order.fulfillmentMode === "PICKUP" && ["READY_FOR_HANDOVER", "COMPLETED"].includes(order.status);
+      const [versions, replacementCertificates] = await Promise.all([
+        read(`${ringPath}/versions`).then((details) => readRingVersions(details, orderId, ring)),
+        certificatesEligible ? readSection(async () => readRingReplacementCertificates(await read(ringPath), orderId, ring)) : undefined,
+      ]);
+      return respond({
+        order, ring: { id: ring.id, itemNo: ring.itemNo, templateName: ring.templateName }, versions, replacementCertificates,
+        ...(ring.personalizationPackage === "SOUNDWAVE" && { soundwaveSourceAvailable: true }),
+      });
     }
 
     const [quotes, confirmations, payments, invoice, consents, personalizationSources] = await Promise.all([
@@ -192,7 +355,7 @@ export async function GET(request: Request) {
       readSection(async () => readOrderConsents(await read(`${path}/consents`), orderId)),
       readSection(async () => readOrderPersonalizationSources(await read(`${path}/personalization-sources`))),
     ]);
-    return respond({ order, rings: rings.map(({ id, itemNo, templateName }) => ({ id, itemNo, templateName })),
+    return respond({ order, cancellation, rings: rings.map(({ id, itemNo, templateName }) => ({ id, itemNo, templateName })),
       storeHandoverStatusAvailable, quotes, confirmations, nextPayment, payments, invoice, consents, personalizationSources });
   } catch (cause) {
     if (cause instanceof OrderReadError) {
@@ -207,7 +370,104 @@ export async function GET(request: Request) {
     return respond({ error: timeline ? "Order activity is temporarily unavailable. Please try again."
       : quoteId ? "Quote details are temporarily unavailable. Please try again."
       : placementRingId ? placementUnavailable
+      : wavecodeRingId ? wavecodeUnavailable
+      : processingRingId ? processingUnavailable
       : pickup ? "Store handover status is temporarily unavailable. Please try again."
       : paymentId ? paymentUnavailable : download ? documentUnavailable : unavailable }, 502);
+  }
+}
+
+async function readConfirmationInput(request: Request) {
+  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") return null;
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0;
+  let body = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return finalQuoteConfirmationInput.safeParse(JSON.parse(body + decoder.decode())).data ?? null;
+      size += value.byteLength;
+      if (size > 1024) return null;
+      body += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    return null;
+  } finally {
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
+
+export async function POST(request: Request) {
+  if (!finalQuoteConfirmationEnabled()) return respond({ error: "Quote confirmation is unavailable." }, 404);
+  const config = getAccountConfig();
+  if (!config) return respond({ error: unavailable }, 503);
+  const url = new URL(request.url);
+  if (request.headers.get("Origin") !== (config.origin ?? url.origin)) {
+    return respond({ error: "This account request could not be verified." }, 403);
+  }
+  const session = readAccountSessionCookie(request.headers.get("Cookie"), config.secret);
+  if (!session || session.accessExpiresAt <= Date.now()) return respond({ error: confirmationSignIn }, 401);
+  const input = !url.search ? await readConfirmationInput(request) : null;
+  if (!input) return respond({ error: "Review the current quote and approve the ring configuration." }, 400);
+
+  const { orderId, quoteId, quoteVersion, snapshot } = input;
+  const { baseUrl, secret } = config;
+  const account = session;
+  const path = `/orders/${orderId}`;
+  const audit = `${path}/final-confirmations`;
+  function openUpstream(timeout: number) {
+    return ordersUpstream(baseUrl, account, AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]));
+  }
+  async function readCurrent(read: ReadOrderRecord) {
+    const orderPayload = await read(path);
+    if (!readAccountOrderDetail(orderPayload, orderId)) throw new OrderReadError(404);
+    const selected = await readExactQuote(read, orderId, quoteId, quoteVersion, readOrderRings(orderPayload));
+    if (!selected?.detail) return null;
+    const current = reviewFinalQuote({ orderId, orderPayload, quotePayload: selected.quotePayload, detail: selected.detail, secret });
+    return current?.review.snapshot === snapshot ? current : null;
+  }
+  async function recover(read: ReadOrderRecord, current: NonNullable<Awaited<ReturnType<typeof readCurrent>>>) {
+    return current.quote.status === "ACCEPTED"
+      ? readFinalQuoteAudit(await read(audit), orderId, current.quote, current.items, current.status)
+      : null;
+  }
+
+  const fetchRecord = openUpstream(12_000);
+  const read: ReadOrderRecord = async (record) => (await fetchRecord(record, "application/json")).json();
+  let attempted = false;
+  try {
+    const current = await readCurrent(read);
+    if (!current) return respond({ error: confirmationStale }, 409);
+    if (current.quote.status === "ACCEPTED") {
+      const existing = await recover(read, current);
+      return existing ? respond(existing) : respond({ error: confirmationUncertain }, 502);
+    }
+    attempted = true;
+    const response = await fetchRecord(audit, "application/json", { quoteId });
+    const receipt = readFinalQuoteWrite(await response.json(), orderId, quoteId, current.items);
+    if (receipt) return respond(receipt);
+    throw new OrderReadError(502);
+  } catch (cause) {
+    const status = cause instanceof OrderReadError ? cause.status : 502;
+    if (attempted && status !== 401 && !request.signal.aborted) {
+      // A fresh read deadline also covers a write that committed before its response timed out.
+      const check = openUpstream(6_000);
+      const readBack: ReadOrderRecord = async (record) => (await check(record, "application/json")).json();
+      try {
+        const latest = await readCurrent(readBack);
+        const receipt = latest ? await recover(readBack, latest) : null;
+        if (receipt) return respond(receipt);
+      } catch {
+        return respond({ error: confirmationUncertain }, 502);
+      }
+    }
+    if (status === 401) return respond({ error: confirmationSignIn }, 401);
+    if ([403, 404].includes(status)) return respond({ error: missing }, 404);
+    if (status === 429) return respond({ error: "Too many attempts. Wait a moment, then check the quote status." }, 429);
+    if ([400, 409, 422].includes(status)) return respond({ error: confirmationStale }, 409);
+    return respond({ error: attempted ? confirmationUncertain : unavailable }, 502);
   }
 }

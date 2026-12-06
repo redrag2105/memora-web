@@ -7,10 +7,10 @@ import { AccountClaimEvidence } from "@/components/account/account-claim-evidenc
 import { AccountClaimQuoteAcceptance } from "@/components/account/account-claim-quote-acceptance";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import {
-  accountClaimsPageSchema, accountClaimViewSchema, type AccountClaimsPage, type AccountClaimView,
+  accountClaimsPageSchema, accountClaimViewSchema, claimStatus, type AccountClaimsPage, type AccountClaimView, type ClaimStatus,
 } from "@/lib/account-claims";
 
-type Selection = { page: number; claimId?: string };
+type Selection = { page: number; claimId?: string; status?: ClaimStatus };
 type View =
   | { state: "loading" | "signed-out" }
   | { state: "error"; message: string }
@@ -41,6 +41,7 @@ function ClaimTime({ value }: { value: string }) {
 async function requestClaims(selection: Selection, signal: AbortSignal): Promise<View> {
   const query = new URLSearchParams({ page: String(selection.page) });
   if (selection.claimId) query.set("claim", selection.claimId);
+  if (selection.status) query.set("status", selection.status);
   const request = () => fetch(`/api/account/claims?${query}`, {
     credentials: "same-origin", cache: "no-store", redirect: "error", signal,
   });
@@ -67,7 +68,9 @@ async function requestClaims(selection: Selection, signal: AbortSignal): Promise
   return { state: "list", result };
 }
 
-function ClaimDetail({ result, retry, page }: { result: AccountClaimView; retry: () => Promise<boolean>; page: number }) {
+function ClaimDetail({ result, retry, page, listStatus }: {
+  result: AccountClaimView; retry: () => Promise<boolean>; page: number; listStatus?: ClaimStatus;
+}) {
   const { detail, quotes } = result;
   return (
     <div className="grid gap-4">
@@ -87,7 +90,7 @@ function ClaimDetail({ result, retry, page }: { result: AccountClaimView; retry:
           </ol>
         )}
       </section>
-      <AccountClaimEvidence key={detail.summary.claimId} detail={detail} page={page} refresh={retry} className={panelClass} />
+      <AccountClaimEvidence key={detail.summary.claimId} detail={detail} page={page} listStatus={listStatus} refresh={retry} className={panelClass} />
       <section className={panelClass} aria-labelledby="service-quotes-heading">
         <h3 id="service-quotes-heading" className="text-lg font-semibold">Service quotes</h3>
         {quotes.state === "unavailable" ? (
@@ -110,7 +113,7 @@ function ClaimDetail({ result, retry, page }: { result: AccountClaimView; retry:
                   <>
                     {!quote.validUntil && <p className="mt-1">No expiration date is specified.</p>}
                     <AccountClaimQuoteAcceptance key={quotes.review.snapshot} review={quotes.review} total={quote.totalAmount}
-                      claimId={detail.summary.claimId} page={page} refresh={retry} />
+                      claimId={detail.summary.claimId} page={page} listStatus={listStatus} refresh={retry} />
                   </>
                 )}
               </li>
@@ -181,17 +184,27 @@ export function AccountClaims() {
     }
   }, [view]);
 
-  function select(target: Selection) {
+  function select(target: Selection, focusHeading = true) {
     activeRequest.current?.abort();
-    moveFocus.current = true;
+    moveFocus.current = focusHeading;
     setView({ state: "loading" });
     setSelection(target);
   }
 
-  const back = () => select({ page: selection.page });
+  const back = () => select({ page: selection.page, status: selection.status });
   const retry = () => select({ ...selection });
   return (
     <section className="mt-6" aria-busy={view.state === "loading"}>
+      {!selection.claimId && view.state !== "signed-out" && (
+        <label className="mb-4 grid max-w-xs gap-1 text-sm font-semibold">
+          Claim status
+          <select className="min-w-0 rounded-lg border border-ring-primary/20 bg-white px-3 py-2 text-sm focus-visible:outline-2"
+            value={selection.status ?? ""} onChange={(event) => select({ page: 1, status: claimStatus.safeParse(event.target.value).data }, false)}>
+            <option value="">All statuses</option>
+            {claimStatus.options.map((status) => <option key={status} value={status}>{claimStatuses[status]}</option>)}
+          </select>
+        </label>
+      )}
       {view.state === "loading" && <p role="status">Loading claims…</p>}
       {view.state === "signed-out" && (
         <div className={panelClass}>
@@ -220,21 +233,22 @@ export function AccountClaims() {
                   <p className="mt-2 text-sm">{claimTypes[claim.claimType]} · {claimStatuses[claim.status]}</p>
                   <p className="mt-1 text-sm">Submitted <ClaimTime value={claim.submittedAt} /></p>
                   <button type="button" className={`${actionClass} mt-4`} aria-label={`View claim ${claim.claimNo}`}
-                    onClick={() => select({ page: view.result.page, claimId: claim.claimId })}>
+                    onClick={() => select({ page: view.result.page, claimId: claim.claimId, status: selection.status })}>
                     View claim <ArrowRight size={16} aria-hidden />
                   </button>
                 </li>
               ))}
             </ul>
-          ) : <p className={panelClass}>{view.result.page === 1 ? "You have no claims yet." : "There are no claims on this page."}</p>}
+          ) : <p className={panelClass}>{view.result.page > 1 ? "There are no claims on this page."
+            : selection.status ? "No claims match the selected status." : "You have no claims yet."}</p>}
           {(view.result.totalPages > 1 || view.result.page > 1) && (
             <nav aria-label="Claim pages" className="mt-5 flex flex-wrap items-center gap-3">
               {view.result.page > 1 && (
-                <button type="button" className={actionClass} onClick={() => select({ page: view.result.page - 1 })}>Previous</button>
+                <button type="button" className={actionClass} onClick={() => select({ page: view.result.page - 1, status: selection.status })}>Previous</button>
               )}
               <span className="text-sm">Page {view.result.page}</span>
               {view.result.page < view.result.totalPages && (
-                <button type="button" className={actionClass} onClick={() => select({ page: view.result.page + 1 })}>Next</button>
+                <button type="button" className={actionClass} onClick={() => select({ page: view.result.page + 1, status: selection.status })}>Next</button>
               )}
             </nav>
           )}
@@ -246,7 +260,7 @@ export function AccountClaims() {
             <ArrowLeft size={16} aria-hidden /> Back to claims
           </button>
           <h2 ref={heading} tabIndex={-1} className="mb-4 text-xl font-semibold wrap-anywhere">{view.result.detail.summary.claimNo}</h2>
-          <ClaimDetail result={view.result} page={selection.page} retry={() => load(selection, true)} />
+          <ClaimDetail result={view.result} page={selection.page} listStatus={selection.status} retry={() => load(selection, true)} />
         </>
       )}
     </section>

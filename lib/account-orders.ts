@@ -14,6 +14,14 @@ const orderSummarySchema = baseOrderSchema.extend({
   itemsCount: z.number().int().nonnegative(), totalAmount: nonnegativeAmount, currency,
 });
 const orderDetailSchema = baseOrderSchema.extend({ fulfillmentMode: reference.nullish(), updatedAt: date });
+export const orderCancellationStatusSchema = z.object({
+  status: z.enum(["REQUESTED", "PROCESSING", "REFUND_PENDING", "CANCELLED", "REJECTED"]),
+  requestedAt: date,
+  decidedAt: date.optional(),
+});
+const upstreamCancellationStatus = orderCancellationStatusSchema.extend({
+  requestId: z.uuid(), orderStatus: reference, decidedAt: date.nullish(),
+});
 const packageType = z.enum(["NONE", "FINGERPRINT", "SOUNDWAVE"]);
 const ringSchema = z.object({
   id: z.uuid(), itemNo: z.int().min(1).max(2), templateName: label,
@@ -27,12 +35,16 @@ const ringVersionSchema = z.object({
   targetSize: z.number().positive(), personalizationPackage: packageType,
   createdAt: date,
 });
-export const accountRingHistorySchema = z.object({
-  order: orderDetailSchema, ring: ringSchema,
-  versions: z.array(ringVersionSchema.extend({ isCurrent: z.boolean() })).min(1),
-});
 const paginationSchema = z.object({ page: z.number().int().positive(), totalPages: z.number().int().nonnegative() });
 export const accountOrdersPageSchema = paginationSchema.extend({ orders: z.array(orderSummarySchema) });
+export const orderListStatusSchema = z.enum(["READY_FOR_HANDOVER", "COMPLETED", "CANCELLED"]);
+export type OrderListStatus = z.infer<typeof orderListStatusSchema>;
+
+export function orderListPath(page: number, status?: OrderListStatus) {
+  const query = new URLSearchParams({ page: String(page), limit: "12" });
+  if (status) query.set("status", status);
+  return `/orders?${query}`;
+}
 
 const lineItemSchema = z.object({
   componentType: reference, description: label.nullish(), quantity: z.number().positive(), unitAmount: amount, lineAmount: amount,
@@ -47,7 +59,9 @@ const paymentSchema = z.object({
 const paymentDetailsSchema = paymentSchema.extend({
   failedAt: date.nullish(), receiptIssuedAt: date.nullish(),
 });
-export const accountPaymentViewSchema = z.object({ order: orderDetailSchema, payment: paymentDetailsSchema });
+export const accountPaymentViewSchema = z.object({
+  order: orderDetailSchema, payment: paymentDetailsSchema, canWatchStatus: z.literal(true).optional(),
+});
 const pendingPaymentSchema = z.object({ expiresAt: date.optional() });
 const nextPaymentSchema = z.object({
   stage: z.enum(["DEPOSIT_P1", "MILESTONE_P2", "FINAL_P3", "FULL_PAYMENT"]),
@@ -96,8 +110,19 @@ function section<T extends z.ZodType>(value: T) {
   ]);
 }
 
+const certificate = z.object({ provider: reference, certificateNo: reference });
+const replacementCertificate = z.object({ previous: certificate, replacement: certificate });
+export const ringReplacementCertificatesSchema = section(z.array(replacementCertificate));
+export const accountRingHistorySchema = z.object({
+  order: orderDetailSchema, ring: ringSchema,
+  versions: z.array(ringVersionSchema.extend({ isCurrent: z.boolean() })).min(1),
+  replacementCertificates: ringReplacementCertificatesSchema.optional(),
+  soundwaveSourceAvailable: z.literal(true).optional(),
+});
+
 export const accountOrderViewSchema = z.object({
   order: orderDetailSchema,
+  cancellation: orderCancellationStatusSchema.optional(),
   rings: z.array(ringSchema).max(2),
   storeHandoverStatusAvailable: z.boolean(),
   quotes: section(z.array(accountQuoteSummarySchema)),
@@ -110,13 +135,18 @@ export const accountOrderViewSchema = z.object({
 });
 
 export type AccountOrdersPage = z.infer<typeof accountOrdersPageSchema>;
+export const customerIdentityRequired = "CUSTOMER_IDENTITY_REQUIRED";
 export type AccountOrderView = z.infer<typeof accountOrderViewSchema>;
 export type AccountOrderReceipt = z.infer<typeof receiptSchema>;
 export type AccountRingHistory = z.infer<typeof accountRingHistorySchema>;
 export type AccountPaymentView = z.infer<typeof accountPaymentViewSchema>;
+const pickupSessionStatus = z.enum(["CREATED", "VERIFIED", "EXPIRED"]);
+const pickupSessionDetails = z.object({ expiresAt: date, verifiedAt: date.optional(), verificationExpiresAt: date.optional() });
 export const accountPickupProgressSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("COMPLETED"), completedAt: date }),
-  z.object({ status: z.enum(["NOT_STARTED", "CREATED", "VERIFIED", "EXPIRED"]) }),
+  z.object({ status: pickupSessionStatus, scheduledDate: z.iso.date().optional(), sessionDetails: pickupSessionDetails.optional() }),
+  z.object({ status: z.literal("NOT_STARTED"), scheduledDate: z.iso.date().optional() }),
+  z.object({ status: z.literal("RECOVERY_IN_PROGRESS") }),
 ]);
 
 function envelope<T extends z.ZodType>(data: T) {
@@ -125,16 +155,36 @@ function envelope<T extends z.ZodType>(data: T) {
 
 const listResponse = envelope(z.array(orderSummarySchema))
   .extend({ meta: paginationSchema });
-const accountDetailResponse = envelope(orderDetailSchema.extend({ nextPayment: z.unknown() }));
+const accountDetailResponse = envelope(orderDetailSchema.extend({ nextPayment: z.unknown(), cancellationRequest: z.unknown() }));
 const orderRingResponse = envelope(z.object({ items: z.array(ringVersionReferenceSchema).min(1).max(2) }));
 const ringVersionsResponse = envelope(z.object({
   orderId: z.uuid(), ringItemId: z.uuid(), versions: z.array(ringVersionSchema).min(1),
 }));
-const pickupProgressResponse = envelope(z.discriminatedUnion("status", [
-  z.object({ status: z.literal("COMPLETED"), handoverId: z.uuid(), completedAt: date, sessionId: z.never().optional() }),
-  z.object({ status: z.enum(["CREATED", "VERIFIED", "EXPIRED"]), sessionId: z.uuid(), completedAt: z.never().optional(), handoverId: z.never().optional() }),
-  z.object({ status: z.literal("NOT_STARTED"), sessionId: z.never().optional(), completedAt: z.never().optional(), handoverId: z.never().optional() }),
-]));
+const ringCertificatesResponse = envelope(ringVersionReferenceSchema.pick({
+  id: true, itemNo: true, currentVersionId: true, versionNo: true,
+}).extend({
+  orderId: z.uuid(),
+  replacementCertificates: z.array(z.object({
+    gemstoneSlotId: z.uuid(),
+    lockedCertificateProvider: reference,
+    lockedCertificateNumber: reference,
+    certificateProvider: reference,
+    certificateNumber: reference,
+  })).default([]),
+}));
+const pickupProgressResponse = envelope(z.object({
+  orderStatus: reference.optional(), handoverStatus: reference.optional(), appointment: z.unknown(),
+}).and(z.discriminatedUnion("status", [
+  z.object({ status: z.literal("COMPLETED"), handoverId: z.uuid(), completedAt: date, sessionId: z.uuid().optional() }),
+  z.object({ status: pickupSessionStatus, sessionId: z.uuid(), completedAt: z.never().optional(), handoverId: z.never().optional() }),
+  z.object({ status: z.enum(["NOT_STARTED", "RECOVERY_IN_PROGRESS"]),
+    sessionId: z.never().optional(), completedAt: z.never().optional(), handoverId: z.never().optional() }),
+])));
+const pickupAppointment = z.object({ appointmentId: z.uuid(), date: z.iso.date(), status: z.literal("SCHEDULED") });
+const pickupSessionResponse = envelope(pickupSessionDetails.extend({
+  sessionId: z.uuid(), status: pickupSessionStatus.or(z.literal("COMPLETED")),
+  verificationExpiresAt: date.optional().catch(undefined), claimId: z.never().optional(),
+}));
 const confirmationRows = z.array(confirmationSchema.extend({ orderId: z.uuid() }));
 const paymentRows = z.array(paymentSchema.extend({ orderId: z.uuid() }));
 const confirmationsResponse = envelope(z.union([
@@ -156,21 +206,29 @@ const sourcesResponse = envelope(z.array(z.discriminatedUnion("status", [
   z.object({ status: z.literal("DELETED") }),
 ])));
 
-export function readOrderPage(payload: unknown, page: number): AccountOrdersPage {
+export function readOrderPage(payload: unknown, page: number, status?: OrderListStatus): AccountOrdersPage {
   const { data, meta } = listResponse.parse(payload);
-  if (meta.page !== page || new Set(data.map(({ id }) => id)).size !== data.length) {
+  if (meta.page !== page || (status && data.some((order) => order.status !== status)) ||
+      new Set(data.map(({ id }) => id)).size !== data.length) {
     throw new Error("Unexpected order page");
   }
   return { ...meta, orders: data };
 }
 
 export function readAccountOrderDetail(payload: unknown, id: string) {
-  const { data: { nextPayment, ...order } } = accountDetailResponse.parse(payload);
+  const { data: { nextPayment, cancellationRequest, ...order } } = accountDetailResponse.parse(payload);
   if (order.id !== id) return null;
-  if (nextPayment == null) return { order, nextPayment: { state: "absent" as const } };
+  const record = upstreamCancellationStatus.safeParse(cancellationRequest).data;
+  const cancellation = record && record.orderStatus === order.status &&
+    Date.parse(record.requestedAt) >= Date.parse(order.createdAt) &&
+    (!record.decidedAt || Date.parse(record.decidedAt) >= Date.parse(record.requestedAt))
+    ? { status: record.status, requestedAt: record.requestedAt, ...(record.decidedAt && { decidedAt: record.decidedAt }) }
+    : undefined;
+  const detail = { order, ...(cancellation && { cancellation }) };
+  if (nextPayment == null) return { ...detail, nextPayment: { state: "absent" as const } };
   const payment = upstreamNextPaymentSchema.safeParse(nextPayment);
   return {
-    order,
+    ...detail,
     nextPayment: payment.success
       ? { state: "ready" as const, value: payment.data }
       : { state: "unavailable" as const },
@@ -184,8 +242,27 @@ export function readOrderRings(payload: unknown) {
   return rings.toSorted((a, b) => a.itemNo - b.itemNo);
 }
 
-export function readOrderPickupProgress(payload: unknown) {
-  return accountPickupProgressSchema.parse(pickupProgressResponse.parse(payload).data);
+export function readOrderPickupProgress(payload: unknown, currentOrderStatus: string) {
+  const { data: { orderStatus, handoverStatus, appointment, ...progress } } = pickupProgressResponse.parse(payload);
+  const { status, sessionId } = progress;
+  const newContract = Boolean(orderStatus && handoverStatus === status);
+  if (status === "RECOVERY_IN_PROGRESS" && !newContract) throw new Error("Unexpected store handover recovery status");
+  if (status === "COMPLETED" && sessionId && !newContract) throw new Error("Unexpected store handover receipt scope");
+
+  const scheduled = newContract && orderStatus === currentOrderStatus && status !== "COMPLETED" && status !== "RECOVERY_IN_PROGRESS"
+    ? pickupAppointment.safeParse(appointment).data : undefined;
+  return {
+    ...progress,
+    sessionId: status === "COMPLETED" ? undefined : sessionId,
+    appointmentId: scheduled?.appointmentId,
+    scheduledDate: scheduled?.date,
+  };
+}
+
+export function readOrderPickupSession(payload: unknown, sessionId: string) {
+  const { data } = pickupSessionResponse.parse(payload);
+  if (data.sessionId !== sessionId) throw new Error("Unexpected store handover session");
+  return data;
 }
 
 export function readRingVersions(
@@ -203,6 +280,24 @@ export function readRingVersions(
   }
   return data.versions.toSorted((a, b) => b.versionNo - a.versionNo)
     .map((version) => ({ ...version, isCurrent: version.id === ring.currentVersionId }));
+}
+
+export function readRingReplacementCertificates(
+  payload: unknown,
+  orderId: string,
+  ring: z.infer<typeof ringVersionReferenceSchema>,
+) {
+  const { data } = ringCertificatesResponse.parse(payload);
+  const rows = data.replacementCertificates;
+  if (data.orderId !== orderId || data.id !== ring.id || data.itemNo !== ring.itemNo ||
+      data.currentVersionId !== ring.currentVersionId || data.versionNo !== ring.versionNo ||
+      new Set(rows.map(({ gemstoneSlotId }) => gemstoneSlotId.toLowerCase())).size !== rows.length) {
+    throw new Error("Unexpected ring replacement certificates");
+  }
+  return rows.map((row) => ({
+    previous: { provider: row.lockedCertificateProvider, certificateNo: row.lockedCertificateNumber },
+    replacement: { provider: row.certificateProvider, certificateNo: row.certificateNumber },
+  }));
 }
 
 export function readOrderConfirmations(payload: unknown, id: string) {

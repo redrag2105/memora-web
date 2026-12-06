@@ -1,18 +1,29 @@
+import { z } from "zod";
+import { isCollectionChapter } from "./catalog/published-collection.ts";
+
 export type StorefrontMode = {
   production: boolean;
   accountEnabled: boolean;
   guestCartEnabled: boolean;
+  placementCheckEnabled?: boolean;
 };
 
-export function productionDestination(pathname: string, mode: StorefrontMode) {
-  if (!mode.production) return null;
+const orderIdSchema = z.uuid();
+
+export function storefrontDestination(pathname: string, mode: StorefrontMode) {
   const path = pathname.replace(/\/+$/, "");
-  if (path === "/cart") return mode.guestCartEnabled ? "/collection/guest-cart" : "/collection/catalog";
-  if (path === "/profile") return mode.accountEnabled ? "/account" : "/collection/catalog";
-  if (path === "/order-status" || path === "/orders" || path.startsWith("/orders/")) {
-    return mode.accountEnabled ? "/account/orders" : "/collection/catalog";
+  const orderMatch = /^\/orders\/([^/]+)$/.exec(path);
+  const orderId = mode.accountEnabled && orderMatch && orderIdSchema.safeParse(orderMatch[1]).data;
+  if (orderId) return `/order-status?order=${orderId.toLowerCase()}`;
+  if (!mode.production) return null;
+  if (path === "/cart") return mode.guestCartEnabled ? null : "/collection/catalog";
+  if (mode.accountEnabled && mode.placementCheckEnabled &&
+      /^\/orders\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/personalize$/i.test(path)) return null;
+  if (path === "/orders" || path.startsWith("/orders/")) {
+    return mode.accountEnabled ? "/order-status" : "/collection/catalog";
   }
-  if (path === "/collection/catalog") return null;
+  if (path === "/collection" || path === "/collection/catalog") return null;
+  if (path.startsWith("/collection/") && isCollectionChapter(path.slice("/collection/".length))) return null;
   if (path === "/collection/guest-cart") return mode.guestCartEnabled ? null : "/collection/catalog";
   return ["/collection", "/design", "/product", "/demo"].some((route) => path === route || path.startsWith(`${route}/`))
     ? "/collection/catalog"

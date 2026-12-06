@@ -3,17 +3,25 @@
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { accountClient } from "@/lib/account-client";
-import { accountQuoteDetailSchema, type AccountQuoteSummary } from "@/lib/account-order-quote";
+import {
+  accountFinalQuoteDetailSchema, finalQuoteAwaitingConfirmation, finalQuoteReceiptSchema, type finalQuoteReviewSchema,
+} from "@/lib/account-final-confirmation";
+import type { AccountQuoteSummary } from "@/lib/account-order-quote";
 
-type QuoteDetail = z.output<typeof accountQuoteDetailSchema>;
+type QuoteDetail = z.output<typeof accountFinalQuoteDetailSchema>;
+type Receipt = z.output<typeof finalQuoteReceiptSchema>;
 type QuoteView = { state: "idle" | "loading" } |
   { state: "error"; message: string } | { state: "ready"; detail: QuoteDetail };
+type Confirmation = { state: "idle" | "sending" } | { state: "checking"; snapshot: string } |
+  { state: "error"; message: string } | { state: "uncertain"; snapshot: string } | { state: "confirmed"; receipt: Receipt };
 
 const unavailable = "Quote details are temporarily unavailable. Please try again.";
+const uncertain = "We could not verify whether the quote was confirmed. Check its status before continuing.";
 const errorSchema = z.object({ error: z.string() });
 const formatTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
+class QuoteRequestError extends Error {}
 
 function label(value: string) {
   return value.toLowerCase().replaceAll("_", " ").replace(/^./, (character) => character.toUpperCase());
@@ -37,8 +45,21 @@ function QuoteBreakdown({ detail }: { detail: QuoteDetail }) {
             <li key={index} className="flex flex-wrap items-start justify-between gap-x-5 gap-y-1 py-2">
               <div className="min-w-0 wrap-anywhere">
                 {line.ringNumber && <span className="mr-2 font-semibold">Ring {line.ringNumber}</span>}
-                {line.description?.trim() || label(line.componentType)}
+                {line.maintenancePlan ? label(line.maintenancePlan.planCode) : line.description?.trim() || label(line.componentType)}
                 <span className="block text-ring-primary/75">{line.quantity} × {money.format(line.unitAmount)}</span>
+                {line.maintenancePlan && (
+                  <dl className="mt-2 grid gap-1 text-ring-primary/80">
+                    <div><dt className="inline font-medium">Policy version </dt><dd className="inline">{line.maintenancePlan.policyVersion}</dd></div>
+                    {line.maintenancePlan.coveredServices.length > 0 && <div><dt className="inline font-medium">Covered services </dt>
+                      <dd className="inline">{line.maintenancePlan.coveredServices.map(label).join(", ")}</dd></div>}
+                    {line.maintenancePlan.excludedServices.length > 0 && <div><dt className="inline font-medium">Excluded services </dt>
+                      <dd className="inline">{line.maintenancePlan.excludedServices.map(label).join(", ")}</dd></div>}
+                    {line.maintenancePlan.maxCompletedBenefits > 0 && <div><dt className="inline font-medium">Maximum completed benefits </dt>
+                      <dd className="inline">{line.maintenancePlan.maxCompletedBenefits}</dd></div>}
+                    {line.maintenancePlan.periodMonths > 0 && <div><dt className="inline font-medium">Benefit period </dt>
+                      <dd className="inline">{line.maintenancePlan.periodMonths} months</dd></div>}
+                  </dl>
+                )}
               </div>
               <span className="font-medium">{money.format(line.lineAmount)}</span>
             </li>
@@ -57,40 +78,104 @@ function QuoteBreakdown({ detail }: { detail: QuoteDetail }) {
   );
 }
 
-export function AccountOrderQuote({ orderId, quote, buttonClass }: {
-  orderId: string; quote: AccountQuoteSummary; buttonClass: string;
+function ReviewConfiguration({ review }: { review: z.output<typeof finalQuoteReviewSchema> }) {
+  return (
+    <div className="grid gap-3">
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {review.rings.map((ring) => (
+          <li key={ring.itemNo} className="min-w-0 wrap-anywhere">
+            <p className="font-medium">Ring {ring.itemNo} · {ring.templateName}</p>
+            <p>{ring.materialName} · Size {ring.targetSize} · Version {ring.versionNo}</p>
+            {ring.memoryEnabled && <p>Memory enabled</p>}
+          </li>
+        ))}
+      </ul>
+      <p>{review.fulfillment.mode === "PICKUP" ? "Store pickup" : `Deliver to ${review.fulfillment.address.join(", ")}`}</p>
+    </div>
+  );
+}
+
+export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: {
+  orderId: string; quote: AccountQuoteSummary; buttonClass: string; onConfirmed: () => void;
 }) {
   const [view, setView] = useState<QuoteView>({ state: "idle" });
+  const [confirmation, setConfirmation] = useState<Confirmation>({ state: "idle" });
+  const [acknowledged, setAcknowledged] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
   useEffect(() => () => activeRequest.current?.abort(), []);
 
-  async function readQuote() {
-    if (activeRequest.current) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    activeRequest.current = controller;
-    setView({ state: "loading" });
+  async function fetchQuote(signal: AbortSignal) {
     const query = new URLSearchParams({ order: orderId, quote: quote.id, quoteVersion: String(quote.versionNo) });
     const request = () => fetch(`/api/account/orders?${query}`, {
       signal, credentials: "same-origin", cache: "no-store", redirect: "error",
     });
+    let response = await request();
+    if (response.status === 401 && (await accountClient.session()).state === "signed-in") {
+      signal.throwIfAborted();
+      response = await request();
+    }
+    const payload: unknown = await response.json();
+    signal.throwIfAborted();
+    if (!response.ok) throw new QuoteRequestError(errorSchema.safeParse(payload).data?.error ?? unavailable);
+    const detail = accountFinalQuoteDetailSchema.parse(payload);
+    if (detail.quote.id !== quote.id || detail.quote.versionNo !== quote.versionNo) throw new Error(unavailable);
+    return detail;
+  }
+
+  function markConfirmed(receipt: Receipt) {
+    setConfirmation({ state: "confirmed", receipt });
+    onConfirmed();
+  }
+
+  async function readQuote(expectedSnapshot?: string) {
+    if (activeRequest.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    activeRequest.current = controller;
+    setAcknowledged(false);
+    if (expectedSnapshot) setConfirmation({ state: "checking", snapshot: expectedSnapshot });
+    else setView({ state: "loading" });
     try {
-      let response = await request();
-      if (response.status === 401 && (await accountClient.session()).state === "signed-in") {
-        signal.throwIfAborted();
-        response = await request();
-      }
+      const detail = await fetchQuote(signal);
+      setView({ state: "ready", detail });
+      if (!expectedSnapshot) setConfirmation({ state: "idle" });
+      else if (detail.confirmation?.snapshot === expectedSnapshot && detail.confirmation.orderId === orderId && detail.confirmation.quoteId === quote.id) {
+        markConfirmed(detail.confirmation);
+      } else setConfirmation({ state: "uncertain", snapshot: expectedSnapshot });
+    } catch (error) {
+      if (signal.aborted) return;
+      if (expectedSnapshot) setConfirmation({ state: "uncertain", snapshot: expectedSnapshot });
+      else setView({ state: "error", message: error instanceof QuoteRequestError ? error.message : unavailable });
+    } finally {
+      activeRequest.current = null;
+    }
+  }
+
+  async function confirmQuote(snapshot: string) {
+    if (activeRequest.current || !acknowledged || confirmation.state !== "idle") return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    activeRequest.current = controller;
+    setConfirmation({ state: "sending" });
+    setAcknowledged(false);
+    try {
+      const response = await fetch("/api/account/orders", {
+        method: "POST", signal, credentials: "same-origin", cache: "no-store", redirect: "error",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, quoteId: quote.id, quoteVersion: quote.versionNo, snapshot, acknowledged: true }),
+      });
       const payload: unknown = await response.json();
       signal.throwIfAborted();
-      if (!response.ok) {
-        setView({ state: "error", message: errorSchema.safeParse(payload).data?.error ?? unavailable });
+      if (!response.ok && [400, 401, 403, 404, 409].includes(response.status)) {
+        setConfirmation({ state: "error", message: errorSchema.safeParse(payload).data?.error ?? unavailable });
         return;
       }
-      const detail = accountQuoteDetailSchema.parse(payload);
-      if (detail.quote.id !== quote.id || detail.quote.versionNo !== quote.versionNo) throw new Error(unavailable);
-      setView({ state: "ready", detail });
+      if (!response.ok) throw new Error(uncertain);
+      const receipt = finalQuoteReceiptSchema.parse(payload);
+      if (receipt.orderId !== orderId || receipt.quoteId !== quote.id) throw new Error(uncertain);
+      markConfirmed(receipt);
     } catch {
-      if (!signal.aborted) setView({ state: "error", message: unavailable });
+      if (!signal.aborted) setConfirmation({ state: "uncertain", snapshot });
     } finally {
       activeRequest.current = null;
     }
@@ -99,7 +184,12 @@ export function AccountOrderQuote({ orderId, quote, buttonClass }: {
   const recordedAt = quote.issuedAt ?? quote.createdAt;
   const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: quote.currency });
   const actionLabel = view.state === "ready" ? "Refresh quote details" : "View quote details";
-  const status = view.state === "ready" ? view.detail.quote.status : quote.status;
+  const detail = view.state === "ready" ? view.detail : undefined;
+  const review = detail?.review;
+  const receipt = confirmation.state === "confirmed" ? confirmation.receipt : detail?.confirmation;
+  const status = receipt ? "ACCEPTED" : detail?.quote.status ?? quote.status;
+  const requiresStatusCheck = confirmation.state === "uncertain" || confirmation.state === "checking";
+  const waiting = confirmation.state === "sending" || confirmation.state === "checking";
   return (
     <div className="min-w-0 wrap-anywhere">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -111,7 +201,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass }: {
           </p>
         </div>
         <button type="button" className={`${buttonClass} disabled:cursor-default disabled:opacity-60`}
-          disabled={view.state === "loading"} onClick={() => void readQuote()}
+          disabled={view.state === "loading" || waiting || requiresStatusCheck} onClick={() => void readQuote()}
           aria-label={`${actionLabel} for ${quote.quoteNo}, version ${quote.versionNo}`}>
           {actionLabel}
         </button>
@@ -119,8 +209,37 @@ export function AccountOrderQuote({ orderId, quote, buttonClass }: {
       <div aria-busy={view.state === "loading"}>
         {view.state === "loading" && <p className="mt-2 text-sm" role="status">Loading quote details…</p>}
         {view.state === "error" && <p className="mt-2 text-sm text-red-800" role="alert">{view.message}</p>}
-        {view.state === "ready" && <QuoteBreakdown detail={view.detail} />}
+        {detail && <QuoteBreakdown detail={detail} />}
       </div>
+      {review && !receipt && !requiresStatusCheck && confirmation.state !== "error" && (
+        <div className="mt-4 grid gap-3 border-t border-ring-primary/12 pt-4 text-sm">
+          <ReviewConfiguration review={review} />
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-1 shrink-0 accent-ring-primary" checked={acknowledged} disabled={waiting}
+              onChange={(event) => setAcknowledged(event.target.checked)} />
+            I approve this final quote and ring configuration
+          </label>
+          <button type="button" className={`${buttonClass} justify-self-start disabled:cursor-default disabled:opacity-60`}
+            disabled={!acknowledged || waiting} onClick={() => void confirmQuote(review.snapshot)}>
+            Confirm final quote
+          </button>
+        </div>
+      )}
+      {confirmation.state === "sending" && <p role="status" className="mt-3 text-sm">Confirming final quote…</p>}
+      {confirmation.state === "error" && <p role="alert" className="mt-3 text-sm text-red-800">{confirmation.message}</p>}
+      {requiresStatusCheck && (
+        <div className="mt-3 grid justify-items-start gap-2 text-sm">
+          <p role="status">{waiting ? "Checking confirmation status…" : uncertain}</p>
+          <button type="button" className={`${buttonClass} disabled:opacity-60`} disabled={waiting}
+            onClick={() => void readQuote(confirmation.snapshot)}>Check confirmation status</button>
+        </div>
+      )}
+      {receipt && !requiresStatusCheck && (
+        <p className="mt-3 text-sm" role="status">
+          <span className="block font-semibold">Final quote confirmed.</span>
+          {receipt.orderStatus === finalQuoteAwaitingConfirmation ? "Production authorization is pending." : label(receipt.orderStatus)}
+        </p>
+      )}
     </div>
   );
 }

@@ -7,10 +7,11 @@ import { accountClient } from "@/lib/account-client";
 const unavailable = "This document is temporarily unavailable. Please try again.";
 const signIn = "Sign in to download this document.";
 
-export function AccountDocumentDownload({ orderId, transactionId, className }: {
+export function AccountDocumentDownload({ orderId, transactionId, className, guest = false }: {
   orderId: string;
   transactionId?: string;
   className: string;
+  guest?: boolean;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -29,11 +30,12 @@ export function AccountDocumentDownload({ orderId, transactionId, className }: {
     try {
       const query = new URLSearchParams({ order: orderId, download: "pdf" });
       if (transactionId) query.set("receipt", transactionId);
-      const request = () => fetch(`/api/account/orders?${query}`, {
+      const ordersPath = guest ? "/api/guest/orders" : "/api/account/orders";
+      const request = () => fetch(`${ordersPath}?${query}`, {
         credentials: "same-origin", cache: "no-store", redirect: "error", signal,
       });
       let response = await request();
-      if (response.status === 401) {
+      if (!guest && response.status === 401) {
         const session = await accountClient.session();
         signal.throwIfAborted();
         if (session.state === "signed-out") {
@@ -43,8 +45,8 @@ export function AccountDocumentDownload({ orderId, transactionId, className }: {
         response = await request();
       }
       if (!response.ok) {
-        setError(response.status === 401 ? signIn : response.status === 404
-          ? "This order or document is unavailable." : unavailable);
+        const reverify = guest ? "Verify your email again to download this document." : signIn;
+        setError(response.status === 401 ? reverify : response.status === 404 ? "This order or document is unavailable." : unavailable);
         return;
       }
       if (response.headers.get("Content-Type") !== "application/pdf") throw new Error(unavailable);

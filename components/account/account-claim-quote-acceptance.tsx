@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { accountPrimaryButton } from "@/components/account/account-form";
-import { claimQuoteAcceptanceReceipt, type AccountClaimView } from "@/lib/account-claims";
+import { claimQuoteAcceptanceReceipt, type AccountClaimView, type ClaimStatus } from "@/lib/account-claims";
 import { withAccountSessionLock } from "@/lib/account-client";
 
 type ReadyQuotes = Extract<AccountClaimView["quotes"], { state: "ready" }>;
@@ -11,9 +11,10 @@ const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "VND
 const errorResponse = z.object({ error: z.string() });
 const uncertain = "We could not confirm the acceptance. Refresh your service quotes to check its status.";
 
-export function AccountClaimQuoteAcceptance({ claimId, page, review, total, refresh }: {
+export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review, total, refresh }: {
   claimId: string;
   page: number;
+  listStatus?: ClaimStatus;
   review: NonNullable<ReadyQuotes["review"]>;
   total: number;
   refresh: () => Promise<boolean>;
@@ -41,7 +42,7 @@ export function AccountClaimQuoteAcceptance({ claimId, page, review, total, refr
         return fetch("/api/account/claims", {
           method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", signal,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "acceptQuote", claimId, page, quoteId: terms.quoteId, snapshot, confirmed: true }),
+          body: JSON.stringify({ action: "acceptQuote", claimId, page, listStatus, quoteId: terms.quoteId, snapshot, confirmed: true }),
         });
       });
       const payload: unknown = await response.json();

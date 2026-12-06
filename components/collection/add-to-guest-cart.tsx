@@ -43,7 +43,7 @@ export function AddToGuestCart({ templateCode, variantId, targetSize }: {
     } catch (error) {
       if (request.current !== controller || controller.signal.aborted) return;
       const inspectCart = error instanceof GuestCartRequestError &&
-        ["uncertain", "guest-expired"].includes(error.code);
+        ["uncertain", "guest-expired", "cart-expired"].includes(error.code);
       setState({
         phase: "error",
         message: error instanceof GuestCartRequestError ? error.message : "The guest session is temporarily unavailable.",
@@ -69,7 +69,7 @@ export function AddToGuestCart({ templateCode, variantId, targetSize }: {
             {state.phase === "pending" ? "Adding ring…" : "Add to guest cart"}
           </button>
         ) : null}
-        <Link href="/collection/guest-cart" className="text-sm font-semibold underline decoration-ring-primary/35 underline-offset-4">
+        <Link href="/cart" className="text-sm font-semibold underline decoration-ring-primary/35 underline-offset-4">
           View guest cart
         </Link>
       </div>

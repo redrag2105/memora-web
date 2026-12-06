@@ -25,7 +25,7 @@ import {
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
-export function GuestProfile({ accountEnabled }: { accountEnabled: boolean }) {
+export function GuestProfile() {
   const [contact, setContact] = useState<GuestContact>(EMPTY_GUEST_CONTACT);
   const [cartCount, setCartCount] = useState(0);
 
@@ -132,15 +132,6 @@ export function GuestProfile({ accountEnabled }: { accountEnabled: boolean }) {
                 meta={`${cartCount} ${cartCount === 1 ? "item" : "items"}`}
               />
             </div>
-            {accountEnabled && (
-              <Link
-                href="/account"
-                prefetch={false}
-                className="mt-6 inline-flex items-center gap-2 rounded-sm text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring-accent"
-              >
-                Account <ArrowRight size={15} aria-hidden />
-              </Link>
-            )}
           </section>
         </div>
       </div>

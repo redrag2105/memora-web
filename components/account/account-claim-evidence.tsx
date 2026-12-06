@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { accountPrimaryButton } from "@/components/account/account-form";
 import { withAccountSessionLock } from "@/lib/account-client";
-import { canAddClaimEvidence, claimEvidenceNote, claimEvidenceReceipt, type AccountClaimView } from "@/lib/account-claims";
+import { canAddClaimEvidence, claimEvidenceNote, claimEvidenceReceipt, type AccountClaimView, type ClaimStatus } from "@/lib/account-claims";
 
 type ClaimDetail = AccountClaimView["detail"];
 type Attempt = { requestId: string; evidenceNote: string };
@@ -12,9 +12,10 @@ const errorResponse = z.object({ error: z.string() });
 const unavailable = "We could not confirm whether the note was saved. Try again with the same note.";
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 
-export function AccountClaimEvidence({ detail, page, refresh, className }: {
+export function AccountClaimEvidence({ detail, page, listStatus, refresh, className }: {
   detail: ClaimDetail;
   page: number;
+  listStatus?: ClaimStatus;
   refresh: () => void;
   className: string;
 }) {
@@ -53,7 +54,7 @@ export function AccountClaimEvidence({ detail, page, refresh, className }: {
         return fetch("/api/account/claims", {
           method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", signal,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ claimId: detail.summary.claimId, page, ...sent }),
+          body: JSON.stringify({ claimId: detail.summary.claimId, page, listStatus, ...sent }),
         });
       });
       const payload: unknown = await response.json();

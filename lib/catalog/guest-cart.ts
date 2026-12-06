@@ -7,6 +7,8 @@ const money = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const text = z.string().trim().min(1).max(250);
 const currency = z.literal("VND");
 const draftId = z.uuid();
+const cartExpiry = z.iso.datetime({ offset: true }).optional();
+export const guestCartDraftDetailQuerySchema = z.strictObject({ cartId: z.uuid(), draftId });
 
 export const guestCartAddSchema = z.strictObject({
   templateCode: z.literal(guestCartTemplateCode),
@@ -24,11 +26,6 @@ export const guestCartUpdateSchema = z.strictObject({
 });
 export const guestCartRemoveSchema = z.strictObject({ draftId, currentSize: size });
 export const guestCartDuplicateSchema = guestCartRemoveSchema.extend({ action: z.literal("duplicate") });
-export const guestCartReviewSchema = z.strictObject({
-  action: z.literal("review"),
-  selectedDraftIds: z.array(draftId).min(1).max(2).refine((ids) => new Set(ids).size === ids.length),
-});
-export const guestCartPostSchema = z.union([guestCartAddSchema, guestCartDuplicateSchema, guestCartReviewSchema]);
 
 const guestCartItemSchema = z.object({
   draftId,
@@ -40,6 +37,20 @@ const guestCartItemSchema = z.object({
   targetSize: size,
   estimatedPrice: money.positive(),
 });
+
+const guestCartReviewSelectionSchema = guestCartItemSchema.pick({
+  draftId: true, templateVariantId: true, targetSize: true, estimatedPrice: true,
+}).strict();
+const guestCartReviewSchema = z.strictObject({
+  action: z.literal("review"),
+  cartId: z.uuid(),
+  selected: z.array(guestCartReviewSelectionSchema).min(1).max(2)
+    .refine((items) => new Set(items.map(({ draftId }) => draftId)).size === items.length),
+});
+const guestCartAbandonSchema = z.strictObject({ action: z.literal("abandon"), cartId: z.uuid() });
+export const guestCartPostSchema = z.union([
+  guestCartAddSchema, guestCartDuplicateSchema, guestCartReviewSchema, guestCartAbandonSchema,
+]);
 
 const upstreamItem = guestCartItemSchema.extend({
   // Proto3 omits empty repeated fields and default scalars from the gateway payload.
@@ -56,7 +67,9 @@ export const guestCartSchema = z.object({
   items: z.array(guestCartItemSchema),
   totalEstimatedPrice: money,
   currency,
+  expiresAt: cartExpiry,
 });
+export const guestCartDraftDetailSchema = z.object({ cartId: z.uuid(), item: guestCartItemSchema });
 
 const cartResponse = z.object({
   statusCode: z.literal(200),
@@ -66,6 +79,7 @@ const cartResponse = z.object({
     itemsCount: z.number().int().nonnegative().default(0),
     totalEstimatedPrice: money.default(0),
     currency,
+    expiresAt: cartExpiry,
     items: z.array(upstreamItem).default([]),
   }),
 });
@@ -86,6 +100,10 @@ const duplicateResponse = z.object({
   statusCode: z.literal(201),
   data: z.object({ draft: upstreamItem, currency }),
 });
+const draftResponse = z.object({
+  statusCode: z.literal(200),
+  data: z.object({ draft: upstreamItem }),
+});
 const reviewIssue = z.object({
   draftId,
   code: z.enum(["PRICE_CHANGED", "REPRICING_FAILED", "DRAFT_NOT_IN_CART"]),
@@ -105,6 +123,8 @@ export const guestCartReviewResultSchema = z.discriminatedUnion("isValid", [
 ]);
 
 export const guestCartReceiptSchema = z.object({ draftId });
+export const guestCartAbandonReceiptSchema = z.object({ cartId: z.uuid(), status: z.literal("ABANDONED") });
+const abandonResponse = z.object({ statusCode: z.literal(200), data: guestCartAbandonReceiptSchema });
 export type GuestCart = z.infer<typeof guestCartSchema>;
 export type GuestCartItem = z.infer<typeof guestCartItemSchema>;
 
@@ -119,6 +139,17 @@ export function readGuestCart(input: unknown): GuestCart {
   return guestCartSchema.parse(data);
 }
 
+export function readGuestCartDraft(input: unknown): GuestCartItem | null {
+  const result = draftResponse.safeParse(input);
+  return result.success ? guestCartItemSchema.parse(result.data.data.draft) : null;
+}
+
+export function isSameGuestCartItem(a: GuestCartItem, b: GuestCartItem) {
+  return a.draftId === b.draftId && a.templateVariantId === b.templateVariantId && a.templateCode === b.templateCode &&
+    a.templateName === b.templateName && a.materialName === b.materialName && a.standardSize === b.standardSize &&
+    a.targetSize === b.targetSize && a.estimatedPrice === b.estimatedPrice;
+}
+
 export function readGuestCartWriteReceipt(
   input: unknown,
   expected: { variantId: string; targetSize: number; draftId?: string },
@@ -129,6 +160,12 @@ export function readGuestCartWriteReceipt(
     throw new Error("Unexpected guest cart receipt");
   }
   return guestCartReceiptSchema.parse(item);
+}
+
+export function readGuestCartAbandonReceipt(input: unknown, expectedCartId: string) {
+  const { data } = abandonResponse.parse(input);
+  if (data.cartId !== expectedCartId) throw new Error("Unexpected guest cart abandonment receipt");
+  return data;
 }
 
 export function readGuestCartRemoveReceipt(input: unknown, expectedDraftId: string) {

@@ -2,6 +2,18 @@ import { PDFDocument } from "pdf-lib";
 
 const maxPdfBytes = 2 * 1024 * 1024;
 
+export function salesDocumentDownload(pdf: Uint8Array<ArrayBuffer>, orderId: string, transactionId?: string) {
+  const filename = transactionId ? `receipt-${transactionId}.pdf` : `invoice-${orderId}.pdf`;
+  return new Response(pdf, { headers: {
+    "Cache-Control": "private, no-store",
+    "Content-Type": "application/pdf",
+    "Content-Disposition": `attachment; filename="${filename}"`,
+    "Content-Length": String(pdf.length),
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "X-Content-Type-Options": "nosniff",
+  } });
+}
+
 export async function readSalesDocumentPdf(response: Response, signal: AbortSignal) {
   const mediaType = response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
   if (response.status !== 200 || mediaType !== "application/pdf" ||

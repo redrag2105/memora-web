@@ -49,25 +49,25 @@ const menuLinks = [
 
 export function Navbar() {
   const { production, accountEnabled, guestCartEnabled } = useStorefrontMode();
-  const showAccount = !production || accountEnabled;
   const showCart = !production || guestCartEnabled;
-  const collectionPath = production ? "/collection/catalog" : "/collection";
-  const ordersPath = production ? "/account/orders" : "/order-status";
-  const cartPath = production ? "/collection/guest-cart" : "/cart";
-  const accountPath = production ? "/account" : "/profile";
+  const collectionPath = "/collection";
+  const ordersPath = "/order-status";
+  const cartPath = "/cart";
+  const accountPath = "/profile";
   const links = production ? menuLinks.flatMap((link) => {
     if (link.href === "/demo") return [];
-    if (link.href === "/order-status") return showAccount ? [{ ...link, href: ordersPath }] : [];
     if (link.href === "/cart") return showCart ? [{ ...link, href: cartPath }] : [];
-    return [link.href === "/collection" ? { ...link, href: collectionPath } : link];
+    return [link];
   }) : menuLinks;
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isAtTop, setIsAtTop] = useState(true);
   const isAtTopRef = useRef(true);
-  const [contact, setContact] = useState<GuestContact | null>(null);
+  const [guestContact, setGuestContact] = useState<GuestContact | null>(null);
+  const contact = accountEnabled ? null : guestContact;
   const [cartCount, setCartCount] = useState(0);
+  const visibleCartCount = guestCartEnabled ? 0 : cartCount;
   const tl = useRef<gsap.core.Timeline | null>(null);
 
   useEffect(() => {
@@ -80,12 +80,12 @@ export function Navbar() {
   }, []);
 
   useEffect(() => {
-    if (production) return;
+    if (accountEnabled && (!showCart || guestCartEnabled)) return;
     let cancelled = false;
     const refreshCustomerUi = () => {
       if (cancelled) return;
-      setContact(loadGuestContact());
-      setCartCount(loadPrototypeSavedCart().length);
+      if (!accountEnabled) setGuestContact(loadGuestContact());
+      if (showCart && !guestCartEnabled) setCartCount(loadPrototypeSavedCart().length);
     };
     queueMicrotask(refreshCustomerUi);
     window.addEventListener(GUEST_CONTACT_UPDATED_EVENT, refreshCustomerUi);
@@ -103,7 +103,7 @@ export function Navbar() {
       );
       window.removeEventListener("focus", refreshCustomerUi);
     };
-  }, [production]);
+  }, [accountEnabled, guestCartEnabled, showCart]);
 
   useEffect(() => {
     if (isOpen) {
@@ -264,12 +264,12 @@ export function Navbar() {
             >
               Collection
             </Link>
-            {showAccount && <Link
+            <Link
               href={ordersPath}
               className="font-sans text-[9px] tracking-[0.22em] text-txt-inverse/52 uppercase transition-colors hover:text-ring-accent"
             >
               Orders
-            </Link>}
+            </Link>
             <Link
               href="/about"
               className="font-sans text-[9px] tracking-[0.22em] text-txt-inverse/52 uppercase transition-colors hover:text-ring-accent"
@@ -281,7 +281,7 @@ export function Navbar() {
           <div className="flex h-full shrink-0 items-center gap-1.5 sm:gap-2">
             {showCart && <Link
               href={cartPath}
-              aria-label={production ? "Cart" : `Cart with ${cartCount} ${cartCount === 1 ? "item" : "items"}`}
+              aria-label={guestCartEnabled ? "Cart" : `Cart with ${visibleCartCount} ${visibleCartCount === 1 ? "item" : "items"}`}
               title="Cart"
               className={cn(
                 "relative grid place-items-center rounded-full border border-ring-accent/15 bg-white/4 text-txt-inverse/65 transition-colors hover:border-ring-accent/40 hover:bg-white/8 hover:text-ring-accent",
@@ -289,14 +289,14 @@ export function Navbar() {
               )}
             >
               <ShoppingBag size={isCompact ? 14 : 15} strokeWidth={1.7} />
-              {cartCount > 0 ? (
+              {visibleCartCount > 0 ? (
                 <span className="absolute -top-1 -right-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-ring-accent px-1 font-sans text-[8px] leading-none font-bold text-ring-secondary">
-                  {cartCount > 9 ? "9+" : cartCount}
+                  {visibleCartCount > 9 ? "9+" : visibleCartCount}
                 </span>
               ) : null}
             </Link>}
 
-            {showAccount && <div className="group/account relative flex h-full items-center">
+            <div className="group/account relative flex h-full items-center">
               <Link
                 href={accountPath}
                 aria-label="Open My Memora"
@@ -324,7 +324,9 @@ export function Navbar() {
                     </p>
                     <p className="mt-1 truncate font-sans text-[10px] text-txt-inverse/48">
                       {contact?.email ??
-                        (production ? "Your account and orders" : "Your orders, cart, and contact details")}
+                        (accountEnabled ? "Your account and orders" : showCart
+                          ? "Your orders, cart, and contact details"
+                          : "Your orders and contact details")}
                     </p>
                   </div>
                   <div className="py-1">
@@ -341,12 +343,12 @@ export function Navbar() {
                     {showCart && <QuickAccountLink
                       href={cartPath}
                       icon={<ShoppingBag size={15} />}
-                      label={`Cart${cartCount ? ` · ${cartCount}` : ""}`}
+                      label={`Cart${visibleCartCount ? ` · ${visibleCartCount}` : ""}`}
                     />}
                   </div>
                 </div>
               </div>
-            </div>}
+            </div>
 
             <button
               type="button"

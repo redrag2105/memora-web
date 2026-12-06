@@ -16,13 +16,16 @@ const statusLabels = {
   VERIFIED: "The store verified the recipient. Handover has not been recorded yet.",
   EXPIRED: "The store handover session expired.",
   COMPLETED: "Store handover recorded.",
+  RECOVERY_IN_PROGRESS: "The store is restoring handover access. Check again for an update.",
 };
 const formatTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
+const formatDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 
-export function AccountPickupStatus({ orderId, buttonClass, panelClass }: {
+export function AccountPickupStatus({ orderId, buttonClass, panelClass, onGuestAccessExpired }: {
   orderId: string; buttonClass: string; panelClass: string;
+  onGuestAccessExpired?: () => void;
 }) {
   const [view, setView] = useState<PickupView>({ state: "idle" });
   const activeRequest = useRef<AbortController | null>(null);
@@ -35,11 +38,17 @@ export function AccountPickupStatus({ orderId, buttonClass, panelClass }: {
     activeRequest.current = controller;
     setView({ state: "loading" });
     const query = new URLSearchParams({ order: orderId, pickup: "status" });
-    const request = () => fetch(`/api/account/orders?${query}`, {
+    const ordersPath = onGuestAccessExpired ? "/api/guest/orders" : "/api/account/orders";
+    const request = () => fetch(`${ordersPath}?${query}`, {
       signal, credentials: "same-origin", cache: "no-store", redirect: "error",
     });
     try {
       let response = await request();
+      if (response.status === 401 && onGuestAccessExpired) {
+        signal.throwIfAborted();
+        onGuestAccessExpired();
+        return;
+      }
       if (response.status === 401 && (await accountClient.session()).state === "signed-in") {
         signal.throwIfAborted();
         response = await request();
@@ -67,10 +76,47 @@ export function AccountPickupStatus({ orderId, buttonClass, panelClass }: {
         {view.state === "ready" && (
           <div role="status">
             <p>{statusLabels[view.result.status]}</p>
+            {"scheduledDate" in view.result && view.result.scheduledDate && (
+              <p className="mt-1 text-ring-primary/75">
+                Scheduled pickup <time dateTime={view.result.scheduledDate}>{formatDate.format(new Date(view.result.scheduledDate))}</time>
+              </p>
+            )}
             {view.result.status === "COMPLETED" && (
               <p className="mt-1 text-ring-primary/75">
                 <time dateTime={view.result.completedAt}>{formatTime.format(new Date(view.result.completedAt))}</time> (Vietnam time)
               </p>
+            )}
+            {"sessionDetails" in view.result && view.result.sessionDetails && (
+              <dl className="mt-2 space-y-1 text-ring-primary/75">
+                <div className="flex flex-wrap gap-x-2">
+                  <dt>Session expiry</dt>
+                  <dd>
+                    <time dateTime={view.result.sessionDetails.expiresAt}>
+                      {formatTime.format(new Date(view.result.sessionDetails.expiresAt))}
+                    </time> (Vietnam time)
+                  </dd>
+                </div>
+                {view.result.sessionDetails.verifiedAt && (
+                  <div className="flex flex-wrap gap-x-2">
+                    <dt>Recipient verified</dt>
+                    <dd>
+                      <time dateTime={view.result.sessionDetails.verifiedAt}>
+                        {formatTime.format(new Date(view.result.sessionDetails.verifiedAt))}
+                      </time> (Vietnam time)
+                    </dd>
+                  </div>
+                )}
+                {view.result.sessionDetails.verificationExpiresAt && (
+                  <div className="flex flex-wrap gap-x-2">
+                    <dt>Verification valid until</dt>
+                    <dd>
+                      <time dateTime={view.result.sessionDetails.verificationExpiresAt}>
+                        {formatTime.format(new Date(view.result.sessionDetails.verificationExpiresAt))}
+                      </time> (Vietnam time)
+                    </dd>
+                  </div>
+                )}
+              </dl>
             )}
           </div>
         )}

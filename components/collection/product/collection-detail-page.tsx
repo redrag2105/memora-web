@@ -6,18 +6,21 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import type { CollectionSlide } from "@/components/collection/collection-data";
 import { DesignCoverflowCarousel } from "@/components/collection/product/design-coverflow-carousel";
 import { useCollectionDetailAnimations } from "@/components/collection/product/use-collection-detail-animations";
+import { PublicRingTemplateList } from "@/components/collection/public-ring-template-list";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { LocalImage } from "@/components/ui/local-image";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { formatVND } from "@/lib/formatters";
+import type { PublishedCollectionPieces } from "@/lib/catalog/published-collection";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 type CollectionDetailPageProps = {
   slide: CollectionSlide;
+  published?: PublishedCollectionPieces;
 };
 
-export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
+export function CollectionDetailPage({ slide, published }: CollectionDetailPageProps) {
   const rootRef = useRef<HTMLElement>(null);
   useCollectionDetailAnimations(rootRef);
 
@@ -26,6 +29,8 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
     if (!value || value <= 0) return lowest;
     return lowest === 0 || value < lowest ? value : lowest;
   }, 0);
+  const designCount = published ? published.state === "ready" && published.uncheckedCount === 0
+    ? published.matches.length : null : slide.products.length;
 
   return (
     <main
@@ -117,10 +122,12 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
                   aria-hidden
                 />
               </a>
-              <p className={cn(tw.label, "text-ring-primary/40")}>
-                {slide.products.length} designs
-                {fromPrice > 0 ? ` · from ${formatVND(fromPrice)}` : null}
-              </p>
+              {designCount !== null && (
+                <p className={cn(tw.label, "text-ring-primary/40")}>
+                  {designCount} {designCount === 1 ? "design" : "designs"}
+                  {fromPrice > 0 ? ` · from ${formatVND(fromPrice)}` : null}
+                </p>
+              )}
             </div>
           </div>
 
@@ -227,33 +234,64 @@ export function CollectionDetailPage({ slide }: CollectionDetailPageProps) {
                 data-products-head
                 className={cn(tw.label, slide.accent, "mb-4")}
               >
-                Pieces in {slide.title}
+                {published ? "Ring catalog" : `Pieces in ${slide.title}`}
               </p>
               <h2
                 data-products-head
                 className="font-serif text-[clamp(2rem,3.6vw,3.1rem)] leading-[0.96] font-medium"
               >
-                Choose a design
+                {published?.state === "ready" ? `Designs in ${published.material.name}` : "Choose a design"}
               </h2>
             </div>
-            <p
-              data-products-head
-              className="max-w-[22rem] font-serif text-[1.05rem] leading-relaxed text-ring-primary/55 italic"
-            >
-              One flick, one design — each piece snaps through the frame. Open
-              any design for the dossier and Ring Studio.
-            </p>
+            {!published && (
+              <p
+                data-products-head
+                className="max-w-[22rem] font-serif text-[1.05rem] leading-relaxed text-ring-primary/55 italic"
+              >
+                One flick, one design — each piece snaps through the frame. Open
+                any design for the dossier and Ring Studio.
+              </p>
+            )}
           </div>
+          {published && <PublishedPieces chapterId={slide.id} published={published} />}
         </div>
 
-        <DesignCoverflowCarousel
-          products={slide.products}
-          collectionId={slide.id}
-          accentClassName={slide.accent}
-        />
+        {!published && (
+          <DesignCoverflowCarousel
+            products={slide.products}
+            collectionId={slide.id}
+            accentClassName={slide.accent}
+          />
+        )}
       </section>
 
       <SiteFooter curveFill={slide.tone} curveSilk ambientGlow={false} />
     </main>
+  );
+}
+
+function PublishedPieces({ chapterId, published }: { chapterId: string; published: PublishedCollectionPieces }) {
+  const ready = published.state === "ready";
+  const incomplete = ready && published.uncheckedCount > 0;
+
+  return (
+    <div className="space-y-4 pb-14">
+      {(published.state === "unavailable" || incomplete) && (
+        <p role="status" className="max-w-prose text-sm leading-relaxed">
+          {ready && published.matches.length > 0
+            ? "Some designs could not be checked. Only confirmed designs are shown."
+            : "Design availability is temporarily unavailable."}{" "}
+          <a href={`/collection/${chapterId}#pieces`} className="font-semibold underline underline-offset-4">Try again</a>
+        </p>
+      )}
+      {ready && published.matches.length > 0 ? (
+        <PublicRingTemplateList templates={published.matches} materialCode={published.material.materialCode} heading="h3" />
+      ) : ready && !incomplete && (
+        <p className="text-sm">No published designs are available in this material.</p>
+      )}
+      <Link href="/collection/catalog" prefetch={false} className="inline-flex pt-2 text-sm font-semibold underline underline-offset-4">
+        Browse all rings
+      </Link>
+    </div>
   );
 }

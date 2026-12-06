@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
-  guestCartSchema, guestCartReceiptSchema, guestCartReviewResultSchema, type GuestCartItem,
+  guestCartAbandonReceiptSchema, guestCartDraftDetailSchema, guestCartSchema, guestCartReceiptSchema,
+  guestCartReviewResultSchema, type GuestCart, type GuestCartItem,
 } from "./guest-cart.ts";
 
 const failure = z.object({ code: z.string(), error: z.string().min(1).max(250) });
@@ -17,15 +18,14 @@ async function send<T>(
   schema: z.ZodType<T>,
   method: "GET" | "POST" | "PATCH" | "DELETE",
   signal: AbortSignal,
-  body?: object,
-  write = method !== "GET",
+  { body, search, write = method !== "GET" }: { body?: object; search?: URLSearchParams; write?: boolean } = {},
 ) {
   const fallback = write
     ? new GuestCartRequestError("uncertain", "The change could not be confirmed. Check the guest cart before trying again.")
     : new GuestCartRequestError("unavailable", "The guest cart is temporarily unavailable.");
   async function request() {
     signal.throwIfAborted();
-    const response = await fetch("/api/guest/cart", {
+    const response = await fetch(search ? `/api/guest/cart?${search}` : "/api/guest/cart", {
       method, signal, cache: "no-store", credentials: "same-origin", redirect: "error",
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body && JSON.stringify(body),
@@ -51,24 +51,45 @@ export function loadGuestCart(signal: AbortSignal) {
   return send(guestCartSchema, "GET", signal);
 }
 
+export async function loadGuestCartDraft(cartId: string, draftId: string, signal: AbortSignal) {
+  const detail = await send(guestCartDraftDetailSchema, "GET", signal, {
+    search: new URLSearchParams({ cartId, draftId }),
+  });
+  if (detail.cartId !== cartId || detail.item.draftId !== draftId) {
+    throw new GuestCartRequestError("changed", "This ring changed or is no longer in the cart. Refresh the cart and try again.");
+  }
+  return detail.item;
+}
+
 export function addGuestCartItem(selection: { templateCode: string; variantId: string; targetSize: number }, signal: AbortSignal) {
-  return send(guestCartReceiptSchema, "POST", signal, selection);
+  return send(guestCartReceiptSchema, "POST", signal, { body: selection });
 }
 
 export async function changeGuestCartItem(item: GuestCartItem, signal: AbortSignal, targetSize?: number) {
   const current = { draftId: item.draftId, currentSize: item.targetSize };
   const updated = targetSize === undefined
-    ? await send(guestCartReceiptSchema, "DELETE", signal, current)
-    : await send(guestCartReceiptSchema, "PATCH", signal, { ...current, targetSize });
+    ? await send(guestCartReceiptSchema, "DELETE", signal, { body: current })
+    : await send(guestCartReceiptSchema, "PATCH", signal, { body: { ...current, targetSize } });
   if (updated.draftId !== item.draftId) {
     throw new GuestCartRequestError("uncertain", "The change could not be confirmed. Refresh the guest cart.");
   }
 }
 
 export function duplicateGuestCartItem(item: GuestCartItem, signal: AbortSignal) {
-  return send(guestCartReceiptSchema, "POST", signal, { action: "duplicate", draftId: item.draftId, currentSize: item.targetSize });
+  return send(guestCartReceiptSchema, "POST", signal, { body: { action: "duplicate", draftId: item.draftId, currentSize: item.targetSize } });
 }
 
-export function reviewGuestCart(selectedDraftIds: string[], signal: AbortSignal) {
-  return send(guestCartReviewResultSchema, "POST", signal, { action: "review", selectedDraftIds }, false);
+export async function abandonGuestCart(cartId: string, signal: AbortSignal) {
+  const receipt = await send(guestCartAbandonReceiptSchema, "POST", signal, { body: { action: "abandon", cartId } });
+  if (receipt.cartId !== cartId) {
+    throw new GuestCartRequestError("uncertain", "The change could not be confirmed. Refresh the guest cart.");
+  }
+}
+
+export function reviewGuestCart(cart: GuestCart, selectedDraftIds: string[], signal: AbortSignal) {
+  const selected = cart.items.filter(({ draftId }) => selectedDraftIds.includes(draftId))
+    .map(({ draftId, templateVariantId, targetSize, estimatedPrice }) => ({ draftId, templateVariantId, targetSize, estimatedPrice }));
+  return send(guestCartReviewResultSchema, "POST", signal, {
+    body: { action: "review", cartId: cart.id, selected }, write: false,
+  });
 }

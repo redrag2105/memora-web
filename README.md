@@ -40,10 +40,13 @@ The Account page uses the v1 Memora API for email registration, OTP verification
 | `MEMORA_ACCOUNT_API_BASE_URL` | Staging Memora API base ending in `/api/v1`. Use HTTPS for remote APIs. |
 | `MEMORA_ACCOUNT_SESSION_SECRET` | 32 random bytes encoded as 64 hexadecimal characters. Use the same value on every web instance in the environment. |
 | `MEMORA_ACCOUNT_ORIGIN` | Canonical public web origin with scheme and port, without a path. Required in production mode when Account is configured. Set it on staging when a proxy terminates HTTPS or changes the internal host. |
+| `MEMORA_ACCOUNT_FINAL_QUOTE_CONFIRMATION` | Enables confirmation of an eligible current Final Quote from Account Orders. Defaults to `false`. |
+| `MEMORA_ACCOUNT_PAYMENT_STATUS_STREAM` | Enables a bounded payment status update while an eligible pending PayOS payment is open in Account Orders. Defaults to `false`. |
+| `MEMORA_ACCOUNT_FP_PLACEMENT_CHECK` | Enables a Fingerprint placement check for an eligible current ring version in the signed-in Studio. Defaults to `false`. |
 
 Generate a secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Store it in the environment's secret configuration. Do not commit it.
 
-Open `/profile` → **Account** or go to `/account`. The session is held in an encrypted HttpOnly cookie scoped to `/api/account`. Checkout, cart, guest contact details and local orders still use browser-local data. Before enabling the page for customers, verify OTP email delivery, sign-in, account data, refresh after reload, and logout on the actual staging API.
+Open `/profile` to sign in and view Account. The session is held in an encrypted HttpOnly cookie scoped to `/api/account`. `/order-status` opens the configured Orders view. `/cart` uses the guest Cart API when enabled and checkout creation is still a local development flow. Verify OTP delivery, sign-in, refresh and logout with staging accounts. [BE review guide](../bioring-web-portal/docs/implementation/WEB_REVIEW.md)
 
 Use a staging account with both a local password and Google sign-in to test **Disconnect Google sign-in**. Confirm with its current password, verify the account now reports password sign-in, and check that the active session and the password still work.
 
@@ -52,6 +55,12 @@ In **Account → Orders**, a ready invoice or receipt has a PDF download action.
 Use an owned order with version history on two rings to test **View version history** and an All-NONE pickup order to test **View store handover status**. Account Orders uses the server's customer authorization. Check with a second account and compare the **Next payment** panel against `nextPayment` for a seeded order.
 
 In Account Orders, test **View order activity** with recorded timestamps and **View quote details** with published prices for two rings. Test **View engraving limits** on the current Fingerprint version with an accepted consent and a ready source. Also verify a replaced source, stale quote and denied account on staging.
+
+Set `MEMORA_ACCOUNT_FINAL_QUOTE_CONFIRMATION=true` on staging. Open **View quote details** for a signed-in test account with an All-NONE order and a current issued Final Quote without an explicit expiry. Verify the price lines, current ring versions and fulfillment details, then confirm. Exercise a superseded quote, another account, and an interrupted response after BE records the confirmation. Read the stored confirmation and the Order status after interruption. The UI displays pending Production Authorization until BE reports the next state.
+
+Set `MEMORA_ACCOUNT_PAYMENT_STATUS_STREAM=true` on staging and open an existing pending PayOS payment in **Account → Orders**. Verify that its matching provider notification triggers a fresh payment read, a second account lacks access, and **Refresh payment status** still works when the stream ends or misses a notification. The read supplies the displayed payment state.
+
+Set `MEMORA_ACCOUNT_FP_PLACEMENT_CHECK=true` on staging to open **Check Fingerprint placement** from the current ring version in **Account → Orders**. Use a synthetic ready Fingerprint with active consent, an editable version and a supported template. Verify a valid check, an out-of-bounds check, a consent change and an artwork change within the same source. The check evaluates physical placement values in mm and degrees.
 
 The sign-in screen also links to **Forgot password**. Set the BE email action base to the staging customer web origin. The email link lands on `/reset-password`, then opens the form at `/account/reset-password`. Configure ingress log redaction for the arrival token. In Account, verify phone set and clear separately from guest checkout contact. Use a seeded sale-pickup claim and test account to verify **Claims**, including a published service quote and another account's denied access.
 
@@ -65,7 +74,17 @@ Set `MEMORA_ACCOUNT_MEMORY_NOTES=true` to test **Saved notes** in My Memories wi
 
 Set `MEMORA_ACCOUNT_AI_CONSULTATION=true` alongside the Account settings to enable **Account → Consultation** on staging. Test with a signed-in user, a second account for access checks, and a staging API with LightRAG enabled. The page uses its own signed-in conversation history. Test service errors by refreshing history before sending again.
 
-With the same Account API base, session secret and origin settings, enable `MEMORA_GUEST_CART=true` or `MEMORA_GUEST_CONSULTATION=true` to try the separate Guest Cart or Guest Consultation from the live Ring Catalog. Both use a browser-scoped encrypted HttpOnly guest cookie with the expiry provided when issued. For Guest Cart use the BAR ring with No personalization and no stones, estimate, then add it to the guest cart. Test resizing, removing, copying and checking the price of one or two selected designs. Use a separate browser profile to confirm guest data stays isolated. A fresh guest session starts with an empty cart and conversation history. The checkout and Cart Migration contracts are tracked in the BE handoff.
+With the same Account API base, session secret and origin settings, enable `MEMORA_GUEST_CART=true` to use the BE guest cart in the original `/cart` screen. The former `/collection/guest-cart` entry redirects to `/cart`. On the live Ring Catalog use the BAR ring with No personalization and no stones. Test resizing, removing, copying, and checking current prices for one or two designs. Local checkout and QR sync remain on `/cart` in development with the API cart flag off. Guest checkout and Cart Migration are tracked in the BE handoff.
+
+`MEMORA_GUEST_CONSULTATION=true` enables Guest Consultation in the Catalog. It shares the encrypted HttpOnly guest session used by the API cart. Use a separate browser profile to check isolation. A fresh guest session starts with an empty cart and conversation history.
+
+`MEMORA_GUEST_ORDERS=true` enables **View guest orders** on `/order-status`. Use the email from a seeded guest All-NONE order to request an OTP, verify it and open the order and a published quote. The guest-order session is scoped to `/api/guest/orders`. Test a different guest identity, an expired or rejected code, an order without a quote and **End guest access** in two tabs. The switch defaults to `false`.
+
+`MEMORA_GUEST_ORDER_INVOICE=true` adds **View invoice summary** and downloads of issued invoice PDFs to an eligible All-NONE guest order. Use an issued invoice and an unissued test order to verify ownership, the document contents and the absence state. The switch defaults to `false`.
+
+`MEMORA_GUEST_ORDER_PAYMENTS=true` adds **View payment activity**, receipt summaries and downloads of issued receipt PDFs for guest All-NONE orders. Test a pending full payment, refresh the same attempt after settlement and verify that the guest who owns the order can download its receipt. The switch defaults to `false`.
+
+Set `MEMORA_GUEST_FINAL_QUOTE_CONFIRMATION=true` alongside guest orders on staging. Verify email in a fresh guest session, then open a current issued All-NONE Final Quote without an explicit expiry. Review the terms and confirm. Include a changed quote, an interrupted response and a confirmed order that is still waiting for Production Authorization. Use isolated staging orders because confirmation can authorize production. The switch defaults to `false`.
 
 Set `MEMORA_ACCOUNT_CLAIM_QUOTE_ACCEPTANCE=true` alongside the Account settings to enable service quote acceptance in **Account → Claims** on staging. Use an owned sale-pickup maintenance claim in `DECISION_PENDING` with a current `ISSUED` VND quote, complete line items and a consistent total. Verify its expiry, replacement by a new version, and the state after reload if the response is lost. The submitted action confirms the quote and leaves payment as a separate step.
 

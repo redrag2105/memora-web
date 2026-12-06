@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { RingBenefitSummary } from "@/components/shop/ring-benefit-summary";
 import Link from "next/link";
@@ -15,8 +15,14 @@ import {
   Trash2,
 } from "lucide-react";
 import { AccountFooter } from "@/components/account/account-footer";
+import { guestCartCheckIssueLabels, guestCartPendingLabels, useGuestCart } from "@/components/cart/use-guest-cart";
+import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
 import { CartSyncDialog } from "@/components/shop/designer/cart-sync-dialog";
 import { buildCartSyncToken } from "@/lib/prototype/cart-sync";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Navbar } from "@/components/ui/navbar";
 import { packageLabel } from "@/components/shop-3d/ring-studio-config";
 import {
@@ -26,7 +32,7 @@ import {
   gemstoneLabel,
   materialLabel,
 } from "@/lib/catalog/studio-options";
-import { formatVND } from "@/lib/formatters";
+import { formatDateTime, formatVND } from "@/lib/formatters";
 import {
   loadPrototypeSavedCart,
   PROTOTYPE_CART_UPDATED_EVENT,
@@ -45,6 +51,11 @@ import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 export default function CartPage() {
+  const { guestCartEnabled } = useStorefrontMode();
+  return guestCartEnabled ? <LiveCart /> : <LocalCart />;
+}
+
+function LocalCart() {
   const router = useRouter();
   const [items, setItems] = useState<PrototypeSavedCartItem[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -171,127 +182,62 @@ export default function CartPage() {
   };
 
   return (
-    <main id="top" className="min-h-screen bg-[#f8f4ed] text-ring-primary">
-      <Navbar />
-      <section className="border-b border-ring-primary/8 px-5 pt-24 pb-8 sm:px-8 sm:pt-28 sm:pb-10">
-        <div className="mx-auto flex max-w-6xl flex-col justify-between gap-6 sm:flex-row sm:items-end">
-          <div>
-            <p className={cn(tw.label, "text-ring-accent")}>Saved locally</p>
-            <h1 className="mt-3 font-serif text-5xl leading-none sm:text-7xl">
-              Your cart
-            </h1>
+    <CartLayout
+      label="Saved locally"
+      description={items.length
+        ? `${items.length} ${items.length === 1 ? "ring" : "rings"} saved in this browser.`
+        : "Your designed rings will appear here."}
+      items={items.length ? (
+        <>
+          <div className="flex items-center justify-between gap-4 px-1 pb-2 text-xs text-shop-muted">
+            <span>{selectedIds.length} selected</span>
+            <button
+              type="button"
+              className="cursor-pointer underline underline-offset-4 hover:text-ring-primary"
+              onClick={() => setSelectedIds(selectedIds.length === items.length ? [] : items.map((item) => item.id))}
+            >
+              {selectedIds.length === items.length ? "Clear selection" : "Select all"}
+            </button>
           </div>
-          <p className="max-w-sm text-sm leading-relaxed text-shop-muted sm:text-right">
-            {items.length
-              ? `${items.length} ${items.length === 1 ? "ring" : "rings"} saved in this browser.`
-              : "Your designed rings will appear here."}
+          {items.map((item, index) => (
+            <LocalCartItemCard
+              gemstoneUnavailable={certifiedStock.has(item.design.gemstone)}
+              key={item.id}
+              item={item}
+              index={index}
+              selected={selectedIds.includes(item.id)}
+              onToggle={() => toggleSelection(item.id)}
+              onRemove={() => removePrototypeCartItem(item.id)}
+            />
+          ))}
+        </>
+      ) : <EmptyCart catalogHref="/collection" />}
+      summary={(
+        <CartSummary selectedCount={selectedIds.length} total={total}>
+          <button
+            type="button"
+            onClick={goToOrder}
+            disabled={!selectedIds.length || selectedIds.length > 2 || !!certifiedIssue}
+            className={summaryButton}
+          >
+            Go to Order <ArrowRight size={14} />
+          </button>
+          <p className="mt-3 text-center text-[11px] text-white/45">
+            {selectedIds.length > 2
+              ? "An order can contain up to two rings. Select fewer to order, or sync the selection below."
+              : certifiedIssue ?? "Select one or two rings to create an order."}
           </p>
-        </div>
-      </section>
-
-      <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 sm:px-8 lg:grid-cols-[1fr_21rem] lg:py-14">
-        <section aria-label="Cart items" className="space-y-4">
-          {items.length ? (
-            <div className="flex items-center justify-between gap-4 px-1 pb-2 text-xs text-shop-muted">
-              <span>{selectedIds.length} selected</span>
-              <button
-                type="button"
-                className="cursor-pointer underline underline-offset-4 hover:text-ring-primary"
-                onClick={() =>
-                  setSelectedIds(
-                    selectedIds.length === items.length
-                      ? []
-                      : items.map((item) => item.id),
-                  )
-                }
-              >
-                {selectedIds.length === items.length
-                  ? "Clear selection"
-                  : "Select all"}
-              </button>
-            </div>
-          ) : null}
-          {items.length ? (
-            items.map((item, index) => (
-              <CartItemCard
-                gemstoneUnavailable={certifiedStock.has(item.design.gemstone)}
-                key={item.id}
-                item={item}
-                index={index}
-                selected={selectedIds.includes(item.id)}
-                onToggle={() => toggleSelection(item.id)}
-                onRemove={() => removePrototypeCartItem(item.id)}
-              />
-            ))
-          ) : (
-            <div className="rounded-[1.75rem] border border-dashed border-ring-primary/18 bg-white/52 px-6 py-16 text-center">
-              <span className="mx-auto grid size-14 place-items-center rounded-full bg-ring-accent/12">
-                <ShoppingBag size={22} />
-              </span>
-              <h2 className="mt-5 font-serif text-3xl">Your cart is empty</h2>
-              <p className="mt-2 text-sm text-shop-muted">
-                Design a ring and save it to see its exact configuration here.
-              </p>
-              <Link
-                href="/collection"
-                className={cn(
-                  tw.btnPrimary,
-                  "mt-7 inline-flex items-center gap-2 px-7 py-3.5",
-                )}
-              >
-                Browse collections <ArrowRight size={14} />
-              </Link>
-            </div>
-          )}
-        </section>
-
-        <aside className="lg:sticky lg:top-24 lg:self-start">
-          <div className="rounded-[1.75rem] border border-ring-primary/10 bg-ring-primary p-6 text-white shadow-[0_24px_70px_rgba(10,21,25,0.14)]">
-            <p className={cn(tw.label, "text-ring-accent-soft")}>Summary</p>
-            <div className="mt-6 flex items-center justify-between border-b border-white/10 pb-4 text-sm">
-              <span className="text-white/55">Ring items</span>
-              <span>{selectedIds.length} selected</span>
-            </div>
-            <div className="flex items-end justify-between gap-4 py-5">
-              <span className="text-sm text-white/55">Estimated total</span>
-              <span className="font-serif text-2xl text-ring-accent-soft">
-                {formatVND(total)}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={goToOrder}
-              disabled={!selectedIds.length || selectedIds.length > 2 || !!certifiedIssue}
-              className={cn(
-                tw.btnPrimary,
-                "inline-flex w-full items-center justify-center gap-2 bg-ring-accent px-6 py-3.5 text-ring-secondary hover:bg-ring-accent-soft disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:translate-y-0",
-              )}
-            >
-              Go to Order <ArrowRight size={14} />
-            </button>
-            <p className="mt-3 text-center text-[11px] text-white/45">
-              {selectedIds.length > 2
-                ? "An order can contain up to two rings. Select fewer to order, or sync the selection below."
-                : certifiedIssue ?? "Select one or two rings to create an order."}
-            </p>
-            <button
-              type="button"
-              disabled={!selectedIds.length}
-              onClick={() =>
-                setSyncToken(
-                  buildCartSyncToken(
-                    items.filter((item) => selectedIds.includes(item.id)),
-                  ),
-                )
-              }
-              className="mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-ring-accent-soft/45 px-5 py-3.5 font-sans text-[10px] tracking-[0.18em] text-ring-accent-soft uppercase transition-colors hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              <Smartphone size={15} /> Sync to another device
-            </button>
-          </div>
-        </aside>
-      </div>
-      <AccountFooter />
+          <button
+            type="button"
+            disabled={!selectedIds.length}
+            onClick={() => setSyncToken(buildCartSyncToken(items.filter((item) => selectedIds.includes(item.id))))}
+            className="mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-ring-accent-soft/45 px-5 py-3.5 font-sans text-[10px] tracking-[0.18em] text-ring-accent-soft uppercase transition-colors hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            <Smartphone size={15} /> Sync to another device
+          </button>
+        </CartSummary>
+      )}
+    >
       {syncToken ? (
         <CartSyncDialog
           itemCount={selectedIds.length}
@@ -300,11 +246,221 @@ export default function CartPage() {
           onClose={() => setSyncToken(null)}
         />
       ) : null}
+    </CartLayout>
+  );
+}
+
+const cartButton = "rounded-full border border-ring-primary/25 bg-white px-4 py-2 text-sm font-semibold hover:bg-ring-background focus-visible:outline-2 focus-visible:outline-ring-primary disabled:opacity-60";
+const summaryButton = cn(
+  tw.btnPrimary,
+  "inline-flex w-full items-center justify-center gap-2 bg-ring-accent px-6 py-3.5 text-ring-secondary hover:bg-ring-accent-soft disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:translate-y-0",
+);
+
+function LiveCart() {
+  const {
+    state, pending, feedback, selected, review, sizeEditor, load, change, openSize, closeSize, saveSize,
+    checkEstimates, toggleSelection,
+  } = useGuestCart();
+  const items = state.phase === "ready" ? state.cart.items : [];
+  const expiresAt = state.phase === "ready" ? state.cart.expiresAt : undefined;
+  const total = items.reduce((sum, item) => selected.includes(item.draftId) ? sum + item.estimatedPrice : sum, 0);
+  const needRefresh = review?.isValid === false && review.issues.some(({ code }) => code === "DRAFT_NOT_IN_CART");
+  const cartLocked = pending !== null || sizeEditor?.phase === "loading";
+
+  return (
+    <CartLayout
+      label="Guest cart"
+      description={items.length
+        ? `${items.length} ${items.length === 1 ? "ring" : "rings"} saved in this guest session.`
+        : "Your designed rings will appear here."}
+      busy={state.phase === "loading" || pending !== null}
+      items={<>
+        {state.phase === "loading" && <p role="status" className="text-sm">Loading guest cart…</p>}
+        {state.phase === "error" && (
+          <div className="rounded-[1.75rem] border border-ring-primary/15 bg-white/60 p-5">
+            <p role="alert" className="text-sm text-red-800">{state.message}</p>
+            {state.recovery !== "retry" && <p className="mt-3 text-sm">A new guest session starts with an empty cart and consultation history.</p>}
+            <div className="mt-4 flex flex-wrap gap-2">
+              {state.recovery !== "guest-expired" && <button type="button" className={cartButton}
+                onClick={() => void load(state.recovery === "cart-expired" ? "current" : "ensure")}>Refresh guest cart</button>}
+              {state.recovery !== "retry" && <button type="button" className={cartButton} onClick={() => void load("restart")}>
+                Start a new guest session
+              </button>}
+            </div>
+          </div>
+        )}
+        {pending && <p role="status" className="text-sm">{guestCartPendingLabels[pending]}</p>}
+        {feedback && <p role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-red-800")}>{feedback.text}</p>}
+        {expiresAt && items.length > 0 && <p className="text-sm text-ring-primary/70">Guest cart expires <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</p>}
+        {state.phase === "ready" && (items.length ? items.map((item, index) => {
+          const selectedItem = selected.includes(item.draftId);
+          const issue = review?.isValid === false ? review.issues.find(({ draftId }) => draftId === item.draftId) : undefined;
+          const editor = sizeEditor?.draftId === item.draftId ? sizeEditor : null;
+          const editorId = `size-editor-${item.draftId}`;
+          return (
+            <CartItemCard
+              key={item.draftId}
+              index={index}
+              name={item.templateName}
+              price={item.estimatedPrice}
+              packageName="No personalization"
+              selected={selectedItem}
+              disableToggle={cartLocked || (!selectedItem && selected.length >= 2)}
+              onToggle={() => toggleSelection(item.draftId)}
+              details={<>
+                <Detail label="Material" value={item.materialName} />
+                <Detail label="Gemstone" value="None" />
+                <Detail label="Ring size" value={`Size ${item.targetSize}`} />
+                <Detail label="Package" value="No personalization" />
+              </>}
+            >
+              {issue && <p className="mt-3 text-sm text-red-800" role="status">{guestCartCheckIssueLabels[issue.code]}</p>}
+              <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
+                <button type="button" className={cartButton} aria-expanded={Boolean(editor)} aria-controls={editor ? editorId : undefined}
+                  disabled={pending !== null || (cartLocked && !editor)} onClick={() => editor ? closeSize() : void openSize(item.draftId)}>
+                  {editor ? "Cancel size edit" : "Edit size"}
+                </button>
+                <button type="button" className={cartButton} disabled={cartLocked} onClick={() => void change({ kind: "duplicate", item })}>Duplicate</button>
+                <button type="button" className={cartButton} disabled={cartLocked} onClick={() => void change({ kind: "remove", item })}>Remove</button>
+              </div>
+              {editor && (
+                <div id={editorId} className="mt-4">
+                  {editor.phase === "loading" && <p role="status" className="text-sm">Loading current size…</p>}
+                  {editor.phase === "error" && (
+                    <>
+                      <p role="alert" className="text-sm text-red-800">{editor.message}</p>
+                      <button type="button" className={`mt-3 ${cartButton}`} disabled={cartLocked}
+                        onClick={() => editor.refreshCart ? void load("current") : void openSize(item.draftId)}>
+                        {editor.refreshCart ? "Refresh guest cart" : "Retry size lookup"}
+                      </button>
+                    </>
+                  )}
+                  {editor.phase === "ready" && (
+                    <form onSubmit={(event) => saveSize(event, item.draftId)} method="post">
+                      <fieldset disabled={cartLocked} className="flex min-w-0 flex-wrap items-end gap-3">
+                        <label className="grid max-w-full gap-1 text-sm font-semibold">
+                          Target size
+                          <input
+                            className="w-28 max-w-full rounded-lg border border-ring-primary/20 bg-white px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-ring-primary"
+                            name="targetSize" type="number" step="any" inputMode="decimal"
+                            defaultValue={editor.item.targetSize} required
+                          />
+                        </label>
+                        <button type="submit" className={cartButton}>{issue?.code === "PRICE_CHANGED" ? "Refresh estimate" : "Save size"}</button>
+                      </fieldset>
+                    </form>
+                  )}
+                </div>
+              )}
+            </CartItemCard>
+          );
+        }) : <EmptyCart catalogHref="/collection/catalog" />)}
+      </>}
+      summary={state.phase === "ready" && (
+        <CartSummary selectedCount={selected.length} total={review?.isValid ? review.totalEstimatedPrice : total}>
+          <button type="button" className={summaryButton} disabled={!selected.length || cartLocked}
+            onClick={checkEstimates}>
+            Check latest estimates <ArrowRight size={14} />
+          </button>
+          <p className="mt-3 text-center text-[11px] text-white/65">
+            {review?.isValid ? "Current estimate for the selected rings" : "Select one or two rings to check their latest estimates."}
+          </p>
+          {review?.isValid && <p role="status" className="sr-only">
+            Current estimate for the selected rings · {formatVND(review.totalEstimatedPrice)}
+          </p>}
+          {needRefresh && <button type="button" className="mt-4 text-sm underline underline-offset-4" onClick={() => void load("current")}>
+            Refresh guest cart
+          </button>}
+          {items.length > 0 && (
+            <AlertDialog key={state.cart.id}>
+              <AlertDialogTrigger asChild>
+                <button type="button" disabled={cartLocked}
+                  className="mx-auto mt-4 block rounded-sm text-sm text-white/80 underline underline-offset-4 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-50">
+                  Empty guest cart
+                </button>
+              </AlertDialogTrigger>
+              <AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-sm">
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Empty your guest cart?</AlertDialogTitle>
+                  <AlertDialogDescription>All rings in this cart will be removed.</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Keep rings</AlertDialogCancel>
+                  <AlertDialogAction variant="destructive" disabled={cartLocked}
+                    onClick={() => void change({ kind: "abandon", cartId: state.cart.id })}>
+                    Empty cart
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+        </CartSummary>
+      )}
+    />
+  );
+}
+
+function CartLayout({ label, description, items, busy, summary, children }: {
+  label: string;
+  description: string;
+  items: ReactNode;
+  busy?: boolean;
+  summary: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <main id="top" className="min-h-screen bg-[#f8f4ed] text-ring-primary">
+      <Navbar />
+      <section className="border-b border-ring-primary/8 px-5 pt-24 pb-8 sm:px-8 sm:pt-28 sm:pb-10">
+        <div className="mx-auto flex max-w-6xl flex-col justify-between gap-6 sm:flex-row sm:items-end">
+          <div>
+            <p className={cn(tw.label, "text-ring-accent")}>{label}</p>
+            <h1 className="mt-3 font-serif text-5xl leading-none sm:text-7xl">Your cart</h1>
+          </div>
+          <p className="max-w-sm text-sm leading-relaxed text-shop-muted sm:text-right">{description}</p>
+        </div>
+      </section>
+      <div className="mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 sm:px-8 lg:grid-cols-[1fr_21rem] lg:py-14">
+        <section aria-label="Cart items" aria-busy={busy} className="min-w-0 space-y-4">{items}</section>
+        {summary && <aside className="lg:sticky lg:top-24 lg:self-start">{summary}</aside>}
+      </div>
+      <AccountFooter />
+      {children}
     </main>
   );
 }
 
-function CartItemCard({
+function EmptyCart({ catalogHref }: { catalogHref: string }) {
+  return (
+    <div className="rounded-[1.75rem] border border-dashed border-ring-primary/18 bg-white/52 px-6 py-16 text-center">
+      <span className="mx-auto grid size-14 place-items-center rounded-full bg-ring-accent/12"><ShoppingBag size={22} /></span>
+      <h2 className="mt-5 font-serif text-3xl">Your cart is empty</h2>
+      <p className="mt-2 text-sm text-shop-muted">Design a ring and save it to see its exact configuration here.</p>
+      <Link href={catalogHref} className={cn(tw.btnPrimary, "mt-7 inline-flex items-center gap-2 px-7 py-3.5")}>
+        Browse collections <ArrowRight size={14} />
+      </Link>
+    </div>
+  );
+}
+
+function CartSummary({ selectedCount, total, children }: { selectedCount: number; total: number; children: ReactNode }) {
+  return (
+    <div className="rounded-[1.75rem] border border-ring-primary/10 bg-ring-primary p-6 text-white shadow-[0_24px_70px_rgba(10,21,25,0.14)]">
+      <p className={cn(tw.label, "text-ring-accent-soft")}>Summary</p>
+      <div className="mt-6 flex items-center justify-between border-b border-white/10 pb-4 text-sm">
+        <span className="text-white/55">Ring items</span>
+        <span>{selectedCount} selected</span>
+      </div>
+      <div className="flex flex-wrap items-end justify-between gap-2 py-5">
+        <span className="text-sm text-white/55">Estimated total</span>
+        <span className="font-serif text-2xl text-ring-accent-soft">{formatVND(total)}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function LocalCartItemCard({
   item,
   index,
   gemstoneUnavailable,
@@ -331,6 +487,53 @@ function CartItemCard({
     product.baseMaterialId,
   );
 
+  const packageName = packageLabel(item.design.package);
+  return (
+    <CartItemCard name={product.name} thumbnail={product.thumbnailUrl} price={price} packageName={packageName}
+      index={index} selected={selected} onToggle={onToggle}
+      details={<>
+        <Detail label="Material" value={materialLabel(item.design, materials)} />
+        <Detail label="Gemstone" value={gemstoneLabel(item.design, gemstones)} />
+        <Detail label="Ring size" value={`Size ${item.design.size}`} />
+        <Detail label="Package" value={packageName} />
+        <Detail label="Added" value={new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(item.addedAt))} />
+      </>}
+    >
+      {gemstoneUnavailable && <p className="mt-3 text-sm text-shop-muted">This stone is unavailable. Design a ring with another stone and replace this cart item.</p>}
+      {(item.design.maintenancePlan || item.design.memoryEnabled) && (
+        <div className="mt-3"><RingBenefitSummary benefits={item.design} /></div>
+      )}
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <Link
+          href={`/design/${encodeURIComponent(item.productId)}`}
+          className="inline-flex items-center gap-2 rounded-full border border-ring-primary/14 px-4 py-2 font-sans text-[9px] tracking-[0.18em] uppercase transition-colors hover:border-ring-accent"
+        >
+          <Pencil size={12} /> Edit design
+        </Link>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="inline-flex cursor-pointer items-center gap-2 px-2 py-2 font-sans text-[9px] tracking-[0.18em] text-ring-primary/45 uppercase transition-colors hover:text-red-700"
+        >
+          <Trash2 size={12} /> Remove
+        </button>
+      </div>
+    </CartItemCard>
+  );
+}
+
+function CartItemCard({ name, thumbnail, price, packageName, index, selected, onToggle, disableToggle, details, children }: {
+  name: string;
+  thumbnail?: string;
+  price: number;
+  packageName: string;
+  index: number;
+  selected: boolean;
+  onToggle: () => void;
+  disableToggle?: boolean;
+  details: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <article
       className={cn(
@@ -340,25 +543,28 @@ function CartItemCard({
           : "border-ring-primary/9",
       )}
     >
-      <div className="grid sm:grid-cols-[11.5rem_1fr]">
-        <div className="relative min-h-48 overflow-hidden bg-[#e9e1d5] sm:min-h-full">
-          <Image
-            src={product.thumbnailUrl}
-            alt={product.name}
-            fill
-            sizes="(max-width: 639px) calc(100vw - 40px), 184px"
-            className="object-cover motion-safe:transition-transform motion-safe:duration-700 motion-safe:group-hover:scale-[1.035]"
-          />
+      <div className="grid sm:grid-cols-[11.5rem_minmax(0,1fr)]">
+        <div className={cn("relative overflow-hidden bg-[#e9e1d5] sm:min-h-full", thumbnail ? "min-h-48" : "min-h-28")}>
+          {thumbnail ? (
+            <Image src={thumbnail} alt={name} fill sizes="(max-width: 639px) calc(100vw - 40px), 184px"
+              className="object-cover motion-safe:transition-transform motion-safe:duration-700 motion-safe:group-hover:scale-[1.035]"
+            />
+          ) : (
+            <div className="absolute inset-0 grid place-items-center bg-linear-to-br from-ring-background to-ring-accent/25" aria-hidden="true">
+              <ShoppingBag className="text-ring-primary/35" size={25} />
+            </div>
+          )}
           <span className="absolute top-4 left-4 rounded-full border border-white/25 bg-ring-secondary/90 px-3 py-1 font-sans text-[8px] tracking-[0.2em] text-white uppercase">
             Ring {index + 1}
           </span>
           <button
             type="button"
             onClick={onToggle}
+            disabled={disableToggle}
             aria-label={selected ? "Deselect ring" : "Select ring"}
             aria-pressed={selected}
             className={cn(
-              "absolute top-4 right-4 grid size-9 cursor-pointer place-items-center rounded-full border transition-colors disabled:cursor-not-allowed",
+              "absolute top-4 right-4 grid size-9 cursor-pointer place-items-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-55",
               selected
                 ? "border-ring-accent bg-ring-accent text-ring-secondary"
                 : "border-white/35 bg-ring-secondary/90 text-white hover:border-ring-accent",
@@ -371,57 +577,18 @@ function CartItemCard({
             )}
           </button>
         </div>
-        <div className="flex flex-col p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-5">
-            <div>
-              <p className={cn(tw.label, "text-ring-accent")}>
-                {packageLabel(item.design.package)}
-              </p>
-              <h2 className="mt-2 font-serif text-3xl">{product.name}</h2>
+        <div className="flex min-w-0 flex-col p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2">
+            <div className="min-w-0">
+              <p className={cn(tw.label, "text-ring-accent")}>{packageName}</p>
+              <h2 className="mt-2 wrap-anywhere font-serif text-3xl">{name}</h2>
             </div>
-            <p className="shrink-0 font-serif text-xl">{formatVND(price)}</p>
+            <p className="break-words font-serif text-xl">{formatVND(price)}</p>
           </div>
           <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-ring-primary/8 py-4 text-sm">
-            <Detail
-              label="Material"
-              value={materialLabel(item.design, materials)}
-            />
-            <Detail
-              label="Gemstone"
-              value={gemstoneLabel(item.design, gemstones)}
-            />
-            <Detail label="Ring size" value={`Size ${item.design.size}`} />
-            <Detail
-              label="Package"
-              value={packageLabel(item.design.package)}
-            />
-            <Detail
-              label="Added"
-              value={new Intl.DateTimeFormat("en", {
-                month: "short",
-                day: "numeric",
-              }).format(new Date(item.addedAt))}
-            />
+            {details}
           </dl>
-          {gemstoneUnavailable && <p className="mt-3 text-sm text-shop-muted">This stone is unavailable. Design a ring with another stone and replace this cart item.</p>}
-          {(item.design.maintenancePlan || item.design.memoryEnabled) && <div className="mt-3">
-            <RingBenefitSummary benefits={item.design} />
-          </div>}
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Link
-              href={`/design/${encodeURIComponent(item.productId)}`}
-              className="inline-flex items-center gap-2 rounded-full border border-ring-primary/14 px-4 py-2 font-sans text-[9px] tracking-[0.18em] uppercase transition-colors hover:border-ring-accent"
-            >
-              <Pencil size={12} /> Edit design
-            </Link>
-            <button
-              type="button"
-              onClick={onRemove}
-              className="inline-flex cursor-pointer items-center gap-2 px-2 py-2 font-sans text-[9px] tracking-[0.18em] text-ring-primary/45 uppercase transition-colors hover:text-red-700"
-            >
-              <Trash2 size={12} /> Remove
-            </button>
-          </div>
+          {children}
         </div>
       </div>
     </article>
@@ -430,9 +597,9 @@ function CartItemCard({
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="text-[10px] text-shop-muted">{label}</dt>
-      <dd className="mt-0.5 truncate text-ring-primary">{value || "—"}</dd>
+      <dd className="mt-0.5 wrap-anywhere text-ring-primary">{value || "—"}</dd>
     </div>
   );
 }
