@@ -301,7 +301,7 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
               <Link href="/order-status" className={textButton}>Orders</Link>
               <Link href="/account/claims" className={textButton}>Claims</Link>
               <Link href="/account/memory" className={textButton}>My Memories</Link>
-              {consultationEnabled && <Link href="/account/consultation" className={textButton}>Consultation</Link>}
+              {consultationEnabled && <Link href="/consultation?view=account" prefetch={false} className={textButton}>Consultation</Link>}
               <details>
                 <summary className={`${textButton} cursor-pointer`}>Change password</summary>
                 <form key={signedIn.id} method="post" className="mt-3" onSubmit={changePassword} aria-busy={pending === "password"}>

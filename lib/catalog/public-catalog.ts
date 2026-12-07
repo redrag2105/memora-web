@@ -2,13 +2,14 @@ import { z } from "zod";
 
 // The public API also marks test records ACTIVE. Review additions to this list
 // against the storefront assortment before exposing them here.
-const storefrontTemplateCodes = [
+export const storefrontTemplateCodeSchema = z.enum([
   "BAR_001_SW",
   "BYPASS_001_SW",
   "SIGNET_001_FP",
   "SIGNET_002_FP",
   "SIGNET_003_FP",
-];
+]);
+const storefrontTemplateCodes: readonly string[] = storefrontTemplateCodeSchema.options;
 const pageSize = 100;
 export const publicRingTemplateIdSchema = z.uuid();
 const uuid = publicRingTemplateIdSchema;

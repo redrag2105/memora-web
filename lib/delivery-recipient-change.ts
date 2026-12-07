@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { deliveryAddressReview } from "./delivery-address-lookup.ts";
 import { deliveryProgress } from "./delivery-qr.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
@@ -7,9 +8,11 @@ export const deliveryRecipient = z.strictObject({
   phone: z.string().trim().regex(/^[+\d][\d ().-]{6,29}$/),
 });
 export const deliveryRecipientChangeQuery = z.strictObject({ order: id });
-export const deliveryRecipientChangeInput = z.strictObject({
-  orderId: id, expectedAppointmentId: id, attemptId: id, recipient: deliveryRecipient,
-});
+const changeInput = { orderId: id, expectedAppointmentId: id, attemptId: id };
+export const deliveryRecipientChangeInput = z.union([
+  z.strictObject({ ...changeInput, recipient: deliveryRecipient }),
+  z.strictObject({ ...changeInput, address: deliveryAddressReview }),
+]);
 
 const change = z.object({
   requestId: id, status: z.enum(["PENDING", "APPROVED", "REJECTED"]),

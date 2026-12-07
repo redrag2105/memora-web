@@ -2,9 +2,12 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
-import { AddToGuestCart } from "@/components/collection/add-to-guest-cart";
-import type { PublicRingPackage } from "@/lib/catalog/public-catalog";
+import { AddToCart } from "@/components/collection/add-to-cart";
+import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
+import { guestCartTemplateCode } from "@/lib/catalog/guest-cart";
+import { storefrontTemplateCodeSchema, type PublicRingPackage } from "@/lib/catalog/public-catalog";
 import type { PublicStandardEstimateStone } from "@/lib/catalog/public-ring-estimate";
+import { retailCarePlanCode, retailCarePlanLabel, retailCarePlanQuote } from "@/lib/catalog/retail-care-plan";
 import { formatVND } from "@/lib/formatters";
 
 type EstimateVariant = {
@@ -29,6 +32,7 @@ const priceSchema = z.object({
     slotNumber: z.number().int().positive(),
     price: z.number().positive(),
   }).optional(),
+  carePlan: retailCarePlanQuote.optional(),
 });
 const errorSchema = z.object({ error: z.string().trim().min(1) });
 type EstimateState =
@@ -46,7 +50,6 @@ export function PublicRingEstimate({
   defaultVariantId,
   packages,
   standardStone,
-  guestCartEnabled = false,
 }: {
   templateCode: string;
   templateId: string;
@@ -54,8 +57,9 @@ export function PublicRingEstimate({
   defaultVariantId?: string | null;
   packages: { value: PublicRingPackage; label: string }[];
   standardStone?: PublicStandardEstimateStone;
-  guestCartEnabled?: boolean;
 }) {
+  const { accountEnabled, guestCartEnabled } = useStorefrontMode();
+  const cartTemplate = storefrontTemplateCodeSchema.safeParse(templateCode).data;
   const headingId = useId();
   const initialVariant = defaultVariantId === undefined ? variants[0] : variants.find(({ id }) => id === defaultVariantId);
   const [variantId, setVariantId] = useState(initialVariant?.id ?? "");
@@ -64,6 +68,7 @@ export function PublicRingEstimate({
     packages.find(({ value }) => value === "NONE")?.value ?? packages[0]?.value ?? "",
   );
   const [includeStone, setIncludeStone] = useState(false);
+  const [includeCarePlan, setIncludeCarePlan] = useState(false);
   const [state, setState] = useState<EstimateState>({ phase: "idle" });
   const request = useRef<{ active: AbortController | null }>({ active: null });
   const variant = variants.find(({ id }) => id === variantId);
@@ -112,6 +117,7 @@ export function PublicRingEstimate({
         body: JSON.stringify({
           templateCode, templateId, variantId, targetSize: size, personalizationPackage,
           ...(selectedStone && { gemstoneOptionId: selectedStone.optionId }),
+          ...(includeCarePlan && { maintenancePlan: retailCarePlanCode }),
         }),
       });
       const payload: unknown = await response.json();
@@ -125,7 +131,8 @@ export function PublicRingEstimate({
       const matchesGemstone = result.success &&
         result.data.gemstone?.optionId === selectedStone?.optionId &&
         result.data.gemstone?.slotNumber === selectedStone?.slotNumber;
-      setState(result.success && matchesGemstone
+      const matchesCarePlan = result.success && result.data.carePlan?.code === (includeCarePlan ? retailCarePlanCode : undefined);
+      setState(result.success && matchesGemstone && matchesCarePlan
         ? { phase: "ready", estimate: result.data }
         : { phase: "error", message: estimateUnavailable });
     } catch {
@@ -140,10 +147,6 @@ export function PublicRingEstimate({
   return (
     <section aria-labelledby={headingId} className="mt-7 border-t border-ring-primary/15 pt-6">
       <h3 id={headingId} className="font-serif text-2xl leading-tight">Estimate price</h3>
-      <p className="mt-2 text-sm leading-relaxed text-ring-primary/80">
-        {standardStone ? "Estimate the ring in VND. The price excludes a care plan." :
-          "Estimate for a ring without gemstones or a care plan. Prices are in VND."}
-      </p>
       {variants.length && packages.length ? (
         <>
           {defaultVariantId === null && !variant && (
@@ -235,6 +238,17 @@ export function PublicRingEstimate({
                 For the lab-grown diamond estimate, choose White Gold 18K, target size {standardStone.targetSize} and No personalization.
               </p>
             ) : null}
+            <div className="mt-4 max-w-md rounded-xl border border-ring-primary/15 bg-white/60 px-4 py-3">
+              <label className="flex cursor-pointer items-start gap-3 text-sm font-semibold">
+                <input type="checkbox" checked={includeCarePlan} aria-describedby={`${headingId}-care-plan`}
+                  className="mt-0.5 size-4 shrink-0 accent-ring-primary"
+                  onChange={(event) => { clearEstimate(); setIncludeCarePlan(event.currentTarget.checked); }} />
+                Add the {retailCarePlanLabel}
+              </label>
+              <p id={`${headingId}-care-plan`} className="mt-1 pl-7 text-xs leading-relaxed text-ring-primary/75">
+                Up to two cleaning, polishing or light refinishing services per 12 months. Coverage starts after handover.
+              </p>
+            </div>
             <button
               type="submit"
               disabled={!variant || state.phase === "pending"}
@@ -269,15 +283,26 @@ export function PublicRingEstimate({
                   <dt>Resize</dt>
                   <dd>{formatVND(state.estimate.breakdown.resizeFee)}</dd>
                 </div>
+                {state.estimate.carePlan && <div className="mt-1 flex justify-between gap-3">
+                  <dt>{retailCarePlanLabel}</dt>
+                  <dd className="shrink-0">{formatVND(state.estimate.carePlan.fee)}</dd>
+                </div>}
               </dl>
             ) : null}
           </div>
-          {guestCartEnabled && state.phase === "ready" &&
-            personalizationPackage === "NONE" && !state.estimate.gemstone && state.estimate.breakdown.personalizationFee === 0 && (
-              <AddToGuestCart
-                templateCode={templateCode}
+          {cartTemplate && state.phase === "ready" && personalizationPackage &&
+            (accountEnabled || (guestCartEnabled && cartTemplate === guestCartTemplateCode && personalizationPackage === "NONE" && !state.estimate.gemstone)) &&
+            (personalizationPackage !== "NONE" || state.estimate.breakdown.personalizationFee === 0) && (
+              <AddToCart
+                templateCode={cartTemplate}
+                templateId={templateId}
                 variantId={variantId}
                 targetSize={Number(targetSize)}
+                personalizationPackage={personalizationPackage}
+                gemstone={state.estimate.gemstone && { optionId: state.estimate.gemstone.optionId,
+                  slotNumber: state.estimate.gemstone.slotNumber, price: state.estimate.gemstone.price }}
+                carePlan={state.estimate.carePlan}
+                estimatedPrice={state.estimate.estimatedTotal}
               />
             )}
           {state.phase === "error" && <p role="alert" className="mt-3 text-sm text-red-800">{state.message}</p>}

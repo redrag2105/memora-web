@@ -3,6 +3,7 @@ import {
   listPublicRingTemplates, publicRingPackageSchema, publicRingTemplateIdSchema, readPublicRingCatalogDetails, readPublicRingTemplate,
   type PublicRingEstimateVariant, type PublicRingPackage, type PublicRingTemplate,
 } from "./public-catalog.ts";
+import { retailCarePlanCode, retailCarePlanQuote } from "./retail-care-plan.ts";
 
 // Scope to the exact public configuration validated against both calculation endpoints.
 const verifiedStone = {
@@ -25,6 +26,7 @@ const estimateRequestSchema = z.strictObject({
   targetSize: z.number().positive(),
   personalizationPackage: publicRingPackageSchema,
   gemstoneOptionId: z.uuid().optional(),
+  maintenancePlan: z.literal(retailCarePlanCode).optional(),
 });
 
 const validationResponseSchema = z.object({
@@ -47,7 +49,7 @@ const pricingResponseSchema = z.object({
       gemstonesPrice: amount,
       personalizationFee: amount,
       resizeFee: amount,
-      maintenancePlanFee: z.literal(0).optional(),
+      maintenancePlanFee: amount.default(0),
     }),
   }),
 });
@@ -80,6 +82,7 @@ export type PublicRingEstimate = {
   estimatedTotal: number;
   breakdown: { baseBlankPrice: number; personalizationFee: number; resizeFee: number };
   gemstone?: QuotedGemstone & { price: number };
+  carePlan?: z.infer<typeof retailCarePlanQuote>;
 };
 
 export async function readPublicStandardStone(
@@ -131,7 +134,7 @@ export async function estimatePublicRing(
 ): Promise<PublicRingEstimate> {
   const request = estimateRequestSchema.safeParse(input);
   if (!request.success) throw new PublicRingEstimateError(400, "Invalid estimate request");
-  const { templateCode, templateId, variantId, targetSize, personalizationPackage, gemstoneOptionId } = request.data;
+  const { templateCode, templateId, variantId, targetSize, personalizationPackage, gemstoneOptionId, maintenancePlan } = request.data;
   if (gemstoneOptionId && (!standardStoneEnabled ||
       gemstoneOptionId !== verifiedStone.optionId || templateCode !== verifiedStone.templateCode ||
       variantId !== verifiedStone.variantId || targetSize !== verifiedStone.targetSize ||
@@ -178,11 +181,12 @@ export async function estimatePublicRing(
     targetSize,
     personalizationPackage,
     gemstoneOptionIds: stone ? [stone.optionId] : [],
+    ...(maintenancePlan && { maintenancePlan }),
   }));
   if (!pricing.success) throw new PublicRingEstimateError(502, "Invalid pricing estimate response");
   const {
     currency, estimatedTotal, gemstoneLineItems = [],
-    breakdown: { baseBlankPrice, gemstonesPrice, personalizationFee, resizeFee },
+    breakdown: { baseBlankPrice, gemstonesPrice, personalizationFee, resizeFee, maintenancePlanFee },
   } = pricing.data.data;
   const gemstoneLine = gemstoneLineItems[0];
   if (stone ? gemstoneLineItems.length !== 1 || gemstoneLine.gemstoneOptionId !== stone.optionId ||
@@ -190,9 +194,12 @@ export async function estimatePublicRing(
     : gemstoneLineItems.length !== 0 || gemstonesPrice !== 0) {
     throw new PublicRingEstimateError(502, "Inconsistent gemstone estimate");
   }
-  if (baseBlankPrice + gemstonesPrice + personalizationFee + resizeFee !== estimatedTotal) {
+  if (Boolean(maintenancePlan) !== (maintenancePlanFee > 0) ||
+      baseBlankPrice + gemstonesPrice + personalizationFee + resizeFee + maintenancePlanFee !== estimatedTotal) {
     throw new PublicRingEstimateError(502, "Inconsistent pricing estimate total");
   }
   const gemstone = stone && { optionId: stone.optionId, name: stone.name, slotNumber: stone.slotNumber, price: gemstonesPrice };
-  return { currency, estimatedTotal, breakdown: { baseBlankPrice, personalizationFee, resizeFee }, ...(gemstone && { gemstone }) };
+  const carePlan = maintenancePlan && { code: maintenancePlan, fee: maintenancePlanFee };
+  return { currency, estimatedTotal, breakdown: { baseBlankPrice, personalizationFee, resizeFee }, ...(gemstone && { gemstone }),
+    ...(carePlan && { carePlan }) };
 }

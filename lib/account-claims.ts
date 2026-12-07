@@ -38,6 +38,14 @@ const publicQuote = z.object({
   acceptedAt: date.optional(),
 });
 const vndAmount = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const serviceQuoteBalance = z.object({
+  paidAmount: vndAmount,
+  carriedOverAmount: vndAmount,
+  amountDue: vndAmount,
+  pendingRefundAmount: vndAmount,
+}).refine(({ paidAmount, carriedOverAmount, pendingRefundAmount }) =>
+  carriedOverAmount <= paidAmount && pendingRefundAmount <= paidAmount);
+const claimQuoteEntry = publicQuote.extend({ balance: serviceQuoteBalance.optional() });
 const quoteReviewLine = z.object({
   id,
   description: z.string().trim().min(1).max(1000),
@@ -89,7 +97,10 @@ export const claimEvidenceInput = z.strictObject({
   listStatus: claimStatus.optional(),
 });
 const evidenceEntry = claimEvidenceReceipt.extend({ evidenceNote: claimEvidenceNote });
-const detailFields = z.object({ handedOverAt: date, timeline, evidence: z.array(evidenceEntry).default([]) });
+const detailFields = z.object({
+  handedOverAt: date, timeline, evidence: z.array(evidenceEntry).default([]),
+  requiredInfo: z.string().trim().min(1).max(1000).optional().catch(undefined),
+});
 
 export const accountClaimsPageSchema = pagination.extend({ claims: z.array(claimSummary).max(claimPageSize) });
 const claimEligibility = z.object({
@@ -106,7 +117,7 @@ export const accountClaimViewSchema = z.object({
   })).optional() }),
   cancellation: claimCancellationReview.optional(),
   quotes: z.discriminatedUnion("state", [
-    z.object({ state: z.literal("ready"), items: z.array(publicQuote), review: quoteReview.optional() }),
+    z.object({ state: z.literal("ready"), items: z.array(claimQuoteEntry), review: quoteReview.optional() }),
     z.object({ state: z.literal("unavailable") }),
   ]),
 });
@@ -134,12 +145,12 @@ const quoteListResponse = envelope(z.object({
 }));
 const publishedQuote = publicQuote.extend({ quoteType: z.literal("SERVICE") });
 const serviceQuoteWithLines = publishedQuote.extend({
-  status: z.literal("ISSUED"),
+  status: z.enum(["ISSUED", "ACCEPTED"]),
   totalAmount: vndAmount,
   currency: z.literal("VND"),
   subtotalAmount: quoteReviewTerms.shape.subtotalAmount,
-  deliveryAmount: quoteReviewTerms.shape.deliveryAmount,
-  adjustmentAmount: quoteReviewTerms.shape.adjustmentAmount,
+  deliveryAmount: quoteReviewTerms.shape.deliveryAmount.default(0),
+  adjustmentAmount: quoteReviewTerms.shape.adjustmentAmount.default(0),
   items: z.array(quoteReviewLine.extend({ ringItemId: id.nullish() })).min(1).max(30),
 });
 
@@ -167,10 +178,10 @@ export function readClaimDetail(payload: unknown, selected: ClaimProof) {
 }
 
 export function readOwnedClaim(payload: unknown, claimId: string) {
-  const { summary, evidence, ...detail } = detailResponse.parse(payload).data;
+  const { summary, evidence, requiredInfo, ...detail } = detailResponse.parse(payload).data;
   if (summary.claimId !== claimId) return null;
   if (new Set(evidence.map(({ evidenceId }) => evidenceId)).size !== evidence.length) throw new Error("Duplicate claim evidence");
-  return { ...detail, summary,
+  return { ...detail, summary, ...(summary.status === "NEED_MORE_INFO" && requiredInfo && { requiredInfo }),
     evidence: evidence.filter(({ evidenceNote }) => evidenceNote !== "").map((item) => evidenceEntry.parse(item)),
     evidencePhotos: evidence.filter(({ photos }) => photos.length).map(({ evidenceId, createdAt, evidenceNote, photos }) =>
       ({ evidenceId, createdAt, evidenceNote, uploads: photos.map(({ uploadId }) => uploadId).sort() })),
@@ -221,38 +232,41 @@ export function readClaimEvidenceReceipt(payload: unknown, requestId: string) {
 export function readClaimQuotes(payload: unknown, selected: ClaimProof) {
   const { quotes } = quoteListResponse.parse(payload).data;
   // c12ca68's protobuf omits parents. If the HTTP shape carries them, require exact IDs.
+  const versions = quotes.filter(({ status }) => status !== "DRAFT")
+    .map((quote) => publicQuote.shape.versionNo.safeParse(quote.versionNo).data);
+  const latest = versions.length > 0 && versions.every((version) => version !== undefined) ? Math.max(...versions) : undefined;
+  const hasUniqueLatest = latest !== undefined && versions.filter((version) => version === latest).length === 1;
   const published = quotes.flatMap((quote) => {
     if ((quote.claimId !== undefined && quote.claimId !== selected.claimId) ||
         (quote.orderId !== undefined && quote.orderId !== selected.orderId)) throw new Error("Unexpected claim quote");
     if (!quoteStatus.safeParse(quote.status).success || !quote.issuedAt) return [];
     const service = publishedQuote.parse(quote);
-    return [publicQuote.parse(service)];
+    const canShowBalance = hasUniqueLatest && service.versionNo === latest && service.currency === "VND" &&
+      (service.status === "ACCEPTED" || (service.status === "ISSUED" && (!service.validUntil || Date.parse(service.validUntil) > Date.now())));
+    const balance = canShowBalance ? serviceQuoteBalance.safeParse(quote).data : undefined;
+    return [claimQuoteEntry.parse({ ...service, ...(balance && { balance }) })];
   });
   if (new Set(published.map(({ id }) => id)).size !== published.length) throw new Error("Duplicate claim quote");
   return published;
 }
 
 export function canReviewClaimQuote({ claimType, status }: { claimType: string; status: string }) {
-  return claimType === "MAINTENANCE" && status === "DECISION_PENDING";
+  return claimType === "MAINTENANCE" && status === "RESOLUTION_IN_PROGRESS";
 }
 
-export function readClaimQuoteReview(payload: unknown, claim: ClaimProof, now: number) {
+export function readClaimQuoteReview(payload: unknown, claim: ClaimProof, now: number, allowAccepted = false) {
   const candidates = quoteListResponse.safeParse(payload);
-  if (!candidates.success) return null;
-  const serviceCandidates = candidates.data.data.quotes.filter((quote) => quote.status !== "DRAFT");
-  const versions = z.array(z.object({ versionNo: z.int().positive() })).safeParse(serviceCandidates);
-  if (!versions.success || !versions.data.length) return null;
-  const latestVersion = Math.max(...versions.data.map(({ versionNo }) => versionNo));
-  const newest = serviceCandidates.filter((quote) => quote.versionNo === latestVersion);
-  if (newest.length !== 1) return null;
-
-  const [candidate] = newest;
+  // Later quotes can carry credit from an older accepted quote. Keep this fast path on the first issued version.
+  if (!candidates.success || candidates.data.data.quotes.length !== 1) return null;
+  const [candidate] = candidates.data.data.quotes;
   if ((candidate.claimId !== undefined && candidate.claimId !== claim.claimId) ||
       (candidate.orderId !== undefined && candidate.orderId !== claim.orderId)) return null;
   const selected = serviceQuoteWithLines.safeParse(candidate);
   if (!selected.success) return null;
   const { items, subtotalAmount, deliveryAmount, adjustmentAmount, ...quote } = selected.data;
-  if (quote.validUntil && Date.parse(quote.validUntil) <= now) return null;
+  if (quote.versionNo !== 1 || quote.totalAmount <= 0 ||
+      (quote.status === "ISSUED" ? quote.acceptedAt || (quote.validUntil && Date.parse(quote.validUntil) <= now) :
+        !allowAccepted || !quote.acceptedAt)) return null;
   if (items.some((line) => line.ringItemId && line.ringItemId !== claim.ringItemId) ||
       new Set(items.map((line) => line.id)).size !== items.length ||
       items.reduce((sum, line) => sum + BigInt(line.lineAmount), BigInt(0)) !== BigInt(subtotalAmount) ||

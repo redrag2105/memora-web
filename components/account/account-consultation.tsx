@@ -254,7 +254,7 @@ export function AccountConsultation({ audience = "account", canMoveGuest = false
   if (accessIssue === "sign-in") return (
     <section className={`${panel} mt-6`}>
       <h2 className="text-lg font-semibold">Sign in to use consultation</h2>
-      <Link className={`${button} mt-4`} href="/account">Go to Account</Link>
+      <Link className={`${button} mt-4`} href="/profile">Go to Account</Link>
     </section>
   );
 

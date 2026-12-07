@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getPublicApiBaseUrl } from "./deployment-config";
+export { isMemoraPublicPriceEstimatesEnabled, isMemoraPublicStandardStoneEstimatesEnabled } from "./deployment-config";
 
 export class MemoraPublicApiError extends Error {
   constructor(readonly status: number) {
@@ -29,14 +30,6 @@ async function requestMemoraPublicApi(path: string, body?: Record<string, unknow
 /** Read public v1 data without forwarding cookies or touching the legacy API base. */
 export function readMemoraPublicApi(path: string) {
   return requestMemoraPublicApi(path);
-}
-
-export function isMemoraPublicPriceEstimatesEnabled() {
-  return process.env.MEMORA_PUBLIC_PRICE_ESTIMATES === "true";
-}
-
-export function isMemoraPublicStandardStoneEstimatesEnabled() {
-  return isMemoraPublicPriceEstimatesEnabled() && process.env.MEMORA_PUBLIC_STANDARD_STONE_ESTIMATES === "true";
 }
 
 export function calculateMemoraPublicPriceEstimate(

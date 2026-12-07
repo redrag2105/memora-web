@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { accountQuoteDetailSchema } from "./account-order-quote.ts";
+import { finalQuoteRejectionReview } from "./final-quote-rejection.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const snapshot = z.string().regex(/^[0-9a-f]{64}$/);
@@ -30,4 +31,5 @@ export const finalQuoteReceiptSchema = z.object({
 export const accountFinalQuoteDetailSchema = accountQuoteDetailSchema.extend({
   review: finalQuoteReviewSchema.optional(),
   confirmation: finalQuoteReceiptSchema.extend({ snapshot }).optional(),
+  rejectionReview: finalQuoteRejectionReview.optional(),
 });

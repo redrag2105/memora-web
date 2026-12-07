@@ -2,8 +2,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { readAccountOrderDetail, readOrderRings } from "../../../../../lib/account-orders.ts";
 import {
   placementCheckInput, placementCheckQuery, readPlacementCheckContext, readPlacementCheckResult,
+  readSoundwavePlacementCheckContext, soundwavePlacementCheckInput, soundwavePlacementCheckQuery,
 } from "../../../../../lib/account-placement-check.ts";
-import { readActiveFingerprintEvidence } from "../../../../../lib/account-ring-constraints.ts";
+import { readActiveFingerprintEvidence, readActivePersonalizationEvidence } from "../../../../../lib/account-ring-constraints.ts";
+import { readSoundwaveSourceSummary, soundwaveSourceScope } from "../../../../../lib/account-soundwave-source.ts";
 import { getAccountConfig, isFingerprintPlacementCheckEnabled } from "../../../../../server/account/config.ts";
 import { readFingerprintArtworkBinding } from "../../../../../server/account/fingerprint-artwork.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
@@ -19,7 +21,7 @@ function respond(data: unknown, status = 200) {
 
 async function handle(request: Request, validating: boolean) {
   const config = getAccountConfig();
-  if (!config || !isFingerprintPlacementCheckEnabled()) return respond({ error: unavailable }, 404);
+  if (!config) return respond({ error: unavailable }, 404);
   const url = new URL(request.url);
   if (validating && (url.search || request.headers.get("Origin") !== (config.origin ?? url.origin))) {
     return respond({ error: "This request could not be verified." }, 403);
@@ -28,11 +30,17 @@ async function handle(request: Request, validating: boolean) {
   if (!session || session.accessExpiresAt <= Date.now()) return respond({ error: "Sign in to check engraving placement." }, 401);
   const { baseUrl, secret } = config;
   const { accessExpiresAt, accessToken } = session;
-  const check = validating ? placementCheckInput.safeParse(await readBoundedJson(request, 2048)).data : undefined;
+  const raw = validating ? await readBoundedJson(request, 2048) : undefined;
+  const soundwaveCheck = soundwavePlacementCheckInput.safeParse(raw).data;
+  const check = validating ? soundwaveCheck ?? placementCheckInput.safeParse(raw).data : undefined;
+  const query = Object.fromEntries(url.searchParams);
+  const soundwaveSelection = url.searchParams.size === 4 && soundwavePlacementCheckQuery.safeParse(query).data;
   const selection = validating
     ? check && { order: check.orderId, ring: check.ringId, version: check.versionId }
-    : url.searchParams.size === 3 && placementCheckQuery.safeParse(Object.fromEntries(url.searchParams)).data;
+    : soundwaveSelection || (url.searchParams.size === 3 && placementCheckQuery.safeParse(query).data);
   if (!selection) return respond({ error: "Choose the current ring version and enter valid placement values." }, 400);
+  const soundwave = Boolean(soundwaveCheck || soundwaveSelection);
+  if (!soundwave && !isFingerprintPlacementCheckEnabled()) return respond({ error: unavailable }, 404);
 
   const { order: orderId, ring: ringId, version: versionId } = selection;
   const orderPath = `/orders/${orderId}`;
@@ -55,7 +63,7 @@ async function handle(request: Request, validating: boolean) {
     return response.json();
   }
 
-  async function loadContext() {
+  async function loadFingerprintContext() {
     const order = await read(orderPath);
     if (!readAccountOrderDetail(order, orderId)) return null;
     const ring = readOrderRings(order).find(({ id }) => id === ringId);
@@ -72,11 +80,46 @@ async function handle(request: Request, validating: boolean) {
     return { ...placement.view, revision };
   }
 
+  async function loadSoundwaveContext() {
+    const order = await read(orderPath);
+    if (readAccountOrderDetail(order, orderId)?.order.status !== "DESIGN_IN_PROGRESS") return null;
+    const rings = readOrderRings(order);
+    const ring = rings.find(({ id }) => id === ringId);
+    if (ring?.personalizationPackage !== "SOUNDWAVE" || ring.currentVersionId !== versionId) return null;
+    const evidence = await readActivePersonalizationEvidence(orderId, ringId, read, "SOUNDWAVE");
+    if (!evidence || !soundwaveSourceScope(evidence, rings)) return null;
+    const [placement, source] = await Promise.all([
+      read(placementPath).then((payload) => readSoundwavePlacementCheckContext(payload, { ringId, versionId, sourceId: evidence.sourceId })),
+      read(`/personalization-sources/${evidence.sourceId}/wavecode`).then(readSoundwaveSourceSummary),
+    ]);
+    if (!placement || source.state !== "ready") return null;
+    const revision = createHmac("sha256", secret).update(JSON.stringify({
+      action: "soundwave-placement-check", orderId, ringId, versionId, evidence, placement, source,
+    })).digest("hex");
+    return { durationMs: source.durationMs, segmentStartMs: source.segmentStartMs, waveStyle: source.style, revision };
+  }
+
   try {
-    const context = await loadContext();
+    if (soundwave) {
+      const context = await loadSoundwaveContext();
+      if (!context) return respond({ error: changed }, 409);
+      if (!soundwaveCheck) return respond(context);
+      if (!timingSafeEqual(Buffer.from(soundwaveCheck.revision, "hex"), Buffer.from(context.revision, "hex"))) {
+        return respond({ error: changed }, 409);
+      }
+      if (soundwaveCheck.segmentStartMs + 3000 > context.durationMs) {
+        return respond({ valid: false, violations: ["Choose a three-second segment within the recording."] });
+      }
+      const result = readPlacementCheckResult(await read(`${placementPath}/validate`, {
+        segmentStartMs: soundwaveCheck.segmentStartMs, waveStyle: soundwaveCheck.waveStyle,
+      }));
+      const current = await loadSoundwaveContext();
+      return current?.revision === context.revision ? respond(result) : respond({ error: changed }, 409);
+    }
+    const context = await loadFingerprintContext();
     if (!context) return respond({ error: changed }, 409);
     if (!check) return respond(context);
-    if (check.surfaceId !== context.surface.id ||
+    if (!("surfaceId" in check) || check.surfaceId !== context.surface.id ||
         !timingSafeEqual(Buffer.from(check.revision, "hex"), Buffer.from(context.revision, "hex"))) {
       return respond({ error: changed }, 409);
     }
@@ -86,7 +129,7 @@ async function handle(request: Request, validating: boolean) {
       ...(context.surface.type === "PLANE" ? { centerUMm: check.center } : { centerAngleDeg: check.center }),
       centerVMm: check.heightMm, sizeMm: check.sizeMm, rotationDeg: check.rotationDeg,
     }));
-    const current = await loadContext();
+    const current = await loadFingerprintContext();
     return current?.revision === context.revision ? respond(result) : respond({ error: changed }, 409);
   } catch (error) {
     if (error instanceof AccountUpstreamError) {

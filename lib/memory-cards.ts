@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 const time = z.iso.datetime({ offset: true });
+const activationState = z.enum(["WAITING_HANDOVER", "FAILED", "ACTIVE"]);
 export const memoryCardSchema = z.object({
   id: z.uuid(),
   ringItemId: z.uuid(),
@@ -10,6 +11,7 @@ export const memoryCardSchema = z.object({
   createdAt: time,
   activatedAt: time.nullish(),
   lockedUntil: time.nullish(),
+  activationState: activationState.optional(),
 });
 
 export const memoryPageSchema = z.object({
@@ -30,7 +32,9 @@ const apiList = z.object({
   meta: memoryPageSchema.pick({ page: true, totalPages: true }),
 });
 const apiDetail = z.object({
-  data: upstreamCard.extend({ isOwner: z.boolean().default(false), pinLockedUntil: time.nullish() }),
+  data: upstreamCard.extend({
+    isOwner: z.boolean().default(false), pinLockedUntil: time.nullish(), activationState: activationState.optional().catch(undefined),
+  }),
 });
 
 export function readMemoryPage(payload: unknown, expectedPage: number): MemoryPage {
@@ -40,7 +44,10 @@ export function readMemoryPage(payload: unknown, expectedPage: number): MemoryPa
 }
 
 export function readOwnedMemoryCard(payload: unknown, cardId: string): MemoryCard | null {
-  const { data: { isOwner, pinLockedUntil, ...card } } = apiDetail.parse(payload);
+  const { data: { isOwner, pinLockedUntil, activationState, ...card } } = apiDetail.parse(payload);
   if (!isOwner || cardId !== card.id) return null;
-  return pinLockedUntil === undefined ? card : { ...card, lockedUntil: pinLockedUntil };
+  const consistent = card.status === (activationState === "ACTIVE" ? "ACTIVE" : "PENDING");
+  return { ...card, ...(pinLockedUntil !== undefined && { lockedUntil: pinLockedUntil }),
+    ...(consistent && activationState && { activationState }),
+  };
 }

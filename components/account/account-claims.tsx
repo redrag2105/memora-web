@@ -7,6 +7,7 @@ import { AccountClaimCancellation, type ClaimCancellationOutcome } from "@/compo
 import { AccountClaimEvidence } from "@/components/account/account-claim-evidence";
 import { AccountClaimHandback } from "@/components/account/account-claim-handback";
 import { AccountClaimQuoteAcceptance } from "@/components/account/account-claim-quote-acceptance";
+import { ClaimQuoteDecline } from "@/components/account/claim-quote-decline";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import {
   accountClaimEligibilitySchema, accountClaimsPageSchema, accountClaimViewSchema, claimStatus, claimWorkspacePath,
@@ -27,6 +28,7 @@ const unavailable = "Claims are temporarily unavailable. Please try again.";
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
+const serviceMoney = new Intl.NumberFormat("en-GB", { style: "currency", currency: "VND" });
 const claimTypes = { WARRANTY: "Warranty", MAINTENANCE: "Maintenance", RETURN: "Return" };
 const claimStatuses = {
   DRAFT: "Draft", SUBMITTED: "Submitted", TRIAGE_PENDING: "Awaiting review", INSPECTION_REQUIRED: "Inspection required",
@@ -86,6 +88,16 @@ function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, onCance
         <p className="mt-2 font-semibold">{claimTypes[detail.summary.claimType]} · {claimStatuses[detail.summary.status]}</p>
         <p className="mt-2 text-sm">Submitted <ClaimTime value={detail.summary.submittedAt} /></p>
         <p className="mt-1 text-sm">Original handover <ClaimTime value={detail.handedOverAt} /></p>
+        {detail.summary.status === "NEED_MORE_INFO" && (
+          <div className="mt-3 rounded-lg border border-ring-primary/15 p-3 text-sm">
+            <p className="font-semibold">What we need from you</p>
+            {detail.requiredInfo && <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{detail.requiredInfo}</p>}
+            <p className="mt-1">Add a note or photos in the evidence section below.</p>
+          </div>
+        )}
+        {detail.summary.status === "INSPECTION_REQUIRED" && (
+          <p className="mt-3 text-sm">Bring the ring and any applicable stone certificates to the Store for inspection.</p>
+        )}
         {detail.timeline.length > 0 && (
           <ol aria-label="Claim status history" className="mt-3 divide-y divide-ring-primary/12">
             {detail.timeline.map(({ status, occurredAt }, index) => (
@@ -97,13 +109,13 @@ function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, onCance
           </ol>
         )}
       </section>
-      {detail.summary.status === "READY_FOR_RETURN" && <AccountClaimHandback key={detail.summary.claimId}
+      {detail.summary.status === "READY_FOR_RETURN" && <AccountClaimHandback key={`handback-${detail.summary.claimId}`}
         claimId={detail.summary.claimId} page={page} listStatus={listStatus} className={panelClass} buttonClass={actionClass} audience={audience} />}
-      <AccountClaimCancellation key={detail.summary.claimId} summary={detail.summary} cancellation={result.cancellation}
+      <AccountClaimCancellation key={`cancellation-${detail.summary.claimId}`} summary={detail.summary} cancellation={result.cancellation}
         page={page} listStatus={listStatus} className={panelClass} buttonClass={actionClass}
         onAttempt={onCancelAttempt} onOutcome={onCancelOutcome} audience={audience} />
       <ClaimEligibility key={`eligibility-${detail.summary.claimId}`} claimId={detail.summary.claimId} page={page} status={listStatus} audience={audience} />
-      <AccountClaimEvidence key={detail.summary.claimId} detail={detail} page={page} listStatus={listStatus} refresh={retry} className={panelClass} audience={audience} />
+      <AccountClaimEvidence key={`evidence-${detail.summary.claimId}`} detail={detail} page={page} listStatus={listStatus} refresh={retry} className={panelClass} audience={audience} />
       <section className={panelClass} aria-labelledby="service-quotes-heading">
         <h3 id="service-quotes-heading" className="text-lg font-semibold">Service quotes</h3>
         {quotes.state === "unavailable" ? (
@@ -122,11 +134,36 @@ function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, onCance
                 <p className="mt-1">Issued <ClaimTime value={quote.issuedAt} /></p>
                 {quote.validUntil && <p className="mt-1">Valid until <ClaimTime value={quote.validUntil} /></p>}
                 {quote.acceptedAt && <p className="mt-1">Accepted <ClaimTime value={quote.acceptedAt} /></p>}
+                {quote.balance && (
+                  <dl className="mt-3 grid gap-x-4 gap-y-2 rounded-lg border border-ring-primary/12 p-3 sm:grid-cols-2">
+                    <div className="min-w-0">
+                      <dt>{quote.status === "ISSUED" ? "Balance if accepted" : "Remaining balance"}</dt>
+                      <dd className="font-semibold wrap-anywhere">{serviceMoney.format(quote.balance.amountDue)}</dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt>Payments received</dt>
+                      <dd className="font-semibold wrap-anywhere">{serviceMoney.format(quote.balance.paidAmount)}</dd>
+                    </div>
+                    {quote.balance.carriedOverAmount > 0 && <div className="min-w-0">
+                      <dt>Credit from earlier quotes</dt>
+                      <dd className="font-semibold wrap-anywhere">{serviceMoney.format(quote.balance.carriedOverAmount)}</dd>
+                    </div>}
+                    {quote.balance.pendingRefundAmount > 0 && <div className="min-w-0">
+                      <dt>Refund pending</dt>
+                      <dd className="font-semibold wrap-anywhere">{serviceMoney.format(quote.balance.pendingRefundAmount)}</dd>
+                    </div>}
+                  </dl>
+                )}
+                {quotes.items.length === 1 && quote.versionNo === 1 && quote.status === "ISSUED" && !quote.acceptedAt &&
+                  detail.summary.claimType === "MAINTENANCE" && detail.summary.status === "RESOLUTION_IN_PROGRESS" && (
+                    <ClaimQuoteDecline claimId={detail.summary.claimId} quoteId={quote.id} audience={audience}
+                      buttonClass={actionClass} refresh={retry} />
+                  )}
                 {quotes.review?.terms.quoteId === quote.id && (
                   <>
                     {!quote.validUntil && <p className="mt-1">No expiration date is specified.</p>}
                     <AccountClaimQuoteAcceptance key={quotes.review.snapshot} review={quotes.review} total={quote.totalAmount}
-                      claimId={detail.summary.claimId} page={page} listStatus={listStatus} refresh={retry} />
+                      claimId={detail.summary.claimId} page={page} listStatus={listStatus} refresh={retry} audience={audience} />
                   </>
                 )}
               </li>

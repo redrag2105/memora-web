@@ -13,12 +13,16 @@ import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
 import { OrderDeliveryAppointment } from "@/components/account/order-delivery-appointment";
 import { OrderRedeliveryPayment } from "@/components/account/order-redelivery-payment";
 import { ResumePayOs } from "@/components/account/resume-pay-os";
+import { OrderPayOsPayment } from "@/components/account/order-pay-os-payment";
 import { OrderDeliveryRecipient } from "@/components/account/order-delivery-recipient";
+import { OrderDeliveryAddress } from "@/components/account/order-delivery-address";
 import { AccountRingConstraints } from "@/components/account/account-ring-constraints";
 import { AccountSourceProcessing } from "@/components/account/account-source-processing";
 import { AccountSoundwaveSource } from "@/components/account/account-soundwave-source";
+import { AccountSoundwaveCheck } from "@/components/account/account-soundwave-check";
 import { AccountSoundwaveUpload } from "@/components/account/account-soundwave-upload";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
+import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
 import { OrderStatusFilter } from "@/components/account/order-status-filter";
 import { PreProductionCancellation } from "@/components/account/pre-production-cancellation";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
@@ -29,6 +33,8 @@ import {
   type OrderListStatus,
 } from "@/lib/account-orders";
 import { hasPaidSoundwaveDeposit, soundwaveUploadOrderStatus } from "@/lib/account-soundwave";
+import { productionAuthorizationStatus } from "@/lib/order-production-lock";
+import { ConsentWithdrawal } from "@/components/account/consent-withdrawal";
 
 type Selection = { page: number; status?: OrderListStatus; orderId?: string; transactionId?: string; paymentId?: string; ringId?: string; claim?: true };
 type View = { state: "loading" | "signed-out" | "identity-required" } | { state: "error"; message: string; status?: number } |
@@ -181,7 +187,7 @@ function Records<T>({ title, record, empty, children }: {
   );
 }
 
-function NextPayment({ record }: { record: AccountOrderView["nextPayment"] }) {
+function NextPayment({ orderId, record }: { orderId: string; record: AccountOrderView["nextPayment"] }) {
   if (record.state === "absent") return null;
   return (
     <section className={`${panelClass} mt-4`}>
@@ -199,6 +205,9 @@ function NextPayment({ record }: { record: AccountOrderView["nextPayment"] }) {
           {record.value.amountDue > 0 && !record.value.canPay && (
             <p className="mt-3 text-sm">Payment is currently unavailable for this stage.</p>
           )}
+          {record.value.amountDue > 0 && record.value.canPay && record.value.currency === "VND" && (
+            <OrderPayOsPayment key={orderId} orderId={orderId} scope="account" buttonClass={actionClass} />
+          )}
         </>
       ) : <p className="mt-2 text-sm">This section is temporarily unavailable.</p>}
     </section>
@@ -215,10 +224,11 @@ function OrderRecords({ result, openReceipt, openPayment, refresh }: {
         {(consents) => (
           <ul className="mt-2 grid divide-y divide-ring-primary/12">
             {consents.map((consent, index) => (
-              <li key={index} className="py-3 text-sm">
+              <li key={consent.withdrawal?.proof ?? index} className="py-3 text-sm">
                 <p className="font-medium">{personalizationLabels[consent.consentType]} · {label(consent.status)} · {ringScope(consent.ringCount)}</p>
                 <p className="mt-1 text-ring-primary/75">Accepted {orderTime.format(new Date(consent.acceptedAt))}</p>
                 {consent.revokedAt && <p className="mt-1 text-ring-primary/75">Revoked {orderTime.format(new Date(consent.revokedAt))}</p>}
+                {consent.withdrawal && <ConsentWithdrawal orderId={result.order.id} review={consent.withdrawal} refresh={refresh} />}
               </li>
             ))}
           </ul>
@@ -498,9 +508,13 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
           <PreProductionCancellation key={`cancel-before-production-${view.result.order.id}`} audience="account" orderId={view.result.order.id}
             orderNo={view.result.order.orderNo} orderStatus={view.result.order.status} buttonClass={actionClass} panelClass={`${panelClass} mt-4`}
             onCheckOrder={() => select({ ...selection })} />
-          <NextPayment record={view.result.nextPayment} />
+          <NextPayment orderId={view.result.order.id} record={view.result.nextPayment} />
           <AccountOrderTimelinePanel key={`timeline-${view.result.order.id}`} orderId={view.result.order.id}
             buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
+          {productionAuthorizationStatus.safeParse(view.result.order.status).success && (
+            <OrderProductionAuthorization key={`production-${view.result.order.id}`} orderId={view.result.order.id} scope="account"
+              buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
+          )}
           {view.result.storeHandoverStatusAvailable && (
             <AccountPickupStatus key={`pickup-${view.result.order.id}`} orderId={view.result.order.id}
               pickupReady={view.result.order.status === "READY_FOR_HANDOVER"} buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
@@ -512,6 +526,8 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
               {view.result.order.status === "READY_FOR_HANDOVER" && (
                 <>
                   <OrderDeliveryAppointment key={`appointment-${view.result.order.id}`} orderId={view.result.order.id} scope="account"
+                    buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
+                  <OrderDeliveryAddress key={`address-lookup-${view.result.order.id}`} scope="account" orderId={view.result.order.id}
                     buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
                   <OrderRedeliveryPayment key={`redelivery-payment-${view.result.order.id}`} orderId={view.result.order.id} scope="account"
                     buttonClass={actionClass} panelClass={`${panelClass} mt-4`} />
@@ -642,8 +658,14 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
                   </>
                 )}
                 {view.result.soundwaveSourceAvailable && version.isCurrent && version.personalizationPackage === "SOUNDWAVE" && (
-                  <AccountSoundwaveSource orderId={view.result.order.id} ringId={view.result.ring.id} versionId={version.id}
-                    buttonClass={actionClass} />
+                  <>
+                    <AccountSoundwaveSource orderId={view.result.order.id} ringId={view.result.ring.id} versionId={version.id}
+                      buttonClass={actionClass} />
+                    {version.canCheckSoundwave && view.result.order.status === "DESIGN_IN_PROGRESS" && (
+                      <AccountSoundwaveCheck orderId={view.result.order.id} ringId={view.result.ring.id}
+                        versionId={version.id} buttonClass={actionClass} />
+                    )}
+                  </>
                 )}
               </li>
             ))}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { MemoryCard } from "./memory-cards.ts";
+import { memoryPhotoGallery, memoryPhotoKeyType } from "./memory-photo.ts";
 
 const title = z.string().max(400).refine((value) => [...value].length <= 200).optional();
 const text = z.string().min(1).max(32_000).refine((value) => value.trim().length > 0);
@@ -12,6 +13,7 @@ const maximumItems = 200;
 
 export const memoryNotesSchema = z.object({
   cardId: z.uuid(), notes: z.array(noteSchema).max(maximumItems), expiresAt: z.int().positive().optional(), edit: editSchema.optional(),
+  photos: memoryPhotoGallery.optional(),
 });
 export const memoryNoteEditInput = editSchema.extend({ cardId: z.uuid().transform((value) => value.toLowerCase()), title, text }).strict();
 export type MemoryNote = z.infer<typeof noteSchema>;
@@ -32,7 +34,7 @@ const upstreamResponse = z.object({ data: z.object({
   cardId: z.uuid(), items: z.array(itemSchema).max(maximumItems).default([]), revision: revision.optional().catch(undefined),
 }) });
 const updateReceipt = z.object({ statusCode: z.literal(200), data: z.object({
-  revision, success: z.literal(true), items: z.array(itemSchema).length(1),
+  revision, success: z.literal(true), items: z.array(itemSchema).min(1).max(maximumItems),
 }) });
 
 export function isEligibleForSavedNotes(card: MemoryCard) {
@@ -56,11 +58,28 @@ export function readMemoryNotes(input: unknown, cardId: string) {
   return readMemoryContents(input, cardId).view;
 }
 
-export function readSinglePlainNote(contents: ReturnType<typeof readMemoryContents>) {
-  const [item] = contents.items;
-  if (contents.items.length !== 1 || item.contentType !== "TEXT" || item.status !== "ACTIVE" || item.sortOrder !== 0 ||
-      [item.assetKey, item.assetUrl, item.layoutJson].some((value) => value !== undefined && value !== null && value !== "")) return;
-  return contents.view.notes[0];
+export function readEditableMemory(contents: ReturnType<typeof readMemoryContents>) {
+  const { items, view, revision } = contents;
+  if (!revision || view.notes.length > 1 || new Set(items.map(({ sortOrder }) => sortOrder)).size !== items.length) return;
+  const photos: { contentType: "IMAGE"; title?: string; textContent?: string; assetKey: string; sortOrder: number }[] = [];
+  let noteSortOrder = 0;
+  let lastSortOrder = -1;
+  for (const { status, contentType, sortOrder, layoutJson, assetKey, assetUrl, title, textContent } of items) {
+    // Replacing all contents recreates every row as ACTIVE. Edit only a snapshot we can represent without dropping metadata.
+    if (status !== "ACTIVE" || (layoutJson != null && layoutJson !== "") || sortOrder > 2147483647) return;
+    lastSortOrder = Math.max(lastSortOrder, sortOrder);
+    if (contentType === "TEXT") {
+      if ((assetKey != null && assetKey !== "") || (assetUrl != null && assetUrl !== "")) return;
+      noteSortOrder = sortOrder;
+    } else {
+      if (contentType !== "IMAGE" || typeof assetKey !== "string" || !memoryPhotoKeyType(assetKey, view.cardId) ||
+          (title != null && typeof title !== "string") || (textContent != null && typeof textContent !== "string")) return;
+      photos.push({ contentType, title: title ?? undefined, textContent: textContent ?? undefined, assetKey, sortOrder });
+    }
+  }
+  const note = view.notes[0];
+  if (!note && (items.length >= maximumItems || lastSortOrder === 2147483647)) return;
+  return { revision, note, noteSortOrder: note ? noteSortOrder : lastSortOrder + 1, photos: photos.sort((a, b) => a.sortOrder - b.sortOrder) };
 }
 
 export function readMemoryNoteWrite(input: unknown, cardId: string) {

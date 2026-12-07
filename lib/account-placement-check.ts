@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { accountRingConstraintsSchema, fingerprintPlacementReferenceSchema } from "./account-ring-constraints.ts";
+import { accountRingConstraintsSchema, editablePlacementStatus, fingerprintPlacementReferenceSchema } from "./account-ring-constraints.ts";
+import { soundwaveDuration } from "./account-soundwave.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const revision = z.string().regex(/^[0-9a-f]{64}$/);
@@ -13,6 +14,17 @@ export const placementCheckQuery = z.strictObject({ order: id, ring: id, version
 export const placementCheckInput = z.strictObject({
   orderId: id, ringId: id, versionId: id, surfaceId, revision, ...coordinates.shape,
 });
+export const soundwavePlacementCheckQuery = placementCheckQuery.extend({ package: z.literal("SOUNDWAVE") });
+export const soundwavePlacementCheckInput = z.strictObject({
+  package: z.literal("SOUNDWAVE"), orderId: id, ringId: id, versionId: id, revision,
+  segmentStartMs: z.int().min(0).max(27_000),
+  waveStyle: z.enum(["CLASSIC", "HAIRLINE", "OSCILLOSCOPE"]),
+});
+export const soundwavePlacementCheckViewSchema = z.object({
+  revision, durationMs: soundwaveDuration,
+  segmentStartMs: soundwavePlacementCheckInput.shape.segmentStartMs,
+  waveStyle: soundwavePlacementCheckInput.shape.waveStyle,
+}).refine(({ segmentStartMs, durationMs }) => segmentStartMs + 3000 <= durationMs);
 export const placementCheckViewSchema = accountRingConstraintsSchema.extend({
   surface: z.object({ id: surfaceId, type: supportedSurface }), initial: coordinates, revision,
 });
@@ -31,7 +43,7 @@ const surfaceSchema = z.object({ surfaceId, surfaceType: z.enum(["PLANE", "CYLIN
 const trustedPlacement = fingerprintPlacementReferenceSchema.extend({
   data: reference.extend({
     editable: z.literal(true),
-    versionStatus: z.enum(["DRAFT", "CHANGES_REQUESTED", "READY_FOR_REVIEW"]),
+    versionStatus: editablePlacementStatus,
     constraints: reference.shape.constraints.extend({
       surfaces: z.array(surfaceSchema).min(1),
       mappingVersion: z.string().max(120).default(""),
@@ -68,6 +80,26 @@ export function readPlacementCheckContext(payload: unknown, binding: { ringId: s
   return view ? { view, mappingVersion, constraintsHash, versionStatus: data.versionStatus } : null;
 }
 
+// The stored placement's artwork binding is not exposed. Only use the
+// saved placement details to detect changes to the context.
+const soundwavePlacement = z.object({ statusCode: z.literal(200), data: z.object({
+  ringItemId: id, ringItemVersionId: id, sourceId: id, personalizationPackage: z.literal("SOUNDWAVE"),
+  editable: z.literal(true), versionStatus: editablePlacementStatus,
+  constraints: z.object({
+    mappingVersion: z.string().max(120).default(""), constraintsHash: z.string().regex(/^[0-9a-f]{64}$/i),
+  }),
+  placement: z.object({
+    placementHash: z.string().regex(/^[0-9a-f]{64}$/i),
+    updatedAt: z.iso.datetime({ offset: true }),
+  }).optional(),
+}) });
+
+export function readSoundwavePlacementCheckContext(payload: unknown, binding: { ringId: string; versionId: string; sourceId: string }) {
+  const data = soundwavePlacement.safeParse(payload).data?.data;
+  return data?.ringItemId === binding.ringId && data.ringItemVersionId === binding.versionId &&
+    data.sourceId === binding.sourceId ? data : null;
+}
+
 const validation = z.object({
   statusCode: z.literal(200),
   data: z.object({
@@ -82,6 +114,8 @@ const violationLabels: Readonly<Record<string, string>> = {
   OUTSIDE_BOUNDARY: "Move the engraving inside the available area.",
   FORBIDDEN_ZONE: "Move the engraving away from the restricted area.",
   INVALID_HULL: "The fingerprint outline could not be checked.",
+  SEGMENT_OUT_OF_RANGE: "Choose a three-second segment within the recording.",
+  INVALID_WAVECODE_STYLE: "Choose a supported SoundWave style.",
 };
 
 export function readPlacementCheckResult(payload: unknown): z.output<typeof placementCheckResultSchema> {

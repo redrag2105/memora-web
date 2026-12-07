@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { maxMemoryPhotoBytes, memoryPhotoKeyType } from "../../lib/memory-photo.ts";
 import type { readMemoryContents } from "../../lib/memory-notes.ts";
+import { readRasterImage } from "./raster-image.ts";
 
 const origin = "https://storage.memora.style";
 const storageBucket = "memora-memory";
@@ -47,4 +49,37 @@ export function singleMemoryPhoto(contents: ReturnType<typeof readMemoryContents
   if (contents.items.length !== 1 || item.contentType !== "IMAGE" || item.status !== "ACTIVE" || item.sortOrder !== 0 ||
       !isPhotoKey(item.assetKey, cardId)) return;
   return { id: item.id, key: item.assetKey, url: signedPhotoUrl(item.assetUrl, item.assetKey) };
+}
+
+export function sharedMemoryPhoto(
+  item: ReturnType<typeof readMemoryContents>["items"][number],
+  cardId: string,
+) {
+  if (item.contentType !== "IMAGE" || item.status !== "ACTIVE" || typeof item.assetKey !== "string") return;
+  const contentType = memoryPhotoKeyType(item.assetKey, cardId);
+  if (!contentType) return;
+  const url = signedPhotoUrl(item.assetUrl, item.assetKey);
+  if (!url) return;
+  return { key: item.assetKey, url, contentType };
+}
+
+export function memoryPhotoItems(contents: ReturnType<typeof readMemoryContents>, cardId: string) {
+  return contents.items.filter((item) => sharedMemoryPhoto(item, cardId))
+    .sort((left, right) => left.sortOrder - right.sortOrder)
+    .map(({ id, title }) => ({ id, title: typeof title === "string" && title.length <= 400 && title.trim() ? title : undefined }));
+}
+
+export async function readPrivateMemoryPhoto(photo: NonNullable<ReturnType<typeof sharedMemoryPhoto>>, signal: AbortSignal) {
+  const image = await fetch(photo.url.href, { cache: "no-store", credentials: "omit", redirect: "error", signal });
+  const raster = image.status === 200 && !image.headers.has("Content-Encoding")
+    ? await readRasterImage(image, maxMemoryPhotoBytes) : null;
+  if (raster?.contentType === photo.contentType) return raster;
+  if (!image.bodyUsed) void image.body?.cancel().catch(() => undefined);
+}
+
+export function privateMemoryPhotoResponse(raster: NonNullable<Awaited<ReturnType<typeof readPrivateMemoryPhoto>>>) {
+  return new Response(raster.bytes as Uint8Array<ArrayBuffer>, { headers: {
+    "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "Content-Type": raster.contentType,
+    "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+  } });
 }

@@ -64,11 +64,67 @@ function CardStatus({ card }: { card: MemoryCard }) {
   );
 }
 
+function MemoryActivation({ card, onActivated, onRefresh }: {
+  card: MemoryCard; onActivated: (card: MemoryCard) => void; onRefresh: () => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function retry() {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setError(undefined);
+    setPending(true);
+    const fallback = "Activation could not be confirmed. Refresh the card to check its latest status.";
+    try {
+      const response = await fetch("/api/account/memory", {
+        method: "POST", credentials: "same-origin", cache: "no-store", signal: controller.signal,
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cardId: card.id, ringItemId: card.ringItemId }),
+      });
+      const payload: unknown = await response.json();
+      controller.signal.throwIfAborted();
+      if (!response.ok) {
+        setError(z.object({ error: z.string() }).safeParse(payload).data?.error ?? fallback);
+        return;
+      }
+      const result = z.object({ card: memoryCardSchema }).parse(payload).card;
+      if (result.id !== card.id || result.ringItemId !== card.ringItemId || result.status !== "ACTIVE") throw new Error(fallback);
+      onActivated(result);
+    } catch {
+      if (!controller.signal.aborted) setError(fallback);
+    } finally {
+      active.current = null;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+
+  if (card.activationState === "WAITING_HANDOVER") {
+    return <p className="mt-4 text-sm">Your Memory card will activate after you receive your ring.</p>;
+  }
+  if (card.activationState !== "FAILED") return null;
+  return (
+    <div className="mt-4 grid gap-2 text-sm" aria-busy={pending}>
+      <p>Your ring has been handed over. If your Memory card is still pending, you can retry activation here.</p>
+      {pending && <p role="status">Checking activation…</p>}
+      {error && <p className="wrap-anywhere text-red-800" role="alert">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        {error ? <button type="button" className={actionClass} onClick={onRefresh}>Refresh card</button>
+          : <button type="button" className={`${actionClass} disabled:cursor-default disabled:opacity-60`} disabled={pending}
+              onClick={() => void retry()}>Retry activation</button>}
+      </div>
+    </div>
+  );
+}
+
 export function AccountMemoryCards() {
   const [selection, setSelection] = useState<Selection>({ page: 1 });
   const [view, setView] = useState<View>({ state: "loading" });
   const [resetCardId, setResetCardId] = useState<string | null>(null);
   const [pinChangeCount, setPinChangeCount] = useState(0);
+  const selectedCard = useRef<string | undefined>(undefined);
   const activeRequest = useRef<AbortController | null>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
@@ -105,6 +161,7 @@ export function AccountMemoryCards() {
       activeRequest.current?.abort();
       setView({ state: "loading" });
       setResetCardId(null);
+      selectedCard.current = undefined;
       setSelection({ page: 1 });
     }
     function onPageShow(event: PageTransitionEvent) {
@@ -133,6 +190,7 @@ export function AccountMemoryCards() {
     moveFocus.current = true;
     setView({ state: "loading" });
     setResetCardId(null);
+    selectedCard.current = target.cardId;
     setSelection(target);
   }
 
@@ -197,13 +255,23 @@ export function AccountMemoryCards() {
           </button>
           <h2 ref={panelHeading} tabIndex={-1} className="mt-4 text-lg font-semibold">Card details</h2>
           <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
-            <div><dt className="font-medium">Status</dt><dd className="mt-1"><CardStatus card={view.card} /></dd></div>
+            <div><dt className="font-medium">Status</dt><dd className="mt-1" aria-live="polite"><CardStatus card={view.card} /></dd></div>
             <div><dt className="font-medium">PIN protection</dt><dd className="mt-1">{view.card.hasPin ? "PIN set" : "No PIN set"}</dd></div>
             <div><dt className="font-medium">Created</dt><dd className="mt-1">{dateFormat.format(new Date(view.card.createdAt))}</dd></div>
             {view.card.activatedAt && <div><dt className="font-medium">Activated</dt><dd className="mt-1">{dateFormat.format(new Date(view.card.activatedAt))}</dd></div>}
             {view.card.isLocked && view.card.lockedUntil && <div><dt className="font-medium">Locked until (Vietnam time)</dt><dd className="mt-1">{timeFormat.format(new Date(view.card.lockedUntil))}</dd></div>}
             <div className="min-w-0"><dt className="font-medium">Ring reference</dt><dd className="mt-1 wrap-anywhere">{view.card.ringItemId}</dd></div>
           </dl>
+          {view.card.status === "PENDING" && (
+            <MemoryActivation key={view.card.id} card={view.card} onRefresh={() => select({ ...selection })}
+              onActivated={(card) => {
+                if (selectedCard.current !== card.id) return;
+                activeRequest.current?.abort();
+                moveFocus.current = true;
+                setResetCardId(card.hasPin ? card.id : null);
+                setView((current) => current.state === "detail" && current.card.id === card.id ? { state: "detail", card } : current);
+              }} />
+          )}
           {view.card.status === "ACTIVE" && !view.card.isLocked && (
             <MemoryPinSettings
               key={`pin-${view.card.id}`}

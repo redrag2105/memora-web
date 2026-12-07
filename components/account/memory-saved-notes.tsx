@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
+import { MemoryPhotos } from "@/components/account/memory-photos";
 import { PinField } from "@/components/account/memory-pin-settings";
 import { accountClient, withAccountSessionLock } from "@/lib/account-client";
 import { memoryNoteEditInput, memoryNotesSchema } from "@/lib/memory-notes";
@@ -154,23 +155,23 @@ export function MemorySavedNotes({ cardId, hasPin, onRefresh }: { cardId: string
 
   return (
     <section aria-labelledby="memory-notes-heading" className="mt-5 min-w-0 border-t border-ring-primary/12 pt-4 text-sm">
-      <h3 id="memory-notes-heading" className="text-base font-semibold">Saved notes</h3>
+      <h3 id="memory-notes-heading" className="text-base font-semibold">Saved memories</h3>
       {hasPin ? view.state === "ready" ? (
-        <button type="button" className={actionClass} onClick={hideNotes}>Hide saved notes</button>
+        <button type="button" className={actionClass} onClick={hideNotes}>Hide saved memories</button>
       ) : (
         <form ref={pinForm} method="post" onSubmit={unlock} className="mt-3 max-w-sm">
           <fieldset className="grid gap-2" disabled={view.state === "loading" || (view.state === "error" && view.refresh)}>
             <PinField label="Memory PIN" name="currentPin" />
-            <button type="submit" className={actionClass}>Unlock saved notes</button>
+            <button type="submit" className={actionClass}>Unlock saved memories</button>
           </fieldset>
         </form>
       ) : !editorOpen && (
         <button type="button" disabled={view.state === "loading"} onClick={() => void loadNotes()} className={actionClass}>
-          {view.state === "ready" ? "Refresh notes" : view.state === "error" ? "Try again" : "View saved notes"}
+          {view.state === "ready" ? "Refresh saved memories" : view.state === "error" ? "Try again" : "View saved memories"}
         </button>
       )}
       <div aria-busy={view.state === "loading"}>
-        {view.state === "loading" && <p role="status" className="mt-2">Loading saved notes…</p>}
+        {view.state === "loading" && <p role="status" className="mt-2">Loading saved memories…</p>}
         {view.state === "error" && <>
           <p role="alert" className="mt-2">{view.message}</p>
           {view.refresh && <button type="button" className={actionClass} onClick={onRefresh}>Refresh card</button>}
@@ -184,7 +185,14 @@ export function MemorySavedNotes({ cardId, hasPin, onRefresh }: { cardId: string
               </li>
             ))}
           </ul>
-        ) : <p role="status" className="mt-2">This card has no saved notes.</p>)}
+        ) : !view.photos && <p role="status" className="mt-2">This card has no saved notes or viewable photos.</p>)}
+        {view.state === "ready" && !editorOpen && view.photos && view.expiresAt && (
+          <MemoryPhotos key={view.photos.view} gallery={view.photos} expiresAt={view.expiresAt} cardId={cardId}
+            onAccessChanged={() => {
+              hideNotes();
+              setView({ state: "error", message: "The card or your access changed. Open it again to check for updates." });
+            }} />
+        )}
       </div>
       {saved && !editorOpen && <p role="status" className="mt-2">Note saved.</p>}
       {saveError?.needsRefresh && !editorOpen && <p role="alert" className="mt-2 text-red-800">{saveError.message}</p>}
@@ -194,7 +202,6 @@ export function MemorySavedNotes({ cardId, hasPin, onRefresh }: { cardId: string
         setEditorOpen(true);
       }}>{note ? "Edit note" : "Write a note"}</button>}
       {editable && editorOpen && <form method="post" className="mt-3 grid max-w-lg gap-3" onSubmit={saveNote} aria-busy={saving}>
-        <p>You can edit this note until you refresh or leave the card.</p>
         <fieldset disabled={saving} className="grid gap-3">
           <div className="grid gap-1.5">
             <label className="font-medium" htmlFor={`${editorId}-title`}>Title (optional)</label>

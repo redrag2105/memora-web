@@ -1,7 +1,8 @@
 import { guestOrderQuery, readGuestInvoice, readGuestOrder, readGuestOrderPage, readGuestQuotes } from "../../../../lib/guest-orders.ts";
-import { accountPickupProgressSchema, orderListPath, readOrderPickupProgress } from "../../../../lib/account-orders.ts";
+import { accountPickupProgressSchema, orderListPath, readOrderPickupProgress, readOrderRings } from "../../../../lib/account-orders.ts";
 import { readGuestPayment, readGuestPaymentHistory, readGuestReceipt } from "../../../../lib/guest-payments.ts";
 import { canResumePayOs } from "../../../../lib/pay-os-resume.ts";
+import { productionAuthorizationStatus, productionAuthorizationUnavailable, readOrderProductionView } from "../../../../lib/order-production-lock.ts";
 import { pickupAppointmentRoute, pickupBookingFields } from "../../../../server/account/pickup-appointment.ts";
 import { readSalesDocumentPdf, salesDocumentDownload } from "../../../../server/account/sales-document.ts";
 import { isGuestOrderInvoiceEnabled, isGuestOrderPaymentsEnabled } from "../../../../server/guest/config.ts";
@@ -65,6 +66,20 @@ export async function GET(request: Request) {
     const result = readGuestOrder(orderPayload, query.order);
     if (!result) return json({ error: missing }, 404);
     const { order, rings, cancellation } = result;
+    if ("production" in query) {
+      if (!session.identityId || !productionAuthorizationStatus.safeParse(order.status).success) {
+        return json({ error: productionAuthorizationUnavailable }, 404);
+      }
+      try {
+        const lock = readOrderProductionView(await read(`${orderPath}/production-lock`), order, readOrderRings(orderPayload));
+        return lock ? json(lock) : json({ error: productionAuthorizationUnavailable }, 409);
+      } catch (error) {
+        if (error instanceof GuestOrderUpstreamError && error.status === 404 && order.status === "AWAITING_FINAL_CONFIRMATION") {
+          return json({ orderId: order.id, status: "NO_LOCK_RECORDED" });
+        }
+        throw error;
+      }
+    }
     const storeHandoverStatusAvailable = order.fulfillmentMode === "PICKUP";
     if ("pickup" in query) {
       if (!storeHandoverStatusAvailable) return json({ error: "Store handover status is unavailable for this order." }, 404);
@@ -143,7 +158,7 @@ export async function GET(request: Request) {
       }
       if (error.status === 429) return json({ error: "Too many requests. Try again shortly." }, 429);
     }
-    return json({ error: download ? documentUnavailable : guestOrdersUnavailable }, 502);
+    return json({ error: download ? documentUnavailable : "production" in query ? productionAuthorizationUnavailable : guestOrdersUnavailable }, 502);
   }
 }
 

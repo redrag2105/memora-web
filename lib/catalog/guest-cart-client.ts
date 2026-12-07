@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   guestCartAbandonReceiptSchema, guestCartDraftDetailSchema, guestCartSchema, guestCartReceiptSchema,
-  guestCartReviewResultSchema, type GuestCart, type GuestCartItem,
+  guestCartReviewResultSchema, type GuestCart, type GuestCartAddSelection, type GuestCartItem,
 } from "./guest-cart.ts";
 
 const failure = z.object({ code: z.string(), error: z.string().min(1).max(250) });
@@ -61,7 +61,7 @@ export async function loadGuestCartDraft(cartId: string, draftId: string, signal
   return detail.item;
 }
 
-export function addGuestCartItem(selection: { templateCode: string; variantId: string; targetSize: number }, signal: AbortSignal) {
+export function addGuestCartItem(selection: GuestCartAddSelection, signal: AbortSignal) {
   return send(guestCartReceiptSchema, "POST", signal, { body: selection });
 }
 
@@ -69,14 +69,17 @@ export async function changeGuestCartItem(item: GuestCartItem, signal: AbortSign
   const current = { draftId: item.draftId, currentSize: item.targetSize };
   const updated = targetSize === undefined
     ? await send(guestCartReceiptSchema, "DELETE", signal, { body: current })
-    : await send(guestCartReceiptSchema, "PATCH", signal, { body: { ...current, targetSize } });
+    : await send(guestCartReceiptSchema, "PATCH", signal, { body: { ...current, targetSize, maintenancePlan: item.maintenancePlan } });
   if (updated.draftId !== item.draftId) {
     throw new GuestCartRequestError("uncertain", "The change could not be confirmed. Refresh the guest cart.");
   }
 }
 
-export function duplicateGuestCartItem(item: GuestCartItem, signal: AbortSignal) {
-  return send(guestCartReceiptSchema, "POST", signal, { body: { action: "duplicate", draftId: item.draftId, currentSize: item.targetSize } });
+export function duplicateGuestCartItem(cartId: string, item: GuestCartItem, signal: AbortSignal) {
+  const { draftId, templateVariantId, targetSize, estimatedPrice, maintenancePlan } = item;
+  return send(guestCartReceiptSchema, "POST", signal, {
+    body: { action: "duplicate", cartId, draftId, templateVariantId, targetSize, estimatedPrice, maintenancePlan, requestId: crypto.randomUUID() },
+  });
 }
 
 export async function abandonGuestCart(cartId: string, signal: AbortSignal) {
@@ -88,7 +91,8 @@ export async function abandonGuestCart(cartId: string, signal: AbortSignal) {
 
 export function reviewGuestCart(cart: GuestCart, selectedDraftIds: string[], signal: AbortSignal) {
   const selected = cart.items.filter(({ draftId }) => selectedDraftIds.includes(draftId))
-    .map(({ draftId, templateVariantId, targetSize, estimatedPrice }) => ({ draftId, templateVariantId, targetSize, estimatedPrice }));
+    .map(({ draftId, templateVariantId, targetSize, estimatedPrice, maintenancePlan }) =>
+      ({ draftId, templateVariantId, targetSize, estimatedPrice, maintenancePlan }));
   return send(guestCartReviewResultSchema, "POST", signal, {
     body: { action: "review", cartId: cart.id, selected }, write: false,
   });

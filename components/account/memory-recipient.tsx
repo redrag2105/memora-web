@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { AccountField, accountPrimaryButton, accountTextButton } from "@/components/account/account-form";
+import { MemoryPhotos } from "@/components/account/memory-photos";
 import { memoryRecipientView } from "@/lib/memory-recipient";
 
 type Recipient = z.output<typeof memoryRecipientView>;
-type Screen = Recipient | { state: "loading" | "check" | "concealed" | "expired" | "end-failed" };
+type Screen = Recipient | { state: "loading" | "check" | "concealed" | "expired" | "content-changed" | "end-failed" };
 type Action = { action: "challenge" | "dismiss-invitation" } | { action: "redeem"; otp: string } | { action: "unlock"; pin: string };
 const endpoint = "/api/memory/invitation";
 const issue = z.object({ error: z.string().min(1).max(240), code: z.string().optional() });
@@ -25,7 +26,7 @@ export function MemoryRecipient() {
   const notes = useRef<HTMLElement | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
 
-  const conceal = useCallback((state: "check" | "concealed" | "expired" | "unavailable" = "concealed") => {
+  const conceal = useCallback((state: "check" | "concealed" | "expired" | "unavailable" | "content-changed" = "concealed") => {
     if (notes.current) notes.current.hidden = true;
     active.current?.abort();
     active.current = null;
@@ -196,21 +197,25 @@ export function MemoryRecipient() {
           </button>
         </form>
       </>}
-      {["verified", "concealed", "expired"].includes(screen.state) && <>
+      {["verified", "concealed", "expired", "content-changed"].includes(screen.state) && <>
         {screen.state === "verified" && !notice && <p className="mt-4 text-sm" role="status">This browser has a verified Memory session.</p>}
         {screen.state === "expired" && <p className="mt-4 text-sm" role="status">This view expired. Open the memory again to check access.</p>}
+        {screen.state === "content-changed" && <p className="mt-4 text-sm" role="status">Access or content changed. Open the memory again to check for updates.</p>}
         <button type="button" className={`${accountPrimaryButton} mt-5`} disabled={pending !== null} onClick={() => void send("view")}>
           Show memory
         </button>
       </>}
       {screen.state === "ready" && (
-        <section ref={notes} className="mt-5 min-w-0" aria-label="Shared memory notes">
-          {screen.notes.length ? <ul className="grid gap-3">
+        <section ref={notes} className="mt-5 min-w-0" aria-label="Shared memory contents">
+          {screen.notes.length > 0 && <ul className="grid gap-3">
             {screen.notes.map(({ id, title, text }) => <li key={id} className="min-w-0 rounded-2xl border border-ring-primary/12 bg-white p-4">
               {title && <h2 className="font-serif text-2xl wrap-anywhere">{title}</h2>}
               <p className={`${title ? "mt-2 " : ""}text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere`}>{text}</p>
             </li>)}
-          </ul> : <p className="text-sm">There are no text notes in this memory.</p>}
+          </ul>}
+          {screen.photos && <MemoryPhotos key={screen.photos.view} gallery={screen.photos} expiresAt={screen.expiresAt}
+            onAccessChanged={() => conceal("content-changed")} />}
+          {!screen.notes.length && !screen.photos && <p className="text-sm">There are no notes or viewable photos in this memory.</p>}
           <p className="mt-4 text-sm text-shop-muted">Visible until <time dateTime={new Date(screen.expiresAt).toISOString()}>{expiryFormat.format(screen.expiresAt)}</time> (Vietnam time).</p>
           <button type="button" className={`${accountTextButton} mt-4`} onClick={() => conceal()}>
             Hide memory

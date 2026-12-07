@@ -13,7 +13,6 @@ const accountFlags = [
   "MEMORA_ORDER_CANCELLATION_REQUEST",
   "MEMORA_GUEST_CONSULTATION",
   "MEMORA_ACCOUNT_AI_CONSULTATION",
-  "MEMORA_ACCOUNT_CLAIM_QUOTE_ACCEPTANCE",
   "MEMORA_ACCOUNT_FINAL_QUOTE_CONFIRMATION",
   "MEMORA_ACCOUNT_PAYMENT_STATUS_STREAM",
   "MEMORA_ACCOUNT_SOUNDWAVE_UPLOAD",
@@ -22,6 +21,14 @@ const accountFlags = [
 
 export function isProductionDeployment(env: Environment = process.env) {
   return env.MEMORA_PRODUCTION === "true";
+}
+
+export function isMemoraPublicPriceEstimatesEnabled(env: Environment = process.env) {
+  return env.MEMORA_PUBLIC_PRICE_ESTIMATES === "true";
+}
+
+export function isMemoraPublicStandardStoneEstimatesEnabled(env: Environment = process.env) {
+  return isMemoraPublicPriceEstimatesEnabled(env) && env.MEMORA_PUBLIC_STANDARD_STONE_ESTIMATES === "true";
 }
 
 export function readDeploymentUrl(raw: string | undefined, kind: "v1" | "origin", production: boolean) {

@@ -118,7 +118,8 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
     if (expected === expectedAppointmentId ? !dates.includes(input.date) : date !== input.date) return respond({ error: dateUnavailable }, 409);
     sent = true;
     const { data: receipt } = deliveryAppointmentReceipt.parse(await call("/delivery-appointment", {
-      date: input.date, ...(expectedAppointmentId && { expectedAppointmentId }), requestId, latitude, longitude,
+      date: input.date, ...(expectedAppointmentId && { expectedAppointmentId }), expectedRedeliveryId: "none",
+      requestId, latitude, longitude,
     }));
     if (receipt.appointmentId === expectedAppointmentId || receipt.status !== "SCHEDULED" || receipt.date !== input.date ||
         receipt.latitude !== latitude || receipt.longitude !== longitude) return respond({ error: unknown, uncertain: true }, 502);

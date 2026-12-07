@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { finalQuoteRejectionDetails } from "./final-quote-rejection.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const reference = z.string().min(1).max(120);
@@ -42,6 +43,7 @@ const detailResponse = z.object({ statusCode: z.literal(200), data: z.looseObjec
 export const accountQuoteDetailSchema = z.object({
   quote: accountQuoteSummarySchema,
   lines: z.array(priceLineSchema.extend({ ringNumber: z.int().min(1).max(2).optional() })),
+  rejection: finalQuoteRejectionDetails.optional(),
 });
 
 function isPublishedQuote(status: string, issueTimestamp: unknown) {
@@ -81,7 +83,11 @@ export function readPublishedOrderQuote(
     if (ringNumber === undefined) throw new Error("Quote line belongs to an unrelated ring");
     return { ...line, ringNumber };
   });
-  return accountQuoteDetailSchema.parse({ quote, lines });
+  const recordedRejection = quote.quoteType === "FINAL" && quote.status === "REJECTED"
+    ? finalQuoteRejectionDetails.safeParse({ reason: data.rejectionReason, rejectedAt: data.rejectedAt }).data : undefined;
+  const rejection = recordedRejection && Date.parse(recordedRejection.rejectedAt) >= Date.parse(quote.issuedAt ?? quote.createdAt)
+    ? recordedRejection : undefined;
+  return accountQuoteDetailSchema.parse({ quote, lines, ...(rejection && { rejection }) });
 }
 
 export async function loadOrderQuote(read: (path: string) => Promise<unknown>, {

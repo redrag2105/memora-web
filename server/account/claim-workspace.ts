@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { claimHandbackHeader, readAccountClaimHandback } from "../../lib/account-claim-handback.ts";
 import {
@@ -47,10 +47,6 @@ function respond(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
-function quoteAcceptanceEnabled() {
-  return process.env.MEMORA_ACCOUNT_CLAIM_QUOTE_ACCEPTANCE === "true";
-}
-
 function cancellationSnapshot(
   secret: Buffer, { claimId, claimNo, orderId, ringItemId }: ClaimProof, page: number, status?: ClaimStatus,
 ) {
@@ -62,14 +58,16 @@ function cancellationSnapshot(
 function reviewClaimQuote(
   payload: unknown,
   claim: Parameters<typeof readClaimQuoteReview>[1],
+  secret: Buffer, credentials: HeadersInit, allowAccepted = false,
 ) {
   if (!canReviewClaimQuote(claim)) return undefined;
-  const review = readClaimQuoteReview(payload, claim, Date.now());
+  const review = readClaimQuoteReview(payload, claim, Date.now(), allowAccepted);
   if (!review) return undefined;
-  const snapshot = createHash("sha256")
-    .update(JSON.stringify({ claimId: claim.claimId, orderId: claim.orderId, ...review }))
+  const { status, acceptedAt, ...quote } = review.quote;
+  const snapshot = createHmac("sha256", secret)
+    .update(JSON.stringify(["service-quote-accept", [...new Headers(credentials)], claim.claimId, claim.orderId, quote, review.terms]))
     .digest("hex");
-  return { terms: review.terms, snapshot };
+  return { terms: review.terms, snapshot, status, acceptedAt };
 }
 
 function claimsUpstream(request: Request, baseUrl: string, credentials: HeadersInit, accessExpiresAt: number, timeout = 12_000) {
@@ -150,8 +148,8 @@ export async function readClaimWorkspace(request: Request, audience: ClaimAudien
     try {
       const payload = await read(`${path}/quotes`);
       const items = readClaimQuotes(payload, selected);
-      const review = audience === "account" && quoteAcceptanceEnabled() ? reviewClaimQuote(payload, { ...selected, ...detail.summary }) : undefined;
-      quotes = { state: "ready", items, ...(review && { review }) };
+      const review = reviewClaimQuote(payload, { ...selected, ...detail.summary }, config.secret, access.headers);
+      quotes = { state: "ready", items, ...(review && { review: { terms: review.terms, snapshot: review.snapshot } }) };
     } catch (error) {
       if (request.signal.aborted || (error instanceof ClaimReadError && error.status === 401)) throw error;
       quotes = { state: "unavailable" };
@@ -196,8 +194,10 @@ async function readClaimForm(request: Request) {
 
 async function acceptClaimQuote(
   form: z.infer<typeof claimQuoteAcceptanceInput>, send: ReturnType<typeof claimsUpstream>,
+  secret: Buffer, credentials: HeadersInit,
 ) {
   const { claimId, page, listStatus, quoteId, snapshot } = form;
+  let sent = false;
   try {
     const { proofs } = await loadClaimPage(send, page, listStatus);
     const selected = proofs.find((claim) => claim.claimId === claimId);
@@ -206,19 +206,36 @@ async function acceptClaimQuote(
     const detail = readClaimDetail(await send(path), selected);
     if (!detail) return respond({ error: missing }, 404);
     if (!canReviewClaimQuote(detail.summary)) return respond({ error: quoteChanged }, 409);
-    const payload = await send(`${path}/quotes`);
-    const review = reviewClaimQuote(payload, { ...selected, ...detail.summary });
-    if (review?.terms.quoteId !== quoteId || review.snapshot !== snapshot) {
+    const claim = { ...selected, ...detail.summary };
+    const readReviewed = async () => reviewClaimQuote(await send(`${path}/quotes`), claim, secret, credentials, true);
+    const matches = (quote: Awaited<ReturnType<typeof readReviewed>>) => quote?.terms.quoteId === quoteId &&
+      timingSafeEqual(Buffer.from(quote.snapshot, "hex"), Buffer.from(snapshot, "hex"));
+    const review = await readReviewed();
+    if (!review || !matches(review)) {
       return respond({ error: quoteChanged }, 409);
     }
-    // The Swagger documents 200; the POST controller can return Nest's default 201.
-    const receipt = await send(`${path}/quotes/${quoteId}/accept`, { successStatuses: [200, 201] });
-    return respond(readClaimQuoteAcceptanceReceipt(receipt, quoteId));
+    if (review.status === "ACCEPTED" && review.acceptedAt) return respond({ quoteId, acceptedAt: review.acceptedAt });
+    sent = true;
+    let receipt: unknown;
+    try {
+      // Swagger documents 200; the POST controller can return Nest's default 201.
+      receipt = await send(`${path}/quotes/${quoteId}/accept`, { successStatuses: [200, 201] });
+    } catch (error) {
+      if (error instanceof ClaimReadError && error.status < 500) throw error;
+    }
+    const observed = await readReviewed();
+    if (!observed || !matches(observed) || observed.status !== "ACCEPTED" || !observed.acceptedAt) {
+      return respond({ error: quoteUnavailable }, 502);
+    }
+    if (receipt !== undefined && Date.parse(readClaimQuoteAcceptanceReceipt(receipt, quoteId).acceptedAt) !== Date.parse(observed.acceptedAt)) {
+      return respond({ error: quoteUnavailable }, 502);
+    }
+    return respond({ quoteId, acceptedAt: observed.acceptedAt });
   } catch (error) {
     if (error instanceof ClaimReadError) {
       if (error.status === 401) return respond({ error: "Sign in again to accept this quote." }, 401);
       if ([403, 404].includes(error.status)) return respond({ error: missing }, 404);
-      if ([400, 409, 422].includes(error.status)) return respond({ error: quoteChanged }, 409);
+      if ([400, 409, 422].includes(error.status)) return respond({ error: sent ? quoteUnavailable : quoteChanged }, 409);
       if (error.status === 429) return respond({ error: "Too many attempts. Wait a moment, then try again." }, 429);
     }
     return respond({ error: quoteUnavailable }, 502);
@@ -387,10 +404,9 @@ export async function updateClaimWorkspace(request: Request, audience: ClaimAudi
     return cancelClaim(cancellation.data, send, config.secret);
   }
   if (z.object({ action: z.literal("acceptQuote") }).safeParse(payload).success) {
-    if (audience !== "account" || !quoteAcceptanceEnabled()) return respond({ error: "Quote acceptance is unavailable." }, 404);
     const acceptance = claimQuoteAcceptanceInput.safeParse(payload);
     if (!acceptance.success) return respond({ error: "Review the current quote and confirm the charges." }, 400);
-    return acceptClaimQuote(acceptance.data, send);
+    return acceptClaimQuote(acceptance.data, send, config.secret, access.headers);
   }
   const form = claimEvidenceInput.safeParse(payload);
   if (!form.success) return respond({ error: "Enter a note of up to 1,000 characters for a valid claim." }, 400);

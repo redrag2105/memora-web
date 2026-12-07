@@ -103,6 +103,16 @@ async function requestAccount<T>(
   return result.data;
 }
 
+export function withCurrentAccountSession<T>(task: (session: SettledAccountSession) => Promise<T>) {
+  return withAccountSessionLock(async () => {
+    const current = await requestAccount("session", sessionSchema);
+    const session = current.state === "refresh-required"
+      ? await requestAccount("refresh", settledSessionSchema, {})
+      : current;
+    return task(session);
+  });
+}
+
 type LoginBody = { email: string; password: string };
 type RegisterBody = LoginBody & { fullName: string; confirmPassword: string };
 

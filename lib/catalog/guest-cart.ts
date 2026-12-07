@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { cartCheckoutQuote, readCartCheckoutQuote } from "./cart-checkout-quote.ts";
+import { retailCarePlanCode, retailCarePlanQuote } from "./retail-care-plan.ts";
 
 export const guestCartTemplateCode = "BAR_001_SW";
 
@@ -10,22 +12,34 @@ const draftId = z.uuid();
 const cartExpiry = z.iso.datetime({ offset: true }).optional();
 export const guestCartDraftDetailQuerySchema = z.strictObject({ cartId: z.uuid(), draftId });
 
-export const guestCartAddSchema = z.strictObject({
+const guestCartSelection = z.strictObject({
   templateCode: z.literal(guestCartTemplateCode),
   variantId: z.uuid(),
   targetSize: size,
 });
-export const guestCartEstimateSchema = guestCartAddSchema.extend({
+export const guestCartAddSchema = guestCartSelection.extend({
+  carePlan: retailCarePlanQuote.extend({ estimatedTotal: money.positive() }).optional(),
+});
+export type GuestCartAddSelection = z.infer<typeof guestCartAddSchema>;
+
+export function plainRingCartRequest({ variantId, targetSize, carePlan }: GuestCartAddSelection) {
+  return {
+    templateVariantId: variantId, targetSize, gemstoneSelections: [],
+    personalizationPackage: "NONE", memoryEnabled: false, maintenancePlan: carePlan?.code ?? "NONE",
+  };
+}
+export const guestCartEstimateSchema = guestCartSelection.extend({
   templateId: z.uuid().optional(),
   personalizationPackage: z.literal("NONE"),
+  maintenancePlan: z.literal(retailCarePlanCode).optional(),
 });
 export const guestCartUpdateSchema = z.strictObject({
   draftId,
   currentSize: size,
   targetSize: size,
+  maintenancePlan: z.literal(retailCarePlanCode).optional(),
 });
 export const guestCartRemoveSchema = z.strictObject({ draftId, currentSize: size });
-export const guestCartDuplicateSchema = guestCartRemoveSchema.extend({ action: z.literal("duplicate") });
 
 const guestCartItemSchema = z.object({
   draftId,
@@ -36,11 +50,15 @@ const guestCartItemSchema = z.object({
   standardSize: size,
   targetSize: size,
   estimatedPrice: money.positive(),
+  maintenancePlan: z.enum(["NONE", retailCarePlanCode]).optional().transform((plan) => plan === retailCarePlanCode ? plan : undefined),
 });
 
 const guestCartReviewSelectionSchema = guestCartItemSchema.pick({
-  draftId: true, templateVariantId: true, targetSize: true, estimatedPrice: true,
+  draftId: true, templateVariantId: true, targetSize: true, estimatedPrice: true, maintenancePlan: true,
 }).strict();
+export const guestCartDuplicateSchema = guestCartReviewSelectionSchema.extend({
+  action: z.literal("duplicate"), cartId: z.uuid(), requestId: z.uuid(),
+});
 const guestCartReviewSchema = z.strictObject({
   action: z.literal("review"),
   cartId: z.uuid(),
@@ -55,7 +73,6 @@ export const guestCartPostSchema = z.union([
 const upstreamItem = guestCartItemSchema.extend({
   // Proto3 omits empty repeated fields and default scalars from the gateway payload.
   gemstoneSelections: z.array(z.unknown()).length(0).optional(),
-  maintenancePlan: z.literal("NONE").optional(),
   memoryEnabled: z.literal(false).optional(),
   personalizationPackage: z.literal("NONE"),
   status: z.literal("IN_CART"),
@@ -114,11 +131,11 @@ const reviewResponse = z.object({
   }),
 });
 export const guestCartReviewResultSchema = z.discriminatedUnion("isValid", [
-  z.object({ isValid: z.literal(true), totalEstimatedPrice: money.positive(), currency }),
+  z.object({ isValid: z.literal(true), totalEstimatedPrice: money.positive(), currency, checkoutQuote: cartCheckoutQuote.optional() }),
   z.object({ isValid: z.literal(false), issues: z.array(reviewIssue).min(1) }),
 ]);
 
-export const guestCartReceiptSchema = z.object({ draftId });
+export const guestCartReceiptSchema = z.object({ draftId, estimatedPrice: money.positive().optional() });
 export const guestCartAbandonReceiptSchema = z.object({ cartId: z.uuid(), status: z.literal("ABANDONED") });
 const abandonResponse = z.object({ statusCode: z.literal(200), data: guestCartAbandonReceiptSchema });
 export type GuestCart = z.infer<typeof guestCartSchema>;
@@ -138,19 +155,19 @@ export function readGuestCart(input: unknown): GuestCart {
 export function isSameGuestCartItem(a: GuestCartItem, b: GuestCartItem) {
   return a.draftId === b.draftId && a.templateVariantId === b.templateVariantId && a.templateCode === b.templateCode &&
     a.templateName === b.templateName && a.materialName === b.materialName && a.standardSize === b.standardSize &&
-    a.targetSize === b.targetSize && a.estimatedPrice === b.estimatedPrice;
+    a.targetSize === b.targetSize && a.estimatedPrice === b.estimatedPrice && a.maintenancePlan === b.maintenancePlan;
 }
 
 export function readGuestCartWriteReceipt(
   input: unknown,
-  expected: { variantId: string; targetSize: number; draftId?: string },
+  expected: { variantId: string; targetSize: number; draftId?: string; maintenancePlan?: typeof retailCarePlanCode },
 ) {
   const item = (expected.draftId ? updateResponse : addResponse).parse(input).data.item;
   if (item.templateVariantId !== expected.variantId || item.targetSize !== expected.targetSize ||
-      (expected.draftId && item.draftId !== expected.draftId)) {
+      item.maintenancePlan !== expected.maintenancePlan || (expected.draftId && item.draftId !== expected.draftId)) {
     throw new Error("Unexpected guest cart receipt");
   }
-  return guestCartReceiptSchema.parse(item);
+  return { draftId: item.draftId, ...(expected.maintenancePlan && { estimatedPrice: item.estimatedPrice }) };
 }
 
 export function readGuestCartAbandonReceipt(input: unknown, expectedCartId: string) {
@@ -159,16 +176,16 @@ export function readGuestCartAbandonReceipt(input: unknown, expectedCartId: stri
   return data;
 }
 
-export function readGuestCartRemoveReceipt(input: unknown, expectedDraftId: string) {
+export function readCartRemoveReceipt(input: unknown, expectedDraftId: string) {
   const { data } = removeResponse.parse(input);
-  if (data.removedDraftId !== expectedDraftId) throw new Error("Unexpected guest cart removal receipt");
+  if (data.removedDraftId !== expectedDraftId) throw new Error("Unexpected cart removal receipt");
   return guestCartReceiptSchema.parse({ draftId: data.removedDraftId });
 }
 
 export function readGuestCartDuplicateReceipt(input: unknown, source: GuestCartItem) {
   const { draft } = duplicateResponse.parse(input).data;
   if (draft.draftId === source.draftId || draft.templateVariantId !== source.templateVariantId ||
-      draft.targetSize !== source.targetSize) throw new Error("Unexpected guest cart duplicate receipt");
+      draft.targetSize !== source.targetSize || draft.maintenancePlan !== source.maintenancePlan) throw new Error("Unexpected guest cart duplicate receipt");
   return guestCartItemSchema.parse(draft);
 }
 
@@ -182,5 +199,6 @@ export function readGuestCartReview(input: unknown, selected: GuestCartItem[]) {
   if (!result.isValid && (!result.issues.length || result.issues.some(({ draftId }) => !draftIds.has(draftId)))) {
     throw new Error("Unexpected price check for selected rings");
   }
-  return guestCartReviewResultSchema.parse(result);
+  const checkoutQuote = result.isValid ? readCartCheckoutQuote(input, selected, true) : undefined;
+  return guestCartReviewResultSchema.parse({ ...result, ...(checkoutQuote && { checkoutQuote }) });
 }

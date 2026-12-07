@@ -9,10 +9,13 @@ import {
 } from "next/font/google";
 import "./globals.css";
 import { AiChatWidget } from "@/components/ai";
+import { ConsultationLauncher } from "@/components/account/consultation-launcher";
 import { Toaster } from "@/components/ui/sonner";
 import { ScrollManager } from "@/components/scroll-manager";
 import { PageTransitionLayer } from "@/components/page-transition-layer";
 import { StorefrontModeProvider } from "@/components/shared/storefront-mode-provider";
+import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
+import { isGuestConsultationEnabled } from "@/server/guest/config";
 import { getStorefrontMode } from "@/server/storefront-mode";
 
 const lato = Lato({
@@ -54,6 +57,7 @@ export default async function RootLayout({
 }>) {
   await connection();
   const mode = getStorefrontMode();
+  const consultationEnabled = isAccountConsultationEnabled() || isGuestConsultationEnabled();
   return (
     <html
       lang="en"
@@ -64,7 +68,7 @@ export default async function RootLayout({
           <ScrollManager />
           <PageTransitionLayer />
           <NuqsAdapter>{children}</NuqsAdapter>
-          {!mode.production && <AiChatWidget />}
+          {consultationEnabled ? <ConsultationLauncher /> : !mode.production && <AiChatWidget />}
           <Toaster />
         </StorefrontModeProvider>
       </body>

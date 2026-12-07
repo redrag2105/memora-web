@@ -117,7 +117,7 @@ export function useGuestCart() {
     let confirmed = false;
     try {
       if (action.kind === "abandon") await abandonGuestCart(action.cartId, controller.signal);
-      else if (action.kind === "duplicate") await duplicateGuestCartItem(action.item, controller.signal);
+      else if (action.kind === "duplicate") await duplicateGuestCartItem(state.cart.id, action.item, controller.signal);
       else await changeGuestCartItem(action.item, controller.signal, action.kind === "size" ? action.size : undefined);
       confirmed = true;
       const cart = await loadGuestCart(controller.signal);
@@ -166,7 +166,7 @@ export function useGuestCart() {
         ...cart, items, totalEstimatedPrice: items.reduce((total, current) => total + current.estimatedPrice, 0),
       } });
       if (previous.targetSize !== item.targetSize || previous.templateVariantId !== item.templateVariantId ||
-          previous.estimatedPrice !== item.estimatedPrice) setReview(null);
+          previous.estimatedPrice !== item.estimatedPrice || previous.maintenancePlan !== item.maintenancePlan) setReview(null);
       setSizeEditor({ phase: "ready", draftId, item });
     } catch (error) {
       if (editorRequest.current !== controller || controller.signal.aborted) return;

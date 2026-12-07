@@ -4,6 +4,7 @@ import { readAccountOrderDetail, readOrderRings, orderCancellationStatusSchema }
 import {
   cancellationReason, cancellationRequestInput, cancellationReviewQuery, postLockCancellationOrderStatus,
 } from "../../lib/order-cancellation.ts";
+import { activeProductionLock } from "../../lib/order-production-lock.ts";
 import { readGuestOrdersBody } from "../guest/orders-http.ts";
 import type { AccountConfig } from "./config.ts";
 
@@ -19,14 +20,6 @@ const statusRecord = orderCancellationStatusSchema.extend({
 });
 const orderRecord = z.object({ statusCode: z.literal(200), data: z.object({ cancellationRequest: statusRecord.nullish() }) });
 const requestReceipt = z.object({ statusCode: z.literal(200), data: statusRecord });
-const lockRecord = z.object({
-  statusCode: z.literal(200),
-  data: z.object({
-    orderId: id, lockId: id, lockVersion: z.int().positive(), status: z.literal("ACTIVE"),
-    lockedAt: z.iso.datetime({ offset: true }), finalConfirmationId: id, quoteId: id,
-    items: z.array(z.object({ ringItemId: id, ringItemVersionId: id })).min(1).max(2),
-  }),
-});
 const handoverRecord = z.object({
   statusCode: z.literal(200),
   data: z.object({
@@ -76,7 +69,7 @@ async function review(read: Read, orderId: string, secret: Buffer, credentials: 
   // PRODU-001 verifies the owned Final Confirmation. FULFI-005's handoverStatus
   // arrived with the independent command, and later added home-delivery proof.
   const [production, receiving] = await Promise.all([read(`${path}/production-lock`), read(`${path}/handover`)]);
-  const lock = lockRecord.safeParse(production).data?.data;
+  const lock = activeProductionLock.safeParse(production).data?.data;
   const handover = handoverRecord.safeParse(receiving).data?.data;
   if (!lock || lock.orderId !== orderId || Date.parse(lock.lockedAt) < Date.parse(current.order.createdAt) ||
       !handover || handover.orderStatus !== current.order.status || lock.items.length !== rings.length ||

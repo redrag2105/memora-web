@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import { RingBenefitSummary } from "@/components/shop/ring-benefit-summary";
 import Link from "next/link";
@@ -15,6 +15,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { AccountFooter } from "@/components/account/account-footer";
+import { OrderDeliveryAddress } from "@/components/account/order-delivery-address";
+import { CartCheckoutQuotePreview } from "@/components/cart/cart-checkout-quote";
+import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { DesignCodeActions } from "@/components/cart/design-code-actions";
 import { DesignCodePreview } from "@/components/cart/design-code-preview";
 import { useAccountCart } from "@/components/cart/use-account-cart";
@@ -255,6 +258,8 @@ function LocalCart() {
 }
 
 const cartButton = "rounded-full border border-ring-primary/25 bg-white px-4 py-2 text-sm font-semibold hover:bg-ring-background focus-visible:outline-2 focus-visible:outline-ring-primary disabled:opacity-60";
+const deliveryCoveragePanel = "rounded-[1.75rem] border border-ring-primary/15 bg-white/60 p-5 sm:p-6";
+const deliveryCoverageDescription = "Check whether we deliver to an address before placing an order.";
 const summaryButton = cn(
   tw.btnPrimary,
   "inline-flex w-full items-center justify-center gap-2 bg-ring-accent px-6 py-3.5 text-ring-secondary hover:bg-ring-accent-soft disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:translate-y-0",
@@ -269,8 +274,12 @@ const accountEstimateIssue = {
 
 function AccountCart({ guestCartEnabled, production }: { guestCartEnabled: boolean; production: boolean }) {
   const {
-    state, refresh, claim, claiming, feedback, selected, review, reviewing, reviewError, toggleSelection, checkEstimates,
+    state, refresh, claim, claiming, changeRing, changing, feedback, selected, review, reviewing, reviewError, toggleSelection, checkEstimates,
   } = useAccountCart();
+  const feedbackRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (feedback?.focus && document.activeElement === document.body) feedbackRef.current?.focus({ preventScroll: true });
+  }, [feedback]);
   if (state.phase === "signed-out") {
     if (guestCartEnabled) return <LiveCart canSignIn />;
     if (!production) return <LocalCart />;
@@ -281,13 +290,14 @@ function AccountCart({ guestCartEnabled, production }: { guestCartEnabled: boole
   const items = state.phase === "ready" ? state.account.cart.items : [];
   const guest = state.phase === "ready" ? state.guest : null;
   const canCheck = items.some((item) => item.reviewKey);
-  const estimateBlocked = claiming || reviewing || reviewError?.refreshCart || feedback?.error;
+  const cartLocked = claiming || reviewing || changing !== null;
+  const estimateBlocked = cartLocked || reviewError?.refreshCart || feedback?.error;
   const selectedTotal = items.filter(({ draftId }) => selected.includes(draftId)).reduce((sum, item) => sum + item.estimatedPrice, 0);
   return (
     <CartLayout
       label="Account cart"
       description="Rings saved to your Memora account."
-      busy={state.phase === "loading" || claiming || reviewing}
+      busy={state.phase === "loading" || cartLocked}
       items={<>
         {state.phase === "loading" && <p role="status" className="text-sm">Loading account cart…</p>}
         {state.phase === "error" && <div className="rounded-[1.75rem] border border-ring-primary/15 bg-white/60 p-5">
@@ -296,7 +306,8 @@ function AccountCart({ guestCartEnabled, production }: { guestCartEnabled: boole
         </div>}
         {state.phase === "ready" && <>
           <DesignCodePreview scope="account" />
-          {feedback && <p role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-red-800")}>{feedback.message}</p>}
+          {feedback && <p ref={feedbackRef} tabIndex={feedback.focus ? -1 : undefined}
+            role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-red-800")}>{feedback.message}</p>}
           {claiming && <p role="status" className="text-sm">Moving guest rings and checking your carts…</p>}
           {state.guestError && <p role="status" className="text-sm text-ring-primary/75">{state.guestError}</p>}
           {guest?.revision && <section aria-labelledby="guest-rings-title" className="rounded-[1.75rem] border border-ring-primary/15 bg-white/60 p-5 sm:p-6">
@@ -310,7 +321,7 @@ function AccountCart({ guestCartEnabled, production }: { guestCartEnabled: boole
             </ul>
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <button type="button" className={cn("mt-3", cartButton)} disabled={claiming || reviewing || feedback?.error}>Move guest rings</button>
+                <button type="button" className={cn("mt-3", cartButton)} disabled={cartLocked || feedback?.error}>Move guest rings</button>
               </AlertDialogTrigger>
               <AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-sm">
                 <AlertDialogHeader>
@@ -336,16 +347,42 @@ function AccountCart({ guestCartEnabled, production }: { guestCartEnabled: boole
                 <Detail label="Gemstones" value={item.gemstoneCount ? String(item.gemstoneCount) : "None"} />
                 <Detail label="Ring size" value={`Size ${item.targetSize}`} />
                 <Detail label="Memory" value={item.memoryEnabled ? "Included" : "Off"} />
-                {item.hasMaintenance && <Detail label="Maintenance" value="Included" />}
+                {item.hasMaintenance && <Detail label="Care plan" value={item.maintenancePlan ? retailCarePlanLabel : "Included"} />}
               </>}
             >
               {issue && <p className="mt-3 text-sm text-red-800">{accountEstimateIssue[issue.code]}</p>}
-              <div className="flex flex-wrap gap-x-2">
-                <DesignCodeActions scope="account" draftId={item.draftId} disabled={claiming || reviewing} />
-                <DesignCodeActions scope="account" draftId={item.draftId} disabled={claiming || reviewing} purpose="PREVIEW_LINK" />
+              <div className="flex flex-wrap gap-2">
+                {item.duplicateKey && <button type="button" className={cartButton}
+                  disabled={cartLocked || feedback?.error} onClick={() => void changeRing("copy", item.draftId)}>
+                  {changing?.action === "copy" && changing.draftId === item.draftId ? "Duplicating ring…" : "Duplicate"}
+                </button>}
+                <DesignCodeActions scope="account" draftId={item.draftId} disabled={cartLocked} />
+                <DesignCodeActions scope="account" draftId={item.draftId} disabled={cartLocked} purpose="PREVIEW_LINK" />
+                {item.removeKey && <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <button type="button" className={cartButton} disabled={cartLocked || feedback?.error}>
+                      {changing?.action === "remove" && changing.draftId === item.draftId ? "Removing ring…" : "Remove"}
+                    </button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent className="max-w-[calc(100%-2rem)] wrap-anywhere sm:max-w-sm">
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Remove this ring from your cart?</AlertDialogTitle>
+                      <AlertDialogDescription>{item.templateName} · {item.materialName} · Size {item.targetSize}. Any unused Design Code for this ring will be revoked.</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Keep ring</AlertDialogCancel>
+                      <AlertDialogAction variant="destructive" disabled={cartLocked} onClick={() => void changeRing("remove", item.draftId)}>
+                        Remove ring
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>}
               </div>
             </CartItemCard>;
           }) : <EmptyCart catalogHref="/collection/catalog" />}
+          {review?.isValid && review.checkoutQuote && <CartCheckoutQuotePreview quote={review.checkoutQuote} items={items} />}
+          {review?.isValid && <OrderDeliveryAddress scope="account" panelClass={deliveryCoveragePanel}
+            buttonClass={cartButton} description={deliveryCoverageDescription} />}
         </>}
       </>}
       summary={state.phase === "ready" && (
@@ -357,7 +394,7 @@ function AccountCart({ guestCartEnabled, production }: { guestCartEnabled: boole
             {reviewing ? "Checking estimates…" : "Check latest estimates"} <ArrowRight size={14} />
           </button>}
           {items.length > 0 && <p className="mt-3 text-center text-xs text-white/75">
-            {canCheck ? "Select one or two rings without personalization to check their estimates." : "Estimate checks are available for rings without personalization that have a saved price."}
+            {canCheck ? "Select one or two rings to check their estimates." : "A saved price is required to check an estimate."}
             {" "}Order placement is currently unavailable.
           </p>}
           {review && <p role="status" className="mt-3 text-center text-sm">
@@ -366,7 +403,7 @@ function AccountCart({ guestCartEnabled, production }: { guestCartEnabled: boole
                 "The latest total is unavailable. See the notes on your selected rings."}
           </p>}
           {reviewError && <p role="alert" className="mt-3 text-sm text-white">{reviewError.message}</p>}
-          <button type="button" disabled={claiming || reviewing} className={cn(canCheck
+          <button type="button" disabled={cartLocked} className={cn(canCheck
             ? "mx-auto mt-4 block rounded-sm text-sm text-white/80 underline underline-offset-4 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 disabled:opacity-50"
             : cn("mt-4", summaryButton))}
             onClick={() => void refresh()}>Refresh cart</button>
@@ -436,6 +473,7 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
                 <Detail label="Gemstone" value="None" />
                 <Detail label="Ring size" value={`Size ${item.targetSize}`} />
                 <Detail label="Package" value="No personalization" />
+                {item.maintenancePlan && <Detail label="Care plan" value={retailCarePlanLabel} />}
               </>}
             >
               {issue && <p className="mt-3 text-sm text-red-800" role="status">{guestCartCheckIssueLabels[issue.code]}</p>}
@@ -483,6 +521,9 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
             </CartItemCard>
           );
         }) : <EmptyCart catalogHref="/collection/catalog" />)}
+        {review?.isValid && review.checkoutQuote && <CartCheckoutQuotePreview quote={review.checkoutQuote} items={items} />}
+        {state.phase === "ready" && review?.isValid && <OrderDeliveryAddress scope="guest-cart" panelClass={deliveryCoveragePanel}
+          buttonClass={cartButton} description={deliveryCoverageDescription} />}
       </>}
       summary={state.phase === "ready" && (
         <CartSummary ringCount={selected.length} total={review?.isValid ? review.totalEstimatedPrice : total}>

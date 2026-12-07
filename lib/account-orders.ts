@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { editablePlacementStatus } from "./account-ring-constraints.ts";
 import { accountQuoteSummarySchema } from "./account-order-quote.ts";
 
 export { readOrderQuotes } from "./account-order-quote.ts";
@@ -95,6 +96,13 @@ const consentProgressSchema = z.object({
   revokedAt: date.nullable(),
   ringCount: z.number().int().min(1).max(2),
 });
+export const consentWithdrawalReviewSchema = z.object({ proof: z.string().regex(/^[a-f0-9]{64}$/),
+  ringNumbers: z.array(z.int().min(1).max(2)).min(1).max(2) });
+const consentRecordSchema = consentProgressSchema.omit({ ringCount: true }).extend({
+  orderId: z.uuid(), consentId: z.uuid().optional().catch(undefined), policyVersion: reference.optional().catch(undefined),
+  ringItemIds: z.array(z.uuid()).min(1).max(2),
+});
+export type OrderConsentRecord = z.infer<typeof consentRecordSchema>;
 const sourceStatus = z.enum(["PENDING", "ACCEPTED", "PROCESSING", "READY", "PROCESSING_FAILED"]);
 const sourceProgressSchema = z.object({
   sourceType: z.enum(["FINGERPRINT", "SOUNDWAVE"]),
@@ -115,7 +123,7 @@ const replacementCertificate = z.object({ previous: certificate, replacement: ce
 export const ringReplacementCertificatesSchema = section(z.array(replacementCertificate));
 export const accountRingHistorySchema = z.object({
   order: orderDetailSchema, ring: ringSchema,
-  versions: z.array(ringVersionSchema.extend({ isCurrent: z.boolean() })).min(1),
+  versions: z.array(ringVersionSchema.extend({ isCurrent: z.boolean(), canCheckSoundwave: z.literal(true).optional() })).min(1),
   replacementCertificates: ringReplacementCertificatesSchema.optional(),
   soundwaveSourceAvailable: z.literal(true).optional(),
 });
@@ -130,7 +138,7 @@ export const accountOrderViewSchema = z.object({
   nextPayment: section(nextPaymentSchema),
   payments: section(z.array(paymentSchema)),
   invoice: section(invoiceSchema),
-  consents: section(z.array(consentProgressSchema)),
+  consents: section(z.array(consentProgressSchema.extend({ withdrawal: consentWithdrawalReviewSchema.optional() }))),
   personalizationSources: section(z.array(sourceProgressSchema)),
 });
 
@@ -170,7 +178,8 @@ const listResponse = envelope(z.array(orderSummarySchema))
 const accountDetailResponse = envelope(orderDetailSchema.extend({ nextPayment: z.unknown(), cancellationRequest: z.unknown() }));
 const orderRingResponse = envelope(z.object({ items: z.array(ringVersionReferenceSchema).min(1).max(2) }));
 const ringVersionsResponse = envelope(z.object({
-  orderId: z.uuid(), ringItemId: z.uuid(), versions: z.array(ringVersionSchema).min(1),
+  orderId: z.uuid(), ringItemId: z.uuid(),
+  versions: z.array(ringVersionSchema.extend({ status: editablePlacementStatus.optional().catch(undefined) })).min(1),
 }));
 const ringCertificatesResponse = envelope(ringVersionReferenceSchema.pick({
   id: true, itemNo: true, currentVersionId: true, versionNo: true,
@@ -210,11 +219,7 @@ const paymentsResponse = envelope(z.union([
 const paymentDetailsResponse = envelope(paymentDetailsSchema.extend({ orderId: z.uuid() }));
 const receiptResponse = envelope(receiptSchema.extend({ orderId: z.uuid(), transactionId: z.uuid() }));
 const invoiceResponse = envelope(invoiceSchema.extend({ orderId: z.uuid() }));
-const consentsResponse = envelope(z.object({
-  items: z.array(consentProgressSchema.omit({ ringCount: true }).extend({
-    orderId: z.uuid(), ringItemIds: z.array(z.uuid()).min(1).max(2),
-  })),
-}));
+const consentsResponse = envelope(z.object({ items: z.array(consentRecordSchema) }));
 const sourcesResponse = envelope(z.array(z.discriminatedUnion("status", [
   sourceProgressSchema.omit({ ringCount: true }).extend({ ringItemIds: z.array(z.uuid()).max(2) }),
   z.object({ status: z.literal("DELETED") }),
@@ -297,8 +302,10 @@ export function readRingVersions(
       data.versions.some(({ versionNo }) => versionNo > ring.versionNo)) {
     throw new Error("Unexpected ring version history");
   }
-  return data.versions.toSorted((a, b) => b.versionNo - a.versionNo)
-    .map((version) => ({ ...version, isCurrent: version.id === ring.currentVersionId }));
+  return data.versions.toSorted((a, b) => b.versionNo - a.versionNo).map(({ status, ...version }) => {
+    const isCurrent = version.id === ring.currentVersionId;
+    return { ...version, isCurrent, ...(isCurrent && status && version.personalizationPackage === "SOUNDWAVE" && { canCheckSoundwave: true }) };
+  });
 }
 
 export function readRingReplacementCertificates(
@@ -353,10 +360,19 @@ export function readOrderInvoice(payload: unknown, id: string, number: string) {
   return invoice;
 }
 
-export function readOrderConsents(payload: unknown, id: string) {
-  return consentsResponse.parse(payload).data.items.map(({ orderId, ringItemIds, ...consent }) => {
-    if (orderId !== id) throw new Error("Unexpected order consent");
-    return { ...consent, ringCount: new Set(ringItemIds).size };
+export function readOrderConsentRecords(payload: unknown, id: string) {
+  const { data: { items } } = consentsResponse.parse(payload);
+  const ids = items.flatMap(({ consentId }) => consentId ? [consentId] : []);
+  if (new Set(ids).size !== ids.length || items.some(({ orderId, ringItemIds }) => orderId !== id ||
+      new Set(ringItemIds).size !== ringItemIds.length)) throw new Error("Unexpected order consent");
+  return items;
+}
+
+export function readOrderConsents(payload: unknown, id: string, review?: (consent: OrderConsentRecord) => z.infer<typeof consentWithdrawalReviewSchema> | undefined) {
+  return readOrderConsentRecords(payload, id).map((consent) => {
+    const { consentType, status, acceptedAt, revokedAt, ringItemIds } = consent;
+    const withdrawal = review?.(consent);
+    return { consentType, status, acceptedAt, revokedAt, ringCount: ringItemIds.length, ...(withdrawal && { withdrawal }) };
   });
 }
 

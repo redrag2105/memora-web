@@ -29,8 +29,8 @@ export function EngravingExamples({ kind }: { kind: EngravingExampleKind }) {
         if (event.currentTarget.open && !state) void loadExamples();
       }}
     >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3.5 text-sm font-medium text-ring-primary marker:hidden [&::-webkit-details-marker]:hidden">
-        {title}
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md py-3.5 text-sm font-medium text-ring-primary marker:hidden focus-visible:outline-2 focus-visible:outline-ring-primary [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 wrap-anywhere">{title}</span>
         <ChevronDown size={16} aria-hidden className="shrink-0 group-open:rotate-180" />
       </summary>
       <div className="pb-4">
@@ -44,7 +44,7 @@ export function EngravingExamples({ kind }: { kind: EngravingExampleKind }) {
           </div>
         )}
         {state?.status === "ready" && (
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3">
             {state.examples.options.map(({ code, name, description, sampleSvg }) => (
               <li key={code} className="min-w-0 rounded-xl border border-ring-primary/10 bg-white/70 p-3">
                 <Image
@@ -56,7 +56,7 @@ export function EngravingExamples({ kind }: { kind: EngravingExampleKind }) {
                   className="mb-2 h-12 w-full object-contain"
                 />
                 <div className="flex flex-wrap items-baseline gap-x-2">
-                  <p lang="vi" className="text-sm font-medium text-ring-primary">{name}</p>
+                  <p lang="vi" className="min-w-0 wrap-anywhere text-sm font-medium text-ring-primary">{name}</p>
                   {code === state.examples.defaultCode && <span className="text-xs text-shop-muted">Default</span>}
                 </div>
                 <p lang="vi" className="mt-1 wrap-anywhere text-xs leading-relaxed text-shop-muted">{description}</p>

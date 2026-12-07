@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { accountPrimaryButton } from "@/components/account/account-form";
-import { claimQuoteAcceptanceReceipt, type AccountClaimView, type ClaimStatus } from "@/lib/account-claims";
+import { claimQuoteAcceptanceReceipt, claimWorkspacePath, type AccountClaimView, type ClaimAudience, type ClaimStatus } from "@/lib/account-claims";
 import { withAccountSessionLock } from "@/lib/account-client";
 
 type ReadyQuotes = Extract<AccountClaimView["quotes"], { state: "ready" }>;
@@ -11,13 +11,14 @@ const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "VND
 const errorResponse = z.object({ error: z.string() });
 const uncertain = "We could not confirm the acceptance. Refresh your service quotes to check its status.";
 
-export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review, total, refresh }: {
+export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review, total, refresh, audience }: {
   claimId: string;
   page: number;
   listStatus?: ClaimStatus;
   review: NonNullable<ReadyQuotes["review"]>;
   total: number;
   refresh: () => Promise<boolean>;
+  audience: ClaimAudience;
 }) {
   const { terms, snapshot } = review;
   const [confirmed, setConfirmed] = useState(false);
@@ -39,7 +40,7 @@ export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review,
     try {
       const response = await withAccountSessionLock(() => {
         signal.throwIfAborted();
-        return fetch("/api/account/claims", {
+        return fetch(claimWorkspacePath(audience), {
           method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "acceptQuote", claimId, page, listStatus, quoteId: terms.quoteId, snapshot, confirmed: true }),
@@ -57,7 +58,6 @@ export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review,
       if (response.status !== 200 || receipt.quoteId !== terms.quoteId) throw new Error(uncertain);
       setState("accepted");
       setFeedback("Service quote accepted.");
-      await refresh();
     } catch {
       if (signal.aborted) return;
       setState("recheck");
@@ -111,8 +111,9 @@ export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review,
             </button>
           </form>
         )}
-        {state === "recheck" && (
-          <button type="button" className={`${accountPrimaryButton} mt-3`} onClick={() => void recheck()}>
+        {(state === "recheck" || state === "accepted") && (
+          <button type="button" className={`${accountPrimaryButton} mt-3`}
+            onClick={() => void (state === "accepted" ? refresh() : recheck())}>
             Refresh service quotes
           </button>
         )}

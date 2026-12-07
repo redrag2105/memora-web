@@ -8,12 +8,15 @@ import { AccountOrderClaim } from "@/components/account/account-order-claim";
 import { GuestOrderLink } from "@/components/account/guest-order-link";
 import { OrderStatusFilter } from "@/components/account/order-status-filter";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
+import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
 import { AccountPickupStatus } from "@/components/account/account-pickup-status";
 import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
 import { OrderDeliveryAppointment } from "@/components/account/order-delivery-appointment";
 import { OrderRedeliveryPayment } from "@/components/account/order-redelivery-payment";
 import { ResumePayOs } from "@/components/account/resume-pay-os";
+import { OrderPayOsPayment } from "@/components/account/order-pay-os-payment";
 import { OrderDeliveryRecipient } from "@/components/account/order-delivery-recipient";
+import { OrderDeliveryAddress } from "@/components/account/order-delivery-address";
 import { PreProductionCancellation } from "@/components/account/pre-production-cancellation";
 import {
   accountFinalQuoteDetailSchema, finalQuoteAwaitingConfirmation, finalQuoteConfirmationInput, finalQuoteReceiptSchema,
@@ -23,6 +26,7 @@ import { guestInvoiceViewSchema, guestOrderAccessChanged, guestOrdersPageSchema,
 import { guestPaymentHistorySchema, guestPaymentViewSchema, guestReceiptViewSchema } from "@/lib/guest-payments";
 import { canStartOrderClaim } from "@/lib/account-claim-submission";
 import type { OrderListStatus } from "@/lib/account-orders";
+import { productionAuthorizationStatus } from "@/lib/order-production-lock";
 
 type Selection = {
   page: number; orderId?: string; quote?: { id: string; versionNo: number }; invoice?: true; payments?: true; paymentId?: string;
@@ -476,6 +480,16 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
               </div>
             )}
           </div>
+          {view.result.paymentsAvailable && view.result.order.status === "READY_FOR_HANDOVER" && (
+            <section className={panelClass}>
+              <h3 className="text-lg font-semibold">Order payment</h3>
+              <OrderPayOsPayment key={view.result.order.id} scope="guest" orderId={view.result.order.id} buttonClass={buttonClass} />
+            </section>
+          )}
+          {productionAuthorizationStatus.safeParse(view.result.order.status).success && (
+            <OrderProductionAuthorization key={`production-${view.result.order.id}`} orderId={view.result.order.id} scope="guest"
+              buttonClass={buttonClass} panelClass={panelClass} onGuestAccessExpired={() => load(view.selection, false)} />
+          )}
           {view.result.storeHandoverStatusAvailable && <AccountPickupStatus key={view.result.order.id}
             orderId={view.result.order.id} pickupReady={view.result.order.status === "READY_FOR_HANDOVER"}
             buttonClass={buttonClass} panelClass={panelClass}
@@ -487,6 +501,8 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
               {view.result.order.status === "READY_FOR_HANDOVER" && (
                 <>
                   <OrderDeliveryAppointment key={`appointment-${view.result.order.id}`} orderId={view.result.order.id} scope="guest"
+                    buttonClass={buttonClass} panelClass={panelClass} />
+                  <OrderDeliveryAddress key={`address-lookup-${view.result.order.id}`} scope="guest" orderId={view.result.order.id}
                     buttonClass={buttonClass} panelClass={panelClass} />
                   <OrderRedeliveryPayment key={`redelivery-payment-${view.result.order.id}`} orderId={view.result.order.id} scope="guest"
                     buttonClass={buttonClass} panelClass={panelClass} />

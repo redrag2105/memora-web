@@ -1,8 +1,9 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { readMemoryNotes } from "../../lib/memory-notes.ts";
+import { readMemoryContents } from "../../lib/memory-notes.ts";
 import { memoryInvitationToken, memoryRecipientCommand } from "../../lib/memory-recipient.ts";
 import { getAccountConfig } from "../account/config.ts";
+import { memoryPhotoItems, privateMemoryPhotoResponse, readPrivateMemoryPhoto, sharedMemoryPhoto } from "../account/memory-photo-storage.ts";
+import { openMemoryView, sealMemoryView } from "../account/memory-view-token.ts";
 import { readGuestOrdersBody } from "./orders-http.ts";
 
 const browserSessionSeconds = 30 * 24 * 60 * 60;
@@ -11,6 +12,7 @@ const noteViewSeconds = 15 * 60;
 const accessCookie = "memora_memory_recipient";
 const invitationCookie = "memora_memory_invitation";
 const cookiePath = "/api/memory/invitation";
+const photoViewScope = "memora-memory-recipient-photos:v1";
 const privateHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 const unavailable = { state: "unavailable" };
 const offline = "Shared Memory is temporarily unavailable. Try again shortly.";
@@ -24,6 +26,10 @@ const sessionSchema = z.discriminatedUnion("kind", [
 ]);
 type Session = z.output<typeof sessionSchema>;
 type Access = Extract<Session, { kind: "access" }>;
+const photoView = z.object({
+  accessSessionId: z.uuid(), cardId: z.uuid(), expiresAt: z.int().positive(),
+  unlockToken: memoryInvitationToken.optional(),
+});
 
 const codeReceipt = z.object({ statusCode: z.literal(202), data: z.object({
   challengeId: z.uuid(), maskedEmail, expiresInSeconds: z.int().positive().max(300), retryAfterSeconds: z.int().nonnegative().max(86_400).default(0),
@@ -36,12 +42,7 @@ const contentReceipt = z.object({ statusCode: z.literal(200), data: z.object({ s
 const pinRequired = z.object({ message: z.literal("MEMORY_UNLOCK_REQUIRED") });
 
 function cookie(name: typeof accessCookie | typeof invitationCookie, record: Session | null, secret: Buffer, secure: boolean) {
-  let value = "";
-  if (record) {
-    const nonce = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", secret, nonce).setAAD(Buffer.from(`${name}:v1`));
-    value = Buffer.concat([nonce, cipher.update(JSON.stringify(record)), cipher.final(), cipher.getAuthTag()]).toString("base64url");
-  }
+  const value = record ? sealMemoryView(record, secret, `${name}:v1`) : "";
   const age = record ? Math.max(0, Math.floor((record.expiresAt - Date.now()) / 1000)) : 0;
   return `${name}=${value}; Path=${cookiePath}; Max-Age=${age}; HttpOnly${secure ? "; Secure" : ""}; SameSite=Lax`;
 }
@@ -50,18 +51,8 @@ function readCookie(name: typeof accessCookie | typeof invitationCookie, header:
   const prefix = `${name}=`;
   const found = header?.split(";").map((pair) => pair.trim()).filter((pair) => pair.startsWith(prefix));
   if (found?.length !== 1) return;
-  const value = found[0].slice(prefix.length);
-  if (!/^[A-Za-z0-9_-]{30,650}$/.test(value)) return;
-  const bytes = Buffer.from(value, "base64url");
-  if (bytes.toString("base64url") !== value) return;
-  try {
-    const decipher = createDecipheriv("aes-256-gcm", secret, bytes.subarray(0, 12)).setAAD(Buffer.from(`${name}:v1`)).setAuthTag(bytes.subarray(-16));
-    const plaintext = Buffer.concat([decipher.update(bytes.subarray(12, -16)), decipher.final()]);
-    const record = sessionSchema.parse(JSON.parse(plaintext.toString("utf8")));
-    return record.expiresAt > Date.now() ? record : undefined;
-  } catch {
-    return;
-  }
+  const record = sessionSchema.safeParse(openMemoryView(found[0].slice(prefix.length), secret, `${name}:v1`)).data;
+  return record && record.expiresAt > Date.now() ? record : undefined;
 }
 
 export function enterMemoryInvitation(request: Request) {
@@ -92,7 +83,8 @@ export async function memoryRecipient(request: Request) {
   if (!reading && (url.search || request.headers.get("Origin") !== origin)) return respond({ error: "This request could not be verified." }, 403);
   if (request.method === "DELETE") return respond(unavailable, 200, { access: null, invitation: null });
   const notes = reading && url.searchParams.size === 1 && url.searchParams.get("view") === "notes";
-  if (reading && url.search && !notes) return respond({ error: "Open the shared Memory page to continue." }, 400);
+  const photoId = reading && url.searchParams.size === 1 ? z.uuid().safeParse(url.searchParams.get("photo")).data : undefined;
+  if (reading && url.search && !notes && !photoId) return respond({ error: "Open the shared Memory page to continue." }, 400);
   const cookies = request.headers.get("Cookie");
   const current = readCookie(accessCookie, cookies, secret);
   const pending = readCookie(invitationCookie, cookies, secret);
@@ -109,6 +101,41 @@ export async function memoryRecipient(request: Request) {
     });
   }
 
+  async function contents(response: Response, cardId: string) {
+    const payload: unknown = await response.json();
+    if (contentReceipt.parse(payload).data.cardId !== cardId) throw new Error("Unexpected Memory card");
+    return readMemoryContents(payload, cardId);
+  }
+
+  if (photoId) {
+    const view = photoView.safeParse(openMemoryView(request.headers.get("X-Memory-Photo-View"), secret, photoViewScope)).data;
+    if (!access || invitation || !view || view.expiresAt <= Date.now() ||
+      view.accessSessionId !== access.accessSessionId || view.cardId !== access.cardId) return respond(unavailable, 404);
+    const accessPath = `/access/${access.accessSessionId}`;
+
+    async function readPhoto(response: Response, cardId: string) {
+      if (response.status !== 200) {
+        void response.body?.cancel().catch(() => undefined);
+        if ([400, 401, 403, 404, 410].includes(response.status)) return;
+        throw new Error("Shared Memory unavailable");
+      }
+      const saved = (await contents(response, cardId)).items.find((item) => item.id === photoId);
+      return saved && sharedMemoryPhoto(saved, cardId);
+    }
+
+    try {
+      const photo = await readPhoto(await send(accessPath, undefined, view.unlockToken), access.cardId);
+      if (!photo || view.expiresAt <= Date.now() || access.expiresAt <= Date.now()) return respond(unavailable, 404);
+      const raster = await readPrivateMemoryPhoto(photo, signal);
+      if (!raster) return respond({ error: "This photo is temporarily unavailable." }, 502);
+      const current = await readPhoto(await send(accessPath, undefined, view.unlockToken), access.cardId);
+      if (current?.key !== photo.key || view.expiresAt <= Date.now() || access.expiresAt <= Date.now()) return respond(unavailable, 404);
+      return privateMemoryPhotoResponse(raster);
+    } catch {
+      return respond({ error: "This photo is temporarily unavailable." }, 502);
+    }
+  }
+
   // A view finishing in another tab must never restore a session after End access or replace a newly accepted invitation.
   async function show(access: Access, unlockToken?: string, expiresAt = Date.now() + noteViewSeconds * 1000) {
     if (access.expiresAt <= Date.now()) return respond(unavailable);
@@ -119,12 +146,17 @@ export async function memoryRecipient(request: Request) {
     }
     if ([400, 401, 404, 410].includes(response.status)) return respond(unavailable);
     if (response.status !== 200) return respond({ error: offline }, 502);
-    const payload: unknown = await response.json();
-    if (contentReceipt.parse(payload).data.cardId !== access.cardId) throw new Error("Unexpected Memory card");
-    const visible = readMemoryNotes(payload, access.cardId);
+    const visible = await contents(response, access.cardId);
+    const photos = memoryPhotoItems(visible, access.cardId);
     if (access.expiresAt <= Date.now()) return respond(unavailable);
     if (expiresAt <= Date.now()) return respond({ state: "locked" });
-    return respond({ state: "ready", notes: visible.notes, expiresAt: Math.min(expiresAt, access.expiresAt) });
+    const viewExpiresAt = Math.min(expiresAt, access.expiresAt);
+    return respond({ state: "ready", notes: visible.view.notes, expiresAt: viewExpiresAt,
+      ...(photos.length > 0 && { photos: {
+        items: photos,
+        view: sealMemoryView({ cardId: access.cardId, accessSessionId: access.accessSessionId, expiresAt: viewExpiresAt, unlockToken }, secret, photoViewScope),
+      } }),
+    });
   }
 
   const previousView = access ? { state: "verified" } : unavailable;

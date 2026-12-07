@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { readReviewedDeliveryPlace } from "../../lib/delivery-address-lookup.ts";
 import { orderForDeliveryQr } from "../../lib/delivery-qr.ts";
 import {
   deliveryRecipientChangeInput, deliveryRecipientChangeQuery, deliveryRecipientChangeReceipt, deliveryRecipientChangeStatus,
@@ -6,15 +7,19 @@ import {
 } from "../../lib/delivery-recipient-change.ts";
 import { GuestOrderUpstreamError, guestOrdersJson as respond, guestOrdersRequest, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { getAccountConfig } from "./config.ts";
+import { verifyDeliveryAddressReview } from "./delivery-address-review.ts";
 import { readAccountSessionCookie } from "./session.ts";
 
-const unavailable = "Delivery recipient changes are temporarily unavailable.";
+const unavailable = "Delivery changes are temporarily unavailable.";
 const changed = "The delivery appointment or change request has changed. Check the latest status.";
 const uncertain = "We could not confirm your request. You can safely check and retry the same request.";
+const addressChanged = "The reviewed address has changed or expired. Check the address again.";
 
 function requestIdFor(secret: Buffer, scope: string, input: DeliveryRecipientChangeInput) {
-  // Fulfillment's idempotency key must also bind the exact recipient when recovered through a status-only read.
-  const bytes = createHmac("sha256", secret).update(JSON.stringify(["delivery-recipient", scope, input])).digest().subarray(0, 16);
+  // A handover status read has no address or recipient to compare, so the request ID binds the reviewed input.
+  const bytes = createHmac("sha256", secret).update(JSON.stringify([
+    "address" in input ? "delivery-address-change" : "delivery-recipient", scope, input,
+  ])).digest().subarray(0, 16);
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = bytes.toString("hex");
@@ -41,18 +46,18 @@ export async function deliveryRecipientChangeRoute(request: Request, scope: "acc
   const input = post ? deliveryRecipientChangeInput.safeParse(await readGuestOrdersBody(request, 1024)).data : undefined;
   const query = !post && url.searchParams.size === 1 ? deliveryRecipientChangeQuery.safeParse(Object.fromEntries(url.searchParams)).data : undefined;
   const orderId = input?.orderId ?? query?.order;
-  if (!orderId) return respond({ error: "Choose a delivery order and supply a valid recipient name and phone number." }, 400);
+  if (!orderId) return respond({ error: "Choose a delivery order and a valid change request." }, 400);
   const { baseUrl, secret } = config;
   const requestId = input && requestIdFor(secret, scope, input);
   const path = `/orders/${orderId}`;
   const sessionExpiry = expiresAt;
   const authorization: Record<string, string> = scope === "guest" ? { "X-Guest-Access": credential } : { Authorization: `Bearer ${credential}` };
 
-  async function call(suffix: string, body?: object) {
+  async function call(endpoint: string, body?: object) {
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(body ? 8_000 : 5_000)]);
     signal.throwIfAborted();
     if (sessionExpiry <= Date.now()) throw new GuestOrderUpstreamError(401);
-    const response = await fetch(baseUrl + path + suffix, {
+    const response = await fetch(baseUrl + endpoint, {
       method: body ? "POST" : "GET",
       body: body && JSON.stringify(body),
       headers: { Accept: "application/json", ...authorization, ...(body && { "Content-Type": "application/json" }) },
@@ -66,7 +71,7 @@ export async function deliveryRecipientChangeRoute(request: Request, scope: "acc
   }
 
   async function readStatus() {
-    const { data } = deliveryRecipientChangeStatus.parse(await call("/handover"));
+    const { data } = deliveryRecipientChangeStatus.parse(await call(`${path}/handover`));
     if (data.handoverStatus !== data.status) throw new Error("Mismatched handover status");
     return data;
   }
@@ -77,7 +82,7 @@ export async function deliveryRecipientChangeRoute(request: Request, scope: "acc
 
   let sent = false;
   try {
-    const order = orderForDeliveryQr.safeParse(await call("")).data?.data;
+    const order = orderForDeliveryQr.safeParse(await call(path)).data?.data;
     if (order?.id !== orderId || (scope === "guest" &&
       (!order.items?.length || order.items.some(({ personalizationPackage }) => personalizationPackage !== "NONE")))) {
       return respond({ error: "Delivery order unavailable." }, 404);
@@ -98,9 +103,27 @@ export async function deliveryRecipientChangeRoute(request: Request, scope: "acc
     if (!eligible || booking?.appointmentId !== input.expectedAppointmentId || current.deliveryChange?.requestId === requestId) {
       return respond({ error: changed }, 409);
     }
-    const { expectedAppointmentId, recipient } = input;
+    const { expectedAppointmentId } = input;
+    let proposal;
+    if ("address" in input) {
+      let place;
+      try {
+        place = readReviewedDeliveryPlace(await call(`/delivery-addresses/places/${encodeURIComponent(input.address.refId)}`));
+      } catch (error) {
+        if (error instanceof GuestOrderUpstreamError && (error.status === 400 || error.status === 404)) {
+          return respond({ error: addressChanged }, 409);
+        }
+        throw error;
+      }
+      if (!place || !verifyDeliveryAddressReview(secret, scope, credential, input.address, place)) return respond({ error: addressChanged }, 409);
+      proposal = { address: place.address };
+    } else {
+      proposal = { recipient: input.recipient };
+    }
     sent = true;
-    const { data } = deliveryRecipientChangeReceipt.parse(await call("/delivery-appointment/change-requests", { expectedAppointmentId, requestId, recipient }));
+    const { data } = deliveryRecipientChangeReceipt.parse(await call(`${path}/delivery-appointment/change-requests`, {
+      expectedAppointmentId, requestId, ...proposal,
+    }));
     const result = confirmed(data);
     if (!result) throw new Error("Mismatched delivery change receipt");
     return result;

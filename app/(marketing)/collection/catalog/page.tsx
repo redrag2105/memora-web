@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { PublicRingEstimate } from "@/components/collection/public-ring-estimate";
 import { PublicRingPreview } from "@/components/collection/public-ring-preview";
 import { PublicRingTemplateList } from "@/components/collection/public-ring-template-list";
+import { EngravingExamples } from "@/components/shop/designer/engraving-examples";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { guestCartTemplateCode } from "@/lib/catalog/guest-cart";
 import {
@@ -24,6 +25,7 @@ import {
   isMemoraPublicPriceEstimatesEnabled, isMemoraPublicStandardStoneEstimatesEnabled, MemoraPublicApiError, readMemoraPublicApi,
 } from "@/lib/memora-public-api";
 import { isGuestCartEnabled, isGuestConsultationEnabled } from "@/server/guest/config";
+import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 
 export const metadata: Metadata = { title: "Ring catalog | Memora" };
 export const dynamic = "force-dynamic";
@@ -95,6 +97,8 @@ async function RingSpecifications({ ring, showDescription, requestedMaterial }: 
 }) {
   const view = await readPublicRingSpecificationView(ring, readMemoraPublicApi, requestedMaterial ?? undefined);
   const specifications = view.state === "complete" ? view.specifications : null;
+  const hasFingerprint = specifications?.packages.includes("FINGERPRINT");
+  const hasSoundwave = specifications?.packages.includes("SOUNDWAVE");
   const publicEstimates = isMemoraPublicPriceEstimatesEnabled();
   const guestCartEnabled = isGuestCartEnabled() && ring.templateCode === guestCartTemplateCode;
   const standardStone = specifications && isMemoraPublicStandardStoneEstimatesEnabled()
@@ -138,6 +142,10 @@ async function RingSpecifications({ ring, showDescription, requestedMaterial }: 
             <dt className="font-semibold">Personalization packages</dt>
             <dd className="mt-2">
               {specifications.packages.map((ringPackage) => packageNames[ringPackage]).join(", ") || "No packages listed."}
+              {(hasFingerprint || hasSoundwave) && <div className="mt-3 space-y-2">
+                {hasFingerprint && <EngravingExamples key={`${ring.id}:fingerprint`} kind="fingerprint" />}
+                {hasSoundwave && <EngravingExamples key={`${ring.id}:soundwave`} kind="soundwave" />}
+              </div>}
             </dd>
           </div>
           <GemstoneSlots slots={specifications.slots} />
@@ -158,7 +166,6 @@ async function RingSpecifications({ ring, showDescription, requestedMaterial }: 
           packages={specifications.packages.filter((value) => publicEstimates || value === "NONE")
             .map((value) => ({ value, label: packageNames[value] }))}
           standardStone={standardStone}
-          guestCartEnabled={guestCartEnabled}
         />
       )}
     </section>
@@ -211,10 +218,10 @@ export default async function PublicRingCatalogPage({
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ring-primary/80">
           Explore ring specifications and previews.
         </p>
-        {isGuestConsultationEnabled() && (
-          <Link href="/consultation/guest" prefetch={false}
+        {(isGuestConsultationEnabled() || isAccountConsultationEnabled()) && (
+          <Link href="/consultation" prefetch={false}
             className="mt-4 inline-flex text-sm font-semibold underline underline-offset-4">
-            Guest consultation
+            Get ring advice
           </Link>
         )}
 

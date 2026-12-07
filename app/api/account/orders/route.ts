@@ -2,6 +2,7 @@ import { z } from "zod";
 import { finalQuoteConfirmationInput } from "../../../../lib/account-final-confirmation.ts";
 import { loadOrderQuote } from "../../../../lib/account-order-quote.ts";
 import { readOrderTimeline } from "../../../../lib/account-order-timeline.ts";
+import { productionAuthorizationStatus, productionAuthorizationUnavailable, readOrderProductionView } from "../../../../lib/order-production-lock.ts";
 import { canResumePayOs } from "../../../../lib/pay-os-resume.ts";
 import {
   accountPickupProgressSchema, customerIdentityRequired, orderListPath, orderListStatusSchema, readAccountOrderDetail,
@@ -16,6 +17,8 @@ import { getAccountConfig } from "../../../../server/account/config.ts";
 import {
   finalQuoteConfirmationEnabled, readFinalQuoteAudit, readFinalQuoteWrite, reviewFinalQuote,
 } from "../../../../server/account/final-confirmation.ts";
+import { reviewFinalQuoteRejection } from "../../../../server/account/final-quote-rejection.ts";
+import { reviewConsentWithdrawal } from "../../../../server/account/consent-withdrawal.ts";
 import { canWatchPayosAttempt, paymentStatusStreamEnabled, readPaymentSucceededSignal } from "../../../../server/account/payment-status-stream.ts";
 import { pickupAppointmentRoute, pickupBookingFields } from "../../../../server/account/pickup-appointment.ts";
 import { readSalesDocumentPdf, salesDocumentDownload } from "../../../../server/account/sales-document.ts";
@@ -32,6 +35,7 @@ const querySchema = z.strictObject({
   ring: id.optional(),
   pickup: z.literal("status").optional(),
   timeline: z.literal("activity").optional(),
+  production: z.literal("authorization").optional(),
   quote: id.optional(),
   quoteVersion: z.string().regex(/^\d{1,10}$/).transform(Number).pipe(z.int().min(1).max(2147483647)).optional(),
   placement: id.optional(),
@@ -41,9 +45,9 @@ const querySchema = z.strictObject({
   processing: id.optional(),
   processingVersion: id.optional(),
   download: z.literal("pdf").optional(),
-}).refine(({ page, status, order, receipt, payment, paymentUpdate, ring, pickup, timeline, quote, quoteVersion, placement, placementVersion,
+}).refine(({ page, status, order, receipt, payment, paymentUpdate, ring, pickup, timeline, production, quote, quoteVersion, placement, placementVersion,
   wavecode, wavecodeVersion, processing, processingVersion, download }) => {
-  const subviews = [payment, ring, pickup, timeline, quote, placement, wavecode, processing].filter(Boolean).length;
+  const subviews = [payment, ring, pickup, timeline, production, quote, placement, wavecode, processing].filter(Boolean).length;
   return !((page || status) && order) && (!(receipt || download || subviews) || Boolean(order)) &&
     subviews + Number(Boolean(receipt)) <= 1 && !(download && subviews) && (!paymentUpdate || Boolean(payment)) &&
     Boolean(quote) === Boolean(quoteVersion) && Boolean(placement) === Boolean(placementVersion) &&
@@ -132,7 +136,7 @@ export async function GET(request: Request) {
   const read = async (path: string): Promise<unknown> => (await fetchRecord(path, "application/json")).json();
 
   const {
-    order: orderId, page = 1, status, receipt: transactionId, payment: paymentId, paymentUpdate, ring: ringId, pickup, timeline,
+    order: orderId, page = 1, status, receipt: transactionId, payment: paymentId, paymentUpdate, ring: ringId, pickup, timeline, production,
     quote: quoteId, quoteVersion, placement: placementRingId, placementVersion, wavecode: wavecodeRingId, wavecodeVersion,
     processing: processingRingId, processingVersion, download,
   } = selection.data;
@@ -164,6 +168,22 @@ export async function GET(request: Request) {
     const detail = readAccountOrderDetail(payload, orderId);
     if (!detail) return respond({ error: missing }, 404);
     const { order, nextPayment, cancellation } = detail;
+
+    if (production) {
+      const rings = readOrderRings(payload);
+      if (!productionAuthorizationStatus.safeParse(order.status).success || !rings.length) {
+        return respond({ error: productionAuthorizationUnavailable }, 404);
+      }
+      try {
+        const lock = readOrderProductionView(await read(`${path}/production-lock`), order, rings);
+        return lock ? respond(lock) : respond({ error: productionAuthorizationUnavailable }, 409);
+      } catch (error) {
+        if (error instanceof OrderReadError && error.status === 404 && order.status === "AWAITING_FINAL_CONFIRMATION") {
+          return respond({ orderId: order.id, status: "NO_LOCK_RECORDED" });
+        }
+        throw error;
+      }
+    }
 
     if (download) {
       const documentPath = transactionId ? `${path}/payments/${transactionId}/receipt` : `${path}/invoice`;
@@ -215,19 +235,21 @@ export async function GET(request: Request) {
       if (!selected) return respond({ error: "This quote is unavailable for this order." }, 404);
       const { detail, quotePayload } = selected;
       if (!detail) return respond({ error: "This quote changed. Refresh the order to see its latest details." }, 409);
+      const rejectionReview = reviewFinalQuoteRejection(orderId, payload, detail, config.secret, session.accessToken);
+      const quoteDetail = { ...detail, ...(rejectionReview && { rejectionReview }) };
       if (finalQuoteConfirmationEnabled()) {
         const current = reviewFinalQuote({ orderId, orderPayload: payload, quotePayload, detail, secret: config.secret });
-        if (current?.quote.status === "ISSUED") return respond({ ...detail, review: current.review });
+        if (current?.quote.status === "ISSUED") return respond({ ...quoteDetail, review: current.review });
         if (current?.quote.status === "ACCEPTED") {
           const receipt = await readSection(async () => readFinalQuoteAudit(
             await read(`${path}/final-confirmations`), orderId, current.quote, current.items, current.status,
           ));
           if (receipt.state === "ready" && receipt.value) {
-            return respond({ ...detail, confirmation: { ...receipt.value, snapshot: current.review.snapshot } });
+            return respond({ ...quoteDetail, confirmation: { ...receipt.value, snapshot: current.review.snapshot } });
           }
         }
       }
-      return respond(detail);
+      return respond(quoteDetail);
     }
     if (placementRingId) {
       const ring = rings.find(({ id }) => id === placementRingId);
@@ -351,7 +373,9 @@ export async function GET(request: Request) {
       readSection(async () => readOrderConfirmations(await read(`${path}/final-confirmations`), orderId)),
       readSection(async () => readOrderPayments(await read(`${path}/payments`), orderId)),
       readSection(async () => readOrderInvoice(await read(`${path}/invoice`), orderId, order.orderNo), true),
-      readSection(async () => readOrderConsents(await read(`${path}/consents`), orderId)),
+      readSection(async () => readOrderConsents(await read(`${path}/consents`), orderId, (consent) =>
+        consent.status === "ACCEPTED" && consent.revokedAt === null
+          ? reviewConsentWithdrawal(consent, rings, config.secret, session.accessToken) : undefined)),
       readSection(async () => readOrderPersonalizationSources(await read(`${path}/personalization-sources`))),
     ]);
     return respond({ order, cancellation, rings: rings.map(({ id, itemNo, templateName }) => ({ id, itemNo, templateName })),
@@ -366,7 +390,8 @@ export async function GET(request: Request) {
     if (placementRingId && cause instanceof OrderReadError && cause.status === 409) {
       return respond({ error: placementUnavailable }, 409);
     }
-    return respond({ error: timeline ? "Order activity is temporarily unavailable. Please try again."
+    return respond({ error: production ? productionAuthorizationUnavailable
+      : timeline ? "Order activity is temporarily unavailable. Please try again."
       : quoteId ? "Quote details are temporarily unavailable. Please try again."
       : placementRingId ? placementUnavailable
       : wavecodeRingId ? wavecodeUnavailable

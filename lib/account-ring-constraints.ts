@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const id = z.uuid();
 const date = z.iso.datetime({ offset: true });
+export const editablePlacementStatus = z.enum(["DRAFT", "CHANGES_REQUESTED", "READY_FOR_REVIEW"]);
 const sizeRange = z.object({ min: z.number().positive(), max: z.number().positive() })
   .refine(({ min, max }) => min <= max);
 const rotationRange = z.object({ min: z.number(), max: z.number() })

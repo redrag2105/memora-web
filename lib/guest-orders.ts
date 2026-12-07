@@ -16,6 +16,7 @@ const selection = z.union([
   z.strictObject({ page: boundedNumber(999999).optional().default(1), status: orderListStatusSchema.optional() }),
   z.strictObject({ order: id }),
   z.strictObject({ order: id, pickup: z.literal("status") }),
+  z.strictObject({ order: id, production: z.literal("authorization") }),
   z.strictObject({ order: id, invoice: z.literal("summary") }),
   z.strictObject({ order: id, payments: z.literal("history") }),
   z.strictObject({ order: id, payment: id }),

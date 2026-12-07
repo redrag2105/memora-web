@@ -1,18 +1,26 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { readOwnedMemoryCard } from "../../../../../lib/memory-cards.ts";
-import { isEligibleForSavedNotes, memoryNoteEditInput, readMemoryContents, readMemoryNoteWrite, readSinglePlainNote } from "../../../../../lib/memory-notes.ts";
+import { isEligibleForSavedNotes, memoryNoteEditInput, readEditableMemory, readMemoryContents, readMemoryNoteWrite } from "../../../../../lib/memory-notes.ts";
 import { memoryPin } from "../../../../../lib/memory-pin-reset.ts";
 import { getAccountConfig } from "../../../../../server/account/config.ts";
+import { memoryPhotoItems, privateMemoryPhotoResponse, readPrivateMemoryPhoto, sharedMemoryPhoto } from "../../../../../server/account/memory-photo-storage.ts";
+import { openMemoryView, sealMemoryView } from "../../../../../server/account/memory-view-token.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
 import { readGuestOrdersBody } from "../../../../../server/guest/orders-http.ts";
 
 const card = z.uuid().transform((value) => value.toLowerCase());
 const cardQuery = z.strictObject({ card });
+const photoQuery = cardQuery.extend({ photo: z.uuid() });
 const unlockInput = z.strictObject({ cardId: card, pin: memoryPin });
 const unlockReceipt = z.object({ statusCode: z.literal(200), data: z.object({
   unlockToken: z.string().regex(/^[a-f0-9]{64}$/), expiresInSeconds: z.int().positive().max(900),
 }) });
+const photoViewScope = "memora-memory-owner-photos:v1";
+const photoView = z.object({
+  cardId: card, sessionHash: z.string().regex(/^[a-f0-9]{64}$/), expiresAt: z.int().positive(),
+  unlockToken: unlockReceipt.shape.data.shape.unlockToken.optional(),
+});
 const unavailable = "Saved notes are temporarily unavailable. Please try again.";
 const missing = "This Memory card is unavailable.";
 const ineligible = "Saved notes are unavailable for this card. Refresh the card to check its settings.";
@@ -24,12 +32,12 @@ function respond(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
-async function handle(request: Request, action: "read" | "unlock" | "edit") {
+async function handle(request: Request, action: "read" | "photo" | "unlock" | "edit") {
   const config = getAccountConfig();
   if (!config) return respond({ error: missing }, 404);
   const { secret } = config;
   const url = new URL(request.url);
-  if (action !== "read" && (url.search || request.headers.get("Origin") !== (config.origin ?? url.origin))) {
+  if ((action === "unlock" || action === "edit") && (url.search || request.headers.get("Origin") !== (config.origin ?? url.origin))) {
     return respond({ error: "This request could not be verified." }, 403);
   }
   const session = readAccountSessionCookie(request.headers.get("Cookie"), config.secret);
@@ -38,13 +46,16 @@ async function handle(request: Request, action: "read" | "unlock" | "edit") {
   const unlockInputData = action === "unlock" ? unlockInput.safeParse(await readGuestOrdersBody(request, 512)).data : undefined;
   const edit = action === "edit" ? memoryNoteEditInput.safeParse(await readGuestOrdersBody(request, 200_000)).data : undefined;
   const selection = action === "read" && url.searchParams.size === 1 ? cardQuery.safeParse(Object.fromEntries(url.searchParams)).data : undefined;
-  const requestedCard = unlockInputData?.cardId ?? edit?.cardId ?? selection?.card;
+  const photoSelection = action === "photo" && url.searchParams.size === 2
+    ? photoQuery.safeParse(Object.fromEntries(url.searchParams)).data : undefined;
+  const requestedCard = unlockInputData?.cardId ?? edit?.cardId ?? selection?.card ?? photoSelection?.card;
   if (!requestedCard) return respond({ error: action === "unlock" ? "Enter a PIN of 4 to 6 digits."
     : action === "edit" ? "Review the saved notes and enter valid note text." : "Choose a valid Memory card." }, 400);
   const cardId = requestedCard;
   const path = `${config.baseUrl}/memory/cards/${cardId}`;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]);
   const authorization = `Bearer ${session.accessToken}`;
+  const sessionHash = createHash("sha256").update(session.accessToken).digest("hex");
   async function send(suffix = "", params?: { pin: string } | { unlockToken: string } | { expectedRevision: string; items: object[] }) {
     signal.throwIfAborted();
     const write = params && !("unlockToken" in params);
@@ -58,14 +69,14 @@ async function handle(request: Request, action: "read" | "unlock" | "edit") {
     });
   }
 
-  async function verifyCard() {
+  async function verifyCard(hasPin = action === "unlock") {
     const response = await send();
     if (response.status === 401) return respond({ error: signIn }, 401);
     if ([403, 404].includes(response.status)) return respond({ error: missing }, 404);
     if (response.status !== 200) return respond({ error: unavailable }, 502);
     const card = readOwnedMemoryCard(await response.json(), cardId);
     if (!card) return respond({ error: missing }, 404);
-    if (!isEligibleForSavedNotes(card) || card.hasPin !== (action === "unlock")) return respond({ error: ineligible }, 409);
+    if (!isEligibleForSavedNotes(card) || card.hasPin !== hasPin) return respond({ error: ineligible }, 409);
     return null;
   }
 
@@ -80,6 +91,37 @@ async function handle(request: Request, action: "read" | "unlock" | "edit") {
   let attemptedUnlock = false;
   let attemptedEdit = false;
   try {
+    if (photoSelection) {
+      const { photo: photoId } = photoSelection;
+      const failure = () => respond({ error: "This photo is unavailable. Reopen the card to check its contents." }, 404);
+      const view = photoView.safeParse(openMemoryView(request.headers.get("X-Memory-Photo-View"), secret, photoViewScope)).data;
+      if (!view || view.cardId !== cardId || view.sessionHash !== sessionHash || view.expiresAt <= Date.now()) return failure();
+      const unlockHeader = view.unlockToken ? { unlockToken: view.unlockToken } : undefined;
+      const before = await verifyCard(Boolean(unlockHeader));
+      if (before) return before;
+
+      async function selectedPhoto() {
+        const response = await send("/contents", unlockHeader);
+        if (response.status !== 200) {
+          void response.body?.cancel().catch(() => undefined);
+          if ([400, 401, 403, 404, 409, 423].includes(response.status)) return;
+          throw new Error("Could not read Memory contents");
+        }
+        const contents = readMemoryContents(await response.json(), cardId);
+        const item = contents.items.find(({ id }) => id === photoId);
+        return item && sharedMemoryPhoto(item, cardId);
+      }
+
+      const photo = await selectedPhoto();
+      if (!photo || view.expiresAt <= Date.now()) return failure();
+      const raster = await readPrivateMemoryPhoto(photo, signal);
+      if (!raster) return respond({ error: "This photo is temporarily unavailable." }, 502);
+      const current = await selectedPhoto();
+      const after = await verifyCard(Boolean(unlockHeader));
+      if (after) return after;
+      if (current?.key !== photo.key || view.expiresAt <= Date.now()) return failure();
+      return privateMemoryPhotoResponse(raster);
+    }
     const before = await verifyCard();
     if (before) return before;
     let unlock: z.output<typeof unlockReceipt>["data"] | undefined;
@@ -106,54 +148,67 @@ async function handle(request: Request, action: "read" | "unlock" | "edit") {
     const after = await verifyCard();
     if (after) return after;
     if (expiresAt !== undefined && expiresAt <= Date.now()) return respond({ error: ineligible }, 409);
-    const { revision, view } = contents;
-    if (!edit) return respond({
-      ...view, ...(expiresAt !== undefined && { expiresAt }),
-      ...(action === "read" && revision && !contents.items.length && { edit: loadEditSnapshot(revision) }),
-    });
+    const present = (current: typeof contents) => {
+      const available = action !== "unlock" && readEditableMemory(current);
+      const items = memoryPhotoItems(current, cardId);
+      const galleryExpiresAt = expiresAt ?? Math.min(Date.now() + 900_000, session.accessExpiresAt);
+      const photos = items.length && galleryExpiresAt > Date.now() ? {
+        items,
+        view: sealMemoryView({ cardId, sessionHash, expiresAt: galleryExpiresAt, unlockToken: unlock?.unlockToken }, secret, photoViewScope),
+      } : undefined;
+      return respond({
+        ...current.view, ...(expiresAt !== undefined && { expiresAt }),
+        ...(photos && { photos, expiresAt: galleryExpiresAt }),
+        ...(available && { edit: loadEditSnapshot(available.revision, available.note?.id) }),
+      });
+    };
+    if (!edit) return present(contents);
 
-    const plain = readSinglePlainNote(contents);
-    if (!revision || (contents.items.length ? !plain || plain.id !== edit.noteId : edit.noteId !== undefined)) {
-      return respond({ error: changed }, 409);
-    }
+    const available = readEditableMemory(contents);
+    if (!available || available.note?.id !== edit.noteId) return respond({ error: changed }, 409);
+    const { revision, note: prior, noteSortOrder, photos } = available;
     const proof = loadEditSnapshot(revision, edit.noteId);
     if (!timingSafeEqual(Buffer.from(proof.snapshot, "hex"), Buffer.from(edit.snapshot, "hex"))) return respond({ error: changed }, 409);
-    if (plain?.text === edit.text && plain.title === edit.title) return respond({ ...view, edit: proof });
+    if (prior?.text === edit.text && prior.title === edit.title) return present(contents);
     if (session.accessExpiresAt <= Date.now()) return respond({ error: signIn }, 401);
 
     attemptedEdit = true;
     const saved = await send("/contents", { expectedRevision: revision, items: [
-      { contentType: "TEXT", title: edit.title, textContent: edit.text, sortOrder: 0 },
-    ] });
+      ...photos,
+      { contentType: "TEXT", title: edit.title, textContent: edit.text, sortOrder: noteSortOrder },
+    ].sort((left, right) => left.sortOrder - right.sortOrder) });
     if (saved.status === 401) return respond({ error: signIn }, 401);
     if ([403, 404].includes(saved.status)) return respond({ error: missing }, 404);
     if ([400, 409, 422].includes(saved.status)) return respond({ error: changed }, 409);
     if (saved.status === 429) return respond({ error: "Wait before saving the note again." }, 429);
     if (saved.status !== 200) return respond({ code: "uncertain", error: uncertain }, 502);
     const receipt = readMemoryNoteWrite(await saved.json(), cardId);
-    const note = readSinglePlainNote(receipt);
-    if (!receipt.revision || receipt.revision === revision || !note || note.text !== edit.text || note.title !== edit.title) {
+    const matchesPreservedContents = (current: ReturnType<typeof readEditableMemory>) => current?.note &&
+      current.note.text === edit.text && current.note.title === edit.title && current.noteSortOrder === noteSortOrder &&
+      JSON.stringify(current.photos) === JSON.stringify(photos);
+    const result = readEditableMemory(receipt);
+    if (!result?.note || result.revision === revision || !matchesPreservedContents(result)) {
       return respond({ code: "uncertain", error: uncertain }, 502);
     }
 
     const readback = await send("/contents");
     if (readback.status !== 200 || await verifyCard()) return respond({ code: "uncertain", error: uncertain }, 502);
     const confirmed = readMemoryContents(await readback.json(), cardId);
-    const persisted = readSinglePlainNote(confirmed);
-    if (confirmed.revision !== receipt.revision || persisted?.id !== note.id || persisted.text !== note.text || persisted.title !== note.title) {
+    const persisted = readEditableMemory(confirmed);
+    if (confirmed.revision !== receipt.revision || persisted?.note?.id !== result.note.id ||
+        !matchesPreservedContents(persisted) || confirmed.items.some(({ id }) => !receipt.items.some((item) => item.id === id))) {
       return respond({ code: "uncertain", error: uncertain }, 502);
     }
-    // Commerce replaces all rows. An existing note is editable only when this
-    // response proves it was created as the sole plain note in this view.
-    return respond({ ...confirmed.view, edit: loadEditSnapshot(receipt.revision, persisted.id) });
+    return present(confirmed);
   } catch {
     if (attemptedEdit) return respond({ code: "uncertain", error: uncertain }, 502);
-    return respond({ error: attemptedUnlock ? "The notes could not be unlocked. Try again manually." : unavailable }, 502);
+    return respond({ error: action === "photo" ? "This photo is temporarily unavailable."
+      : attemptedUnlock ? "The notes could not be unlocked. Try again manually." : unavailable }, 502);
   }
 }
 
 export function GET(request: Request) {
-  return handle(request, "read");
+  return handle(request, new URL(request.url).searchParams.has("photo") ? "photo" : "read");
 }
 
 export function POST(request: Request) {
