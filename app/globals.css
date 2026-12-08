@@ -58,6 +58,20 @@
   --color-shop-body: #243440;
   --color-txt-inverse: #faf8f5;
   --color-txt-muted: #9ea3a8;
+
+  /* Customer workspace colors. Discovery keeps its existing palette and skins. */
+  --color-customer-page: var(--color-ring-background);
+  --color-customer-surface: #fffdf9;
+  --color-customer-elevated: #fff;
+  --color-customer-ink: var(--color-ring-primary);
+  --color-customer-secondary: var(--color-shop-body);
+  --color-customer-muted: var(--color-shop-muted);
+  --color-customer-border: #958879;
+  --color-customer-accent: var(--color-ring-accent);
+  --color-customer-success: #2e6249;
+  --color-customer-warning: #795521;
+  --color-customer-error: #8b3034;
+  --color-customer-disabled: var(--color-ring-background-warm);
 }
 
 :root {

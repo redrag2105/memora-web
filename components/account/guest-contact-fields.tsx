@@ -1,7 +1,9 @@
 "use client";
 
 import { useId } from "react";
+import { Input } from "@/components/ui/input";
 import type { GuestContact } from "@/lib/prototype/guest-contact";
+import { customerUi } from "@/lib/ui/memora-tw";
 
 export function GuestContactFields({
   contact,
@@ -41,14 +43,14 @@ export function GuestContactFields({
           },
         ] as const
       ).map((field) => (
-        <div key={field.key}>
+        <div key={field.key} className={customerUi.label}>
           <label
             htmlFor={`${prefix}-${field.key}`}
-            className="mb-2 block text-xs text-shop-muted"
           >
             {field.label}
           </label>
-          <input
+          <Input
+            appearance="customer"
             id={`${prefix}-${field.key}`}
             name={field.key}
             type={field.type}
@@ -59,7 +61,6 @@ export function GuestContactFields({
             onChange={(event) =>
               onChange({ ...contact, [field.key]: event.target.value })
             }
-            className="w-full rounded-xl border border-ring-primary/15 bg-white px-4 py-3 text-sm text-ring-primary transition-colors outline-none focus:border-ring-accent focus:ring-2 focus:ring-ring-accent/15 disabled:bg-ring-background"
           />
         </div>
       ))}

@@ -1,23 +1,28 @@
 import Link from "next/link";
 import { MemoraLogo } from "@/components/ui/memora-logo";
+import { buttonVariants } from "@/components/ui/button";
+import { customerUi } from "@/lib/ui/memora-tw";
+import { cn } from "@/lib/utils";
+
+const footerLink = cn(buttonVariants({ variant: "customer-tertiary", size: "customer" }), "px-2.5");
 
 export function AccountFooter() {
   return (
-    <footer className="border-t border-ring-primary/8 bg-[#f4ede3] px-5 py-7 text-ring-primary sm:px-8">
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 sm:flex-row">
+    <footer className="border-t border-customer-border/25 bg-customer-disabled py-4 text-customer-ink">
+      <div className={cn(customerUi.container, "flex flex-wrap items-center justify-between gap-x-5 gap-y-1")}>
         <MemoraLogo size="sm" />
-        <nav className="flex items-center gap-6 font-sans text-[9px] tracking-[0.2em] text-ring-primary/52 uppercase">
-          <Link href="/collection" className="hover:text-ring-primary">
+        <nav aria-label="Customer footer" className="flex flex-wrap items-center gap-x-1">
+          <Link href="/collection" className={footerLink}>
             Collection
           </Link>
-          <Link href="/order-status" className="hover:text-ring-primary">
+          <Link href="/order-status" className={footerLink}>
             Orders
           </Link>
-          <Link href="/cart" className="hover:text-ring-primary">
+          <Link href="/cart" className={footerLink}>
             Cart
           </Link>
         </nav>
-        <p className="font-sans text-[9px] tracking-[0.18em] text-ring-primary/38 uppercase">
+        <p className="text-sm text-customer-muted">
           © 2026 Memora
         </p>
       </div>

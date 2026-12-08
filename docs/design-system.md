@@ -12,6 +12,26 @@ Nguồn chuẩn trong repo gốc:
 - `lib/gsap-setup.ts`
 - `lib/smooth-scroll.ts`
 
+## Customer UI Foundation
+
+Cart, Account và danh sách Claims dùng nhóm token `customer-*` trong `app/globals.css`. Palette lấy ivory, navy và champagne từ các màu thương hiệu. Nền trang, surface, surface nổi, chữ, đường viền và trạng thái có tên theo vai trò. Phần Discovery dùng các recipe `tw` hiện có.
+
+- Dùng `customerUi.container`, `CustomerMasthead` và `CustomerPageHeading` theo bố cục của route. Heading dùng Cormorant Garamond. Nội dung chức năng dùng Lato. Tổng tiền và ngày giờ trong danh sách dùng `tabular-nums`.
+- Dùng các biến thể `customer-primary`, `customer-secondary`, `customer-tertiary`, `customer-destructive` và `customer-icon` của `Button`. Kích thước `customer` và `customer-icon` cho vùng thao tác từ 44 px. Dùng primary cho bước hiện tại, secondary cho thao tác bổ trợ và tertiary cho điều hướng trong ngữ cảnh.
+- Dùng `appearance="customer"` cho Input, Textarea, Dialog và AlertDialog. Select native dùng `customerUi.control`. Radio và checkbox native dùng `customerUi.choice`. OTP giữ nguyên thuộc tính nhập liệu và validation rồi thêm `customerUi.otp`.
+- Dùng `CustomerLoading`, `CustomerState`, `CustomerNotice` và `CustomerStatus` cho phản hồi giao diện. Giữ thông điệp tải, rỗng, lỗi và thiếu quyền tương ứng với kết quả thật. Dùng nhãn chữ cùng màu trạng thái.
+
+### Copy tiếng Anh đề xuất cho các phase tiếp theo
+
+| Giá trị hệ thống | Copy và điều kiện hiển thị |
+| --- | --- |
+| Production Lock | **Approved for production** khi bản ghi khóa đang hiệu lực. **Awaiting production approval** khi báo giá đã được chấp nhận và xưởng chưa xác nhận sản xuất. |
+| Version bindings | **Ring design used for this quote** trong chi tiết báo giá. Giữ số phiên bản khi khách cần đối chiếu. |
+| Ring reference IDs | **Ring 1**, **Ring 2** khi có số nhẫn được xác nhận. Giữ **Ring reference** cho mã cần tra cứu. |
+| Source records | **Fingerprint capture** hoặc **SoundWave recording** khi đã biết loại nguồn. Hiển thị riêng trạng thái tiếp nhận, xử lý và phê duyệt. |
+| Payment stage codes | **First deposit (P1)**, **Second payment (P2)** và **Final balance (P3)** cho đúng kỳ đã ghi nhận. Dùng **Full payment** cho giao dịch lịch sử thuộc loại đó. |
+| Confirmation records | **Accepted quote** cho xác nhận báo giá. Trình bày thời điểm xác nhận và quyết định sản xuất theo từng bản ghi. |
+
 ---
 
 ## 1. Vibe & Brand Personality

@@ -1,6 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import { CustomerLoading, CustomerNotice, CustomerState, CustomerStatus } from "@/components/ui/customer-feedback";
+import { customerUi } from "@/lib/ui/memora-tw";
+import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { AccountClaimCancellation, type ClaimCancellationOutcome } from "@/components/account/account-claim-cancellation";
@@ -26,6 +30,8 @@ type View =
 
 const actionClass = "inline-flex w-fit min-w-0 cursor-pointer items-center gap-2 rounded-full border border-ring-primary/20 bg-white px-4 py-2.5 text-sm font-semibold hover:border-ring-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary";
 const panelClass = "min-w-0 rounded-2xl border border-ring-primary/12 bg-white/75 p-4 sm:p-6";
+const listAction = buttonVariants({ variant: "customer-secondary", size: "customer" });
+const listLink = cn(buttonVariants({ variant: "customer-tertiary", size: "customer" }), "w-fit px-2");
 const unavailable = "Claims are temporarily unavailable. Please try again.";
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
@@ -322,67 +328,69 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
     <section className="mt-6" aria-busy={view.state === "loading"}>
       {cancellationNotice && view.state !== "signed-out" && (
         "receipt" in cancellationNotice ? (
-          <p role="status" className={`${panelClass} mb-4 text-sm wrap-anywhere`}>
+          <CustomerNotice className="mb-4">
             Claim {cancellationNotice.claimNo} was cancelled on <ClaimTime value={cancellationNotice.receipt.cancelledAt} />.
-          </p>
-        ) : <p role="alert" className={`${panelClass} mb-4 text-sm`}>{cancellationNotice.error}</p>
+          </CustomerNotice>
+        ) : <CustomerNotice tone="error" className="mb-4">{cancellationNotice.error}</CustomerNotice>
       )}
       {!selection.claimId && view.state !== "signed-out" && (
-        <label className="mb-4 grid max-w-xs gap-1 text-sm font-semibold">
+        <label className={cn(customerUi.label, "mb-6 max-w-xs")}>
           Claim status
-          <select className="min-w-0 rounded-lg border border-ring-primary/20 bg-white px-3 py-2 text-sm focus-visible:outline-2"
+          <select className={customerUi.control}
             value={selection.status ?? ""} onChange={(event) => select({ page: 1, status: claimStatus.safeParse(event.target.value).data }, false)}>
             <option value="">All statuses</option>
             {claimStatus.options.map((status) => <option key={status} value={status}>{claimStatuses[status]}</option>)}
           </select>
         </label>
       )}
-      {view.state === "loading" && <p role="status">Loading claims…</p>}
+      {view.state === "loading" && <CustomerLoading>Loading claims…</CustomerLoading>}
       {view.state === "signed-out" && (
-        <div className={panelClass}>
-          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">{audience === "guest" ? "Verify your email to view your guest claims" : "Sign in to view your claims"}</h2>
-          <Link href={audience === "guest" ? "/order-status?view=guest" : "/account"} className={`${actionClass} mt-4`}>
+        <CustomerState titleRef={heading} title={audience === "guest" ? "Verify your email to view your guest claims" : "Sign in to view your claims"}>
+          <Link href={audience === "guest" ? "/order-status?view=guest" : "/account"} className={listAction}>
             {audience === "guest" ? "Verify email in Guest Orders" : "Go to Account"}
           </Link>
-        </div>
+        </CustomerState>
       )}
       {view.state === "error" && (
-        <div className={panelClass}>
-          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Could not load claims</h2>
-          <p role="alert" className="mt-2 text-sm">{view.message}</p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button type="button" className={actionClass} onClick={retry}>Try again</button>
-            {selection.claimId && <button type="button" className={actionClass} onClick={back}>Back to claims</button>}
-          </div>
-        </div>
+        <CustomerState titleRef={heading} title="Could not load claims" description={view.message} error>
+          <button type="button" className={listAction} onClick={retry}>Try again</button>
+          {selection.claimId && <button type="button" className={listLink} onClick={back}>Back to claims</button>}
+        </CustomerState>
       )}
       {view.state === "list" && (
         <>
-          <h2 ref={heading} tabIndex={-1} className="mb-3 text-lg font-semibold">Your claims</h2>
           {view.result.claims.length ? (
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {view.result.claims.map((claim) => (
-                <li key={claim.claimId} className={panelClass}>
-                  <h3 className="font-semibold wrap-anywhere">{claim.claimNo}</h3>
-                  <p className="mt-2 text-sm">{claimTypes[claim.claimType]} · {claimStatuses[claim.status]}</p>
-                  <p className="mt-1 text-sm">Submitted <ClaimTime value={claim.submittedAt} /></p>
-                  <button type="button" className={`${actionClass} mt-4`} aria-label={`View claim ${claim.claimNo}`}
-                    onClick={() => select({ page: view.result.page, claimId: claim.claimId, status: selection.status })}>
-                    View claim <ArrowRight size={16} aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : <p className={panelClass}>{view.result.page > 1 ? "There are no claims on this page."
-            : selection.status ? "No claims match the selected status." : "You have no claims yet."}</p>}
+            <>
+              <h2 ref={heading} tabIndex={-1} className={cn(customerUi.sectionTitle, "mb-3")}>Your claims</h2>
+              <ul className="divide-y divide-customer-border/25 border-y border-customer-border/25">
+                {view.result.claims.map((claim) => (
+                  <li key={claim.claimId} className="grid min-w-0 gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="font-semibold wrap-anywhere">{claim.claimNo}</h3>
+                      <p className="text-sm text-customer-muted">{claimTypes[claim.claimType]}</p>
+                      <CustomerStatus tone={claim.status === "NEED_MORE_INFO" ? "warning" : claim.status === "READY_FOR_RETURN" ? "success" : "neutral"}>
+                        {claimStatuses[claim.status]}
+                      </CustomerStatus>
+                      <p className="text-sm text-customer-muted tabular-nums">Submitted <ClaimTime value={claim.submittedAt} /></p>
+                    </div>
+                    <button type="button" className={listLink} aria-label={`View claim ${claim.claimNo}`}
+                      onClick={() => select({ page: view.result.page, claimId: claim.claimId, status: selection.status })}>
+                      View claim <ArrowRight size={16} aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : <CustomerState titleRef={heading} title={view.result.page > 1 ? "There are no claims on this page."
+            : selection.status ? "No claims match the selected status." : "You have no claims yet."} />}
           {(view.result.totalPages > 1 || view.result.page > 1) && (
-            <nav aria-label="Claim pages" className="mt-5 flex flex-wrap items-center gap-3">
+            <nav aria-label="Claim pages" className={cn(customerUi.actionArea, "mt-5")}>
               {view.result.page > 1 && (
-                <button type="button" className={actionClass} onClick={() => select({ page: view.result.page - 1, status: selection.status })}>Previous</button>
+                <button type="button" className={listAction} onClick={() => select({ page: view.result.page - 1, status: selection.status })}>Previous</button>
               )}
-              <span className="text-sm">Page {view.result.page}</span>
+              <span className="text-sm tabular-nums">Page {view.result.page}</span>
               {view.result.page < view.result.totalPages && (
-                <button type="button" className={actionClass} onClick={() => select({ page: view.result.page + 1, status: selection.status })}>Next</button>
+                <button type="button" className={listAction} onClick={() => select({ page: view.result.page + 1, status: selection.status })}>Next</button>
               )}
             </nav>
           )}

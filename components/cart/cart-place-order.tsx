@@ -7,15 +7,20 @@ import { ArrowRight } from "lucide-react";
 import { z } from "zod";
 import { OrderDeliveryAddress } from "@/components/account/order-delivery-address";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { buttonVariants } from "@/components/ui/button";
+import { CustomerNotice } from "@/components/ui/customer-feedback";
+import { Input } from "@/components/ui/input";
 import { cartOrderReceipt, checkoutEmail, checkoutRecipient } from "@/lib/catalog/cart-order";
 import type { checkoutDeliveryReview } from "@/lib/delivery-address-lookup";
 import { formatVND } from "@/lib/formatters";
+import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 const errorSchema = z.object({ code: z.string().optional(), error: z.string().max(250) });
 const verified = z.object({ ok: z.literal(true) });
-const field = "min-h-11 w-full min-w-0 rounded-lg border border-ring-primary/20 bg-white px-3 text-base font-normal focus-visible:outline-2 focus-visible:outline-offset-2";
-const action = "inline-flex min-h-11 w-fit max-w-full items-center justify-center gap-2 rounded-full bg-ring-primary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-ring-secondary active:bg-ring-primary disabled:cursor-not-allowed disabled:opacity-60";
+const action = buttonVariants({ variant: "customer-primary", size: "customer" });
+const secondary = buttonVariants({ variant: "customer-secondary", size: "customer" });
+const tertiary = cn(buttonVariants({ variant: "customer-tertiary", size: "customer" }), "w-fit px-2");
 const uncertain = "We could not confirm whether your order was placed. Retry this same order or check Orders.";
 type Recipient = z.output<typeof checkoutRecipient>;
 
@@ -136,23 +141,22 @@ export function CartPlaceOrder({ scope, ticket, total, buttonClass, disabled }: 
         Continue to checkout <ArrowRight size={14} aria-hidden />
       </button>
     </DialogTrigger>
-    <DialogContent showCloseButton={!pending}
-      className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto border-ring-primary/15 bg-[#faf7f1] text-ring-primary sm:max-w-md sm:p-7">
-      <DialogHeader className="pr-8">
-        <DialogTitle className="font-serif text-3xl">Checkout</DialogTitle>
-        <DialogDescription className="text-sm leading-relaxed text-shop-muted">
+    <DialogContent appearance="customer" showCloseButton={!pending}>
+      <DialogHeader className="pr-10">
+        <DialogTitle className={cn(customerUi.sectionTitle, "text-3xl")}>Checkout</DialogTitle>
+        <DialogDescription className="text-sm leading-relaxed text-customer-muted tabular-nums">
           Reviewed total {formatVND(total)}. If we can confirm the final price now, you can pay the 30% deposit from Orders.
         </DialogDescription>
       </DialogHeader>
       {placed ? <div className="grid gap-3">
-        <p role="status" className="wrap-anywhere">Order {placed.number} was placed.</p>
+        <CustomerNotice tone="success">Order {placed.number} was placed.</CustomerNotice>
         <Link href={placed.href} className={action}>View order <ArrowRight size={14} aria-hidden /></Link>
       </div> : <>
-        <fieldset className="grid gap-2" disabled={pending || stale || Boolean(retry)}>
+        <fieldset className="grid min-w-0 gap-2" disabled={pending || stale || Boolean(retry)}>
           <legend className="pb-2 text-sm font-medium">Receiving method</legend>
           {([["PICKUP", "Pick up at the store"], ["DELIVERY", "Home delivery"]] as const).map(([mode, label]) =>
-            <label key={mode} className="flex min-h-11 items-center gap-3 rounded-lg border border-ring-primary/15 bg-white px-3 text-sm">
-              <input type="radio" name="fulfillmentMode" checked={fulfillmentMode === mode}
+            <label key={mode} className="flex min-h-11 items-center gap-3 rounded-lg border border-customer-border/35 bg-customer-surface px-3 text-sm has-checked:border-customer-border">
+              <input type="radio" className={customerUi.choice} name="fulfillmentMode" checked={fulfillmentMode === mode}
                 onChange={() => { setFulfillmentMode(mode); setError(""); }} />
               {label}
             </label>)}
@@ -161,23 +165,23 @@ export function CartPlaceOrder({ scope, ticket, total, buttonClass, disabled }: 
           <div className="grid gap-2 rounded-lg border border-ring-primary/15 bg-white p-3 text-sm">
             <p className="font-medium wrap-anywhere">{delivery.display}</p>
             <button type="button" disabled={pending || stale || Boolean(retry)}
-              className="w-fit underline underline-offset-4" onClick={() => setDelivery(undefined)}>Choose another address</button>
+              className={tertiary} onClick={() => setDelivery(undefined)}>Choose another address</button>
           </div> : !stale && <OrderDeliveryAddress scope={guest ? "guest-cart" : "account"}
-            panelClass="rounded-lg border border-ring-primary/15 p-3" buttonClass={action}
+            panelClass="rounded-lg border border-ring-primary/15 p-3" buttonClass={secondary}
             description="Choose a street address within the delivery area."
             onChoose={(address) => { setDelivery(address); setError(""); }} />)}
         <form onSubmit={placeOrder} className="grid min-w-0 gap-4" aria-busy={pending}>
           <fieldset disabled={pending || stale || Boolean(retry)} className="grid min-w-0 gap-3">
-            <label className="grid gap-1 text-sm font-medium">Recipient name
-              <input className={field} autoComplete="name" maxLength={120} required value={recipient.recipientName}
+            <label className={customerUi.label}>Recipient name
+              <Input appearance="customer" autoComplete="name" maxLength={120} required value={recipient.recipientName}
                 onChange={(event) => setRecipient({ ...recipient, recipientName: event.target.value })} />
             </label>
-            <label className="grid gap-1 text-sm font-medium">Phone number
-              <input className={field} type="tel" autoComplete="tel" maxLength={32} required value={recipient.recipientPhone}
+            <label className={customerUi.label}>Phone number
+              <Input appearance="customer" type="tel" autoComplete="tel" maxLength={32} required value={recipient.recipientPhone}
                 onChange={(event) => setRecipient({ ...recipient, recipientPhone: event.target.value })} />
             </label>
-            <label className="grid gap-1 text-sm font-medium">Email
-              <input className={field} type="email" autoComplete="email" maxLength={254} required value={recipient.recipientEmail}
+            <label className={customerUi.label}>Email
+              <Input appearance="customer" type="email" autoComplete="email" maxLength={254} required value={recipient.recipientEmail}
                 onChange={(event) => {
                   setRecipient({ ...recipient, recipientEmail: event.target.value });
                   setError(""); setNotice(""); setVerifiedEmail(""); setCodeEmail("");
@@ -185,21 +189,21 @@ export function CartPlaceOrder({ scope, ticket, total, buttonClass, disabled }: 
             </label>
           </fieldset>
           {guest && !emailVerified && !stale && <div className="grid min-w-0 gap-2 rounded-lg border border-ring-primary/15 p-3">
-            {codeEmail && <label className="grid gap-1 text-sm font-medium">Six-digit code
-              <input className={field} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} disabled={pending}
+            {codeEmail && <label className={customerUi.label}>Six-digit code
+              <Input appearance="customer" className={customerUi.otp} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} disabled={pending}
                 onChange={(event) => setOtp(event.target.value)} />
             </label>}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className={customerUi.actionArea}>
               <button className={action} type="button" disabled={pending} onClick={() => void verifyEmail(Boolean(codeEmail))}>
                 {pending ? "Please wait…" : codeEmail ? "Verify email" : "Send email code"}
               </button>
-              {codeEmail && <button type="button" disabled={pending} className="text-sm font-medium underline underline-offset-4"
+              {codeEmail && <button type="button" disabled={pending} className={tertiary}
                 onClick={() => void verifyEmail(false)}>Send a new code</button>}
             </div>
           </div>}
-          {notice && <p role="status" className="text-sm">{notice}</p>}
-          {error && <p role="alert" className="text-sm text-red-800 wrap-anywhere">{error}</p>}
-          {(retry || stale) && <Link href={ordersHref} className="w-fit text-sm font-semibold underline underline-offset-4">Check Orders</Link>}
+          {notice && <CustomerNotice tone={emailVerified ? "success" : "neutral"}>{notice}</CustomerNotice>}
+          {error && <CustomerNotice tone="error">{error}</CustomerNotice>}
+          {(retry || stale) && <Link href={ordersHref} className={tertiary}>Check Orders</Link>}
           {!stale && (!guest || emailVerified) && <button type="submit" className={cn(action, "w-full")}
             disabled={pending || !fulfillmentMode || (fulfillmentMode === "DELIVERY" && !delivery)}>
             {pending ? "Placing order…" : retry ? "Retry this order" : "Place order"}

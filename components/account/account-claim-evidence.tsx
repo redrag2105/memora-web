@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { accountPrimaryButton } from "@/components/account/account-form";
+import { Textarea } from "@/components/ui/textarea";
+import { customerUi } from "@/lib/ui/memora-tw";
 import { withAccountSessionLock } from "@/lib/account-client";
 import { claimPhotoLimit, claimPhotoMaxBytes, claimPhotoStaged, claimPhotoTypes } from "@/lib/account-claim-photos";
 import { canAddClaimEvidence, claimEvidenceNote, claimEvidenceReceipt, claimWorkspacePath, type AccountClaimView, type ClaimAudience, type ClaimStatus } from "@/lib/account-claims";
@@ -137,9 +139,9 @@ export function AccountClaimEvidence({ detail, page, listStatus, refresh, classN
       {feedback && <p className="mt-3 text-sm" role={feedback.kind}>{feedback.text}</p>}
       {(canAddClaimEvidence(detail.summary.status) || uncertain) && (
         <form method="post" onSubmit={submit} className="mt-4 grid gap-3" aria-busy={pending}>
-          <label className="grid gap-1.5 text-sm font-medium">
+          <label className={customerUi.label}>
             Evidence note
-            <textarea className="min-h-24 min-w-0 rounded-xl border border-ring-primary/20 bg-white px-3.5 py-3 text-base focus:border-ring-primary focus:outline-none focus:ring-1 focus:ring-ring-primary"
+            <Textarea appearance="customer"
               name="evidenceNote" aria-describedby="claim-evidence-help" maxLength={1000} readOnly={pending || uncertain}
               value={note} onChange={(event) => { attempt.current = null; setNote(event.target.value); }} />
           </label>

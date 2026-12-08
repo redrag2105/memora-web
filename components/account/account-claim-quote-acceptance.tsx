@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { accountPrimaryButton } from "@/components/account/account-form";
+import { customerUi } from "@/lib/ui/memora-tw";
 import { claimQuoteAcceptanceReceipt, claimWorkspacePath, type AccountClaimView, type ClaimAudience, type ClaimStatus } from "@/lib/account-claims";
 import { withAccountSessionLock } from "@/lib/account-client";
 
@@ -107,7 +108,7 @@ export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review,
         {(state === "ready" || state === "pending") && (
           <form className="mt-3 grid gap-3" onSubmit={accept} aria-busy={state === "pending"}>
             <label className="flex items-start gap-2">
-              <input className="mt-1" type="checkbox" checked={confirmed} required disabled={state === "pending"}
+              <input className={customerUi.choice} type="checkbox" checked={confirmed} required disabled={state === "pending"}
                 onChange={(event) => setConfirmed(event.target.checked)} />
               <span>I accept the listed services for {money.format(total)}.</span>
             </label>

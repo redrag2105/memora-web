@@ -3,8 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AccountField as Field, accountPrimaryButton as primaryButton, accountTextButton as textButton } from "@/components/account/account-form";
-import { MemoraLogo } from "@/components/ui/memora-logo";
+import { buttonVariants } from "@/components/ui/button";
+import { CustomerLoading, CustomerNotice } from "@/components/ui/customer-feedback";
+import { CustomerMasthead, CustomerPageHeading } from "@/components/ui/customer-page";
 import { accountClient, accountSessionChanged, getAccountSessionChannel, type SettledAccountSession } from "@/lib/account-client";
+import { customerUi } from "@/lib/ui/memora-tw";
+import { cn } from "@/lib/utils";
 
 type Mode = "login" | "register" | "verify";
 type Action = Mode | "resend" | "logout" | "profile" | "phone" | "password" | "disconnect-google" | "logout-all";
@@ -15,6 +19,8 @@ const screens: Record<Mode, { title: string; submit: string; pending: string }> 
   register: { title: "Create an account", submit: "Create account", pending: "Creating account…" },
   verify: { title: "Verify your email", submit: "Verify email", pending: "Verifying…" },
 };
+const destructiveButton = buttonVariants({ variant: "customer-destructive", size: "customer" });
+const secondaryButton = buttonVariants({ variant: "customer-secondary", size: "customer" });
 
 function codeNotice(expiresInSeconds?: number) {
   if (!expiresInSeconds) return "Check your email for a six-digit verification code.";
@@ -249,25 +255,21 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
   }
 
   return (
-    <main className="min-h-svh bg-ring-background px-5 pb-14 text-ring-primary sm:px-8">
-      <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 py-6">
-        <Link href="/" aria-label="Memora home"><MemoraLogo /></Link>
-      </header>
-
+    <main className={cn(customerUi.page, "px-4 pb-16 sm:px-8")}>
+      <div className="-mx-4 sm:-mx-8"><CustomerMasthead /></div>
       <section
         aria-labelledby="memora-account-title"
-        className="mx-auto mt-8 w-full max-w-md rounded-3xl border border-ring-primary/12 bg-white/75 p-5 sm:mt-14 sm:p-8"
+        className={cn(customerUi.panel, "mx-auto mt-8 w-full max-w-md sm:mt-14 sm:p-8")}
       >
-        <h1 id="memora-account-title" ref={heading} tabIndex={-1} className="font-serif text-4xl leading-tight outline-none sm:text-5xl">
+        <CustomerPageHeading id="memora-account-title" ref={heading} tabIndex={-1} className="text-[clamp(2.5rem,5vw,3.5rem)]">
           {title}
-        </h1>
+        </CustomerPageHeading>
 
-        {feedback?.kind === "status" && <p role="status" className="mt-3 text-sm">{feedback.message}</p>}
-        {feedback?.kind === "error" && <p role="alert" className="mt-3 text-sm text-red-800">{feedback.message}</p>}
-        {sessionError && !checking && <p role="alert" className="mt-3 text-sm text-red-800">{sessionError}</p>}
+        {feedback && <CustomerNotice tone={feedback.kind === "error" ? "error" : "neutral"} className="mt-3">{feedback.message}</CustomerNotice>}
+        {sessionError && !checking && <CustomerNotice tone="error" className="mt-3">{sessionError}</CustomerNotice>}
 
         {!session ? (
-          checking ? <p role="status" className="mt-3 text-sm">Checking your session…</p> : (
+          checking ? <div className="mt-5"><CustomerLoading>Checking your session…</CustomerLoading></div> : (
             <button type="button" className={`${primaryButton} mt-5`} onClick={() => void checkSession()}>Try again</button>
           )
         ) : signedIn ? (
@@ -280,37 +282,37 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
               </div>
             </dl>
             <form key={signedIn.id} method="post" className="mt-5" onSubmit={updateProfile} aria-busy={pending === "profile"}>
-              <fieldset className="grid gap-3" disabled={Boolean(pending)}>
+              <fieldset className="grid min-w-0 gap-3" disabled={Boolean(pending)}>
                 <Field key={signedIn.fullName} label="Full name" name="fullName" autoComplete="name" maxLength={150} defaultValue={signedIn.fullName} required />
-                <button type="submit" className={`${primaryButton} justify-self-start`}>
+                <button type="submit" className={`${secondaryButton} justify-self-start`}>
                   {pending === "profile" ? "Saving…" : "Save name"}
                 </button>
               </fieldset>
             </form>
             <form key={`${signedIn.id}:phone`} method="post" className="mt-5" onSubmit={updatePhone} aria-busy={pending === "phone"}>
-              <fieldset className="grid gap-3" disabled={Boolean(pending)}>
+              <fieldset className="grid min-w-0 gap-3" disabled={Boolean(pending)}>
                 <Field key={signedIn.phone ?? "empty"} label="Phone number (optional)" name="phone" type="tel" autoComplete="tel" maxLength={30}
                   defaultValue={signedIn.phone} aria-describedby="account-phone-help" />
                 <p id="account-phone-help" className="text-sm text-ring-primary/75">Use a Vietnamese phone number. Leave it blank to remove it.</p>
-                <button type="submit" className={`${primaryButton} justify-self-start`}>
+                <button type="submit" className={`${secondaryButton} justify-self-start`}>
                   {pending === "phone" ? "Saving…" : "Save phone"}
                 </button>
               </fieldset>
             </form>
-            <div className="mt-6 grid gap-4 border-t border-ring-primary/12 pt-5">
+            <div className="mt-6 grid gap-2 border-t border-customer-border/25 pt-4">
               <Link href="/order-status" className={textButton}>Orders</Link>
               <Link href="/account/claims" className={textButton}>Claims</Link>
               <Link href="/account/memory" className={textButton}>My Memories</Link>
               {consultationEnabled && <Link href="/consultation?view=account" prefetch={false} className={textButton}>Consultation</Link>}
               <details>
-                <summary className={`${textButton} cursor-pointer`}>Change password</summary>
+                <summary className={customerUi.disclosure}>Change password</summary>
                 <form key={signedIn.id} method="post" className="mt-3" onSubmit={changePassword} aria-busy={pending === "password"}>
                   <fieldset className="grid gap-3" disabled={Boolean(pending)}>
                     <input type="hidden" name="username" autoComplete="username" value={signedIn.email} />
                     <Field label="Current password" name="currentPassword" type="password" autoComplete="current-password" minLength={8} maxLength={128} required />
                     <Field label="New password" name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
                     <Field label="Confirm new password" name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
-                    <button type="submit" className={`${primaryButton} justify-self-start`}>
+                    <button type="submit" className={`${secondaryButton} justify-self-start`}>
                       {pending === "password" ? "Changing password…" : "Save new password"}
                     </button>
                   </fieldset>
@@ -318,13 +320,13 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
               </details>
               {signedIn.authProvider === "HYBRID" && (
                 <details>
-                  <summary className={`${textButton} cursor-pointer`}>Disconnect Google sign-in</summary>
+                  <summary className={customerUi.disclosure}>Disconnect Google sign-in</summary>
                   <form key={signedIn.id} method="post" className="mt-3" onSubmit={disconnectGoogle} aria-busy={pending === "disconnect-google"}>
                     <fieldset className="grid gap-3" disabled={Boolean(pending)}>
                       <p className="text-sm">You can still sign in with your Memora password. Existing sessions stay active.</p>
                       <input type="hidden" name="username" autoComplete="username" value={signedIn.email} />
                       <Field label="Current password" name="currentPassword" type="password" autoComplete="current-password" minLength={8} maxLength={128} required />
-                      <button type="submit" className={`${primaryButton} justify-self-start`}>
+                      <button type="submit" className={`${destructiveButton} justify-self-start`}>
                         {pending === "disconnect-google" ? "Disconnecting…" : "Confirm disconnect"}
                       </button>
                     </fieldset>
@@ -332,9 +334,9 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
                 </details>
               )}
               <details>
-                <summary className={`${textButton} cursor-pointer`}>Sign out on all devices</summary>
+                <summary className={customerUi.disclosure}>Sign out on all devices</summary>
                 <p className="mt-3 text-sm">This revokes your Memora sessions on all devices.</p>
-                <button type="button" className={`${primaryButton} mt-3`} onClick={() => void logoutAll()} disabled={Boolean(pending)}>
+                <button type="button" className={`${destructiveButton} mt-3`} onClick={() => void logoutAll()} disabled={Boolean(pending)}>
                   {pending === "logout-all" ? "Signing out…" : "Confirm sign out on all devices"}
                 </button>
               </details>
@@ -354,7 +356,7 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
           <>
             {mode === "verify" && !feedback && <p className="mt-3 text-sm">Enter the six-digit verification code from your email.</p>}
             <form key={mode} method="post" onSubmit={submit} aria-busy={Boolean(pending)} className="mt-6">
-              <fieldset className="grid gap-4" disabled={Boolean(pending)}>
+              <fieldset className="grid min-w-0 gap-4" disabled={Boolean(pending)}>
                 {mode === "register" && <Field label="Full name" name="fullName" autoComplete="name" maxLength={150} required />}
                 <Field
                   label="Email address"
@@ -385,7 +387,7 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
                 )}
               </fieldset>
             </form>
-            <div className="mt-6 flex flex-wrap gap-x-4 gap-y-3 border-t border-ring-primary/12 pt-5">
+            <div className={cn(customerUi.actionArea, "mt-6 gap-y-1 border-t border-customer-border/25 pt-4")}>
               {mode === "login" ? (
                 <>
                   <Link href="/forgot-password" className={textButton}>Forgot password?</Link>
