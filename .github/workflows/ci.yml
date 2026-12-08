@@ -1,0 +1,223 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish GHCR
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      TAG: ${{ github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: GHCR image (lowercase owner)
+        id: meta
+        run: |
+          owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          echo "IMAGE=ghcr.io/${owner}/memora-web" >> "$GITHUB_ENV"
+          echo "image=ghcr.io/${owner}/memora-web" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image (linux/amd64, no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          provenance: false
+          sbom: false
+          tags: ${{ steps.meta.outputs.image }}:${{ env.TAG }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.title=memora-web
+
+      - name: Reject secrets and root user inside image
+        run: |
+          user="$(docker image inspect "${IMAGE}:${TAG}" --format '{{.Config.User}}')"
+          if [ -z "$user" ] || [ "$user" = "root" ] || [ "$user" = "0" ]; then
+            echo "FAIL: image runs as root" >&2
+            exit 1
+          fi
+          docker run --rm --entrypoint sh "${IMAGE}:${TAG}" -c '
+            set -eu
+            found="$(find /app -path /app/node_modules -prune -o \( -name ".env" -o -name ".env.*" -o -name "*.pem" -o -name "*.key" \) ! -name ".env.example" -print)"
+            if [ -n "$found" ]; then
+              echo "FAIL: secret-like files in image:" >&2
+              echo "$found" >&2
+              exit 1
+            fi
+            echo "no .env or key files in /app"
+          '
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          load: false
+          provenance: false
+          sbom: false
+          tags: ${{ steps.meta.outputs.image }}:${{ env.TAG }}
+          cache-from: type=gha
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.title=memora-web
+
+      - name: Publish digest
+        run: |
+          {
+            echo "image=${IMAGE}:${TAG}"
+            echo "digest=${{ steps.push.outputs.digest }}"
+            echo "commit=${GITHUB_SHA}"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy Mini PC
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    # Never cancel a deploy half-way; a newer push waits for this one.
+    concurrency:
+      group: memora-web-deploy
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    env:
+      IMAGE: ${{ needs.publish.outputs.image }}
+      TAG: ${{ github.sha }}
+      DIGEST: ${{ needs.publish.outputs.digest }}
+      # 127.0.0.1:3000 belongs to api-gateway on the Mini PC.
+      WEB_PORT: ${{ vars.WEB_PORT || '3100' }}
+      COMPOSE_PROJECT_NAME: memora-web
+      COMPOSE_FILE: docker-compose.yml:compose.deploy.yml
+      # Read by the image-based docker-compose.yml; the override pins the image anyway.
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - name: Refuse GitHub-hosted execution
+        run: |
+          if [[ "${RUNNER_NAME:-}" == "GitHub Actions"* ]] || [[ "${RUNNER_ENVIRONMENT:-}" == "github-hosted" ]]; then
+            echo "Mini PC deploy must use the self-hosted runner" >&2
+            exit 1
+          fi
+
+      - name: Check Docker access
+        run: |
+          if ! docker info >/dev/null 2>&1; then
+            echo "::error::Runner user '$(id -un)' cannot use Docker on this host"
+            exit 1
+          fi
+          docker compose version
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Write runtime .env from secret
+        env:
+          WEB_ENV_FILE: ${{ secrets.MEMORA_WEB_ENV }}
+        run: |
+          umask 077
+          if [ -z "$WEB_ENV_FILE" ]; then
+            echo "::warning::Secret MEMORA_WEB_ENV is empty, deploying with an empty .env"
+            : > .env
+          else
+            printf '%s\n' "$WEB_ENV_FILE" > .env
+          fi
+          echo "DOCKER_USERNAME=${IMAGE%/memora-web}" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull published image
+        run: |
+          docker pull "${IMAGE}:${TAG}"
+          if ! docker image inspect "${IMAGE}:${TAG}" --format '{{join .RepoDigests "\n"}}' | grep -qxF "${IMAGE}@${DIGEST}"; then
+            echo "::error::Pulled image digest does not match published digest ${DIGEST}"
+            exit 1
+          fi
+
+      - name: Start container
+        run: |
+          cat > compose.deploy.yml <<EOF
+          services:
+            web:
+              image: ${IMAGE}:${TAG}
+              pull_policy: never
+              ports: !override
+                - "127.0.0.1:${WEB_PORT}:3000"
+          EOF
+          docker compose config --quiet
+          docker compose up -d --no-build --remove-orphans --wait --wait-timeout 180
+          docker compose ps
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:${WEB_PORT}/api/health" \
+              || curl -fsS -o /dev/null "http://127.0.0.1:${WEB_PORT}/"; then
+              echo "memora-web is up on 127.0.0.1:${WEB_PORT}"
+              exit 0
+            fi
+            echo "Waiting for app ($i/12)..."
+            sleep 5
+          done
+          echo "::error::memora-web did not answer on 127.0.0.1:${WEB_PORT}"
+          docker compose logs --tail=200
+          exit 1
+
+      - name: Remove old images (keep current + 2 previous)
+        if: success()
+        run: |
+          docker images "$IMAGE" --format '{{.Tag}}' | grep -vxF "$TAG" | grep -v '<none>' | tail -n +3 \
+            | xargs -r -I{} docker rmi "${IMAGE}:{}" || true
+          docker image prune -f
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### memora-web deploy"
+            echo "- Image: \`${IMAGE}:${TAG}\`"
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- Local URL: http://127.0.0.1:${WEB_PORT}"
+            echo "- Status: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"
