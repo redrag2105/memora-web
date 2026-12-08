@@ -1,0 +1,90 @@
+name: Deploy memora-web
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only one deploy at a time; a newer push waits instead of killing a running deploy.
+concurrency:
+  group: deploy-memora-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build & deploy on server
+    runs-on: [self-hosted]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOCKER_USERNAME: kietmn
+      IMAGE_NAME: kietmn/memora-web
+      # Image is built on this runner, never pulled from a registry.
+      PULL_POLICY: never
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set image tag
+        run: echo "IMAGE_TAG=${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+
+      - name: Write runtime .env from secret
+        env:
+          WEB_ENV_FILE: ${{ secrets.MEMORA_WEB_ENV }}
+        run: |
+          umask 077
+          if [ -z "$WEB_ENV_FILE" ]; then
+            echo "::warning::Secret MEMORA_WEB_ENV is empty, deploying with an empty .env"
+            : > .env
+          else
+            printf '%s\n' "$WEB_ENV_FILE" > .env
+          fi
+
+      - name: Build image
+        run: docker build --pull -t "$IMAGE_NAME:$IMAGE_TAG" .
+
+      - name: Start container
+        run: |
+          docker compose config --quiet
+          docker compose up -d --build --remove-orphans
+          docker compose ps
+
+      - name: Health check
+        run: |
+          port=$(grep -E '^WEB_PORT=' .env | tail -1 | cut -d= -f2)
+          port=${port:-3000}
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null "http://127.0.0.1:$port/api/health" \
+              || curl -fsS -o /dev/null "http://127.0.0.1:$port/"; then
+              echo "App is up on port $port"
+              exit 0
+            fi
+            echo "Waiting for app ($i/30)..."
+            sleep 5
+          done
+          echo "::error::App did not become healthy on port $port"
+          docker compose logs --tail=200
+          exit 1
+
+      - name: Remove old images (keep 3 newest)
+        if: success()
+        run: |
+          docker images "$IMAGE_NAME" --format '{{.Tag}}' | tail -n +4 \
+            | xargs -r -I{} docker rmi "$IMAGE_NAME:{}" || true
+          docker image prune -f
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### memora-web deploy"
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Image: \`$IMAGE_NAME:$IMAGE_TAG\`"
+            echo "- Status: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"
