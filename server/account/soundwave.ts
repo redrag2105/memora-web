@@ -53,7 +53,6 @@ const legacyTicket = ticketBase.extend(ticketRing.shape).transform(({ ringId, ve
 export class SoundwaveNotEligible extends Error {}
 
 export function getSoundwaveStorageOrigin(env = process.env) {
-  if (env.MEMORA_ACCOUNT_SOUNDWAVE_UPLOAD !== "true") return null;
   return readDeploymentUrl(env.MEMORA_ACCOUNT_SOUNDWAVE_STORAGE_ORIGIN, "origin", isProductionDeployment(env));
 }
 

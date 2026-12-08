@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CustomerAccess } from "@/components/ui/customer-access";
 import { buttonVariants } from "@/components/ui/button";
 import { CustomerLoading, CustomerNotice, CustomerState, CustomerStatus } from "@/components/ui/customer-feedback";
 import { customerUi } from "@/lib/ui/memora-tw";
@@ -14,6 +15,7 @@ import { AccountClaimQuoteAcceptance } from "@/components/account/account-claim-
 import { ClaimPayment } from "@/components/account/claim-payment";
 import { ClaimQuoteDecline } from "@/components/account/claim-quote-decline";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { accountSignInHref } from "@/lib/account-destination";
 import {
   accountClaimEligibilitySchema, accountClaimsPageSchema, accountClaimViewSchema, canDeclineUnpaidServiceQuote, canPayServiceQuote,
   claimStatus, claimWorkspacePath,
@@ -324,6 +326,9 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
 
   const back = () => select({ page: selection.page, status: selection.status });
   const retry = () => select({ ...selection });
+  const returnQuery = new URLSearchParams({ page: String(selection.page) });
+  if (selection.claimId) returnQuery.set("claim", selection.claimId);
+  if (selection.status) returnQuery.set("status", selection.status);
   return (
     <section className="mt-6" aria-busy={view.state === "loading"}>
       {cancellationNotice && view.state !== "signed-out" && (
@@ -345,11 +350,12 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
       )}
       {view.state === "loading" && <CustomerLoading>Loading claims…</CustomerLoading>}
       {view.state === "signed-out" && (
-        <CustomerState titleRef={heading} title={audience === "guest" ? "Verify your email to view your guest claims" : "Sign in to view your claims"}>
-          <Link href={audience === "guest" ? "/order-status?view=guest" : "/account"} className={listAction}>
-            {audience === "guest" ? "Verify email in Guest Orders" : "Go to Account"}
-          </Link>
-        </CustomerState>
+        audience === "guest" ? <CustomerState titleRef={heading} title="View your guest claims"
+          description="Verify the email you used at checkout to access claims for that order.">
+          <Link href="/order-status?view=guest" className={listAction}>Verify email in Guest Orders</Link>
+        </CustomerState> : <CustomerAccess titleRef={heading} title={selection.claimId ? "Open your claim" : "Track your claims"}
+          description="Sign in to see claim updates or respond to a request from Memora."
+          href={accountSignInHref(`/account/claims?${returnQuery}`)} />
       )}
       {view.state === "error" && (
         <CustomerState titleRef={heading} title="Could not load claims" description={view.message} error>

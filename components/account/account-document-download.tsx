@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { accountClient } from "@/lib/account-client";
+import { accountSignInHref } from "@/lib/account-destination";
+import { accountOrderStatusHref } from "@/lib/account-orders";
 
 const unavailable = "This document is temporarily unavailable. Please try again.";
 const signIn = "Sign in to download this document.";
@@ -74,6 +77,8 @@ export function AccountDocumentDownload({ orderId, transactionId, className, gue
         <Download size={16} aria-hidden /> {pending ? "Preparing download…" : `Download ${kind} PDF`}
       </button>
       {error && <p className="mt-2 text-sm" role="alert">{error}</p>}
+      {error === signIn && <Link className={`${className} mt-2`}
+        href={accountSignInHref(accountOrderStatusHref({ orderId, transactionId, page: 1 }))}>Sign in</Link>}
     </div>
   );
 }

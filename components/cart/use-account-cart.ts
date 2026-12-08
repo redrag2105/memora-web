@@ -1,5 +1,10 @@
 "use client";
 
+import { readStudioSelection, studioCartDraftIds } from "@/lib/catalog/studio-retail";
+import { loadGuestCart } from "@/lib/catalog/guest-cart-client";
+import { canResumeGuestCheckout, clearGuestCheckout } from "@/lib/catalog/guest-checkout-return";
+import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/components/shop/designer/studio-cart-add";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { accountClient, accountSessionChanged, getAccountSessionChannel, withAccountSessionLock } from "@/lib/account-client";
@@ -55,7 +60,38 @@ async function cartRequest<T>(
   return value.data;
 }
 
-export function useAccountCart() {
+async function claimReviewedGuestCart(claimKey: string, revision: string, signal: AbortSignal) {
+  const claim = `${claimKey}.${revision}`;
+  const send = async () => {
+    signal.throwIfAborted();
+    await cartRequest(guestClaimPath, signal, z.null(), claimUncertain, { claim });
+    return cartRequest("/api/account/cart/claim", signal, cartClaimResultSchema, claimUncertain, { claim });
+  };
+  return navigator.locks ? navigator.locks.request("memora-guest-cart", { signal }, send) : send();
+}
+
+async function restoreGuestCheckout(account: AccountCartView, signal: AbortSignal, confirmed: boolean) {
+  const query = new URLSearchParams(window.location.search);
+  const raw = query.getAll("ring");
+  const ids = studioCartDraftIds(raw);
+  const missing = ids.filter((id) => !account.cart.items.some(({ draftId }) => draftId === id));
+  const { claimKey } = account;
+  if (query.get("resume") !== "guest" || query.has("purchase") ||
+      ids.length !== raw.length || !missing.length || !claimKey ||
+      (!confirmed && !canResumeGuestCheckout(ids))) return account;
+
+  return withAccountSessionLock(async () => {
+    const preview = await cartRequest(guestClaimPath, signal, guestClaimPreviewSchema, claimUncertain);
+    if (!preview.revision) return account;
+    const guest = await loadGuestCart(signal);
+    if (!missing.every((id) => guest.items.some(({ draftId }) => draftId === id))) return account;
+    const result = await claimReviewedGuestCart(claimKey, preview.revision, signal);
+    if (ids.every((id) => result.cart.items.some(({ draftId }) => draftId === id))) clearGuestCheckout();
+    return result;
+  });
+}
+
+export function useAccountCart(checkoutOnly = false) {
   const current = useRef<AbortController | null>(null);
   const [state, setState] = useState<State>({ phase: "loading" });
   const [claiming, setClaiming] = useState(false);
@@ -65,8 +101,9 @@ export function useAccountCart() {
   const [reviewing, setReviewing] = useState(false);
   const [review, setReview] = useState<AccountCartReview | null>(null);
   const [reviewError, setReviewError] = useState<{ message: string; refreshCart: boolean } | null>(null);
+  const chooseStudioRings = useRef(true);
 
-  const refresh = useCallback(async (savedDraftId?: string) => {
+  const refresh = useCallback(async (savedDraftId?: string, confirmGuestCheckout = false) => {
     current.current?.abort();
     const controller = new AbortController();
     current.current = controller;
@@ -86,9 +123,11 @@ export function useAccountCart() {
         setState({ phase: "signed-out" });
         return;
       }
-      const account = await cartRequest(accountCartPath, signal, accountCartViewSchema, unavailable);
+      await waitForStudioCart();
+      const loaded = await cartRequest(accountCartPath, signal, accountCartViewSchema, unavailable);
+      const account = checkoutOnly ? await restoreGuestCheckout(loaded, signal, confirmGuestCheckout) : loaded;
       const next: Ready = { phase: "ready", account, guest: null };
-      if (account.claimKey) {
+      if (!checkoutOnly && account.claimKey) {
         try {
           next.guest = await cartRequest(guestClaimPath, signal, guestClaimPreviewSchema, "The guest cart could not be checked.");
         } catch (error) {
@@ -97,6 +136,14 @@ export function useAccountCart() {
       }
       if (!signal.aborted) {
         setState(next);
+        if (checkoutOnly || chooseStudioRings.current) {
+          chooseStudioRings.current = false;
+          const eligible = account.cart.items.filter((item) => item.reviewKey);
+          const purchase = readStudioCheckout();
+          setSelected(purchase && !purchase.error
+            ? purchase.draftIds.filter((id) => eligible.some(({ draftId }) => draftId === id))
+            : readStudioSelection(eligible));
+        }
         if (savedDraftId && account.cart.items.some(({ draftId }) => draftId === savedDraftId)) {
           setFeedback({ message: "A copy of the shared design was added to your cart." });
         }
@@ -106,7 +153,7 @@ export function useAccountCart() {
     } finally {
       if (current.current === controller) current.current = null;
     }
-  }, []);
+  }, [checkoutOnly]);
 
   useEffect(() => {
     const account = getAccountSessionChannel();
@@ -114,10 +161,13 @@ export function useAccountCart() {
     const onAccount = ({ data }: MessageEvent<unknown>) => { if (data === accountSessionChanged) void refresh(); };
     const onGuest = ({ data }: MessageEvent<unknown>) => { if (data === guestSessionChanged) void refresh(); };
     void refresh();
+    const onStudioCart = () => { if (!current.current) void refresh(); };
+    window.addEventListener(studioCartSettled, onStudioCart);
     account?.addEventListener("message", onAccount);
     guest?.addEventListener("message", onGuest);
     return () => {
       current.current?.abort();
+      window.removeEventListener(studioCartSettled, onStudioCart);
       account?.removeEventListener("message", onAccount);
       guest?.removeEventListener("message", onGuest);
     };
@@ -135,16 +185,11 @@ export function useAccountCart() {
     setReview(null);
     setReviewError(null);
     try {
-      const send = async () => {
-        signal.throwIfAborted();
-        await cartRequest(guestClaimPath, signal, z.null(), claimUncertain, { claim });
-        return cartRequest("/api/account/cart/claim", signal, cartClaimResultSchema, claimUncertain, { claim });
-      };
-      const result = await withAccountSessionLock(async () => navigator.locks
-        ? await navigator.locks.request("memora-guest-cart", { signal }, send)
-        : send());
+      const [claimKey, revision] = claim.split(".");
+      const result = await withAccountSessionLock(() => claimReviewedGuestCart(claimKey, revision, signal));
       if (signal.aborted) return;
       setState({ ...state, account: result, guest: result.guest });
+      setSelected(readStudioSelection(result.cart.items.filter((item) => item.reviewKey)));
       const moved = result.moved ? `${result.moved} ${result.moved === 1 ? "ring was" : "rings were"} moved to your account cart.` : "No rings could be moved.";
       const repriced = result.repriced ? ` Updated estimates for ${result.repriced} ${result.repriced === 1 ? "ring" : "rings"}.` : "";
       const remaining = result.guest.items.length ? " The remaining rings are still in this guest cart." : "";
@@ -242,5 +287,12 @@ export function useAccountCart() {
     }
   }
 
-  return { state, refresh, claim, claiming, changeRing, changing, feedback, selected, review, reviewing, reviewError, toggleSelection, checkEstimates };
+  const previewPrice = useCallback((draftId: string, signal: AbortSignal) => {
+    const item = state.phase === "ready" ? state.account.cart.items.find((entry) => entry.draftId === draftId) : undefined;
+    if (!item?.reviewKey) return Promise.resolve(undefined);
+    return cartRequest(accountCartPath, signal, accountCartReviewResult, reviewUnavailable,
+      { selected: [{ draftId, reviewKey: item.reviewKey }], preview: true });
+  }, [state]);
+
+  return { state, refresh, claim, claiming, changeRing, changing, feedback, selected, review, reviewing, reviewError, toggleSelection, checkEstimates, previewPrice };
 }

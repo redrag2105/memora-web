@@ -1,4 +1,5 @@
 import type { AccountConfig } from "./config.ts";
+import { googleErrorCode, googleErrorPath, googleSuccessPath } from "../../lib/account-google.ts";
 import {
   cookieMatchesPath, isAccountSessionCurrent, isCookieName, isCookiePath, isCookieValue,
   type AccountSession, type UpstreamCookie,
@@ -8,6 +9,7 @@ const day = 86_400_000;
 const maxSessionLifetime = 7 * day;
 const csrfCookieNames = new Set(["csrf", "csrf_token", "csrf-token", "csrftoken", "xsrf-token", "xsrf_token"]);
 const refreshPaths = ["/auth/csrf", "/auth/refresh", "/auth/logout"] as const;
+const gatewayGoogleCallback = "/auth/google/callback";
 
 export type AccountUser = {
   id: string;
@@ -161,10 +163,10 @@ export function createAccountUpstream(config: AccountConfig, fetcher: typeof fet
     return { user: readUser(data.user), session: { accessToken: data.accessToken, accessExpiresAt: now + 1000 * data.expiresInSeconds, expiresAt, cookies } };
   }
 
-  async function csrfFor(session: AccountSession, target: Exclude<AuthPath, "/auth/csrf">) {
-    if (!isAccountSessionCurrent(session, clock())) throw new AccountUpstreamError(401);
-    const response = await send("/auth/csrf", { cookies: session.cookies });
-    const cookies = mergeCookies(session.cookies, response, url("/auth/csrf"));
+  async function csrfFor(existing: UpstreamCookie[], target: Exclude<AuthPath, "/auth/csrf">) {
+    if (!cookiesForPath(existing, url(target), clock()).some(({ httpOnly }) => httpOnly)) throw new AccountUpstreamError(401);
+    const response = await send("/auth/csrf", { cookies: existing });
+    const cookies = mergeCookies(existing, response, url("/auth/csrf"));
     const available = cookiesForPath(cookies, url(target), clock());
     if (!available.some(({ httpOnly }) => httpOnly)) throw new AccountUpstreamError(401);
     const header = response.headers.get("x-csrf-token");
@@ -184,7 +186,53 @@ export function createAccountUpstream(config: AccountConfig, fetcher: typeof fet
     return session.accessToken;
   }
 
+  async function refreshWithCookies(cookies: UpstreamCookie[]) {
+    const path = "/auth/refresh";
+    const proof = await csrfFor(cookies, path);
+    return readSession(path, await send(path, proof), proof.cookies);
+  }
+
+  function googleGet(requestUrl: URL, cookie?: string) {
+    return fetcher(requestUrl.href, {
+      headers: cookie ? { Cookie: cookie } : undefined,
+      cache: "no-store", redirect: "manual", credentials: "omit", signal: AbortSignal.timeout(10_000),
+    });
+  }
+
   return {
+    async beginGoogle(callbackUrl: string) {
+      const requestUrl = url("/auth/google");
+      const response = await googleGet(requestUrl);
+      if (response.status !== 302) throw new AccountUpstreamError(502);
+      const location = new URL(response.headers.get("Location") ?? "");
+      const [state] = location.searchParams.getAll("state");
+      if (location.origin !== "https://accounts.google.com" || location.pathname !== "/o/oauth2/v2/auth" ||
+          location.username || location.password || location.hash ||
+          location.searchParams.getAll("state").length !== 1 || !state || state.length > 512 ||
+          location.searchParams.getAll("redirect_uri").length !== 1 ||
+          location.searchParams.get("redirect_uri") !== callbackUrl) throw new AccountUpstreamError(502);
+      const cookies = response.headers.getSetCookie().flatMap((header) => {
+        const cookie = parseCookie(header, requestUrl, clock());
+        return cookie?.httpOnly && cookie.value && cookieMatchesPath(cookie.path, url(gatewayGoogleCallback).pathname) &&
+          (cookie.expiresAt === undefined || cookie.expiresAt > clock()) ? [`${cookie.name}=${cookie.value}`] : [];
+      });
+      if (!cookies.length) throw new AccountUpstreamError(502);
+      return { location: location.href, state, cookie: cookies.join("; ") };
+    },
+    async finishGoogle(state: string, code: string, cookie: string, origin: string) {
+      const requestUrl = url(gatewayGoogleCallback);
+      requestUrl.search = new URLSearchParams({ state, code }).toString();
+      const response = await googleGet(requestUrl, cookie);
+      if (response.status !== 302) throw new AccountUpstreamError(502);
+      const location = new URL(response.headers.get("Location") ?? "");
+      if (location.origin !== origin || location.username || location.password || location.hash) throw new AccountUpstreamError(502);
+      if (location.pathname === googleErrorPath) {
+        return { location: googleErrorPath + "?" + new URLSearchParams({ error: googleErrorCode(location.searchParams.get("error")) }) };
+      }
+      if (location.pathname !== googleSuccessPath || location.search) throw new AccountUpstreamError(502);
+      const { session } = await refreshWithCookies(mergeCookies([], response, requestUrl));
+      return { location: googleSuccessPath, session };
+    },
     async register({ email, password, confirmPassword, fullName, phone }: RegisterInput) {
       const response = await send("/auth/register", { body: { email, password, confirmPassword, fullName, phone } });
       const expiresInSeconds = obj(await unwrap(response))?.expiresInSeconds;
@@ -235,13 +283,13 @@ export function createAccountUpstream(config: AccountConfig, fetcher: typeof fet
       if (response.status !== 204 && (response.status !== 200 || await unwrap(response) !== null)) throw new AccountUpstreamError(502);
     },
     async refresh(session: AccountSession) {
-      const path = "/auth/refresh";
-      const proof = await csrfFor(session, path);
-      return readSession(path, await send(path, proof), proof.cookies);
+      if (!isAccountSessionCurrent(session, clock())) throw new AccountUpstreamError(401);
+      return refreshWithCookies(session.cookies);
     },
     async logout(session: AccountSession) {
       const path = "/auth/logout";
-      await send(path, await csrfFor(session, path));
+      if (!isAccountSessionCurrent(session, clock())) throw new AccountUpstreamError(401);
+      await send(path, await csrfFor(session.cookies, path));
     },
     async logoutAll(session: AccountSession) {
       const response = await send("/auth/logout-all", { method: "POST", bearer: accessToken(session) });

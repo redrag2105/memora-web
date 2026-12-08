@@ -1,16 +1,15 @@
 "use client";
 
-import { Check, Info } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Info } from "lucide-react";
 import { formatVND } from "@/lib/formatters";
 import { allowsDigitalMemory, LIFETIME_POLISHING, type RingBenefitOptions } from "@/lib/prototype/ring-benefit-options";
 import {
-  BIO_OPTIONS,
   type BioOption,
   type RingDesign,
 } from "@/components/shop-3d/ring-studio-config";
-import { BIO_ICONS, pressable } from "../constants";
-import { EngravingExamples } from "../engraving-examples";
+import { PackageChoices } from "./package-choices";
+
+export { PackageChoices } from "./package-choices";
 
 export function PackagePanel({
   design,
@@ -31,63 +30,7 @@ export function PackagePanel({
         </p>
       </div>
 
-      <ul className="flex flex-col gap-2.5">
-        {BIO_OPTIONS.map((bio) => {
-          const Icon = BIO_ICONS[bio.id];
-          const checked = design.package === bio.id;
-          return (
-            <li key={bio.id}>
-              <button
-                type="button"
-                aria-pressed={checked}
-                onClick={() => onChange(bio.id)}
-                className={cn(
-                  pressable,
-                  "flex w-full items-center gap-4 rounded-2xl border px-5 py-4 text-left",
-                  checked
-                    ? "border-ring-accent/70 bg-white/75"
-                    : "border-ring-accent/35 bg-white/40 hover:border-ring-accent/60",
-                )}
-              >
-                <span
-                  className={cn(
-                    "flex size-11 items-center justify-center rounded-xl transition-colors",
-                    checked
-                      ? "bg-ring-primary text-txt-inverse"
-                      : "bg-ring-background-warm text-ring-primary",
-                  )}
-                >
-                  <Icon size={20} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="font-sans text-base font-medium text-ring-primary md:text-lg">
-                      {bio.label}
-                    </span>
-                    <span className="font-sans text-sm text-shop-muted" aria-hidden />
-                  </span>
-                  <span className="mt-1 block font-sans text-sm leading-snug text-shop-muted">
-                    {bio.description}
-                  </span>
-                </span>
-                <span
-                  className={cn(
-                    "flex size-7 shrink-0 items-center justify-center rounded-full border transition-colors",
-                    checked
-                      ? "border-ring-accent bg-ring-accent text-ring-secondary"
-                      : "border-ring-primary/35",
-                  )}
-                >
-                  {checked && <Check size={15} strokeWidth={3} />}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {(design.package === "soundwave" || design.package === "fingerprint") && (
-        <EngravingExamples key={design.package} kind={design.package} />
-      )}
+      <PackageChoices value={design.package} onChange={onChange} />
       <fieldset className="space-y-3 rounded-2xl border border-ring-accent/35 bg-white/50 px-4 py-3 sm:px-5">
         <legend className="px-1 font-medium text-ring-primary">Options for this ring</legend>
         <label className="flex cursor-pointer items-start gap-3">

@@ -3,24 +3,21 @@
 import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { z } from "zod";
 import { OrderDeliveryAddress } from "@/components/account/order-delivery-address";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { buttonVariants } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
-import { Input } from "@/components/ui/input";
-import { cartOrderReceipt, checkoutEmail, checkoutRecipient } from "@/lib/catalog/cart-order";
+import { cartOrderReceipt, checkoutEmail, checkoutRecipient, type CheckoutNotice } from "@/lib/catalog/cart-order";
 import type { checkoutDeliveryReview } from "@/lib/delivery-address-lookup";
-import { formatVND } from "@/lib/formatters";
-import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import { customerUi } from "@/lib/ui/memora-tw";
 
 const errorSchema = z.object({ code: z.string().optional(), error: z.string().max(250) });
 const verified = z.object({ ok: z.literal(true) });
-const action = buttonVariants({ variant: "customer-primary", size: "customer" });
-const secondary = buttonVariants({ variant: "customer-secondary", size: "customer" });
-const tertiary = cn(buttonVariants({ variant: "customer-tertiary", size: "customer" }), "w-fit px-2");
+const field = customerUi.control;
+const action = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit rounded-full px-5" });
+const recovery = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" });
 const uncertain = "We could not confirm whether your order was placed. Retry this same order or check Orders.";
 type Recipient = z.output<typeof checkoutRecipient>;
 
@@ -33,24 +30,30 @@ async function post(path: string, body: unknown) {
   return { response, payload, error: errorSchema.safeParse(payload).data };
 }
 
-export function CartPlaceOrder({ scope, ticket, total, buttonClass, disabled }: {
-  scope: "account" | "guest"; ticket: string; total: number; buttonClass: string; disabled?: boolean;
+export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, signInHref }: {
+  scope: "account" | "guest"; ticket: string;
+  preP1Notice?: CheckoutNotice;
+  sharedPackage?: "FINGERPRINT" | "SOUNDWAVE";
+  signInHref?: string;
 }) {
   const router = useRouter();
   const guest = scope === "guest";
   const ordersHref = guest ? "/order-status?view=guest" : "/order-status";
-  const [open, setOpen] = useState(false);
   const [recipient, setRecipient] = useState({ recipientName: "", recipientPhone: "", recipientEmail: "" });
   const [otp, setOtp] = useState("");
   const [codeEmail, setCodeEmail] = useState("");
   const [verifiedEmail, setVerifiedEmail] = useState("");
   const [fulfillmentMode, setFulfillmentMode] = useState<"PICKUP" | "DELIVERY">();
   const [delivery, setDelivery] = useState<z.output<typeof checkoutDeliveryReview>>();
+  const [sourcePlanMode, setSourcePlanMode] = useState<"SHARED" | "SEPARATE">();
+  const [readNotice, setReadNotice] = useState(false);
+  const [readDepositTerms, setReadDepositTerms] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [retry, setRetry] = useState<Recipient>();
   const [stale, setStale] = useState(false);
+  const [signIn, setSignIn] = useState(false);
   const [placed, setPlaced] = useState<{ href: string; number: string }>();
   const busy = useRef(false);
   const success = useRef(false);
@@ -80,7 +83,7 @@ export function CartPlaceOrder({ scope, ticket, total, buttonClass, disabled }: 
           ? { action: "confirm", otp } : { action: "request", email, checkoutTicket: ticket });
         if (!result.response.ok || !verified.safeParse(result.payload).success) {
           if (result.response.status === 409) setStale(true);
-          setError(result.error?.error ?? "Email verification is temporarily unavailable.");
+          setError(result.error?.error ?? "The verification service returned an unexpected response.");
           return;
         }
         if (confirming) {
@@ -92,7 +95,8 @@ export function CartPlaceOrder({ scope, ticket, total, buttonClass, disabled }: 
           setNotice("We sent a six-digit code to your email.");
         }
       } catch {
-        setError("Email verification is temporarily unavailable. Try again.");
+        setError(confirming ? "The connection was interrupted. Try verifying again."
+          : "The connection was interrupted. Check your inbox before requesting another code.");
       }
     });
   }
@@ -106,10 +110,20 @@ export function CartPlaceOrder({ scope, ticket, total, buttonClass, disabled }: 
       setError("Choose how you want to receive the order.");
       return;
     }
+    if (sharedPackage && !sourcePlanMode) { setError("Choose whether the two rings share one source."); return; }
+    if (preP1Notice && (!readNotice || !readDepositTerms)) {
+      setError("Acknowledge the privacy notice and first-deposit terms to continue.");
+      return;
+    }
     await run(async () => {
       try {
         const { response, payload, error } = await post(guest ? "/api/guest/orders/checkout" : "/api/account/cart/checkout",
-          { ...details, checkoutTicket: ticket, fulfillmentMode, ...(fulfillmentMode === "DELIVERY" && { delivery }) });
+          { ...details, checkoutTicket: ticket, fulfillmentMode, ...(fulfillmentMode === "DELIVERY" && { delivery }),
+            ...(sharedPackage && { sourcePlanMode }),
+            ...(preP1Notice && { preP1Acknowledgement: {
+              noticeVersion: preP1Notice.version, privacyNoticeAcknowledged: readNotice, p1NonrefundAcknowledged: readDepositTerms,
+            } }),
+          });
         const order = response.status === 201 ? cartOrderReceipt.safeParse(payload).data : undefined;
         if (order) {
           success.current = true;
@@ -119,7 +133,11 @@ export function CartPlaceOrder({ scope, ticket, total, buttonClass, disabled }: 
           router.replace(href);
           return;
         }
-        if (error?.code === "cart-changed" || error?.code === "review-expired" || error?.code === "account-session") setStale(true);
+        if (error?.code && ["cart-changed", "review-expired", "account-session", "notice-changed"].includes(error.code)) setStale(true);
+        if (!guest && response.status === 401) {
+          setStale(true);
+          setSignIn(true);
+        }
         if (error?.code === "guest-verification") setVerifiedEmail("");
         if (error?.code === "delivery-review") {
           if (retry) setStale(true);
@@ -135,28 +153,17 @@ export function CartPlaceOrder({ scope, ticket, total, buttonClass, disabled }: 
   }
 
   const emailVerified = guest && verifiedEmail === checkoutEmail.safeParse(recipient.recipientEmail).data;
-  return <Dialog open={open} onOpenChange={(next) => { if (!busy.current) setOpen(next); }}>
-    <DialogTrigger asChild>
-      <button type="button" className={buttonClass} disabled={disabled || stale}>
-        Continue to checkout <ArrowRight size={14} aria-hidden />
-      </button>
-    </DialogTrigger>
-    <DialogContent appearance="customer" showCloseButton={!pending}>
-      <DialogHeader className="pr-10">
-        <DialogTitle className={cn(customerUi.sectionTitle, "text-3xl")}>Checkout</DialogTitle>
-        <DialogDescription className="text-sm leading-relaxed text-customer-muted tabular-nums">
-          Reviewed total {formatVND(total)}. If we can confirm the final price now, you can pay the 30% deposit from Orders.
-        </DialogDescription>
-      </DialogHeader>
+  return <section aria-labelledby="checkout-details-title" className={cn(customerUi.panel, "grid gap-5 sm:p-8")}>
+      <h2 id="checkout-details-title" className={customerUi.sectionTitle}>Delivery and contact details</h2>
       {placed ? <div className="grid gap-3">
-        <CustomerNotice tone="success">Order {placed.number} was placed.</CustomerNotice>
+        <p role="status" className="wrap-anywhere">Order {placed.number} was placed.</p>
         <Link href={placed.href} className={action}>View order <ArrowRight size={14} aria-hidden /></Link>
       </div> : <>
-        <fieldset className="grid min-w-0 gap-2" disabled={pending || stale || Boolean(retry)}>
+        <fieldset className="grid gap-2" disabled={pending || stale || Boolean(retry)}>
           <legend className="pb-2 text-sm font-medium">Receiving method</legend>
           {([["PICKUP", "Pick up at the store"], ["DELIVERY", "Home delivery"]] as const).map(([mode, label]) =>
-            <label key={mode} className="flex min-h-11 items-center gap-3 rounded-lg border border-customer-border/35 bg-customer-surface px-3 text-sm has-checked:border-customer-border">
-              <input type="radio" className={customerUi.choice} name="fulfillmentMode" checked={fulfillmentMode === mode}
+            <label key={mode} className={customerUi.choice}>
+              <input type="radio" className="size-4 shrink-0 accent-customer-ink" name="fulfillmentMode" checked={fulfillmentMode === mode}
                 onChange={() => { setFulfillmentMode(mode); setError(""); }} />
               {label}
             </label>)}
@@ -165,51 +172,84 @@ export function CartPlaceOrder({ scope, ticket, total, buttonClass, disabled }: 
           <div className="grid gap-2 rounded-lg border border-ring-primary/15 bg-white p-3 text-sm">
             <p className="font-medium wrap-anywhere">{delivery.display}</p>
             <button type="button" disabled={pending || stale || Boolean(retry)}
-              className={tertiary} onClick={() => setDelivery(undefined)}>Choose another address</button>
+              className="w-fit underline underline-offset-4" onClick={() => setDelivery(undefined)}>Choose another address</button>
           </div> : !stale && <OrderDeliveryAddress scope={guest ? "guest-cart" : "account"}
-            panelClass="rounded-lg border border-ring-primary/15 p-3" buttonClass={secondary}
+            panelClass="rounded-lg border border-ring-primary/15 p-3" buttonClass={action}
             description="Choose a street address within the delivery area."
             onChoose={(address) => { setDelivery(address); setError(""); }} />)}
         <form onSubmit={placeOrder} className="grid min-w-0 gap-4" aria-busy={pending}>
-          <fieldset disabled={pending || stale || Boolean(retry)} className="grid min-w-0 gap-3">
+          <fieldset disabled={pending || stale || Boolean(retry)} className="grid min-w-0 gap-4">
+            <legend className="mb-3 text-sm font-semibold">Recipient details</legend>
             <label className={customerUi.label}>Recipient name
-              <Input appearance="customer" autoComplete="name" maxLength={120} required value={recipient.recipientName}
+              <input className={field} name="recipientName" autoComplete="name" maxLength={120} required value={recipient.recipientName}
                 onChange={(event) => setRecipient({ ...recipient, recipientName: event.target.value })} />
             </label>
             <label className={customerUi.label}>Phone number
-              <Input appearance="customer" type="tel" autoComplete="tel" maxLength={32} required value={recipient.recipientPhone}
+              <input className={field} name="recipientPhone" type="tel" autoComplete="tel" maxLength={32} required value={recipient.recipientPhone}
                 onChange={(event) => setRecipient({ ...recipient, recipientPhone: event.target.value })} />
             </label>
             <label className={customerUi.label}>Email
-              <Input appearance="customer" type="email" autoComplete="email" maxLength={254} required value={recipient.recipientEmail}
+              <input className={field} name="recipientEmail" type="email" autoComplete="email" spellCheck={false} maxLength={254} required value={recipient.recipientEmail}
                 onChange={(event) => {
                   setRecipient({ ...recipient, recipientEmail: event.target.value });
                   setError(""); setNotice(""); setVerifiedEmail(""); setCodeEmail("");
                 }} />
             </label>
           </fieldset>
+          {guest && emailVerified && <p className="inline-flex items-center gap-2 text-sm font-medium text-ring-primary">
+            <Check className="size-4" aria-hidden /> Email verified
+          </p>}
+          {sharedPackage && <fieldset disabled={pending || stale || Boolean(retry)} className="grid gap-2">
+            <legend className="pb-2 text-sm font-medium">How should we personalize the two rings?</legend>
+            {(["SHARED", "SEPARATE"] as const).map((mode) => <label key={mode}
+              className="flex cursor-pointer items-start gap-3 rounded-lg border border-ring-primary/15 bg-white px-3 py-3 text-sm">
+              <input className="mt-0.5 shrink-0 accent-ring-primary" type="radio" name="sourcePlanMode" checked={sourcePlanMode === mode}
+                onChange={() => setSourcePlanMode(mode)} />
+              {mode === "SHARED"
+                ? sharedPackage === "FINGERPRINT" ? "Use the same fingerprint for both rings" : "Use the same recording for both rings"
+                : sharedPackage === "FINGERPRINT" ? "Use a different fingerprint for each ring" : "Use a different recording for each ring"}
+            </label>)}
+          </fieldset>}
+          {preP1Notice && <fieldset disabled={pending || stale || Boolean(retry)}
+            className="grid min-w-0 gap-3 rounded-xl border border-ring-accent/35 bg-white/70 p-4">
+            <legend className="px-1 font-serif text-xl">{preP1Notice.title}</legend>
+            {preP1Notice.paragraphs.map((paragraph, index) =>
+              <p className="wrap-anywhere text-sm leading-relaxed text-shop-body" key={index}>{paragraph}</p>)}
+            <label className="flex cursor-pointer items-start gap-3 text-sm font-medium">
+              <input className="mt-0.5 shrink-0 accent-ring-primary" type="checkbox" checked={readNotice}
+                onChange={(event) => setReadNotice(event.currentTarget.checked)} />
+              I have read the biometric personalization notice.
+            </label>
+            <label className="flex cursor-pointer items-start gap-3 text-sm font-medium">
+              <input className="mt-0.5 shrink-0 accent-ring-primary" type="checkbox" checked={readDepositTerms}
+                onChange={(event) => setReadDepositTerms(event.currentTarget.checked)} />
+              I acknowledge the first-deposit terms.
+            </label>
+          </fieldset>}
           {guest && !emailVerified && !stale && <div className="grid min-w-0 gap-2 rounded-lg border border-ring-primary/15 p-3">
-            {codeEmail && <label className={customerUi.label}>Six-digit code
-              <Input appearance="customer" className={customerUi.otp} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} disabled={pending}
+            {codeEmail && <label className="grid gap-1 text-sm font-medium">Six-digit code
+              <input className={cn(field, customerUi.otp)} name="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} disabled={pending}
                 onChange={(event) => setOtp(event.target.value)} />
             </label>}
-            <div className={customerUi.actionArea}>
+            {!codeEmail && <p className="text-sm text-shop-muted">Verify your email to place this guest order.</p>}
+            <div className="flex flex-wrap items-center gap-3">
               <button className={action} type="button" disabled={pending} onClick={() => void verifyEmail(Boolean(codeEmail))}>
                 {pending ? "Please wait…" : codeEmail ? "Verify email" : "Send email code"}
               </button>
-              {codeEmail && <button type="button" disabled={pending} className={tertiary}
+              {codeEmail && <button type="button" disabled={pending} className="text-sm font-medium underline underline-offset-4"
                 onClick={() => void verifyEmail(false)}>Send a new code</button>}
             </div>
           </div>}
-          {notice && <CustomerNotice tone={emailVerified ? "success" : "neutral"}>{notice}</CustomerNotice>}
+          {notice && <CustomerNotice tone="success">{notice}</CustomerNotice>}
           {error && <CustomerNotice tone="error">{error}</CustomerNotice>}
-          {(retry || stale) && <Link href={ordersHref} className={tertiary}>Check Orders</Link>}
+          {signIn && signInHref && <Link href={signInHref} className={recovery}>Sign in again</Link>}
+          {(retry || stale) && <Link href={ordersHref} className={recovery}>Check Orders</Link>}
           {!stale && (!guest || emailVerified) && <button type="submit" className={cn(action, "w-full")}
-            disabled={pending || !fulfillmentMode || (fulfillmentMode === "DELIVERY" && !delivery)}>
+            disabled={pending || !fulfillmentMode || (fulfillmentMode === "DELIVERY" && !delivery) ||
+              Boolean(sharedPackage && !sourcePlanMode) || Boolean(preP1Notice && (!readNotice || !readDepositTerms))}>
             {pending ? "Placing order…" : retry ? "Retry this order" : "Place order"}
           </button>}
         </form>
       </>}
-    </DialogContent>
-  </Dialog>;
+  </section>;
 }

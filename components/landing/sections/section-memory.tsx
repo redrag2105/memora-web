@@ -103,7 +103,6 @@ function MemoryStoryPanel({
             src={card.image}
             alt={card.imageAlt}
             fill
-            quality={95}
             priority={priority}
             unoptimized
             sizes="100vw"

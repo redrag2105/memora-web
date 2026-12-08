@@ -5,12 +5,15 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AccountField, accountPrimaryButton, accountTextButton } from "@/components/account/account-form";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { accountClient, AccountRequestError } from "@/lib/account-client";
+import { accountDestination, accountFlowHref, accountSignInHref } from "@/lib/account-destination";
 
 const accepted = "If an account can be recovered at that email address, you’ll receive a reset link.";
 const invalidLink = "This reset link is unavailable. Request a new one and open the latest email.";
 const requirements = "Use at least 8 characters, an uppercase letter, a number and a special character.";
+const recoveryDestination = "memora:password-recovery-destination";
 
-export function AccountPasswordRecovery({ mode }: { mode: "forgot" | "reset" }) {
+export function AccountPasswordRecovery({ mode, destination }: { mode: "forgot" | "reset"; destination?: string }) {
+  const [savedDestination, setSavedDestination] = useState<string>();
   const [requestId, setRequestId] = useState<string | null>();
   const [pending, setPending] = useState(false);
   const [completed, setCompleted] = useState(false);
@@ -30,6 +33,12 @@ export function AccountPasswordRecovery({ mode }: { mode: "forgot" | "reset" }) 
       }
       const id = values.length === 1 && /^[A-Za-z0-9_-]{16}$/.test(values[0]) ? values[0] : null;
       queueMicrotask(() => {
+        try {
+          const saved = JSON.parse(sessionStorage.getItem(recoveryDestination) ?? "null");
+          if (saved?.expires > Date.now()) setSavedDestination(accountDestination(saved.next));
+        } catch {
+          // Recovery still works if browser storage is unavailable.
+        }
         setRequestId(id);
         setCompleted(false);
         setError("");
@@ -59,6 +68,12 @@ export function AccountPasswordRecovery({ mode }: { mode: "forgot" | "reset" }) 
     try {
       if (mode === "forgot") {
         await accountClient.forgotPassword(String(fields.get("email") ?? "").trim());
+        try {
+          if (destination) sessionStorage.setItem(recoveryDestination, JSON.stringify({ next: destination, expires: Date.now() + 30 * 60_000 }));
+          else sessionStorage.removeItem(recoveryDestination);
+        } catch {
+          // The link on this page still retains the destination.
+        }
       } else if (requestId) {
         await accountClient.resetPassword({ requestId, password, confirmPassword });
         setRequestId(null);
@@ -82,7 +97,7 @@ export function AccountPasswordRecovery({ mode }: { mode: "forgot" | "reset" }) 
     <main className="min-h-svh bg-ring-background px-5 pb-14 text-ring-primary sm:px-8">
       <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 py-6">
         <Link href="/" aria-label="Memora home"><MemoraLogo /></Link>
-        <Link href="/account" className={accountTextButton}>Back to sign in</Link>
+        <Link href={accountSignInHref(destination ?? savedDestination)} className={accountTextButton}>Back to sign in</Link>
       </header>
       <section aria-labelledby="recovery-title" className="mx-auto mt-8 w-full max-w-md rounded-3xl border border-ring-primary/12 bg-white/75 p-5 sm:mt-14 sm:p-8">
         <h1 id="recovery-title" className="font-serif text-4xl leading-tight sm:text-5xl">{title}</h1>
@@ -91,7 +106,8 @@ export function AccountPasswordRecovery({ mode }: { mode: "forgot" | "reset" }) 
         ) : mode === "reset" && requestId === null ? (
           <>
             <p role="status" className="mt-4 text-sm">{invalidLink}</p>
-            <Link href="/forgot-password" className={`${accountTextButton} mt-5 inline-block`}>Request a new password reset link</Link>
+            <Link href={accountFlowHref("/forgot-password", destination ?? savedDestination)}
+              className={`${accountTextButton} mt-5 inline-block`}>Request a new password reset link</Link>
           </>
         ) : mode === "reset" && requestId === undefined ? (
           <p role="status" className="mt-4 text-sm">Opening your reset link…</p>

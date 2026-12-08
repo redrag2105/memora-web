@@ -1,5 +1,8 @@
 "use client";
 
+import { readStudioSelection } from "@/lib/catalog/studio-retail";
+import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/components/shop/designer/studio-cart-add";
+
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   abandonGuestCart, changeGuestCartItem, duplicateGuestCartItem, GuestCartRequestError,
@@ -62,6 +65,7 @@ export function useGuestCart() {
   const [selected, setSelected] = useState<string[]>([]);
   const [review, setReview] = useState<Awaited<ReturnType<typeof reviewGuestCart>> | null>(null);
   const [sizeEditor, setSizeEditor] = useState<SizeEditor | null>(null);
+  const chooseStudioRings = useRef(true);
 
   const closeSize = useCallback(() => {
     editorRequest.current?.abort();
@@ -80,11 +84,19 @@ export function useGuestCart() {
     setReview(null);
     setState({ phase: "loading" });
     try {
+      await waitForStudioCart();
       if (session === "ensure") await ensureGuestSession(controller.signal);
       if (session === "restart") await restartGuestSession(controller.signal);
       const cart = await loadGuestCart(controller.signal);
       if (active.current === controller) {
         setState({ phase: "ready", cart });
+        if (chooseStudioRings.current) {
+          chooseStudioRings.current = false;
+          const purchase = readStudioCheckout();
+          setSelected(purchase && !purchase.error
+            ? purchase.draftIds.filter((id) => cart.items.some(({ draftId }) => draftId === id))
+            : readStudioSelection(cart.items));
+        }
         if (savedDraftId && cart.items.some(({ draftId }) => draftId === savedDraftId)) {
           setFeedback({ text: "A copy of the shared design was added to your cart." });
         }
@@ -98,6 +110,8 @@ export function useGuestCart() {
 
   useEffect(() => {
     void load("ensure");
+    const onStudioCart = () => { if (!active.current) void load("current"); };
+    window.addEventListener(studioCartSettled, onStudioCart);
     const channel = getGuestSessionChannel();
     function onSessionChange(event: MessageEvent<unknown>) {
       if (event.data === guestSessionChanged) void load("current");
@@ -105,6 +119,7 @@ export function useGuestCart() {
     channel?.addEventListener("message", onSessionChange);
     return () => {
       channel?.removeEventListener("message", onSessionChange);
+      window.removeEventListener(studioCartSettled, onStudioCart);
       active.current?.abort();
       active.current = null;
       editorRequest.current?.abort();
@@ -234,5 +249,8 @@ export function useGuestCart() {
     setReview(null);
   }
 
-  return { state, pending, feedback, selected, review, sizeEditor, load, change, openSize, closeSize, saveSize, checkEstimates, toggleSelection };
+  const previewPrice = useCallback((draftId: string, signal: AbortSignal) => state.phase === "ready"
+    ? reviewGuestCart(state.cart, [draftId], signal, true) : Promise.resolve(undefined), [state]);
+
+  return { state, pending, feedback, selected, review, sizeEditor, load, change, openSize, closeSize, saveSize, checkEstimates, toggleSelection, previewPrice };
 }

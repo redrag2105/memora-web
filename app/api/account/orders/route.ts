@@ -16,11 +16,11 @@ import { hasPaidSoundwaveDeposit, soundwaveUploadOrderStatus } from "../../../..
 import { readRingSourceProcessing, selectRingProcessingSource } from "../../../../lib/account-source-processing.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
 import {
-  finalQuoteConfirmationEnabled, readFinalQuoteAudit, readFinalQuoteWrite, reviewAccountFinalQuote,
+  readFinalQuoteAudit, readFinalQuoteWrite, reviewAccountFinalQuote,
 } from "../../../../server/account/final-confirmation.ts";
 import { reviewFinalQuoteRejection } from "../../../../server/account/final-quote-rejection.ts";
 import { reviewConsentWithdrawal } from "../../../../server/account/consent-withdrawal.ts";
-import { canWatchPayosAttempt, paymentStatusStreamEnabled, readPaymentSucceededSignal } from "../../../../server/account/payment-status-stream.ts";
+import { canWatchPayosAttempt, readPaymentSucceededSignal } from "../../../../server/account/payment-status-stream.ts";
 import { pickupAppointmentRoute, pickupBookingFields } from "../../../../server/account/pickup-appointment.ts";
 import { readSalesDocumentPdf, salesDocumentDownload } from "../../../../server/account/sales-document.ts";
 import { readAccountSessionCookie, type AccountSession } from "../../../../server/account/session.ts";
@@ -143,7 +143,6 @@ export async function GET(request: Request) {
     processing: processingRingId, processingVersion, download,
   } = selection.data;
   if (paymentUpdate) {
-    if (!paymentStatusStreamEnabled()) return respond({ error: paymentUnavailable }, 404);
     if (request.headers.get("Sec-Fetch-Site") !== "same-origin") {
       return respond({ error: paymentUnavailable }, 403);
     }
@@ -210,7 +209,7 @@ export async function GET(request: Request) {
       const paymentPayload = await read(`${path}/payments/${paymentId}`);
       const payment = readOrderPayment(paymentPayload, orderId, paymentId);
       if (!payment) return respond({ error: "This payment is unavailable." }, 404);
-      const canWatchStatus = paymentStatusStreamEnabled() && canWatchPayosAttempt(paymentPayload, payment);
+      const canWatchStatus = canWatchPayosAttempt(paymentPayload, payment);
       if (!paymentUpdate) return respond({ order, payment, ...(canWatchStatus && { canWatchStatus }),
         ...(canResumePayOs(payload, paymentPayload, orderId, paymentId) && { canResumePayOs: true }) });
       if (!canWatchStatus) return noPaymentUpdate();
@@ -239,17 +238,15 @@ export async function GET(request: Request) {
       if (!detail) return respond({ error: "This quote changed. Refresh the order to see its latest details." }, 409);
       const rejectionReview = reviewFinalQuoteRejection(orderId, payload, detail, config.secret, session.accessToken);
       const quoteDetail = { ...detail, ...(rejectionReview && { rejectionReview }) };
-      if (finalQuoteConfirmationEnabled()) {
-        const review = await readSection(() => reviewAccountFinalQuote({ orderId, orderPayload: payload, quotePayload, detail, secret: config.secret }, read));
-        const current = review.state === "ready" ? review.value : null;
-        if (current?.quote.status === "ISSUED") return respond({ ...quoteDetail, review: current.review });
-        if (current?.quote.status === "ACCEPTED") {
-          const receipt = await readSection(async () => readFinalQuoteAudit(
-            await read(`${path}/final-confirmations`), orderId, current.quote, current.items, current.status,
-          ));
-          if (receipt.state === "ready" && receipt.value) {
-            return respond({ ...quoteDetail, confirmation: { ...receipt.value, snapshot: current.review.snapshot } });
-          }
+      const review = await readSection(() => reviewAccountFinalQuote({ orderId, orderPayload: payload, quotePayload, detail, secret: config.secret }, read));
+      const current = review.state === "ready" ? review.value : null;
+      if (current?.quote.status === "ISSUED") return respond({ ...quoteDetail, review: current.review });
+      if (current?.quote.status === "ACCEPTED") {
+        const receipt = await readSection(async () => readFinalQuoteAudit(
+          await read(`${path}/final-confirmations`), orderId, current.quote, current.items, current.status,
+        ));
+        if (receipt.state === "ready" && receipt.value) {
+          return respond({ ...quoteDetail, confirmation: { ...receipt.value, snapshot: current.review.snapshot } });
         }
       }
       return respond(quoteDetail);
@@ -445,7 +442,6 @@ async function readConfirmationInput(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!finalQuoteConfirmationEnabled()) return respond({ error: "Quote confirmation is unavailable." }, 404);
   const config = getAccountConfig();
   if (!config) return respond({ error: unavailable }, 503);
   const url = new URL(request.url);

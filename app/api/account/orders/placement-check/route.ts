@@ -6,7 +6,7 @@ import {
 } from "../../../../../lib/account-placement-check.ts";
 import { readActiveFingerprintEvidence, readActivePersonalizationEvidence } from "../../../../../lib/account-ring-constraints.ts";
 import { readSoundwaveSourceSummary, soundwaveSourceScope } from "../../../../../lib/account-soundwave-source.ts";
-import { getAccountConfig, isFingerprintPlacementCheckEnabled } from "../../../../../server/account/config.ts";
+import { getAccountConfig } from "../../../../../server/account/config.ts";
 import { readFingerprintArtworkBinding } from "../../../../../server/account/fingerprint-artwork.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
 import { AccountUpstreamError } from "../../../../../server/account/upstream.ts";
@@ -41,7 +41,6 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
     : soundwaveSelection || (url.searchParams.size === 3 && placementCheckQuery.safeParse(query).data);
   if (!selection) return respond({ error: "Choose the current ring version and enter valid placement values." }, 400);
   const soundwave = Boolean(soundwaveCheck || soundwaveSelection);
-  if (!soundwave && !isFingerprintPlacementCheckEnabled()) return respond({ error: unavailable }, 404);
 
   const { order: orderId, ring: ringId, version: versionId } = selection;
   const orderPath = `/orders/${orderId}`;

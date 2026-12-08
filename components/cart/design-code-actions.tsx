@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { issuedDesignCode, issuedPreviewLink, revokedDesignCode, sharedRingPreviewPath, type DraftSharePurpose } from "@/lib/design-code-actions";
 
-const shortButton = "rounded-full border border-ring-primary/25 bg-white px-4 py-2 text-sm font-semibold hover:bg-ring-background disabled:cursor-not-allowed disabled:opacity-60";
+const shortButton = "inline-flex min-h-10 items-center rounded-lg border border-ring-primary/20 bg-white px-3 py-2 text-left text-sm font-semibold transition-colors hover:bg-ring-background focus-visible:outline-2 focus-visible:outline-offset-2 enabled:cursor-pointer disabled:opacity-60";
 const gatewayError = z.object({ error: z.string().min(1).max(250) });
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 
@@ -80,7 +80,7 @@ export function DesignCodeActions({ scope, draftId, disabled = false, purpose = 
   }
 
   return (
-    <div className="mt-4 min-w-0">
+    <div className="min-w-0">
       {issued ? <div className="space-y-3 rounded-2xl border border-ring-primary/15 bg-ring-background/40 p-3 sm:p-4">
         <div className="space-y-1">
           <p className="text-sm font-semibold">{preview ? "Read-only preview link" : "One-time Design Code"}</p>
@@ -113,8 +113,12 @@ export function DesignCodeActions({ scope, draftId, disabled = false, purpose = 
           </AlertDialog>
         </div>
       </div> : <button type="button" className={shortButton} disabled={disabled || pending !== null} onClick={() => void changeCode("issue")}>
-        {pending === "issue" ? "Creating…" : preview ? "Share preview" : "Create Design Code"}
+        {pending === "issue" ? "Creating…" : preview ? "Create view-only link" : "Create design code"}
       </button>}
+      {!issued && <p className="mt-1.5 max-w-60 text-xs leading-snug text-shop-muted">
+        {preview ? "Send someone a link to view this ring’s design."
+          : "Use the code on another device to add an editable copy to its cart."}
+      </p>}
       {feedback && <p className={`mt-2 text-sm ${feedback.error ? "text-red-800" : "text-ring-primary/75"}`}
         role={feedback.error ? "alert" : "status"}>{feedback.message}</p>}
     </div>

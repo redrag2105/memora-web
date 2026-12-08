@@ -9,9 +9,10 @@ const labels = {
   MAINTENANCE_PLAN: "Care plan",
 };
 
-export function CartCheckoutQuotePreview({ quote, items }: {
+export function CartCheckoutQuotePreview({ quote, items, expanded = false }: {
   quote: CartCheckoutQuote;
   items: { draftId: string; templateName: string; targetSize: number }[];
+  expanded?: boolean;
 }) {
   const rings = quote.rings.map((ring) => {
     const index = items.findIndex(({ draftId }) => draftId === ring.draftId);
@@ -19,7 +20,7 @@ export function CartCheckoutQuotePreview({ quote, items }: {
   });
   if (rings.some(({ item }) => !item)) return null;
 
-  return <details className="rounded-[1.75rem] border border-ring-primary/15 bg-white/60 p-5 sm:p-6">
+  return <details open={expanded || undefined} className="rounded-[1.75rem] border border-ring-primary/15 bg-white/60 p-5 sm:p-6">
     <summary className="cursor-pointer font-medium text-ring-primary outline-offset-4 focus-visible:outline-2">
       <span className="ml-2">Review price breakdown</span>
     </summary>

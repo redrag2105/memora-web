@@ -2,14 +2,15 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   deliveryChallengeReceipt, deliveryProgress, deliveryQrInput, deliveryReplacementReceipt, deliverySession, orderForDeliveryQr,
 } from "../../lib/delivery-qr.ts";
+import { readOrderPickupProgress } from "../../lib/account-orders.ts";
+import { pickupStoreDay } from "../../lib/pickup-order-qr.ts";
 import { guestOrdersRequest, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { getAccountConfig } from "./config.ts";
 import { readAccountSessionCookie } from "./session.ts";
 
 const unavailable = "The delivery QR is currently unavailable.";
-const changed = "The delivery session changed. Check the latest delivery QR.";
+const deliveryChanged = "The delivery session changed. Check the latest delivery QR.";
 const uncertain = "We could not confirm the replacement. Retry this verification or check the latest delivery QR.";
-const dayInVietnam = () => new Date(Date.now() + 7 * 60 * 60 * 1_000).toISOString().slice(0, 10);
 
 function respond(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -44,15 +45,19 @@ export async function deliveryQrRoute(request: Request, scope: "account" | "gues
   const input = deliveryQrInput.safeParse(await readGuestOrdersBody(request, 1024));
   if (!input.success) return respond({ error: "Supply a valid delivery QR request." }, 400);
   const command = input.data;
+  const pickup = command.fulfillmentMode === "PICKUP";
+  const codeLabel = pickup ? "pickup QR" : "delivery QR";
+  const changed = pickup ? "The pickup session changed. Check the latest pickup QR." : deliveryChanged;
+  const unavailableMode = `The ${codeLabel} is currently unavailable.`;
   const path = `/orders/${command.orderId}`;
   const handoverPath = `${path}/handover`;
   const replacePath = `${handoverPath}/qr-reissue`;
   const sign = (sessionId: string, challengeId: string, expires: string) =>
-    challengeSignature(config.secret, scope, credential, command.orderId, sessionId, challengeId, expires);
+    challengeSignature(config.secret, pickup ? `${scope}:pickup` : scope, credential, command.orderId, sessionId, challengeId, expires);
   if (command.action === "replace") {
     const [expires, digest] = command.proof.split(".");
     if (Number(expires) <= Date.now() || !timingSafeEqual(Buffer.from(digest, "hex"), sign(command.sessionId, command.challengeId, expires))) {
-      return respond({ error: "Request a new verification code for this delivery session." }, 409);
+      return respond({ error: `Request a new verification code for this ${codeLabel}.` }, 409);
     }
   }
 
@@ -76,17 +81,24 @@ export async function deliveryQrRoute(request: Request, scope: "account" | "gues
   }
 
   async function readProgress() {
-    const { data } = deliveryProgress.parse(await call(handoverPath));
+    const payload = await call(handoverPath);
+    const { data } = deliveryProgress.parse(payload);
     if (data.status !== data.handoverStatus) throw new Error("Unexpected delivery progress");
-    return data;
+    const store = pickup ? readOrderPickupProgress(payload, data.orderStatus) : null;
+    return {
+      ...data,
+      appointment: pickup
+        ? store?.scheduledDate && store.appointmentId ? { appointmentId: store.appointmentId, date: store.scheduledDate, status: "SCHEDULED" } : undefined
+        : data.deliveryAppointment,
+    };
   }
 
   let requestedReplacement = false;
   try {
     const order = orderForDeliveryQr.safeParse(await call(path)).data?.data;
-    if (order?.id !== command.orderId || (scope === "guest" &&
+    if (order?.id !== command.orderId || order.fulfillmentMode !== command.fulfillmentMode || (scope === "guest" &&
       (!order.items?.length || order.items.some(({ personalizationPackage }) => personalizationPackage !== "NONE")))) {
-      return respond({ error: unavailable }, 404);
+      return respond({ error: unavailableMode }, 404);
     }
     if (command.action === "replace") {
       requestedReplacement = true;
@@ -96,8 +108,9 @@ export async function deliveryQrRoute(request: Request, scope: "account" | "gues
       }));
       const current = await readProgress();
       if (data.sessionId === command.sessionId || Date.parse(data.expiresAt) <= Date.now() ||
-          current.sessionId !== data.sessionId || !["CREATED", "VERIFIED"].includes(current.status)) {
-        return respond({ error: "Check the latest delivery QR. The session changed after replacement." }, 409);
+          current.sessionId !== data.sessionId || !["CREATED", "VERIFIED"].includes(current.status) ||
+          (pickup && current.appointment?.date !== pickupStoreDay())) {
+        return respond({ error: `Check the latest ${codeLabel}. The session changed after replacement.` }, 409);
       }
       return respond({ state: "replaced" });
     }
@@ -108,15 +121,17 @@ export async function deliveryQrRoute(request: Request, scope: "account" | "gues
     if (order.status !== "READY_FOR_HANDOVER" || !current.sessionId || !["CREATED", "EXPIRED", "VERIFIED"].includes(current.status)) {
       return command.action === "view" ? respond({ state: "waiting" }) : respond({ error: changed }, 409);
     }
-    const appointment = current.deliveryAppointment;
-    const sameDayOrUpcoming = appointment?.status === "SCHEDULED" && appointment.date >= dayInVietnam();
+    const appointment = current.appointment;
+    const today = pickupStoreDay();
+    const eligibleDate = appointment?.status === "SCHEDULED" && (pickup ? appointment.date === today : appointment.date >= today);
+    if (pickup && !eligibleDate) return command.action === "view" ? respond({ state: "waiting" }) : respond({ error: changed }, 409);
     let session: ReturnType<typeof deliverySession.parse>["data"] | undefined;
     if ((command.action === "view" && current.status === "CREATED") || current.status === "VERIFIED") {
       session = deliverySession.parse(await call(`/fulfillment/handover-sessions/${current.sessionId}`)).data;
       if (session.sessionId !== current.sessionId || session.status !== current.status) return respond({ error: changed }, 409);
     }
     const verifiedUntil = Date.parse(session?.verificationExpiresAt ?? "");
-    const canReplace = sameDayOrUpcoming && (current.status !== "VERIFIED" || verifiedUntil <= Date.now());
+    const canReplace = eligibleDate && (current.status !== "VERIFIED" || (!pickup && verifiedUntil <= Date.now()));
 
     if (command.action === "challenge") {
       if (command.sessionId !== current.sessionId || !canReplace) return respond({ error: changed }, 409);
@@ -132,16 +147,16 @@ export async function deliveryQrRoute(request: Request, scope: "account" | "gues
     }
     const latest = await readProgress();
     if (latest.status !== "CREATED" || latest.sessionId !== current.sessionId || latest.orderStatus !== order.status ||
-      latest.deliveryAppointment?.appointmentId !== appointment?.appointmentId || latest.deliveryAppointment?.date !== appointment?.date ||
+      latest.appointment?.appointmentId !== appointment?.appointmentId || latest.appointment?.date !== appointment?.date ||
       Date.parse(session.expiresAt) <= Date.now()) return respond({ error: changed }, 409);
     return respond({ state: "ready", sessionId: session.sessionId, expiresAt: session.expiresAt, qrToken: session.qrToken, canReplace });
   } catch (cause) {
     if (cause instanceof UpstreamError) {
       if (cause.status === 401) return respond({ error: requestedReplacement ? "The verification code or session is no longer valid." : authMessage }, 401);
       if ([404, 409, 422].includes(cause.status)) return respond({ error: changed }, 409);
-      if (cause.status === 403) return respond({ error: unavailable }, 403);
+      if (cause.status === 403) return respond({ error: unavailableMode }, 403);
       if (cause.status === 429) return respond({ error: "Wait before requesting or submitting another verification code." }, 429);
     }
-    return respond({ error: requestedReplacement ? uncertain : unavailable }, 502);
+    return respond({ error: requestedReplacement ? (pickup ? "We could not confirm the replacement. Check the latest pickup QR." : uncertain) : unavailableMode }, 502);
   }
 }

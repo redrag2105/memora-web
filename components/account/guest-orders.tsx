@@ -6,6 +6,9 @@ import { z } from "zod";
 import { AccountDocumentDownload } from "@/components/account/account-document-download";
 import { AccountOrderClaim } from "@/components/account/account-order-claim";
 import { GuestOrderLink } from "@/components/account/guest-order-link";
+import { buttonVariants } from "@/components/ui/button";
+import { CustomerLoading } from "@/components/ui/customer-feedback";
+import { customerUi } from "@/lib/ui/memora-tw";
 import { OrderStatusFilter } from "@/components/account/order-status-filter";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
 import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
@@ -60,9 +63,10 @@ type QuoteConfirmation = { state: "sending" } | { state: "check"; message: strin
 
 const ordersPath = "/api/guest/orders";
 const firstPage = { page: 1 };
-const panelClass = "min-w-0 rounded-2xl border border-ring-primary/12 bg-white/75 p-4 sm:p-6";
-const buttonClass = "inline-flex w-fit min-h-10 max-w-full cursor-pointer items-center rounded-full border border-ring-primary/20 bg-white px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:cursor-default disabled:opacity-60";
-const fieldClass = "w-full min-w-0 rounded-lg border border-ring-primary/20 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring-primary";
+const panelClass = customerUi.panel;
+const buttonClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit rounded-full" });
+const primaryButton = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit rounded-full" });
+const fieldClass = customerUi.control;
 const guestPaymentLabels = { DEPOSIT_P1: "Deposit (P1)", FINAL_P3: "Final balance (P3)", FULL_PAYMENT: "Full payment" };
 const unavailable = "Guest orders are temporarily unavailable. Please try again.";
 const invoiceUnavailable = "The invoice summary is temporarily unavailable. Please try again.";
@@ -391,7 +395,7 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
   );
   return (
     <section className="mt-6 space-y-4" aria-busy={view.state === "loading" || pending}>
-      {view.state === "loading" && <p role="status">Loading guest orders…</p>}
+      {view.state === "loading" && <CustomerLoading>Loading guest orders…</CustomerLoading>}
       {accessPending && <p role="status">{accessPending === "request" ? "Sending verification code…" : accessPending === "confirm" ? "Verifying email…" : auth ? "Resetting verification…" : "Ending guest access…"}</p>}
       {accessError && (
         <div className={panelClass}>
@@ -416,7 +420,9 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
               </label>
             )}
             <div className="flex flex-wrap gap-2">
-              <button type="submit" disabled={pending} className={buttonClass}>{view.state === "email" ? "Send verification code" : "Verify email"}</button>
+              <button type="submit" disabled={pending} className={primaryButton}>
+                {pending ? "Please wait…" : view.state === "email" ? "Send verification code" : "Verify email"}
+              </button>
               {view.state === "otp" && <button type="button" disabled={pending} className={buttonClass} onClick={() => void updateAccess({ action: "clear" })}>Use a different email</button>}
             </div>
           </form>
@@ -700,7 +706,8 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
         </div>
       )}
       {(view.state === "list" || view.state === "email") &&
-        <GuestOrderLink recoverOnly={view.state === "email"} done={onAccountLinked} panelClass={panelClass} buttonClass={buttonClass} />}
+        <GuestOrderLink recoverOnly={view.state === "email"} orderId={initialOrderId}
+          done={onAccountLinked} panelClass={panelClass} buttonClass={buttonClass} />}
       {canEndAccess && <button type="button" disabled={pending} className={buttonClass} onClick={() => void updateAccess({ action: "clear" })}>End guest access</button>}
     </section>
   );

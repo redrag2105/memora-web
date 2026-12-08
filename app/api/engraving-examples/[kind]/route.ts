@@ -1,5 +1,5 @@
 import { ENGRAVING_EXAMPLE_ENDPOINTS, parseEngravingExamples } from "@/lib/engraving-examples";
-import { readMemoraPublicApi } from "@/lib/memora-public-api";
+import { readCachedMemoraCatalog } from "@/lib/memora-public-api";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ kind: string }> }) {
   const { kind } = await params;
@@ -8,8 +8,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ kin
   }
 
   try {
-    const response = await readMemoraPublicApi(ENGRAVING_EXAMPLE_ENDPOINTS[kind]);
-    return Response.json(parseEngravingExamples(kind, response));
+    const response = await readCachedMemoraCatalog(ENGRAVING_EXAMPLE_ENDPOINTS[kind]);
+    return Response.json(parseEngravingExamples(kind, response), { headers: { "Cache-Control": "public, max-age=90" } });
   } catch {
     return Response.json({ error: "Engraving examples are temporarily unavailable." }, { status: 502 });
   }

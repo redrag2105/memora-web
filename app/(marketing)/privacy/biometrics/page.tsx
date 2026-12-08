@@ -30,6 +30,7 @@ export default async function BiometricPoliciesPage() {
         <p className="mt-4 text-base leading-relaxed text-shop-muted">
           The privacy notice and consent terms for Fingerprint and SoundWave personalization.
         </p>
+        <Link className="mt-3 inline-block text-sm font-medium underline underline-offset-4" href="/privacy/requests">Submit a privacy request</Link>
         {policies ? (
           <div className="mt-8 divide-y divide-ring-primary/10 border-y border-ring-primary/10">
             {documents.map(({ label, version, content }) => <section key={label} className="grid gap-2 py-4">

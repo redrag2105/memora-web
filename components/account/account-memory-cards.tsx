@@ -1,6 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import { accountSignInHref } from "@/lib/account-destination";
+import { CustomerAccess } from "@/components/ui/customer-access";
+import { CustomerLoading } from "@/components/ui/customer-feedback";
+import { buttonVariants } from "@/components/ui/button";
+import { customerUi } from "@/lib/ui/memora-tw";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { z } from "zod";
@@ -20,8 +24,8 @@ type View =
   | { state: "list"; result: MemoryPage }
   | { state: "detail"; card: MemoryCard };
 
-const actionClass = "inline-flex w-fit min-w-0 cursor-pointer items-center gap-2 rounded-full border border-ring-primary/20 bg-white px-4 py-2.5 text-sm font-semibold hover:border-ring-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary";
-const panelClass = "rounded-2xl border border-ring-primary/12 bg-white/75 p-4 sm:p-6";
+const actionClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit min-w-0 rounded-full" });
+const panelClass = customerUi.panel;
 const unavailable = "Memory cards are temporarily unavailable. Please try again.";
 const statuses = { ACTIVE: "Active", PENDING: "Pending activation", DISABLED: "Disabled", DELETED: "Deleted" };
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
@@ -125,8 +129,8 @@ function MemoryActivation({ card, onActivated, onRefresh }: {
   );
 }
 
-export function AccountMemoryCards() {
-  const [selection, setSelection] = useState<Selection>({ page: 1 });
+export function AccountMemoryCards({ initialSelection }: { initialSelection: Selection }) {
+  const [selection, setSelection] = useState(initialSelection);
   const [view, setView] = useState<View>({ state: "loading" });
   const [resetCardId, setResetCardId] = useState<string | null>(null);
   const [pinChangeCount, setPinChangeCount] = useState(0);
@@ -202,12 +206,13 @@ export function AccountMemoryCards() {
 
   return (
     <section className="mt-6" aria-busy={view.state === "loading"}>
-      {view.state === "loading" && <p role="status">Loading Memory cards…</p>}
+      {view.state === "loading" && <CustomerLoading>Loading Memory cards…</CustomerLoading>}
       {view.state === "signed-out" && (
-        <div className={panelClass}>
-          <h2 ref={panelHeading} tabIndex={-1} className="text-lg font-semibold">Sign in to view your cards</h2>
-          <Link href="/account" className={`${actionClass} mt-4`}>Go to Account</Link>
-        </div>
+        <CustomerAccess titleRef={panelHeading} title="Open your Digital Memories"
+          description="Sign in to view your Memory cards and manage who can access them."
+          href={accountSignInHref(`/account/memory?${new URLSearchParams({
+            page: String(selection.page), ...(selection.cardId && { card: selection.cardId }),
+          })}`)} />
       )}
       {view.state === "error" && (
         <div className={panelClass}>

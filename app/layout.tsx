@@ -8,15 +8,13 @@ import {
   Geist_Mono,
 } from "next/font/google";
 import "./globals.css";
-import { AiChatWidget } from "@/components/ai";
 import { ConsultationLauncher } from "@/components/account/consultation-launcher";
 import { Toaster } from "@/components/ui/sonner";
+import { StorefrontFrame } from "@/components/ui/storefront-frame";
 import { ScrollManager } from "@/components/scroll-manager";
 import { PageTransitionLayer } from "@/components/page-transition-layer";
-import { StorefrontModeProvider } from "@/components/shared/storefront-mode-provider";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 import { isGuestConsultationEnabled } from "@/server/guest/config";
-import { getStorefrontMode } from "@/server/storefront-mode";
 
 const lato = Lato({
   subsets: ["latin"],
@@ -56,21 +54,21 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   await connection();
-  const mode = getStorefrontMode();
-  const consultationEnabled = isAccountConsultationEnabled() || isGuestConsultationEnabled();
+  const accountConsultation = isAccountConsultationEnabled();
+  const guestConsultation = isGuestConsultationEnabled();
   return (
     <html
       lang="en"
       className={`${lato.variable} ${gretha.variable} ${articulat.variable} ${geistMono.variable}`}
     >
       <body suppressHydrationWarning className="antialiased">
-        <StorefrontModeProvider mode={mode}>
-          <ScrollManager />
-          <PageTransitionLayer />
-          <NuqsAdapter>{children}</NuqsAdapter>
-          {consultationEnabled ? <ConsultationLauncher /> : !mode.production && <AiChatWidget />}
-          <Toaster />
-        </StorefrontModeProvider>
+        <ScrollManager />
+        <PageTransitionLayer />
+        <NuqsAdapter><StorefrontFrame>{children}</StorefrontFrame></NuqsAdapter>
+        {accountConsultation || guestConsultation
+          ? <ConsultationLauncher accountEnabled={accountConsultation} guestEnabled={guestConsultation} />
+          : null}
+        <Toaster />
       </body>
     </html>
   );

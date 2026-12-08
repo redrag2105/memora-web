@@ -2,14 +2,13 @@
 
 import Image from "next/image";
 import { useRef } from "react";
-import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
 import { PROMO_JOURNEY, PROMO_STEPS } from "../promo-content";
 import { useSectionProcessAnimations } from "../use-section-process-animations";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 const STORY_NOTES = [
-  "A sketch becomes a configured cart item.",
+  "Find the ring that feels right.",
   "Hands and biometric traces enter the atelier.",
   "Metal, stone, and memory are shaped together.",
   "The ring leaves with a secret only one person can open.",
@@ -26,13 +25,12 @@ const STORY_ROUTE_PATH =
   "M166 175 C282 96 390 96 483 165 C390 218 322 260 262 345 C344 405 432 396 506 335";
 
 export function SectionProcess() {
-  const { production } = useStorefrontMode();
-  const steps = production ? [
+  const steps = [
     { ...PROMO_STEPS[0], title: "Explore the collection", body: "Browse ring designs and see the available metals, sizes and personalization options." },
     { ...PROMO_STEPS[1], title: "Prepare the engraving", body: "For personalized rings, Fingerprint uses a capture at the atelier and SoundWave uses a recording." },
     PROMO_STEPS[2],
     { ...PROMO_STEPS[3], body: "Eligible rings can include a private Memory linked to a QR card." },
-  ] : PROMO_STEPS;
+  ];
   const sectionRef = useRef<HTMLElement>(null);
   useSectionProcessAnimations(sectionRef);
 
@@ -118,7 +116,7 @@ export function SectionProcess() {
                     {step.body}
                   </p>
                   <p className="mt-7 max-w-[27rem] border-l border-ring-accent-soft/28 pl-5 font-serif text-[clamp(1.28rem,2vw,1.76rem)] leading-[1.18] font-light text-ring-accent-soft/84">
-                    {production && index === 0 ? "Find the ring that feels right." : STORY_NOTES[index]}
+                    {STORY_NOTES[index]}
                   </p>
                 </article>
               ))}

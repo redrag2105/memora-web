@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { accountClient } from "@/lib/account-client";
+import { accountSignInHref } from "@/lib/account-destination";
+import { accountOrderStatusHref } from "@/lib/account-orders";
 import { orderProductionView, productionAuthorizationUnavailable, type OrderProductionView } from "@/lib/order-production-lock";
 
-type View = { state: "idle" | "loading" } | { state: "error"; message: string } |
+type View = { state: "idle" | "loading" } | { state: "error"; message: string; signIn?: boolean } |
   { state: "ready"; record: OrderProductionView };
 const vietnamTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
@@ -45,7 +48,7 @@ export function OrderProductionAuthorization({ orderId, scope, panelClass, butto
       if (!response.ok) {
         signal.throwIfAborted();
         setView({ state: "error", message: response.status === 401 ? "Sign in to view production authorization."
-          : productionAuthorizationUnavailable });
+          : productionAuthorizationUnavailable, signIn: response.status === 401 });
         return;
       }
       const record = orderProductionView.parse(await response.json());
@@ -65,6 +68,8 @@ export function OrderProductionAuthorization({ orderId, scope, panelClass, butto
       <div className="text-sm" aria-busy={view.state === "loading"}>
         {view.state === "loading" && <p role="status" className="mt-2">Checking production authorization…</p>}
         {view.state === "error" && <p role="alert" className="mt-2 wrap-anywhere">{view.message}</p>}
+        {view.state === "error" && view.signIn && <Link className={`${buttonClass} mt-3`}
+          href={accountSignInHref(accountOrderStatusHref({ orderId, page: 1 }))}>Sign in</Link>}
         {view.state === "ready" && ("lockedAt" in view.record ? (
           <div className="mt-2" aria-live="polite">
             <p>Designs authorized on <time dateTime={view.record.lockedAt}>{vietnamTime.format(new Date(view.record.lockedAt))}</time> (Vietnam time)</p>

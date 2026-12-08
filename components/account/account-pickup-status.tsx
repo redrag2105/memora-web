@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { PickupOrderQr } from "@/components/account/pickup-order-qr";
+import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
 import { accountClient } from "@/lib/account-client";
 import { accountPickupProgressSchema, type pickupAppointmentInput } from "@/lib/account-orders";
 import { pickupStoreDay } from "@/lib/pickup-order-qr";
@@ -142,8 +142,9 @@ export function AccountPickupStatus({ orderId, pickupReady, buttonClass, panelCl
           </div>
         )}
       </div>
-      {view.state === "ready" && view.result.status === "CREATED" && current === pickupStoreDay() && (
-        <PickupOrderQr orderId={orderId} buttonClass={buttonClass} onGuestAccessExpired={onGuestAccessExpired} />
+      {view.state === "ready" && ["CREATED", "EXPIRED"].includes(view.result.status) && current === pickupStoreDay() && (
+        <OrderDeliveryQr orderId={orderId} key={orderId} pickup scope={onGuestAccessExpired ? "guest" : "account"}
+          panelClass="mt-4 min-w-0 border-t border-ring-primary/12 pt-3" buttonClass={buttonClass} onGuestAccessExpired={onGuestAccessExpired} />
       )}
       {booking && (
         <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(event) => {

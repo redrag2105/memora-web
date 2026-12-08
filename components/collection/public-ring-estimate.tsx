@@ -1,352 +1,240 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { z } from "zod";
-import { AddToCart } from "@/components/collection/add-to-cart";
+import { useId, useLayoutEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Ruler } from "lucide-react";
 import { CertifiedStonePicker } from "@/components/collection/certified-stone-picker";
-import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
-import { storefrontTemplateCodeSchema, type PublicRingPackage } from "@/lib/catalog/public-catalog";
-import type { PublicStandardEstimateStone } from "@/lib/catalog/public-ring-estimate";
+import { MaterialPanel } from "@/components/shop/designer/panels/material-panel";
+import { PackageChoices } from "@/components/shop/designer/panels/package-choices";
+import { pressable } from "@/components/shop/designer/constants";
+import type { BioOption } from "@/components/shop-3d/ring-studio-config";
+import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
+import type { CartDesignSeed } from "@/lib/catalog/cart-design";
+import { publicRingPackageNames, type PublicRingPackage, type StandardStoneOption } from "@/lib/catalog/public-catalog";
 import type { CertifiedStoneView } from "@/lib/catalog/public-certified-stones";
-import { retailCarePlanCode, retailCarePlanLabel, retailCarePlanQuote } from "@/lib/catalog/retail-care-plan";
+import { retailCarePlanCode, retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
+import { studioEstimateSchema, type StudioRing } from "@/lib/catalog/studio-retail";
+import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
 import { formatVND } from "@/lib/formatters";
+import { tw } from "@/lib/ui/memora-tw";
+import { cn } from "@/lib/utils";
+import { useCatalogRequest } from "./use-catalog-request";
+import { StudioBenefitPreview } from "../shop/designer/studio-benefit-preview";
 
-type EstimateVariant = {
-  id: string;
-  materialName: string;
-  standardSize: number;
-  minSize: number;
-  maxSize: number;
+const bioByPackage: Record<PublicRingPackage, BioOption> = {
+  NONE: "none", FINGERPRINT: "fingerprint", SOUNDWAVE: "soundwave",
+};
+const controlClass = "w-full rounded-xl border border-ring-primary/20 bg-white/75 px-4 py-3 text-center text-lg focus-visible:outline-2 focus-visible:outline-ring-primary";
+const unavailable = "The estimate is temporarily unavailable. Please try again.";
+
+export type PublicRingStudioStep = "material" | "size" | "gemstone" | "package" | "ready";
+export type StudioRingProgress = {
+  material: string;
+  size: string;
+  packageLabel: string;
+  gemstone: string;
+  selection?: AccountCartAddSelection;
+  estimating: boolean;
 };
 
-const priceSchema = z.object({
-  currency: z.literal("VND"),
-  estimatedTotal: z.number().positive(),
-  breakdown: z.object({
-    baseBlankPrice: z.number().positive(),
-    personalizationFee: z.number().nonnegative(),
-    resizeFee: z.number().nonnegative(),
-  }),
-  gemstone: z.object({
-    optionId: z.uuid(),
-    name: z.string().trim().min(1),
-    slotNumber: z.number().int().nonnegative(),
-    price: z.number().positive(),
-    certifiedGemstoneId: z.uuid().optional(),
-    priceVersionId: z.uuid().optional(),
-  }).optional(),
-  carePlan: retailCarePlanQuote.optional(),
-});
-const errorSchema = z.object({ error: z.string().trim().min(1) });
-type EstimateState =
-  | { phase: "idle" | "pending" }
-  | { phase: "error"; message: string }
-  | { phase: "ready"; estimate: z.infer<typeof priceSchema> };
-
-const controlClass = "w-full min-w-0 rounded-lg border border-ring-primary/20 bg-white px-3 py-2.5 text-base text-ring-primary focus-visible:outline-2 focus-visible:outline-ring-primary";
-const estimateUnavailable = "An estimate is temporarily unavailable. Please try again.";
-
-export function PublicRingEstimate({
-  templateCode,
-  templateId,
-  variants,
-  defaultVariantId,
-  packages,
-  standardStone,
-  certifiedSlots = [],
-}: {
-  templateCode: string;
-  templateId: string;
-  variants: EstimateVariant[];
-  defaultVariantId?: string | null;
-  packages: { value: PublicRingPackage; label: string }[];
-  standardStone?: PublicStandardEstimateStone;
-  certifiedSlots?: number[];
+export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfiguration }: {
+  ringId: string;
+  ring: StudioRing;
+  step?: PublicRingStudioStep;
+  saved: boolean;
+  seed?: CartDesignSeed;
+  onConfiguration: (id: string, progress: StudioRingProgress) => void;
 }) {
-  const { accountEnabled, guestCartEnabled } = useStorefrontMode();
-  const cartTemplate = storefrontTemplateCodeSchema.safeParse(templateCode).data;
+  const { templateCode, templateId, variants, defaultVariantId, packages, standardStone, certifiedSlots } = ring;
   const headingId = useId();
   const initialVariant = defaultVariantId === undefined ? variants[0] : variants.find(({ id }) => id === defaultVariantId);
-  const [variantId, setVariantId] = useState(initialVariant?.id ?? "");
-  const [targetSize, setTargetSize] = useState(() => String(initialVariant?.standardSize ?? ""));
-  const [personalizationPackage, setPackage] = useState<PublicRingPackage | "">(
-    packages.find(({ value }) => value === "NONE")?.value ?? packages[0]?.value ?? "",
-  );
-  const [includeStone, setIncludeStone] = useState(false);
-  const [certifiedStone, setCertifiedStone] = useState<CertifiedStoneView>();
-  const [slotSelection, setSlotSelection] = useState<number>();
+  const [variantId, setVariantId] = useState(seed?.variantId ?? initialVariant?.id ?? "");
+  const [targetSize, setTargetSize] = useState(String(seed?.targetSize ?? initialVariant?.standardSize ?? ""));
+  const [personalizationPackage, setPackage] = useState(seed?.personalizationPackage ?? (packages.includes("NONE") ? "NONE" : packages[0]));
+  const [selectedStandard, setSelectedStandard] = useState<Pick<StandardStoneOption, "optionId" | "slotNumber"> | undefined>(seed?.standard);
+  const [certifiedStone, setCertifiedStone] = useState<CertifiedStoneView | undefined>(seed?.certified);
+  const [slotSelection, setSlotSelection] = useState(seed?.certified?.slotNumber);
   const certifiedSlot = slotSelection ?? certifiedSlots[0];
-  const [includeCarePlan, setIncludeCarePlan] = useState(false);
-  const [state, setState] = useState<EstimateState>({ phase: "idle" });
-  const request = useRef<{ active: AbortController | null }>({ active: null });
+  const [includeCarePlan, setIncludeCarePlan] = useState(seed?.carePlan ?? false);
+
+  const [includeMemory, setIncludeMemory] = useState(seed?.memoryEnabled ?? true);
   const variant = variants.find(({ id }) => id === variantId);
-  const supportedStone = standardStone && standardStone.variantId === variantId &&
-    standardStone.targetSize === Number(targetSize) &&
-    standardStone.personalizationPackage === personalizationPackage ? standardStone : undefined;
-
-  useEffect(() => {
-    const operation = request.current;
-    return () => { operation.active?.abort(); };
-  }, []);
-
-  function clearEstimate() {
-    request.current.active?.abort();
-    request.current.active = null;
-    setState({ phase: "idle" });
+  const size = Number(targetSize);
+  const sizeValid = Boolean(variant && targetSize && Number.isFinite(size) && size >= variant.minSize && size <= variant.maxSize);
+  const supportedStones = useMemo(() => ring.standardStones?.filter((option) => option.variantId === variantId) ??
+    (standardStone?.variantId === variantId && standardStone.targetSize === size &&
+      standardStone.personalizationPackage === personalizationPackage ? [standardStone] : []),
+    [ring.standardStones, variantId, standardStone, size, personalizationPackage]);
+  const standard = supportedStones.find((option) =>
+    option.optionId === selectedStandard?.optionId && option.slotNumber === selectedStandard.slotNumber);
+  const standardOptionId = standard?.optionId;
+  const standardSlot = standard?.slotNumber;
+  const materialName = variant?.materialName ?? "";
+  const packageLabel = personalizationPackage ? publicRingPackageNames[personalizationPackage] : "Choose a package";
+  const gemstoneName = certifiedStone ? `Certificate ${certifiedStone.certificate}` : standard?.name ?? "No gemstone";
+  const request = {
+    templateCode, templateId, variantId, targetSize: size, personalizationPackage,
+    ...(standard && { gemstoneOptionId: standard.optionId, gemstoneSlotNumber: standard.slotNumber }),
+    ...(certifiedStone && { certifiedStone: {
+      id: certifiedStone.id, optionId: certifiedStone.optionId,
+      slotNumber: certifiedStone.slotNumber, priceVersionId: certifiedStone.priceVersionId,
+    } }),
+    ...(includeCarePlan && { maintenancePlan: retailCarePlanCode }),
+  };
+  const canEstimate = sizeValid && Boolean(personalizationPackage) && !saved;
+  const estimate = useCatalogRequest(canEstimate ? "/api/catalog/estimate" : undefined, JSON.stringify(request), 250);
+  const planEstimate = useCatalogRequest(canEstimate && step === "package" && !includeCarePlan ? "/api/catalog/estimate" : undefined,
+    JSON.stringify({ ...request, maintenancePlan: retailCarePlanCode }), 250);
+  const planResult = includeCarePlan ? estimate : planEstimate;
+  const planFee = studioEstimateSchema.safeParse(planResult.data).data?.carePlan?.fee;
+  const planUnpriced = (planResult.data as { code?: string } | undefined)?.code === "plan-unpriced";
+  const fingerprintQuote = useCatalogRequest(sizeValid && step === "package" && packages.includes("FINGERPRINT") ? "/api/catalog/estimate" : undefined,
+    JSON.stringify({ ...request, personalizationPackage: "FINGERPRINT", maintenancePlan: undefined }), 250);
+  const soundWaveQuote = useCatalogRequest(sizeValid && step === "package" && packages.includes("SOUNDWAVE") ? "/api/catalog/estimate" : undefined,
+    JSON.stringify({ ...request, personalizationPackage: "SOUNDWAVE", maintenancePlan: undefined }), 250);
+  function packageFee(quote: typeof fingerprintQuote) {
+    const fee = studioEstimateSchema.safeParse(quote.data).data?.breakdown.personalizationFee;
+    return fee !== undefined ? fee > 0 ? `+${formatVND(fee)}` : "Included" : quote.loading ? "Loading price…" : undefined;
   }
+  const quote = useMemo(() => studioEstimateSchema.safeParse(estimate.data).data, [estimate.data]);
+  const resizeFee = quote?.breakdown.resizeFee;
+  const gemstone = quote?.gemstone;
+  const quoteMatches = Boolean(quote && personalizationPackage &&
+    gemstone?.optionId === (certifiedStone?.optionId ?? standardOptionId) &&
+    gemstone?.slotNumber === (certifiedStone?.slotNumber ?? standardSlot) &&
+    gemstone?.certifiedGemstoneId === certifiedStone?.id && gemstone?.priceVersionId === certifiedStone?.priceVersionId &&
+    (!certifiedStone || gemstone?.price === certifiedStone.price) &&
+    quote.carePlan?.code === (includeCarePlan ? retailCarePlanCode : undefined) &&
+    (personalizationPackage !== "NONE" || quote.breakdown.personalizationFee === 0));
+  const error = estimate.error ?? (estimate.data !== undefined && !quoteMatches ? unavailable : undefined);
+  useLayoutEffect(() => {
+    const selection: AccountCartAddSelection | undefined = quoteMatches && quote && personalizationPackage ? {
+      templateCode, templateId, variantId, targetSize: size, personalizationPackage,
+      memoryEnabled: personalizationPackage !== "NONE" && includeMemory, estimatedPrice: quote.estimatedTotal,
+      ...(gemstone && { gemstone: {
+        optionId: gemstone.optionId, slotNumber: gemstone.slotNumber, price: gemstone.price,
+        certifiedGemstoneId: gemstone.certifiedGemstoneId, priceVersionId: gemstone.priceVersionId,
+      } }),
+      carePlan: quote.carePlan,
+    } : undefined;
+    onConfiguration(ringId, { material: materialName, size: targetSize, packageLabel, gemstone: gemstoneName,
+      selection, estimating: estimate.loading });
+  }, [ringId, onConfiguration, materialName, targetSize, packageLabel, gemstoneName, variantId,
+    quoteMatches, quote, personalizationPackage, templateCode, templateId, size, includeMemory, gemstone, estimate.loading]);
 
-  function changeConfiguration() {
-    clearEstimate();
-    setIncludeStone(false);
+  function chooseVariant(id: string) {
+    const next = variants.find((item) => item.id === id);
+    if (!next || id === variantId) return;
+    setVariantId(next.id);
+    setTargetSize(String(next.standardSize));
+    setSelectedStandard(undefined);
     setCertifiedStone(undefined);
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const operation = request.current;
-    if (operation.active || !variant || !personalizationPackage) return;
-
-    const size = Number(targetSize);
-    if (!targetSize || !Number.isFinite(size) || size < variant.minSize || size > variant.maxSize) {
-      setState({ phase: "error", message: "Choose a target size within the range shown." });
-      return;
-    }
-
-    const controller = new AbortController();
-    const selectedStone = includeStone ? supportedStone : undefined;
-    operation.active = controller;
-    setState({ phase: "pending" });
-    try {
-      const response = await fetch("/api/catalog/estimate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "omit",
-        cache: "no-store",
-        signal: controller.signal,
-        body: JSON.stringify({
-          templateCode, templateId, variantId, targetSize: size, personalizationPackage,
-          ...(selectedStone && { gemstoneOptionId: selectedStone.optionId }),
-          ...(certifiedStone && { certifiedStone: { id: certifiedStone.id, optionId: certifiedStone.optionId,
-            slotNumber: certifiedStone.slotNumber, priceVersionId: certifiedStone.priceVersionId } }),
-          ...(includeCarePlan && { maintenancePlan: retailCarePlanCode }),
-        }),
-      });
-      const payload: unknown = await response.json();
-      if (operation.active !== controller || controller.signal.aborted) return;
-      if (!response.ok) {
-        const result = errorSchema.safeParse(payload);
-        setState({ phase: "error", message: result.success ? result.data.error : estimateUnavailable });
-        return;
-      }
-      const result = priceSchema.safeParse(payload);
-      const matchesGemstone = result.success &&
-        result.data.gemstone?.optionId === (certifiedStone?.optionId ?? selectedStone?.optionId) &&
-        result.data.gemstone?.slotNumber === (certifiedStone?.slotNumber ?? selectedStone?.slotNumber) &&
-        result.data.gemstone?.certifiedGemstoneId === certifiedStone?.id &&
-        result.data.gemstone?.priceVersionId === certifiedStone?.priceVersionId &&
-        (!certifiedStone || result.data.gemstone?.price === certifiedStone.price);
-      const matchesCarePlan = result.success && result.data.carePlan?.code === (includeCarePlan ? retailCarePlanCode : undefined);
-      setState(result.success && matchesGemstone && matchesCarePlan
-        ? { phase: "ready", estimate: result.data }
-        : { phase: "error", message: estimateUnavailable });
-    } catch {
-      if (operation.active === controller && !controller.signal.aborted) {
-        setState({ phase: "error", message: estimateUnavailable });
-      }
-    } finally {
-      if (operation.active === controller) operation.active = null;
-    }
+  if (!step || saved) return null;
+  if (!variants.length || !packages.length) {
+    return <p role="status" className="mx-auto max-w-md py-4 text-center text-shop-muted">
+      This piece has no configurations available for online ordering.
+    </p>;
   }
-
-  return (
-    <section aria-labelledby={headingId} className="mt-7 border-t border-ring-primary/15 pt-6">
-      <h3 id={headingId} className="font-serif text-2xl leading-tight">Estimate price</h3>
-      {variants.length && packages.length ? (
-        <>
-          {defaultVariantId === null && !variant && (
-            <p className="mt-3 text-sm" role="status">The linked material is unavailable for estimates. Choose a material and size to continue.</p>
-          )}
-          <form method="post" onSubmit={submit} className="mt-5">
-            <div className="grid gap-4 md:grid-cols-[1.35fr_0.85fr_1fr]">
-              <label className="grid min-w-0 content-start gap-1.5 text-sm font-semibold">
-                Material and standard size
-                <select
-                  name="variantId"
-                  value={variantId}
-                  className={controlClass}
-                  required
-                  onChange={(event) => {
-                    const next = variants.find(({ id }) => id === event.target.value);
-                    if (!next) return;
-                    changeConfiguration();
-                    setVariantId(next.id);
-                    setTargetSize(String(next.standardSize));
-                  }}
-                >
-                  {!variant && <option value="" disabled>Choose material and size</option>}
-                  {variants.map(({ id, materialName, standardSize }) => (
-                    <option key={id} value={id}>{materialName} · Size {standardSize}</option>
-                  ))}
-                </select>
-              </label>
-              <div className="min-w-0">
-                <label className="grid gap-1.5 text-sm font-semibold">
-                  Target size
-                  <input
-                    name="targetSize"
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    min={variant?.minSize}
-                    max={variant?.maxSize}
-                    value={targetSize}
-                    className={controlClass}
-                    aria-describedby={variant ? `${headingId}-size-range` : undefined}
-                    disabled={!variant}
-                    required
-                    onChange={(event) => {
-                      changeConfiguration();
-                      setTargetSize(event.target.value);
-                    }}
-                  />
-                </label>
-                {variant && <p id={`${headingId}-size-range`} className="mt-1.5 text-xs text-ring-primary/75">
-                  {variant.minSize === variant.maxSize ? `Size ${variant.standardSize}` : `Sizes ${variant.minSize}–${variant.maxSize}`}
-                </p>}
-              </div>
-              <label className="grid min-w-0 content-start gap-1.5 text-sm font-semibold">
-                Personalization package
-                <select
-                  name="personalizationPackage"
-                  value={personalizationPackage}
-                  className={controlClass}
-                  onChange={(event) => {
-                    const next = packages.find(({ value }) => value === event.target.value);
-                    if (!next) return;
-                    changeConfiguration();
-                    setPackage(next.value);
-                  }}
-                >
-                  {packages.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
-            </div>
-            {supportedStone ? (
-              <label className="mt-4 grid max-w-sm gap-1.5 text-sm font-semibold">
-                Gemstone
-                <select
-                  name="gemstoneOptionId"
-                  value={includeStone ? supportedStone.optionId : ""}
-                  className={controlClass}
-                  onChange={(event) => {
-                    clearEstimate();
-                    const useStandard = event.target.value === supportedStone.optionId;
-                    if (useStandard) setCertifiedStone(undefined);
-                    setIncludeStone(useStandard);
-                  }}
-                >
-                  <option value="">{certifiedStone ? "Use selected certified stone" : "No gemstone"}</option>
-                  <option value={supportedStone.optionId}>{supportedStone.name} · Slot {supportedStone.slotNumber}</option>
-                </select>
-              </label>
-            ) : standardStone ? (
-              <p className="mt-3 text-sm text-ring-primary/80">
-                For the lab-grown diamond estimate, choose White Gold 18K, target size {standardStone.targetSize} and No personalization.
-              </p>
-            ) : null}
-            {variant && certifiedSlot !== undefined && (
-              <div className="mt-4">
-                {certifiedSlots.length > 1 && <label className="grid max-w-sm gap-1.5 text-sm font-semibold">
-                  Certified gemstone position
-                  <select className={controlClass} value={certifiedSlot} onChange={(event) => {
-                    clearEstimate();
-                    setCertifiedStone(undefined);
-                    setSlotSelection(Number(event.target.value));
-                  }}>
-                    {certifiedSlots.map((slot) => <option key={slot} value={slot}>Slot {slot}</option>)}
-                  </select>
-                </label>}
-                <CertifiedStonePicker key={`${variant.id}:${certifiedSlot}`} templateId={templateId}
-                  variantId={variant.id} slotNumber={certifiedSlot} selected={certifiedStone} onSelect={(stone) => {
-                    clearEstimate();
-                    setIncludeStone(false);
-                    setCertifiedStone(stone);
-                  }} />
-              </div>
-            )}
-            <div className="mt-4 max-w-md rounded-xl border border-ring-primary/15 bg-white/60 px-4 py-3">
-              <label className="flex cursor-pointer items-start gap-3 text-sm font-semibold">
-                <input type="checkbox" checked={includeCarePlan} aria-describedby={`${headingId}-care-plan`}
-                  className="mt-0.5 size-4 shrink-0 accent-ring-primary"
-                  onChange={(event) => { clearEstimate(); setIncludeCarePlan(event.currentTarget.checked); }} />
-                Add the {retailCarePlanLabel}
-              </label>
-              <p id={`${headingId}-care-plan`} className="mt-1 pl-7 text-xs leading-relaxed text-ring-primary/75">
-                Up to two cleaning, polishing or light refinishing services per 12 months. Coverage starts after handover.
-              </p>
-            </div>
-            <button
-              type="submit"
-              disabled={!variant || state.phase === "pending"}
-              className="mt-4 rounded-full bg-ring-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-ring-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:opacity-60"
-            >
-              Estimate price
-            </button>
-          </form>
-          <div role="status">
-            {state.phase === "pending" ? <p className="mt-3 text-sm">Estimating…</p> : null}
-            {state.phase === "ready" ? (
-              <dl className="mt-4 max-w-md rounded-xl border border-ring-primary/10 bg-white/60 px-4 py-3 text-sm">
-                <div className="flex items-baseline justify-between gap-3 pb-2">
-                  <dt className="font-semibold">Estimated total</dt>
-                  <dd className="text-base font-semibold">{formatVND(state.estimate.estimatedTotal)}</dd>
-                </div>
-                <div className="flex justify-between gap-3 border-t border-ring-primary/10 pt-2">
-                  <dt>Ring blank</dt>
-                  <dd>{formatVND(state.estimate.breakdown.baseBlankPrice)}</dd>
-                </div>
-                {state.estimate.gemstone && (
-                  <div className="mt-1 flex justify-between gap-3">
-                    <dt className="min-w-0 wrap-anywhere">{certifiedStone
-                      ? `Certificate ${certifiedStone.provider ?? ""} ${certifiedStone.certificate}` : state.estimate.gemstone.name}
-                      {" · Slot "}{state.estimate.gemstone.slotNumber}</dt>
-                    <dd className="shrink-0">{formatVND(state.estimate.gemstone.price)}</dd>
-                  </div>
-                )}
-                <div className="mt-1 flex justify-between gap-3">
-                  <dt>Personalization</dt>
-                  <dd>{formatVND(state.estimate.breakdown.personalizationFee)}</dd>
-                </div>
-                <div className="mt-1 flex justify-between gap-3">
-                  <dt>Resize</dt>
-                  <dd>{formatVND(state.estimate.breakdown.resizeFee)}</dd>
-                </div>
-                {state.estimate.carePlan && <div className="mt-1 flex justify-between gap-3">
-                  <dt>{retailCarePlanLabel}</dt>
-                  <dd className="shrink-0">{formatVND(state.estimate.carePlan.fee)}</dd>
-                </div>}
-              </dl>
-            ) : null}
-          </div>
-          {cartTemplate && state.phase === "ready" && personalizationPackage &&
-            (accountEnabled || guestCartEnabled) &&
-            (personalizationPackage !== "NONE" || state.estimate.breakdown.personalizationFee === 0) && (
-              <AddToCart
-                templateCode={cartTemplate}
-                templateId={templateId}
-                variantId={variantId}
-                targetSize={Number(targetSize)}
-                personalizationPackage={personalizationPackage}
-                gemstone={state.estimate.gemstone && { optionId: state.estimate.gemstone.optionId,
-                  slotNumber: state.estimate.gemstone.slotNumber, price: state.estimate.gemstone.price,
-                  certifiedGemstoneId: state.estimate.gemstone.certifiedGemstoneId, priceVersionId: state.estimate.gemstone.priceVersionId }}
-                carePlan={state.estimate.carePlan}
-                estimatedPrice={state.estimate.estimatedTotal}
-              />
-            )}
-          {state.phase === "error" && <p role="alert" className="mt-3 text-sm text-red-800">{state.message}</p>}
-        </>
-      ) : <p className="mt-3 text-sm">No eligible configurations are available for an estimate.</p>}
-    </section>
-  );
+  switch (step) {
+    case "material":
+      return <div className="space-y-2"><MaterialPanel value={variantId} onChange={chooseVariant} options={variants.map((option) => ({
+        id: option.id,
+        label: variants.some((other) => other.id !== option.id && other.materialName === option.materialName)
+          ? `${option.materialName} · Size ${option.standardSize}` : option.materialName,
+        swatch: metalPreviewColor(option.materialName),
+      }))} />
+        {seed && seed.variantId !== variantId && <p className="text-center text-sm text-shop-muted">
+          You can preview this material and its price. Saving a material change requires the next cart update.
+        </p>}
+      </div>;
+    case "size":
+      return <div className="mx-auto flex max-w-xs flex-col items-center gap-4 pt-3 text-center">
+        <label htmlFor={headingId} className="text-sm font-semibold">Target size</label>
+        <input id={headingId} type="number" inputMode="decimal" step="any" min={variant?.minSize} max={variant?.maxSize}
+          value={targetSize} disabled={!variant} className={controlClass} aria-describedby={`${headingId}-range`}
+          onChange={({ currentTarget }) => setTargetSize(currentTarget.value)} />
+        <p id={`${headingId}-range`} className="text-sm text-shop-muted">{!variant ? "Choose a material first."
+          : variant.minSize === variant.maxSize ? `Standard size ${variant.standardSize}`
+            : `Available sizes ${variant.minSize}–${variant.maxSize}`}</p>
+        {sizeValid && variant && size !== variant.standardSize && <p role="status" className="min-h-5 text-sm font-medium">
+          {estimate.loading ? null : resizeFee === 0 ? "No extra charge for this size"
+            : resizeFee !== undefined ? `Size adjustment +${formatVND(resizeFee)}` : "Size adjustment price unavailable"}
+        </p>}
+        <Link href="/sizing" target="_blank" rel="noopener noreferrer" className={cn(tw.btnOutline, "inline-flex items-center gap-2 px-4 py-2")}>
+          <Ruler size={17} aria-hidden /> Size guide
+        </Link>
+      </div>;
+    case "gemstone":
+      return <div className="mx-auto max-w-2xl space-y-4 pt-2">
+        <fieldset className="grid gap-2">
+          <legend className="mb-2 font-medium">Standard gemstones</legend>
+          <button type="button" aria-pressed={!standard && !certifiedStone}
+            className={cn(pressable, tw.btnOutline, "w-fit px-4 py-2 aria-pressed:border-ring-primary aria-pressed:bg-white")}
+            onClick={() => { setSelectedStandard(undefined); setCertifiedStone(undefined); }}>No gemstone</button>
+          {supportedStones.map((option) => <button key={`${option.slotNumber}:${option.optionId}`} type="button"
+            aria-pressed={standard?.optionId === option.optionId && standard.slotNumber === option.slotNumber}
+            className="cursor-pointer rounded-lg border border-ring-primary/20 bg-white/55 px-4 py-2.5 text-left text-sm hover:bg-white aria-pressed:border-ring-primary"
+            onClick={() => { setSelectedStandard(option); setCertifiedStone(undefined); }}>
+            {option.name} · Slot {option.slotNumber}
+          </button>)}
+          {!supportedStones.length && <p className="text-sm text-shop-muted">No compatible standard stones for this material.</p>}
+        </fieldset>
+        {variant && certifiedSlot !== undefined && <>
+          {certifiedSlots.length > 1 && <fieldset className="flex flex-wrap gap-2">
+            <legend className="mb-2 text-sm font-medium">Gemstone position</legend>
+            {certifiedSlots.map((slot) => <button type="button" key={slot} aria-pressed={slot === certifiedSlot}
+              className={cn(tw.btnOutline, "px-4 py-2", slot === certifiedSlot && "border-ring-accent bg-white")}
+              onClick={() => { if (slot !== certifiedSlot) { setCertifiedStone(undefined); setSlotSelection(slot); } }}>
+              Slot {slot}
+            </button>)}
+          </fieldset>}
+          <CertifiedStonePicker key={`${variant.id}:${certifiedSlot}`} templateId={templateId} variantId={variant.id}
+            slotNumber={certifiedSlot} selected={certifiedStone} onSelect={(stone) => {
+              if (stone) setSelectedStandard(undefined);
+            setCertifiedStone(stone);
+            }} />
+        </>}
+      </div>;
+    case "package":
+      return <div className="mx-auto max-w-2xl space-y-4 pt-2">
+        <PackageChoices value={personalizationPackage ? bioByPackage[personalizationPackage] : null}
+          priceLabels={{ none: "Included", fingerprint: packageFee(fingerprintQuote), soundwave: packageFee(soundWaveQuote) }}
+          allowed={packages.map((item) => bioByPackage[item])} onChange={(bio) => {
+            const selected = packages.find((item) => bioByPackage[item] === bio);
+            if (selected && selected !== personalizationPackage) {
+              setPackage(selected);
+            }
+          }} />
+        <fieldset className="grid gap-3 rounded-2xl border border-ring-accent/35 bg-white/55 p-4">
+          <legend className="px-1 font-medium">Options for this ring</legend>
+          <label className="flex cursor-pointer items-start gap-3">
+            <input type="checkbox" className="mt-1 accent-ring-primary" checked={includeCarePlan}
+              disabled={!includeCarePlan && planFee === undefined}
+              onChange={(event) => setIncludeCarePlan(event.currentTarget.checked)} />
+            <span><span className="block font-medium">{retailCarePlanLabel}</span>
+              <span className="block text-sm font-medium" role="status">{planFee !== undefined ? `+${formatVND(planFee)}`
+                : planResult.loading ? "Loading plan price…" : planUnpriced ? "Price not published yet" : "Plan price unavailable"}</span>
+              <span className="text-sm text-shop-muted">Up to two services per 12 months, starting after handover.</span></span>
+          </label>
+          {planResult.error && <button type="button" onClick={planResult.refresh}
+            className="w-fit cursor-pointer text-sm font-semibold underline underline-offset-4">Retry plan price</button>}
+          {personalizationPackage && personalizationPackage !== "NONE" && <div className="grid gap-2">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input type="checkbox" className="mt-1 accent-ring-primary" checked={includeMemory}
+              onChange={(event) => setIncludeMemory(event.currentTarget.checked)} />
+            <span><span className="block font-medium">{personalizationPackage === "SOUNDWAVE" ? "Digital Memory with WebAR" : "Digital Memory"} · Included</span>
+              <span className="text-sm text-shop-muted">Included with your personalization package.</span></span>
+          </label>
+          <StudioBenefitPreview kind={personalizationPackage === "SOUNDWAVE" ? "ar" : "memory"} />
+          </div>}
+        </fieldset>
+      </div>;
+    case "ready":
+      return error ? <div className="text-center text-sm">
+        <p role="alert" className="text-red-800">{error}</p>
+        <button type="button" className={cn(pressable, tw.btnOutline, "mt-2 px-4 py-2")} onClick={estimate.refresh}>Retry estimate</button>
+      </div> : null;
+  }
 }

@@ -4,8 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { MemoraLogo } from "@/components/ui/memora-logo";
 import { collectionSlides } from "@/components/collection/collection-data";
+import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
 import { useCollectionSlider } from "@/components/collection/use-collection-slider";
 import { tw } from "@/lib/ui/memora-tw";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap-setup";
@@ -60,19 +60,6 @@ export function CollectionSplitSlider() {
       className="relative h-[100svh] min-h-[640px] w-full overflow-hidden bg-ring-secondary text-ring-primary"
       aria-label="Memora collection split-screen slider"
     >
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between px-[clamp(1.25rem,4vw,3.5rem)] py-5 md:py-7">
-        <Link href="/" className="group pointer-events-auto">
-          <MemoraLogo size="md" />
-        </Link>
-        <Link
-          href="/collection/catalog"
-          prefetch={false}
-          className="pointer-events-auto rounded-full border border-white/30 bg-ring-secondary px-4 py-2.5 text-sm font-medium text-txt-inverse transition-colors hover:border-ring-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring-accent"
-        >
-          Ring catalog
-        </Link>
-      </header>
-
       <section className="grid h-full w-full grid-cols-1 md:grid-cols-2">
         <div className="relative min-h-[43svh] overflow-hidden bg-black md:min-h-0">
           {collectionSlides.map((slide, index) => (
@@ -200,12 +187,14 @@ export function CollectionSplitSlider() {
                   </p>
                   <Link
                     href={`/collection/${slide.id}`}
+                    tabIndex={index === activeIndex ? undefined : -1}
                     className={cn(
                       tw.btnOutline,
-                      "mt-7 inline-flex items-center justify-center px-7 py-3",
+                      "relative mt-7 inline-flex items-center justify-center px-7 py-3 motion-safe:active:scale-[0.97]",
                     )}
                   >
                     Explore now
+                    <CollectionLinkProgress className="absolute right-2" />
                   </Link>
                 </div>
               ))}

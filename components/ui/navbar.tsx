@@ -1,19 +1,10 @@
 "use client";
 
 import { subscribeScroll } from "@/components/landing/lenis-scroll-bridge";
-import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
 import { MemoraLogo } from "@/components/ui/memora-logo";
-import {
-  loadGuestContact,
-  GUEST_CONTACT_UPDATED_EVENT,
-  type GuestContact,
-} from "@/lib/prototype/guest-contact";
-import {
-  loadPrototypeSavedCart,
-  PROTOTYPE_CART_UPDATED_EVENT,
-} from "@/lib/prototype/cart";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import {
@@ -44,31 +35,18 @@ const menuLinks = [
   { label: "Orders", href: "/order-status" },
   { label: "Cart", href: "/cart" },
   { label: "About", href: "/about" },
-  { label: "Prototype", href: "/demo" },
 ];
 
 export function Navbar() {
-  const { production, accountEnabled, guestCartEnabled } = useStorefrontMode();
-  const showCart = !production || accountEnabled || guestCartEnabled;
   const collectionPath = "/collection";
   const ordersPath = "/order-status";
   const cartPath = "/cart";
   const accountPath = "/profile";
-  const links = production ? menuLinks.flatMap((link) => {
-    if (link.href === "/demo") return [];
-    if (link.href === "/cart") return showCart ? [{ ...link, href: cartPath }] : [];
-    return [link];
-  }) : menuLinks;
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [isAtTop, setIsAtTop] = useState(true);
   const isAtTopRef = useRef(true);
-  const [guestContact, setGuestContact] = useState<GuestContact | null>(null);
-  const contact = accountEnabled ? null : guestContact;
-  const [cartCount, setCartCount] = useState(0);
-  const showLocalCartCount = !production && !accountEnabled && !guestCartEnabled;
-  const visibleCartCount = showLocalCartCount ? cartCount : 0;
   const tl = useRef<gsap.core.Timeline | null>(null);
 
   useEffect(() => {
@@ -81,39 +59,11 @@ export function Navbar() {
   }, []);
 
   useEffect(() => {
-    if (accountEnabled) return;
-    let cancelled = false;
-    const refreshCustomerUi = () => {
-      if (cancelled) return;
-      if (!accountEnabled) setGuestContact(loadGuestContact());
-      if (showLocalCartCount) setCartCount(loadPrototypeSavedCart().length);
-    };
-    queueMicrotask(refreshCustomerUi);
-    window.addEventListener(GUEST_CONTACT_UPDATED_EVENT, refreshCustomerUi);
-    window.addEventListener(PROTOTYPE_CART_UPDATED_EVENT, refreshCustomerUi);
-    window.addEventListener("focus", refreshCustomerUi);
+    if (!isOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
-      cancelled = true;
-      window.removeEventListener(
-        GUEST_CONTACT_UPDATED_EVENT,
-        refreshCustomerUi,
-      );
-      window.removeEventListener(
-        PROTOTYPE_CART_UPDATED_EVENT,
-        refreshCustomerUi,
-      );
-      window.removeEventListener("focus", refreshCustomerUi);
-    };
-  }, [accountEnabled, showLocalCartCount]);
-
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
+      document.body.style.overflow = previous;
     };
   }, [isOpen]);
 
@@ -124,6 +74,7 @@ export function Navbar() {
         transitionProperty: MENU_TRANSITION_PROPERTIES,
       });
       tl.current?.reverse();
+      if (prefersReducedMotion()) tl.current?.progress(0).pause();
       setIsOpen(false);
     }
   }, [isOpen]);
@@ -199,6 +150,7 @@ export function Navbar() {
         transitionProperty: MENU_TRANSITION_PROPERTIES,
       });
       tl.current?.play();
+      if (prefersReducedMotion()) tl.current?.progress(1).pause();
       setIsOpen(true);
     }
   };
@@ -210,7 +162,7 @@ export function Navbar() {
     <div
       className={cn(
         "pointer-events-none fixed left-0 z-50 flex w-full justify-center",
-        "transition-[top,padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+        "transition-[top,padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
         isFlat ? "top-0 px-0" : "top-3 px-3 sm:top-4 sm:px-4",
       )}
     >
@@ -219,7 +171,7 @@ export function Navbar() {
         data-nav-state={isOpen ? "open" : isFlat ? "flat" : "compact"}
         className={cn(
           "pointer-events-auto flex origin-top flex-col overscroll-contain",
-          "transition-[width,height,border-radius,background-color,box-shadow,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          "transition-[width,height,border-radius,background-color,box-shadow,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
           isFlat
             ? "h-16 w-full max-w-none rounded-none border-b border-ring-accent/15 bg-ring-secondary shadow-none"
             : isOpen
@@ -229,17 +181,18 @@ export function Navbar() {
         onWheel={(e) => isOpen && e.stopPropagation()}
         onTouchMove={(e) => isOpen && e.stopPropagation()}
       >
-        <div
+        <header
           className={cn(
-            "flex w-full shrink-0 items-center justify-between gap-3",
-            isCompact ? "h-12 px-4 sm:px-5" : "h-16 px-6",
+            "flex w-full shrink-0 items-center justify-between gap-1.5 sm:gap-3",
+            isCompact ? "h-12 px-2.5 sm:px-4" : "h-16 px-3 sm:px-6",
           )}
         >
           <Link
             href="/"
-            className="group flex h-full shrink-0 items-center"
+            className="group flex h-full shrink-0 items-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring-accent"
+            aria-label="Memora home"
             onClick={() => {
-              window.scrollTo({ top: 0, behavior: "smooth" });
+              window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
 
               if (isOpen) {
                 closeMenu();
@@ -261,73 +214,58 @@ export function Navbar() {
           >
             <Link
               href={collectionPath}
-              className="font-sans text-[9px] tracking-[0.22em] text-txt-inverse/52 uppercase transition-colors hover:text-ring-accent"
+              className="inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent"
             >
               Collection
             </Link>
             <Link
               href={ordersPath}
-              className="font-sans text-[9px] tracking-[0.22em] text-txt-inverse/52 uppercase transition-colors hover:text-ring-accent"
+              className="inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent"
             >
               Orders
             </Link>
             <Link
               href="/about"
-              className="font-sans text-[9px] tracking-[0.22em] text-txt-inverse/52 uppercase transition-colors hover:text-ring-accent"
+              className="inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent"
             >
               About
             </Link>
           </nav>
 
-          <div className="flex h-full shrink-0 items-center gap-1.5 sm:gap-2">
-            {showCart && <Link
+          <div className="flex h-full shrink-0 items-center gap-0.5 sm:gap-1.5">
+            <Link href={ordersPath} aria-label="Orders" title="Orders"
+              className={cn(navIcon, isFlat && "md:hidden")} onClick={closeMenu}>
+              <PackageSearch size={17} aria-hidden />
+            </Link>
+            <Link
               href={cartPath}
-              aria-label={showLocalCartCount ? `Cart with ${cartCount} ${cartCount === 1 ? "item" : "items"}` : "Cart"}
+              aria-label="Cart"
               title="Cart"
-              className={cn(
-                "relative grid place-items-center rounded-full border border-ring-accent/15 bg-white/4 text-txt-inverse/65 transition-colors hover:border-ring-accent/40 hover:bg-white/8 hover:text-ring-accent",
-                isCompact ? "size-7" : "size-8",
-              )}
+              className={navIcon}
+              onClick={closeMenu}
             >
               <ShoppingBag size={isCompact ? 14 : 15} strokeWidth={1.7} />
-              {visibleCartCount > 0 ? (
-                <span className="absolute -top-1 -right-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-ring-accent px-1 font-sans text-[8px] leading-none font-bold text-ring-secondary">
-                  {visibleCartCount > 9 ? "9+" : visibleCartCount}
-                </span>
-              ) : null}
-            </Link>}
+            </Link>
 
             <div className="group/account relative flex h-full items-center">
               <Link
                 href={accountPath}
                 aria-label="Open My Memora"
-                title={contact?.name ?? "My Memora"}
-                className={cn(
-                  "grid place-items-center rounded-full border text-[10px] font-semibold uppercase transition-all",
-                  contact
-                    ? "border-ring-accent/45 bg-ring-accent text-ring-secondary"
-                    : "border-ring-accent/15 bg-ring-primary/25 text-txt-inverse/65 hover:border-ring-accent/40 hover:text-ring-accent",
-                  isCompact ? "size-7" : "size-8",
-                )}
+                title="My Memora"
+                className={navIcon}
+                onClick={closeMenu}
               >
-                {contact ? (
-                  contact.name.slice(0, 1)
-                ) : (
-                  <UserRound size={isCompact ? 14 : 15} strokeWidth={1.7} />
-                )}
+                <UserRound size={isCompact ? 14 : 15} strokeWidth={1.7} />
               </Link>
 
-              <div className="pointer-events-none invisible absolute top-full right-0 z-[80] w-64 translate-y-1 pt-2 opacity-0 transition-all duration-200 group-focus-within/account:pointer-events-auto group-focus-within/account:visible group-focus-within/account:translate-y-0 group-focus-within/account:opacity-100 group-hover/account:pointer-events-auto group-hover/account:visible group-hover/account:translate-y-0 group-hover/account:opacity-100">
+              <div className="pointer-events-none invisible absolute top-full right-0 z-[80] w-64 translate-y-1 pt-2 opacity-0 transition-[opacity,translate,visibility] duration-200 group-focus-within/account:pointer-events-auto group-focus-within/account:visible group-focus-within/account:translate-y-0 group-focus-within/account:opacity-100 group-hover/account:pointer-events-auto group-hover/account:visible group-hover/account:translate-y-0 group-hover/account:opacity-100 motion-reduce:transition-none">
                 <div className="overflow-hidden rounded-2xl border border-ring-accent/22 bg-ring-secondary/96 p-2 text-txt-inverse shadow-[0_22px_60px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
                   <div className="border-b border-ring-accent/12 px-3 py-3">
                     <p className="truncate font-serif text-lg text-txt-inverse">
-                      {contact?.name ?? "My Memora"}
+                      My Memora
                     </p>
                     <p className="mt-1 truncate font-sans text-[10px] text-txt-inverse/48">
-                      {contact?.email ??
-                        (accountEnabled ? "Your account and orders" : showCart
-                          ? "Your orders, cart, and contact details"
-                          : "Your orders and contact details")}
+                      Your account and orders
                     </p>
                   </div>
                   <div className="py-1">
@@ -341,11 +279,11 @@ export function Navbar() {
                       icon={<PackageSearch size={15} />}
                       label="Orders"
                     />
-                    {showCart && <QuickAccountLink
+                    <QuickAccountLink
                       href={cartPath}
                       icon={<ShoppingBag size={15} />}
-                      label={`Cart${visibleCartCount ? ` · ${visibleCartCount}` : ""}`}
-                    />}
+                      label="Cart"
+                    />
                   </div>
                 </div>
               </div>
@@ -355,24 +293,26 @@ export function Navbar() {
               type="button"
               onClick={toggleMenu}
               aria-label={isOpen ? "Close menu" : "Open menu"}
-              className={cn(
-                "grid cursor-pointer place-items-center rounded-full border border-ring-accent/15 bg-white/4 text-txt-inverse/65 transition-colors hover:border-ring-accent/40 hover:bg-white/8 hover:text-ring-accent",
-                isCompact ? "size-7" : "size-8",
-              )}
+              aria-controls="storefront-menu"
+              aria-expanded={isOpen}
+              className={navIcon}
             >
               {isOpen ? <X size={16} /> : <Menu size={16} />}
             </button>
           </div>
-        </div>
+        </header>
 
-        <div
+        <nav
+          id="storefront-menu"
+          aria-label="Store menu"
+          data-lenis-prevent=""
           ref={contentRef}
           aria-hidden={!isOpen}
           inert={!isOpen}
           className="invisible flex min-h-0 w-full flex-1 flex-col gap-8 overflow-y-auto px-6 pb-6 md:flex-row"
         >
           <div className="flex flex-1 flex-col justify-center gap-2 md:gap-4 md:pl-12">
-            {links.map((link, idx) => (
+            {menuLinks.map((link, idx) => (
               <div key={idx} className="overflow-hidden">
                 <Link
                   href={link.href}
@@ -425,11 +365,13 @@ export function Navbar() {
             <span>Pinterest</span>
             <span>Contact</span>
           </div>
-        </div>
+        </nav>
       </div>
     </div>
   );
 }
+
+const navIcon = "grid size-11 cursor-pointer place-items-center rounded-full text-txt-inverse/80 transition-colors hover:bg-white/8 hover:text-ring-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-accent";
 
 function QuickAccountLink({
   href,

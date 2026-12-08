@@ -1,9 +1,7 @@
-import { notFound, redirect } from "next/navigation";
-import { isGuestCartEnabled } from "@/server/guest/config";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
 export default function GuestCartRedirect() {
-  if (!isGuestCartEnabled()) notFound();
   redirect("/cart");
 }

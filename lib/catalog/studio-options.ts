@@ -12,6 +12,7 @@ import { formatVND } from "@/lib/formatters";
 import { LIFETIME_POLISHING } from "@/lib/prototype/ring-benefit-options";
 import { isKnownCertifiedStone } from "@/lib/prototype/certified-gemstones";
 import type { CatalogGemstone, CatalogMaterial } from "@/types/catalog";
+import { inferMetalOption, inferStoneOption } from "./ring-model-options";
 
 export type StudioMaterialOption = {
   id: string;
@@ -53,56 +54,7 @@ function parseRenderConfig<T extends object>(raw: string | undefined | null): T 
   }
 }
 
-export function inferMetalOption(text: string): MetalOption {
-  const value = text.toLowerCase();
-  if (value.includes("rose") || value.includes("hồng") || value.includes("hong")) {
-    return "rose-gold";
-  }
-  if (value.includes("platinum") || value.includes("bạch") || value.includes("bach")) {
-    return "platinum";
-  }
-  if (
-    value.includes("white") ||
-    value.includes("silver") ||
-    value.includes("bạc") ||
-    value.includes("bac") ||
-    value.includes("trắng") ||
-    value.includes("trang")
-  ) {
-    return "white-gold";
-  }
-  return "yellow-gold";
-}
-
-export function inferStoneOption(text: string): StoneOption {
-  const value = text.toLowerCase();
-  if (
-    value.includes("sapphire") ||
-    value.includes("lam ngọc") ||
-    value.includes("xanh dương")
-  ) {
-    return "sapphire";
-  }
-  if (
-    value.includes("diamond") ||
-    value.includes("kim cương") ||
-    value.includes("kim cuong") ||
-    value.includes("cz")
-  ) {
-    return "diamond";
-  }
-  // Colored stones still render as a set stone in 3D — prefer sapphire tint for greens/purples.
-  if (
-    value.includes("emerald") ||
-    value.includes("amethyst") ||
-    value.includes("lục") ||
-    value.includes("tím") ||
-    value.includes("tim")
-  ) {
-    return "sapphire";
-  }
-  return "diamond";
-}
+export { inferMetalOption, inferStoneOption } from "./ring-model-options";
 
 function defaultSwatchForMetal(metal: MetalOption): string {
   return METAL_OPTIONS.find((m) => m.id === metal)?.swatch ?? "#c9a227";

@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { guestLinkView, guestOrderLinkPath } from "@/lib/guest-order-link";
+import { accountSignInHref } from "@/lib/account-destination";
 
 type Review = Extract<z.output<typeof guestLinkView>, { state: "review" }>;
 const responseError = z.object({ error: z.string().min(1).max(300) });
 const uncertain = "The link could not be confirmed. Check its status before trying again.";
 
-export function GuestOrderLink({ recoverOnly, done, panelClass, buttonClass }: {
-  recoverOnly: boolean; done: () => void; panelClass: string; buttonClass: string;
+export function GuestOrderLink({ recoverOnly, orderId, done, panelClass, buttonClass }: {
+  recoverOnly: boolean; orderId?: string; done: () => void; panelClass: string; buttonClass: string;
 }) {
   const [pending, setPending] = useState<"review" | "link">();
   const [review, setReview] = useState<Review>();
@@ -92,7 +93,9 @@ export function GuestOrderLink({ recoverOnly, done, panelClass, buttonClass }: {
         </form>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          {error?.status === 401 && <Link href="/profile" className={buttonClass}>Sign in</Link>}
+          {error?.status === 401 && <Link href={accountSignInHref(`/order-status?${new URLSearchParams({
+            view: "guest", ...(orderId && { order: orderId }),
+          })}`)} className={buttonClass}>Sign in</Link>}
           <button type="button" className={buttonClass} disabled={Boolean(pending)} onClick={() => void load("review")}>
             {pending === "review" ? "Checking…" : error ? "Check link status" : "Review account link"}
           </button>

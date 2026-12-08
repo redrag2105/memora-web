@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { cartCheckoutCommand, cartOrderReceipt } from "../../lib/catalog/cart-order.ts";
+import { cartCheckoutCommand, cartOrderReceipt, checkoutSourcePlan, sharedCheckoutPackage } from "../../lib/catalog/cart-order.ts";
+import { publicRingPackageSchema } from "../../lib/catalog/public-catalog.ts";
 import { verifyDeliveryAddressReview } from "../account/delivery-address-review.ts";
 import { getAccountConfig } from "../account/config.ts";
 import { readAccountSessionCookie } from "../account/session.ts";
@@ -8,16 +9,18 @@ import { readGuestOrderSession } from "../guest/order-session.ts";
 import { guestOrdersJson as json, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { readGuestSession } from "../guest/session.ts";
 import { guestCheckoutBinding, readCheckoutReview } from "./checkout-review.ts";
+import { resolveCheckoutNotice } from "./checkout-notice.ts";
 
 const upstreamReceipt = z.object({ statusCode: z.literal(201), data: cartOrderReceipt.extend({
-  itemsCount: z.int().min(1).max(2), sourcePlanMode: z.literal("N/A"), currency: z.literal("VND"),
-  items: z.array(z.object({ sourceRingDesignDraftId: z.uuidv4(), personalizationPackage: z.literal("NONE") })).min(1).max(2),
+  itemsCount: z.int().min(1).max(2), sourcePlanMode: z.union([z.literal("N/A"), checkoutSourcePlan]), currency: z.literal("VND"),
+  totalAmount: z.int().nonnegative().optional(),
+  items: z.array(z.object({ sourceRingDesignDraftId: z.uuidv4(), personalizationPackage: publicRingPackageSchema })).min(1).max(2),
 }) });
 const orderFailure = (status: number, code: string, error: string) => json({ code, error }, status);
 const uncertain = () => orderFailure(502, "uncertain",
   "We could not confirm whether your order was placed. Retry this same order or check Orders.");
 
-export async function placeCartOrder(request: Request, scope: "guest" | "account") {
+export async function placeCartOrder(request: Request, scope: "guest" | "account", resolveNotice = resolveCheckoutNotice) {
   const config = getAccountConfig();
   if (!config || (scope === "guest" && (!isGuestOrdersEnabled() || !isGuestCartEnabled()))) {
     return orderFailure(404, "disabled", "Order placement is unavailable.");
@@ -52,6 +55,24 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
 
   const review = readCheckoutReview(command.checkoutTicket, { scope, token: actorToken }, config.secret);
   if (!review) return orderFailure(409, "review-expired", "Your checkout review no longer matches this session. Check Orders before reviewing your cart again.");
+  const packages = review.expectedDrafts.map(({ personalizationPackage }) => personalizationPackage);
+  const personalized = packages.some((kind) => kind !== "NONE");
+  if (personalized && scope !== "account") {
+    return orderFailure(403, "account-session", "Sign in before ordering personalized rings.");
+  }
+  const needsSourcePlan = Boolean(sharedCheckoutPackage(packages));
+  if (needsSourcePlan !== Boolean(command.sourcePlanMode)) {
+    return orderFailure(400, "invalid-source-plan", "Choose how the selected rings will be personalized.");
+  }
+  if (review.noticeVersion) {
+    const notice = resolveNotice(review.noticeVersion);
+    if (!notice ||
+        command.preP1Acknowledgement?.noticeVersion !== review.noticeVersion) {
+      return orderFailure(409, "notice-changed", "Review and acknowledge the current privacy notice and first-deposit terms.");
+    }
+  } else if (command.preP1Acknowledgement) {
+    return orderFailure(400, "invalid", "Review the current checkout selection.");
+  }
   const { recipientName, recipientPhone, recipientEmail, fulfillmentMode } = command;
   const details = { recipientName, recipientPhone, recipientEmail, fulfillmentMode };
   if (command.fulfillmentMode === "DELIVERY") {
@@ -62,23 +83,34 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
   }
   const { requestId, expectedDrafts, expectedTotal } = review;
   const selectedDraftIds = expectedDrafts.map(({ draftId }) => draftId);
+  const versions = expectedDrafts.map(({ draftId, updatedAt }) => ({ draftId, updatedAt }));
   try {
     const response = await fetch(`${config.baseUrl}/orders`, {
       method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json", ...credential },
       body: JSON.stringify({ ...details, ...(command.fulfillmentMode === "DELIVERY" && { deliveryAddress: command.delivery.address }),
-        requestId, selectedDraftIds, expectedDrafts, expectedTotal, confirmFinalQuote: true }),
+        requestId, selectedDraftIds, expectedDrafts: versions,
+        ...(personalized ? {
+          preP1Acknowledgement: command.preP1Acknowledgement,
+          ...(command.sourcePlanMode && { sourcePlanMode: command.sourcePlanMode }),
+        } : { expectedTotal, confirmFinalQuote: true }) }),
       credentials: "omit", redirect: "error", cache: "no-store", signal: AbortSignal.any([request.signal, AbortSignal.timeout(18_000)]),
     });
     if (response.status === 201) {
       const { data } = upstreamReceipt.parse(await response.json());
-      const converted = new Set(data.items.map(({ sourceRingDesignDraftId }) => sourceRingDesignDraftId));
+      const converted = new Map(data.items.map(({ sourceRingDesignDraftId, personalizationPackage }) =>
+        [sourceRingDesignDraftId, personalizationPackage]));
       if (data.orderId !== requestId || data.itemsCount !== selectedDraftIds.length || converted.size !== selectedDraftIds.length ||
-          data.items.length !== selectedDraftIds.length || selectedDraftIds.some((id) => !converted.has(id))) return uncertain();
+          data.items.length !== selectedDraftIds.length || data.sourcePlanMode !== (command.sourcePlanMode ?? "N/A") ||
+          (personalized && data.totalAmount !== expectedTotal) ||
+          expectedDrafts.some(({ draftId, personalizationPackage }) => converted.get(draftId) !== personalizationPackage)) return uncertain();
       return json(cartOrderReceipt.parse(data), 201);
     }
     if (response.status === 409) {
       const conflict = z.object({ message: z.string() }).safeParse(await response.json().catch(() => null)).data;
       if (conflict?.message.includes("REQUEST_ID_IN_USE")) return uncertain();
+      if (personalized && conflict?.message.toLowerCase().includes("privacy notice changed")) {
+        return orderFailure(409, "notice-changed", "The privacy notice changed. Check your cart again to review the new version.");
+      }
       return orderFailure(409, "cart-changed", "A selected ring or its price changed. Refresh the cart and review the current selection.");
     }
     void response.body?.cancel().catch(() => undefined);

@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { Navbar } from "@/components/ui/navbar";
 import { SiteFooter } from "@/components/ui/site-footer";
 import {
   AboutHero,
@@ -17,7 +16,6 @@ import { cn } from "@/lib/utils";
 export default function AboutPage() {
   return (
     <main className="relative bg-ring-background">
-      <Navbar />
       <AboutHero />
       <AboutStory />
       <AboutMarquee />

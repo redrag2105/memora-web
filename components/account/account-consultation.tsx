@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import { accountSignInHref } from "@/lib/account-destination";
+import { CustomerAccess } from "@/components/ui/customer-access";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { GuestConsultationTransfer } from "@/components/account/guest-consultation-transfer";
@@ -252,10 +253,9 @@ export function AccountConsultation({ audience = "account", canMoveGuest = false
   const newerMessages = history?.nextCursor;
 
   if (accessIssue === "sign-in") return (
-    <section className={`${panel} mt-6`}>
-      <h2 className="text-lg font-semibold">Sign in to use consultation</h2>
-      <Link className={`${button} mt-4`} href="/profile">Go to Account</Link>
-    </section>
+    <div className="mt-6"><CustomerAccess title="Your consultations"
+      description="Sign in to start a conversation or pick up one you’ve already saved."
+      href={accountSignInHref("/consultation?view=account")} /></div>
   );
 
   if (accessIssue) return (

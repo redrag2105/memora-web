@@ -4,7 +4,6 @@ import { useRef } from "react";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap-setup";
 import LandingOrchestrator from "@/components/landing/landing-orchestrator";
 import { CustomCursor } from "@/components/landing/custom-cursor";
-import { Navbar } from "@/components/ui/navbar";
 
 export function LandingShell() {
   const shellRef = useRef<HTMLElement>(null);
@@ -60,7 +59,6 @@ export function LandingShell() {
     >
       <CustomCursor />
       <div className="relative min-h-screen">
-        <Navbar />
         <LandingOrchestrator />
       </div>
 

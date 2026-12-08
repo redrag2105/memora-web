@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
+import { ArrowLeft } from "lucide-react";
+import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
 import type { CatalogPriceBreakdown } from "@/lib/catalog/studio-options";
 import { formatVND } from "@/lib/formatters";
 import { tw } from "@/lib/ui/memora-tw";
@@ -13,6 +15,11 @@ type DesignerHeaderProps = {
   priceLabel: string;
   priceBreakdown?: CatalogPriceBreakdown;
   headerRef: RefObject<HTMLElement | null>;
+  collectionHref?: string;
+  ringSelection?: ReactNode;
+  pricePending?: boolean;
+  cart?: ReactNode;
+  backLabel?: string;
 };
 
 function formatSignedVnd(amount: number): string {
@@ -26,6 +33,11 @@ export function DesignerHeader({
   priceLabel,
   priceBreakdown,
   headerRef,
+  collectionHref = "/collection",
+  ringSelection,
+  pricePending,
+  cart,
+  backLabel = "Back to collection",
 }: DesignerHeaderProps) {
   const addonLines =
     priceBreakdown?.lines.filter((line) => line.key !== "base") ?? [];
@@ -33,23 +45,26 @@ export function DesignerHeader({
   return (
     <header
       ref={headerRef}
-      className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start px-5 pt-5 md:px-8 md:pt-7"
+      className={cn("pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start px-5 pt-5 md:px-8 md:pt-7",
+        ringSelection && "z-30 flex-col gap-3 lg:flex-row lg:justify-between")}
     >
       <div
         data-header-reveal
-        className="pointer-events-auto max-w-[min(100%,28rem)]"
+        className={cn("pointer-events-auto min-w-0 max-w-[min(100%,28rem)]",
+          ringSelection && "lg:max-w-[min(46%,28rem)]")}
       >
         <Link
-          href="/collection"
-          className={cn(pressable, "mb-5 inline-flex hover:opacity-80")}
+          href={collectionHref}
+          className={cn(pressable, "mb-5 inline-flex min-h-9 items-center gap-1.5 hover:opacity-80")}
         >
+          <CollectionLinkProgress><ArrowLeft className="size-4" /></CollectionLinkProgress>
           <span
             className={cn(
               tw.label,
               "text-[11px] tracking-[0.34em] text-shop-muted md:text-xs",
             )}
           >
-            Collection
+            {backLabel}
           </span>
         </Link>
         <p
@@ -63,9 +78,10 @@ export function DesignerHeader({
         <h1 className="font-serif text-[clamp(1.7rem,3vw,2.35rem)] leading-[1.04] font-medium tracking-[-0.02em] text-ring-primary">
           {productName}
         </h1>
-        <p className="mt-2 font-serif text-2xl text-shop-body italic md:text-3xl">
-          {priceLabel}
-        </p>
+        {(priceLabel || pricePending) && <p role="status" className="mt-2 font-serif text-2xl text-shop-body italic md:text-3xl">
+          {priceLabel || "Estimating…"}
+          {priceLabel && pricePending && <span className="ml-2 whitespace-nowrap font-sans text-xs not-italic text-shop-muted">Updating…</span>}
+        </p>}
         {priceBreakdown ? (
           <ul className="mt-3 space-y-1 border-t border-ring-primary/10 pt-3">
             {addonLines.map((line) => (
@@ -85,8 +101,10 @@ export function DesignerHeader({
             </li>
           </ul>
         ) : null}
-        <div className={cn(tw.headLine, "mt-5 w-20")} />
+        <div className={cn(tw.headLine, "mt-5 w-20", ringSelection && "hidden lg:block")} />
       </div>
+      {ringSelection}
+      {cart}
     </header>
   );
 }

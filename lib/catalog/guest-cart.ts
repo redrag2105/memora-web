@@ -75,6 +75,7 @@ export const guestCartDuplicateSchema = guestCartReviewSelectionSchema.extend({
 });
 const guestCartReviewSchema = z.strictObject({
   action: z.literal("review"),
+  preview: z.literal(true).optional(),
   cartId: z.uuid(),
   selected: z.array(guestCartReviewSelectionSchema).min(1).max(2)
     .refine((items) => new Set(items.map(({ draftId }) => draftId)).size === items.length),
@@ -159,7 +160,7 @@ const reviewResponse = z.object({
 export const guestCartReviewResultSchema = z.discriminatedUnion("isValid", [
   z.object({ isValid: z.literal(true), totalEstimatedPrice: money.positive(), currency, checkoutQuote: cartCheckoutQuote.optional(),
     checkoutTicket: checkoutTicket.optional() }),
-  z.object({ isValid: z.literal(false), issues: z.array(reviewIssue).min(1) }),
+  z.object({ isValid: z.literal(false), totalEstimatedPrice: money.positive().optional(), issues: z.array(reviewIssue).min(1) }),
 ]);
 
 export const guestCartReceiptSchema = z.object({ draftId, estimatedPrice: money.positive().optional() });
@@ -237,5 +238,10 @@ export function readGuestCartReview(input: unknown, selected: GuestCartItem[]) {
   }
   const allNone = selected.every(({ configuration }) => !configuration || configuration.personalizationPackage === "NONE");
   const checkoutQuote = result.isValid ? readCartCheckoutQuote(input, selected, allNone) : undefined;
-  return guestCartReviewResultSchema.parse({ ...result, ...(checkoutQuote && { checkoutQuote }) });
+  return guestCartReviewResultSchema.parse({
+    ...result,
+    totalEstimatedPrice: result.isValid || (result.totalEstimatedPrice > 0 && result.issues.every(({ code }) => code === "PRICE_CHANGED"))
+      ? result.totalEstimatedPrice : undefined,
+    ...(checkoutQuote && { checkoutQuote }),
+  });
 }

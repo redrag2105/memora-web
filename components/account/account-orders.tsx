@@ -1,6 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { CustomerAccess } from "@/components/ui/customer-access";
+import { CustomerLoading, CustomerState } from "@/components/ui/customer-feedback";
+import { buttonVariants } from "@/components/ui/button";
+import { customerUi } from "@/lib/ui/memora-tw";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { z } from "zod";
@@ -10,6 +14,7 @@ import { AccountOrderQuote } from "@/components/account/account-order-quote";
 import { AccountOrderTimelinePanel } from "@/components/account/account-order-timeline";
 import { AccountPickupStatus } from "@/components/account/account-pickup-status";
 import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
+import { AccountRingDraft } from "@/components/account/account-ring-draft";
 import { OrderDeliveryAppointment } from "@/components/account/order-delivery-appointment";
 import { OrderRedeliveryPayment } from "@/components/account/order-redelivery-payment";
 import { ResumePayOs } from "@/components/account/resume-pay-os";
@@ -27,24 +32,24 @@ import { OrderProductionAuthorization } from "@/components/account/order-product
 import { OrderStatusFilter } from "@/components/account/order-status-filter";
 import { PreProductionCancellation } from "@/components/account/pre-production-cancellation";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { accountSignInHref } from "@/lib/account-destination";
 import { canStartOrderClaim } from "@/lib/account-claim-submission";
 import {
-  accountOrdersPageSchema, accountOrderViewSchema, accountPaymentViewSchema, accountRingHistorySchema, customerIdentityRequired, receiptSchema,
+  accountOrderStatusHref, accountOrdersPageSchema, accountOrderViewSchema, accountPaymentViewSchema, accountRingHistorySchema, customerIdentityRequired, receiptSchema,
   type AccountOrdersPage, type AccountOrderView, type AccountOrderReceipt, type AccountPaymentView, type AccountRingHistory,
-  type OrderListStatus,
+  type OrderStatusSelection as Selection,
 } from "@/lib/account-orders";
 import { productionAuthorizationStatus } from "@/lib/order-production-lock";
 import { ConsentWithdrawal } from "@/components/account/consent-withdrawal";
 import { AccountConsentAcceptance } from "@/components/account/account-consent-acceptance";
 
-type Selection = { page: number; status?: OrderListStatus; orderId?: string; transactionId?: string; paymentId?: string; ringId?: string; claim?: true };
 type View = { state: "loading" | "signed-out" | "identity-required" } | { state: "error"; message: string; status?: number } |
   { state: "list"; result: AccountOrdersPage } | { state: "order"; result: AccountOrderView } |
   { state: "receipt"; result: AccountOrderReceipt } | { state: "ring"; result: AccountRingHistory } |
   { state: "payment"; result: AccountPaymentView };
 
-const panelClass = "min-w-0 rounded-2xl border border-ring-primary/12 bg-white/75 p-4 sm:p-6";
-const actionClass = "inline-flex w-fit min-w-0 cursor-pointer items-center gap-2 rounded-full border border-ring-primary/20 bg-white px-4 py-2.5 text-sm font-semibold hover:border-ring-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary";
+const panelClass = customerUi.panel;
+const actionClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit min-w-0 rounded-full" });
 const unavailable = "Orders are temporarily unavailable. Please try again.";
 const orderDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
 const orderTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
@@ -311,11 +316,11 @@ function OrderRecords({ result, openReceipt, openPayment, refresh }: {
   );
 }
 
-export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled = false, guestOrdersEnabled = false, initialOrderId }: {
-  soundwaveEnabled?: boolean; placementCheckEnabled?: boolean; guestOrdersEnabled?: boolean;
-  initialOrderId?: string;
+export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = false, initialSelection }: {
+  soundwaveEnabled?: boolean; guestOrdersEnabled?: boolean;
+  initialSelection: Selection;
 }) {
-  const [selection, setSelection] = useState<Selection>({ page: 1, orderId: initialOrderId });
+  const [selection, setSelection] = useState(initialSelection);
   const [view, setView] = useState<View>({ state: "loading" });
   const [uploadRing, setUploadRing] = useState<string>();
   const activeRequest = useRef<AbortController | null>(null);
@@ -427,12 +432,11 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
 
   return (
     <section className="mt-6" aria-busy={view.state === "loading"}>
-      {view.state === "loading" && <p role="status">Loading orders…</p>}
+      {view.state === "loading" && <CustomerLoading>Loading orders…</CustomerLoading>}
       {view.state === "signed-out" && (
-        <div className={panelClass}>
-          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Sign in to view your orders</h2>
-          <Link href="/profile" className={`${actionClass} mt-4`}>Go to Account</Link>
-        </div>
+        <CustomerAccess titleRef={heading} title={selection.orderId ? "Open your order" : "Your orders"}
+          description="Sign in to view your order details, payments and delivery updates."
+          href={accountSignInHref(accountOrderStatusHref(selection))} />
       )}
       {view.state === "identity-required" && (
         <div className={panelClass}>
@@ -443,14 +447,10 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
         </div>
       )}
       {view.state === "error" && (
-        <div className={panelClass}>
-          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Could not load this page</h2>
-          <p role="alert" className="mt-2 text-sm">{view.message}</p>
-          <div className="mt-4 flex flex-wrap gap-3">
+        <CustomerState titleRef={heading} title="Could not load this page" description={view.message} error>
             <button type="button" className={actionClass} onClick={() => select({ ...selection })}>Try again</button>
             {selection.orderId && backButton()}
-          </div>
-        </div>
+        </CustomerState>
       )}
       {view.state === "list" && (
         <>
@@ -646,6 +646,10 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
                   <Info caption="Personalization">{version.personalizationPackage === "NONE"
                     ? "No personalization" : personalizationLabels[version.personalizationPackage]}</Info>
                 </dl>
+                {version.draft && version.personalizationPackage !== "NONE" && view.result.order.status === "DESIGN_IN_PROGRESS" && (
+                  <AccountRingDraft key={version.draft.revision} order={view.result.order.id} ring={view.result.ring.id}
+                    version={version.id} buttonClass={actionClass} onSaved={() => select({ ...selection })} />
+                )}
                 {version.isCurrent && version.personalizationPackage !== "NONE" && (
                   <AccountSourceProcessing orderId={view.result.order.id} ringId={view.result.ring.id} versionId={version.id}
                     key={version.id} buttonClass={actionClass} />
@@ -654,14 +658,13 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
                   <>
                     <AccountRingConstraints orderId={view.result.order.id} ringId={view.result.ring.id} versionId={version.id}
                       buttonClass={actionClass} />
-                    {placementCheckEnabled && (
-                      <Link className={`${actionClass} mt-3`} prefetch={false} href={{
-                        pathname: `/orders/${view.result.order.id}/personalize`,
-                        query: { ring: view.result.ring.id, version: version.id },
-                      }}>
-                        Check Fingerprint placement
-                      </Link>
-                    )}
+                    <Link className={`${actionClass} mt-3`} prefetch={false} href={{
+                      pathname: `/orders/${view.result.order.id}/personalize`,
+                      query: { ring: view.result.ring.id, version: version.id },
+                    }}>
+                      Check Fingerprint placement
+                    </Link>
+
                   </>
                 )}
                 {view.result.soundwaveSourceAvailable && version.isCurrent && version.personalizationPackage === "SOUNDWAVE" && (

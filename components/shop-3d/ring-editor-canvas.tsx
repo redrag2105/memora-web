@@ -76,6 +76,7 @@ type RingEditorCanvasProps = {
   onZoomChange?: ViewZoomChange;
   /** Locks the visible personalization and hides the package preview buttons. */
   lockedSurface?: EngravableBio;
+  showEngravingControls?: boolean;
 };
 
 type CanvasCursor = "default" | "grab" | "grabbing";
@@ -226,7 +227,7 @@ function Scene({
   offsetX: number;
   preview: boolean;
   autoRotate: boolean;
-  activeSurface: EngravableBio;
+  activeSurface: EngravableBio | null;
 }) {
   const groupRef = useRef<Group | null>(null);
   const cameraRef = useRef<ThreePerspectiveCamera | null>(null);
@@ -365,6 +366,7 @@ export function RingEditorCanvas({
   variant = "studio",
   onZoomChange,
   lockedSurface,
+  showEngravingControls = true,
 }: RingEditorCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const targetZRef = useRef(CAM_Z_DEFAULT);
@@ -377,7 +379,7 @@ export function RingEditorCanvas({
   const [activeSurface, setActiveSurface] = useState<EngravableBio>(
     lockedSurface ?? "fingerprint",
   );
-  const displayedSurface = lockedSurface ?? activeSurface;
+  const displayedSurface = lockedSurface ?? (showEngravingControls ? activeSurface : null);
   const preview = variant === "preview";
   const frameLoopMode = !preview || autoRotate ? "always" : "demand";
 
@@ -493,11 +495,11 @@ export function RingEditorCanvas({
           className={cn(
             "pointer-events-auto absolute z-10 flex gap-2.5",
             preview
-              ? "bottom-4 left-1/2 -translate-x-1/2 flex-row items-center"
+              ? "top-[4.25rem] right-4 flex-row items-center md:right-6"
               : "top-[min(42%,18rem)] left-4 flex-col md:left-6",
           )}
         >
-          {!lockedSurface
+          {showEngravingControls && !lockedSurface
             ? (
                 [
                   {

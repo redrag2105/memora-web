@@ -91,3 +91,10 @@ export function readAccountSessionCookie(cookieHeader: string | null, secret: Bu
   const cookie = cookieHeader?.split(";").map((entry) => entry.trim()).find((entry) => entry.startsWith(prefix));
   return decodeAccountSession(cookie?.slice(prefix.length), secret);
 }
+
+export function accountSessionCookie(origin: string, secret: Buffer, session?: AccountSession) {
+  const value = session ? encodeAccountSession(session, secret) : "";
+  const maxAge = session ? Math.max(0, Math.floor((session.expiresAt - Date.now()) / 1000)) : 0;
+  const secure = origin.startsWith("https:") ? "; Secure" : "";
+  return `${ACCOUNT_SESSION_COOKIE}=${value}; Path=/api/account; Max-Age=${maxAge}; HttpOnly${secure}; SameSite=Lax`;
+}

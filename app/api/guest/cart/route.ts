@@ -6,7 +6,6 @@ import {
 import { matchesAccountCartAdd, readAccountCartAddReceipt, readActiveCart } from "../../../../lib/catalog/account-cart.ts";
 import { estimatePublicRing, PublicRingEstimateError } from "../../../../lib/catalog/public-ring-estimate.ts";
 import { retailCarePlanCode } from "../../../../lib/catalog/retail-care-plan.ts";
-import { isMemoraPublicStandardStoneEstimatesEnabled } from "../../../../lib/deployment-config.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
 import { duplicateDraft, DuplicateDraftUpstreamError } from "../../../../server/cart/duplicate-draft.ts";
 import { CartPriceChanged, quotedRingCartBody } from "../../../../server/cart/quoted-ring.ts";
@@ -191,10 +190,13 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
             }
             throw error;
           }
-          if (!(await selectionIsCurrent())) return changed();
+          if (!command.preview && !(await selectionIsCurrent())) return changed();
           const review = readGuestCartReview(result, selected);
+          if (command.preview) return respond(review);
           const checkoutTicket = review.isValid && isGuestOrdersEnabled() &&
-            issueCheckoutReview(review.checkoutQuote, selected, { scope: "guest", token: session.token }, config.secret);
+            issueCheckoutReview(review.checkoutQuote, selected.map((item) => ({
+              ...item, personalizationPackage: item.configuration?.personalizationPackage ?? "NONE",
+            })), { scope: "guest", token: session.token }, config.secret);
           return respond(checkoutTicket ? { ...review, checkoutTicket } : review);
         }
         const source = current.items.find(({ draftId }) => command.draftId === draftId);
@@ -227,7 +229,7 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
       if ("estimatedPrice" in selection.data) {
         const chosen = selection.data;
         const body = await quotedRingCartBody(chosen, (path) => fetchApi(path, "GET"),
-          (path, input) => fetchApi(path, "POST", input), isMemoraPublicStandardStoneEstimatesEnabled());
+          (path, input) => fetchApi(path, "POST", input));
         const current = await readCart();
         assertCartNotExpired(readGuestCart(current));
         const before = readActiveCart(current);

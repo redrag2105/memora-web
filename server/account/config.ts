@@ -20,7 +20,3 @@ export function getAccountConfig(env = process.env): AccountConfig | null {
     origin: origin ?? undefined,
   };
 }
-
-export function isFingerprintPlacementCheckEnabled(env = process.env) {
-  return env.MEMORA_ACCOUNT_FP_PLACEMENT_CHECK === "true";
-}

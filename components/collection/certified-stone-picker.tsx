@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { certifiedStonePage, type CertifiedStoneView } from "@/lib/catalog/public-certified-stones";
 import { formatVND } from "@/lib/formatters";
+import { useCatalogRequest } from "./use-catalog-request";
 
 const actionClass = "rounded-full border border-ring-primary/25 bg-white px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring-primary disabled:opacity-60";
 
@@ -13,46 +14,19 @@ export function CertifiedStonePicker({ templateId, variantId, slotNumber, select
   selected: CertifiedStoneView | undefined;
   onSelect: (stone?: CertifiedStoneView) => void;
 }) {
-  const request = useRef<AbortController | null>(null);
-  const [result, setResult] = useState<{ items: CertifiedStoneView[]; nextOffset: number | null }>();
-  const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState(false);
   const [offset, setOffset] = useState(0);
-  useEffect(() => () => request.current?.abort(), []);
-
-  async function load(next: number) {
-    if (request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setPending(true);
-    setFailure(false);
-    try {
-      const params = new URLSearchParams({ templateId, variantId, slotNumber: String(slotNumber), offset: String(next) });
-      const response = await fetch(`/api/catalog/certified-stones?${params}`, {
-        cache: "no-store", credentials: "omit", signal: controller.signal,
-      });
-      if (!response.ok) throw new Error("Availability request failed");
-      const page = certifiedStonePage.parse(await response.json());
-      if (page.items.some((stone) => stone.slotNumber !== slotNumber) || (page.nextOffset !== null && page.nextOffset <= next)) {
-        throw new Error("Availability does not match the selected ring");
-      }
-      if (controller.signal.aborted) return;
-      setResult(page);
-      setOffset(next);
-    } catch {
-      if (!controller.signal.aborted) setFailure(true);
-    } finally {
-      if (request.current === controller) request.current = null;
-      if (!controller.signal.aborted) setPending(false);
-    }
-  }
+  const params = new URLSearchParams({ templateId, variantId, slotNumber: String(slotNumber), offset: String(offset) });
+  const { data, loading: pending, error, refresh } = useCatalogRequest(`/api/catalog/certified-stones?${params}`, undefined, 0, 15_000);
+  const page = certifiedStonePage.safeParse(data).data;
+  const result = page && page.items.every((stone) => stone.slotNumber === slotNumber) &&
+    (page.nextOffset === null || page.nextOffset > offset) ? page : undefined;
+  const failure = error || (data !== undefined && !result);
 
   return (
     <div className="mt-4 min-w-0 space-y-3">
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={actionClass} disabled={pending} onClick={() => void load(0)}>
-          {pending ? "Checking availability…" : result ? "Refresh certified stones" : "Check available certified stones"}
-        </button>
+        {pending && <p role="status" className="text-sm text-shop-muted">Loading certified stones…</p>}
+        {failure && <button type="button" className={actionClass} onClick={refresh}>Retry availability</button>}
         {selected && <button type="button" className={actionClass} onClick={() => onSelect()}>Remove certified stone</button>}
       </div>
       {selected && <p role="status" className="wrap-anywhere text-sm font-semibold">
@@ -72,7 +46,7 @@ export function CertifiedStonePicker({ templateId, variantId, slotNumber, select
           </ul> : <p role="status" className="text-sm">{offset || result.nextOffset
             ? "No priced certificates on this page." : "No priced certified stones are available for this ring."}</p>}
           {result.nextOffset !== null && <button type="button" className={`w-fit ${actionClass}`} disabled={pending}
-            onClick={() => void load(result.nextOffset ?? 0)}>Next stones</button>}
+            onClick={() => setOffset(result.nextOffset ?? 0)}>Next stones</button>}
         </div>
       )}
     </div>

@@ -1,14 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AccountField as Field, accountPrimaryButton as primaryButton, accountTextButton as textButton } from "@/components/account/account-form";
 import { buttonVariants } from "@/components/ui/button";
 import { CustomerLoading, CustomerNotice } from "@/components/ui/customer-feedback";
-import { CustomerMasthead, CustomerPageHeading } from "@/components/ui/customer-page";
+import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { accountClient, accountSessionChanged, getAccountSessionChannel, type SettledAccountSession } from "@/lib/account-client";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import { googleStartPath } from "@/lib/account-google";
+import { accountFlowHref } from "@/lib/account-destination";
+import googleMark from "./google-mark.png";
 
 type Mode = "login" | "register" | "verify";
 type Action = Mode | "resend" | "logout" | "profile" | "phone" | "password" | "disconnect-google" | "logout-all";
@@ -29,13 +33,16 @@ function codeNotice(expiresInSeconds?: number) {
   return `Check your email for a six-digit code. It expires in ${expiresIn} ${unit}${expiresIn === 1 ? "" : "s"}.`;
 }
 
-export function MemoraAccount({ consultationEnabled }: { consultationEnabled: boolean }) {
+export function MemoraAccount({ consultationEnabled, googleAvailable, destination }: {
+  consultationEnabled: boolean; googleAvailable: boolean; destination?: string;
+}) {
   const [session, setSession] = useState<SettledAccountSession | null>(null);
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [checking, setChecking] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const [pending, setPending] = useState<Action | null>(null);
+  const [openingGoogle, setOpeningGoogle] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
@@ -78,15 +85,21 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
     channel?.addEventListener("message", receive);
     queueMicrotask(refresh);
     window.addEventListener("focus", refresh);
+    const restorePage = (event: PageTransitionEvent) => { if (event.persisted) setOpeningGoogle(false); };
+    window.addEventListener("pageshow", restorePage);
     return () => {
       active = false;
       ongoing.revision++;
       channel?.removeEventListener("message", receive);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", restorePage);
     };
   }, [checkSession]);
 
   const signedIn = session?.state === "signed-in" ? session.account : null;
+  useEffect(() => {
+    if (signedIn && destination) window.location.replace(destination);
+  }, [signedIn, destination]);
   const title = !session ? "Memora account" : signedIn ? "Your Memora account" : screens[mode].title;
 
   useEffect(() => {
@@ -256,7 +269,6 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
 
   return (
     <main className={cn(customerUi.page, "px-4 pb-16 sm:px-8")}>
-      <div className="-mx-4 sm:-mx-8"><CustomerMasthead /></div>
       <section
         aria-labelledby="memora-account-title"
         className={cn(customerUi.panel, "mx-auto mt-8 w-full max-w-md sm:mt-14 sm:p-8")}
@@ -303,6 +315,7 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
               <Link href="/order-status" className={textButton}>Orders</Link>
               <Link href="/account/claims" className={textButton}>Claims</Link>
               <Link href="/account/memory" className={textButton}>My Memories</Link>
+              <Link href="/privacy/requests" className={textButton}>Privacy requests</Link>
               {consultationEnabled && <Link href="/consultation?view=account" prefetch={false} className={textButton}>Consultation</Link>}
               <details>
                 <summary className={customerUi.disclosure}>Change password</summary>
@@ -356,7 +369,7 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
           <>
             {mode === "verify" && !feedback && <p className="mt-3 text-sm">Enter the six-digit verification code from your email.</p>}
             <form key={mode} method="post" onSubmit={submit} aria-busy={Boolean(pending)} className="mt-6">
-              <fieldset className="grid min-w-0 gap-4" disabled={Boolean(pending)}>
+              <fieldset className="grid min-w-0 gap-4" disabled={Boolean(pending) || openingGoogle}>
                 {mode === "register" && <Field label="Full name" name="fullName" autoComplete="name" maxLength={150} required />}
                 <Field
                   label="Email address"
@@ -387,15 +400,28 @@ export function MemoraAccount({ consultationEnabled }: { consultationEnabled: bo
                 )}
               </fieldset>
             </form>
+            {googleAvailable && mode !== "verify" && (
+              <form action={accountFlowHref(googleStartPath, destination)} method="post" className="mt-4" aria-busy={openingGoogle}
+                onSubmit={(event) => {
+                  if (openingGoogle || pending) { event.preventDefault(); return; }
+                  setOpeningGoogle(true);
+                }}>
+                <button type="submit" disabled={Boolean(pending) || openingGoogle}
+                  className={buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-full gap-2.5" })}>
+                  <Image src={googleMark} width={18} height={18} alt="" unoptimized />
+                  {openingGoogle ? "Opening Google…" : "Continue with Google"}
+                </button>
+              </form>
+            )}
             <div className={cn(customerUi.actionArea, "mt-6 gap-y-1 border-t border-customer-border/25 pt-4")}>
               {mode === "login" ? (
                 <>
-                  <Link href="/forgot-password" className={textButton}>Forgot password?</Link>
-                  <button type="button" disabled={Boolean(pending)} className={textButton} onClick={() => chooseMode("register")}>Create an account</button>
-                  <button type="button" disabled={Boolean(pending)} className={textButton} onClick={() => chooseMode("verify")}>Enter a verification code</button>
+                  <Link href={accountFlowHref("/forgot-password", destination)} className={textButton}>Forgot password?</Link>
+                  <button type="button" disabled={Boolean(pending) || openingGoogle} className={textButton} onClick={() => chooseMode("register")}>Create an account</button>
+                  <button type="button" disabled={Boolean(pending) || openingGoogle} className={textButton} onClick={() => chooseMode("verify")}>Enter a verification code</button>
                 </>
               ) : (
-                <button type="button" disabled={Boolean(pending)} className={textButton} onClick={() => chooseMode("login")}>Back to sign in</button>
+                <button type="button" disabled={Boolean(pending) || openingGoogle} className={textButton} onClick={() => chooseMode("login")}>Back to sign in</button>
               )}
             </div>
           </>

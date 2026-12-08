@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { accountSignInHref } from "@/lib/account-destination";
+import { CustomerAccess } from "@/components/ui/customer-access";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
@@ -165,11 +167,12 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
           aria-busy={context.state === "loading" || check.state === "checking" || check.state === "saving"}
         >
           {context.state === "loading" && <p role="status">Loading engraving placement…</p>}
-          {context.state === "error" && (
-            <>
+          {context.state === "error" && (context.signIn
+            ? <CustomerAccess title="Continue editing this ring" description={context.message}
+              href={accountSignInHref(`/orders/${orderId}/personalize?${new URLSearchParams({ ring: ringId, version: versionId })}`)} />
+            : <>
               <p role="alert" className="wrap-anywhere text-sm">{context.message}</p>
               <div className="mt-4 flex flex-wrap gap-3">
-                {context.signIn && <Link className={buttonClass} href="/account">Sign in</Link>}
                 <button type="button" className={buttonClass} onClick={() => void load()}>Reload placement</button>
               </div>
             </>

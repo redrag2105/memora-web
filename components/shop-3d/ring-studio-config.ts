@@ -13,7 +13,7 @@ export type RingSize = "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12";
 /** MF-01 permits exactly one personalization package per Ring Item. */
 export type BioOption = "none" | "fingerprint" | "soundwave";
 
-/** Personalization artwork supported by the MF-01 prototype. */
+/** Personalization artwork supported by the ring renderer. */
 export type EngravableBio = "fingerprint" | "soundwave";
 
 export type EngravingPlacement = "outer" | "inner";

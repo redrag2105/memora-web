@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { accountClient } from "@/lib/account-client";
+import { accountSignInHref } from "@/lib/account-destination";
+import { accountOrderStatusHref } from "@/lib/account-orders";
 import { accountOrderTimelineSchema, type AccountOrderTimeline } from "@/lib/account-order-timeline";
 
-type ActivityView = { state: "idle" | "loading" } | { state: "error"; message: string } |
+type ActivityView = { state: "idle" | "loading" } | { state: "error"; message: string; signIn?: boolean } |
   { state: "ready"; result: AccountOrderTimeline };
 
 const unavailable = "Order activity is temporarily unavailable. Please try again.";
@@ -50,7 +53,7 @@ export function AccountOrderTimelinePanel({ orderId, buttonClass, panelClass }: 
 
       const message = response.status === 401 ? "Sign in to view order activity."
         : response.status === 404 ? "Activity for this order is unavailable." : unavailable;
-      setView({ state: "error", message });
+      setView({ state: "error", message, signIn: response.status === 401 });
     } catch {
       if (!signal.aborted) setView({ state: "error", message: unavailable });
     } finally {
@@ -64,6 +67,8 @@ export function AccountOrderTimelinePanel({ orderId, buttonClass, panelClass }: 
       <div className="mt-2 text-sm" aria-busy={view.state === "loading"}>
         {view.state === "loading" && <p role="status">Checking order activity…</p>}
         {view.state === "error" && <p role="alert">{view.message}</p>}
+        {view.state === "error" && view.signIn && <Link className={`${buttonClass} mt-3`}
+          href={accountSignInHref(accountOrderStatusHref({ orderId, page: 1 }))}>Sign in</Link>}
         {view.state === "ready" && (
           <ol className="divide-y divide-ring-primary/12" aria-label="Recorded order events" aria-live="polite">
             {view.result.events.map(({ code, occurredAt }) => (

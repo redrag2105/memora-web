@@ -1,24 +1,28 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { z } from "zod";
 import { AccountMemoryCards } from "@/components/account/account-memory-cards";
-import { MemoraLogo } from "@/components/ui/memora-logo";
+import { CustomerPageHeading } from "@/components/ui/customer-page";
+import { buttonVariants } from "@/components/ui/button";
 import { getAccountConfig } from "@/server/account/config";
+import { customerUi } from "@/lib/ui/memora-tw";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Memory cards | Memora", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
-export default function AccountMemoryPage() {
+export default async function AccountMemoryPage({ searchParams }: { searchParams: Promise<{ card?: string | string[]; page?: string | string[] }> }) {
   if (!getAccountConfig()) notFound();
+  const { card, page } = await searchParams;
+  const selection = { cardId: z.uuid().safeParse(card).data,
+    page: z.string().regex(/^[1-9]\d{0,8}$/).transform(Number).safeParse(page).data ?? 1 };
   return (
-    <main className="min-h-svh bg-ring-background px-5 pb-14 text-ring-primary sm:px-8">
-      <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 py-6">
-        <Link href="/" aria-label="Memora home"><MemoraLogo /></Link>
-        <Link href="/account" className="text-sm font-semibold underline underline-offset-4">Back to Account</Link>
-      </header>
-      <div className="mx-auto mt-8 max-w-3xl sm:mt-12">
-        <h1 className="font-serif text-4xl leading-tight sm:text-5xl">Memory cards</h1>
-        <AccountMemoryCards />
+    <main className={cn(customerUi.page, "pb-16")}>
+      <div className={cn(customerUi.container, "max-w-4xl pt-8 sm:pt-12")}>
+        <Link href="/profile" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "mb-2 px-2" })}>My Memora</Link>
+        <CustomerPageHeading>Memory Cards</CustomerPageHeading>
+        <AccountMemoryCards key={JSON.stringify(selection)} initialSelection={selection} />
       </div>
     </main>
   );

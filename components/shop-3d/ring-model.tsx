@@ -22,7 +22,7 @@ type RingModelProps = {
   config: RingStudioConfig;
   autoRotate?: boolean;
   /** Which biometric surface mesh is visible (defaults from config.engraving). */
-  activeSurface?: EngravableBio;
+  activeSurface?: EngravableBio | null;
 };
 
 function configureMap(
@@ -611,7 +611,7 @@ function LoadedRingModel({
 }
 
 /**
- * Catalog GLBs are optional in prototype mode. Keep loader hooks isolated in a
+ * Keep catalog GLB loader hooks isolated in a
  * child component so an absent URL renders deterministic procedural geometry
  * instead of requesting the legacy, nonexistent `/models/ring.glb` asset.
  */

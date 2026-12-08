@@ -7,7 +7,8 @@ const qrToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const otp = z.string().regex(/^\d{6}$/);
 const sessionStatus = z.enum(["CREATED", "VERIFIED", "EXPIRED", "COMPLETED", "CANCELLED"]);
 const status = sessionStatus.or(z.enum(["NOT_STARTED", "RECOVERY_IN_PROGRESS"]));
-const body = { orderId: id };
+const fulfillmentMode = z.enum(["DELIVERY", "PICKUP"]);
+const body = { orderId: id, fulfillmentMode: fulfillmentMode.default("DELIVERY") };
 const challengeBody = { challengeId: id, maskedEmail: z.string().min(3).max(254) };
 const proof = z.string().regex(/^\d{13}\.[a-f0-9]{64}$/);
 
@@ -24,7 +25,7 @@ export const deliveryQrChallenge = z.object({ ...challengeBody, expiresAt: z.int
 export const replacedDeliveryQr = z.object({ state: z.literal("replaced") });
 
 export const orderForDeliveryQr = z.object({ statusCode: z.literal(200), data: z.object({
-  id, status: z.string(), fulfillmentMode: z.literal("DELIVERY"),
+  id, status: z.string(), fulfillmentMode,
   items: z.array(z.object({ personalizationPackage: z.string() })).max(2).optional(),
 }) });
 export const deliveryProgress = z.object({ statusCode: z.literal(200), data: z.object({

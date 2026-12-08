@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { cartCheckoutQuote, readCartCheckoutQuote } from "./cart-checkout-quote.ts";
-import { checkoutTicket } from "./cart-order.ts";
+import { checkoutNotice, checkoutTicket } from "./cart-order.ts";
 import { publicRingPackageSchema, storefrontTemplateCodeSchema } from "./public-catalog.ts";
 import { retailCarePlanCode, retailCarePlanQuote } from "./retail-care-plan.ts";
 
@@ -50,12 +50,13 @@ const checkoutIssue = z.object({
   draftId: z.uuid(), code: z.enum(["PRICE_CHANGED", "REPRICING_FAILED", "DRAFT_NOT_IN_CART"]),
 });
 export const accountCartReviewInput = z.strictObject({
+  preview: z.literal(true).optional(),
   selected: z.array(z.strictObject({ draftId: z.uuid(), reviewKey: digest })).min(1).max(2)
     .refine((items) => new Set(items.map(({ draftId }) => draftId.toLowerCase())).size === items.length),
 });
 export const accountCartReviewResult = z.discriminatedUnion("isValid", [
   z.object({ isValid: z.literal(true), totalEstimatedPrice: money.positive(), checkoutQuote: cartCheckoutQuote.optional(),
-    checkoutTicket: checkoutTicket.optional() }),
+    checkoutTicket: checkoutTicket.optional(), preP1Notice: checkoutNotice.optional() }),
   z.object({ isValid: z.literal(false), totalEstimatedPrice: money.positive().optional(), issues: z.array(checkoutIssue).min(1).max(2) }),
 ]);
 export type AccountCartReview = z.infer<typeof accountCartReviewResult>;

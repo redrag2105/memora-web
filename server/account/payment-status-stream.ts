@@ -10,10 +10,6 @@ const successEvent = z.object({ orderId: z.uuid(), transactionId: z.uuid(), stat
 const frameLimit = 4_096;
 const streamLimit = 32_768;
 
-export function paymentStatusStreamEnabled() {
-  return process.env.MEMORA_ACCOUNT_PAYMENT_STATUS_STREAM === "true";
-}
-
 export function canWatchPayosAttempt(payload: unknown, payment: AccountPaymentView["payment"]) {
   if (payment.status !== "PENDING" || payment.transactionType !== "PAYMENT" || payment.amount <= 0 ||
       payment.paymentMethod !== "PAYOS" || !invoiceStages.has(payment.paymentStage)) return false;

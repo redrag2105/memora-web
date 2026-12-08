@@ -1,43 +1,37 @@
-import { RingStudioPage } from "@/components/shop";
-import { getProductById as getMockProductById } from "@/components/shop/product-data";
-import { getProductById } from "@/lib/catalog/products";
+import { notFound } from "next/navigation";
+import { PublishedRingDesigner } from "@/components/shop/designer/published-ring-designer";
+import {
+  publicCatalogMaterialCodeSchema, publicRingTemplateIdSchema,
+} from "@/lib/catalog/public-catalog";
+import { studioChapterSchema } from "@/lib/catalog/studio-retail";
+import { loadPublishedCollection, loadPublishedRing, loadStudioRing } from "@/server/catalog/published-ring";
 
 type DesignProductPageProps = {
   params: Promise<{
     productId: string;
   }>;
+  searchParams: Promise<{ collection?: string; material?: string }>;
 };
 
 export default async function DesignProductPage({
   params,
+  searchParams,
 }: DesignProductPageProps) {
   const { productId } = await params;
-  const catalogProduct = await getProductById(productId);
-
-  if (catalogProduct) {
-    return (
-      <RingStudioPage
-        productId={catalogProduct.id}
-        productName={catalogProduct.name}
-        basePrice={catalogProduct.basePrice}
-        model3dUrl={catalogProduct.model3dUrl || undefined}
-        baseMaterialId={catalogProduct.baseMaterialId || undefined}
-        availableMaterials={catalogProduct.availableMaterials ?? []}
-        availableGemstones={catalogProduct.availableGemstones ?? []}
-      />
-    );
-  }
-
-  const mock = getMockProductById(productId);
-  if (mock) {
-    return (
-      <RingStudioPage
-        productId={mock.id}
-        productName={mock.name}
-        basePrice={mock.price}
-      />
-    );
-  }
-
-  return <RingStudioPage productId={productId} />;
+  if (!publicRingTemplateIdSchema.safeParse(productId).success) notFound();
+  const query = await searchParams;
+  const material = publicCatalogMaterialCodeSchema.safeParse(query.material).data;
+  const chapter = studioChapterSchema.safeParse(query.collection).data;
+  const [ring, collection] = await Promise.all([
+    loadPublishedRing(productId), chapter ? loadPublishedCollection(chapter) : null,
+  ]);
+  if (!ring) notFound();
+  if (collection?.state === "unavailable") throw new Error("Published collection unavailable");
+  if (collection && (collection.state !== "ready" || !collection.matches.some(({ id }) => id === ring.id))) notFound();
+  const selectedMaterial = material ?? collection?.material.materialCode;
+  const studioRing = await loadStudioRing(ring, chapter, selectedMaterial);
+  return <PublishedRingDesigner key={`${ring.id}:${material ?? ""}:${chapter ?? ""}`}
+    collectionHref={chapter ? `/collection/${chapter}#pieces` : "/collection"}
+    initialRing={studioRing}
+  />;
 }

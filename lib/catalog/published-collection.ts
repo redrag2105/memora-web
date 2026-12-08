@@ -1,20 +1,26 @@
+import { z } from "zod";
 import {
-  filterPublicRingTemplatesByMaterial,
   listPublicCatalogMaterials,
   listPublicRingTemplates,
+  readPublicRingVariants,
   type PublicCatalogMaterial,
   type PublicRingTemplate,
 } from "./public-catalog.ts";
 
-const materialByChapter = {
-  aurelia: "YG18K",
-  "rose-memory": "RG18K",
-  nocturne: null,
+const codeByChapter = {
+  aurelia: "AURELIA",
+  "rose-memory": "ROSERAIE",
+  nocturne: "NOCTURNE",
   lavender: null,
 } as const;
+const collections = z.object({ statusCode: z.literal(200), data: z.array(z.object({ code: z.string() })) });
+const detail = z.object({ statusCode: z.literal(200), data: z.object({
+  code: z.string(),
+  templates: z.array(z.object({ templateId: z.uuid(), templateCode: z.string(), variantIds: z.array(z.uuid()).min(1) })),
+}) });
 
-export function isCollectionChapter(id: string): id is keyof typeof materialByChapter {
-  return Object.hasOwn(materialByChapter, id);
+export function isCollectionChapter(id: string): id is keyof typeof codeByChapter {
+  return Object.hasOwn(codeByChapter, id);
 }
 
 export type PublishedCollectionPieces =
@@ -26,16 +32,36 @@ export async function readPublishedCollectionPieces(
   id: string,
   read: (path: string) => Promise<unknown>,
 ): Promise<PublishedCollectionPieces> {
-  const code = isCollectionChapter(id) && materialByChapter[id];
+  const code = isCollectionChapter(id) && codeByChapter[id];
   if (!code) return { state: "unmapped" };
 
   try {
-    const [materials, templates] = await Promise.all([listPublicCatalogMaterials(read), listPublicRingTemplates(read)]);
-    const material = materials.find(({ materialCode }) => materialCode === code);
+    const { data } = collections.parse(await read("/catalog/collections"));
+    const listed = data.filter((entry) => entry.code === code);
+    if (!listed.length) return { state: "unmapped" };
+    if (listed.length !== 1) return { state: "unavailable" };
+    const [response, allMaterials, templates] = await Promise.all([
+      read(`/catalog/collections/${code}`), listPublicCatalogMaterials(read), listPublicRingTemplates(read),
+    ]);
+    const collection = detail.parse(response).data;
+    if (collection.code !== code || new Set(collection.templates.map(({ templateId }) => templateId)).size !== collection.templates.length) {
+      return { state: "unavailable" };
+    }
+    const outcomes = await Promise.allSettled(templates.flatMap((ring) => {
+      const member = collection.templates.find(({ templateId, templateCode }) => templateId === ring.id && templateCode === ring.templateCode);
+      if (!member) return [];
+      return [readPublicRingVariants(ring.id, read).then((variants) => ({
+        ring, variants: variants.filter((variant) => member.variantIds.includes(variant.id)),
+      }))];
+    }));
+    const verified = outcomes.flatMap((entry) => entry.status === "fulfilled" ? [entry.value] : []);
+    const variants = verified.flatMap((entry) => entry.variants);
+    const materials = allMaterials.filter(({ id }) => variants.some(({ materialId }) => materialId === id));
+    const material = materials[0];
     if (!material) return { state: "unavailable" };
-
-    const match = await filterPublicRingTemplatesByMaterial(templates, material.id, read);
-    return { state: "ready", material, ...match };
+    return { state: "ready", material,
+      matches: verified.filter((entry) => entry.variants.some(({ materialId }) => allMaterials.some(({ id }) => id === materialId))).map(({ ring }) => ring),
+      uncheckedCount: outcomes.length - verified.length };
   } catch {
     return { state: "unavailable" };
   }

@@ -1,7 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { orderPaymentInput, orderPaymentQuery, orderPaymentReceipt } from "../../lib/order-payment.ts";
 import { pendingPayOsOrder, readPayableOrder, readPendingPayOsLink } from "../../lib/pay-os-resume.ts";
-import { isGuestOrderPaymentsEnabled } from "../guest/config.ts";
 import { GuestOrderUpstreamError, guestOrdersJson as respond, guestOrdersRequest, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { getAccountConfig } from "./config.ts";
 import { readAccountSessionCookie } from "./session.ts";
@@ -13,7 +12,7 @@ const uncertain = "The PayOS link could not be confirmed. Check the current paym
 export async function orderPaymentRoute(request: Request, scope: "account" | "guest") {
   const guestConfig = scope === "guest" ? guestOrdersRequest(request) : null;
   const config = scope === "guest" ? guestConfig : getAccountConfig();
-  if (!config || (scope === "guest" && !isGuestOrderPaymentsEnabled())) return respond({ error: unavailable }, 404);
+  if (!config) return respond({ error: unavailable }, 404);
   const url = new URL(request.url);
   const origin = config.origin ?? url.origin;
   const post = request.method === "POST";

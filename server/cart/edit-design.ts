@@ -1,0 +1,112 @@
+import { z } from "zod";
+import { getAccountConfig } from "../account/config";
+import { readAccountSessionCookie } from "../account/session";
+import { readGuestOrdersBody } from "../guest/orders-http";
+import { isGuestCartEnabled } from "../guest/config";
+import { readGuestSession } from "../guest/session";
+import { loadStudioRing } from "../catalog/published-ring";
+import { readActiveCart, readAccountCartAddReceipt, matchesAccountCartAdd } from "@/lib/catalog/account-cart";
+import { cartDesignEditor, cartDesignUpdate } from "@/lib/catalog/cart-design";
+import { listPublicRingTemplates } from "@/lib/catalog/public-catalog";
+import { readPublicCertifiedStones } from "@/lib/catalog/public-certified-stones";
+import { calculateMemoraPublicPriceEstimate, readMemoraPublicApi } from "@/lib/memora-public-api";
+import { quotedRingCartBody, CartPriceChanged } from "./quoted-ring";
+
+const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+const failure = (error: string, status: number) => json({ error }, status);
+const changed = "This ring changed. Reopen it from your cart before saving again.";
+
+export async function editCartDesign(request: Request, scope: "guest" | "account", write = false) {
+  const config = getAccountConfig();
+  if (!config || (scope === "guest" && !isGuestCartEnabled())) return failure("Cart editing is unavailable.", 404);
+  const url = new URL(request.url);
+  if (write && (url.search || request.headers.get("Origin") !== (config.origin ?? url.origin))) {
+    return failure("This request could not be verified.", 403);
+  }
+  const cookies = request.headers.get("Cookie");
+  const account = scope === "account" && readAccountSessionCookie(cookies, config.secret);
+  const guest = scope === "guest" && readGuestSession(cookies, config.secret);
+  const credentials = new Headers({ Accept: "application/json" });
+  if (account && account.accessExpiresAt > Date.now()) credentials.set("Authorization", `Bearer ${account.accessToken}`);
+  else if (guest) credentials.set("X-Guest-Session", guest.token);
+  else return failure("Your cart session ended. Return to the cart to continue.", 401);
+  const update = write ? cartDesignUpdate.safeParse(await readGuestOrdersBody(request, 2048)).data : undefined;
+  const draftId = write ? update?.draftId : z.uuid().safeParse(url.searchParams.get("draft")).data;
+  if (!draftId || (!write && url.searchParams.size !== 1)) return failure("Choose a saved design.", 400);
+
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(22_000)]);
+  const readCart = async () => {
+    const response = await fetch(`${config.baseUrl}/cart`, { headers: credentials, cache: "no-store", redirect: "error", signal });
+    if (response.status !== 200) throw new Error("Cart unavailable");
+    return readActiveCart(await response.json());
+  };
+  let sent = false;
+  try {
+    const before = await readCart();
+    const current = before.items.find((item) => item.draftId === draftId);
+    if (!current || !current.updatedAt) return failure("This design is no longer available for editing.", 404);
+    const templates = await listPublicRingTemplates(readMemoraPublicApi);
+    const template = templates.find(({ templateCode }) => templateCode === current.templateCode);
+    if (!template) return failure("This ring is no longer available in the catalog.", 409);
+    if (update) {
+      const { selection, revision } = update;
+      if (current.updatedAt !== revision ||
+          selection.templateCode !== current.templateCode || selection.templateId !== template.id) return failure(changed, 409);
+      if (selection.variantId !== current.templateVariantId) {
+        return failure("The cart service cannot change the material of a saved ring yet. Choose the original material to save other changes.", 409);
+      }
+      const { templateVariantId, ...body } = await quotedRingCartBody(selection, readMemoraPublicApi, calculateMemoraPublicPriceEstimate);
+      const latest = await readCart();
+      const latestItem = latest.items.find((item) => item.draftId === draftId);
+      if (latest.id !== before.id || latestItem?.updatedAt !== revision || latestItem.templateVariantId !== templateVariantId) {
+        return failure(changed, 409);
+      }
+      credentials.set("Content-Type", "application/json");
+      sent = true;
+      const response = await fetch(`${config.baseUrl}/cart/items/${draftId}`, {
+        method: "PATCH", headers: credentials,
+        body: JSON.stringify(body), cache: "no-store", redirect: "error", signal,
+      });
+      if ([400, 404, 409, 422].includes(response.status)) return failure(changed, 409);
+      if (response.status !== 200) throw new Error("Update unavailable");
+      const responseBody = z.object({ statusCode: z.literal(200), data: z.unknown() }).parse(await response.json());
+      const receipt = readAccountCartAddReceipt({ ...responseBody, statusCode: 201 }, selection);
+      const after = await readCart();
+      const saved = after.items.find((item) => item.draftId === receipt.draftId);
+      if (after.id !== before.id || !saved || receipt.draftId !== draftId ||
+          !matchesAccountCartAdd(saved, selection) || saved.estimatedPrice !== receipt.estimatedPrice ||
+          receipt.estimatedPrice !== selection.estimatedPrice) throw new Error("Update could not be confirmed");
+      return json(receipt);
+    }
+    if (current.gemstoneSelections.length > 1) return failure("This design has more than one gemstone. Contact Memora to change it.", 409);
+    const ring = await loadStudioRing(template);
+    if (!ring.variants.some(({ id }) => id === current.templateVariantId)) return failure("The saved material is no longer available.", 409);
+    const stone = current.gemstoneSelections[0];
+    let certified;
+    if (stone?.certifiedGemstoneId) {
+      let offset: number | null = 0;
+      for (let page = 0; page < 5 && offset !== null && !certified; page += 1) {
+        const result = await readPublicCertifiedStones({ templateId: template.id, variantId: current.templateVariantId,
+          slotNumber: stone.slotNumber, offset }, readMemoraPublicApi);
+        certified = result?.items.find((item) => item.id === stone.certifiedGemstoneId && item.optionId === stone.gemstoneOptionId);
+        offset = result?.nextOffset ?? null;
+      }
+      if (!certified) return failure("The saved certified stone could not be verified. The design is still in your cart.", 409);
+    } else if (stone && !ring.standardStones?.some(({ variantId, optionId, slotNumber }) =>
+      variantId === current.templateVariantId && optionId === stone.gemstoneOptionId && slotNumber === stone.slotNumber) &&
+      !(ring.standardStone?.variantId === current.templateVariantId && ring.standardStone.optionId === stone.gemstoneOptionId &&
+        ring.standardStone.slotNumber === stone.slotNumber)) {
+      return failure("The saved gemstone could not be verified. The design is still in your cart.", 409);
+    }
+    return json(cartDesignEditor.parse({ ring, seed: {
+      draftId, revision: current.updatedAt, variantId: current.templateVariantId, targetSize: current.targetSize,
+      personalizationPackage: current.personalizationPackage, memoryEnabled: current.memoryEnabled,
+      carePlan: current.maintenancePlan === "POLISHING_3Y", certified,
+      standard: stone && !certified ? { optionId: stone.gemstoneOptionId, slotNumber: stone.slotNumber } : undefined,
+    } }));
+  } catch (error) {
+    if (error instanceof CartPriceChanged) return failure(error.message, 409);
+    return failure(sent ? "The update could not be confirmed. Open your cart to check the saved design."
+      : "The saved design is temporarily unavailable.", 502);
+  }
+}

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 -p 5175",
+    "dev": "next dev --hostname localhost -p 5176",
     "build": "next build",
     "postbuild": "node -e \"const fs = require('node:fs'); for (const file of ['.env', '.env.production']) fs.rmSync('.next/standalone/' + file, { force: true })\"",
     "start": "next start",

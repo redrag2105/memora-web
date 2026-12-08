@@ -2,8 +2,7 @@ import { z } from "zod";
 import { getAccountConfig, type AccountConfig } from "../../../../server/account/config.ts";
 import { readRecoveryCredential, recoveryCookie, recoveryIdPattern } from "../../../../server/account/recovery.ts";
 import {
-  ACCOUNT_SESSION_COOKIE,
-  encodeAccountSession,
+  accountSessionCookie,
   readAccountSessionCookie,
   type AccountSession,
 } from "../../../../server/account/session.ts";
@@ -63,10 +62,7 @@ function readSession(request: Request, config: AccountConfig) {
 }
 
 function writeSession(request: Request, config: AccountConfig, session?: AccountSession) {
-  const value = session ? encodeAccountSession(session, config.secret) : "";
-  const maxAge = session ? Math.max(0, Math.floor((session.expiresAt - Date.now()) / 1000)) : 0;
-  const secure = requestOrigin(request, config).startsWith("https:") ? "; Secure" : "";
-  return `${ACCOUNT_SESSION_COOKIE}=${value}; Path=/api/account; Max-Age=${maxAge}; HttpOnly${secure}; SameSite=Lax`;
+  return accountSessionCookie(requestOrigin(request, config), config.secret, session);
 }
 
 function sessionResponse(

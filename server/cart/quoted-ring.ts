@@ -7,7 +7,6 @@ export async function quotedRingCartBody(
   input: AccountCartAddSelection,
   read: Parameters<typeof estimatePublicRing>[1],
   calculate: Parameters<typeof estimatePublicRing>[2],
-  standardStoneEnabled: boolean,
 ) {
   const { estimatedPrice, memoryEnabled, gemstone, carePlan, ...selection } = input;
   const estimate = await estimatePublicRing({
@@ -15,9 +14,9 @@ export async function quotedRingCartBody(
     ...(gemstone?.certifiedGemstoneId
       ? { certifiedStone: { id: gemstone.certifiedGemstoneId, optionId: gemstone.optionId,
           slotNumber: gemstone.slotNumber, priceVersionId: gemstone.priceVersionId } }
-      : gemstone && { gemstoneOptionId: gemstone.optionId }),
+      : gemstone && { gemstoneOptionId: gemstone.optionId, gemstoneSlotNumber: gemstone.slotNumber }),
     ...(carePlan && { maintenancePlan: carePlan.code }),
-  }, read, calculate, standardStoneEnabled);
+  }, read, calculate);
   const quotedStone = estimate.gemstone;
   if ((selection.personalizationPackage === "NONE" && estimate.breakdown.personalizationFee !== 0) ||
       quotedStone?.optionId !== gemstone?.optionId || quotedStone?.slotNumber !== gemstone?.slotNumber ||

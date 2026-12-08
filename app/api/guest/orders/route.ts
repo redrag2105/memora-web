@@ -5,9 +5,8 @@ import { canResumePayOs } from "../../../../lib/pay-os-resume.ts";
 import { productionAuthorizationStatus, productionAuthorizationUnavailable, readOrderProductionView } from "../../../../lib/order-production-lock.ts";
 import { pickupAppointmentRoute, pickupBookingFields } from "../../../../server/account/pickup-appointment.ts";
 import { readSalesDocumentPdf, salesDocumentDownload } from "../../../../server/account/sales-document.ts";
-import { isGuestOrderInvoiceEnabled, isGuestOrderPaymentsEnabled } from "../../../../server/guest/config.ts";
 import {
-  guestFinalQuoteConfirmationEnabled, hasGuestConfirmationIdentity, loadGuestQuote, readGuestFinalConfirmation, reviewGuestFinalQuote,
+  hasGuestConfirmationIdentity, loadGuestQuote, readGuestFinalConfirmation, reviewGuestFinalQuote,
 } from "../../../../server/guest/final-confirmation.ts";
 import { guestOrderCookie, guestOrderLinkCookie } from "../../../../server/guest/order-session.ts";
 import {
@@ -29,14 +28,10 @@ export async function GET(request: Request) {
   if (session?.kind !== "access") return json({
     error: verificationNeeded, ...(session?.kind === "challenge" && { verification: "pending" }),
   }, 401);
-  const invoiceAvailable = isGuestOrderInvoiceEnabled();
   const download = "download" in query;
   const receiptId = "receipt" in query ? query.receipt : undefined;
   const invoiceSubview = "invoice" in query || (download && !receiptId);
-  if (invoiceSubview && !invoiceAvailable) return json({ error: "Guest invoices are unavailable." }, 404);
-  const paymentsAvailable = isGuestOrderPaymentsEnabled();
   const paymentSubview = "payments" in query || "payment" in query || Boolean(receiptId);
-  if (paymentSubview && !paymentsAvailable) return json({ error: "Guest payment activity is unavailable." }, 404);
 
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12000)]);
   const read = guestOrdersUpstream(baseUrl, session, signal);
@@ -49,7 +44,7 @@ export async function GET(request: Request) {
     if ("quote" in query) {
       const selected = await loadGuestQuote(read, query.order, query.quote, query.quoteVersion, "display");
       if (!selected) return json({ error: missing }, 404);
-      if (!guestFinalQuoteConfirmationEnabled() || !hasGuestConfirmationIdentity(session)) return json(selected.detail);
+      if (!hasGuestConfirmationIdentity(session)) return json(selected.detail);
       const current = reviewGuestFinalQuote(query.order, selected, session, config.secret);
       if (!current) return json(selected.detail);
       if (current.quote.status === "ISSUED") return json({ ...selected.detail, review: current.review });
@@ -141,7 +136,7 @@ export async function GET(request: Request) {
       }
     }
     const view = { order, rings, cancellation, ...(storeHandoverStatusAvailable && { storeHandoverStatusAvailable: true }),
-      ...(invoiceAvailable && { invoiceAvailable: true }), ...(paymentsAvailable && { paymentsAvailable: true }) };
+      invoiceAvailable: true, paymentsAvailable: true };
     const quotePath = `${orderPath}/quotes`;
     try {
       const quotes = readGuestQuotes(await read(quotePath), query.order);

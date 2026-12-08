@@ -128,10 +128,7 @@ export function summaryFor(
   }
 }
 
-export function prefersReducedMotion() {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
+export { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 
 /** Dial local angle (deg) for node i — 0° = east / focus. */
 export function nodeAngleDeg(index: number, total: number) {

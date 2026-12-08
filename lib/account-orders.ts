@@ -37,10 +37,45 @@ const ringVersionSchema = z.object({
   targetSize: z.number().positive(), personalizationPackage: packageType,
   createdAt: date,
 });
+const ringDraftFields = z.object({
+  revision: z.string().regex(/^[a-f0-9]{16}$/),
+  templateCode: reference,
+  templateVariantId: z.uuid(),
+  memoryEnabled: z.boolean().default(false),
+});
 const paginationSchema = z.object({ page: z.number().int().positive(), totalPages: z.number().int().nonnegative() });
 export const accountOrdersPageSchema = paginationSchema.extend({ orders: z.array(orderSummarySchema) });
 export const orderListStatusSchema = z.enum(["READY_FOR_HANDOVER", "COMPLETED", "CANCELLED"]);
 export type OrderListStatus = z.infer<typeof orderListStatusSchema>;
+export type OrderStatusSelection = {
+  page: number; status?: OrderListStatus; orderId?: string; ringId?: string; paymentId?: string; transactionId?: string; claim?: true;
+};
+
+const orderStatusId = z.uuid().transform((id) => id.toLowerCase());
+export function readOrderStatusSelection(input: Record<string, unknown>): OrderStatusSelection {
+  const orderId = orderStatusId.safeParse(input.order).data;
+  const ringId = orderId && orderStatusId.safeParse(input.ring).data;
+  const paymentId = orderId && !ringId ? orderStatusId.safeParse(input.payment).data : undefined;
+  return {
+    page: z.string().regex(/^[1-9]\d{0,8}$/).transform(Number).safeParse(input.page).data ?? 1,
+    status: orderListStatusSchema.safeParse(input.status).data,
+    orderId, ringId, paymentId,
+    transactionId: orderId && !ringId && !paymentId ? orderStatusId.safeParse(input.transaction).data : undefined,
+    claim: ringId && input.claim === "1" ? true as const : undefined,
+  };
+}
+
+export function accountOrderStatusHref(selection: OrderStatusSelection) {
+  const query = new URLSearchParams();
+  if (selection.orderId) query.set("order", selection.orderId);
+  if (selection.ringId) query.set("ring", selection.ringId);
+  if (selection.paymentId) query.set("payment", selection.paymentId);
+  if (selection.transactionId) query.set("transaction", selection.transactionId);
+  if (selection.claim) query.set("claim", "1");
+  if (selection.page > 1) query.set("page", String(selection.page));
+  if (selection.status) query.set("status", selection.status);
+  return query.size ? `/order-status?${query}` : "/order-status";
+}
 
 export function orderListPath(page: number, status?: OrderListStatus) {
   const query = new URLSearchParams({ page: String(page), limit: "12" });
@@ -126,6 +161,7 @@ export const accountRingHistorySchema = z.object({
   order: orderDetailSchema, ring: ringSchema,
   versions: z.array(ringVersionSchema.extend({
     isCurrent: z.boolean(), canCheckSoundwave: z.literal(true).optional(), canRecoverSoundwave: z.literal(true).optional(),
+    draft: ringDraftFields.optional(),
   })).min(1),
   replacementCertificates: ringReplacementCertificatesSchema.optional(),
   soundwaveSourceAvailable: z.literal(true).optional(),
@@ -183,7 +219,10 @@ const accountDetailResponse = envelope(orderDetailSchema.extend({ nextPayment: z
 const orderRingResponse = envelope(z.object({ items: z.array(ringVersionReferenceSchema).min(1).max(2) }));
 const ringVersionsResponse = envelope(z.object({
   orderId: z.uuid(), ringItemId: z.uuid(),
-  versions: z.array(ringVersionSchema.extend({ status: editablePlacementStatus.optional().catch(undefined) })).min(1),
+  versions: z.array(ringVersionSchema.extend({
+    status: editablePlacementStatus.optional().catch(undefined),
+    revision: z.unknown(), templateCode: z.unknown(), templateVariantId: z.unknown(), memoryEnabled: z.unknown(),
+  })).min(1),
 }));
 const ringCertificatesResponse = envelope(ringVersionReferenceSchema.pick({
   id: true, itemNo: true, currentVersionId: true, versionNo: true,
@@ -306,12 +345,15 @@ export function readRingVersions(
       data.versions.some(({ versionNo }) => versionNo > ring.versionNo)) {
     throw new Error("Unexpected ring version history");
   }
-  return data.versions.toSorted((a, b) => b.versionNo - a.versionNo).map(({ status, ...version }) => {
+  return data.versions.toSorted((a, b) => b.versionNo - a.versionNo).map(({ status, revision, templateCode, templateVariantId, memoryEnabled, ...version }) => {
     const isCurrent = version.id === ring.currentVersionId;
     const currentSoundwave = isCurrent && version.personalizationPackage === "SOUNDWAVE";
+    const draft = isCurrent && status === "DRAFT"
+      ? ringDraftFields.safeParse({ revision, templateCode, templateVariantId, memoryEnabled }).data : undefined;
     return {
       ...version, isCurrent, ...(currentSoundwave && status && { canCheckSoundwave: true }),
       ...(currentSoundwave && status === "DRAFT" && { canRecoverSoundwave: true }),
+      ...(draft && { draft }),
     };
   });
 }

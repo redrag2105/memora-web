@@ -3,19 +3,22 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { z } from "zod";
+import { accountClient } from "@/lib/account-client";
 import { deliveryQrChallenge, deliveryQrView, replacedDeliveryQr } from "@/lib/delivery-qr";
 
 const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const failure = z.object({ error: z.string().min(1).max(250) });
-const unavailable = "The delivery QR is currently unavailable. Check again shortly.";
 type View = z.infer<typeof deliveryQrView>;
 type Challenge = z.infer<typeof deliveryQrChallenge> & { sessionId: string; requestId: string };
 type Command = { action: "view" } | { action: "challenge"; sessionId: string } |
   { action: "replace"; sessionId: string; challengeId: string; proof: string; requestId: string; otp: string };
 
-export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass }: {
+export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, pickup = false, onGuestAccessExpired }: {
   orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
+  pickup?: boolean; onGuestAccessExpired?: () => void;
 }) {
+  const label = pickup ? "pickup QR" : "delivery QR";
+  const unavailable = `The ${label} is currently unavailable. Check again shortly.`;
   const id = useId();
   const active = useRef<AbortController | null>(null);
   const [view, setView] = useState<View | null>(null);
@@ -47,10 +50,10 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass }: {
     const timer = window.setTimeout(() => {
       setView(null);
       setChallenge(null);
-      setFeedback({ message: "This code expired. Check the latest delivery QR." });
+      setFeedback({ message: `This code expired. Check the latest ${label}.` });
     }, Math.max(0, expiresAt - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [expiresAt]);
+  }, [expiresAt, label]);
 
   async function perform(command: Command) {
     if (active.current) return;
@@ -58,12 +61,21 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass }: {
     active.current = controller;
     setPending(command.action);
     setFeedback(null);
-    if (command.action === "view") setView(null);
+    setView(null);
     try {
-      const response = await fetch(`/api/${scope}/orders/delivery-qr`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, ...command }),
+      const send = () => fetch(`/api/${scope}/orders/delivery-qr`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, fulfillmentMode: pickup ? "PICKUP" : "DELIVERY", ...command }),
         cache: "no-store", credentials: "same-origin", redirect: "error", signal: controller.signal,
       });
+      let response = await send();
+      if (response.status === 401 && command.action !== "replace") {
+        if (scope === "guest" && onGuestAccessExpired) { onGuestAccessExpired(); return; }
+        if (scope === "account" && (await accountClient.session()).state === "signed-in") {
+          controller.signal.throwIfAborted();
+          response = await send();
+        }
+      }
       const data: unknown = await response.json();
       controller.signal.throwIfAborted();
       if (!response.ok) {
@@ -77,13 +89,13 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass }: {
         replacedDeliveryQr.parse(data);
         setChallenge(null);
         setView(null);
-        setFeedback({ message: "The delivery QR was replaced. Open the latest code below." });
+        setFeedback({ message: `The ${label} was replaced. Open the latest code below.` });
       } else if (document.visibilityState !== "hidden") {
         setView(deliveryQrView.parse(data));
       }
     } catch {
       if (!controller.signal.aborted) setFeedback({ error: true, message: command.action === "replace"
-        ? "We could not confirm the replacement. Retry this verification or check the latest delivery QR." : unavailable });
+        ? `We could not confirm the replacement. Retry this verification or check the latest ${label}.` : unavailable });
     } finally {
       active.current = null;
       setPending(null);
@@ -103,15 +115,15 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass }: {
   const replaceSession = view?.state === "ready" ? (view.canReplace ? view.sessionId : undefined) : view?.sessionId;
   return (
     <section className={panelClass} aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`} className="text-lg font-semibold">Delivery QR</h3>
+      <h3 id={`${id}-title`} className="text-lg font-semibold">{pickup ? "Store pickup QR" : "Delivery QR"}</h3>
       {view?.state === "ready" && <div className="mt-3 space-y-2 text-sm">
-        <QRCodeSVG value={view.qrToken} size={164} marginSize={3} title="One-time delivery QR" className="max-w-full h-auto rounded-xl bg-white" />
+        <QRCodeSVG value={view.qrToken} size={164} marginSize={3} title={`One-time ${label}`} className="max-w-full h-auto rounded-xl bg-white" />
         <p>Anyone with this code can receive your order. Share it only with the intended recipient.</p>
         <p>Expires <time dateTime={view.expiresAt}>{dateTime.format(new Date(view.expiresAt))}</time> (Vietnam time).</p>
       </div>}
-      {view?.state === "waiting" && <p role="status" className="mt-2 text-sm">{replaceSession ? "The delivery QR is no longer active." : "A delivery QR is not available yet."}</p>}
-      {view?.state === "verified" && <p role="status" className="mt-2 text-sm">The recipient has already been verified for this delivery session.</p>}
-      {view?.state === "completed" && <p role="status" className="mt-2 text-sm">Delivery handover is complete.</p>}
+      {view?.state === "waiting" && <p role="status" className="mt-2 text-sm">{replaceSession ? `The ${label} is no longer active.` : `The ${label} is not available yet.`}</p>}
+      {view?.state === "verified" && <p role="status" className="mt-2 text-sm">The recipient has already been verified for this handover.</p>}
+      {view?.state === "completed" && <p role="status" className="mt-2 text-sm">Handover is complete.</p>}
       {feedback && <p role={feedback.error ? "alert" : "status"} className={`mt-2 wrap-anywhere text-sm${feedback.error ? " text-red-800" : ""}`}>{feedback.message}</p>}
       {challenge ? (
         <form className="mt-3 space-y-3" onSubmit={replace}>
@@ -130,7 +142,7 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass }: {
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className={buttonClass} disabled={pending !== null}
             onClick={() => view?.state === "ready" ? setView(null) : void perform({ action: "view" })}>
-            {pending === "view" ? "Checking…" : view?.state === "ready" ? "Hide delivery QR" : "Show delivery QR"}
+            {pending === "view" ? "Checking…" : view?.state === "ready" ? `Hide ${label}` : `Show ${label}`}
           </button>
           {replaceSession && <button type="button" className={buttonClass} disabled={pending !== null}
             onClick={() => void perform({ action: "challenge", sessionId: replaceSession })}>

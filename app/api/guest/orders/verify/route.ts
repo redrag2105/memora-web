@@ -12,7 +12,7 @@ const input = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("request"), email, checkoutTicket: checkoutTicket.optional() }),
   z.strictObject({ action: z.literal("confirm"), otp: z.string().regex(/^\d{6}$/) }),
 ]);
-const unavailable = "Email verification is temporarily unavailable. Try again.";
+const unavailable = "The email verification service is unavailable. Try again shortly.";
 const invalidCode = "That code is invalid or expired. Check your email or request a new code.";
 
 export async function POST(request: Request) {
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   const binding = guestCart ? guestCheckoutBinding(guestCart.token, config.secret) : undefined;
   if ((savedBinding && savedBinding !== binding) || (ticket && (!guestCart ||
       !readCheckoutReview(ticket, { scope: "guest", token: guestCart.token }, config.secret)))) {
-    return json({ error: "The guest cart or checkout changed. Check your cart again before verifying." }, 409);
+    return json({ code: "checkout-changed", error: "Your checkout changed or expired. Return to checkout to get a new code." }, 409);
   }
   const started = Date.now();
   const body = command.action === "request"
@@ -42,13 +42,19 @@ export async function POST(request: Request) {
       method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json",
         ...(savedBinding && guestCart && { "X-Guest-Session": guestCart.token }) },
       body: JSON.stringify(body), credentials: "omit", redirect: "error", cache: "no-store",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(8500)]),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(18_000)]),
     });
     if (response.status !== (confirming ? 200 : 202)) {
       void response.body?.cancel().catch(() => undefined);
-      if (response.status === 429) return json({ error: "Too many verification attempts. Try again shortly." }, 429);
-      if (response.status === 400) return json({ error: confirming ? invalidCode : "Check the email address and try again." }, 400);
-      return json({ error: unavailable }, 502);
+      if (response.status === 429) return json({ code: "rate-limit", error: "Too many verification attempts. Wait a moment before trying again." }, 429);
+      if (response.status === 400 || (confirming && [404, 410, 422].includes(response.status))) {
+        return json({ code: confirming ? "invalid-code" : "invalid-email",
+          error: confirming ? invalidCode : "Check the email address and try again." }, 400);
+      }
+      if (response.status === 503 && !confirming) {
+        return json({ code: "email-service", error: "The email service couldn’t send a code. Wait a moment and try again." }, 503);
+      }
+      return json({ code: "verification-service", error: unavailable }, 502);
     }
     const payload: unknown = await response.json();
     const verified = confirming ? readGuestOrderAccess(payload, started) : readGuestOrderChallenge(payload, started, command.email, binding);
@@ -59,7 +65,12 @@ export async function POST(request: Request) {
     const link = confirming && session?.kind === "challenge" ? readGuestOrderLinkOffer(payload, session.email, started) : null;
     return json({ ok: true }, 200, [guestOrderCookie(verified, config.secret, config.secure),
       guestOrderLinkCookie(link, config.secret, config.secure)]);
-  } catch {
-    return json({ error: unavailable }, 502);
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === "TimeoutError") {
+      return json({ code: "verification-timeout", error: confirming
+        ? "Verification took too long. Try the code again."
+        : "The email service took too long to reply. Check your inbox before requesting another code." }, 504);
+    }
+    return json({ code: "verification-service", error: unavailable }, 502);
   }
 }

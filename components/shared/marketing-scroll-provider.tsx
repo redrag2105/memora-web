@@ -23,7 +23,7 @@ export function MarketingScrollProvider({
 }) {
   const pathname = usePathname();
   // The cart has no scroll-linked scenes; let the browser scroll it directly.
-  const useNativeScroll = pathname === "/cart";
+  const useNativeScroll = pathname === "/cart" || pathname === "/checkout";
   const [lenis, setLenis] = useState<Lenis | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
 

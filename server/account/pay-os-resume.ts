@@ -1,6 +1,5 @@
 import { payOsResumeCommand, pendingPayOsOrder, readPendingPayOsLink } from "../../lib/pay-os-resume.ts";
 import { readGuestOrder } from "../../lib/guest-orders.ts";
-import { isGuestOrderPaymentsEnabled } from "../guest/config.ts";
 import { GuestOrderUpstreamError, guestOrdersJson as respond, guestOrdersRequest, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { getAccountConfig } from "./config.ts";
 import { readAccountSessionCookie } from "./session.ts";
@@ -10,7 +9,7 @@ const unavailable = "This PayOS payment is no longer available. Refresh payment 
 export async function payOsResume(request: Request, scope: "account" | "guest") {
   const guestConfig = scope === "guest" ? guestOrdersRequest(request) : null;
   const config = scope === "guest" ? guestConfig : getAccountConfig();
-  if (!config || (scope === "guest" && !isGuestOrderPaymentsEnabled())) return respond({ error: unavailable }, 404);
+  if (!config) return respond({ error: unavailable }, 404);
   const url = new URL(request.url);
   if (url.search || request.headers.get("Origin") !== (config.origin ?? url.origin)) return respond({ error: "This request could not be verified." }, 403);
   const guest = guestConfig?.session;

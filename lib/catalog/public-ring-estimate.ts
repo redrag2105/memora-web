@@ -27,9 +27,11 @@ const estimateRequestSchema = z.strictObject({
   targetSize: z.number().positive(),
   personalizationPackage: publicRingPackageSchema,
   gemstoneOptionId: z.uuid().optional(),
+  gemstoneSlotNumber: z.int().nonnegative().optional(),
   certifiedStone: certifiedStoneSelection.optional(),
   maintenancePlan: z.literal(retailCarePlanCode).optional(),
-}).refine(({ gemstoneOptionId, certifiedStone }) => !gemstoneOptionId || !certifiedStone);
+}).refine(({ gemstoneOptionId, gemstoneSlotNumber, certifiedStone }) =>
+  (!gemstoneOptionId || !certifiedStone) && (gemstoneSlotNumber === undefined || Boolean(gemstoneOptionId)));
 
 const validationResponseSchema = z.object({
   statusCode: z.literal([200, 201]),
@@ -135,13 +137,11 @@ export async function estimatePublicRing(
   input: unknown,
   read: ReadPublicApi,
   calculate: (path: EstimatePath, body: Record<string, unknown>) => Promise<unknown>,
-  standardStoneEnabled = false,
 ): Promise<PublicRingEstimate> {
   const request = estimateRequestSchema.safeParse(input);
   if (!request.success) throw new PublicRingEstimateError(400, "Invalid estimate request");
-  const { templateCode, templateId, variantId, targetSize, personalizationPackage, gemstoneOptionId, certifiedStone, maintenancePlan } = request.data;
-  if (gemstoneOptionId && (!standardStoneEnabled ||
-      gemstoneOptionId !== verifiedStone.optionId || templateCode !== verifiedStone.templateCode ||
+  const { templateCode, templateId, variantId, targetSize, personalizationPackage, gemstoneOptionId, gemstoneSlotNumber, certifiedStone, maintenancePlan } = request.data;
+  if (gemstoneOptionId && gemstoneSlotNumber === undefined && (gemstoneOptionId !== verifiedStone.optionId || templateCode !== verifiedStone.templateCode ||
       variantId !== verifiedStone.variantId || targetSize !== verifiedStone.targetSize ||
       personalizationPackage !== verifiedStone.personalizationPackage)) {
     throw new PublicRingEstimateError(422, "Unavailable gemstone estimate configuration");
@@ -152,15 +152,20 @@ export async function estimatePublicRing(
     : (await listPublicRingTemplates(read)).find((item) => item.templateCode === templateCode);
   if (template?.templateCode !== templateCode) throw new PublicRingEstimateError(422, "Unavailable estimate template");
 
-  const { estimateConfigurations, packages, slots } = await readPublicRingCatalogDetails(template.id, read);
+  const { estimateConfigurations, packages, slots, standardStones } = await readPublicRingCatalogDetails(template.id, read);
   const variant = estimateConfigurations.find(({ id }) => id === variantId);
   if (!variant || !packages.includes(personalizationPackage) || targetSize < variant.minSize || targetSize > variant.maxSize) {
     throw new PublicRingEstimateError(422, "Unavailable estimate configuration");
   }
 
-  let stone: PublicStandardEstimateStone | undefined;
+  let stone: QuotedGemstone | undefined;
   if (gemstoneOptionId) {
-    if (variant.materialId === verifiedStone.materialId) {
+    if (standardStones !== undefined) {
+      stone = standardStones.find((option) => option.optionId === gemstoneOptionId &&
+        option.variantId === variantId && option.slotNumber === gemstoneSlotNumber);
+    } else if (variant.materialId === verifiedStone.materialId && gemstoneOptionId === verifiedStone.optionId &&
+        targetSize === verifiedStone.targetSize && personalizationPackage === verifiedStone.personalizationPackage &&
+        (gemstoneSlotNumber === undefined || gemstoneSlotNumber === verifiedStone.slotNumber)) {
       stone = await readPublicStandardStone(template, { estimateVariants: [variant], packages, slots }, read);
     }
     if (!stone) throw new PublicRingEstimateError(422, "Unavailable gemstone estimate configuration");
@@ -192,6 +197,7 @@ export async function estimatePublicRing(
     targetSize,
     personalizationPackage,
     ...(certifiedStone ? { gemstoneSelections: [{ ...gemstoneSelections[0], certifiedGemstoneId: certifiedStone.id }] }
+      : stone && standardStones !== undefined ? { gemstoneSelections }
       : { gemstoneOptionIds: stone ? [stone.optionId] : [] }),
     ...(maintenancePlan && { maintenancePlan }),
   }));
@@ -204,7 +210,7 @@ export async function estimatePublicRing(
   if (selectedStone ? gemstoneLineItems.length !== 1 || gemstoneLine.gemstoneOptionId !== selectedStone.optionId ||
       gemstoneLine.price !== gemstonesPrice || gemstoneLine.certifiedGemstoneId !== certifiedStone?.id ||
       (certifiedStone && (gemstoneLine.slotNumber !== certifiedStone.slotNumber || gemstoneLine.priceVersionId !== certifiedStone.priceVersionId)) ||
-      (stone && (personalizationFee !== 0 || resizeFee !== 0))
+      (stone && (standardStones === undefined ? (personalizationFee !== 0 || resizeFee !== 0) : gemstoneLine.slotNumber !== stone.slotNumber))
     : gemstoneLineItems.length !== 0 || gemstonesPrice !== 0) {
     throw new PublicRingEstimateError(certifiedStone ? 422 : 502, "Inconsistent gemstone estimate");
   }

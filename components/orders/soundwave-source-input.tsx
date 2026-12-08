@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Play, Square, Upload } from "lucide-react";
-import { SOUNDWAVE_SEGMENT_MS, type SoundWaveSelection } from "@/lib/prototype/personalization-flow";
+import { SOUNDWAVE_SEGMENT_MS, type SoundWaveSelection } from "@/lib/soundwave-selection";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 

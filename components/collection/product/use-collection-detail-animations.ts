@@ -15,9 +15,9 @@ import { useLenis } from "@/components/landing/lenis-context";
 
 /** Softer Lenis feel while browsing a collection chapter. */
 const DETAIL_SCROLL = {
-  duration: 1.55,
-  lerp: 0.052,
-  wheelMultiplier: 0.62,
+  duration: 0.85,
+  lerp: 0.115,
+  wheelMultiplier: 0.92,
   syncTouchLerp: 0.07,
 } as const;
 
@@ -50,6 +50,12 @@ export function useCollectionDetailAnimations(
         syncTouchLerp: lenis.options.syncTouchLerp,
       };
       Object.assign(lenis.options, DETAIL_SCROLL);
+      const refreshId = requestAnimationFrame(() => {
+        ScrollTrigger.refresh();
+        if (window.location.hash === "#pieces" && productsSection) {
+          lenis.scrollTo(productsSection, { immediate: true, force: true });
+        }
+      });
 
       if (prefersReducedMotion()) {
         gsap.set(
@@ -64,6 +70,7 @@ export function useCollectionDetailAnimations(
           { clearProps: "all" },
         );
         return () => {
+          cancelAnimationFrame(refreshId);
           Object.assign(lenis.options, prev);
         };
       }
@@ -163,15 +170,14 @@ export function useCollectionDetailAnimations(
         event.preventDefault();
         lenis.scrollTo(productsSection, {
           offset: 0,
-          duration: 1.45,
+          duration: 0.55,
           easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
         });
       };
       piecesLink?.addEventListener("click", onPiecesClick);
 
-      requestAnimationFrame(() => ScrollTrigger.refresh());
-
       return () => {
+        cancelAnimationFrame(refreshId);
         piecesLink?.removeEventListener("click", onPiecesClick);
         Object.assign(lenis.options, prev);
       };

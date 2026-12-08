@@ -1,10 +1,8 @@
-import { PrototypeOrderPage } from "@/components/orders/prototype-order-page";
+import { redirect } from "next/navigation";
+import { z } from "zod";
 
-type OrderPageProps = {
-  params: Promise<{ orderId: string }>;
-};
-
-export default async function OrderPage({ params }: OrderPageProps) {
+export default async function OrderPage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = await params;
-  return <PrototypeOrderPage orderId={orderId} />;
+  const id = z.uuid().safeParse(orderId).data;
+  redirect(id ? "/order-status?order=" + id.toLowerCase() : "/order-status");
 }

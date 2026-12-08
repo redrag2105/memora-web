@@ -9,7 +9,7 @@ import { readGuestOrdersBody } from "../guest/orders-http.ts";
 import type { AccountConfig } from "./config.ts";
 
 type Credentials = { Authorization: string } | { "X-Guest-Access": string };
-type Access = { enabled: boolean; credentials?: Credentials; expiresAt?: number };
+type Access = { credentials?: Credentials; expiresAt?: number };
 type Read = (path: string, body?: { reason: string }) => Promise<unknown>;
 
 const id = z.uuid();
@@ -87,7 +87,7 @@ async function review(read: Read, orderId: string, secret: Buffer, credentials: 
 export async function cancellationRoute(request: Request, config: AccountConfig | null, access: Access, upstream = fetch) {
   const url = new URL(request.url);
   const post = request.method === "POST";
-  if (!access.enabled || !config) return post ? json({ error: unavailable }, 404) : json({ review: null });
+  if (!config) return post ? json({ error: unavailable }, 404) : json({ review: null });
   if (post && (url.search || request.headers.get("Origin") !== (config.origin ?? url.origin))) {
     return json({ error: forbidden }, 403);
   }

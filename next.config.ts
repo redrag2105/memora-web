@@ -3,12 +3,15 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   devIndicators: false,
   output: "standalone",
-  logging: { incomingRequests: { ignore: [/^\/reset-password\/?\?/, /^\/design\/shared\/?\?/, /^\/memory\/redeem(?:\/|\?|$)/] } },
+  logging: { incomingRequests: { ignore: [
+    /^\/reset-password\/?\?/, /^\/design\/shared\/?\?/, /^\/memory\/redeem(?:\/|\?|$)/, /^\/api\/account\/google\/callback(?:\/|\?|$)/,
+  ] } },
   async headers() {
-    return ["/forgot-password", "/account/reset-password", "/design/shared", "/memory/redeem", "/memory/invitation"].map((source) => ({
+    const privateLinks = ["/forgot-password", "/account/reset-password", "/design/shared", "/memory/redeem", "/memory/invitation"].map((source) => ({
       source,
       headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
     }));
+    return [...privateLinks, { source: "/profile", headers: [{ key: "Referrer-Policy", value: "same-origin" }] }];
   },
   images: {
     localPatterns: [
@@ -23,6 +26,11 @@ const nextConfig: NextConfig = {
       },
     ],
     remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "cdn.memora.style",
+        pathname: "/templates/*/gallery/**",
+      },
       {
         protocol: "https",
         hostname: "lh3.googleusercontent.com",

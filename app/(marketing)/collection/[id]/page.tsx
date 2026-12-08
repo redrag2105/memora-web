@@ -2,10 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCollectionChapterById } from "@/components/collection/collection-data";
 import { CollectionDetailPage } from "@/components/collection/product/collection-detail-page";
-import { getHydratedCollectionSlideById } from "@/lib/catalog/hydrate-collections";
-import { readPublishedCollectionPieces } from "@/lib/catalog/published-collection";
-import { isProductionDeployment } from "@/lib/deployment-config";
-import { readMemoraPublicApi } from "@/lib/memora-public-api";
+import { loadPublishedCollection } from "@/server/catalog/published-ring";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -31,11 +28,6 @@ export default async function CollectionDetailRoute({ params }: PageProps) {
   const chapter = getCollectionChapterById(id);
   if (!chapter) notFound();
 
-  const published = await readPublishedCollectionPieces(id, readMemoraPublicApi);
-  if (published.state === "unmapped" && !isProductionDeployment()) {
-    const slide = await getHydratedCollectionSlideById(id);
-    if (slide) return <CollectionDetailPage slide={slide} />;
-  }
-
-  return <CollectionDetailPage slide={{ ...chapter, products: [] }} published={published} />;
+  const published = await loadPublishedCollection(id);
+  return <CollectionDetailPage slide={chapter} published={published} />;
 }

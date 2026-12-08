@@ -8,11 +8,11 @@ import {
 import { readCartRemoveReceipt } from "../lib/catalog/guest-cart.ts";
 import { PublicRingEstimateError } from "../lib/catalog/public-ring-estimate.ts";
 import { CartPriceChanged, quotedRingCartBody } from "./cart/quoted-ring.ts";
-import { isMemoraPublicStandardStoneEstimatesEnabled } from "../lib/deployment-config.ts";
 import { getAccountConfig, type AccountConfig } from "./account/config.ts";
 import { readAccountSessionCookie, type AccountSession } from "./account/session.ts";
 import { duplicateDraft, DuplicateDraftUpstreamError } from "./cart/duplicate-draft.ts";
 import { issueCheckoutReview } from "./cart/checkout-review.ts";
+import { readCheckoutNotice } from "./cart/checkout-notice.ts";
 import { isGuestCartEnabled } from "./guest/config.ts";
 import { readGuestOrdersBody } from "./guest/orders-http.ts";
 import { readGuestSession } from "./guest/session.ts";
@@ -78,7 +78,7 @@ function guestPreview(cart: ActiveCart, token: string, config: AccountConfig) {
   return {
     items: cart.items.map(summarizeCartItem),
     revision: cart.items.length ? digest(config.secret, "guest-cart-claim", [token, cart.id, cart.expiresAt,
-      cart.items.map((item) => [cartItemConfiguration(item), summarizeCartItem(item)]).sort((a, b) =>
+      cart.items.map((item) => [item.draftId, cartItemConfiguration(item), summarizeCartItem(item)]).sort((a, b) =>
         JSON.stringify(a).localeCompare(JSON.stringify(b)))]) : undefined,
   };
 }
@@ -195,7 +195,7 @@ export async function addAccountCartItem(request: Request) {
   let phase: "preflight" | "write" | "readback" = "preflight";
   try {
     const body = await quotedRingCartBody(input.data,
-      (path) => fetchApi(path, 200), (path, body) => fetchApi(path, 200, undefined, body), isMemoraPublicStandardStoneEstimatesEnabled());
+      (path) => fetchApi(path, 200), (path, body) => fetchApi(path, 200, undefined, body));
     const before = await readCart();
     if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
     phase = "write";
@@ -284,7 +284,7 @@ export async function removeAccountCartItem(request: Request) {
   }
 }
 
-export async function reviewAccountCart(request: Request) {
+export async function reviewAccountCart(request: Request, readNotice = readCheckoutNotice) {
   const sessionMessage = "Refresh your account session to check estimates.";
   const unavailableEstimate = "The latest estimates could not be checked. Try again.";
   const changed = () => error(409, "changed", "The selected rings changed. Refresh your cart and check their estimates again.");
@@ -310,13 +310,21 @@ export async function reviewAccountCart(request: Request) {
     if (selected.length !== input.data.selected.length) return changed();
     if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
     const checked = await send(credentials, { selectedDraftIds: selected.map(({ draftId }) => draftId) });
+    if (input.data.preview) {
+      if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
+      return json(readAccountCartReview(checked, selected));
+    }
     if (matchSelection(await readCart()).length !== selected.length) return changed();
     if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
     const result = readAccountCartReview(checked, selected);
     if (!result.isValid && result.issues.some(({ code }) => code === "DRAFT_NOT_IN_CART")) return changed();
+    const preP1Notice = result.isValid && result.checkoutQuote &&
+      selected.some(({ personalizationPackage }) => personalizationPackage !== "NONE")
+      ? await readNotice(config.baseUrl, request.signal).catch(() => undefined) : undefined;
+    if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
     const checkoutTicket = result.isValid && issueCheckoutReview(result.checkoutQuote, selected,
-      { scope: "account", token: session.accessToken }, config.secret);
-    return json(checkoutTicket ? { ...result, checkoutTicket } : result);
+      { scope: "account", token: session.accessToken }, config.secret, Date.now(), preP1Notice);
+    return json(checkoutTicket ? { ...result, checkoutTicket, preP1Notice } : result);
   } catch (cause) {
     if (cause instanceof CartUpstreamError) {
       if (cause.status === 401) return error(401, "account-session", sessionMessage);
