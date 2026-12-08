@@ -179,7 +179,7 @@ export function SiteFooter({
         href="#top"
         className={cn(
           tw.label,
-          "footer-back-top absolute top-[clamp(4.15rem,7.6vw,5.9rem)] left-1/2 z-30 -translate-x-1/2 text-ring-primary/58 opacity-0 transition-colors duration-300 hover:text-ring-primary",
+          "footer-back-top absolute top-[clamp(4.15rem,7.6vw,5.9rem)] left-1/2 z-30 -translate-x-1/2 text-ring-primary/58 transition-colors duration-300 hover:text-ring-primary motion-safe:opacity-0",
         )}
       >
         Back to top
@@ -189,7 +189,7 @@ export function SiteFooter({
         />
       </a>
 
-      <div className="footer-content relative z-30 mx-auto flex min-h-[13.5rem] w-full max-w-6xl flex-col justify-center gap-9 opacity-0 will-change-[transform,opacity]">
+      <div className="footer-content relative z-30 mx-auto flex min-h-[13.5rem] w-full max-w-6xl flex-col justify-center gap-9 will-change-[transform,opacity] motion-safe:opacity-0">
         <div className="grid items-center gap-12 text-center md:grid-cols-2">
           <div className="mx-auto max-w-xs md:mx-0 md:text-left">
             <p className={tw.footerMark}>Memora</p>
@@ -221,7 +221,7 @@ export function SiteFooter({
           </div>
         </div>
 
-        <div className="footer-rule h-px w-full bg-linear-to-r from-transparent via-ring-accent/18 to-transparent opacity-0 will-change-[transform,opacity]" />
+        <div className="footer-rule h-px w-full bg-linear-to-r from-transparent via-ring-accent/18 to-transparent will-change-[transform,opacity] motion-safe:opacity-0" />
 
         <div className="flex flex-col items-center gap-5 text-center md:flex-row md:justify-between">
           <p className={cn(tw.label, "text-txt-inverse/32")}>
