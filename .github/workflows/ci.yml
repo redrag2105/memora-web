@@ -124,6 +124,8 @@ jobs:
       DIGEST: ${{ needs.publish.outputs.digest }}
       # 127.0.0.1:3000 belongs to api-gateway on the Mini PC.
       WEB_PORT: ${{ vars.WEB_PORT || '3100' }}
+      # Shared network of memora-infra; cloudflared reaches the site as http://memora-web:3000.
+      DOCKER_NETWORK: memora-network
       COMPOSE_PROJECT_NAME: memora-web
       COMPOSE_FILE: docker-compose.yml:compose.deploy.yml
       # Read by the image-based docker-compose.yml; the override pins the image anyway.
@@ -143,6 +145,10 @@ jobs:
             exit 1
           fi
           docker compose version
+          if ! docker network inspect "$DOCKER_NETWORK" >/dev/null 2>&1; then
+            echo "::error::Docker network '$DOCKER_NETWORK' not found; start memora-infra first"
+            exit 1
+          fi
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -184,10 +190,22 @@ jobs:
               pull_policy: never
               ports: !override
                 - "127.0.0.1:${WEB_PORT}:3000"
+              networks:
+                - default
+                - ${DOCKER_NETWORK}
+          networks:
+            ${DOCKER_NETWORK}:
+              external: true
           EOF
           docker compose config --quiet
           docker compose up -d --no-build --remove-orphans --wait --wait-timeout 180
           docker compose ps
+          cid="$(docker compose ps -q web)"
+          if ! docker inspect "$cid" --format '{{range $k, $v := .NetworkSettings.Networks}}{{println $k}}{{end}}' | grep -qxF "$DOCKER_NETWORK"; then
+            echo "::error::Container is not attached to ${DOCKER_NETWORK}"
+            exit 1
+          fi
+          echo "Tunnel origin: http://$(docker inspect "$cid" --format '{{.Name}}' | sed 's#^/##'):3000 on ${DOCKER_NETWORK}"
 
       - name: Health check
         run: |
@@ -219,5 +237,6 @@ jobs:
             echo "- Image: \`${IMAGE}:${TAG}\`"
             echo "- Digest: \`${DIGEST}\`"
             echo "- Local URL: http://127.0.0.1:${WEB_PORT}"
+            echo "- Tunnel origin: http://memora-web:3000 (network \`${DOCKER_NETWORK}\`)"
             echo "- Status: ${{ job.status }}"
           } >> "$GITHUB_STEP_SUMMARY"
