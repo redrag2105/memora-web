@@ -24,9 +24,10 @@ export const soundwavePlacementCheckViewSchema = z.object({
   revision, durationMs: soundwaveDuration,
   segmentStartMs: soundwavePlacementCheckInput.shape.segmentStartMs,
   waveStyle: soundwavePlacementCheckInput.shape.waveStyle,
+  canSave: z.literal(true).optional(),
 }).refine(({ segmentStartMs, durationMs }) => segmentStartMs + 3000 <= durationMs);
 export const placementCheckViewSchema = accountRingConstraintsSchema.extend({
-  surface: z.object({ id: surfaceId, type: supportedSurface }), initial: coordinates, revision,
+  surface: z.object({ id: surfaceId, type: supportedSurface }), initial: coordinates, revision, canSave: z.literal(true).optional(),
 });
 export const placementCheckResultSchema = z.discriminatedUnion("valid", [
   z.object({ valid: z.literal(true) }),
@@ -50,7 +51,10 @@ const trustedPlacement = fingerprintPlacementReferenceSchema.extend({
       constraintsHash: z.string().regex(/^[0-9a-f]{64}$/i),
       defaultPlacement: physicalPlacement.optional(),
     }),
-    placement: physicalPlacement.extend(surfaceSchema.shape).optional(),
+    placement: physicalPlacement.extend({
+      ...surfaceSchema.shape, placementHash: z.string().regex(/^[0-9a-f]{64}$/i).optional(),
+      updatedAt: z.iso.datetime({ offset: true }).optional(),
+    }).optional(),
   }),
 });
 
@@ -77,7 +81,20 @@ export function readPlacementCheckContext(payload: unknown, binding: { ringId: s
       rotationDeg: { min: rotationMinDeg, max: rotationMaxDeg },
     }),
   }).data;
-  return view ? { view, mappingVersion, constraintsHash, versionStatus: data.versionStatus } : null;
+  return view ? {
+    view, mappingVersion, constraintsHash, versionStatus: data.versionStatus,
+    ...(stored?.placementHash && stored.updatedAt && { saved: { hash: stored.placementHash, updatedAt: stored.updatedAt } }),
+  } : null;
+}
+
+export function isSavedFingerprintPlacement(
+  stored: ReturnType<typeof readPlacementCheckContext>,
+  selected: z.output<typeof placementCheckInput>,
+) {
+  const view = stored?.view;
+  return stored?.versionStatus === "DRAFT" && Boolean(stored.saved) && view?.surface.id === selected.surfaceId &&
+    view.initial.center === selected.center && view.initial.heightMm === selected.heightMm &&
+    view.initial.sizeMm === selected.sizeMm && view.initial.rotationDeg === selected.rotationDeg;
 }
 
 // The stored placement's artwork binding is not exposed. Only use the
@@ -91,6 +108,9 @@ const soundwavePlacement = z.object({ statusCode: z.literal(200), data: z.object
   placement: z.object({
     placementHash: z.string().regex(/^[0-9a-f]{64}$/i),
     updatedAt: z.iso.datetime({ offset: true }),
+    segmentStartMs: soundwavePlacementCheckInput.shape.segmentStartMs.optional(),
+    segmentEndMs: z.int().min(3000).max(30_000).optional(),
+    waveStyle: soundwavePlacementCheckInput.shape.waveStyle.optional(),
   }).optional(),
 }) });
 
@@ -98,6 +118,15 @@ export function readSoundwavePlacementCheckContext(payload: unknown, binding: { 
   const data = soundwavePlacement.safeParse(payload).data?.data;
   return data?.ringItemId === binding.ringId && data.ringItemVersionId === binding.versionId &&
     data.sourceId === binding.sourceId ? data : null;
+}
+
+export function isSavedSoundwavePlacement(
+  saved: ReturnType<typeof readSoundwavePlacementCheckContext>,
+  selected: Pick<z.output<typeof soundwavePlacementCheckInput>, "segmentStartMs" | "waveStyle">,
+) {
+  const placement = saved?.placement;
+  return saved?.versionStatus === "DRAFT" && placement?.segmentStartMs === selected.segmentStartMs &&
+    placement.segmentEndMs === selected.segmentStartMs + 3000 && placement.waveStyle === selected.waveStyle;
 }
 
 const validation = z.object({

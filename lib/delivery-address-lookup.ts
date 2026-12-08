@@ -13,12 +13,20 @@ export const deliveryAddressReview = z.strictObject({
   refId: deliveryPlaceReference,
   proof: z.string().regex(/^\d{13}\.[a-f0-9]{64}$/u),
 });
+export const checkoutDeliveryPlace = z.strictObject({
+  display, address: z.strictObject({
+    street: z.string().trim().min(1).max(250), city: z.literal("Ho Chi Minh City"),
+    ward: z.string().trim().min(1).max(100).optional(), wardCode,
+  }),
+});
+export const checkoutDeliveryReview = checkoutDeliveryPlace.extend({ review: deliveryAddressReview });
 const envelope = <T extends z.ZodType>(data: T) => z.object({ statusCode: z.literal(200), data });
 
 export const deliveryAddressInput = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("wards") }),
   z.strictObject({ action: z.literal("suggest"), text: z.string().trim().min(3).max(200), wardCode: wardCode.optional() }),
-  z.strictObject({ action: z.literal("place"), refId: deliveryPlaceReference, forChange: z.literal(true).optional() }),
+  z.strictObject({ action: z.literal("place"), refId: deliveryPlaceReference, forChange: z.literal(true).optional(),
+    forCheckout: z.literal(true).optional() }).refine(({ forChange, forCheckout }) => !(forChange && forCheckout)),
   z.strictObject({ action: z.literal("reverse"), latitude, longitude }).refine((point) => point.latitude !== 0 || point.longitude !== 0),
 ]);
 
@@ -28,7 +36,8 @@ export const deliveryAddressResult = z.discriminatedUnion("result", [
   z.object({ result: z.literal("wards"), ...wardList }),
   z.object({ result: z.literal("suggestions"), items: suggestions }),
   z.object({ result: z.literal("coverage"), display, oldDisplay: display.optional(), coverage,
-    roadDistanceKm: z.number().nonnegative().optional(), review: deliveryAddressReview.optional() }),
+    roadDistanceKm: z.number().nonnegative().optional(), review: deliveryAddressReview.optional(),
+    checkout: checkoutDeliveryReview.optional() }),
 ]);
 
 const wardsReceipt = envelope(z.object({ provinceCode: z.literal("12"), ...wardList }));

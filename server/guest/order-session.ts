@@ -10,9 +10,12 @@ const accessPattern = z.string().regex(/^ga_[A-Za-z0-9_-]{43}$/);
 const identity = z.uuid().transform((value) => value.toLowerCase());
 const time = z.int().positive();
 const email = z.email().max(320);
+const checkoutBinding = z.string().regex(/^[a-f0-9]{64}$/);
 const session = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("challenge"), credential: challengePattern, expiresAt: time, email: email.optional() }),
-  z.object({ kind: z.literal("access"), credential: accessPattern, expiresAt: time, identityId: identity.optional() }),
+  z.object({ kind: z.literal("challenge"), credential: challengePattern, expiresAt: time, email: email.optional(),
+    checkoutBinding: checkoutBinding.optional() }),
+  z.object({ kind: z.literal("access"), credential: accessPattern, expiresAt: time, identityId: identity.optional(),
+    checkout: z.object({ binding: checkoutBinding, email }).optional() }),
 ]);
 const verifiedLink = z.object({ identityId: identity, guestProof: challengePattern, email, expiresAt: time });
 type VerifiedLink = z.infer<typeof verifiedLink>;
@@ -34,9 +37,10 @@ const linkOffer = z.object({ statusCode: z.literal(200), data: z.object({
   customerIdentityId: identity, guestProof: challengePattern, expiresInSeconds: time.max(900),
 }) });
 
-export function readGuestOrderChallenge(payload: unknown, now = Date.now(), email?: string): GuestOrderSession {
+export function readGuestOrderChallenge(payload: unknown, now = Date.now(), email?: string, checkoutBinding?: string) {
   const { data } = challengeOffer.parse(payload);
-  return { kind: "challenge", credential: data.challengeId, expiresAt: now + data.expiresInSeconds * 1000, ...(email && { email }) };
+  return { kind: "challenge" as const, credential: data.challengeId, expiresAt: now + data.expiresInSeconds * 1000,
+    ...(email && { email }), ...(checkoutBinding && { checkoutBinding }) };
 }
 
 export function readGuestOrderAccess(payload: unknown, now = Date.now()): GuestOrderSession {

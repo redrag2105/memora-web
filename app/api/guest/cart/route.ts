@@ -1,13 +1,17 @@
 import {
-  guestCartDraftDetailQuerySchema, guestCartPostSchema, guestCartRemoveSchema, guestCartTemplateCode, guestCartUpdateSchema,
+  canEditPlainGuestDraft, guestCartDraftDetailQuerySchema, guestCartPostSchema, guestCartRemoveSchema, guestCartTemplateCode, guestCartUpdateSchema,
   isSameGuestCartItem, plainRingCartRequest, readCartRemoveReceipt, readGuestCart, readGuestCartAbandonReceipt, readGuestCartDuplicateReceipt,
-  readGuestCartReview, readGuestCartWriteReceipt, type GuestCart,
+  readGuestCartReview, readGuestCartWriteReceipt, sameGuestConfiguration, type GuestCart,
 } from "../../../../lib/catalog/guest-cart.ts";
+import { matchesAccountCartAdd, readAccountCartAddReceipt, readActiveCart } from "../../../../lib/catalog/account-cart.ts";
 import { estimatePublicRing, PublicRingEstimateError } from "../../../../lib/catalog/public-ring-estimate.ts";
 import { retailCarePlanCode } from "../../../../lib/catalog/retail-care-plan.ts";
+import { isMemoraPublicStandardStoneEstimatesEnabled } from "../../../../lib/deployment-config.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
 import { duplicateDraft, DuplicateDraftUpstreamError } from "../../../../server/cart/duplicate-draft.ts";
-import { isGuestCartEnabled } from "../../../../server/guest/config.ts";
+import { CartPriceChanged, quotedRingCartBody } from "../../../../server/cart/quoted-ring.ts";
+import { issueCheckoutReview } from "../../../../server/cart/checkout-review.ts";
+import { isGuestCartEnabled, isGuestOrdersEnabled } from "../../../../server/guest/config.ts";
 import { readGuestSession } from "../../../../server/guest/session.ts";
 
 const limit = 4096;
@@ -64,6 +68,7 @@ async function readInput(request: Request) {
 }
 
 function replyToFailure(error: unknown, attemptedWrite: boolean) {
+  if (error instanceof CartPriceChanged) return issue(409, "price-changed", error.message);
   if (error instanceof CartExpiredError && !attemptedWrite) return issue(409, "cart-expired", error.message);
   if (error instanceof CartUpstreamError || error instanceof PublicRingEstimateError) {
     if (error instanceof CartUpstreamError && error.status === 401 && error.guest) {
@@ -116,8 +121,9 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
     }
     return response.json() as Promise<unknown>;
   };
+  const readCart = () => fetchApi("/cart", "GET", undefined, true);
   const cart = async () => {
-    const current = readGuestCart(await fetchApi("/cart", "GET", undefined, true));
+    const current = readGuestCart(await readCart());
     assertCartNotExpired(current);
     return current;
   };
@@ -138,7 +144,7 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
       if (!draftQuery) return respond(current);
       const { cartId, draftId } = draftQuery.data;
       const member = current.items.find((item) => item.draftId === draftId);
-      if (current.id !== cartId || !member) return issue(409, "changed", conflict);
+      if (current.id !== cartId || !member || !canEditPlainGuestDraft(member)) return issue(409, "changed", conflict);
       return respond({ cartId, item: member });
     }
     const raw = await readInput(request);
@@ -166,13 +172,13 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
           const selected = current.items.filter((item) => command.selected.some((snapshot) =>
             item.draftId === snapshot.draftId && item.templateVariantId === snapshot.templateVariantId &&
             item.targetSize === snapshot.targetSize && item.estimatedPrice === snapshot.estimatedPrice &&
-            item.maintenancePlan === snapshot.maintenancePlan));
+            item.maintenancePlan === snapshot.maintenancePlan && sameGuestConfiguration(item.configuration, snapshot.configuration)));
           if (current.id !== command.cartId || selected.length !== command.selected.length) return changed();
 
           async function selectionIsCurrent() {
             const latest = await cart();
             return latest.id === current.id && selected.every((item) =>
-              latest.items.some((candidate) => isSameGuestCartItem(candidate, item)));
+              latest.items.some((candidate) => candidate.updatedAt === item.updatedAt && isSameGuestCartItem(candidate, item)));
           }
 
           const selectedDraftIds = selected.map(({ draftId }) => draftId);
@@ -186,10 +192,13 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
             throw error;
           }
           if (!(await selectionIsCurrent())) return changed();
-          return respond(readGuestCartReview(result, selected));
+          const review = readGuestCartReview(result, selected);
+          const checkoutTicket = review.isValid && isGuestOrdersEnabled() &&
+            issueCheckoutReview(review.checkoutQuote, selected, { scope: "guest", token: session.token }, config.secret);
+          return respond(checkoutTicket ? { ...review, checkoutTicket } : review);
         }
         const source = current.items.find(({ draftId }) => command.draftId === draftId);
-        if (current.id !== command.cartId || !source || command.targetSize !== source.targetSize ||
+        if (current.id !== command.cartId || !source || !canEditPlainGuestDraft(source) || command.targetSize !== source.targetSize ||
             command.templateVariantId !== source.templateVariantId || command.estimatedPrice !== source.estimatedPrice ||
             command.maintenancePlan !== source.maintenancePlan) {
           return issue(409, "changed", conflict);
@@ -214,6 +223,23 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
           return issue(502, "uncertain", "The copy could not be confirmed. Refresh the guest cart before trying again.");
         }
         return respond({ draftId: duplicated.draftId }, 201);
+      }
+      if ("estimatedPrice" in selection.data) {
+        const chosen = selection.data;
+        const body = await quotedRingCartBody(chosen, (path) => fetchApi(path, "GET"),
+          (path, input) => fetchApi(path, "POST", input), isMemoraPublicStandardStoneEstimatesEnabled());
+        const current = await readCart();
+        assertCartNotExpired(readGuestCart(current));
+        const before = readActiveCart(current);
+        attemptedWrite = true;
+        const receipt = readAccountCartAddReceipt(await fetchApi("/cart/items", "POST", body, true), chosen);
+        const after = readActiveCart(await readCart());
+        const item = after.items.find(({ draftId }) => draftId === receipt.draftId);
+        if (after.id !== before.id || before.items.some(({ draftId }) => draftId === receipt.draftId) ||
+            !item || !matchesAccountCartAdd(item, chosen) || item.estimatedPrice !== receipt.estimatedPrice) {
+          return issue(502, "uncertain", "The ring could not be confirmed. Check your cart before trying again.");
+        }
+        return respond(receipt, 201);
       }
       const { carePlan, templateCode, variantId, targetSize } = selection.data;
       const estimate = await validate({ templateCode, variantId, targetSize, maintenancePlan: carePlan?.code });
@@ -242,7 +268,9 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
       const { draftId, currentSize, targetSize, maintenancePlan } = update.data;
       const current = await cart();
       const member = current.items.find((item) => item.draftId === draftId);
-      if (!member || member.targetSize !== currentSize || member.maintenancePlan !== maintenancePlan) return issue(409, "changed", conflict);
+      if (!member || !canEditPlainGuestDraft(member) || member.targetSize !== currentSize || member.maintenancePlan !== maintenancePlan) {
+        return issue(409, "changed", conflict);
+      }
       const variantId = member.templateVariantId;
       await validate({ templateCode: guestCartTemplateCode, variantId, targetSize, maintenancePlan });
       assertCartNotExpired(current);
@@ -253,9 +281,9 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
 
     const remove = guestCartRemoveSchema.safeParse(raw);
     if (!remove.success) return issue(400, "invalid-selection", "Choose a ring in the guest cart.");
-    const { draftId, currentSize } = remove.data;
+    const { draftId, currentSize, configuration } = remove.data;
     const current = (await cart()).items.find((item) => item.draftId === draftId);
-    if (!current || current.targetSize !== currentSize) return issue(409, "changed", conflict);
+    if (!current || current.targetSize !== currentSize || !sameGuestConfiguration(current.configuration, configuration)) return issue(409, "changed", conflict);
     attemptedWrite = true;
     const result = await fetchApi(`/cart/items/${draftId}`, "DELETE", undefined, true);
     return respond(readCartRemoveReceipt(result, draftId));

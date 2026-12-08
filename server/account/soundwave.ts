@@ -11,7 +11,7 @@ const context = Buffer.from("memora-soundwave-upload-v2");
 const nullableDate = z.iso.datetime({ offset: true }).nullable();
 export const uploadRequestSchema = z.discriminatedUnion("action", [
   z.strictObject({
-    action: z.literal("initiate"), orderId: id, contentType: soundwaveContentType,
+    action: z.literal("initiate"), orderId: id, ringId: id.optional(), contentType: soundwaveContentType,
     durationMs: soundwaveDuration, sizeBytes: z.number().int().positive().max(maxSoundwaveBytes),
     segmentStartMs: z.number().int().nonnegative(), sha256: z.string().regex(/^[0-9a-f]{64}$/),
   }).refine(({ durationMs, segmentStartMs }) => segmentStartMs + 3000 <= durationMs),
@@ -31,7 +31,7 @@ const sourceStatus = z.object({ sourceId: id, sourceType: z.string(), status: z.
 const sourceList = envelope(z.array(sourceStatus.extend({ ringItemIds: z.array(id) })));
 const sourceProcessing = envelope(sourceStatus);
 const orderItem = envelope(z.object({
-  id, orderId: id, itemNo: z.literal(1), currentVersionId: id, versionNo: z.int().positive(),
+  id, orderId: id, itemNo: z.int().min(1).max(2), currentVersionId: id, versionNo: z.int().positive(),
   personalizationPackage: z.literal("SOUNDWAVE"),
 }));
 const uploadOffer = z.object({ statusCode: z.literal(201), data: z.object({
@@ -40,10 +40,15 @@ const uploadOffer = z.object({ statusCode: z.literal(201), data: z.object({
 const uploadCompletion = envelope(z.object({
   sourceId: id, sourceType: z.literal("SOUNDWAVE"), status: z.enum(["ACCEPTED", "PROCESSING", "READY"]),
 }));
-const ticketData = z.object({
-  orderId: id, accountId: id, consentId: id, ringId: id, versionId: id, uploadId: id,
+const ticketBase = z.object({
+  orderId: id, accountId: id, consentId: id, uploadId: id,
   expiresAt: z.number().int(), segmentStartMs: z.number().int().nonnegative(),
 });
+const ticketRing = z.object({ ringId: id, versionId: id });
+const ticketData = ticketBase.extend({ rings: z.array(ticketRing).min(1).max(2) });
+const legacyTicket = ticketBase.extend(ticketRing.shape).transform(({ ringId, versionId, ...ticket }) => ({
+  ...ticket, rings: [{ ringId, versionId }],
+}));
 
 export class SoundwaveNotEligible extends Error {}
 
@@ -52,41 +57,69 @@ export function getSoundwaveStorageOrigin(env = process.env) {
   return readDeploymentUrl(env.MEMORA_ACCOUNT_SOUNDWAVE_STORAGE_ORIGIN, "origin", isProductionDeployment(env));
 }
 
-export async function verifySingleRingSoundwave(
-  read: (path: string) => Promise<unknown>, orderId: string, resumeUploadId?: string,
+export function readSoundwaveUploadScopes(
+  orderPayload: unknown, orderId: string, consentPayload: unknown, sourcePayload: unknown, resumeUploadId?: string,
+) {
+  const detail = readAccountOrderDetail(orderPayload, orderId);
+  if (detail?.order.status !== soundwaveUploadOrderStatus) return [];
+  const rings = readOrderRings(orderPayload);
+  const soundwave = rings.filter(({ personalizationPackage }) => personalizationPackage === "SOUNDWAVE");
+  if (!soundwave.length || (rings.length === 1 && rings[0].itemNo !== 1)) return [];
+  const modeResponse = envelope(z.object({ sourcePlanMode: z.enum(["N/A", "SHARED", "SEPARATE"]).optional() })).safeParse(orderPayload);
+  if (!modeResponse.success) return [];
+  const mode = modeResponse.data.data.sourcePlanMode;
+  if (soundwave.length === 2 ? mode !== "SHARED" && mode !== "SEPARATE" :
+      mode !== "N/A" && !(mode === undefined && rings.length === 1)) return [];
+
+  const consents = consentList.safeParse(consentPayload).data?.data.items;
+  const sources = sourceList.safeParse(sourcePayload).data?.data.filter(({ status }) => status !== "DELETED");
+  if (!consents || !sources) return [];
+  const belongsToOrder = (ids: string[]) => ids.every((itemId) => rings.some((ring) => ring.id === itemId)) &&
+    new Set(ids).size === ids.length;
+  if (consents.some(({ orderId: consentOrderId, ringItemIds }) =>
+    consentOrderId !== orderId || !ringItemIds.length || !belongsToOrder(ringItemIds)) ||
+      sources.some(({ ringItemIds }) => !belongsToOrder(ringItemIds)) ||
+      new Set(sources.map(({ sourceId }) => sourceId)).size !== sources.length) return [];
+
+  const accepted = consents.filter(({ status }) => status === "ACCEPTED");
+  const groups = mode === "SHARED" ? [soundwave] : soundwave.map((ring) => [ring]);
+  return groups.flatMap((group) => {
+    const expected = group.map(({ id }) => id);
+    const overlaps = ({ ringItemIds }: { ringItemIds: string[] }) => ringItemIds.some((itemId) => expected.includes(itemId));
+    const exact = ({ ringItemIds }: { ringItemIds: string[] }) => ringItemIds.length === expected.length &&
+      ringItemIds.every((itemId) => expected.includes(itemId));
+    const consentsForGroup = accepted.filter(overlaps);
+    const permit = consentsForGroup[0];
+    if (consentsForGroup.length !== 1 || permit.revokedAt !== null || permit.consentType !== "SOUNDWAVE_PROCESSING" || !exact(permit)) return [];
+    const sourcesForGroup = sources.filter(overlaps);
+    if (sourcesForGroup.length > 1 || sourcesForGroup.some((entry) => entry.sourceId !== resumeUploadId ||
+      entry.sourceType !== "SOUNDWAVE" || !["ACCEPTED", "PROCESSING", "READY"].includes(entry.status) || !exact(entry))) return [];
+    return [{ consentId: permit.consentId, rings: group }];
+  });
+}
+
+export async function verifySoundwaveUpload(
+  read: (path: string) => Promise<unknown>, orderId: string, targetRingId?: string, resumeUploadId?: string,
 ) {
   const path = `/orders/${orderId}`;
-  // The customer endpoint authorizes the order against its bearer before returning the no-owner-field DTO.
-  const orderPayload = await read(path);
-  const detail = readAccountOrderDetail(orderPayload, orderId);
-  const rings = readOrderRings(orderPayload);
-  const [ring] = rings;
-  if (detail?.order.status !== soundwaveUploadOrderStatus || rings.length !== 1 ||
-      ring.itemNo !== 1 || ring.personalizationPackage !== "SOUNDWAVE") throw new SoundwaveNotEligible();
-
-  const [me, consentPayload, paymentPayload, sourcePayload, itemPayload] = await Promise.all([
+  // Verify ownership before reading work scoped to a specific ring.
+  const payload = await read(path);
+  if (readAccountOrderDetail(payload, orderId)?.order.status !== soundwaveUploadOrderStatus ||
+      (!targetRingId && readOrderRings(payload).length !== 1)) throw new SoundwaveNotEligible();
+  const [me, consents, payments, sources] = await Promise.all([
     read("/me"), read(`${path}/consents`), read(`${path}/payments`), read(`${path}/personalization-sources`),
-    read(`${path}/items/${ring.id}`),
   ]);
-  const accountId = accountUser.parse(me).data.id;
-  const accepted = consentList.parse(consentPayload).data.items.filter(({ status }) => status === "ACCEPTED");
-  if (accepted.length !== 1) throw new SoundwaveNotEligible();
-  const { consentId, consentType, orderId: consentOrderId, revokedAt, ringItemIds } = accepted[0];
-  if (consentOrderId !== orderId || consentType !== "SOUNDWAVE_PROCESSING" || revokedAt !== null ||
-      ringItemIds.length !== 1 || ringItemIds[0] !== ring.id) {
-    throw new SoundwaveNotEligible();
-  }
-  if (!hasPaidSoundwaveDeposit(readOrderPayments(paymentPayload, orderId))) throw new SoundwaveNotEligible();
-  const liveSources = sourceList.parse(sourcePayload).data.filter(({ status }) => status !== "DELETED");
-  if (liveSources.length > 1 || liveSources.some(({ sourceId, sourceType, status, ringItemIds }) =>
-    sourceId !== resumeUploadId || sourceType !== "SOUNDWAVE" || !["ACCEPTED", "PROCESSING", "READY"].includes(status) ||
-    ringItemIds.length !== 1 || ringItemIds[0] !== ring.id,
-  )) throw new SoundwaveNotEligible();
+  const scope = readSoundwaveUploadScopes(payload, orderId, consents, sources, resumeUploadId)
+    .find(({ rings }) => !targetRingId || rings.some(({ id }) => id === targetRingId));
+  if (!scope || !hasPaidSoundwaveDeposit(readOrderPayments(payments, orderId))) throw new SoundwaveNotEligible();
 
-  const { data: item } = orderItem.parse(itemPayload);
-  if (item.id !== ring.id || item.orderId !== orderId ||
-      item.currentVersionId !== ring.currentVersionId || item.versionNo !== ring.versionNo) throw new SoundwaveNotEligible();
-  return { accountId, consentId, ringId: ring.id, versionId: ring.currentVersionId };
+  const rings = await Promise.all(scope.rings.map(async (ring) => {
+    const { data: item } = orderItem.parse(await read(`${path}/items/${ring.id}`));
+    if (item.id !== ring.id || item.orderId !== orderId || item.itemNo !== ring.itemNo ||
+        item.currentVersionId !== ring.currentVersionId || item.versionNo !== ring.versionNo) throw new SoundwaveNotEligible();
+    return { ringId: ring.id, versionId: ring.currentVersionId };
+  }));
+  return { accountId: accountUser.parse(me).data.id, consentId: scope.consentId, rings };
 }
 
 export function decodeUploadOffer(payload: unknown, origin: string, input: Initiation, now = Date.now()) {
@@ -123,7 +156,7 @@ export function readSoundwaveTicket(value: string, secret: Buffer) {
     const decipher = createDecipheriv("aes-256-gcm", secret, payload.subarray(0, 12)).setAAD(context);
     decipher.setAuthTag(payload.subarray(12, 28));
     const plaintext = Buffer.concat([decipher.update(payload.subarray(28)), decipher.final()]).toString("utf8");
-    const ticket = ticketData.parse(JSON.parse(plaintext));
+    const ticket = z.union([ticketData, legacyTicket]).parse(JSON.parse(plaintext));
     return ticket.expiresAt > Date.now() ? ticket : null;
   } catch {
     return null;

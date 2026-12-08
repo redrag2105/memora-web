@@ -44,13 +44,6 @@ export function memoryPhotoUploadOffer(payload: unknown, cardId: string, filenam
   return { assetKey: data.assetKey, url };
 }
 
-export function singleMemoryPhoto(contents: ReturnType<typeof readMemoryContents>, cardId: string) {
-  const [item] = contents.items;
-  if (contents.items.length !== 1 || item.contentType !== "IMAGE" || item.status !== "ACTIVE" || item.sortOrder !== 0 ||
-      !isPhotoKey(item.assetKey, cardId)) return;
-  return { id: item.id, key: item.assetKey, url: signedPhotoUrl(item.assetUrl, item.assetKey) };
-}
-
 export function sharedMemoryPhoto(
   item: ReturnType<typeof readMemoryContents>["items"][number],
   cardId: string,

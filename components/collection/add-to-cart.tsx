@@ -5,7 +5,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import { accountSessionChanged, getAccountSessionChannel, withCurrentAccountSession } from "@/lib/account-client";
 import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
 import { AccountCartAddError, addAccountCartItem } from "@/lib/catalog/account-cart-client";
-import { guestCartAddSchema } from "@/lib/catalog/guest-cart";
 import { addGuestCartItem, GuestCartRequestError } from "@/lib/catalog/guest-cart-client";
 import { formatVND } from "@/lib/formatters";
 import { ensureGuestSession, getGuestSessionChannel, guestSessionChanged } from "@/lib/guest-session-client";
@@ -21,7 +20,7 @@ export function AddToCart({ templateCode, templateId, variantId, targetSize, per
   const request = useRef<AbortController | null>(null);
   const [state, setState] = useState<Status>({ phase: "idle" });
   const [includeMemory, setIncludeMemory] = useState(false);
-  const canIncludeMemory = accountEnabled && personalizationPackage !== "NONE";
+  const canIncludeMemory = (accountEnabled || guestCartEnabled) && personalizationPackage !== "NONE";
   useEffect(() => {
     const guest = getGuestSessionChannel();
     const account = getAccountSessionChannel();
@@ -48,21 +47,20 @@ export function AddToCart({ templateCode, templateId, variantId, targetSize, per
     request.current = controller;
     setState({ phase: "pending" });
     const { signal } = controller;
-    const selection = { templateCode, variantId, targetSize };
+    const selection = { templateCode, templateId, variantId, targetSize, personalizationPackage, gemstone, carePlan, estimatedPrice,
+      memoryEnabled: canIncludeMemory && includeMemory };
     try {
       async function addAsGuest(): Promise<Status> {
-        const guestSelection = guestCartAddSchema.safeParse({ ...selection, ...(carePlan && { carePlan: { ...carePlan, estimatedTotal: estimatedPrice } }) });
-        if (!guestCartEnabled || gemstone || personalizationPackage !== "NONE" || !guestSelection.success) return { phase: "sign-in" };
+        if (!guestCartEnabled) return { phase: "sign-in" };
         await ensureGuestSession(signal);
-        const saved = await addGuestCartItem(guestSelection.data, signal);
+        const saved = await addGuestCartItem(selection, signal);
         return { phase: "added", newEstimate: saved.estimatedPrice && saved.estimatedPrice !== estimatedPrice ? saved.estimatedPrice : undefined };
       }
 
       const result = accountEnabled ? await withCurrentAccountSession(async (session): Promise<Status> => {
         signal.throwIfAborted();
         if (session.state === "signed-out") return addAsGuest();
-        const saved = await addAccountCartItem({ ...selection, templateId, personalizationPackage, gemstone, carePlan, estimatedPrice,
-          memoryEnabled: canIncludeMemory && includeMemory }, signal);
+        const saved = await addAccountCartItem(selection, signal);
         return { phase: "added", newEstimate: saved.estimatedPrice === estimatedPrice ? undefined : saved.estimatedPrice };
       }) : await addAsGuest();
       if (request.current === controller) setState(result);

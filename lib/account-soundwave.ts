@@ -8,6 +8,10 @@ export const soundwaveDuration = z.number().int().min(3000).max(30_000);
 export const soundwaveOfferSchema = z.object({
   url: z.url(), headers: z.record(z.string(), z.string()), expiresAt: z.number().int(), ticket: z.string().min(1),
 });
+export const soundwaveUploadScopeSchema = z.object({
+  rings: z.array(z.object({ id: z.uuid(), itemNo: z.int().min(1).max(2) })).min(1).max(2),
+});
+export type SoundwaveUploadScope = z.output<typeof soundwaveUploadScopeSchema>;
 export const soundwaveUploadErrorCode = z.enum(["UPLOAD_FILE_MISSING", "UPLOAD_INVALID", "SOURCE_LOCKED_BY_RING"]);
 export type SoundwaveUploadErrorCode = z.infer<typeof soundwaveUploadErrorCode>;
 

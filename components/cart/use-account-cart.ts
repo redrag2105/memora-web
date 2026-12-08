@@ -66,7 +66,7 @@ export function useAccountCart() {
   const [review, setReview] = useState<AccountCartReview | null>(null);
   const [reviewError, setReviewError] = useState<{ message: string; refreshCart: boolean } | null>(null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (savedDraftId?: string) => {
     current.current?.abort();
     const controller = new AbortController();
     current.current = controller;
@@ -95,7 +95,12 @@ export function useAccountCart() {
           next.guestError = error instanceof Error ? error.message : "The guest cart could not be checked.";
         }
       }
-      if (!signal.aborted) setState(next);
+      if (!signal.aborted) {
+        setState(next);
+        if (savedDraftId && account.cart.items.some(({ draftId }) => draftId === savedDraftId)) {
+          setFeedback({ message: "A copy of the shared design was added to your cart." });
+        }
+      }
     } catch (error) {
       if (!signal.aborted) setState({ phase: "error", message: error instanceof Error ? error.message : unavailable });
     } finally {

@@ -9,6 +9,7 @@ import { GuestOrderLink } from "@/components/account/guest-order-link";
 import { OrderStatusFilter } from "@/components/account/order-status-filter";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
 import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
+import { RetryProductionAuthorization } from "@/components/account/retry-production-authorization";
 import { AccountPickupStatus } from "@/components/account/account-pickup-status";
 import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
 import { OrderDeliveryAppointment } from "@/components/account/order-delivery-appointment";
@@ -62,6 +63,7 @@ const firstPage = { page: 1 };
 const panelClass = "min-w-0 rounded-2xl border border-ring-primary/12 bg-white/75 p-4 sm:p-6";
 const buttonClass = "inline-flex w-fit min-h-10 max-w-full cursor-pointer items-center rounded-full border border-ring-primary/20 bg-white px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:cursor-default disabled:opacity-60";
 const fieldClass = "w-full min-w-0 rounded-lg border border-ring-primary/20 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring-primary";
+const guestPaymentLabels = { DEPOSIT_P1: "Deposit (P1)", FINAL_P3: "Final balance (P3)", FULL_PAYMENT: "Full payment" };
 const unavailable = "Guest orders are temporarily unavailable. Please try again.";
 const invoiceUnavailable = "The invoice summary is temporarily unavailable. Please try again.";
 const paymentUnavailable = "Payment details are temporarily unavailable. Please try again.";
@@ -372,6 +374,7 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
   const receipt = view.state === "quote"
     ? quoteConfirmation?.state === "confirmed" ? quoteConfirmation.receipt : view.result.confirmation
     : undefined;
+  const authorizationSnapshot = view.state === "quote" ? view.result.confirmation?.snapshot ?? view.result.review?.snapshot : undefined;
   const listStatus = view.state === "list" ? view.status : undefined;
   const errorBack = view.state === "error" && view.selection.orderId && (
     view.selection.receipt ? { label: "Back to payment", selection: { ...orderSelection(view.selection), paymentId: view.selection.paymentId } }
@@ -480,7 +483,7 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
               </div>
             )}
           </div>
-          {view.result.paymentsAvailable && view.result.order.status === "READY_FOR_HANDOVER" && (
+          {view.result.paymentsAvailable && (view.result.order.status === "READY_FOR_HANDOVER" || view.result.order.status === "AWAITING_P1") && (
             <section className={panelClass}>
               <h3 className="text-lg font-semibold">Order payment</h3>
               <OrderPayOsPayment key={view.result.order.id} scope="guest" orderId={view.result.order.id} buttonClass={buttonClass} />
@@ -586,8 +589,20 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
           {receipt && quoteConfirmation?.state !== "check" && (
             <p ref={confirmationFeedback} tabIndex={-1} role="status" className="mt-3 text-sm">
               <span className="block font-semibold">Final quote confirmed.</span>
-              {receipt.orderStatus === finalQuoteAwaitingConfirmation ? "Production authorization is pending." : label(receipt.orderStatus)}
+              {receipt.orderStatus === "AWAITING_P1" ? "Your deposit is due before production can begin."
+                : receipt.orderStatus === finalQuoteAwaitingConfirmation ? "Production authorization is pending." : label(receipt.orderStatus)}
             </p>
+          )}
+          {receipt?.orderStatus === "AWAITING_P1" && quoteConfirmation?.state !== "check" && (
+            <div className="mt-3">
+              <OrderPayOsPayment key={receipt.orderId} scope="guest" orderId={receipt.orderId} buttonClass={buttonClass} />
+            </div>
+          )}
+          {receipt?.orderStatus === finalQuoteAwaitingConfirmation && quoteConfirmation?.state !== "check" && authorizationSnapshot && (
+              <RetryProductionAuthorization key={receipt.confirmationId} scope="guest" receipt={receipt} quoteVersion={view.result.quote.versionNo}
+                snapshot={authorizationSnapshot} buttonClass={buttonClass}
+                onAuthorized={(updated) => setQuoteConfirmation({ state: "confirmed", receipt: updated })}
+                onCheckStatus={() => load(view.selection, "confirmation")} />
           )}
         </div>
       )}
@@ -626,10 +641,10 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
                 return (
                   <li key={payment.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                     <div className="min-w-0 wrap-anywhere">
-                      <p className="font-semibold">{amount} · {status}</p>
+                      <p className="font-semibold">{guestPaymentLabels[payment.paymentStage]} · {amount} · {status}</p>
                       <p className="mt-1">Requested <time dateTime={payment.requestedAt}>{date}</time> (Vietnam time)</p>
                     </div>
-                    <button type="button" className={buttonClass} disabled={pending} aria-label={`View payment of ${amount}, ${status}, requested ${date}`}
+                    <button type="button" className={buttonClass} disabled={pending} aria-label={`View ${guestPaymentLabels[payment.paymentStage]}, ${amount}, ${status}, requested ${date}`}
                       onClick={() => load({ ...orderSelection(view.selection), paymentId: payment.id })}>View payment</button>
                   </li>
                 );
@@ -644,6 +659,7 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
             onClick={() => load({ ...orderSelection(view.selection), payments: true })}>Back to payment activity</button>
           <h2 ref={heading} tabIndex={-1} className="mt-4 text-lg font-semibold">Payment details</h2>
           <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+            <div><dt className="font-medium">Stage</dt><dd>{guestPaymentLabels[view.result.payment.paymentStage]}</dd></div>
             <div><dt className="font-medium">Status</dt><dd aria-live="polite">{label(view.result.payment.status)}</dd></div>
             <div><dt className="font-medium">Amount</dt><dd>{money(view.result.payment.amount, view.result.payment.currency)}</dd></div>
             {view.result.payment.paymentMethod && <div><dt className="font-medium">Method</dt><dd>{label(view.result.payment.paymentMethod)}</dd></div>}

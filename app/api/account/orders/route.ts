@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { finalQuoteConfirmationInput } from "../../../../lib/account-final-confirmation.ts";
+import { finalQuoteAwaitingConfirmation, finalQuoteConfirmationInput } from "../../../../lib/account-final-confirmation.ts";
 import { loadOrderQuote } from "../../../../lib/account-order-quote.ts";
 import { readOrderTimeline } from "../../../../lib/account-order-timeline.ts";
 import { productionAuthorizationStatus, productionAuthorizationUnavailable, readOrderProductionView } from "../../../../lib/order-production-lock.ts";
@@ -12,10 +12,11 @@ import {
 } from "../../../../lib/account-orders.ts";
 import { readActivePersonalizationEvidence, readFingerprintConstraints } from "../../../../lib/account-ring-constraints.ts";
 import { readSoundwaveSourceSummary, soundwaveSourceScope } from "../../../../lib/account-soundwave-source.ts";
+import { hasPaidSoundwaveDeposit, soundwaveUploadOrderStatus } from "../../../../lib/account-soundwave.ts";
 import { readRingSourceProcessing, selectRingProcessingSource } from "../../../../lib/account-source-processing.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
 import {
-  finalQuoteConfirmationEnabled, readFinalQuoteAudit, readFinalQuoteWrite, reviewFinalQuote,
+  finalQuoteConfirmationEnabled, readFinalQuoteAudit, readFinalQuoteWrite, reviewAccountFinalQuote,
 } from "../../../../server/account/final-confirmation.ts";
 import { reviewFinalQuoteRejection } from "../../../../server/account/final-quote-rejection.ts";
 import { reviewConsentWithdrawal } from "../../../../server/account/consent-withdrawal.ts";
@@ -23,6 +24,7 @@ import { canWatchPayosAttempt, paymentStatusStreamEnabled, readPaymentSucceededS
 import { pickupAppointmentRoute, pickupBookingFields } from "../../../../server/account/pickup-appointment.ts";
 import { readSalesDocumentPdf, salesDocumentDownload } from "../../../../server/account/sales-document.ts";
 import { readAccountSessionCookie, type AccountSession } from "../../../../server/account/session.ts";
+import { getSoundwaveStorageOrigin, readSoundwaveUploadScopes } from "../../../../server/account/soundwave.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const querySchema = z.strictObject({
@@ -238,7 +240,8 @@ export async function GET(request: Request) {
       const rejectionReview = reviewFinalQuoteRejection(orderId, payload, detail, config.secret, session.accessToken);
       const quoteDetail = { ...detail, ...(rejectionReview && { rejectionReview }) };
       if (finalQuoteConfirmationEnabled()) {
-        const current = reviewFinalQuote({ orderId, orderPayload: payload, quotePayload, detail, secret: config.secret });
+        const review = await readSection(() => reviewAccountFinalQuote({ orderId, orderPayload: payload, quotePayload, detail, secret: config.secret }, read));
+        const current = review.state === "ready" ? review.value : null;
         if (current?.quote.status === "ISSUED") return respond({ ...quoteDetail, review: current.review });
         if (current?.quote.status === "ACCEPTED") {
           const receipt = await readSection(async () => readFinalQuoteAudit(
@@ -368,18 +371,27 @@ export async function GET(request: Request) {
       });
     }
 
+    const consentPayload = read(`${path}/consents`);
+    const sourcePayload = read(`${path}/personalization-sources`);
     const [quotes, confirmations, payments, invoice, consents, personalizationSources] = await Promise.all([
       readSection(async () => readOrderQuotes(await read(`${path}/quotes`), orderId)),
       readSection(async () => readOrderConfirmations(await read(`${path}/final-confirmations`), orderId)),
       readSection(async () => readOrderPayments(await read(`${path}/payments`), orderId)),
       readSection(async () => readOrderInvoice(await read(`${path}/invoice`), orderId, order.orderNo), true),
-      readSection(async () => readOrderConsents(await read(`${path}/consents`), orderId, (consent) =>
+      readSection(async () => readOrderConsents(await consentPayload, orderId, (consent) =>
         consent.status === "ACCEPTED" && consent.revokedAt === null
           ? reviewConsentWithdrawal(consent, rings, config.secret, session.accessToken) : undefined)),
-      readSection(async () => readOrderPersonalizationSources(await read(`${path}/personalization-sources`))),
+      readSection(async () => readOrderPersonalizationSources(await sourcePayload)),
     ]);
+    const soundwaveUploadScopes = getSoundwaveStorageOrigin() && order.status === soundwaveUploadOrderStatus &&
+      payments.state === "ready" && hasPaidSoundwaveDeposit(payments.value) &&
+      consents.state === "ready" && personalizationSources.state === "ready"
+      ? readSoundwaveUploadScopes(payload, orderId, await consentPayload, await sourcePayload)
+        .map((scope) => ({ rings: scope.rings.map(({ id, itemNo }) => ({ id, itemNo })) }))
+      : [];
     return respond({ order, cancellation, rings: rings.map(({ id, itemNo, templateName }) => ({ id, itemNo, templateName })),
-      storeHandoverStatusAvailable, quotes, confirmations, nextPayment, payments, invoice, consents, personalizationSources });
+      storeHandoverStatusAvailable, quotes, confirmations, nextPayment, payments, invoice, consents, personalizationSources,
+      ...(soundwaveUploadScopes.length > 0 && { soundwaveUploadScopes }) });
   } catch (cause) {
     if (cause instanceof OrderReadError) {
       if (cause.status === 401) return respond({ error: "Sign in to view your orders." }, 401);
@@ -445,7 +457,7 @@ export async function POST(request: Request) {
   const input = !url.search ? await readConfirmationInput(request) : null;
   if (!input) return respond({ error: "Review the current quote and approve the ring configuration." }, 400);
 
-  const { orderId, quoteId, quoteVersion, snapshot } = input;
+  const { orderId, quoteId, quoteVersion, snapshot, retryConfirmationId } = input;
   const { baseUrl, secret } = config;
   const account = session;
   const path = `/orders/${orderId}`;
@@ -460,7 +472,7 @@ export async function POST(request: Request) {
       orderId, quoteId, version: quoteVersion, rings: readOrderRings(orderPayload), source: "confirmation",
     });
     if (!selected?.detail) return null;
-    const current = reviewFinalQuote({ orderId, orderPayload, quotePayload: selected.quotePayload, detail: selected.detail, secret });
+    const current = await reviewAccountFinalQuote({ orderId, orderPayload, quotePayload: selected.quotePayload, detail: selected.detail, secret }, read);
     return current?.review.snapshot === snapshot ? current : null;
   }
   async function recover(read: ReadOrderRecord, current: NonNullable<Awaited<ReturnType<typeof readCurrent>>>) {
@@ -474,15 +486,20 @@ export async function POST(request: Request) {
   let attempted = false;
   try {
     const current = await readCurrent(read);
-    if (!current) return respond({ error: confirmationStale }, 409);
+    if (!current || (current.personalized && retryConfirmationId)) return respond({ error: confirmationStale }, 409);
     if (current.quote.status === "ACCEPTED") {
       const existing = await recover(read, current);
-      return existing ? respond(existing) : respond({ error: confirmationUncertain }, 502);
+      if (!existing) return respond({ error: confirmationUncertain }, 502);
+      if (!retryConfirmationId) return respond(existing);
+      if (existing.confirmationId !== retryConfirmationId) return respond({ error: confirmationStale }, 409);
+      if (existing.orderStatus !== finalQuoteAwaitingConfirmation) return respond(existing);
+    } else if (retryConfirmationId) {
+      return respond({ error: confirmationStale }, 409);
     }
     attempted = true;
     const response = await fetchRecord(audit, "application/json", { quoteId });
-    const receipt = readFinalQuoteWrite(await response.json(), orderId, quoteId, current.items);
-    if (receipt) return respond(receipt);
+    const receipt = readFinalQuoteWrite(await response.json(), orderId, quoteId, current.items, current.personalized);
+    if (receipt && (!retryConfirmationId || receipt.confirmationId === retryConfirmationId)) return respond(receipt);
     throw new OrderReadError(502);
   } catch (cause) {
     const status = cause instanceof OrderReadError ? cause.status : 502;
@@ -493,7 +510,7 @@ export async function POST(request: Request) {
       try {
         const latest = await readCurrent(readBack);
         const receipt = latest ? await recover(readBack, latest) : null;
-        if (receipt) return respond(receipt);
+        if (receipt && (!retryConfirmationId || receipt.confirmationId === retryConfirmationId)) return respond(receipt);
       } catch {
         return respond({ error: confirmationUncertain }, 502);
       }

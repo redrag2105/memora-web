@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { RetryProductionAuthorization } from "@/components/account/retry-production-authorization";
 import { accountClient } from "@/lib/account-client";
 import {
-  accountFinalQuoteDetailSchema, finalQuoteAwaitingConfirmation, finalQuoteReceiptSchema, type finalQuoteReviewSchema,
+  accountFinalQuoteDetailSchema, finalQuoteAwaitingConfirmation, finalQuoteAwaitingP2, finalQuoteReceiptSchema, type finalQuoteReviewSchema,
 } from "@/lib/account-final-confirmation";
 import type { AccountQuoteSummary } from "@/lib/account-order-quote";
 import { finalQuoteRejectionInput, finalQuoteRejectionReceipt } from "@/lib/final-quote-rejection";
@@ -24,6 +25,7 @@ const errorSchema = z.object({ error: z.string() });
 const formatTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
+const personalizationLabels = { NONE: "No personalization", FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave" } as const;
 class QuoteRequestError extends Error {}
 
 function label(value: string) {
@@ -89,7 +91,11 @@ function ReviewConfiguration({ review }: { review: z.output<typeof finalQuoteRev
           <li key={ring.itemNo} className="min-w-0 wrap-anywhere">
             <p className="font-medium">Ring {ring.itemNo} · {ring.templateName}</p>
             <p>{ring.materialName} · Size {ring.targetSize} · Version {ring.versionNo}</p>
+            {ring.personalizationPackage && <p>{personalizationLabels[ring.personalizationPackage]}</p>}
             {ring.memoryEnabled && <p>Memory enabled</p>}
+            {ring.gemstones && <ul className="mt-1 grid gap-1">
+              {ring.gemstones.map(({ slotNumber, name }) => <li key={slotNumber}>Slot {slotNumber} · {name}</li>)}
+            </ul>}
           </li>
         ))}
       </ul>
@@ -234,6 +240,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
   const detail = view.state === "ready" ? view.detail : undefined;
   const review = detail?.review;
   const receipt = confirmation.state === "confirmed" ? confirmation.receipt : detail?.confirmation;
+  const authorizationSnapshot = detail?.confirmation?.snapshot ?? review?.snapshot;
   const status = receipt ? "ACCEPTED" : detail?.quote.status ?? quote.status;
   const requiresStatusCheck = confirmation.state === "uncertain" || confirmation.state === "checking";
   const waiting = confirmation.state === "sending" || confirmation.state === "checking" || decline.state === "sending";
@@ -323,8 +330,13 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
       {receipt && !requiresStatusCheck && (
         <p className="mt-3 text-sm" role="status">
           <span className="block font-semibold">Final quote confirmed.</span>
-          {receipt.orderStatus === finalQuoteAwaitingConfirmation ? "Production authorization is pending." : label(receipt.orderStatus)}
+          {receipt.orderStatus === finalQuoteAwaitingP2 ? "Check Next payment for the amount due before production."
+            : receipt.orderStatus === finalQuoteAwaitingConfirmation ? "Production authorization is pending." : label(receipt.orderStatus)}
         </p>
+      )}
+      {receipt?.orderStatus === finalQuoteAwaitingConfirmation && authorizationSnapshot && !requiresStatusCheck && (
+        <RetryProductionAuthorization key={receipt.confirmationId} scope="account" receipt={receipt} quoteVersion={quote.versionNo}
+          snapshot={authorizationSnapshot} buttonClass={buttonClass} onAuthorized={markConfirmed} onCheckStatus={() => void readQuote()} />
       )}
     </div>
   );

@@ -3,7 +3,7 @@ import { getAccountConfig } from "../../../../../server/account/config.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
 import {
   decodeUploadOffer, getSoundwaveStorageOrigin, isPendingSoundwaveUpload, readSoundwaveCompletion, readSoundwaveTicket, signSoundwaveTicket,
-  SoundwaveNotEligible, uploadRequestSchema, verifySingleRingSoundwave,
+  SoundwaveNotEligible, uploadRequestSchema, verifySoundwaveUpload,
 } from "../../../../../server/account/soundwave.ts";
 
 const unavailable = "SoundWave uploads are temporarily unavailable. Please try again.";
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
   try {
     if (input.action === "initiate") {
       const { contentType, durationMs, sizeBytes, sha256, segmentStartMs } = input;
-      const proof = await verifySingleRingSoundwave(upstream, orderId);
+      const proof = await verifySoundwaveUpload(upstream, orderId, input.ringId);
       const offer = decodeUploadOffer(await upstream(`${path}/initiate`, {
         consentId: proof.consentId, contentType, durationMs, sizeBytes, sha256, origin: "UPLOAD",
       }), storageOrigin, input);
@@ -111,9 +111,10 @@ export async function POST(request: Request) {
 
     const ticket = readSoundwaveTicket(input.ticket, secret);
     if (!ticket || ticket.orderId !== orderId) return json({ error: "This upload expired. Check your order before starting another upload." }, 409);
-    const proof = await verifySingleRingSoundwave(upstream, orderId, ticket.uploadId);
-    if (proof.accountId !== ticket.accountId || proof.ringId !== ticket.ringId ||
-        proof.versionId !== ticket.versionId || proof.consentId !== ticket.consentId || ticket.expiresAt <= Date.now()) {
+    const proof = await verifySoundwaveUpload(upstream, orderId, ticket.rings[0].ringId, ticket.uploadId);
+    if (proof.accountId !== ticket.accountId || proof.consentId !== ticket.consentId ||
+        proof.rings.length !== ticket.rings.length || proof.rings.some(({ ringId, versionId }, index) =>
+          ticket.rings[index].ringId !== ringId || ticket.rings[index].versionId !== versionId) || ticket.expiresAt <= Date.now()) {
       return json({ error: notEligible }, 409);
     }
     try {

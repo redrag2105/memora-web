@@ -58,28 +58,40 @@ export function readMemoryNotes(input: unknown, cardId: string) {
   return readMemoryContents(input, cardId).view;
 }
 
-export function readEditableMemory(contents: ReturnType<typeof readMemoryContents>) {
+type PreservedMemoryItem = { title?: string; textContent?: string; sortOrder: number; status: "ACTIVE" | "HIDDEN" } &
+  ({ contentType: "TEXT" } | { contentType: "IMAGE"; assetKey: string });
+
+export function readPreservableMemory(contents: ReturnType<typeof readMemoryContents>) {
   const { items, view, revision } = contents;
-  if (!revision || view.notes.length > 1 || new Set(items.map(({ sortOrder }) => sortOrder)).size !== items.length) return;
-  const photos: { contentType: "IMAGE"; title?: string; textContent?: string; assetKey: string; sortOrder: number }[] = [];
-  let noteSortOrder = 0;
-  let lastSortOrder = -1;
+  if (!revision || new Set(items.map(({ sortOrder }) => sortOrder)).size !== items.length) return;
+  const preserved: PreservedMemoryItem[] = [];
   for (const { status, contentType, sortOrder, layoutJson, assetKey, assetUrl, title, textContent } of items) {
-    // Replacing all contents recreates every row as ACTIVE. Edit only a snapshot we can represent without dropping metadata.
-    if (status !== "ACTIVE" || (layoutJson != null && layoutJson !== "") || sortOrder > 2147483647) return;
-    lastSortOrder = Math.max(lastSortOrder, sortOrder);
+    if ((layoutJson != null && layoutJson !== "") || sortOrder > 2147483647) return;
+    if ((title != null && typeof title !== "string") || (textContent != null && typeof textContent !== "string")) return;
+    const common = { title: title ?? undefined, textContent: textContent ?? undefined, sortOrder, status };
     if (contentType === "TEXT") {
       if ((assetKey != null && assetKey !== "") || (assetUrl != null && assetUrl !== "")) return;
-      noteSortOrder = sortOrder;
+      preserved.push({ ...common, contentType });
     } else {
-      if (contentType !== "IMAGE" || typeof assetKey !== "string" || !memoryPhotoKeyType(assetKey, view.cardId) ||
-          (title != null && typeof title !== "string") || (textContent != null && typeof textContent !== "string")) return;
-      photos.push({ contentType, title: title ?? undefined, textContent: textContent ?? undefined, assetKey, sortOrder });
+      if (contentType !== "IMAGE" || typeof assetKey !== "string" || !memoryPhotoKeyType(assetKey, view.cardId)) return;
+      preserved.push({ ...common, contentType, assetKey });
     }
   }
+  const rows = preserved.sort((a, b) => a.sortOrder - b.sortOrder);
+  const lastSortOrder = rows.at(-1)?.sortOrder ?? -1;
+  const appendOrder = rows.length < maximumItems && lastSortOrder < 2147483647 ? lastSortOrder + 1 : undefined;
+  return { revision, rows, appendOrder };
+}
+
+export function readEditableMemory(contents: ReturnType<typeof readMemoryContents>) {
+  const { view } = contents;
+  const preserved = readPreservableMemory(contents);
+  if (!preserved || view.notes.length > 1) return;
+  const { revision, rows, appendOrder } = preserved;
   const note = view.notes[0];
-  if (!note && (items.length >= maximumItems || lastSortOrder === 2147483647)) return;
-  return { revision, note, noteSortOrder: note ? noteSortOrder : lastSortOrder + 1, photos: photos.sort((a, b) => a.sortOrder - b.sortOrder) };
+  const noteSortOrder = rows.find(({ contentType, status }) => contentType === "TEXT" && status === "ACTIVE")?.sortOrder ?? appendOrder;
+  if (noteSortOrder === undefined) return;
+  return { revision, note, noteSortOrder, retained: rows.filter(({ sortOrder }) => sortOrder !== noteSortOrder) };
 }
 
 export function readMemoryNoteWrite(input: unknown, cardId: string) {

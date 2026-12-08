@@ -3,12 +3,18 @@ import Link from "next/link";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { readMemoraPublicApi } from "@/lib/memora-public-api";
 import { readCurrentPersonalizationPolicies } from "@/lib/personalization-policies";
+import { findConsentText, findPrivacyNotice } from "@/lib/personalization-policy-content";
 
-export const metadata: Metadata = { title: "Biometric policy versions | Memora" };
+export const metadata: Metadata = { title: "Biometric policies | Memora" };
 export const dynamic = "force-dynamic";
 
 export default async function BiometricPoliciesPage() {
   const policies = await readCurrentPersonalizationPolicies(readMemoraPublicApi).catch(() => null);
+  const documents = policies ? [
+    { label: "Privacy notice", version: policies.privacyNoticeVersion, content: findPrivacyNotice(policies.privacyNoticeVersion) },
+    { label: "Fingerprint consent", version: policies.consentPolicyVersion, content: findConsentText(policies.consentPolicyVersion, "FINGERPRINT_PROCESSING") },
+    { label: "SoundWave consent", version: policies.consentPolicyVersion, content: findConsentText(policies.consentPolicyVersion, "SOUNDWAVE_PROCESSING") },
+  ] : [];
 
   return (
     <main className="min-h-dvh bg-ring-background text-ring-primary">
@@ -19,22 +25,20 @@ export default async function BiometricPoliciesPage() {
       </header>
       <section className="mx-auto w-full max-w-3xl px-6 pt-12 pb-20 md:px-10 md:pt-20" aria-labelledby="biometric-policies-title">
         <h1 id="biometric-policies-title" className="font-serif text-4xl font-medium tracking-tight sm:text-5xl">
-          Biometric policy versions
+          Biometric policies
         </h1>
         <p className="mt-4 text-base leading-relaxed text-shop-muted">
-          Current version references for Fingerprint and SoundWave personalization.
+          The privacy notice and consent terms for Fingerprint and SoundWave personalization.
         </p>
         {policies ? (
-          <dl className="mt-8 divide-y divide-ring-primary/10 border-y border-ring-primary/10">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 py-4">
-              <dt className="font-medium">Privacy notice</dt>
-              <dd className="wrap-anywhere font-mono text-sm">{policies.privacyNoticeVersion}</dd>
-            </div>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 py-4">
-              <dt className="font-medium">Consent policy</dt>
-              <dd className="wrap-anywhere font-mono text-sm">{policies.consentPolicyVersion}</dd>
-            </div>
-          </dl>
+          <div className="mt-8 divide-y divide-ring-primary/10 border-y border-ring-primary/10">
+            {documents.map(({ label, version, content }) => <section key={label} className="grid gap-2 py-4">
+              <h2 className="wrap-anywhere font-medium">{content?.title ?? label}</h2>
+              <p className="wrap-anywhere font-mono text-sm">Version {version}</p>
+              {content ? content.paragraphs.map((paragraph, index) => <p key={index} className="wrap-anywhere leading-relaxed">{paragraph}</p>)
+                : <p className="text-sm text-shop-muted">The text for this version is currently unavailable.</p>}
+            </section>)}
+          </div>
         ) : (
           <p role="status" className="mt-8 rounded-lg border border-ring-primary/10 px-4 py-3 text-sm leading-relaxed">
             Current versions are temporarily unavailable. Refresh the page to try again.

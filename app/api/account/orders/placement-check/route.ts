@@ -1,8 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readAccountOrderDetail, readOrderRings } from "../../../../../lib/account-orders.ts";
 import {
-  placementCheckInput, placementCheckQuery, readPlacementCheckContext, readPlacementCheckResult,
-  readSoundwavePlacementCheckContext, soundwavePlacementCheckInput, soundwavePlacementCheckQuery,
+  isSavedFingerprintPlacement, isSavedSoundwavePlacement, placementCheckInput, placementCheckQuery, readPlacementCheckContext, readPlacementCheckResult,
+  readSoundwavePlacementCheckContext, soundwavePlacementCheckInput, soundwavePlacementCheckQuery, soundwavePlacementCheckViewSchema,
 } from "../../../../../lib/account-placement-check.ts";
 import { readActiveFingerprintEvidence, readActivePersonalizationEvidence } from "../../../../../lib/account-ring-constraints.ts";
 import { readSoundwaveSourceSummary, soundwaveSourceScope } from "../../../../../lib/account-soundwave-source.ts";
@@ -19,7 +19,8 @@ function respond(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
-async function handle(request: Request, validating: boolean) {
+async function handle(request: Request, operation: "read" | "validate" | "save") {
+  const validating = operation !== "read";
   const config = getAccountConfig();
   if (!config) return respond({ error: unavailable }, 404);
   const url = new URL(request.url);
@@ -45,12 +46,12 @@ async function handle(request: Request, validating: boolean) {
   const { order: orderId, ring: ringId, version: versionId } = selection;
   const orderPath = `/orders/${orderId}`;
   const placementPath = `${orderPath}/items/${ringId}/placement`;
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]);
-  async function read(path: string, body?: object): Promise<unknown> {
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(operation === "save" ? 22_000 : 12_000)]);
+  async function read(path: string, body?: object, method = body ? "POST" : "GET"): Promise<unknown> {
     signal.throwIfAborted();
     if (accessExpiresAt <= Date.now()) throw new AccountUpstreamError(401);
     const response = await fetch(baseUrl + path, {
-      method: body ? "POST" : "GET",
+      method,
       headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}`,
         ...(body && { "Content-Type": "application/json" }) },
       ...(body && { body: JSON.stringify(body) }),
@@ -65,19 +66,23 @@ async function handle(request: Request, validating: boolean) {
 
   async function loadFingerprintContext() {
     const order = await read(orderPath);
-    if (!readAccountOrderDetail(order, orderId)) return null;
+    const detail = readAccountOrderDetail(order, orderId);
+    if (!detail) return null;
     const ring = readOrderRings(order).find(({ id }) => id === ringId);
     if (ring?.personalizationPackage !== "FINGERPRINT" || ring.currentVersionId !== versionId) return null;
     const evidence = await readActiveFingerprintEvidence(orderId, ringId, read);
     if (!evidence) return null;
-    const placement = readPlacementCheckContext(await read(placementPath), { ringId, versionId, sourceId: evidence.sourceId });
+    const binding = { ringId, versionId, sourceId: evidence.sourceId };
+    const placement = readPlacementCheckContext(await read(placementPath), binding);
     if (!placement) return null;
     const artwork = readFingerprintArtworkBinding(await read(`/personalization-sources/${evidence.sourceId}/artwork`));
     if (!artwork) return null;
     const revision = createHmac("sha256", secret).update(JSON.stringify({
       action: "fingerprint-placement-check-v2", orderId, ringId, versionId, evidence, placement, artwork,
     })).digest("hex");
-    return { ...placement.view, revision };
+    return { view: { ...placement.view, revision,
+      ...(placement.versionStatus === "DRAFT" && detail.order.status === "DESIGN_IN_PROGRESS" && { canSave: true }) },
+      binding, placement, artwork };
   }
 
   async function loadSoundwaveContext() {
@@ -88,49 +93,95 @@ async function handle(request: Request, validating: boolean) {
     if (ring?.personalizationPackage !== "SOUNDWAVE" || ring.currentVersionId !== versionId) return null;
     const evidence = await readActivePersonalizationEvidence(orderId, ringId, read, "SOUNDWAVE");
     if (!evidence || !soundwaveSourceScope(evidence, rings)) return null;
+    const binding = { ringId, versionId, sourceId: evidence.sourceId };
     const [placement, source] = await Promise.all([
-      read(placementPath).then((payload) => readSoundwavePlacementCheckContext(payload, { ringId, versionId, sourceId: evidence.sourceId })),
+      read(placementPath).then((payload) => readSoundwavePlacementCheckContext(payload, binding)),
       read(`/personalization-sources/${evidence.sourceId}/wavecode`).then(readSoundwaveSourceSummary),
     ]);
     if (!placement || source.state !== "ready") return null;
     const revision = createHmac("sha256", secret).update(JSON.stringify({
       action: "soundwave-placement-check", orderId, ringId, versionId, evidence, placement, source,
     })).digest("hex");
-    return { durationMs: source.durationMs, segmentStartMs: source.segmentStartMs, waveStyle: source.style, revision };
+    const stored = placement.placement;
+    const view = soundwavePlacementCheckViewSchema.safeParse({
+      durationMs: source.durationMs, revision,
+      segmentStartMs: stored?.segmentStartMs ?? source.segmentStartMs, waveStyle: stored?.waveStyle ?? source.style,
+      ...(placement.versionStatus === "DRAFT" && { canSave: true }),
+    }).data;
+    return view ? { view, binding, placement } : null;
   }
 
   try {
     if (soundwave) {
       const context = await loadSoundwaveContext();
       if (!context) return respond({ error: changed }, 409);
-      if (!soundwaveCheck) return respond(context);
-      if (!timingSafeEqual(Buffer.from(soundwaveCheck.revision, "hex"), Buffer.from(context.revision, "hex"))) {
+      if (!soundwaveCheck) return respond(context.view);
+      if (!timingSafeEqual(Buffer.from(soundwaveCheck.revision, "hex"), Buffer.from(context.view.revision, "hex"))) {
         return respond({ error: changed }, 409);
       }
-      if (soundwaveCheck.segmentStartMs + 3000 > context.durationMs) {
+      if (soundwaveCheck.segmentStartMs + 3000 > context.view.durationMs) {
+        if (operation === "save") return respond({ error: "Choose a three-second segment within the recording." }, 422);
         return respond({ valid: false, violations: ["Choose a three-second segment within the recording."] });
       }
+      const settings = { segmentStartMs: soundwaveCheck.segmentStartMs, waveStyle: soundwaveCheck.waveStyle };
+      if (operation === "save") {
+        if (!context.view.canSave) return respond({ error: changed }, 409);
+        if (isSavedSoundwavePlacement(context.placement, settings)) return respond(context.view);
+        try {
+          const receipt = await read(placementPath, { ...settings, expectedVersionId: versionId }, "PUT");
+          if (!isSavedSoundwavePlacement(readSoundwavePlacementCheckContext(receipt, context.binding), settings)) {
+            throw new Error("Unexpected save receipt");
+          }
+        } catch (error) {
+          if (error instanceof AccountUpstreamError && [401, 403, 404, 409, 429].includes(error.status)) throw error;
+        }
+        const current = await loadSoundwaveContext().catch(() => null);
+        if (!current?.view.canSave || current.binding.sourceId !== context.binding.sourceId || !isSavedSoundwavePlacement(current.placement, settings)) {
+          return respond({ error: "The save could not be confirmed. Reload the ring settings before trying again." }, 502);
+        }
+        return respond(current.view);
+      }
       const result = readPlacementCheckResult(await read(`${placementPath}/validate`, {
-        segmentStartMs: soundwaveCheck.segmentStartMs, waveStyle: soundwaveCheck.waveStyle,
+        ...settings,
       }));
       const current = await loadSoundwaveContext();
-      return current?.revision === context.revision ? respond(result) : respond({ error: changed }, 409);
+      return current?.view.revision === context.view.revision ? respond(result) : respond({ error: changed }, 409);
     }
     const context = await loadFingerprintContext();
     if (!context) return respond({ error: changed }, 409);
-    if (!check) return respond(context);
-    if (!("surfaceId" in check) || check.surfaceId !== context.surface.id ||
-        !timingSafeEqual(Buffer.from(check.revision, "hex"), Buffer.from(context.revision, "hex"))) {
+    if (!check) return respond(context.view);
+    if (!("surfaceId" in check) || check.surfaceId !== context.view.surface.id ||
+        !timingSafeEqual(Buffer.from(check.revision, "hex"), Buffer.from(context.view.revision, "hex"))) {
       return respond({ error: changed }, 409);
     }
 
-    const result = readPlacementCheckResult(await read(`${placementPath}/validate`, {
-      surfaceId: context.surface.id,
-      ...(context.surface.type === "PLANE" ? { centerUMm: check.center } : { centerAngleDeg: check.center }),
+    const settings = {
+      surfaceId: context.view.surface.id,
+      ...(context.view.surface.type === "PLANE" ? { centerUMm: check.center } : { centerAngleDeg: check.center }),
       centerVMm: check.heightMm, sizeMm: check.sizeMm, rotationDeg: check.rotationDeg,
-    }));
+    };
+    if (operation === "save") {
+      if (!context.view.canSave) return respond({ error: changed }, 409);
+      if (isSavedFingerprintPlacement(context.placement, check)) return respond(context.view);
+      try {
+        const receipt = await read(placementPath, { ...settings, expectedVersionId: versionId }, "PUT");
+        if (!isSavedFingerprintPlacement(readPlacementCheckContext(receipt, context.binding), check)) {
+          throw new Error("Unexpected save receipt");
+        }
+      } catch (error) {
+        if (error instanceof AccountUpstreamError && [401, 403, 404, 409, 429].includes(error.status)) throw error;
+      }
+      const current = await loadFingerprintContext().catch(() => null);
+      if (!current?.view.canSave || current.binding.sourceId !== context.binding.sourceId ||
+          current.artwork.versionId !== context.artwork.versionId || current.artwork.createdAt !== context.artwork.createdAt ||
+          current.artwork.accepted !== context.artwork.accepted || !isSavedFingerprintPlacement(current.placement, check)) {
+        return respond({ error: "The save could not be confirmed. Reload the ring settings before trying again." }, 502);
+      }
+      return respond(current.view);
+    }
+    const result = readPlacementCheckResult(await read(`${placementPath}/validate`, settings));
     const current = await loadFingerprintContext();
-    return current?.revision === context.revision ? respond(result) : respond({ error: changed }, 409);
+    return current?.view.revision === context.view.revision ? respond(result) : respond({ error: changed }, 409);
   } catch (error) {
     if (error instanceof AccountUpstreamError) {
       if (error.status === 401) return respond({ error: "Sign in to check engraving placement." }, 401);
@@ -141,5 +192,6 @@ async function handle(request: Request, validating: boolean) {
   }
 }
 
-export function GET(request: Request) { return handle(request, false); }
-export function POST(request: Request) { return handle(request, true); }
+export function GET(request: Request) { return handle(request, "read"); }
+export function POST(request: Request) { return handle(request, "validate"); }
+export function PUT(request: Request) { return handle(request, "save"); }

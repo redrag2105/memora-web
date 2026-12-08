@@ -14,7 +14,7 @@ type Context =
   | { state: "error"; message: string; signIn?: true };
 type Check =
   | { state: "idle" }
-  | { state: "checking" }
+  | { state: "checking" | "saving" | "saved" }
   | { state: "done"; result: Result }
   | { state: "error"; message: string };
 
@@ -100,6 +100,8 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
   async function checkPlacement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (context.state !== "ready" || activeRequest.current) return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const save = submitter instanceof HTMLButtonElement && submitter.value === "save";
     const fields = new FormData(event.currentTarget);
     const center = readNumeric(fields, "center");
     const heightMm = readNumeric(fields, "heightMm");
@@ -113,10 +115,10 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
-    setCheck({ state: "checking" });
+    setCheck({ state: save ? "saving" : "checking" });
     try {
       const response = await fetch(endpoint, {
-        method: "POST",
+        method: save ? "PUT" : "POST",
         signal,
         cache: "no-store",
         credentials: "same-origin",
@@ -129,15 +131,23 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
       });
       const payload: unknown = await response.json();
       signal.throwIfAborted();
-      if (response.status === 401 || response.status === 409 || response.status === 404) {
+      if (response.status === 401 || response.status === 409 || response.status === 404 || (save && response.status >= 500)) {
         setContext(response.status === 401
           ? { state: "error", message: signInMessage, signIn: true }
           : { state: "error", message: errorMessage(payload) });
         setCheck({ state: "idle" });
       } else if (!response.ok) setCheck({ state: "error", message: errorMessage(payload) });
-      else setCheck({ state: "done", result: placementCheckResultSchema.parse(payload) });
+      else if (save) {
+        setContext({ state: "ready", view: placementCheckViewSchema.parse(payload) });
+        setCheck({ state: "saved" });
+      } else setCheck({ state: "done", result: placementCheckResultSchema.parse(payload) });
     } catch {
-      if (!signal.aborted) setCheck({ state: "error", message: unavailable });
+      if (!signal.aborted) {
+        if (save) {
+          setContext({ state: "error", message: "The save could not be confirmed. Reload the ring settings." });
+          setCheck({ state: "idle" });
+        } else setCheck({ state: "error", message: unavailable });
+      }
     } finally {
       if (activeRequest.current === controller) activeRequest.current = null;
     }
@@ -152,7 +162,7 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
         <section
           className="mt-6 min-w-0 rounded-2xl border border-ring-primary/12 bg-white/75 p-4 sm:p-6"
           aria-label="Engraving placement"
-          aria-busy={context.state === "loading" || check.state === "checking"}
+          aria-busy={context.state === "loading" || check.state === "checking" || check.state === "saving"}
         >
           {context.state === "loading" && <p role="status">Loading engraving placement…</p>}
           {context.state === "error" && (
@@ -165,8 +175,8 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
             </>
           )}
           {context.state === "ready" && (
-            <form onSubmit={(event) => void checkPlacement(event)} onChange={() => setCheck({ state: "idle" })}>
-              <fieldset disabled={check.state === "checking"} className="min-w-0">
+            <form key={context.view.revision} onSubmit={(event) => void checkPlacement(event)} onChange={() => setCheck({ state: "idle" })}>
+              <fieldset disabled={check.state === "checking" || check.state === "saving"} className="min-w-0">
                 <legend className="text-base font-semibold">
                   {context.view.surface.type === "CYLINDER" ? "Curved engraving surface" : "Flat engraving surface"}
                 </legend>
@@ -198,10 +208,16 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
                     )}
                   </label>
                 </div>
-                <button type="submit" className={`${buttonClass} mt-5`}>
-                  {check.state === "checking" ? "Checking placement…" : "Check placement"}
-                </button>
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <button type="submit" className={buttonClass}>
+                    {check.state === "checking" ? "Checking placement…" : "Check placement"}
+                  </button>
+                  {context.view.canSave && <button type="submit" value="save" className={buttonClass}>
+                    {check.state === "saving" ? "Saving placement…" : "Save to this ring"}
+                  </button>}
+                </div>
               </fieldset>
+              {check.state === "saved" && <p role="status" className="mt-4 text-sm">Placement saved to this ring’s draft.</p>}
               {check.state === "error" && <p role="alert" className="mt-4 wrap-anywhere text-sm">{check.message}</p>}
               {check.state === "done" && (
                 <div role="status" className="mt-4 wrap-anywhere text-sm">

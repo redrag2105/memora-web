@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { readOrderReceipt, receiptSchema } from "./account-orders.ts";
+import { allNonePaymentStage } from "./pay-os-resume.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const date = z.iso.datetime({ offset: true });
 const code = z.string().min(1).max(120);
 const attempt = z.object({
   id,
+  paymentStage: allNonePaymentStage,
   status: z.enum(["PENDING", "SUCCEEDED", "FAILED", "EXPIRED", "CANCELLED"]),
   amount: z.number().positive().max(Number.MAX_SAFE_INTEGER),
   currency: z.string().regex(/^[A-Z]{3}$/),
@@ -36,7 +38,7 @@ export const guestReceiptViewSchema = z.object({
 });
 
 function isGuestSalePayment({ paymentStage, transactionType }: z.infer<typeof transaction>) {
-  return paymentStage === "FULL_PAYMENT" && transactionType === "PAYMENT";
+  return allNonePaymentStage.safeParse(paymentStage).success && transactionType === "PAYMENT";
 }
 
 export function readGuestPaymentHistory(payload: unknown, orderId: string) {
@@ -55,7 +57,7 @@ export function readGuestReceipt(
   payload: unknown, order: { id: string; orderNo: string }, payment: z.infer<typeof attemptDetail>,
 ) {
   const receipt = readOrderReceipt(payload, order.id, payment.id, order.orderNo);
-  if (!receipt || payment.status !== "SUCCEEDED" || receipt.paymentStage !== "FULL_PAYMENT" ||
+  if (!receipt || payment.status !== "SUCCEEDED" || receipt.paymentStage !== payment.paymentStage ||
       receipt.amount !== payment.amount || receipt.currency !== payment.currency ||
       (payment.paymentMethod && receipt.paymentMethod !== payment.paymentMethod)) {
     throw new Error("Unexpected guest payment receipt");

@@ -1,4 +1,4 @@
-import { deliveryAddressInput, readDeliveryAddressLookup, readReviewedDeliveryPlace } from "../../lib/delivery-address-lookup.ts";
+import { checkoutDeliveryPlace, deliveryAddressInput, readDeliveryAddressLookup, readReviewedDeliveryPlace } from "../../lib/delivery-address-lookup.ts";
 import { isGuestCartEnabled } from "../guest/config.ts";
 import { guestOrdersJson as json, guestOrdersRequest, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { readGuestSession } from "../guest/session.ts";
@@ -70,6 +70,17 @@ export async function deliveryAddressLookup(request: Request, scope: "account" |
     const result = readDeliveryAddressLookup(input.action, payload);
     if (expiresAt <= Date.now()) return json({ error: accessError }, 401);
     const credential = account?.accessToken ?? verifiedGuest?.credential;
+    if (input.action === "place" && input.forCheckout && result.result === "coverage" && result.coverage === "served") {
+      const checkoutActor = account?.accessToken ?? guestCart?.token;
+      const place = readReviewedDeliveryPlace(payload);
+      if (place && checkoutActor) {
+        const { street, city, ward, wardCode } = place.address;
+        const reviewed = checkoutDeliveryPlace.parse({ display: place.display, address: { street, city, ward, wardCode } });
+        return json({ ...result, checkout: { ...reviewed,
+          review: issueDeliveryAddressReview(config.secret, account ? "checkout-account" : "checkout-guest",
+            checkoutActor, input.refId, reviewed) } });
+      }
+    }
     if (input.action === "place" && input.forChange && credential && scope !== "guest-cart" && result.result === "coverage" && result.coverage === "served") {
       const place = readReviewedDeliveryPlace(payload);
       if (place) return json({ ...result, review: issueDeliveryAddressReview(config.secret, scope, credential, input.refId, place) });

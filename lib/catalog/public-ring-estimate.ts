@@ -4,6 +4,7 @@ import {
   type PublicRingEstimateVariant, type PublicRingPackage, type PublicRingTemplate,
 } from "./public-catalog.ts";
 import { retailCarePlanCode, retailCarePlanQuote } from "./retail-care-plan.ts";
+import { certifiedStoneSelection, optionalCertifiedSlots } from "./public-certified-stones.ts";
 
 // Scope to the exact public configuration validated against both calculation endpoints.
 const verifiedStone = {
@@ -26,8 +27,9 @@ const estimateRequestSchema = z.strictObject({
   targetSize: z.number().positive(),
   personalizationPackage: publicRingPackageSchema,
   gemstoneOptionId: z.uuid().optional(),
+  certifiedStone: certifiedStoneSelection.optional(),
   maintenancePlan: z.literal(retailCarePlanCode).optional(),
-});
+}).refine(({ gemstoneOptionId, certifiedStone }) => !gemstoneOptionId || !certifiedStone);
 
 const validationResponseSchema = z.object({
   statusCode: z.literal([200, 201]),
@@ -43,7 +45,10 @@ const pricingResponseSchema = z.object({
   data: z.object({
     currency: z.literal("VND"),
     estimatedTotal: amount.positive(),
-    gemstoneLineItems: z.array(z.object({ gemstoneOptionId: z.uuid(), price: amount.positive() })).optional(),
+    gemstoneLineItems: z.array(z.object({
+      gemstoneOptionId: z.uuid(), price: amount.positive(), certifiedGemstoneId: z.uuid().optional(),
+      slotNumber: z.int().nonnegative().optional(), priceVersionId: z.uuid().optional(),
+    })).optional(),
     breakdown: z.strictObject({
       baseBlankPrice: amount.positive(),
       gemstonesPrice: amount,
@@ -81,7 +86,7 @@ export type PublicRingEstimate = {
   currency: "VND";
   estimatedTotal: number;
   breakdown: { baseBlankPrice: number; personalizationFee: number; resizeFee: number };
-  gemstone?: QuotedGemstone & { price: number };
+  gemstone?: QuotedGemstone & { price: number; certifiedGemstoneId?: string; priceVersionId?: string };
   carePlan?: z.infer<typeof retailCarePlanQuote>;
 };
 
@@ -134,7 +139,7 @@ export async function estimatePublicRing(
 ): Promise<PublicRingEstimate> {
   const request = estimateRequestSchema.safeParse(input);
   if (!request.success) throw new PublicRingEstimateError(400, "Invalid estimate request");
-  const { templateCode, templateId, variantId, targetSize, personalizationPackage, gemstoneOptionId, maintenancePlan } = request.data;
+  const { templateCode, templateId, variantId, targetSize, personalizationPackage, gemstoneOptionId, certifiedStone, maintenancePlan } = request.data;
   if (gemstoneOptionId && (!standardStoneEnabled ||
       gemstoneOptionId !== verifiedStone.optionId || templateCode !== verifiedStone.templateCode ||
       variantId !== verifiedStone.variantId || targetSize !== verifiedStone.targetSize ||
@@ -160,6 +165,12 @@ export async function estimatePublicRing(
     }
     if (!stone) throw new PublicRingEstimateError(422, "Unavailable gemstone estimate configuration");
   }
+  if (certifiedStone && !optionalCertifiedSlots(slots).includes(certifiedStone.slotNumber)) {
+    throw new PublicRingEstimateError(422, "Unavailable certified gemstone slot");
+  }
+  const selectedStone = certifiedStone ?? stone;
+  const gemstoneSelections = selectedStone
+    ? [{ slotNumber: selectedStone.slotNumber, gemstoneOptionId: selectedStone.optionId }] : [];
 
   const resizing = targetSize !== variant.standardSize;
   const validation = validationResponseSchema.safeParse(await calculate("/catalog/configurations/validate", {
@@ -168,7 +179,7 @@ export async function estimatePublicRing(
     standardSize: variant.standardSize,
     targetSize,
     personalizationPackage,
-    gemstoneSelections: stone ? [{ slotNumber: stone.slotNumber, gemstoneOptionId: stone.optionId }] : [],
+    gemstoneSelections,
   }));
   if (!validation.success) throw new PublicRingEstimateError(502, "Invalid configuration validation response");
   const check = validation.data.data;
@@ -180,7 +191,8 @@ export async function estimatePublicRing(
     templateVariantId: variant.id,
     targetSize,
     personalizationPackage,
-    gemstoneOptionIds: stone ? [stone.optionId] : [],
+    ...(certifiedStone ? { gemstoneSelections: [{ ...gemstoneSelections[0], certifiedGemstoneId: certifiedStone.id }] }
+      : { gemstoneOptionIds: stone ? [stone.optionId] : [] }),
     ...(maintenancePlan && { maintenancePlan }),
   }));
   if (!pricing.success) throw new PublicRingEstimateError(502, "Invalid pricing estimate response");
@@ -189,16 +201,21 @@ export async function estimatePublicRing(
     breakdown: { baseBlankPrice, gemstonesPrice, personalizationFee, resizeFee, maintenancePlanFee },
   } = pricing.data.data;
   const gemstoneLine = gemstoneLineItems[0];
-  if (stone ? gemstoneLineItems.length !== 1 || gemstoneLine.gemstoneOptionId !== stone.optionId ||
-      gemstoneLine.price !== gemstonesPrice || personalizationFee !== 0 || resizeFee !== 0
+  if (selectedStone ? gemstoneLineItems.length !== 1 || gemstoneLine.gemstoneOptionId !== selectedStone.optionId ||
+      gemstoneLine.price !== gemstonesPrice || gemstoneLine.certifiedGemstoneId !== certifiedStone?.id ||
+      (certifiedStone && (gemstoneLine.slotNumber !== certifiedStone.slotNumber || gemstoneLine.priceVersionId !== certifiedStone.priceVersionId)) ||
+      (stone && (personalizationFee !== 0 || resizeFee !== 0))
     : gemstoneLineItems.length !== 0 || gemstonesPrice !== 0) {
-    throw new PublicRingEstimateError(502, "Inconsistent gemstone estimate");
+    throw new PublicRingEstimateError(certifiedStone ? 422 : 502, "Inconsistent gemstone estimate");
   }
   if (Boolean(maintenancePlan) !== (maintenancePlanFee > 0) ||
       baseBlankPrice + gemstonesPrice + personalizationFee + resizeFee + maintenancePlanFee !== estimatedTotal) {
     throw new PublicRingEstimateError(502, "Inconsistent pricing estimate total");
   }
-  const gemstone = stone && { optionId: stone.optionId, name: stone.name, slotNumber: stone.slotNumber, price: gemstonesPrice };
+  const gemstone = selectedStone && {
+    optionId: selectedStone.optionId, name: stone?.name ?? "Certified gemstone", slotNumber: selectedStone.slotNumber, price: gemstonesPrice,
+    ...(certifiedStone && { certifiedGemstoneId: certifiedStone.id, priceVersionId: certifiedStone.priceVersionId }),
+  };
   const carePlan = maintenancePlan && { code: maintenancePlan, fee: maintenancePlanFee };
   return { currency, estimatedTotal, breakdown: { baseBlankPrice, personalizationFee, resizeFee }, ...(gemstone && { gemstone }),
     ...(carePlan && { carePlan }) };

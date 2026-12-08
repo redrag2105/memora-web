@@ -3,3 +3,5 @@ import { previewDesignCode } from "../../../../../server/cart/design-code-previe
 export function POST(request: Request) {
   return previewDesignCode(request, "guest");
 }
+
+export const PUT = POST;

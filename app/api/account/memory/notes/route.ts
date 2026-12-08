@@ -166,7 +166,7 @@ async function handle(request: Request, action: "read" | "photo" | "unlock" | "e
 
     const available = readEditableMemory(contents);
     if (!available || available.note?.id !== edit.noteId) return respond({ error: changed }, 409);
-    const { revision, note: prior, noteSortOrder, photos } = available;
+    const { revision, note: prior, noteSortOrder, retained } = available;
     const proof = loadEditSnapshot(revision, edit.noteId);
     if (!timingSafeEqual(Buffer.from(proof.snapshot, "hex"), Buffer.from(edit.snapshot, "hex"))) return respond({ error: changed }, 409);
     if (prior?.text === edit.text && prior.title === edit.title) return present(contents);
@@ -174,8 +174,8 @@ async function handle(request: Request, action: "read" | "photo" | "unlock" | "e
 
     attemptedEdit = true;
     const saved = await send("/contents", { expectedRevision: revision, items: [
-      ...photos,
-      { contentType: "TEXT", title: edit.title, textContent: edit.text, sortOrder: noteSortOrder },
+      ...retained,
+      { contentType: "TEXT", status: "ACTIVE", title: edit.title, textContent: edit.text, sortOrder: noteSortOrder },
     ].sort((left, right) => left.sortOrder - right.sortOrder) });
     if (saved.status === 401) return respond({ error: signIn }, 401);
     if ([403, 404].includes(saved.status)) return respond({ error: missing }, 404);
@@ -185,7 +185,7 @@ async function handle(request: Request, action: "read" | "photo" | "unlock" | "e
     const receipt = readMemoryNoteWrite(await saved.json(), cardId);
     const matchesPreservedContents = (current: ReturnType<typeof readEditableMemory>) => current?.note &&
       current.note.text === edit.text && current.note.title === edit.title && current.noteSortOrder === noteSortOrder &&
-      JSON.stringify(current.photos) === JSON.stringify(photos);
+      JSON.stringify(current.retained) === JSON.stringify(retained);
     const result = readEditableMemory(receipt);
     if (!result?.note || result.revision === revision || !matchesPreservedContents(result)) {
       return respond({ code: "uncertain", error: uncertain }, 502);

@@ -60,6 +60,7 @@ const quoteReviewTerms = z.object({
   deliveryAmount: vndAmount,
   adjustmentAmount: z.int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER),
   items: z.array(quoteReviewLine).min(1).max(30),
+  balance: serviceQuoteBalance.optional(),
 });
 const reviewSnapshot = z.string().regex(/^[a-f0-9]{64}$/);
 const quoteReview = z.object({ terms: quoteReviewTerms, snapshot: reviewSnapshot });
@@ -144,6 +145,7 @@ const quoteListResponse = envelope(z.object({
   quotes: z.array(z.looseObject({ status: reference, claimId: id.optional(), orderId: id.optional() })).default([]),
 }));
 const publishedQuote = publicQuote.extend({ quoteType: z.literal("SERVICE") });
+const quoteHistoryEntry = publishedQuote.pick({ id: true, quoteType: true, versionNo: true, status: true, acceptedAt: true });
 const serviceQuoteWithLines = publishedQuote.extend({
   status: z.enum(["ISSUED", "ACCEPTED"]),
   totalAmount: vndAmount,
@@ -194,8 +196,7 @@ export function matchesClaimSelection(summary: ClaimProof, selected: ClaimProof)
 }
 
 export function canCancelClaim(status: ClaimStatus) {
-  // Use the early states explicitly listed in the deployed AFTER-019 contract.
-  return status === "SUBMITTED" || status === "TRIAGE_PENDING" || status === "DECISION_PENDING";
+  return status === "SUBMITTED" || status === "TRIAGE_PENDING" || status === "DECISION_PENDING" || status === "NEED_MORE_INFO";
 }
 
 export function readClaimCancellationReceipt(payload: unknown, claimId: string) {
@@ -254,17 +255,64 @@ export function canReviewClaimQuote({ claimType, status }: { claimType: string; 
   return claimType === "MAINTENANCE" && status === "RESOLUTION_IN_PROGRESS";
 }
 
+export function readCurrentServiceQuote(payload: unknown, claim: ClaimProof) {
+  const history = quoteListResponse.safeParse(payload).data?.data.quotes;
+  if (!history || history.some((entry) => (entry.claimId !== undefined && entry.claimId !== claim.claimId) ||
+      (entry.orderId !== undefined && entry.orderId !== claim.orderId))) return null;
+  // Commerce selects the latest non-draft service quote under the claim payment lock.
+  const available = history.filter(({ status }) => status !== "DRAFT");
+  const parsed = z.array(quoteHistoryEntry).min(1).safeParse(available).data;
+  if (!parsed || new Set(parsed.map(({ id }) => id)).size !== parsed.length) return null;
+  const sorted = parsed.toSorted((left, right) => left.versionNo - right.versionNo);
+  if (sorted.some((entry, index) => entry.versionNo !== index + 1)) return null;
+  const current = sorted[sorted.length - 1];
+  const prior = sorted.slice(0, -1);
+  if (prior.some(({ status }) => status === "ISSUED" || status === "ACCEPTED")) return null;
+  const candidate = available.find(({ id }) => id === current.id);
+  return candidate ? { candidate, current, prior, hasDraft: available.length !== history.length } : null;
+}
+
+export function reviewedServiceBalance(quote: {
+  totalAmount: number; currency: string; balance?: z.output<typeof serviceQuoteBalance>;
+}) {
+  const { balance, totalAmount, currency } = quote;
+  if (currency !== "VND" || !Number.isSafeInteger(totalAmount) || !balance || balance.pendingRefundAmount !== 0 ||
+      balance.paidAmount !== balance.carriedOverAmount || balance.carriedOverAmount > totalAmount ||
+      balance.amountDue !== totalAmount - balance.carriedOverAmount) return undefined;
+  return balance;
+}
+
+export function canPayServiceQuote(quote: z.output<typeof claimQuoteEntry>, history: z.output<typeof claimQuoteEntry>[]) {
+  const reviewed = reviewedServiceBalance(quote);
+  return quote.status === "ACCEPTED" && Boolean(quote.acceptedAt) && !!reviewed && reviewed.amountDue > 0 &&
+    (reviewed.carriedOverAmount === 0 || history.some(({ versionNo, acceptedAt }) => versionNo < quote.versionNo && acceptedAt));
+}
+
+export function canDeclineUnpaidServiceQuote(
+  quote: z.output<typeof claimQuoteEntry>, history: Pick<z.output<typeof publicQuote>, "id" | "versionNo" | "status" | "acceptedAt">[],
+  now = Date.now(),
+) {
+  const versions = history.toSorted((left, right) => left.versionNo - right.versionNo);
+  if (quote.status !== "ISSUED" || quote.acceptedAt || (quote.validUntil && Date.parse(quote.validUntil) <= now) ||
+      versions.length !== quote.versionNo || versions.at(-1)?.id !== quote.id ||
+      versions.some(({ versionNo, status, acceptedAt }, index) =>
+        versionNo !== index + 1 || Boolean(acceptedAt) || status === "ACCEPTED" ||
+        (status === "ISSUED" && index < versions.length - 1))) return false;
+  if (quote.versionNo === 1 && !quote.balance) return true;
+  return reviewedServiceBalance(quote)?.paidAmount === 0;
+}
+
 export function readClaimQuoteReview(payload: unknown, claim: ClaimProof, now: number, allowAccepted = false) {
-  const candidates = quoteListResponse.safeParse(payload);
-  // Later quotes can carry credit from an older accepted quote. Keep this fast path on the first issued version.
-  if (!candidates.success || candidates.data.data.quotes.length !== 1) return null;
-  const [candidate] = candidates.data.data.quotes;
-  if ((candidate.claimId !== undefined && candidate.claimId !== claim.claimId) ||
-      (candidate.orderId !== undefined && candidate.orderId !== claim.orderId)) return null;
+  const latest = readCurrentServiceQuote(payload, claim);
+  if (!latest) return null;
+  const { candidate } = latest;
   const selected = serviceQuoteWithLines.safeParse(candidate);
   if (!selected.success) return null;
   const { items, subtotalAmount, deliveryAmount, adjustmentAmount, ...quote } = selected.data;
-  if (quote.versionNo !== 1 || quote.totalAmount <= 0 ||
+  const hasBalance = Object.keys(serviceQuoteBalance.shape).some((field) => candidate[field] !== undefined);
+  const balance = reviewedServiceBalance({ ...quote, balance: serviceQuoteBalance.safeParse(candidate).data });
+  if (quote.totalAmount <= 0 || ((hasBalance || quote.versionNo > 1) && !balance) ||
+      (balance && balance.carriedOverAmount > 0 && !latest.prior.some(({ acceptedAt }) => acceptedAt)) ||
       (quote.status === "ISSUED" ? quote.acceptedAt || (quote.validUntil && Date.parse(quote.validUntil) <= now) :
         !allowAccepted || !quote.acceptedAt)) return null;
   if (items.some((line) => line.ringItemId && line.ringItemId !== claim.ringItemId) ||
@@ -274,6 +322,7 @@ export function readClaimQuoteReview(payload: unknown, claim: ClaimProof, now: n
 
   const terms = quoteReviewTerms.parse({
     quoteId: quote.id, ringItemId: claim.ringItemId, subtotalAmount, deliveryAmount, adjustmentAmount, items,
+    ...(balance && { balance }),
   });
   return { terms, quote: publicQuote.parse(quote) };
 }

@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { readAccountOrderDetail, readOrderPayments, readOrderRings } from "../../lib/account-orders.ts";
 import {
-  directCancellationInput, directCancellationOrderStatus, directCancellationQuery, directCancellationResult,
+  canReviewDirectCancellation, directCancellationInput, directCancellationQuery, directCancellationResult,
 } from "../../lib/pre-production-cancellation.ts";
 import { readGuestOrdersBody } from "../guest/orders-http.ts";
 import type { AccountConfig } from "./config.ts";
@@ -67,11 +67,15 @@ export async function preProductionCancellation(request: Request, config: Accoun
   try {
     const payload = await read();
     const detail = readAccountOrderDetail(payload, orderId);
-    if (detail?.order.status !== directCancellationOrderStatus || !noCancellationRequest.safeParse(payload).success) {
+    const status = detail?.order.status;
+    if (!detail || !status || !canReviewDirectCancellation(status, audience) || !noCancellationRequest.safeParse(payload).success) {
       return post ? json({ error: changed }, 409) : json({ review: null });
     }
     const rings = readOrderRings(payload);
-    if (!rings.length || rings.some((ring) => ring.personalizationPackage !== "NONE")) {
+    const knownPackages = rings.length > 0 && rings.every(({ personalizationPackage }) => personalizationPackage !== undefined);
+    const hasPersonalizedRing = rings.some(({ personalizationPackage }) => personalizationPackage === "FINGERPRINT" ||
+      personalizationPackage === "SOUNDWAVE");
+    if (!knownPackages || hasPersonalizedRing !== (status === "AWAITING_P1")) {
       return post ? json({ error: changed }, 409) : json({ review: null });
     }
     const payments = readOrderPayments(await read("/payments"), orderId);

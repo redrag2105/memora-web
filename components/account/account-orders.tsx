@@ -20,6 +20,7 @@ import { AccountRingConstraints } from "@/components/account/account-ring-constr
 import { AccountSourceProcessing } from "@/components/account/account-source-processing";
 import { AccountSoundwaveSource } from "@/components/account/account-soundwave-source";
 import { AccountSoundwaveCheck } from "@/components/account/account-soundwave-check";
+import { AccountSoundwaveRecovery } from "@/components/account/account-soundwave-recovery";
 import { AccountSoundwaveUpload } from "@/components/account/account-soundwave-upload";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
 import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
@@ -32,9 +33,9 @@ import {
   type AccountOrdersPage, type AccountOrderView, type AccountOrderReceipt, type AccountPaymentView, type AccountRingHistory,
   type OrderListStatus,
 } from "@/lib/account-orders";
-import { hasPaidSoundwaveDeposit, soundwaveUploadOrderStatus } from "@/lib/account-soundwave";
 import { productionAuthorizationStatus } from "@/lib/order-production-lock";
 import { ConsentWithdrawal } from "@/components/account/consent-withdrawal";
+import { AccountConsentAcceptance } from "@/components/account/account-consent-acceptance";
 
 type Selection = { page: number; status?: OrderListStatus; orderId?: string; transactionId?: string; paymentId?: string; ringId?: string; claim?: true };
 type View = { state: "loading" | "signed-out" | "identity-required" } | { state: "error"; message: string; status?: number } |
@@ -316,7 +317,7 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
 }) {
   const [selection, setSelection] = useState<Selection>({ page: 1, orderId: initialOrderId });
   const [view, setView] = useState<View>({ state: "loading" });
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadRing, setUploadRing] = useState<string>();
   const activeRequest = useRef<AbortController | null>(null);
   const watchedPayment = useRef<Selection | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -363,7 +364,7 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
 
   useEffect(() => {
     function recheck() {
-      if (uploadOpen) return;
+      if (uploadRing) return;
       if (canWatchPayment || viewingDelivery || selection.claim) {
         load(selection, true);
         return;
@@ -374,13 +375,13 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
     function onMessage(event: MessageEvent<unknown>) {
       if (event.data !== accountSessionChanged) return;
       activeRequest.current?.abort();
-      setUploadOpen(false);
+      setUploadRing(undefined);
       setView({ state: "loading" });
       setSelection({ page: 1 });
     }
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) {
-        setUploadOpen(false);
+        setUploadRing(undefined);
         setView({ state: "loading" });
         load(selection);
       }
@@ -394,7 +395,7 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
       window.removeEventListener("focus", recheck);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [canWatchPayment, load, selection, uploadOpen, viewingDelivery]);
+  }, [canWatchPayment, load, selection, uploadRing, viewingDelivery]);
 
   useEffect(() => {
     if (view.state !== "loading" && moveFocus.current) {
@@ -406,7 +407,7 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
   function select(target: Selection) {
     activeRequest.current?.abort();
     moveFocus.current = true;
-    setUploadOpen(false);
+    setUploadRing(undefined);
     setView({ state: "loading" });
     setSelection(target);
   }
@@ -422,16 +423,7 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
       <ArrowLeft size={16} aria-hidden /> {back.text}
     </button>
   );
-  const activeConsents = view.state === "order" && view.result.consents.state === "ready"
-    ? view.result.consents.value.filter(({ status }) => status === "ACCEPTED")
-    : [];
-  const [consent] = activeConsents;
-  const availableForUpload = soundwaveEnabled && view.state === "order" &&
-    view.result.order.status === soundwaveUploadOrderStatus && view.result.rings.length === 1 &&
-    activeConsents.length === 1 && consent.consentType === "SOUNDWAVE_PROCESSING" &&
-    consent.ringCount === 1 && consent.revokedAt === null &&
-    view.result.personalizationSources.state === "ready" && view.result.personalizationSources.value.length === 0 &&
-    view.result.payments.state === "ready" && hasPaidSoundwaveDeposit(view.result.payments.value);
+  const uploadScopes = soundwaveEnabled && view.state === "order" ? view.result.soundwaveUploadScopes ?? [] : [];
 
   return (
     <section className="mt-6" aria-busy={view.state === "loading"}>
@@ -559,12 +551,27 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
               </ul>
             </section>
           )}
-          {availableForUpload && (
+          {view.result.order.status === "DESIGN_IN_PROGRESS" && (
+            <AccountConsentAcceptance key={view.result.order.id} orderId={view.result.order.id}
+              buttonClass={actionClass} panelClass={`${panelClass} mt-4`} refresh={() => load(selection, true)} />
+          )}
+          {uploadScopes.length > 0 && (
             <section className={`${panelClass} mt-4`} aria-label="SoundWave audio upload">
-              <button type="button" className={actionClass} aria-expanded={uploadOpen} onClick={() => setUploadOpen((current) => !current)}>
-                {uploadOpen ? "Close audio upload" : "Add SoundWave audio"}
-              </button>
-              {uploadOpen && <AccountSoundwaveUpload orderId={view.result.order.id} refresh={() => select({ ...selection })} />}
+              <h3 className="text-lg font-semibold">SoundWave recordings</h3>
+              <ul className="mt-3 grid min-w-0 gap-3">
+                {uploadScopes.map((scope) => {
+                  const [anchor, sibling] = scope.rings;
+                  const open = uploadRing === anchor.id;
+                  const label = sibling ? `Shared recording for Rings ${anchor.itemNo} and ${sibling.itemNo}` : `Recording for Ring ${anchor.itemNo}`;
+                  return <li key={anchor.id} className="min-w-0">
+                    <button type="button" className={actionClass} aria-expanded={open}
+                      onClick={() => setUploadRing(open ? undefined : anchor.id)}>
+                      {open ? `Close ${label.toLowerCase()}` : `Add ${label.toLowerCase()}`}
+                    </button>
+                    {open && <AccountSoundwaveUpload orderId={view.result.order.id} scope={scope} refresh={() => select({ ...selection })} />}
+                  </li>;
+                })}
+              </ul>
             </section>
           )}
           <OrderRecords result={view.result} openReceipt={(transactionId) => select({ ...selection, transactionId })}
@@ -663,6 +670,10 @@ export function AccountOrders({ soundwaveEnabled = false, placementCheckEnabled 
                       buttonClass={actionClass} />
                     {version.canCheckSoundwave && view.result.order.status === "DESIGN_IN_PROGRESS" && (
                       <AccountSoundwaveCheck orderId={view.result.order.id} ringId={view.result.ring.id}
+                        versionId={version.id} buttonClass={actionClass} />
+                    )}
+                    {version.canRecoverSoundwave && view.result.order.status === "DESIGN_IN_PROGRESS" && (
+                      <AccountSoundwaveRecovery orderId={view.result.order.id} ringId={view.result.ring.id}
                         versionId={version.id} buttonClass={actionClass} />
                     )}
                   </>

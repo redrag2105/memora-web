@@ -1,9 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { maxMemoryPhotoBytes, memoryPhotoQuery, memoryPhotoReview } from "../../../../../lib/memory-photo.ts";
 import { readOwnedMemoryCard } from "../../../../../lib/memory-cards.ts";
-import { readMemoryContents, readMemoryNoteWrite } from "../../../../../lib/memory-notes.ts";
+import { readMemoryContents, readMemoryNoteWrite, readPreservableMemory } from "../../../../../lib/memory-notes.ts";
 import { getAccountConfig } from "../../../../../server/account/config.ts";
-import { memoryPhotoNames, memoryPhotoUploadOffer, singleMemoryPhoto } from "../../../../../server/account/memory-photo-storage.ts";
+import { memoryPhotoNames, memoryPhotoUploadOffer, privateMemoryPhotoResponse, readPrivateMemoryPhoto, sharedMemoryPhoto } from "../../../../../server/account/memory-photo-storage.ts";
 import { readRasterImage } from "../../../../../server/account/raster-image.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
 import { GuestOrderUpstreamError, guestOrdersJson as json } from "../../../../../server/guest/orders-http.ts";
@@ -54,42 +55,34 @@ async function handle(request: Request, write: boolean) {
     return readMemoryContents(await call("/contents"), cardId);
   }
   function seal(revision: string) {
-    return createHmac("sha256", secret).update(JSON.stringify(["memory-first-photo", bearer, cardId, revision])).digest();
+    return createHmac("sha256", secret).update(JSON.stringify(["memory-append-photo", bearer, cardId, revision])).digest();
   }
   const photoView = (photoId: string) => json({ state: "photo", cardId, photoId });
 
   try {
     await verifyCard();
     const current = await contents();
-    if (!write) {
-      const stored = singleMemoryPhoto(current, cardId);
-      if (selection.image) {
-        if (stored?.id !== selection.image || !stored.url) return json({ error: missing }, 404);
-        const response = await fetch(stored.url.href, {
-          credentials: "omit", redirect: "error", cache: "no-store",
-          signal: AbortSignal.any([signal, AbortSignal.timeout(14_000)]),
-        });
-        if (response.status !== 200 || response.headers.has("Content-Encoding")) {
-          void response.body?.cancel().catch(() => undefined);
-          return json({ error: unavailable }, 502);
-        }
-        const raster = await readRasterImage(response, maxMemoryPhotoBytes);
-        if (!raster || !stored.key.endsWith("/" + memoryPhotoNames[raster.contentType])) return json({ error: unavailable }, 502);
-        const latest = await contents();
-        await verifyCard();
-        const photo = singleMemoryPhoto(latest, cardId);
-        if (latest.revision !== current.revision || photo?.id !== stored.id || photo.key !== stored.key) return json({ error: changed }, 409);
-        return new Response(raster.bytes as Uint8Array<ArrayBuffer>, { headers: {
-          "Content-Type": raster.contentType, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
-          "Cross-Origin-Resource-Policy": "same-origin", "Referrer-Policy": "no-referrer",
-        } });
-      }
-      if (stored) return photoView(stored.id);
-      if (current.items.length) return json({ state: "unavailable", cardId });
-      if (!current.revision) return json({ error: unavailable }, 502);
-      return json({ state: "empty", cardId, snapshot: seal(current.revision).toString("hex") });
+    if (selection.image) {
+      const findPhoto = ({ items }: typeof current) => {
+        const item = items.find(({ id }) => id === selection.image);
+        return item && sharedMemoryPhoto(item, cardId);
+      };
+      const stored = findPhoto(current);
+      if (!stored) return json({ error: missing }, 404);
+      const raster = await readPrivateMemoryPhoto(stored, AbortSignal.any([signal, AbortSignal.timeout(14_000)]));
+      if (!raster) return json({ error: unavailable }, 502);
+      const latest = await contents();
+      await verifyCard();
+      if (latest.revision !== current.revision || findPhoto(latest)?.key !== stored.key) return json({ error: changed }, 409);
+      return privateMemoryPhotoResponse(raster);
     }
-    if (!review || current.items.length || !current.revision || !timingSafeEqual(Buffer.from(review, "hex"), seal(current.revision))) {
+    const preserved = readPreservableMemory(current);
+    if (!write) {
+      if (preserved?.appendOrder === undefined) return json({ state: "unavailable", cardId });
+      return json({ state: "ready", cardId, snapshot: seal(preserved.revision).toString("hex"),
+        existingPhotos: preserved.rows.filter(({ contentType, status }) => contentType === "IMAGE" && status === "ACTIVE").length });
+    }
+    if (!review || preserved?.appendOrder === undefined || !timingSafeEqual(Buffer.from(review, "hex"), seal(preserved.revision))) {
       return json({ error: changed }, 409);
     }
     const raster = await readRasterImage(request, maxMemoryPhotoBytes);
@@ -98,6 +91,9 @@ async function handle(request: Request, write: boolean) {
     const offer = memoryPhotoUploadOffer(await call("/media/initiate", "POST", {
       fileName: filename, fileSize: raster.bytes.length, contentType: raster.contentType,
     }), cardId, filename);
+    if (preserved.rows.some((row) => row.contentType === "IMAGE" && row.assetKey === offer.assetKey)) {
+      return json({ error: unavailable }, 502);
+    }
     const storage = await fetch(offer.url.href, {
       method: "PUT", headers: { "Content-Type": raster.contentType }, body: raster.bytes as Uint8Array<ArrayBuffer>,
       credentials: "omit", redirect: "error", cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(14_000)]),
@@ -106,11 +102,16 @@ async function handle(request: Request, write: boolean) {
     if (!storage.ok) return json({ error: unavailable }, 502);
     const latest = await contents();
     await verifyCard();
-    if (latest.revision !== current.revision || latest.items.length) return json({ error: changed }, 409);
+    const latestPreserved = readPreservableMemory(latest);
+    if (latestPreserved?.revision !== preserved.revision || !isDeepStrictEqual(latestPreserved.rows, preserved.rows)) {
+      return json({ error: changed }, 409);
+    }
+    const items = [...preserved.rows, { contentType: "IMAGE", status: "ACTIVE", title: undefined, textContent: undefined,
+      sortOrder: preserved.appendOrder, assetKey: offer.assetKey }];
     let receipt: unknown, status: number | undefined;
     try {
       receipt = await call("/contents", "PUT", {
-        expectedRevision: current.revision, items: [{ contentType: "IMAGE", assetKey: offer.assetKey, sortOrder: 0 }],
+        expectedRevision: preserved.revision, items,
       });
     } catch (error) {
       status = error instanceof GuestOrderUpstreamError ? error.status : undefined;
@@ -120,12 +121,16 @@ async function handle(request: Request, write: boolean) {
     if (status === 429) return json({ error: "Wait before checking the photo again." }, 429);
     const saved = await contents();
     await verifyCard();
-    const photo = singleMemoryPhoto(saved, cardId);
-    if (!saved.revision || saved.revision === current.revision || !photo?.url || photo.key !== offer.assetKey) return json({ error: uncertain }, 502);
+    const matches = (value: typeof current) => {
+      const after = readPreservableMemory(value);
+      return after && after.revision !== preserved.revision && isDeepStrictEqual(after.rows, items);
+    };
+    const photo = saved.items.find(({ assetKey }) => assetKey === offer.assetKey);
+    if (!photo || !matches(saved) || !sharedMemoryPhoto(photo, cardId)) return json({ error: uncertain }, 502);
     if (receipt !== undefined) {
       const result = readMemoryNoteWrite(receipt, cardId);
-      const written = singleMemoryPhoto(result, cardId);
-      if (result.revision !== saved.revision || written?.id !== photo.id || written.key !== photo.key) return json({ error: uncertain }, 502);
+      if (!matches(result) || result.revision !== saved.revision ||
+          !result.items.some(({ id, assetKey }) => id === photo.id && assetKey === offer.assetKey)) return json({ error: uncertain }, 502);
     }
     return photoView(photo.id);
   } catch (error) {

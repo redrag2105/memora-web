@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { editablePlacementStatus } from "./account-ring-constraints.ts";
 import { accountQuoteSummarySchema } from "./account-order-quote.ts";
+import { soundwaveUploadScopeSchema } from "./account-soundwave.ts";
 
 export { readOrderQuotes } from "./account-order-quote.ts";
 
@@ -123,7 +124,9 @@ const replacementCertificate = z.object({ previous: certificate, replacement: ce
 export const ringReplacementCertificatesSchema = section(z.array(replacementCertificate));
 export const accountRingHistorySchema = z.object({
   order: orderDetailSchema, ring: ringSchema,
-  versions: z.array(ringVersionSchema.extend({ isCurrent: z.boolean(), canCheckSoundwave: z.literal(true).optional() })).min(1),
+  versions: z.array(ringVersionSchema.extend({
+    isCurrent: z.boolean(), canCheckSoundwave: z.literal(true).optional(), canRecoverSoundwave: z.literal(true).optional(),
+  })).min(1),
   replacementCertificates: ringReplacementCertificatesSchema.optional(),
   soundwaveSourceAvailable: z.literal(true).optional(),
 });
@@ -140,6 +143,7 @@ export const accountOrderViewSchema = z.object({
   invoice: section(invoiceSchema),
   consents: section(z.array(consentProgressSchema.extend({ withdrawal: consentWithdrawalReviewSchema.optional() }))),
   personalizationSources: section(z.array(sourceProgressSchema)),
+  soundwaveUploadScopes: z.array(soundwaveUploadScopeSchema).max(2).optional(),
 });
 
 export type AccountOrdersPage = z.infer<typeof accountOrdersPageSchema>;
@@ -304,7 +308,11 @@ export function readRingVersions(
   }
   return data.versions.toSorted((a, b) => b.versionNo - a.versionNo).map(({ status, ...version }) => {
     const isCurrent = version.id === ring.currentVersionId;
-    return { ...version, isCurrent, ...(isCurrent && status && version.personalizationPackage === "SOUNDWAVE" && { canCheckSoundwave: true }) };
+    const currentSoundwave = isCurrent && version.personalizationPackage === "SOUNDWAVE";
+    return {
+      ...version, isCurrent, ...(currentSoundwave && status && { canCheckSoundwave: true }),
+      ...(currentSoundwave && status === "DRAFT" && { canRecoverSoundwave: true }),
+    };
   });
 }
 

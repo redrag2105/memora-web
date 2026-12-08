@@ -1,5 +1,4 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { readOrderRings } from "../../lib/account-orders.ts";
 import { orderPaymentInput, orderPaymentQuery, orderPaymentReceipt } from "../../lib/order-payment.ts";
 import { pendingPayOsOrder, readPayableOrder, readPendingPayOsLink } from "../../lib/pay-os-resume.ts";
 import { isGuestOrderPaymentsEnabled } from "../guest/config.ts";
@@ -55,14 +54,10 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
   async function review() {
     const payload = await call("");
     const current = readPayableOrder(payload, orderId);
-    if (!current) return;
-    const rings = readOrderRings(payload);
-    if (!rings.length || rings.some(({ personalizationPackage }) => !personalizationPackage)) return;
-    const allNone = rings.every(({ personalizationPackage }) => personalizationPackage === "NONE");
-    if ((scope === "guest" && !allNone) || (current.stage === "FULL_PAYMENT" ? !allNone : allNone)) return;
+    if (!current || (scope === "guest" && !current.allNone)) return;
     if (current.pendingAttempt && Date.parse(current.pendingAttempt.expiresAt) <= Date.now()) return;
     const proof = createHmac("sha256", secret).update(JSON.stringify([
-      "order-payment", scope, credential, orderId, current.quoteId, current.stage, current.amount, current.pendingAttempt,
+      "order-payment", scope, credential, orderId, current.quoteId, current.stage, current.amount, current.pendingAttempt, current.allNone,
     ])).digest();
     return { payload, current, proof };
   }

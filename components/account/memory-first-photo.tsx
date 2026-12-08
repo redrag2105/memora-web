@@ -71,7 +71,7 @@ export function MemoryFirstPhoto({ cardId }: { cardId: string }) {
 
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (info?.state !== "empty") return;
+    if (info?.state !== "ready") return;
     const file = new FormData(event.currentTarget).get("photo");
     if (!(file instanceof File) || !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
         file.size <= 0 || file.size > maxMemoryPhotoBytes) {
@@ -83,25 +83,31 @@ export function MemoryFirstPhoto({ cardId }: { cardId: string }) {
 
   return (
     <section aria-labelledby={title} className="mt-5 min-w-0 border-t border-ring-primary/12 pt-4 text-sm" aria-busy={Boolean(pending)}>
-      <h3 id={title} className="text-base font-semibold">Memory photo</h3>
+      <h3 id={title} className="text-base font-semibold">Add a Memory photo</h3>
       {error && <p role="alert" className="mt-2 wrap-anywhere text-red-800">{error}</p>}
       {saved && <p role="status" className="mt-2">Photo saved.</p>}
       {!info && <button type="button" className={`${buttonClass} mt-2`} disabled={Boolean(pending)} onClick={() => void checkPhoto()}>
-        {pending ? "Checking…" : error ? "Check photo status" : "View photo options"}
+        {pending ? "Checking…" : error ? "Check photo status" : "Choose a photo"}
       </button>}
-      {info?.state === "unavailable" && <p role="status" className="mt-2">This card already has saved content. A first photo can be added to an empty card.</p>}
+      {info?.state === "unavailable" && <p role="status" className="mt-2">This card cannot accept a new photo with its current contents.</p>}
       {info?.state === "photo" && (
         <div className="mt-3 space-y-2">
-          <button type="button" className={buttonClass} aria-expanded={preview} onClick={() => setPreview(!preview)}>
-            {preview ? "Hide photo" : "View photo"}
-          </button>
+          <div className="flex flex-wrap gap-4">
+            <button type="button" className={buttonClass} aria-expanded={preview} onClick={() => setPreview(!preview)}>
+              {preview ? "Hide photo" : "View saved photo"}
+            </button>
+            <button type="button" className={buttonClass} onClick={() => void checkPhoto()} disabled={Boolean(pending)}>
+              {pending ? "Checking…" : "Add another photo"}
+            </button>
+          </div>
           {preview && <Image src={`${path}&image=${info.photoId}`} alt="Saved Memory photo" width={720} height={720} unoptimized
             className="h-auto max-h-80 w-auto max-w-full rounded-lg object-contain"
             onError={() => { setPreview(false); setInfo(undefined); setError(unavailable); }} />}
         </div>
       )}
-      {info?.state === "empty" && <form method="post" onSubmit={upload} className={formClass}>
-        <p>Upload a JPG, PNG or WebP image up to 8 MB. This view shows photos while the card has no PIN.</p>
+      {info?.state === "ready" && <form method="post" onSubmit={upload} className={formClass}>
+        <p>Upload a JPG, PNG or WebP image up to 8 MB.
+          {info.existingPhotos > 0 && " The new photo will be added after your saved contents."}</p>
         <label className="grid min-w-0 gap-2 font-medium">
           Photo file
           <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required disabled={Boolean(pending)}

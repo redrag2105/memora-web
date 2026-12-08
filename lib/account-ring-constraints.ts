@@ -53,9 +53,11 @@ export const fingerprintPlacementReferenceSchema = z.object({
 
 type RingTarget = { id: string; currentVersionId: string; personalizationPackage?: string };
 type Read = (path: string) => Promise<unknown>;
+type EvidenceState = "READY" | "PROCESSING_FAILED" | "ACCEPTED" | "PROCESSING";
 
 export async function readActivePersonalizationEvidence(
   orderId: string, ringId: string, read: Read, packageType: "FINGERPRINT" | "SOUNDWAVE",
+  expectedSourceStatus: EvidenceState | EvidenceState[] = "READY",
 ) {
   const path = `/orders/${orderId}`;
   const [sources, consents] = await Promise.all([
@@ -76,7 +78,8 @@ export async function readActivePersonalizationEvidence(
   const exactScope = source.ringItemIds.length === consent.ringItemIds.length &&
     new Set(source.ringItemIds).size === source.ringItemIds.length &&
     source.ringItemIds.every((itemId) => consent.ringItemIds.includes(itemId));
-  if (source.sourceType !== packageType || source.status !== "READY" || source.bindingMode === null ||
+  const states: string[] = typeof expectedSourceStatus === "string" ? [expectedSourceStatus] : expectedSourceStatus;
+  if (source.sourceType !== packageType || !states.includes(source.status) || source.bindingMode === null ||
     !source.acceptedAt || Date.parse(source.acceptedAt) < Date.parse(consent.acceptedAt) || !exactScope) return null;
   if (packageType === "SOUNDWAVE" && source.bindingMode === "SHARED") {
     const overlaps = ({ ringItemIds }: { ringItemIds: string[] }) =>

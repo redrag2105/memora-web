@@ -6,11 +6,13 @@ import {
   readAccountCartReview, readActiveCart, summarizeCartItem, type ActiveCart,
 } from "../lib/catalog/account-cart.ts";
 import { readCartRemoveReceipt } from "../lib/catalog/guest-cart.ts";
-import { estimatePublicRing, PublicRingEstimateError } from "../lib/catalog/public-ring-estimate.ts";
+import { PublicRingEstimateError } from "../lib/catalog/public-ring-estimate.ts";
+import { CartPriceChanged, quotedRingCartBody } from "./cart/quoted-ring.ts";
 import { isMemoraPublicStandardStoneEstimatesEnabled } from "../lib/deployment-config.ts";
 import { getAccountConfig, type AccountConfig } from "./account/config.ts";
 import { readAccountSessionCookie, type AccountSession } from "./account/session.ts";
 import { duplicateDraft, DuplicateDraftUpstreamError } from "./cart/duplicate-draft.ts";
+import { issueCheckoutReview } from "./cart/checkout-review.ts";
 import { isGuestCartEnabled } from "./guest/config.ts";
 import { readGuestOrdersBody } from "./guest/orders-http.ts";
 import { readGuestSession } from "./guest/session.ts";
@@ -48,7 +50,7 @@ function digest(secret: Buffer, context: string, data: unknown) {
 
 function accountCartItemKey(context: string, cart: ActiveCart, item: ActiveCart["items"][number], session: AccountSession, config: AccountConfig) {
   return digest(config.secret, context, [session.accessToken, cart.id, cart.expiresAt,
-    cartItemConfiguration(item), summarizeCartItem(item), item.estimatedPriceAt]);
+    cartItemConfiguration(item), summarizeCartItem(item), item.estimatedPriceAt, item.updatedAt]);
 }
 
 function accountReviewKey(cart: ActiveCart, item: ActiveCart["items"][number], session: AccountSession, config: AccountConfig) {
@@ -171,7 +173,7 @@ export async function addAccountCartItem(request: Request) {
   if (!writeVerified(request, config)) return error(403, "unverified", "This cart request could not be verified.");
   const session = getSession(request, config);
   if (!session) return error(401, "account-session", sessionMessage);
-  const input = accountCartAddSchema.safeParse(await readGuestOrdersBody(request, 512));
+  const input = accountCartAddSchema.safeParse(await readGuestOrdersBody(request, 1024));
   if (!input.success) return error(400, "invalid-selection", "Choose a supported ring and size.");
 
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
@@ -189,31 +191,15 @@ export async function addAccountCartItem(request: Request) {
     }
     return response.json() as Promise<unknown>;
   };
-  const { estimatedPrice, memoryEnabled, gemstone, carePlan, ...selection } = input.data;
   const readCart = async () => readActiveCart(await fetchApi("/cart", 200, session.accessToken));
   let phase: "preflight" | "write" | "readback" = "preflight";
   try {
-    const estimate = await estimatePublicRing({ ...selection, ...(gemstone && { gemstoneOptionId: gemstone.optionId }),
-      ...(carePlan && { maintenancePlan: carePlan.code }) },
+    const body = await quotedRingCartBody(input.data,
       (path) => fetchApi(path, 200), (path, body) => fetchApi(path, 200, undefined, body), isMemoraPublicStandardStoneEstimatesEnabled());
-    if (selection.personalizationPackage === "NONE" && estimate.breakdown.personalizationFee !== 0) {
-      return error(422, "invalid-selection", invalidSelection);
-    }
-    if (estimate.gemstone?.optionId !== gemstone?.optionId || estimate.gemstone?.slotNumber !== gemstone?.slotNumber) {
-      return error(422, "invalid-selection", "The selected gemstone is no longer available. Check the estimate again.");
-    }
-    if (estimate.estimatedTotal !== estimatedPrice || estimate.gemstone?.price !== gemstone?.price || estimate.carePlan?.fee !== carePlan?.fee) {
-      return error(409, "price-changed", "The estimate changed. Check the latest estimate before adding the ring.");
-    }
     const before = await readCart();
     if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
     phase = "write";
-    const gemstoneSelections = estimate.gemstone
-      ? [{ slotNumber: estimate.gemstone.slotNumber, gemstoneOptionId: estimate.gemstone.optionId }] : [];
-    const receipt = readAccountCartAddReceipt(await fetchApi("/cart/items", 201, session.accessToken, {
-      templateVariantId: selection.variantId, targetSize: selection.targetSize,
-      personalizationPackage: selection.personalizationPackage, gemstoneSelections, memoryEnabled, maintenancePlan: carePlan?.code ?? "NONE",
-    }), input.data);
+    const receipt = readAccountCartAddReceipt(await fetchApi("/cart/items", 201, session.accessToken, body), input.data);
     phase = "readback";
     const after = await readCart();
     const item = after.items.find(({ draftId }) => draftId === receipt.draftId);
@@ -225,6 +211,7 @@ export async function addAccountCartItem(request: Request) {
     return json({ draftId: receipt.draftId, estimatedPrice: item.estimatedPrice }, 201);
   } catch (cause) {
     if (phase === "readback") return error(502, "uncertain", uncertainAdd);
+    if (cause instanceof CartPriceChanged) return error(409, "price-changed", cause.message);
     if (cause instanceof CartUpstreamError && cause.status === 429) {
       return error(429, "rate-limit", "Wait a moment before adding the ring again.");
     }
@@ -327,7 +314,9 @@ export async function reviewAccountCart(request: Request) {
     if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
     const result = readAccountCartReview(checked, selected);
     if (!result.isValid && result.issues.some(({ code }) => code === "DRAFT_NOT_IN_CART")) return changed();
-    return json(result);
+    const checkoutTicket = result.isValid && issueCheckoutReview(result.checkoutQuote, selected,
+      { scope: "account", token: session.accessToken }, config.secret);
+    return json(checkoutTicket ? { ...result, checkoutTicket } : result);
   } catch (cause) {
     if (cause instanceof CartUpstreamError) {
       if (cause.status === 401) return error(401, "account-session", sessionMessage);

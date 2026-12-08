@@ -9,7 +9,7 @@ import {
 
 type Context = z.output<typeof soundwavePlacementCheckViewSchema>;
 type Result = z.output<typeof placementCheckResultSchema>;
-type Feedback = { error: string } | { result: Result };
+type Feedback = { error: string } | { result: Result } | { saved: true };
 const endpoint = "/api/account/orders/placement-check";
 const unavailable = "SoundWave settings could not be checked. Try again.";
 const errorSchema = z.object({ error: z.string().max(300) });
@@ -23,21 +23,21 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass 
 }) {
   const [context, setContext] = useState<Context | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [pending, setPending] = useState<"load" | "check" | null>(null);
+  const [pending, setPending] = useState<"load" | "check" | "save" | null>(null);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
 
-  async function run(input?: object) {
+  async function run(input?: object, save = false) {
     if (active.current) return;
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
-    setPending(input ? "check" : "load");
+    setPending(input ? save ? "save" : "check" : "load");
     setFeedback(null);
     const query = new URLSearchParams({ order: orderId, ring: ringId, version: versionId, package: "SOUNDWAVE" });
     const request = () => fetch(input ? endpoint : `${endpoint}?${query}`, {
       signal, cache: "no-store", credentials: "same-origin", redirect: "error",
-      ...(input && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) }),
+      ...(input && { method: save ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) }),
     });
     try {
       let response = await request();
@@ -48,15 +48,19 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass 
       const payload: unknown = await response.json();
       signal.throwIfAborted();
       if (!response.ok) {
-        if ([401, 403, 404, 409].includes(response.status)) setContext(null);
+        if (save || [401, 403, 404, 409].includes(response.status)) setContext(null);
         setFeedback({ error: errorSchema.safeParse(payload).data?.error ?? unavailable });
-      } else if (input) {
+      } else if (input && !save) {
         setFeedback({ result: placementCheckResultSchema.parse(payload) });
       } else {
         setContext(soundwavePlacementCheckViewSchema.parse(payload));
+        if (save) setFeedback({ saved: true });
       }
     } catch {
-      if (!signal.aborted) setFeedback({ error: unavailable });
+      if (!signal.aborted) {
+        if (save) setContext(null);
+        setFeedback({ error: save ? "The save could not be confirmed. Reload the ring settings." : unavailable });
+      }
     } finally {
       if (active.current === controller) active.current = null;
       if (!signal.aborted) setPending(null);
@@ -77,19 +81,20 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass 
       setFeedback({ error: "Choose a three-second segment within the recording." });
       return;
     }
-    void run(input.data);
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    void run(input.data, submitter instanceof HTMLButtonElement && submitter.value === "save");
   }
 
   return (
-    <section className="mt-4 border-t border-ring-primary/12 pt-4" aria-label="Check SoundWave settings">
+    <section className="mt-4 border-t border-ring-primary/12 pt-4" aria-label="SoundWave engraving settings">
       {!context ? (
         <button type="button" disabled={pending !== null} className={buttonClass} onClick={() => void run()}>
-          {pending === "load" ? "Loading SoundWave settings…" : "Check a SoundWave segment"}
+          {pending === "load" ? "Loading SoundWave settings…" : "Open SoundWave settings"}
         </button>
       ) : (
-        <form onSubmit={check} onChange={() => setFeedback(null)} aria-busy={pending === "check"}>
+        <form key={context.revision} onSubmit={check} onChange={() => setFeedback(null)} aria-busy={pending !== null}>
           <fieldset className="min-w-0" disabled={pending !== null}>
-            <legend className="font-semibold">Check SoundWave settings</legend>
+            <legend className="font-semibold">SoundWave engraving settings</legend>
             <p className="mt-1 text-sm text-ring-primary/75">Try a three-second segment and style for this ring.</p>
             <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
               <label className="min-w-0 text-sm font-medium">
@@ -104,7 +109,12 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass 
                 </select>
               </label>
             </div>
-            <button type="submit" className={`${buttonClass} mt-3`}>{pending === "check" ? "Checking settings…" : "Check settings"}</button>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="submit" className={buttonClass}>{pending === "check" ? "Checking settings…" : "Check settings"}</button>
+              {context.canSave && <button type="submit" value="save" className={buttonClass}>
+                {pending === "save" ? "Saving settings…" : "Save to this ring"}
+              </button>}
+            </div>
           </fieldset>
         </form>
       )}
@@ -112,7 +122,7 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass 
         ? <p role="alert" className="mt-3 text-sm wrap-anywhere">{feedback.error}</p>
         : (
           <div role="status" className="mt-3 text-sm wrap-anywhere">
-            {feedback.result.valid ? "These settings passed the check." : (
+            {"saved" in feedback ? "Settings saved to this ring’s draft." : feedback.result.valid ? "These settings passed the check." : (
               <ul className="list-disc space-y-1 pl-4">
                 {feedback.result.violations.map((message) => <li key={message}>{message}</li>)}
               </ul>

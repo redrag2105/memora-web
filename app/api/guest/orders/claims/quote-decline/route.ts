@@ -1,9 +1,9 @@
-import { declineFirstServiceQuote } from "../../../../../../server/account/claim-quote-decline.ts";
+import { declineUnpaidServiceQuote } from "../../../../../../server/account/claim-quote-decline.ts";
 
 export function GET(request: Request) {
-  return declineFirstServiceQuote(request, "guest", false);
+  return declineUnpaidServiceQuote(request, "guest", false);
 }
 
 export function POST(request: Request) {
-  return declineFirstServiceQuote(request, "guest", true);
+  return declineUnpaidServiceQuote(request, "guest", true);
 }

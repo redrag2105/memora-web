@@ -1,4 +1,4 @@
-import { finalQuoteConfirmationInput } from "../../../../../lib/account-final-confirmation.ts";
+import { finalQuoteAwaitingConfirmation, finalQuoteConfirmationInput } from "../../../../../lib/account-final-confirmation.ts";
 import { readFinalQuoteWrite } from "../../../../../server/account/final-confirmation.ts";
 import {
   guestFinalQuoteConfirmationEnabled, hasGuestConfirmationIdentity, loadGuestQuote, readGuestFinalConfirmation, reviewGuestFinalQuote,
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   const input = finalQuoteConfirmationInput.safeParse(await readGuestOrdersBody(request, 1024)).data;
   if (!input) return json({ error: "Review the current quote and approve the ring configuration." }, 400);
 
-  const { orderId, quoteId, quoteVersion, snapshot } = input;
+  const { orderId, quoteId, quoteVersion, snapshot, retryConfirmationId } = input;
   const auditPath = `/orders/${orderId}/final-confirmations`;
   const openUpstream = (timeout: number) =>
     guestOrdersUpstream(baseUrl, session, AbortSignal.any([request.signal, AbortSignal.timeout(timeout)]));
@@ -39,11 +39,16 @@ export async function POST(request: Request) {
     if (!current) return json({ error: stale }, 409);
     if (current.quote.status === "ACCEPTED") {
       const confirmation = await readGuestFinalConfirmation(read, orderId, current, session);
-      return confirmation ? json({ confirmation }) : json({ error: uncertain }, 502);
+      if (!confirmation) return json({ error: uncertain }, 502);
+      if (!retryConfirmationId) return json({ confirmation });
+      if (confirmation.confirmationId !== retryConfirmationId) return json({ error: stale }, 409);
+      if (confirmation.orderStatus !== finalQuoteAwaitingConfirmation) return json({ confirmation });
+    } else if (retryConfirmationId) {
+      return json({ error: stale }, 409);
     }
     attempted = true;
     const confirmation = readFinalQuoteWrite(await read(auditPath, { quoteId }), orderId, quoteId, current.items);
-    if (confirmation) return json({ confirmation });
+    if (confirmation && (!retryConfirmationId || confirmation.confirmationId === retryConfirmationId)) return json({ confirmation });
     throw new GuestOrderUpstreamError(502);
   } catch (error) {
     const status = error instanceof GuestOrderUpstreamError ? error.status : 502;
@@ -52,7 +57,7 @@ export async function POST(request: Request) {
         const readBack = openUpstream(6000);
         const current = await readCurrent(readBack);
         const confirmation = current && await readGuestFinalConfirmation(readBack, orderId, current, session);
-        if (confirmation) return json({ confirmation });
+        if (confirmation && (!retryConfirmationId || confirmation.confirmationId === retryConfirmationId)) return json({ confirmation });
       } catch {
         return json({ error: uncertain }, 502);
       }

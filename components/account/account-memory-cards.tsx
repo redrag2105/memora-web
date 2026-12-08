@@ -104,6 +104,12 @@ function MemoryActivation({ card, onActivated, onRefresh }: {
   if (card.activationState === "WAITING_HANDOVER") {
     return <p className="mt-4 text-sm">Your Memory card will activate after you receive your ring.</p>;
   }
+  if (card.activationState === "ACTIVATING") {
+    return <div className="mt-4 grid gap-2 text-sm">
+      <p role="status">Your Memory card is being activated.</p>
+      <div><button type="button" className={actionClass} onClick={onRefresh}>Refresh card</button></div>
+    </div>;
+  }
   if (card.activationState !== "FAILED") return null;
   return (
     <div className="mt-4 grid gap-2 text-sm" aria-busy={pending}>

@@ -7,10 +7,12 @@ import { AccountClaimCancellation, type ClaimCancellationOutcome } from "@/compo
 import { AccountClaimEvidence } from "@/components/account/account-claim-evidence";
 import { AccountClaimHandback } from "@/components/account/account-claim-handback";
 import { AccountClaimQuoteAcceptance } from "@/components/account/account-claim-quote-acceptance";
+import { ClaimPayment } from "@/components/account/claim-payment";
 import { ClaimQuoteDecline } from "@/components/account/claim-quote-decline";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import {
-  accountClaimEligibilitySchema, accountClaimsPageSchema, accountClaimViewSchema, claimStatus, claimWorkspacePath,
+  accountClaimEligibilitySchema, accountClaimsPageSchema, accountClaimViewSchema, canDeclineUnpaidServiceQuote, canPayServiceQuote,
+  claimStatus, claimWorkspacePath,
   type AccountClaimsPage, type AccountClaimView, type ClaimAudience, type ClaimStatus,
 } from "@/lib/account-claims";
 import { guestOrderAccessChanged, openGuestOrderChannel } from "@/lib/guest-orders";
@@ -154,7 +156,7 @@ function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, onCance
                     </div>}
                   </dl>
                 )}
-                {quotes.items.length === 1 && quote.versionNo === 1 && quote.status === "ISSUED" && !quote.acceptedAt &&
+                {canDeclineUnpaidServiceQuote(quote, quotes.items) &&
                   detail.summary.claimType === "MAINTENANCE" && detail.summary.status === "RESOLUTION_IN_PROGRESS" && (
                     <ClaimQuoteDecline claimId={detail.summary.claimId} quoteId={quote.id} audience={audience}
                       buttonClass={actionClass} refresh={retry} />
@@ -166,6 +168,11 @@ function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, onCance
                       claimId={detail.summary.claimId} page={page} listStatus={listStatus} refresh={retry} audience={audience} />
                   </>
                 )}
+                {canPayServiceQuote(quote, quotes.items) &&
+                  detail.summary.claimType === "MAINTENANCE" && detail.summary.status === "RESOLUTION_IN_PROGRESS" && (
+                    <ClaimPayment claimId={detail.summary.claimId} quoteId={quote.id} audience={audience}
+                      page={page} listStatus={listStatus} buttonClass={actionClass} />
+                  )}
               </li>
             ))}
           </ul>
@@ -233,8 +240,10 @@ function ClaimEligibility({ claimId, page, status, audience }: { claimId: string
   );
 }
 
-export function AccountClaims({ audience = "account" }: { audience?: ClaimAudience }) {
-  const [selection, setSelection] = useState<Selection>({ page: 1 });
+export function AccountClaims({ audience = "account", initialSelection = { page: 1 } }: {
+  audience?: ClaimAudience; initialSelection?: Selection;
+}) {
+  const [selection, setSelection] = useState(initialSelection);
   const [view, setView] = useState<View>({ state: "loading" });
   const activeRequest = useRef<AbortController | null>(null);
   const cancellationInProgress = useRef(false);

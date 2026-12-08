@@ -3,6 +3,7 @@ import { readAccountOrderDetail, readOrderRings } from "../../lib/account-orders
 import {
   deliveryAppointmentInput, deliveryAppointmentProgress, deliveryAppointmentQuery, deliveryAppointmentReceipt, deliverySettlement,
 } from "../../lib/delivery-appointment.ts";
+import { feeAmount } from "../../lib/redelivery-payment.ts";
 import { GuestOrderUpstreamError, guestOrdersJson as respond, guestOrdersRequest, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { getAccountConfig } from "./config.ts";
 import { readAccountSessionCookie } from "./session.ts";
@@ -78,10 +79,11 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
     const progress = await readProgress();
     const current = progress.deliveryAppointment;
     const approved = progress.deliveryAddress;
-    const point = current ?? (progress.deliveryChange?.status === "APPROVED" ? approved : undefined);
+    const redeliveryId = progress.redeliveryId && progress.redeliveryAmountDue === feeAmount ? progress.redeliveryId : undefined;
+    const point = current ?? (redeliveryId || progress.deliveryChange?.status === "APPROVED" ? approved : undefined);
     const date = current?.status === "SCHEDULED" ? current.date : null;
     if (progress.orderStatus !== detail.order.status || progress.status !== "NOT_STARTED" || progress.sessionId ||
-        progress.deliveryChange?.status === "PENDING" || progress.redeliveryId || progress.redeliveryAmountDue ||
+        progress.deliveryChange?.status === "PENDING" || (!redeliveryId && (progress.redeliveryId || progress.redeliveryAmountDue)) ||
         !point || (point.latitude === 0 && point.longitude === 0) ||
         (approved && (approved.latitude !== point.latitude || approved.longitude !== point.longitude)) ||
         (current && (!date || Date.parse(current.paymentDeadlineAt) <= Date.now()))) {
@@ -109,8 +111,11 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
     const dates = [...new Set(progress.availableDeliveryDates)].filter((day) => day !== date).sort();
     const proof = (appointmentId: string | null) => createHmac("sha256", secret).update(JSON.stringify([
       "delivery-appointment", scope, credential, orderId, appointmentId, latitude, longitude, invoice.invoiceNo, invoice.issuedAt,
+      ...(redeliveryId ? [redeliveryId, feeAmount] : []),
     ])).digest();
-    if (!input) return respond({ date, booking: dates.length ? { dates, expectedAppointmentId: expected, snapshot: proof(expected).toString("hex") } : null });
+    if (!input) return respond({ date, booking: dates.length ? {
+      dates, expectedAppointmentId: expected, snapshot: proof(expected).toString("hex"), ...(redeliveryId && { redelivery: true }),
+    } : null });
 
     const { expectedAppointmentId, requestId } = input;
     if (!timingSafeEqual(Buffer.from(input.snapshot, "hex"), proof(expectedAppointmentId))) return respond({ error: dateUnavailable }, 409);
@@ -118,14 +123,15 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
     if (expected === expectedAppointmentId ? !dates.includes(input.date) : date !== input.date) return respond({ error: dateUnavailable }, 409);
     sent = true;
     const { data: receipt } = deliveryAppointmentReceipt.parse(await call("/delivery-appointment", {
-      date: input.date, ...(expectedAppointmentId && { expectedAppointmentId }), expectedRedeliveryId: "none",
+      date: input.date, ...(expectedAppointmentId && { expectedAppointmentId }), expectedRedeliveryId: redeliveryId ?? "none",
       requestId, latitude, longitude,
     }));
     if (receipt.appointmentId === expectedAppointmentId || receipt.status !== "SCHEDULED" || receipt.date !== input.date ||
         receipt.latitude !== latitude || receipt.longitude !== longitude) return respond({ error: unknown, uncertain: true }, 502);
     const latest = await readProgress();
     const active = latest.deliveryAppointment;
-    if (latest.orderStatus !== detail.order.status || active?.appointmentId !== receipt.appointmentId || active.date !== receipt.date ||
+    if (latest.orderStatus !== detail.order.status || latest.redeliveryId !== redeliveryId ||
+        (redeliveryId && latest.redeliveryAmountDue !== feeAmount) || active?.appointmentId !== receipt.appointmentId || active.date !== receipt.date ||
         active.status !== "SCHEDULED" || active.latitude !== latitude || active.longitude !== longitude) {
       return respond({ error: unknown, uncertain: true }, 502);
     }

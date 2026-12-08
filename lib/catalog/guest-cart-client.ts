@@ -68,7 +68,7 @@ export function addGuestCartItem(selection: GuestCartAddSelection, signal: Abort
 export async function changeGuestCartItem(item: GuestCartItem, signal: AbortSignal, targetSize?: number) {
   const current = { draftId: item.draftId, currentSize: item.targetSize };
   const updated = targetSize === undefined
-    ? await send(guestCartReceiptSchema, "DELETE", signal, { body: current })
+    ? await send(guestCartReceiptSchema, "DELETE", signal, { body: { ...current, configuration: item.configuration } })
     : await send(guestCartReceiptSchema, "PATCH", signal, { body: { ...current, targetSize, maintenancePlan: item.maintenancePlan } });
   if (updated.draftId !== item.draftId) {
     throw new GuestCartRequestError("uncertain", "The change could not be confirmed. Refresh the guest cart.");
@@ -91,8 +91,8 @@ export async function abandonGuestCart(cartId: string, signal: AbortSignal) {
 
 export function reviewGuestCart(cart: GuestCart, selectedDraftIds: string[], signal: AbortSignal) {
   const selected = cart.items.filter(({ draftId }) => selectedDraftIds.includes(draftId))
-    .map(({ draftId, templateVariantId, targetSize, estimatedPrice, maintenancePlan }) =>
-      ({ draftId, templateVariantId, targetSize, estimatedPrice, maintenancePlan }));
+    .map(({ draftId, templateVariantId, targetSize, estimatedPrice, maintenancePlan, configuration }) =>
+      ({ draftId, templateVariantId, targetSize, estimatedPrice, maintenancePlan, configuration }));
   return send(guestCartReviewResultSchema, "POST", signal, {
     body: { action: "review", cartId: cart.id, selected }, write: false,
   });

@@ -63,8 +63,9 @@ function location(signal: AbortSignal): Promise<Extract<Input, { action: "revers
   });
 }
 
-export function OrderDeliveryAddress({ scope, panelClass, buttonClass, description, orderId }: {
+export function OrderDeliveryAddress({ scope, panelClass, buttonClass, description, orderId, onChoose }: {
   scope: Scope; panelClass: string; buttonClass: string; description?: string; orderId?: string;
+  onChoose?: (address: NonNullable<Checked["checkout"]>) => void;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -170,7 +171,7 @@ export function OrderDeliveryAddress({ scope, panelClass, buttonClass, descripti
             {view.items.map((item) => <li key={item.refId} className="min-w-0">
               <button className="w-full min-w-0 rounded-lg border border-ring-primary/20 bg-white px-3 py-2.5 text-left text-sm wrap-anywhere disabled:opacity-60"
                 type="button" disabled={pending !== null} onClick={() => void run("place", () => ({ action: "place", refId: item.refId,
-                  ...(orderId && scope !== "guest-cart" && { forChange: true }) }))}>
+                  ...(onChoose ? { forCheckout: true } : orderId && scope !== "guest-cart" && { forChange: true }) }))}>
                 {item.display}
                 {item.oldDisplay && <span className="mt-1 block text-xs text-shop-muted">Former address · {item.oldDisplay}</span>}
               </button>
@@ -188,6 +189,9 @@ export function OrderDeliveryAddress({ scope, panelClass, buttonClass, descripti
             {view.review && orderId && scope !== "guest-cart" && pending === null && (
               <OrderDeliveryAddressChange key={view.review.proof} orderId={orderId} scope={scope} review={view.review} buttonClass={buttonClass} />
             )}
+            {view.checkout && onChoose && pending === null && <button type="button" className={buttonClass}
+              onClick={() => { if (view.checkout) onChoose(view.checkout); }}>Use this address</button>}
+            {onChoose && view.coverage === "served" && !view.checkout && <p>Search for and select a complete street address to use it for delivery.</p>}
             {view.coverage === "served" && !view.review && orderId && (
               <p>To request a change, search for and select a complete street address.</p>
             )}

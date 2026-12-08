@@ -93,8 +93,9 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
                 </select>
               </label>
               {view.date && <p className="text-sm">Changing the date keeps your delivery location and replaces the current schedule.</p>}
+              {view.booking.redelivery && <p className="text-sm">The redelivery fee must be paid before dispatch. Use the separate redelivery fee section to check payment.</p>}
               <button type="submit" className={buttonClass} disabled={pending}>
-                {pending ? "Confirming…" : view.date ? "Reschedule delivery" : "Book delivery"}
+                {pending ? "Confirming…" : view.date ? "Reschedule delivery" : view.booking.redelivery ? "Book redelivery" : "Book delivery"}
               </button>
             </form>
           ) : view && !notice && <p className="mt-2 text-sm">No delivery dates are available to book here right now.</p>}

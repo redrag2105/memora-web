@@ -21,6 +21,7 @@ import {
   type PublicRingTemplate,
 } from "@/lib/catalog/public-catalog";
 import { readPublicStandardStone } from "@/lib/catalog/public-ring-estimate";
+import { optionalCertifiedSlots } from "@/lib/catalog/public-certified-stones";
 import {
   isMemoraPublicPriceEstimatesEnabled, isMemoraPublicStandardStoneEstimatesEnabled, MemoraPublicApiError, readMemoraPublicApi,
 } from "@/lib/memora-public-api";
@@ -166,6 +167,7 @@ async function RingSpecifications({ ring, showDescription, requestedMaterial }: 
           packages={specifications.packages.filter((value) => publicEstimates || value === "NONE")
             .map((value) => ({ value, label: packageNames[value] }))}
           standardStone={standardStone}
+          certifiedSlots={publicEstimates ? optionalCertifiedSlots(specifications.slots) : undefined}
         />
       )}
     </section>

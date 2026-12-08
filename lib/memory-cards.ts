@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const time = z.iso.datetime({ offset: true });
-const activationState = z.enum(["WAITING_HANDOVER", "FAILED", "ACTIVE"]);
+const activationState = z.enum(["WAITING_HANDOVER", "ACTIVATING", "FAILED", "ACTIVE"]);
 export const memoryCardSchema = z.object({
   id: z.uuid(),
   ringItemId: z.uuid(),

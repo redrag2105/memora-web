@@ -5,7 +5,7 @@ import { SoundWaveSourceInput } from "@/components/orders/soundwave-source-input
 import { accountClient } from "@/lib/account-client";
 import {
   getSoundwaveContentType, maxSoundwaveBytes, soundwaveAccept, soundwaveOfferSchema,
-  soundwaveUploadErrorCode, type SoundwaveUploadErrorCode,
+  soundwaveUploadErrorCode, type SoundwaveUploadErrorCode, type SoundwaveUploadScope,
 } from "@/lib/account-soundwave";
 
 type PendingUpload = {
@@ -13,7 +13,6 @@ type PendingUpload = {
   offer: ReturnType<typeof soundwaveOfferSchema.parse>;
   stored: boolean;
 };
-const ring = [{ id: "ring", number: 1 }];
 const button = "rounded-full border border-ring-primary/20 px-4 py-2 text-sm font-semibold hover:border-ring-primary/50 disabled:opacity-60";
 
 class UploadRequestFailure extends Error {
@@ -47,7 +46,8 @@ function validateFile(file: File) {
   if (!getSoundwaveContentType(file)) return "Choose a WAV, MP3, M4A or AAC file.";
 }
 
-export function AccountSoundwaveUpload({ orderId, refresh }: { orderId: string; refresh: () => void }) {
+export function AccountSoundwaveUpload({ orderId, scope, refresh }: { orderId: string; scope: SoundwaveUploadScope; refresh: () => void }) {
+  const [anchor, sibling] = scope.rings;
   const attempt = useRef<PendingUpload | null>(null);
   const active = useRef<AbortController | null>(null);
   const [status, setStatus] = useState<"idle" | "uploading" | "finishing" | "accepted">("idle");
@@ -79,7 +79,7 @@ export function AccountSoundwaveUpload({ orderId, refresh }: { orderId: string; 
           const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
           const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
           const offer = soundwaveOfferSchema.parse(await submit({
-            action: "initiate", orderId, contentType, sizeBytes: file.size, sha256, durationMs, segmentStartMs,
+            action: "initiate", orderId, ringId: anchor.id, contentType, sizeBytes: file.size, sha256, durationMs, segmentStartMs,
           }, signal));
           pending = { file: file.slice(0, file.size, contentType), offer, stored: false };
           attempt.current = pending;
@@ -125,8 +125,10 @@ export function AccountSoundwaveUpload({ orderId, refresh }: { orderId: string; 
       {status !== "accepted" && !canRetry && !needsRefresh && !attempt.current && (
         <>
           <p className="text-sm">Choose a WAV, MP3, M4A or AAC file between 3 and 30 seconds, up to 10 MB. Uploading sends the recording for processing.</p>
-          <SoundWaveSourceInput rings={ring} upload={{ accept: soundwaveAccept, maxDurationMs: 30_000, validateFile, pending }}
-            onConfirm={({ durationMs, startMsByRing }, file) => void upload(file, durationMs, startMsByRing.ring)} />
+          {sibling && <p className="mt-2 text-sm">Both rings use this recording. Each ring can have its own segment and style after processing.</p>}
+          <SoundWaveSourceInput rings={[{ id: anchor.id, number: anchor.itemNo }]}
+            upload={{ accept: soundwaveAccept, maxDurationMs: 30_000, validateFile, pending }}
+            onConfirm={({ durationMs, startMsByRing }, file) => void upload(file, durationMs, startMsByRing[anchor.id])} />
         </>
       )}
       {pending && <p role="status" className="mt-3 text-sm">{status === "uploading" ? "Uploading audio…" : "Confirming upload…"}</p>}

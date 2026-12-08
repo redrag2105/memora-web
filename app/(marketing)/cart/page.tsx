@@ -17,7 +17,9 @@ import {
 import { AccountFooter } from "@/components/account/account-footer";
 import { OrderDeliveryAddress } from "@/components/account/order-delivery-address";
 import { CartCheckoutQuotePreview } from "@/components/cart/cart-checkout-quote";
+import { CartPlaceOrder } from "@/components/cart/cart-place-order";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
+import { canEditPlainGuestDraft } from "@/lib/catalog/guest-cart";
 import { DesignCodeActions } from "@/components/cart/design-code-actions";
 import { DesignCodePreview } from "@/components/cart/design-code-preview";
 import { useAccountCart } from "@/components/cart/use-account-cart";
@@ -305,7 +307,7 @@ function AccountCart({ guestCartEnabled, production }: { guestCartEnabled: boole
           <button type="button" className={cn("mt-4", cartButton)} onClick={() => void refresh()}>Refresh cart</button>
         </div>}
         {state.phase === "ready" && <>
-          <DesignCodePreview scope="account" />
+          <DesignCodePreview scope="account" disabled={cartLocked} onSaved={(id) => void refresh(id)} />
           {feedback && <p ref={feedbackRef} tabIndex={feedback.focus ? -1 : undefined}
             role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-red-800")}>{feedback.message}</p>}
           {claiming && <p role="status" className="text-sm">Moving guest rings and checking your carts…</p>}
@@ -381,7 +383,13 @@ function AccountCart({ guestCartEnabled, production }: { guestCartEnabled: boole
             </CartItemCard>;
           }) : <EmptyCart catalogHref="/collection/catalog" />}
           {review?.isValid && review.checkoutQuote && <CartCheckoutQuotePreview quote={review.checkoutQuote} items={items} />}
-          {review?.isValid && <OrderDeliveryAddress scope="account" panelClass={deliveryCoveragePanel}
+          {items.some(({ draftId, personalizationPackage }) => selected.includes(draftId) && personalizationPackage !== "NONE") &&
+            <p className="text-sm text-shop-muted">
+              <Link href="/privacy/biometrics" className="font-medium text-ring-primary underline underline-offset-4">
+                Read the biometric policies
+              </Link> for the selected personalization.
+            </p>}
+          {review?.isValid && !review.checkoutTicket && <OrderDeliveryAddress scope="account" panelClass={deliveryCoveragePanel}
             buttonClass={cartButton} description={deliveryCoverageDescription} />}
         </>}
       </>}
@@ -393,9 +401,14 @@ function AccountCart({ guestCartEnabled, production }: { guestCartEnabled: boole
             onClick={() => void checkEstimates()}>
             {reviewing ? "Checking estimates…" : "Check latest estimates"} <ArrowRight size={14} />
           </button>}
+          {review?.isValid && review.checkoutTicket && review.checkoutQuote &&
+            <div className="mt-3">
+              <CartPlaceOrder key={review.checkoutTicket} scope="account" ticket={review.checkoutTicket}
+                total={review.checkoutQuote.finalTotal} buttonClass={summaryButton} disabled={Boolean(estimateBlocked)} />
+            </div>}
           {items.length > 0 && <p className="mt-3 text-center text-xs text-white/75">
-            {canCheck ? "Select one or two rings to check their estimates." : "A saved price is required to check an estimate."}
-            {" "}Order placement is currently unavailable.
+            {review?.isValid && review.checkoutTicket ? "Choose store pickup or home delivery at checkout."
+              : canCheck ? "Select one or two rings to check their estimates." : "A saved price is required to check an estimate."}
           </p>}
           {review && <p role="status" className="mt-3 text-center text-sm">
             {review.isValid ? `Estimate checked for the selected rings · ${formatVND(review.totalEstimatedPrice)}` :
@@ -423,6 +436,8 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
   const total = items.reduce((sum, item) => selected.includes(item.draftId) ? sum + item.estimatedPrice : sum, 0);
   const needRefresh = review?.isValid === false && review.issues.some(({ code }) => code === "DRAFT_NOT_IN_CART");
   const cartLocked = pending !== null || sizeEditor?.phase === "loading";
+  const selectionNeedsAccount = items.some(({ draftId, configuration }) =>
+    selected.includes(draftId) && configuration && configuration.personalizationPackage !== "NONE");
 
   return (
     <CartLayout
@@ -448,7 +463,7 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
         )}
         {pending && <p role="status" className="text-sm">{guestCartPendingLabels[pending]}</p>}
         {feedback && <p role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-red-800")}>{feedback.text}</p>}
-        <DesignCodePreview scope="guest" />
+        <DesignCodePreview scope="guest" disabled={cartLocked || state.phase === "loading"} onSaved={(id) => void load("current", id)} />
         {canSignIn && items.length > 0 && <p className="text-sm text-ring-primary/75">
           <Link href="/profile" className="font-semibold underline underline-offset-4">Sign in</Link> to move your guest rings to your account.
         </p>}
@@ -458,31 +473,36 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
           const issue = review?.isValid === false ? review.issues.find(({ draftId }) => draftId === item.draftId) : undefined;
           const editor = sizeEditor?.draftId === item.draftId ? sizeEditor : null;
           const editorId = `size-editor-${item.draftId}`;
+          const packageName = accountPackageName[item.configuration?.personalizationPackage ?? "NONE"];
+          const gemstoneCount = item.configuration?.gemstoneSelections.length ?? 0;
+          const canEdit = canEditPlainGuestDraft(item);
           return (
             <CartItemCard
               key={item.draftId}
               index={index}
               name={item.templateName}
               price={item.estimatedPrice}
-              packageName="No personalization"
+              packageName={packageName}
               selected={selectedItem}
               disableToggle={cartLocked || (!selectedItem && selected.length >= 2)}
               onToggle={() => toggleSelection(item.draftId)}
               details={<>
                 <Detail label="Material" value={item.materialName} />
-                <Detail label="Gemstone" value="None" />
+                <Detail label="Gemstone" value={gemstoneCount ? `${gemstoneCount} selected` : "None"} />
                 <Detail label="Ring size" value={`Size ${item.targetSize}`} />
-                <Detail label="Package" value="No personalization" />
+                <Detail label="Package" value={packageName} />
+                {item.configuration?.memoryEnabled && <Detail label="Digital Memory" value="Included" />}
                 {item.maintenancePlan && <Detail label="Care plan" value={retailCarePlanLabel} />}
               </>}
             >
               {issue && <p className="mt-3 text-sm text-red-800" role="status">{guestCartCheckIssueLabels[issue.code]}</p>}
               <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
-                <button type="button" className={cartButton} aria-expanded={Boolean(editor)} aria-controls={editor ? editorId : undefined}
+                {canEdit && <button type="button" className={cartButton} aria-expanded={Boolean(editor)} aria-controls={editor ? editorId : undefined}
                   disabled={pending !== null || (cartLocked && !editor)} onClick={() => editor ? closeSize() : void openSize(item.draftId)}>
                   {editor ? "Cancel size edit" : "Edit size"}
-                </button>
-                <button type="button" className={cartButton} disabled={cartLocked} onClick={() => void change({ kind: "duplicate", item })}>Duplicate</button>
+                </button>}
+                {canEdit && <button type="button" className={cartButton} disabled={cartLocked}
+                  onClick={() => void change({ kind: "duplicate", item })}>Duplicate</button>}
                 <button type="button" className={cartButton} disabled={cartLocked} onClick={() => void change({ kind: "remove", item })}>Remove</button>
               </div>
               {editor && (
@@ -522,7 +542,7 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
           );
         }) : <EmptyCart catalogHref="/collection/catalog" />)}
         {review?.isValid && review.checkoutQuote && <CartCheckoutQuotePreview quote={review.checkoutQuote} items={items} />}
-        {state.phase === "ready" && review?.isValid && <OrderDeliveryAddress scope="guest-cart" panelClass={deliveryCoveragePanel}
+        {state.phase === "ready" && review?.isValid && !review.checkoutTicket && <OrderDeliveryAddress scope="guest-cart" panelClass={deliveryCoveragePanel}
           buttonClass={cartButton} description={deliveryCoverageDescription} />}
       </>}
       summary={state.phase === "ready" && (
@@ -531,8 +551,17 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
             onClick={checkEstimates}>
             Check latest estimates <ArrowRight size={14} />
           </button>
-          <p className="mt-3 text-center text-[11px] text-white/65">
-            {review?.isValid ? "Current estimate for the selected rings" : "Select one or two rings to check their latest estimates."}
+          {review?.isValid && review.checkoutTicket && review.checkoutQuote &&
+            <div className="mt-3">
+              <CartPlaceOrder key={review.checkoutTicket} scope="guest" ticket={review.checkoutTicket}
+                total={review.checkoutQuote.finalTotal} buttonClass={summaryButton} disabled={cartLocked} />
+            </div>}
+          <p className="mt-3 text-center text-sm text-white/80">
+            {selectionNeedsAccount
+              ? canSignIn
+                ? <><Link href="/profile" className="font-semibold underline underline-offset-4">Sign in</Link> before ordering personalized rings.</>
+                : "An account is required to order personalized rings."
+              : review?.isValid ? "Current estimate for the selected rings" : "Select one or two rings to check their latest estimates."}
           </p>
           {review?.isValid && <p role="status" className="sr-only">
             Current estimate for the selected rings · {formatVND(review.totalEstimatedPrice)}

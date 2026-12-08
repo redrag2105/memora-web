@@ -58,6 +58,7 @@ export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review,
       if (response.status !== 200 || receipt.quoteId !== terms.quoteId) throw new Error(uncertain);
       setState("accepted");
       setFeedback("Service quote accepted.");
+      void refresh();
     } catch {
       if (signal.aborted) return;
       setState("recheck");
@@ -96,8 +97,12 @@ export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review,
           <div className="flex flex-wrap justify-between gap-x-2"><dt>Delivery</dt><dd>{money.format(terms.deliveryAmount)}</dd></div>
           <div className="flex flex-wrap justify-between gap-x-2"><dt>Adjustments</dt><dd>{money.format(terms.adjustmentAmount)}</dd></div>
           <div className="flex flex-wrap justify-between gap-x-2 font-semibold"><dt>Service quote total</dt><dd>{money.format(total)}</dd></div>
+          {terms.balance && terms.balance.carriedOverAmount > 0 && <>
+            <div className="flex flex-wrap justify-between gap-x-2"><dt>Credit from earlier quotes</dt><dd>{money.format(terms.balance.carriedOverAmount)}</dd></div>
+            <div className="flex flex-wrap justify-between gap-x-2 font-semibold"><dt>Balance if accepted</dt><dd>{money.format(terms.balance.amountDue)}</dd></div>
+          </>}
         </dl>
-        <p className="mt-3">Payment is a separate step.</p>
+        <p className="mt-3">{terms.balance?.amountDue === 0 ? "The credit covers this quote." : "Payment is a separate step."}</p>
         {feedback && <p className="mt-3 font-medium" role={state === "accepted" ? "status" : "alert"}>{feedback}</p>}
         {(state === "ready" || state === "pending") && (
           <form className="mt-3 grid gap-3" onSubmit={accept} aria-busy={state === "pending"}>

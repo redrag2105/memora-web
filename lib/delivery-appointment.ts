@@ -26,7 +26,9 @@ export const deliveryAppointmentProgress = deliveryProgress.extend({
   }),
 });
 export const deliveryAppointmentReceipt = z.object({ statusCode: z.literal(200), data: appointment });
-export const deliveryAppointmentBooking = z.object({ dates: z.array(day).min(1).max(31), expectedAppointmentId: id.nullable(), snapshot });
+export const deliveryAppointmentBooking = z.object({ dates: z.array(day).min(1).max(31), expectedAppointmentId: id.nullable(), snapshot,
+  redelivery: z.literal(true).optional(),
+});
 export const deliveryAppointmentView = z.object({ date: day.nullable(), booking: deliveryAppointmentBooking.nullable() });
 export const deliveryAppointmentResult = z.object({ date: day });
 

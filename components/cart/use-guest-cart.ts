@@ -5,7 +5,7 @@ import {
   abandonGuestCart, changeGuestCartItem, duplicateGuestCartItem, GuestCartRequestError,
   loadGuestCart, loadGuestCartDraft, reviewGuestCart,
 } from "@/lib/catalog/guest-cart-client";
-import type { GuestCart as Cart, GuestCartItem } from "@/lib/catalog/guest-cart";
+import { canEditPlainGuestDraft, isSameGuestCartItem, type GuestCart as Cart, type GuestCartItem } from "@/lib/catalog/guest-cart";
 import {
   ensureGuestSession, getGuestSessionChannel, guestSessionChanged, restartGuestSession,
 } from "@/lib/guest-session-client";
@@ -69,7 +69,7 @@ export function useGuestCart() {
     setSizeEditor(null);
   }, []);
 
-  const load = useCallback(async (session: "ensure" | "restart" | "current") => {
+  const load = useCallback(async (session: "ensure" | "restart" | "current", savedDraftId?: string) => {
     active.current?.abort();
     closeSize();
     const controller = new AbortController();
@@ -83,7 +83,12 @@ export function useGuestCart() {
       if (session === "ensure") await ensureGuestSession(controller.signal);
       if (session === "restart") await restartGuestSession(controller.signal);
       const cart = await loadGuestCart(controller.signal);
-      if (active.current === controller) setState({ phase: "ready", cart });
+      if (active.current === controller) {
+        setState({ phase: "ready", cart });
+        if (savedDraftId && cart.items.some(({ draftId }) => draftId === savedDraftId)) {
+          setFeedback({ text: "A copy of the shared design was added to your cart." });
+        }
+      }
     } catch (error) {
       if (active.current === controller && !controller.signal.aborted) setState(cartError(error));
     } finally {
@@ -152,7 +157,7 @@ export function useGuestCart() {
     if (active.current || state.phase !== "ready") return;
     const { cart } = state;
     const previous = cart.items.find((item) => item.draftId === draftId);
-    if (!previous) return;
+    if (!previous || !canEditPlainGuestDraft(previous)) return;
     editorRequest.current?.abort();
     const controller = new AbortController();
     editorRequest.current = controller;
@@ -165,8 +170,7 @@ export function useGuestCart() {
       setState({ phase: "ready", cart: {
         ...cart, items, totalEstimatedPrice: items.reduce((total, current) => total + current.estimatedPrice, 0),
       } });
-      if (previous.targetSize !== item.targetSize || previous.templateVariantId !== item.templateVariantId ||
-          previous.estimatedPrice !== item.estimatedPrice || previous.maintenancePlan !== item.maintenancePlan) setReview(null);
+      if (!isSameGuestCartItem(previous, item)) setReview(null);
       setSizeEditor({ phase: "ready", draftId, item });
     } catch (error) {
       if (editorRequest.current !== controller || controller.signal.aborted) return;

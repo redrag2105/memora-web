@@ -3,10 +3,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { AddToCart } from "@/components/collection/add-to-cart";
+import { CertifiedStonePicker } from "@/components/collection/certified-stone-picker";
 import { useStorefrontMode } from "@/components/shared/storefront-mode-provider";
-import { guestCartTemplateCode } from "@/lib/catalog/guest-cart";
 import { storefrontTemplateCodeSchema, type PublicRingPackage } from "@/lib/catalog/public-catalog";
 import type { PublicStandardEstimateStone } from "@/lib/catalog/public-ring-estimate";
+import type { CertifiedStoneView } from "@/lib/catalog/public-certified-stones";
 import { retailCarePlanCode, retailCarePlanLabel, retailCarePlanQuote } from "@/lib/catalog/retail-care-plan";
 import { formatVND } from "@/lib/formatters";
 
@@ -29,8 +30,10 @@ const priceSchema = z.object({
   gemstone: z.object({
     optionId: z.uuid(),
     name: z.string().trim().min(1),
-    slotNumber: z.number().int().positive(),
+    slotNumber: z.number().int().nonnegative(),
     price: z.number().positive(),
+    certifiedGemstoneId: z.uuid().optional(),
+    priceVersionId: z.uuid().optional(),
   }).optional(),
   carePlan: retailCarePlanQuote.optional(),
 });
@@ -50,6 +53,7 @@ export function PublicRingEstimate({
   defaultVariantId,
   packages,
   standardStone,
+  certifiedSlots = [],
 }: {
   templateCode: string;
   templateId: string;
@@ -57,6 +61,7 @@ export function PublicRingEstimate({
   defaultVariantId?: string | null;
   packages: { value: PublicRingPackage; label: string }[];
   standardStone?: PublicStandardEstimateStone;
+  certifiedSlots?: number[];
 }) {
   const { accountEnabled, guestCartEnabled } = useStorefrontMode();
   const cartTemplate = storefrontTemplateCodeSchema.safeParse(templateCode).data;
@@ -68,6 +73,9 @@ export function PublicRingEstimate({
     packages.find(({ value }) => value === "NONE")?.value ?? packages[0]?.value ?? "",
   );
   const [includeStone, setIncludeStone] = useState(false);
+  const [certifiedStone, setCertifiedStone] = useState<CertifiedStoneView>();
+  const [slotSelection, setSlotSelection] = useState<number>();
+  const certifiedSlot = slotSelection ?? certifiedSlots[0];
   const [includeCarePlan, setIncludeCarePlan] = useState(false);
   const [state, setState] = useState<EstimateState>({ phase: "idle" });
   const request = useRef<{ active: AbortController | null }>({ active: null });
@@ -90,6 +98,7 @@ export function PublicRingEstimate({
   function changeConfiguration() {
     clearEstimate();
     setIncludeStone(false);
+    setCertifiedStone(undefined);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -117,6 +126,8 @@ export function PublicRingEstimate({
         body: JSON.stringify({
           templateCode, templateId, variantId, targetSize: size, personalizationPackage,
           ...(selectedStone && { gemstoneOptionId: selectedStone.optionId }),
+          ...(certifiedStone && { certifiedStone: { id: certifiedStone.id, optionId: certifiedStone.optionId,
+            slotNumber: certifiedStone.slotNumber, priceVersionId: certifiedStone.priceVersionId } }),
           ...(includeCarePlan && { maintenancePlan: retailCarePlanCode }),
         }),
       });
@@ -129,8 +140,11 @@ export function PublicRingEstimate({
       }
       const result = priceSchema.safeParse(payload);
       const matchesGemstone = result.success &&
-        result.data.gemstone?.optionId === selectedStone?.optionId &&
-        result.data.gemstone?.slotNumber === selectedStone?.slotNumber;
+        result.data.gemstone?.optionId === (certifiedStone?.optionId ?? selectedStone?.optionId) &&
+        result.data.gemstone?.slotNumber === (certifiedStone?.slotNumber ?? selectedStone?.slotNumber) &&
+        result.data.gemstone?.certifiedGemstoneId === certifiedStone?.id &&
+        result.data.gemstone?.priceVersionId === certifiedStone?.priceVersionId &&
+        (!certifiedStone || result.data.gemstone?.price === certifiedStone.price);
       const matchesCarePlan = result.success && result.data.carePlan?.code === (includeCarePlan ? retailCarePlanCode : undefined);
       setState(result.success && matchesGemstone && matchesCarePlan
         ? { phase: "ready", estimate: result.data }
@@ -226,10 +240,12 @@ export function PublicRingEstimate({
                   className={controlClass}
                   onChange={(event) => {
                     clearEstimate();
-                    setIncludeStone(event.target.value === supportedStone.optionId);
+                    const useStandard = event.target.value === supportedStone.optionId;
+                    if (useStandard) setCertifiedStone(undefined);
+                    setIncludeStone(useStandard);
                   }}
                 >
-                  <option value="">No gemstone</option>
+                  <option value="">{certifiedStone ? "Use selected certified stone" : "No gemstone"}</option>
                   <option value={supportedStone.optionId}>{supportedStone.name} · Slot {supportedStone.slotNumber}</option>
                 </select>
               </label>
@@ -238,6 +254,26 @@ export function PublicRingEstimate({
                 For the lab-grown diamond estimate, choose White Gold 18K, target size {standardStone.targetSize} and No personalization.
               </p>
             ) : null}
+            {variant && certifiedSlot !== undefined && (
+              <div className="mt-4">
+                {certifiedSlots.length > 1 && <label className="grid max-w-sm gap-1.5 text-sm font-semibold">
+                  Certified gemstone position
+                  <select className={controlClass} value={certifiedSlot} onChange={(event) => {
+                    clearEstimate();
+                    setCertifiedStone(undefined);
+                    setSlotSelection(Number(event.target.value));
+                  }}>
+                    {certifiedSlots.map((slot) => <option key={slot} value={slot}>Slot {slot}</option>)}
+                  </select>
+                </label>}
+                <CertifiedStonePicker key={`${variant.id}:${certifiedSlot}`} templateId={templateId}
+                  variantId={variant.id} slotNumber={certifiedSlot} selected={certifiedStone} onSelect={(stone) => {
+                    clearEstimate();
+                    setIncludeStone(false);
+                    setCertifiedStone(stone);
+                  }} />
+              </div>
+            )}
             <div className="mt-4 max-w-md rounded-xl border border-ring-primary/15 bg-white/60 px-4 py-3">
               <label className="flex cursor-pointer items-start gap-3 text-sm font-semibold">
                 <input type="checkbox" checked={includeCarePlan} aria-describedby={`${headingId}-care-plan`}
@@ -271,7 +307,9 @@ export function PublicRingEstimate({
                 </div>
                 {state.estimate.gemstone && (
                   <div className="mt-1 flex justify-between gap-3">
-                    <dt>{state.estimate.gemstone.name} · Slot {state.estimate.gemstone.slotNumber}</dt>
+                    <dt className="min-w-0 wrap-anywhere">{certifiedStone
+                      ? `Certificate ${certifiedStone.provider ?? ""} ${certifiedStone.certificate}` : state.estimate.gemstone.name}
+                      {" · Slot "}{state.estimate.gemstone.slotNumber}</dt>
                     <dd className="shrink-0">{formatVND(state.estimate.gemstone.price)}</dd>
                   </div>
                 )}
@@ -291,7 +329,7 @@ export function PublicRingEstimate({
             ) : null}
           </div>
           {cartTemplate && state.phase === "ready" && personalizationPackage &&
-            (accountEnabled || (guestCartEnabled && cartTemplate === guestCartTemplateCode && personalizationPackage === "NONE" && !state.estimate.gemstone)) &&
+            (accountEnabled || guestCartEnabled) &&
             (personalizationPackage !== "NONE" || state.estimate.breakdown.personalizationFee === 0) && (
               <AddToCart
                 templateCode={cartTemplate}
@@ -300,7 +338,8 @@ export function PublicRingEstimate({
                 targetSize={Number(targetSize)}
                 personalizationPackage={personalizationPackage}
                 gemstone={state.estimate.gemstone && { optionId: state.estimate.gemstone.optionId,
-                  slotNumber: state.estimate.gemstone.slotNumber, price: state.estimate.gemstone.price }}
+                  slotNumber: state.estimate.gemstone.slotNumber, price: state.estimate.gemstone.price,
+                  certifiedGemstoneId: state.estimate.gemstone.certifiedGemstoneId, priceVersionId: state.estimate.gemstone.priceVersionId }}
                 carePlan={state.estimate.carePlan}
                 estimatedPrice={state.estimate.estimatedTotal}
               />
