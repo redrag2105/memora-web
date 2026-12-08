@@ -1,7 +1,10 @@
 "use client";
 
+import { tw } from "@/lib/ui/memora-tw";
+import { cn } from "@/lib/utils";
+
 import { useRef } from "react";
-import { useMagneticEffect } from "./use-shop-animations";
+import { useMagneticEffect } from "./use-magnetic-effect";
 import { ArrowRight } from "lucide-react";
 
 interface MagneticButtonProps {
@@ -26,23 +29,22 @@ export function MagneticButton({
   style,
 }: MagneticButtonProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
-  // useMagneticEffect(buttonRef, 0.4);
+  useMagneticEffect(buttonRef, 0.4);
 
   const baseStyles =
-    "magnetic-btn relative inline-flex items-center justify-center gap-3 font-semibold transition-all duration-300 rounded-full overflow-hidden group cursor-pointer";
+    "magnetic-btn relative inline-flex items-center justify-center gap-3 font-medium transition-all duration-300 rounded-sm overflow-hidden group cursor-pointer";
 
   const variants = {
-    primary: "bg-ink text-paper hover:shadow-lg hover:shadow-ink/10",
-    secondary:
-      "bg-orchid-main text-paper hover:shadow-lg hover:shadow-orchid-main/20",
-    outline: "border-2 border-ink text-ink hover:bg-ink hover:text-paper",
-    ghost: "text-ink hover:bg-ink/5",
+    primary: tw.btnPrimary,
+    secondary: "bg-ring-accent text-ring-secondary hover:opacity-90",
+    outline: tw.btnOutline,
+    ghost: "text-ring-primary hover:bg-ring-primary/5",
   };
 
   const sizes = {
     sm: "px-6 py-3 text-sm",
     md: "px-8 py-4 text-base",
-    lg: "px-12 py-5 text-lg",
+    lg: "px-10 py-4 text-base md:px-12 md:py-5",
   };
 
   return (
@@ -51,19 +53,22 @@ export function MagneticButton({
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
       style={style}
-      className={`${baseStyles} ${variants[variant]} ${sizes[size]} ${className} ${disabled ? "cursor-not-allowed opacity-70" : ""}`}
+      className={cn(
+        baseStyles,
+        variants[variant],
+        sizes[size],
+        className,
+        disabled && "cursor-not-allowed opacity-70",
+      )}
     >
-      {/* Animated background fill - more subtle, fresher purple */}
-      <span className="absolute inset-0 -z-10 origin-left scale-x-0 bg-orchid-main transition-transform duration-300 ease-out group-hover:scale-x-100" />
-
       {showIcon ? (
         <>
-          <span className="relative z-10 flex items-center gap-2 transition-transform duration-200">
+          <span className="relative z-10 flex items-center gap-2 transition-transform duration-200 group-hover:-translate-x-0.5">
             {children}
           </span>
           <ArrowRight
-            size={size === "lg" ? 22 : size === "sm" ? 16 : 18}
-            className="relative z-10 transition-all duration-300"
+            size={size === "lg" ? 20 : size === "sm" ? 16 : 18}
+            className="relative z-10 transition-all duration-300 group-hover:translate-x-1"
           />
         </>
       ) : (

@@ -1,0 +1,92 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { accountClient } from "@/lib/account-client";
+import { orderProductionView, productionAuthorizationUnavailable, type OrderProductionView } from "@/lib/order-production-lock";
+
+type View = { state: "idle" | "loading" } | { state: "error"; message: string } |
+  { state: "ready"; record: OrderProductionView };
+const vietnamTime = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
+});
+
+export function OrderProductionAuthorization({ orderId, scope, panelClass, buttonClass, onGuestAccessExpired }: {
+  orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
+  onGuestAccessExpired?: () => void;
+}) {
+  const [view, setView] = useState<View>({ state: "idle" });
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function load() {
+    if (active.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    active.current = controller;
+    setView({ state: "loading" });
+    const query = new URLSearchParams({ order: orderId, production: "authorization" });
+    const request = () => fetch(`/api/${scope}/orders?${query}`, {
+      signal, credentials: "same-origin", cache: "no-store", redirect: "error",
+    });
+    try {
+      let response = await request();
+      if (response.status === 401) {
+        signal.throwIfAborted();
+        if (scope === "guest") {
+          setView({ state: "error", message: "Verify your email again to view production authorization." });
+          onGuestAccessExpired?.();
+          return;
+        }
+        if ((await accountClient.session()).state === "signed-in") {
+          signal.throwIfAborted();
+          response = await request();
+        }
+      }
+      if (!response.ok) {
+        signal.throwIfAborted();
+        setView({ state: "error", message: response.status === 401 ? "Sign in to view production authorization."
+          : productionAuthorizationUnavailable });
+        return;
+      }
+      const record = orderProductionView.parse(await response.json());
+      signal.throwIfAborted();
+      if (record.orderId !== orderId) throw new Error(productionAuthorizationUnavailable);
+      setView({ state: "ready", record });
+    } catch {
+      if (!signal.aborted) setView({ state: "error", message: productionAuthorizationUnavailable });
+    } finally {
+      active.current = null;
+    }
+  }
+
+  return (
+    <section className={`${panelClass} min-w-0`}>
+      <h3 className="text-lg font-semibold">Production authorization</h3>
+      <div className="text-sm" aria-busy={view.state === "loading"}>
+        {view.state === "loading" && <p role="status" className="mt-2">Checking production authorization…</p>}
+        {view.state === "error" && <p role="alert" className="mt-2 wrap-anywhere">{view.message}</p>}
+        {view.state === "ready" && ("lockedAt" in view.record ? (
+          <div className="mt-2" aria-live="polite">
+            <p>Designs authorized on <time dateTime={view.record.lockedAt}>{vietnamTime.format(new Date(view.record.lockedAt))}</time> (Vietnam time)</p>
+            <ul className="mt-2 divide-y divide-ring-primary/12">
+              {view.record.rings.map(({ itemNo, templateName, versionNo }) => (
+                <li key={itemNo} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2">
+                  <span className="min-w-0 wrap-anywhere">Ring {itemNo} · {templateName}</span>
+                  <span className="font-medium">Design version {versionNo}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : <p role="status" className="mt-2 wrap-anywhere">
+          {view.record.status === "NO_LOCK_RECORDED" ? "This order is still awaiting production authorization."
+            : view.record.blockedReason === "RETRYING" ? "Your confirmation is saved. Production authorization is still being prepared."
+              : "Your confirmation is saved. The atelier needs to review an issue before authorizing production."}
+        </p>)}
+      </div>
+      <button type="button" disabled={view.state === "loading"} onClick={() => void load()}
+        className={`${buttonClass} mt-3 disabled:cursor-default disabled:opacity-60`}>
+        {view.state === "ready" ? "Refresh production authorization" : "View production authorization"}
+      </button>
+    </section>
+  );
+}

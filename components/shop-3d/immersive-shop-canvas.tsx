@@ -2,7 +2,7 @@
 
 import React, { useRef, useMemo } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Stars, PerspectiveCamera } from "@react-three/drei";
+import { Stars, PerspectiveCamera } from "@react-three/drei";
 import { Suspense } from "react";
 import * as THREE from "three";
 import { OrchidKitModel, type OrchidKitModelRef } from "./orchid-kit-model";
@@ -144,9 +144,6 @@ function SceneContent({ animationStateRef, mousePosition }: SceneContentProps) {
           animationStateRef={animationStateRef}
         />
       ))}
-
-      {/* Environment */}
-      <Environment preset="night" />
     </>
   );
 }

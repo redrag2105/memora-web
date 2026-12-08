@@ -1,135 +1,197 @@
-import { Flower2, Leaf, Droplets, Sun, LucideIcon } from "lucide-react";
+import { Gem, Fingerprint, Heart, Sparkles, LucideIcon } from "lucide-react";
 
 export interface Product {
   id: string;
   name: string;
   subtitle: string;
-  description: string;
-  longDescription?: string;
   price: number;
   originalPrice?: number;
+  description: string;
+  longDescription?: string;
   image: string;
   gallery?: string[];
   icon: LucideIcon;
+  features: string[];
   badge?: string;
-  category: string;
-  rating: number;
-  reviews: number;
-  features?: string[];
-  specifications?: Record<string, string>;
+  specifications?: {
+    label: string;
+    value: string;
+  }[];
   components?: string[];
+  craftMetrics?: {
+    label: string;
+    progress: string;
+  }[];
+  rating?: number;
+  reviews?: number;
   stock?: number;
-  inStock: boolean;
 }
 
-// Sample products for immersive/3D experiences
 export const products: Product[] = [
   {
-    id: "orchid-kit-pro",
-    name: "Orchid Care Kit Pro",
-    subtitle: "Complete care solution",
+    id: "1",
+    name: "Aurelia Fingerprint Ring",
+    subtitle: "Signature biometric engraving",
+    price: 890,
+    originalPrice: 1050,
     description:
-      "Everything you need to nurture your orchids to perfection. Professional-grade tools and nutrients.",
-    price: 149.99,
-    originalPrice: 199.99,
-    image: "/images/shop/orchid-kit-1.jpg",
+      "18K gold band with multi-layer fingerprint engraving. Designed in Ring Studio, finalized with live biometrics at the atelier.",
+    longDescription:
+      "The Aurelia ring captures your unique fingerprint in fine gold lines — adjustable placement, depth, and scale. Each piece is hand-finished after biometric capture at the atelier and ships with a private memory card.",
+    image: "/image/ring-fingerprint-gold.jpeg",
     gallery: [
-      "/images/shop/orchid-kit-1.jpg",
-      "/images/shop/orchid-kit-2.jpg",
-      "/images/shop/orchid-kit-3.jpg",
+      "/image/ring-fingerprint-gold.jpeg",
+      "/image/ring-engraving.jpg",
+      "/image/ring-finished.png",
     ],
-    icon: Flower2,
-    badge: "Best Seller",
-    category: "Kits",
+    icon: Fingerprint,
+    features: ["18K gold", "Live biometric capture", "Memory card included"],
+    badge: "BEST SELLER",
+    specifications: [
+      { label: "Metal", value: "18K yellow gold" },
+      { label: "Widths", value: "2.5 – 4.0 mm" },
+      { label: "Lead time", value: "14 – 21 days" },
+      { label: "Finish", value: "Hand-polished satin" },
+    ],
+    components: [
+      "Custom-engraved ring",
+      "Physical memory card with QR",
+      "Atelier fitting session",
+      "Ring care kit",
+      "Lifetime resize (1x)",
+    ],
+    craftMetrics: [
+      { label: "Engraving precision", progress: "98" },
+      { label: "Metal purity", progress: "99" },
+      { label: "Biometric fidelity", progress: "96" },
+      { label: "Hand-finish quality", progress: "97" },
+    ],
     rating: 4.9,
-    reviews: 128,
-    features: [
-      "Professional tools",
-      "Organic nutrients",
-      "Care guide included",
-      "30-day guarantee",
-    ],
-    specifications: {
-      Weight: "2.5 kg",
-      Contents: "15 items",
-      Coverage: "Up to 20 plants",
-    },
-    stock: 25,
-    inStock: true,
+    reviews: 214,
+    stock: 12,
   },
   {
-    id: "smart-sensor",
-    name: "Smart Plant Sensor",
-    subtitle: "IoT monitoring system",
+    id: "2",
+    name: "Whisper Wave Band",
+    subtitle: "Personal soundwave in gold",
+    price: 720,
     description:
-      "Monitor soil moisture, light, and temperature with real-time mobile alerts.",
-    price: 79.99,
-    image: "/images/shop/sensor-1.jpg",
-    gallery: ["/images/shop/sensor-1.jpg", "/images/shop/sensor-2.jpg"],
-    icon: Leaf,
-    badge: "New",
-    category: "Electronics",
-    rating: 4.7,
-    reviews: 85,
-    features: [
-      "Bluetooth connectivity",
-      "7-day battery life",
-      "iOS & Android app",
+      "Your voice rendered as a continuous waveform along the band, generated from audio you provide on your personal device.",
+    longDescription:
+      "The Whisper Wave Band transforms personal audio into an elegant gold line — a moment made permanent after review and approval.",
+    image: "/image/ring-engraving.jpg",
+    gallery: [
+      "/image/ring-engraving.jpg",
+      "/image/ring-fingerprint-gold.jpeg",
+      "/image/ring-rose-gold.png",
     ],
-    stock: 50,
-    inStock: true,
-  },
-  {
-    id: "premium-fertilizer",
-    name: "Premium Orchid Fertilizer",
-    subtitle: "Bloom booster formula",
-    description:
-      "Specially formulated nutrients for vibrant blooms and healthy roots.",
-    price: 34.99,
-    image: "/images/shop/fertilizer-1.jpg",
-    gallery: ["/images/shop/fertilizer-1.jpg"],
-    icon: Droplets,
-    category: "Nutrients",
+    icon: Heart,
+    features: ["Personal audio", "Waveform engraving", "Ring Studio design"],
+    badge: "NEW",
+    specifications: [
+      { label: "Metal", value: "14K / 18K options" },
+      { label: "Capture", value: "Atelier IoT sensor" },
+      { label: "Lead time", value: "12 – 18 days" },
+      { label: "Memory page", value: "Voice + waveform" },
+    ],
+    components: [
+      "Soundwave-engraved band",
+      "Memory card with Secret",
+      "Digital waveform archive",
+      "Sizing guide",
+    ],
+    craftMetrics: [
+      { label: "Waveform clarity", progress: "95" },
+      { label: "Sensor accuracy", progress: "97" },
+      { label: "Line continuity", progress: "94" },
+      { label: "Comfort fit", progress: "96" },
+    ],
     rating: 4.8,
-    reviews: 203,
-    features: [
-      "Organic ingredients",
-      "Slow-release formula",
-      "Safe for all orchids",
-    ],
-    stock: 100,
-    inStock: true,
+    reviews: 89,
+    stock: 18,
   },
   {
-    id: "grow-light",
-    name: "LED Grow Light",
-    subtitle: "Full spectrum lighting",
+    id: "3",
+    name: "Vox Engraved Ring",
+    subtitle: "Voice pattern in precious metal",
+    price: 680,
+    originalPrice: 790,
     description:
-      "Professional LED grow light with adjustable spectrum for optimal growth.",
-    price: 119.99,
-    originalPrice: 149.99,
-    image: "/images/shop/light-1.jpg",
-    gallery: ["/images/shop/light-1.jpg", "/images/shop/light-2.jpg"],
-    icon: Sun,
-    badge: "Sale",
-    category: "Lighting",
-    rating: 4.6,
-    reviews: 67,
-    features: [
-      "Full spectrum",
-      "Timer included",
-      "Energy efficient",
-      "Silent operation",
+      "Spoken words translated into a precise engraved pattern. Ideal for vows, names, or a message only the wearer understands.",
+    longDescription:
+      "Record at the atelier or upload via the app. Our engravers map your voice wave into a pattern that wraps the band — subtle from afar, deeply personal up close.",
+    image: "/image/ring-finished.png",
+    gallery: [
+      "/image/ring-finished.png",
+      "/image/ring-engraving.jpg",
+      "/image/ring-silver-lavender.png",
     ],
-    stock: 15,
-    inStock: true,
+    icon: Sparkles,
+    features: ["Voice waveform", "Custom width", "Private memory page"],
+    badge: "LIMITED",
+    specifications: [
+      { label: "Metal", value: "14K rose / white / yellow" },
+      { label: "Pattern", value: "Full or partial wrap" },
+      { label: "Lead time", value: "10 – 16 days" },
+      { label: "Audio vault", value: "Encrypted on card" },
+    ],
+    components: [
+      "Voice-engraved ring",
+      "Memory card + Secret",
+      "Audio playback on memory page",
+      "Polishing cloth",
+    ],
+    craftMetrics: [
+      { label: "Pattern resolution", progress: "93" },
+      { label: "Audio mapping", progress: "96" },
+      { label: "Surface polish", progress: "98" },
+      { label: "Wear durability", progress: "95" },
+    ],
+    rating: 4.9,
+    reviews: 156,
+    stock: 9,
+  },
+  {
+    id: "4",
+    name: "Memory Card Edition",
+    subtitle: "Physical key to a private page",
+    price: 120,
+    description:
+      "A crafted memory card with QR and Secret — unlock voice, messages, dates, and biometrics on a private page for the one you share it with.",
+    longDescription:
+      "Every Memora ships with a memory card. This standalone edition lets you gift or replace a card for an existing ring, with custom theme and encrypted content.",
+    image: "/image/ring-silver-lavender.png",
+    gallery: [
+      "/image/ring-silver-lavender.png",
+      "/image/ring-rose-gold.png",
+      "/image/ring-fingerprint-gold.jpeg",
+    ],
+    icon: Gem,
+    features: ["QR + Secret", "Custom theme", "Encrypted content"],
+    specifications: [
+      { label: "Material", value: "Metal card, matte finish" },
+      { label: "Content", value: "Voice, text, dates, biometrics" },
+      { label: "Delivery", value: "3 – 5 days" },
+      { label: "Pairing", value: "Any Memora design" },
+    ],
+    components: [
+      "Physical memory card",
+      "Unique Secret code",
+      "Private memory page setup",
+      "Gift envelope",
+    ],
+    craftMetrics: [
+      { label: "QR reliability", progress: "99" },
+      { label: "Theme customization", progress: "92" },
+      { label: "Encryption", progress: "99" },
+      { label: "Presentation", progress: "96" },
+    ],
+    rating: 5.0,
+    reviews: 67,
+    stock: 40,
   },
 ];
 
-export function getProductById(id: string): Product | undefined {
-  return products.find((product) => product.id === id);
-}
-
-export function getProductsByCategory(category: string): Product[] {
-  return products.filter((product) => product.category === category);
-}
+export const getProductById = (id: string): Product | undefined => {
+  return products.find((p) => p.id === id);
+};

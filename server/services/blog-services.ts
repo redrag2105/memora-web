@@ -1,0 +1,40 @@
+import type { Blog, BlogStatusFilter } from "@/types/blog-types";
+
+const BLOGS: Blog[] = [
+  {
+    id: "atelier-memory-wave",
+    title: "The memory wave behind every Memora",
+    image: "/image/ring-fingerprint-gold.jpeg",
+    createdAt: "2026-06-21T00:00:00.000Z",
+    status: true,
+    category: "Craft",
+    excerpt:
+      "How voice, pulse, and touch become a tactile signature in precious metal.",
+  },
+  {
+    id: "fingerprint-engraving-notes",
+    title: "Fingerprint engraving, finished by hand",
+    image: "/image/ring-engraving.jpg",
+    createdAt: "2026-06-14T00:00:00.000Z",
+    status: true,
+    category: "Atelier",
+    excerpt:
+      "A closer look at biometric capture, polishing, and line fidelity.",
+  },
+  {
+    id: "private-memory-cards",
+    title: "Private memory cards for modern heirlooms",
+    image: "/image/ring-silver-lavender.png",
+    createdAt: "2026-05-30T00:00:00.000Z",
+    status: false,
+    category: "Memory",
+    excerpt:
+      "Why a physical card still matters in a digital-first memory journey.",
+  },
+];
+
+export async function getBlogs(status: BlogStatusFilter = "all") {
+  if (status === "published") return BLOGS.filter((blog) => blog.status);
+  if (status === "archived") return BLOGS.filter((blog) => !blog.status);
+  return BLOGS;
+}

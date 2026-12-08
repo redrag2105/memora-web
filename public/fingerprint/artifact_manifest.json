@@ -1,0 +1,14 @@
+{
+  "artifactType": "fingerprint",
+  "type": "fingerprint",
+  "status": "ASSET_APPROVED",
+  "stage": "approved",
+  "approvedAt": "string",
+  "approvedBy": "string",
+  "approvalNote": "string",
+  "reviewPrefix": "personalization/review/fingerprint/fp_f4bcafed-fa35-4c0c-af43-4bc24608f012",
+  "approvedPrefix": "personalization/approved/fingerprint/fp_f4bcafed-fa35-4c0c-af43-4bc24608f012",
+  "lastOperation": "publish-approved",
+  "artifactId": "fp_f4bcafed-fa35-4c0c-af43-4bc24608f012",
+  "updatedAt": "2026-07-28T12:10:48+00:00"
+}

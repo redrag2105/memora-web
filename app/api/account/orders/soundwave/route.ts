@@ -1,0 +1,151 @@
+import { soundwaveUploadErrorCode, type SoundwaveUploadErrorCode } from "../../../../../lib/account-soundwave.ts";
+import { getAccountConfig } from "../../../../../server/account/config.ts";
+import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
+import {
+  decodeUploadOffer, getSoundwaveStorageOrigin, isPendingSoundwaveUpload, readSoundwaveCompletion, readSoundwaveTicket, signSoundwaveTicket,
+  SoundwaveNotEligible, uploadRequestSchema, verifySoundwaveUpload,
+} from "../../../../../server/account/soundwave.ts";
+
+const unavailable = "SoundWave uploads are temporarily unavailable. Please try again.";
+const notEligible = "This order cannot start or resume a SoundWave upload. Check your order progress.";
+const bodyLimit = 2048;
+
+function json(data: unknown, status = 200) {
+  return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+class RequestError extends Error {
+  readonly status: number;
+  readonly code?: SoundwaveUploadErrorCode;
+  constructor(status: number, code?: SoundwaveUploadErrorCode) {
+    super(unavailable);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function readUploadFailure(response: Response) {
+  const { status } = response;
+  if (status !== 409 && status !== 422) return new RequestError(status);
+  const payload = await response.json().catch(() => null) as { message?: unknown } | null;
+  const reason = soundwaveUploadErrorCode.safeParse(payload?.message);
+  if (!reason.success || (reason.data === "SOURCE_LOCKED_BY_RING" ? status !== 409 : status !== 422)) {
+    return new RequestError(status);
+  }
+  return new RequestError(status, reason.data);
+}
+
+async function readBody(request: Request) {
+  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json" ||
+      Number(request.headers.get("Content-Length")) > bodyLimit) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder();
+  let length = 0;
+  let body = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return JSON.parse(body + decoder.decode()) as unknown;
+      length += value.byteLength;
+      if (length > bodyLimit) {
+        await reader.cancel();
+        return null;
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function POST(request: Request) {
+  const storageOrigin = getSoundwaveStorageOrigin();
+  const config = getAccountConfig();
+  if (!storageOrigin || !config) return json({ error: "SoundWave uploads are unavailable." }, 404);
+  if (request.headers.get("Origin") !== (config.origin ?? new URL(request.url).origin)) {
+    return json({ error: "This account request could not be verified." }, 403);
+  }
+  const session = readAccountSessionCookie(request.headers.get("Cookie"), config.secret);
+  if (!session || session.accessExpiresAt <= Date.now()) return json({ error: "Sign in to upload audio." }, 401);
+  const parsed = uploadRequestSchema.safeParse(await readBody(request));
+  if (!parsed.success) return json({ error: "Choose a supported audio file and a valid three-second segment." }, 400);
+
+  const input = parsed.data;
+  const { orderId } = input;
+  const { accessToken, accessExpiresAt } = session;
+  const { baseUrl, secret } = config;
+  const path = `/orders/${orderId}/soundwave/uploads`;
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
+  async function upstream(apiPath: string, body?: object) {
+    if (accessExpiresAt <= Date.now()) throw new RequestError(401);
+    const response = await fetch(baseUrl + apiPath, {
+      method: body ? "POST" : "GET",
+      headers: {
+        Accept: "application/json", Authorization: `Bearer ${accessToken}`,
+        ...(body && { "Content-Type": "application/json" }),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      credentials: "omit", cache: "no-store", redirect: "error", signal,
+    });
+    if (!response.ok) {
+      if (body) throw await readUploadFailure(response);
+      throw new RequestError(response.status);
+    }
+    return response.json() as Promise<unknown>;
+  }
+
+  try {
+    if (input.action === "initiate") {
+      const { contentType, durationMs, sizeBytes, sha256, segmentStartMs } = input;
+      const proof = await verifySoundwaveUpload(upstream, orderId, input.ringId);
+      const offer = decodeUploadOffer(await upstream(`${path}/initiate`, {
+        consentId: proof.consentId, contentType, durationMs, sizeBytes, sha256, origin: "UPLOAD",
+      }), storageOrigin, input);
+      const { uploadId, expiresAt, ...put } = offer;
+      const ticket = signSoundwaveTicket({ ...proof, orderId, uploadId, expiresAt, segmentStartMs }, secret);
+      return json({ ...put, expiresAt, ticket });
+    }
+
+    const ticket = readSoundwaveTicket(input.ticket, secret);
+    if (!ticket || ticket.orderId !== orderId) return json({ error: "This upload expired. Check your order before starting another upload." }, 409);
+    const proof = await verifySoundwaveUpload(upstream, orderId, ticket.rings[0].ringId, ticket.uploadId);
+    if (proof.accountId !== ticket.accountId || proof.consentId !== ticket.consentId ||
+        proof.rings.length !== ticket.rings.length || proof.rings.some(({ ringId, versionId }, index) =>
+          ticket.rings[index].ringId !== ringId || ticket.rings[index].versionId !== versionId) || ticket.expiresAt <= Date.now()) {
+      return json({ error: notEligible }, 409);
+    }
+    try {
+      return json(readSoundwaveCompletion(await upstream(`${path}/complete`, {
+        uploadId: ticket.uploadId, segmentStartMs: ticket.segmentStartMs,
+      }), ticket.uploadId));
+    } catch (cause) {
+      if (!(cause instanceof RequestError) || cause.code !== "UPLOAD_FILE_MISSING") throw cause;
+      // Unbound PENDING uploads are absent from the order's source list.
+      const processing = await upstream(`/personalization-sources/${ticket.uploadId}/processing`).catch((error: unknown) => {
+        if (error instanceof RequestError && error.status === 404) return null;
+        throw error;
+      });
+      if (processing && isPendingSoundwaveUpload(processing, ticket.uploadId)) {
+        return json({ code: cause.code, error: "The audio did not reach storage. Retry this upload in this tab before the link expires." }, 422);
+      }
+      return json({ error: "This upload can no longer be retried. Refresh the order to check whether you can start again." }, 409);
+    }
+  } catch (cause) {
+    if (cause instanceof SoundwaveNotEligible) return json({ error: notEligible }, 409);
+    if (cause instanceof RequestError) {
+      if (cause.code === "SOURCE_LOCKED_BY_RING") {
+        return json({ code: cause.code, error: "The ring design has progressed. Refresh the order to see what you can do next." }, 409);
+      }
+      if (input.action === "complete" && cause.code === "UPLOAD_INVALID") {
+        return json({ code: cause.code, error: "The file did not pass audio verification. Choose a supported audio file to start a new upload." }, 422);
+      }
+      if (cause.status === 401) return json({ error: "Sign in to upload audio." }, 401);
+      if ([403, 404, 409].includes(cause.status)) return json({ error: notEligible }, 409);
+      if (cause.status === 400) return json({ error: "The audio or selected segment could not be accepted." }, 400);
+    }
+    return json({ error: unavailable }, 502);
+  }
+}

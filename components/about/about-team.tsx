@@ -1,60 +1,65 @@
 "use client";
 
+import { tw } from "@/lib/ui/memora-tw";
+import { cn } from "@/lib/utils";
+
 import Image from "next/image";
 import {
   useTeamGridAnimation,
   useSectionHeadingAnimation,
 } from "./use-about-animations";
 
+const luxuryFrame =
+  "rounded-[20px] border border-ring-accent/28 shadow-[0_28px_72px_color-mix(in_srgb,var(--color-ring-secondary)_42%,transparent)]";
+
 const teamMembers = [
   {
     name: "Mei Lin Chen",
-    role: "Founder & CEO",
+    role: "Founder & creative director",
     image:
       "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=1976&auto=format&fit=crop",
-    bio: "Botanist turned entrepreneur with 15 years in orchid cultivation.",
+    bio: "Goldsmith and product designer. Founded Memora to merge biometric data with hand engraving.",
   },
   {
     name: "David Park",
-    role: "Head of Engineering",
+    role: "Head of atelier technology",
     image:
       "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?q=80&w=2070&auto=format&fit=crop",
-    bio: "Former Google engineer passionate about IoT and sustainable tech.",
+    bio: "Built the supported capture journey for in-store fingerprints and customer-provided soundwaves.",
   },
   {
     name: "Sarah Williams",
-    role: "Lead Horticulturist",
+    role: "Master goldsmith",
     image:
       "https://images.unsplash.com/photo-1580489944761-15a19d654956?q=80&w=1961&auto=format&fit=crop",
-    bio: "PhD in Plant Biology, specializing in Phalaenopsis genetics.",
+    bio: "Fifteen years engraving precious metals with micron-level precision.",
   },
   {
     name: "James Tanaka",
-    role: "Head of Design",
+    role: "Memory experience lead",
     image:
       "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=1974&auto=format&fit=crop",
-    bio: "Award-winning product designer with a love for organic forms.",
+    bio: "Designs private memory pages — voice, dates, and biometrics behind a Secret.",
   },
 ];
 
 const processSteps = [
   {
-    title: "Research",
-    image:
-      "https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?q=80&w=2070&auto=format&fit=crop",
-    description: "Deep study of orchid biology and growth patterns.",
-  },
-  {
     title: "Design",
-    image:
-      "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?q=80&w=2070&auto=format&fit=crop",
-    description: "Crafting elegant solutions that blend with your space.",
+    image: "/image/ring-engraving.jpg",
+    description:
+      "Ring Studio online — metal, stone, width, and engraving layout.",
   },
   {
-    title: "Cultivate",
-    image:
-      "https://images.unsplash.com/photo-1416879595882-3373a0480b5b?q=80&w=2070&auto=format&fit=crop",
-    description: "Testing in real greenhouse conditions for months.",
+    title: "Capture",
+    image: "/image/ring-fingerprint-gold.jpeg",
+    description:
+      "Supported source collection mapped to the Customer-approved design.",
+  },
+  {
+    title: "Deliver",
+    image: "/image/ring-silver-lavender.png",
+    description: "Hand-finished ring with memory card, QR, and Secret.",
   },
 ];
 
@@ -63,52 +68,54 @@ export function AboutTeam() {
   const { headingRef } = useSectionHeadingAnimation();
 
   return (
-    <section className="bg-stone-50 py-32">
-      <div className="mx-auto max-w-7xl px-6 lg:px-8">
-        {/* Section Header */}
+    <section className="bg-ring-background py-32">
+      <div className={tw.container}>
         <div className="mb-20 max-w-2xl">
-          <span className="text-sm font-medium tracking-[0.3em] text-stone-400 uppercase">
-            The Team
-          </span>
+          <span className={cn(tw.label, "text-ring-primary/45")}>The team</span>
           <h2
             ref={headingRef}
-            className="mt-4 text-4xl leading-tight font-light text-stone-900 lg:text-5xl"
+            className="mt-4 font-serif text-4xl leading-tight font-medium text-ring-primary lg:text-5xl"
           >
-            Passionate experts dedicated to your success.
+            Craftsmen, engineers, and storytellers.
           </h2>
         </div>
 
-        {/* Team Grid */}
         <div
           ref={gridRef}
           className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4"
         >
           {teamMembers.map((member, index) => (
             <div key={index} className="team-item group">
-              {/* Image container with reveal effect */}
-              <div className="relative aspect-3/4 overflow-hidden bg-stone-200">
+              <div
+                className={cn(
+                  luxuryFrame,
+                  "relative aspect-[3/4] overflow-hidden bg-ring-primary/5",
+                )}
+              >
                 <Image
                   src={member.image}
                   alt={member.name}
                   fill
                   className="object-cover transition-transform duration-700 group-hover:scale-105"
                 />
-                {/* Hover overlay */}
-                <div className="absolute inset-0 bg-linear-to-t from-stone-900/60 via-transparent to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
-                {/* Bio on hover */}
+                <div className="absolute inset-0 bg-gradient-to-t from-ring-secondary/70 via-transparent to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
                 <div className="absolute right-0 bottom-0 left-0 translate-y-4 p-6 opacity-0 transition-all duration-500 group-hover:translate-y-0 group-hover:opacity-100">
-                  <p className="text-sm leading-relaxed text-white/90">
+                  <p className={cn(tw.bodySm, "text-txt-inverse/90")}>
                     {member.bio}
                   </p>
                 </div>
               </div>
 
-              {/* Name and role */}
               <div className="mt-4">
-                <h3 className="team-name text-lg font-medium text-stone-900">
+                <h3 className="team-name text-lg font-medium text-ring-primary">
                   {member.name}
                 </h3>
-                <p className="team-name mt-1 text-sm text-stone-500">
+                <p
+                  className={cn(
+                    tw.bodySm,
+                    "team-name mt-1 text-ring-primary/50",
+                  )}
+                >
                   {member.role}
                 </p>
               </div>
@@ -125,35 +132,36 @@ export function AboutProcess() {
   const { headingRef } = useSectionHeadingAnimation();
 
   return (
-    <section className="bg-white py-32">
-      <div className="mx-auto max-w-7xl px-6 lg:px-8">
-        {/* Section Header */}
+    <section className={cn(tw.surfaceLight, "py-32")}>
+      <div className={tw.container}>
         <div className="mb-20 max-w-2xl">
-          <span className="text-sm font-medium tracking-[0.3em] text-stone-400 uppercase">
-            Our Process
+          <span className={cn(tw.label, "text-ring-primary/45")}>
+            Our process
           </span>
           <h2
             ref={headingRef}
-            className="mt-4 text-4xl leading-tight font-light text-stone-900 lg:text-5xl"
+            className="mt-4 font-serif text-4xl leading-tight font-medium text-ring-primary lg:text-5xl"
           >
-            From lab to living room.
+            From screen to atelier to memory.
           </h2>
         </div>
 
-        {/* Process Grid */}
         <div ref={gridRef} className="grid grid-cols-1 gap-12 md:grid-cols-3">
           {processSteps.map((step, index) => (
             <div key={index} className="team-item">
-              {/* Step number */}
               <div className="mb-6 flex items-center gap-4">
-                <span className="text-6xl font-light text-emerald-500/30">
+                <span className="font-serif text-6xl font-light text-ring-accent/25">
                   0{index + 1}
                 </span>
-                <div className="h-px flex-1 bg-stone-200" />
+                <div className="h-px flex-1 bg-ring-primary/10" />
               </div>
 
-              {/* Image with reveal */}
-              <div className="relative aspect-4/3 overflow-hidden bg-stone-100">
+              <div
+                className={cn(
+                  luxuryFrame,
+                  "relative aspect-[4/3] overflow-hidden",
+                )}
+              >
                 <Image
                   src={step.image}
                   alt={step.title}
@@ -162,12 +170,16 @@ export function AboutProcess() {
                 />
               </div>
 
-              {/* Content */}
               <div className="mt-6">
-                <h3 className="team-name text-2xl font-medium text-stone-900">
+                <h3 className="team-name font-serif text-2xl font-medium text-ring-primary">
                   {step.title}
                 </h3>
-                <p className="team-name mt-3 leading-relaxed text-stone-600">
+                <p
+                  className={cn(
+                    tw.bodyLg,
+                    "team-name mt-3 text-ring-primary/65",
+                  )}
+                >
                   {step.description}
                 </p>
               </div>

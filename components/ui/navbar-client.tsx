@@ -3,19 +3,22 @@
 import React, { useRef, useState, useEffect, useCallback } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
-import {
-  Menu,
-  X,
-  ArrowUpRight,
-} from "lucide-react";
+import { gsap, useGSAP } from "@/lib/gsap-setup";
+import { Menu, X, ArrowUpRight } from "lucide-react";
 
 const menuLinks = [
-  { label: "Sanctuary", href: "/" },
-  { label: "Kit Collection", href: "/shop" },
-  { label: "Expert AI", href: "/experts" },
-  { label: "Community", href: "/blog" },
+  { label: "Home", href: "/" },
+  { label: "Prototype", href: "/demo" },
+  { label: "Living Memory", href: "/#living-memory" },
+  { label: "Manifesto", href: "/#manifesto" },
+  { label: "Atelier", href: "/#atelier" },
+  { label: "Collection", href: "/collection" },
+  { label: "About", href: "/about" },
+];
+
+const socialLinks = [
+  { label: "Instagram", href: "https://www.instagram.com/bioring" },
+  { label: "LinkedIn", href: "https://www.linkedin.com/company/bioring" },
 ];
 
 interface NavbarClientProps {
@@ -28,10 +31,9 @@ export function NavbarClient({
   position = "fixed",
 }: NavbarClientProps) {
   const pathname = usePathname();
-  const isExpertPage = pathname?.startsWith("/experts");
 
-  const effectiveForceFlat = forceFlat || isExpertPage;
-  const effectivePosition = isExpertPage ? "relative" : position;
+  const effectiveForceFlat = forceFlat;
+  const effectivePosition = position;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -61,8 +63,6 @@ export function NavbarClient({
     }
   }, [pathname]);
 
-
-  // === SCROLL DETECTION FOR FLAT/FLOATING STATE ===
   useEffect(() => {
     const handleScroll = () => {
       setIsAtTop(window.scrollY < 50);
@@ -73,7 +73,6 @@ export function NavbarClient({
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // === BODY LOCK ===
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
@@ -85,12 +84,10 @@ export function NavbarClient({
     };
   }, [isOpen]);
 
-  // === ESC KEY TO CLOSE ===
   const closeMenu = useCallback(() => {
     if (isOpen && containerRef.current) {
       tl.current?.reverse();
       tl.current?.eventCallback("onReverseComplete", () => {
-        // Clear inline styles so CSS classes take over
         gsap.set(containerRef.current, { clearProps: "width,height" });
         setHasBeenOpened(false);
       });
@@ -109,14 +106,12 @@ export function NavbarClient({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [closeMenu]);
 
-  // === GSAP ANIMATION ===
   useGSAP(
     () => {
       if (!containerRef.current || !contentRef.current) return;
 
       tl.current = gsap.timeline({ paused: true });
 
-      // Animate to expanded state (always goes to floating style)
       tl.current.to(containerRef.current, {
         width: "96vw",
         duration: 0.16,
@@ -136,7 +131,13 @@ export function NavbarClient({
       tl.current.fromTo(
         ".nav-link-item",
         { y: 50, opacity: 0 },
-        { y: 0, opacity: 1, stagger: 0.05, duration: 0.36, ease: "power2.out" },
+        {
+          y: 0,
+          opacity: 1,
+          stagger: 0.05,
+          duration: 0.36,
+          ease: "power2.out",
+        },
         "-=0.3",
       );
 
@@ -154,7 +155,6 @@ export function NavbarClient({
     if (isOpen) {
       tl.current?.reverse();
       tl.current?.eventCallback("onReverseComplete", () => {
-        // Clear inline styles so CSS classes take over
         gsap.set(containerRef.current, { clearProps: "width,height" });
         setHasBeenOpened(false);
       });
@@ -165,8 +165,40 @@ export function NavbarClient({
     setIsOpen(!isOpen);
   };
 
-  // Determine navbar style: flat at top (only if not opened yet), else floating/compact
   const isFlat = (isAtTop && !isOpen && !hasBeenOpened) || effectiveForceFlat;
+  const isShowcaseHome = pathname === "/";
+
+  const navShellClass = isShowcaseHome
+    ? isFlat
+      ? "w-full max-w-[100vw] rounded-none border-b border-border-light bg-ring-background/75 shadow-none backdrop-blur-xl"
+      : "w-105 max-w-[95vw] rounded-[32px] border border-border-light bg-ring-surface/90 shadow-xl shadow-ring-primary/5 backdrop-blur-2xl"
+    : isFlat
+      ? "w-full max-w-[100vw] rounded-none border-b border-white/10 bg-paper/60 shadow-none backdrop-blur-lg"
+      : "w-105 max-w-[95vw] rounded-[32px] border border-white/15 bg-paper/70 shadow-xl shadow-ink/8 backdrop-blur-2xl";
+
+  const brandTextClass = isShowcaseHome
+    ? "font-sans text-lg font-bold tracking-tight text-text-main"
+    : "font-sans text-lg font-bold tracking-tight text-ring-primary";
+
+  const menuBtnClass = isShowcaseHome
+    ? "flex cursor-pointer items-center gap-2 text-xs font-bold tracking-widest text-text-muted uppercase transition-colors hover:text-text-accent"
+    : "flex cursor-pointer items-center gap-2 text-xs font-bold tracking-widest text-ink/60 uppercase transition-colors hover:text-ink";
+
+  const menuLinkClass = isShowcaseHome
+    ? "nav-link-item block font-serif text-5xl leading-[1.1] text-text-main transition-colors duration-300 hover:text-text-accent md:text-7xl"
+    : "nav-link-item block font-serif text-5xl leading-[1.1] text-ink transition-colors duration-300 hover:text-ring-accent md:text-7xl";
+
+  const menuSidebarClass =
+    "nav-sidebar hidden h-full w-1/3 flex-col justify-between rounded-3xl border border-ink/5 bg-white p-6 md:flex";
+
+  const menuIconBgClass = isShowcaseHome
+    ? "flex h-8 w-8 items-center justify-center rounded-full bg-ring-primary/5"
+    : "flex h-8 w-8 items-center justify-center rounded-full bg-ink/5";
+
+  const isStudioDesign = false;
+  if (isStudioDesign) {
+    return null;
+  }
 
   return (
     <div
@@ -176,15 +208,10 @@ export function NavbarClient({
     >
       <div
         ref={containerRef}
-        className={`pointer-events-auto flex h-16 origin-top flex-col overflow-hidden overscroll-contain transition-all duration-500 ease-in-out ${
-          isFlat
-            ? "w-full max-w-[100vw] rounded-none border-b border-white/10 bg-paper/60 shadow-none backdrop-blur-lg"
-            : "w-105 max-w-[95vw] rounded-[32px] border border-white/15 bg-paper/70 shadow-xl shadow-ink/8 backdrop-blur-2xl"
-        }`}
+        className={`pointer-events-auto flex h-16 origin-top flex-col overflow-hidden overscroll-contain transition-all duration-500 ease-in-out ${navShellClass}`}
         onWheel={(e) => isOpen && e.stopPropagation()}
         onTouchMove={(e) => isOpen && e.stopPropagation()}
       >
-        {/* --- HEADER ROW --- */}
         <div className="flex min-h-16 w-full shrink-0 items-center justify-between px-6">
           <Link
             href="/"
@@ -198,23 +225,18 @@ export function NavbarClient({
               }
             }}
           >
-            <span className="font-serif text-2xl font-bold text-orchid-main italic">
-              *
+            <span className="font-serif text-2xl font-bold text-ring-accent italic">
+              ○
             </span>
-            <span className="font-sans text-lg font-bold tracking-tight text-[#368358]">
-              OrchidPal
-            </span>
+            <span className={brandTextClass}>Memora</span>
           </Link>
 
           <div className="flex items-center gap-3">
-            <button
-              onClick={toggleMenu}
-              className="flex cursor-pointer items-center gap-2 text-xs font-bold tracking-widest text-ink/60 uppercase transition-colors hover:text-ink"
-            >
+            <button onClick={toggleMenu} className={menuBtnClass}>
               <span className="hidden md:block">
                 {isOpen ? "Close" : "Menu"}
               </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-ink/5">
+              <div className={menuIconBgClass}>
                 {isOpen ? <X size={16} /> : <Menu size={16} />}
               </div>
             </button>
@@ -225,13 +247,12 @@ export function NavbarClient({
           ref={contentRef}
           className="flex w-full flex-1 flex-col gap-8 overflow-y-auto px-6 pb-6 opacity-100 md:flex-row md:overflow-visible"
         >
-          {/* LEFT: Links */}
           <div className="flex flex-1 flex-col justify-center gap-2 md:gap-4 md:pl-12">
             {menuLinks.map((link, idx) => (
               <div key={idx} className="overflow-hidden">
                 <Link
                   href={link.href}
-                  className="nav-link-item block font-serif text-5xl leading-[1.1] text-ink transition-colors duration-300 hover:text-orchid-deep md:text-7xl"
+                  className={menuLinkClass}
                   onClick={() => {
                     setIsOpen(false);
                     tl.current?.reverse();
@@ -243,35 +264,44 @@ export function NavbarClient({
             ))}
           </div>
 
-          {/* RIGHT: Sidebar (Desktop Only) */}
-          <div className="nav-sidebar hidden h-full w-1/3 flex-col justify-between rounded-3xl border border-ink/5 bg-white p-6 md:flex">
+          <div className={menuSidebarClass}>
             <div className="flex items-start justify-between">
-              <div className="text-xs font-bold tracking-widest text-orchid-main uppercase">
-                Latest Arrival
+              <div className="text-xs font-bold tracking-widest text-ring-accent uppercase">
+                Featured
               </div>
               <ArrowUpRight size={20} className="text-ink/40" />
             </div>
-            <div className="flex flex-1 items-center justify-center py-8">
-              <div className="h-32 w-32 animate-pulse rounded-full bg-linear-to-tr from-orchid-main to-clay opacity-80 blur-xl" />
+            <div className="relative flex flex-1 items-center justify-center py-8">
+              <div className="h-32 w-32 animate-pulse rounded-full bg-linear-to-tr from-ring-accent to-ring-accent-soft opacity-80 blur-xl" />
               <div className="absolute z-10 font-serif text-3xl text-ink italic">
-                Moth Orchid
+                Voice Ring
               </div>
             </div>
             <div>
               <p className="mb-4 text-sm text-ink/60">
-                The rare *Phalaenopsis* variant is now available.
+                Engrave a voice waveform and unlock memories through QR.
               </p>
-              <button className="w-full cursor-pointer rounded-xl bg-ink py-3 text-sm font-bold text-white transition-colors hover:bg-orchid-deep">
+              <Link
+                href="/collection"
+                className="block w-full cursor-pointer rounded-xl bg-ink py-3 text-center text-sm font-bold text-white transition-colors hover:bg-ring-primary"
+              >
                 View Collection
-              </button>
+              </Link>
             </div>
           </div>
 
-          {/* MOBILE FOOTER (Mobile Only) */}
           <div className="nav-mobile-footer flex shrink-0 justify-between border-t border-ink/10 pt-4 font-mono text-xs text-ink/50 md:hidden">
-            <span>INSTAGRAM</span>
-            <span>TWITTER</span>
-            <span>LINKEDIN</span>
+            {socialLinks.map((link) => (
+              <a
+                key={link.label}
+                href={link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="uppercase transition-colors hover:text-ring-accent"
+              >
+                {link.label}
+              </a>
+            ))}
           </div>
         </div>
       </div>

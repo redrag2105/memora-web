@@ -1,8 +1,27 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   output: "standalone",
+  logging: { incomingRequests: { ignore: [/^\/reset-password\/?\?/, /^\/design\/shared\/?\?/, /^\/memory\/redeem(?:\/|\?|$)/] } },
+  async headers() {
+    return ["/forgot-password", "/account/reset-password", "/design/shared", "/memory/redeem", "/memory/invitation"].map((source) => ({
+      source,
+      headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+    }));
+  },
   images: {
+    localPatterns: [
+      {
+        pathname: "/image/**",
+      },
+      {
+        pathname: "/showcase/**",
+      },
+      {
+        pathname: "/models/**",
+      },
+    ],
     remotePatterns: [
       {
         protocol: "https",
@@ -64,6 +83,11 @@ const nextConfig: NextConfig = {
       {
         protocol: "https",
         hostname: "www.mouser.hn",
+        pathname: "/**",
+      },
+      {
+        protocol: "https",
+        hostname: "res.cloudinary.com",
         pathname: "/**",
       },
     ],

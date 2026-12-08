@@ -1,0 +1,246 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { accountClient, accountSessionChanged, getAccountSessionChannel, withAccountSessionLock } from "@/lib/account-client";
+import {
+  accountCartDuplicateInput, accountCartDuplicateResult, accountCartRemoveInput, accountCartRemoveResult,
+  accountCartReviewInput, accountCartReviewResult,
+  accountCartViewSchema, cartClaimResultSchema, guestClaimPreviewSchema,
+  type AccountCartReview, type AccountCartView, type GuestClaimPreview,
+} from "@/lib/catalog/account-cart";
+import { getGuestSessionChannel, guestSessionChanged } from "@/lib/guest-session-client";
+
+const failureSchema = z.object({ error: z.string().min(1).max(250) });
+const unavailable = "The account cart is temporarily unavailable.";
+const claimUncertain = "The move could not be confirmed. Refresh the carts to see where your rings were saved.";
+const reviewUnavailable = "The latest estimates could not be checked. Try again.";
+const copyUncertain = "The copy could not be confirmed. Refresh your cart before trying again.";
+const removeUncertain = "Removal could not be confirmed. Refresh your cart before trying again.";
+const accountCartPath = "/api/account/cart";
+const guestClaimPath = "/api/guest/cart/claim";
+type Ready = { phase: "ready"; account: AccountCartView; guest: GuestClaimPreview | null; guestError?: string };
+type State = Ready | { phase: "loading" } | { phase: "signed-out" } | { phase: "error"; message: string };
+type EstimateSelection = z.infer<typeof accountCartReviewInput>;
+type DuplicateSelection = z.infer<typeof accountCartDuplicateInput>;
+type RemoveSelection = z.infer<typeof accountCartRemoveInput>;
+type Change = { draftId: string; action: "copy" | "remove" };
+
+class CartRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+async function cartRequest<T>(
+  path: string, signal: AbortSignal, schema: z.ZodType<T>, message: string,
+  command?: { claim: string } | EstimateSelection | DuplicateSelection | RemoveSelection,
+) {
+  const claim = command && "claim" in command;
+  const method = !command ? "GET" : "removeKey" in command ? "DELETE" : "POST";
+  signal.throwIfAborted();
+  const response = await fetch(path, {
+    signal, method, credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: claim ? { "X-Cart-Claim-Review": command.claim } : command ? { "Content-Type": "application/json" } : undefined,
+    body: command && !claim ? JSON.stringify(command) : undefined,
+  }).catch(() => { throw new Error(message); });
+  signal.throwIfAborted();
+  const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    const failure = failureSchema.safeParse(body);
+    throw new CartRequestError(failure.success ? failure.data.error : message, response.status);
+  }
+  const value = schema.safeParse(body);
+  if (!value.success) throw new Error(message);
+  return value.data;
+}
+
+export function useAccountCart() {
+  const current = useRef<AbortController | null>(null);
+  const [state, setState] = useState<State>({ phase: "loading" });
+  const [claiming, setClaiming] = useState(false);
+  const [changing, setChanging] = useState<Change | null>(null);
+  const [feedback, setFeedback] = useState<{ message: string; error?: boolean; focus?: boolean } | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [reviewing, setReviewing] = useState(false);
+  const [review, setReview] = useState<AccountCartReview | null>(null);
+  const [reviewError, setReviewError] = useState<{ message: string; refreshCart: boolean } | null>(null);
+
+  const refresh = useCallback(async (savedDraftId?: string) => {
+    current.current?.abort();
+    const controller = new AbortController();
+    current.current = controller;
+    const { signal } = controller;
+    setState({ phase: "loading" });
+    setClaiming(false);
+    setChanging(null);
+    setFeedback(null);
+    setSelected([]);
+    setReviewing(false);
+    setReview(null);
+    setReviewError(null);
+    try {
+      const session = await accountClient.session();
+      signal.throwIfAborted();
+      if (session.state === "signed-out") {
+        setState({ phase: "signed-out" });
+        return;
+      }
+      const account = await cartRequest(accountCartPath, signal, accountCartViewSchema, unavailable);
+      const next: Ready = { phase: "ready", account, guest: null };
+      if (account.claimKey) {
+        try {
+          next.guest = await cartRequest(guestClaimPath, signal, guestClaimPreviewSchema, "The guest cart could not be checked.");
+        } catch (error) {
+          next.guestError = error instanceof Error ? error.message : "The guest cart could not be checked.";
+        }
+      }
+      if (!signal.aborted) {
+        setState(next);
+        if (savedDraftId && account.cart.items.some(({ draftId }) => draftId === savedDraftId)) {
+          setFeedback({ message: "A copy of the shared design was added to your cart." });
+        }
+      }
+    } catch (error) {
+      if (!signal.aborted) setState({ phase: "error", message: error instanceof Error ? error.message : unavailable });
+    } finally {
+      if (current.current === controller) current.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    const account = getAccountSessionChannel();
+    const guest = getGuestSessionChannel();
+    const onAccount = ({ data }: MessageEvent<unknown>) => { if (data === accountSessionChanged) void refresh(); };
+    const onGuest = ({ data }: MessageEvent<unknown>) => { if (data === guestSessionChanged) void refresh(); };
+    void refresh();
+    account?.addEventListener("message", onAccount);
+    guest?.addEventListener("message", onGuest);
+    return () => {
+      current.current?.abort();
+      account?.removeEventListener("message", onAccount);
+      guest?.removeEventListener("message", onGuest);
+    };
+  }, [refresh]);
+
+  async function claim() {
+    if (state.phase !== "ready" || current.current || !state.account.claimKey || !state.guest?.revision || feedback?.error) return;
+    const claim = `${state.account.claimKey}.${state.guest.revision}`;
+    const controller = new AbortController();
+    current.current = controller;
+    const { signal } = controller;
+    setClaiming(true);
+    setFeedback(null);
+    setSelected([]);
+    setReview(null);
+    setReviewError(null);
+    try {
+      const send = async () => {
+        signal.throwIfAborted();
+        await cartRequest(guestClaimPath, signal, z.null(), claimUncertain, { claim });
+        return cartRequest("/api/account/cart/claim", signal, cartClaimResultSchema, claimUncertain, { claim });
+      };
+      const result = await withAccountSessionLock(async () => navigator.locks
+        ? await navigator.locks.request("memora-guest-cart", { signal }, send)
+        : send());
+      if (signal.aborted) return;
+      setState({ ...state, account: result, guest: result.guest });
+      const moved = result.moved ? `${result.moved} ${result.moved === 1 ? "ring was" : "rings were"} moved to your account cart.` : "No rings could be moved.";
+      const repriced = result.repriced ? ` Updated estimates for ${result.repriced} ${result.repriced === 1 ? "ring" : "rings"}.` : "";
+      const remaining = result.guest.items.length ? " The remaining rings are still in this guest cart." : "";
+      setFeedback({ message: moved + repriced + remaining });
+    } catch (error) {
+      if (!signal.aborted) setFeedback({ error: true, message: error instanceof Error ? error.message : claimUncertain });
+    } finally {
+      if (current.current === controller) {
+        current.current = null;
+        setClaiming(false);
+      }
+    }
+  }
+
+  async function changeRing(action: Change["action"], draftId: string) {
+    if (state.phase !== "ready" || current.current || feedback?.error) return;
+    const item = state.account.cart.items.find((candidate) => candidate.draftId === draftId);
+    const copyKey = item?.duplicateKey;
+    const removeKey = item?.removeKey;
+    if (!item || (action === "copy" ? !copyKey : !removeKey)) return;
+    const controller = new AbortController();
+    current.current = controller;
+    const { signal } = controller;
+    setChanging({ draftId, action });
+    setFeedback(null);
+    setReview(null);
+    setReviewError(null);
+    const uncertain = action === "copy" ? copyUncertain : removeUncertain;
+    try {
+      const { account, message } = await withAccountSessionLock(async () => {
+        if (action === "copy") {
+          if (!copyKey) throw new Error(uncertain);
+          const result = await cartRequest(`${accountCartPath}/duplicate`, signal, accountCartDuplicateResult, uncertain,
+            { draftId, duplicateKey: copyKey, requestId: crypto.randomUUID() });
+          const copied = result.cart.items.find((candidate) => candidate.draftId === result.copiedDraftId);
+          if (!copied || copied.draftId === draftId) throw new Error(uncertain);
+          return { account: result, message: copied.estimatedPrice === item.estimatedPrice
+            ? "Ring copied to your cart." : "Ring copied to your cart with an updated estimate." };
+        }
+        if (!removeKey) throw new Error(uncertain);
+        const result = await cartRequest(`${accountCartPath}/items`, signal, accountCartRemoveResult, uncertain, { draftId, removeKey });
+        if (result.draftId !== draftId || result.cart.items.some((candidate) => candidate.draftId === draftId)) throw new Error(uncertain);
+        return { account: result, message: result.outcome === "removed" ? "Ring removed from your cart." : "This ring is no longer in your cart." };
+      });
+      if (signal.aborted) return;
+      setState({ ...state, account });
+      setSelected((previous) => previous.filter((id) => account.cart.items.some((candidate) => candidate.draftId === id && candidate.reviewKey)));
+      setFeedback({ message, focus: action === "remove" });
+    } catch (error) {
+      if (!signal.aborted) setFeedback({ error: true, message: error instanceof Error ? error.message : uncertain });
+    } finally {
+      if (current.current === controller) {
+        current.current = null;
+        setChanging(null);
+      }
+    }
+  }
+
+  function toggleSelection(draftId: string) {
+    if (current.current || state.phase !== "ready" || reviewError?.refreshCart ||
+        !state.account.cart.items.some((item) => item.draftId === draftId && item.reviewKey)) return;
+    setSelected((previous) => {
+      if (previous.includes(draftId)) return previous.filter((id) => id !== draftId);
+      return previous.length < 2 ? [...previous, draftId] : previous;
+    });
+    setReview(null);
+    setReviewError(null);
+  }
+
+  async function checkEstimates() {
+    if (current.current || state.phase !== "ready" || !selected.length || reviewError?.refreshCart || feedback?.error) return;
+    const selection = state.account.cart.items.flatMap(({ draftId, reviewKey }) =>
+      reviewKey && selected.includes(draftId) ? [{ draftId, reviewKey }] : []);
+    if (selection.length !== selected.length) return;
+
+    const controller = new AbortController();
+    current.current = controller;
+    const { signal } = controller;
+    setReviewing(true);
+    setReview(null);
+    setReviewError(null);
+    try {
+      const result = await cartRequest(accountCartPath, signal, accountCartReviewResult, reviewUnavailable, { selected: selection });
+      if (!signal.aborted) setReview(result);
+    } catch (error) {
+      if (!signal.aborted) setReviewError({
+        message: error instanceof Error ? error.message : reviewUnavailable,
+        refreshCart: error instanceof CartRequestError && [401, 409].includes(error.status),
+      });
+    } finally {
+      if (current.current === controller) {
+        current.current = null;
+        setReviewing(false);
+      }
+    }
+  }
+
+  return { state, refresh, claim, claiming, changeRing, changing, feedback, selected, review, reviewing, reviewError, toggleSelection, checkEstimates };
+}

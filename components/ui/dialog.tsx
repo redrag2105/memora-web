@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { customerUi } from "@/lib/ui/memora-tw"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Cancel01Icon } from "@hugeicons/core-free-icons"
 
@@ -49,37 +50,34 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
-  size = "md",
+  appearance = "default",
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
-  size?: "sm" | "md" | "lg" | "xl" | "full"
+  appearance?: "default" | "customer"
 }) {
-  const sizeClass = {
-    sm: "sm:max-w-sm",
-    md: "sm:max-w-3xl",
-    lg: "sm:max-w-5xl",
-    xl: "sm:max-w-7xl",
-    full: "sm:max-w-[95vw]",
-  }[size ?? "md"];
-
+  const customer = appearance === "customer"
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay className={customer ? "bg-customer-ink/35 backdrop-blur-none motion-reduce:animate-none" : undefined} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-lenis-prevent={customer ? "" : undefined}
         className={cn(
-  "bg-background data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 ring-foreground/10 grid max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm ring-1 duration-100 fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 outline-none",
-  sizeClass,
-  "max-h-[92vh] overflow-y-auto",
-  className
-)}
+          "bg-background data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 ring-foreground/10 grid max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm ring-1 duration-100 sm:max-w-sm fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 outline-none",
+          customer && cn(customerUi.dialog, "duration-150 motion-reduce:animate-none"),
+          className
+        )}
         {...props}
       >
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
-            <Button variant="ghost" className="absolute top-2 right-2" size="icon-sm">
+            <Button
+              variant={customer ? "customer-icon" : "ghost"}
+              className="absolute top-2 right-2"
+              size={customer ? "customer-icon" : "icon-sm"}
+            >
               <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
               <span className="sr-only">Close</span>
             </Button>

@@ -1,0 +1,55 @@
+name: memora-web
+
+# Provide deployment values through the host or Arcane environment.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  web:
+    image: ${DOCKER_USERNAME:-kietmn}/memora-web:${IMAGE_TAG:?Set the reviewed IMAGE_TAG}
+    pull_policy: ${PULL_POLICY:-always}
+    container_name: memora-web
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      MEMORA_PRODUCTION: "true"
+      MEMORA_PUBLIC_API_BASE_URL: ${MEMORA_PUBLIC_API_BASE_URL:?Set MEMORA_PUBLIC_API_BASE_URL}
+      MEMORA_ACCOUNT_API_BASE_URL: ${MEMORA_ACCOUNT_API_BASE_URL:-}
+      MEMORA_ACCOUNT_ORIGIN: ${MEMORA_ACCOUNT_ORIGIN:-}
+      MEMORA_ACCOUNT_SESSION_SECRET: ${MEMORA_ACCOUNT_SESSION_SECRET:-}
+      MEMORA_PUBLIC_PRICE_ESTIMATES: ${MEMORA_PUBLIC_PRICE_ESTIMATES:-false}
+      MEMORA_PUBLIC_STANDARD_STONE_ESTIMATES: ${MEMORA_PUBLIC_STANDARD_STONE_ESTIMATES:-false}
+      MEMORA_GUEST_CART: ${MEMORA_GUEST_CART:-false}
+      MEMORA_GUEST_ORDERS: ${MEMORA_GUEST_ORDERS:-false}
+      MEMORA_GUEST_ORDER_INVOICE: ${MEMORA_GUEST_ORDER_INVOICE:-false}
+      MEMORA_GUEST_ORDER_PAYMENTS: ${MEMORA_GUEST_ORDER_PAYMENTS:-false}
+      MEMORA_GUEST_FINAL_QUOTE_CONFIRMATION: ${MEMORA_GUEST_FINAL_QUOTE_CONFIRMATION:-false}
+      MEMORA_ORDER_CANCELLATION_REQUEST: ${MEMORA_ORDER_CANCELLATION_REQUEST:-false}
+      MEMORA_GUEST_CONSULTATION: ${MEMORA_GUEST_CONSULTATION:-false}
+      MEMORA_ACCOUNT_AI_CONSULTATION: ${MEMORA_ACCOUNT_AI_CONSULTATION:-false}
+      MEMORA_ACCOUNT_FINAL_QUOTE_CONFIRMATION: ${MEMORA_ACCOUNT_FINAL_QUOTE_CONFIRMATION:-false}
+      MEMORA_ACCOUNT_PAYMENT_STATUS_STREAM: ${MEMORA_ACCOUNT_PAYMENT_STATUS_STREAM:-false}
+      MEMORA_ACCOUNT_SOUNDWAVE_UPLOAD: ${MEMORA_ACCOUNT_SOUNDWAVE_UPLOAD:-false}
+      MEMORA_ACCOUNT_FP_PLACEMENT_CHECK: ${MEMORA_ACCOUNT_FP_PLACEMENT_CHECK:-false}
+      MEMORA_ACCOUNT_SOUNDWAVE_STORAGE_ORIGIN: ${MEMORA_ACCOUNT_SOUNDWAVE_STORAGE_ORIGIN:-}
+    ports:
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 25s

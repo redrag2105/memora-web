@@ -3,8 +3,14 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 
 import { cn } from "@/lib/utils";
+import { customerUi } from "@/lib/ui/memora-tw";
 
-const buttonVariants = cva(
+const customerAction = cn(
+  "max-w-full rounded-lg text-sm leading-snug font-semibold whitespace-normal wrap-anywhere transition-colors duration-150 motion-reduce:transition-none focus-visible:ring-0 disabled:opacity-55 aria-busy:cursor-progress",
+  customerUi.focus,
+);
+
+const buttonStyles = cva(
   "cursor-pointer focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-lg border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-[3px] aria-invalid:ring-[3px] [&_svg:not([class*='size-'])]:size-4 inline-flex items-center justify-center whitespace-nowrap transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none shrink-0 [&_svg]:shrink-0 outline-none group/button select-none",
   {
     variants: {
@@ -19,6 +25,11 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30",
         link: "text-primary underline-offset-4 hover:underline",
+        "customer-primary": cn(customerAction, "bg-customer-ink text-txt-inverse hover:bg-ring-secondary active:bg-customer-ink"),
+        "customer-secondary": cn(customerAction, "border-customer-border bg-customer-elevated text-customer-ink hover:bg-customer-page active:bg-customer-disabled"),
+        "customer-tertiary": cn(customerAction, "justify-start text-left text-customer-ink underline decoration-customer-border underline-offset-4 hover:bg-customer-disabled/55 hover:decoration-current active:bg-customer-disabled"),
+        "customer-destructive": cn(customerAction, "border-customer-error/35 bg-customer-error/5 text-customer-error hover:bg-customer-error/12 active:bg-customer-error/20 focus-visible:outline-customer-error"),
+        "customer-icon": cn(customerAction, "text-customer-ink hover:bg-customer-disabled/55 active:bg-customer-disabled"),
       },
       size: {
         default:
@@ -32,6 +43,8 @@ const buttonVariants = cva(
         "icon-sm":
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
+        customer: "h-auto min-h-11 gap-2 px-4 py-2",
+        "customer-icon": "size-11",
       },
     },
     defaultVariants: {
@@ -40,6 +53,10 @@ const buttonVariants = cva(
     },
   },
 );
+
+function buttonVariants(options?: Parameters<typeof buttonStyles>[0]) {
+  return cn(buttonStyles(options));
+}
 
 function Button({
   className,
@@ -58,7 +75,7 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={buttonVariants({ variant, size, className })}
       {...props}
     />
   );

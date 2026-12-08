@@ -1,0 +1,62 @@
+import { z } from "zod";
+
+const amount = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const ringComponent = z.enum(["RING_BLANK", "GEMSTONE", "RESIZE", "PERSONALIZATION", "MAINTENANCE_PLAN"]);
+const upstreamLine = z.object({
+  draftId: z.union([z.uuid(), z.literal("")]).optional(),
+  componentType: z.enum([...ringComponent.options, "DELIVERY_FEE"]),
+  quantity: z.literal(1),
+  unitAmount: amount.default(0),
+  lineAmount: amount.default(0),
+});
+const upstreamPrice = z.object({ data: z.object({
+  priceLines: z.array(upstreamLine).min(2),
+  deliveryAmount: z.literal(0).default(0),
+  finalTotal: amount.positive(),
+  autoFinalQuoteEligible: z.boolean().default(false),
+}) });
+
+const priceLine = z.object({ componentType: ringComponent, amount });
+export const cartCheckoutQuote = z.object({
+  rings: z.array(z.object({ draftId: z.uuid(), lines: z.array(priceLine).min(1) })).min(1).max(2),
+  deliveryAmount: z.literal(0),
+  finalTotal: amount.positive(),
+  autoFinalQuoteEligible: z.boolean(),
+});
+export type CartCheckoutQuote = z.infer<typeof cartCheckoutQuote>;
+
+type Selection = { draftId: string; estimatedPrice: number; maintenancePlan?: string };
+
+export function readCartCheckoutQuote(input: unknown, selected: Selection[], allNone: boolean): CartCheckoutQuote | undefined {
+  const price = upstreamPrice.safeParse(input).data?.data;
+  if (!price || price.autoFinalQuoteEligible !== allNone) return;
+
+  const byDraft = new Map<string, z.infer<typeof priceLine>[]>(selected.map(({ draftId }) => [draftId, []]));
+  if (byDraft.size !== selected.length) return;
+  let deliveryLines = 0;
+  for (const { componentType, draftId, unitAmount, lineAmount } of price.priceLines) {
+    if (unitAmount !== lineAmount) return;
+    if (componentType === "DELIVERY_FEE") {
+      if (draftId || lineAmount !== price.deliveryAmount) return;
+      deliveryLines++;
+    } else {
+      const lines = draftId && byDraft.get(draftId);
+      if (!lines) return;
+      lines.push({ componentType, amount: lineAmount });
+    }
+  }
+
+  const rings = selected.map(({ draftId }) => ({ draftId, lines: byDraft.get(draftId) ?? [] }));
+  const pricesMatch = rings.every(({ lines }, index) => {
+    const { estimatedPrice, maintenancePlan } = selected[index];
+    const hasPlan = Boolean(maintenancePlan && maintenancePlan !== "NONE");
+    const careLines = lines.filter(({ componentType }) => componentType === "MAINTENANCE_PLAN");
+    return careLines.length === Number(hasPlan) && careLines.every(({ amount }) => amount > 0) &&
+      lines.filter(({ componentType }) => componentType === "RING_BLANK").length === 1 &&
+      lines.reduce((sum, line) => sum + line.amount, 0) === estimatedPrice;
+  });
+  const expectedTotal = selected.reduce<number>((sum, item) => sum + item.estimatedPrice, price.deliveryAmount);
+  if (deliveryLines !== 1 || !pricesMatch || price.finalTotal !== expectedTotal) return;
+
+  return { rings, deliveryAmount: price.deliveryAmount, finalTotal: price.finalTotal, autoFinalQuoteEligible: price.autoFinalQuoteEligible };
+}

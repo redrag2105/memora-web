@@ -30,8 +30,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# Runtime configuration and secrets stay local to each environment.
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -41,3 +42,5 @@ yarn-error.log*
 next-env.d.ts
 
 .vscode/
+
+*.diff

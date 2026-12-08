@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { ProductDetailPage } from "@/components/collection/product/product-detail-page";
+import { getHydratedCollectionProductContext } from "@/lib/catalog/hydrate-collections";
+
+type PageProps = {
+  params: Promise<{ id: string; productId: string }>;
+};
+
+export async function generateStaticParams() {
+  // Avoid global catalog fetch at route init; resolve params on demand.
+  return [];
+}
+
+export async function generateMetadata({
+  params,
+}: PageProps): Promise<Metadata> {
+  const { id, productId } = await params;
+  const ctx = await getHydratedCollectionProductContext(id, productId);
+  if (!ctx) {
+    return { title: "Product — Memora" };
+  }
+
+  return {
+    title: `${ctx.product.name} — ${ctx.slide.title} | Memora`,
+    description: ctx.product.description,
+  };
+}
+
+export default async function CollectionProductDetailRoute({
+  params,
+}: PageProps) {
+  const { id, productId } = await params;
+  const ctx = await getHydratedCollectionProductContext(id, productId);
+  if (!ctx) notFound();
+
+  return (
+    <ProductDetailPage
+      slide={ctx.slide}
+      product={ctx.product}
+      siblings={ctx.siblings}
+    />
+  );
+}

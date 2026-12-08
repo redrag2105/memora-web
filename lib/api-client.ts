@@ -1,48 +1,58 @@
 import { cookies } from "next/headers";
+import { apiUrl } from "./api-base";
 import { BoxLogger } from "./box-logger";
-
-const BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  "https://dexter-perspiratory-inconveniently.ngrok-free.dev/api";
 
 const MAX_RETRIES = 3;
 const RETRY_DELAY = 1000;
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export type FetchClientOptions = RequestInit & {
+  withAuthToken?: boolean;
+};
+
 export async function fetchClient<T>(
   endpoint: string,
-  options: RequestInit = {},
+  options: FetchClientOptions = {},
 ): Promise<T> {
-  const url = `${BASE_URL}${endpoint}`;
-  const method = (options.method || "GET").toUpperCase();
+  const { withAuthToken = true, ...requestOptions } = options;
+  const url = apiUrl(endpoint);
+  const method = (requestOptions.method || "GET").toUpperCase();
   const logger = new BoxLogger(endpoint, method);
 
   logger.start();
-  if (options.body && typeof options.body === "string") {
+  if (requestOptions.body && typeof requestOptions.body === "string") {
     try {
-      logger.payload(JSON.parse(options.body));
+      logger.payload(JSON.parse(requestOptions.body));
     } catch {
       // not JSON
     }
   }
 
   const startTime = Date.now();
-  const headers = new Headers(options.headers);
+  const headers = new Headers(requestOptions.headers);
   if (!headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  try {
-    const cookieStore = await cookies();
-    const token =
-      cookieStore.get("accessToken")?.value ||
-      cookieStore.get("access_token")?.value;
-    if (token && !headers.has("Authorization")) {
-      headers.set("Authorization", `Bearer ${token}`);
+  if (withAuthToken) {
+    try {
+      const cookieStore = await cookies();
+      const token =
+        cookieStore.get("accessToken")?.value ||
+        cookieStore.get("access_token")?.value;
+      if (token && !headers.has("Authorization")) {
+        headers.set("Authorization", `Bearer ${token}`);
+      }
+    } catch (err) {
+      // Ignore static generation/non-request contexts.
+      if (
+        !(err instanceof Error) ||
+        !err.message.includes("outside a request scope")
+      ) {
+        console.warn("[fetchClient] Failed to read cookies for auth token:", err);
+      }
     }
-  } catch (err) {
-    console.warn("[fetchClient] Failed to read cookies for auth token:", err);
   }
 
   let attempt = 0;
@@ -50,7 +60,7 @@ export async function fetchClient<T>(
   while (attempt <= MAX_RETRIES) {
     try {
       const res = await fetch(url, {
-        ...options,
+        ...requestOptions,
         headers,
       });
 
@@ -58,7 +68,7 @@ export async function fetchClient<T>(
         attempt++;
         const backoff = RETRY_DELAY * attempt;
         console.warn(
-          `[fetchClient] 500+ error on GET ${endpoint}, retrying in ${backoff}ms (attempt ${attempt}/${MAX_RETRIES})...`,
+          `[fetchClient] 500+ error on GET ${url}, retrying in ${backoff}ms (attempt ${attempt}/${MAX_RETRIES})...`,
         );
         await delay(backoff);
         continue;
@@ -100,7 +110,7 @@ export async function fetchClient<T>(
         attempt++;
         const backoff = RETRY_DELAY * attempt;
         console.warn(
-          `[fetchClient] Network/Unreachable error on GET ${endpoint}, retrying in ${backoff}ms (attempt ${attempt}/${MAX_RETRIES})...`,
+          `[fetchClient] Network/Unreachable error on GET ${url}, retrying in ${backoff}ms (attempt ${attempt}/${MAX_RETRIES})...`,
         );
         await delay(backoff);
         continue;
@@ -110,5 +120,5 @@ export async function fetchClient<T>(
     }
   }
 
-  throw new Error(`Max retries reached for ${endpoint}`);
+  throw new Error(`Max retries reached for ${url}`);
 }
