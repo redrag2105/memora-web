@@ -128,6 +128,9 @@ jobs:
       DOCKER_NETWORK: memora-network
       COMPOSE_PROJECT_NAME: memora-web
       COMPOSE_FILE: docker-compose.yml:compose.deploy.yml
+      # Runtime config lives beside the backend secrets, root-owned 600.
+      # The runner may only `sudo -n /usr/bin/cat` this exact file (/etc/sudoers.d/memora-web).
+      WEB_ENV_FILE: /opt/memora/secrets/web.env
       # Read by the image-based docker-compose.yml; the override pins the image anyway.
       IMAGE_TAG: ${{ github.sha }}
     steps:
@@ -153,16 +156,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Write runtime .env from secret
-        env:
-          WEB_ENV_FILE: ${{ secrets.MEMORA_WEB_ENV }}
+      - name: Load runtime env from Mini PC
         run: |
           umask 077
-          if [ -z "$WEB_ENV_FILE" ]; then
-            echo "::warning::Secret MEMORA_WEB_ENV is empty, deploying with an empty .env"
-            : > .env
-          else
-            printf '%s\n' "$WEB_ENV_FILE" > .env
+          # Job-scoped copy for docker compose; the Remove runtime env step deletes it.
+          RUNTIME_ENV="${RUNNER_TEMP}/memora-web.env"
+          echo "RUNTIME_ENV=${RUNTIME_ENV}" >> "$GITHUB_ENV"
+          if ! sudo -n /usr/bin/cat "$WEB_ENV_FILE" > "$RUNTIME_ENV"; then
+            rm -f "$RUNTIME_ENV"
+            echo "::error::Runner user '$(id -un)' cannot read ${WEB_ENV_FILE}. Create the file and /etc/sudoers.d/memora-web on the Mini PC."
+            exit 1
+          fi
+          if [ ! -s "$RUNTIME_ENV" ]; then
+            echo "::error::${WEB_ENV_FILE} is empty"
+            exit 1
           fi
           echo "DOCKER_USERNAME=${IMAGE%/memora-web}" >> "$GITHUB_ENV"
 
@@ -197,10 +204,10 @@ jobs:
             ${DOCKER_NETWORK}:
               external: true
           EOF
-          docker compose config --quiet
-          docker compose up -d --no-build --remove-orphans --wait --wait-timeout 180
-          docker compose ps
-          cid="$(docker compose ps -q web)"
+          docker compose --env-file "$RUNTIME_ENV" config --quiet
+          docker compose --env-file "$RUNTIME_ENV" up -d --no-build --remove-orphans --wait --wait-timeout 180
+          docker compose --env-file "$RUNTIME_ENV" ps
+          cid="$(docker compose --env-file "$RUNTIME_ENV" ps -q web)"
           if ! docker inspect "$cid" --format '{{range $k, $v := .NetworkSettings.Networks}}{{println $k}}{{end}}' | grep -qxF "$DOCKER_NETWORK"; then
             echo "::error::Container is not attached to ${DOCKER_NETWORK}"
             exit 1
@@ -219,7 +226,7 @@ jobs:
             sleep 5
           done
           echo "::error::memora-web did not answer on 127.0.0.1:${WEB_PORT}"
-          docker compose logs --tail=200
+          docker compose --env-file "$RUNTIME_ENV" logs --tail=200
           exit 1
 
       - name: Remove old images (keep current + 2 previous)
@@ -238,5 +245,10 @@ jobs:
             echo "- Digest: \`${DIGEST}\`"
             echo "- Local URL: http://127.0.0.1:${WEB_PORT}"
             echo "- Tunnel origin: http://memora-web:3000 (network \`${DOCKER_NETWORK}\`)"
+            echo "- Runtime env: \`${WEB_ENV_FILE}\`"
             echo "- Status: ${{ job.status }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove runtime env copy
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/memora-web.env"
