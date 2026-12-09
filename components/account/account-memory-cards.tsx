@@ -11,6 +11,7 @@ import { z } from "zod";
 import { MemoryFirstPhoto } from "@/components/account/memory-first-photo";
 import { MemoryGrantManagement } from "@/components/account/memory-grant-management";
 import { MemoryPinReset } from "@/components/account/memory-pin-reset";
+import { MemoryTemplatePicker } from "@/components/account/memory-template-picker";
 import { MemoryPinSettings } from "@/components/account/memory-pin-settings";
 import { MemorySavedNotes } from "@/components/account/memory-saved-notes";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
@@ -27,7 +28,7 @@ type View =
 const actionClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit min-w-0 rounded-full" });
 const panelClass = customerUi.panel;
 const unavailable = "Memory cards are temporarily unavailable. Please try again.";
-const statuses = { ACTIVE: "Active", PENDING: "Pending activation", DISABLED: "Disabled", DELETED: "Deleted" };
+const statuses = { ACTIVE: "Active", PENDING: "Pending activation", DISABLED: "Disabled", DELETED: "Deleted", ERASED: "Erased" };
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh",
 });
@@ -273,6 +274,8 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
             {view.card.isLocked && view.card.lockedUntil && <div><dt className="font-medium">Locked until (Vietnam time)</dt><dd className="mt-1">{timeFormat.format(new Date(view.card.lockedUntil))}</dd></div>}
             <div className="min-w-0"><dt className="font-medium">Ring reference</dt><dd className="mt-1 wrap-anywhere">{view.card.ringItemId}</dd></div>
           </dl>
+          {!view.card.isLocked && (view.card.status === "ACTIVE" || view.card.status === "PENDING") &&
+            <MemoryTemplatePicker key={view.card.id} cardId={view.card.id} initial={view.card.template ?? null} />}
           {view.card.status === "PENDING" && (
             <MemoryActivation key={view.card.id} card={view.card} onRefresh={() => select({ ...selection })}
               onActivated={(card) => {

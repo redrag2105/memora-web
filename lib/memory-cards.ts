@@ -1,11 +1,13 @@
 import { z } from "zod";
+import { memoryTemplate } from "./memory-templates.ts";
 
 const time = z.iso.datetime({ offset: true });
 const activationState = z.enum(["WAITING_HANDOVER", "ACTIVATING", "FAILED", "ACTIVE"]);
 export const memoryCardSchema = z.object({
   id: z.uuid(),
   ringItemId: z.uuid(),
-  status: z.enum(["PENDING", "ACTIVE", "DISABLED", "DELETED"]),
+  status: z.enum(["PENDING", "ACTIVE", "DISABLED", "DELETED", "ERASED"]),
+  template: memoryTemplate.nullish().catch(undefined),
   hasPin: z.boolean(),
   isLocked: z.boolean(),
   createdAt: time,

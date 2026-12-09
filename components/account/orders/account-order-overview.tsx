@@ -9,13 +9,14 @@ import type { AccountOrderView } from "@/lib/account-orders";
 import { canStartOrderClaim } from "@/lib/account-claim-submission";
 import { productionAuthorizationStatus } from "@/lib/order-production-lock";
 import { canReviewDirectCancellation } from "@/lib/pre-production-cancellation";
-import { postLockCancellationOrderStatus } from "@/lib/order-cancellation";
+import { paidPreLockCancellationStatus, postLockCancellationOrderStatus } from "@/lib/order-cancellation";
 import { orderQuoteToReview } from "@/lib/orders/order-customer-status";
 import { OrderDetailLayout, OrderRingRow, OrderSection, detailSection } from "./order-detail-layout";
 import { actionClass, primaryAction, NextPayment, OrderRecords } from "./account-order-records";
 import { OrderHandover, orderHasHandover } from "./order-handover";
 import { openOrderTask } from "./order-gallery-navigation";
 import { orderActionPresentation } from "@/lib/orders/order-action-presentation";
+import { OrderProductionWaitNotice } from "./order-production-wait";
 
 export function AccountOrderOverview({ result, back, heading, refresh, openRing, openPayment, openReceipt, soundwaveEnabled, uploadRing, setUploadRing }: {
   result: AccountOrderView; back: ReactNode; heading: Ref<HTMLHeadingElement>; refresh: () => void;
@@ -28,7 +29,7 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   const activeCancellation = result.cancellation &&
     ["REQUESTED", "PROCESSING", "REFUND_PENDING"].includes(result.cancellation.status);
   const support = Boolean(result.cancellation) || canReviewDirectCancellation(order.status, "account") ||
-    postLockCancellationOrderStatus.safeParse(order.status).success;
+    postLockCancellationOrderStatus.safeParse(order.status).success || paidPreLockCancellationStatus.safeParse(order.status).success;
   const handover = orderHasHandover(order, result.storeHandoverStatusAvailable);
   const authorization = productionAuthorizationStatus.safeParse(order.status).success;
   const authorizationPending = order.status === "AWAITING_FINAL_CONFIRMATION";
@@ -46,8 +47,10 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   const receiving = handover && <OrderHandover order={order} scope="account" pickupAvailable={result.storeHandoverStatusAvailable} buttonClass={actionClass} />;
   const productionProof = authorization && <OrderProductionAuthorization key={`production-${order.id}`} orderId={order.id} scope="account"
     buttonClass={actionClass} panelClass={detailSection} />;
-  const priority = (activeCancellation || currentQuote || result.nextPayment.state !== "absent" || design || authorizationPending || priorityHandover) ? <>
+  const productionWait = !activeCancellation && order.productionWait;
+  const priority = (activeCancellation || currentQuote || result.nextPayment.state !== "absent" || design || authorizationPending || priorityHandover || productionWait) ? <>
     {activeCancellation && cancellation}
+    {productionWait && <OrderProductionWaitNotice wait={productionWait} />}
     {currentQuote && <OrderSection id="current-quote" title="Review your final quote">
       <p className="text-sm">{currentQuote.quoteNo} · Version {currentQuote.versionNo}</p>
       <button type="button" className={`${primaryAction} mt-3`} onClick={() => openOrderTask("quote", currentQuote)}>Review quote</button>

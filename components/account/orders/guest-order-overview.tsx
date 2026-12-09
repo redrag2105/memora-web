@@ -15,6 +15,7 @@ import { OrderHandover, orderHasHandover } from "./order-handover";
 import type { LoadGuestOrder, Selection } from "./guest-order-view";
 import { openOrderTask } from "./order-gallery-navigation";
 import { orderActionPresentation } from "@/lib/orders/order-action-presentation";
+import { OrderProductionWaitNotice } from "./order-production-wait";
 
 function GuestRingClaim({ orderId, ringNo, target }: { orderId: string; ringNo: number; target: { ringItemId: string; versionId: string } }) {
   const [open, setOpen] = useState(false);
@@ -34,7 +35,7 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
 }) {
   const { order } = result;
   const handover = orderHasHandover(order, result.storeHandoverStatusAvailable);
-  const showPayment = result.paymentsAvailable && (order.status === "READY_FOR_HANDOVER" || order.status === "AWAITING_P1");
+  const showPayment = result.paymentsAvailable && (order.status === "READY_FOR_HANDOVER" || (order.status === "AWAITING_P1" && !order.productionWait));
   const authorization = productionAuthorizationStatus.safeParse(order.status).success;
   const authorizationPending = order.status === "AWAITING_FINAL_CONFIRMATION";
   const activeCancellation = result.cancellation && ["REQUESTED", "PROCESSING", "REFUND_PENDING"].includes(result.cancellation.status);
@@ -56,8 +57,10 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
     buttonClass={buttonClass} onGuestAccessExpired={() => load(selection, false)} />;
   const productionProof = authorization && <OrderProductionAuthorization key={`production-${order.id}`} orderId={order.id} scope="guest"
     buttonClass={buttonClass} panelClass={panelClass} onGuestAccessExpired={() => load(selection, false)} />;
-  const priority = activeCancellation || currentQuote || showPayment || authorizationPending || priorityHandover ? <>
+  const productionWait = !activeCancellation && order.productionWait;
+  const priority = activeCancellation || currentQuote || showPayment || authorizationPending || priorityHandover || productionWait ? <>
     {activeCancellation && cancellation}
+    {productionWait && <OrderProductionWaitNotice wait={productionWait} />}
     {currentQuote && <OrderSection id="current-quote" title="Review your final quote">
       <p className="text-sm">{currentQuote.quoteNo} · Version {currentQuote.versionNo}</p>
       <button type="button" className={`${primaryAction} mt-3`} disabled={pending}

@@ -84,14 +84,19 @@ export async function memoryRecipient(request: Request) {
   if (!reading && (url.search || request.headers.get("Origin") !== origin)) return respond({ error: "This request could not be verified." }, 403);
   if (request.method === "DELETE") return respond(unavailable, 200, { access: null, invitation: null });
   const notes = reading && url.searchParams.size === 1 && url.searchParams.get("view") === "notes";
+  const openApp = reading && url.searchParams.size === 1 && url.searchParams.get("open") === "app";
   const photoId = reading && url.searchParams.size === 1 ? z.uuid().safeParse(url.searchParams.get("photo")).data : undefined;
   const mediaId = reading && url.searchParams.size === 1 ? z.uuid().safeParse(url.searchParams.get("media")).data : undefined;
-  if (reading && url.search && !notes && !photoId && !mediaId) return respond({ error: "Open the shared Memory page to continue." }, 400);
+  if (reading && url.search && !notes && !photoId && !mediaId && !openApp) return respond({ error: "Open the shared Memory page to continue." }, 400);
   const cookies = request.headers.get("Cookie");
   const current = readCookie(accessCookie, cookies, secret);
   const pending = readCookie(invitationCookie, cookies, secret);
   const access = current?.kind === "access" ? current : undefined;
   const invitation = pending && pending.kind !== "access" ? pending : undefined;
+  if (openApp) {
+    const location = invitation ? `memora://memory/invitations/${invitation.token}` : "/memory/invitation";
+    return new Response(null, { status: 303, headers: { ...privateHeaders, Location: location } });
+  }
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]);
 
   function send(path: string, body?: object, unlockToken?: string) {

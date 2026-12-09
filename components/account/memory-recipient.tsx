@@ -167,10 +167,13 @@ export function MemoryRecipient() {
         Check access
       </button>}
       {screen.state === "invitation" && <>
-        <p className="mt-4 text-sm">Verify the email address where you received this invitation.</p>
-        <button type="button" className={`${accountPrimaryButton} mt-5`} disabled={pending !== null} onClick={() => void send({ action: "challenge" })}>
-          {pending === "challenge" ? "Sending code…" : "Send email code"}
-        </button>
+        <p className="mt-4 text-sm">Continue here with an email code, or open the invitation in the Memora app.</p>
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button type="button" className={accountPrimaryButton} disabled={pending !== null} onClick={() => void send({ action: "challenge" })}>
+            {pending === "challenge" ? "Sending code…" : "Send email code"}
+          </button>
+          <a className={accountTextButton} href={`${endpoint}?open=app`}>Open in Memora app</a>
+        </div>
       </>}
       {screen.state === "code" && <>
         <p className="mt-4 wrap-anywhere text-sm">The code was sent to {screen.maskedEmail}.</p>

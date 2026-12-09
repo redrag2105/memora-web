@@ -15,7 +15,16 @@ const baseOrderSchema = z.object({ id: z.uuid(), orderNo: reference, status: ref
 const orderSummarySchema = baseOrderSchema.extend({
   itemsCount: z.number().int().nonnegative(), totalAmount: nonnegativeAmount.nullable(), currency,
 });
-const orderDetailSchema = baseOrderSchema.extend({ fulfillmentMode: reference.nullish(), updatedAt: date });
+export const orderProductionWaitSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("WAITING_LOCK"), reasonCode: z.literal("PRODUCTION_SCHEDULING") }),
+  z.object({ state: z.literal("RETRYING"), reasonCode: z.enum(["AWAITING_MATERIALS", "SYSTEM_RETRY"]) }),
+  z.object({ state: z.literal("NEEDS_STORE_ACTION"), reasonCode: z.literal("STORE_REVIEW") }),
+]);
+export type OrderProductionWait = z.infer<typeof orderProductionWaitSchema>;
+const orderDetailSchema = baseOrderSchema.extend({
+  fulfillmentMode: reference.nullish(), updatedAt: date,
+  productionWait: orderProductionWaitSchema.optional().catch(undefined),
+});
 export const orderCancellationStatusSchema = z.object({
   status: z.enum(["REQUESTED", "PROCESSING", "REFUND_PENDING", "CANCELLED", "REJECTED"]),
   requestedAt: date,

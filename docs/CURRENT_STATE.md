@@ -50,6 +50,18 @@ The earlier production build and Chromium fixture checked 503 recovery, resuming
 
 Production build, affected-file lint and all 458 tests passed. Chromium fixtures covered the date hold and free rebooking in Order Status, two independent selections in Studio at 390 px, and starting and closing audio in a shared Memory. Route tests verified authorized audio ranges and the exact invitation scope for video. Live acceptance still needs eligible orders, catalog assignments and authorized media.
 
+## Memory Templates · 2026-12-10
+
+- My Memories reads active Memory templates and changes or clears the style for an owned editable card using MT-07–08 from BE dev 6622444. The account route confirms the card owner and exact selected template. Content is unchanged. The picker is hidden when the published Gateway does not recognize the list route.
+- Fourteen focused Memory tests, lint and TypeScript passed. Chromium verified delayed template loading and applying or clearing a template. Pending authenticated acceptance after the BE deployment. The current cross-web API issues are in the [combined handoff](../../bioring-web-portal/docs/implementation/BE_HANDOFF_OPEN_2026-12-10.md).
+
+## Customer release integrations · 2026-12-10
+
+- Orders and verified guest Order Status show the Gateway's customer-facing production wait and payment confirmation where supplied. Eligible post-Lock cancellations can select a masked refund account when the order was paid from multiple accounts. FP/SW orders with verified P1 can request cancellation before Lock when no payer selection is needed. The pre-lock Gateway persistence of a selected refund payment is still missing.
+- The deployed source fixes the omitted/false `memoryEnabled` distinction for `ORDER-008/009`. The designer already sends `false` explicitly when Digital Memory is off and verifies the saved draft. The Memory invitation page offers the Memora app deep link and continues to support web verification through the email and PIN steps.
+- The deployed Gateway count is 356 across clients. The three new Memory sharing operations and two delivery/notification operations in the public delta target mobile flows. Memory Template operations added in `origin/dev@6622444` are pending deployment against this snapshot. [Portal release check](../../bioring-web-portal/docs/implementation/STATUS.md#released-gateway-integrations--2026-12-10)
+- Focused tests, TypeScript and lint pass. Authenticated acceptance with eligible refunds, email delivery and an installed app remains open.
+
 ## Customer release audit · 2026-12-09
 
 - Public Swagger now publishes 351 Gateway operations across clients. Reviewed `origin/dev@f0f8896` and `origin/main@d489e4e`, which have the same application source. Add Customer Orders refund-destination selection where required, update FP/SW pre-lock cancellation, and present the revised delivery date and hold rules using the Gateway's dates and expiry. PayOS payout creation is still disabled according to BE. [Release response](../../bioring-web-portal/docs/implementation/BE_HANDOFF_OPEN_F1FFB81_2026-12-09_RESPONSE.md)
