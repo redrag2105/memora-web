@@ -1,24 +1,9 @@
 import { z } from "zod";
 import {
   listPublicRingTemplates, publicRingPackageSchema, publicRingTemplateIdSchema, readPublicRingCatalogDetails, readPublicRingTemplate,
-  type PublicRingEstimateVariant, type PublicRingPackage, type PublicRingTemplate,
 } from "./public-catalog.ts";
 import { retailCarePlanCode, retailCarePlanQuote } from "./retail-care-plan.ts";
 import { certifiedStoneSelection, optionalCertifiedSlots } from "./public-certified-stones.ts";
-
-// Scope to the exact public configuration validated against both calculation endpoints.
-const verifiedStone = {
-  templateCode: "BAR_001_SW",
-  templateId: "044cd74f-3d57-46d6-8d6e-08ab9d674b0e",
-  variantId: "fdc2800e-9cb4-414c-b1c3-632d12487b27",
-  materialId: "571d792e-7bab-459e-b709-8e96190d54d3",
-  materialName: "White Gold 18K",
-  targetSize: 12,
-  personalizationPackage: "NONE",
-  slotNumber: 1,
-  groupId: "ac331a1b-0060-4795-b36d-1e48f6b40fd5",
-  optionId: "695b58e3-b9b0-4684-b2ba-fb9a8f8bfa53",
-} as const;
 
 const estimateRequestSchema = z.strictObject({
   templateCode: z.string().min(1).max(80),
@@ -61,29 +46,10 @@ const pricingResponseSchema = z.object({
   }),
 });
 
-const publicGemstoneOptionsSchema = z.object({
-  statusCode: z.literal(200),
-  data: z.array(z.object({
-    id: z.string(),
-    name: z.string().trim().min(1),
-    stoneCode: z.string(),
-    stoneType: z.string(),
-    shape: z.string(),
-    isCertified: z.boolean(),
-    status: z.string(),
-  })),
-});
-
 type EstimatePath = "/catalog/configurations/validate" | "/pricing/estimates";
 type ReadPublicApi = (path: string) => Promise<unknown>;
 
 type QuotedGemstone = { optionId: string; name: string; slotNumber: number };
-export type PublicStandardEstimateStone = QuotedGemstone & {
-  variantId: string;
-  targetSize: number;
-  personalizationPackage: PublicRingPackage;
-};
-
 export type PublicRingEstimate = {
   currency: "VND";
   estimatedTotal: number;
@@ -91,37 +57,6 @@ export type PublicRingEstimate = {
   gemstone?: QuotedGemstone & { price: number; certifiedGemstoneId?: string; priceVersionId?: string };
   carePlan?: z.infer<typeof retailCarePlanQuote>;
 };
-
-export async function readPublicStandardStone(
-  template: Pick<PublicRingTemplate, "id" | "templateCode">,
-  specifications: {
-    estimateVariants: PublicRingEstimateVariant[];
-    slots: { slotNumber: number; slotType: string; isRequired: boolean; gemstoneGroupId?: string }[];
-    packages: PublicRingPackage[];
-  },
-  read: ReadPublicApi,
-): Promise<PublicStandardEstimateStone | undefined> {
-  const { templateId, templateCode, variantId, materialName, targetSize, personalizationPackage, slotNumber, groupId, optionId } = verifiedStone;
-  if (template.id !== templateId || template.templateCode !== templateCode ||
-      !specifications.packages.includes(personalizationPackage) ||
-      !specifications.estimateVariants.some((variant) => variant.id === variantId &&
-        variant.materialName === materialName && variant.standardSize === targetSize)) return;
-
-  const slots = specifications.slots.filter((slot) => slot.slotNumber === slotNumber);
-  if (slots.length !== 1 || slots[0].slotType !== "CENTER_STONE" ||
-      slots[0].isRequired || slots[0].gemstoneGroupId !== groupId) return;
-
-  const options = publicGemstoneOptionsSchema.parse(
-    await read("/catalog/gemstone-options?isCertified=false&page=1&limit=100"),
-  );
-  const optionsWithId = options.data.filter(({ id }) => id === optionId);
-  const option = optionsWithId[0];
-  if (optionsWithId.length !== 1 || option.status !== "ACTIVE" || option.isCertified ||
-      option.stoneCode !== "DIA_LAB_ROUND_050" || option.stoneType !== "LAB_GROWN_DIAMOND" ||
-      option.shape !== "ROUND" || /\b(?:auto\s*test|test payment)\b/i.test(option.name)) return;
-
-  return { optionId, name: option.name, slotNumber, variantId, targetSize, personalizationPackage };
-}
 
 export class PublicRingEstimateError extends Error {
   readonly status: 400 | 422 | 502;
@@ -141,10 +76,8 @@ export async function estimatePublicRing(
   const request = estimateRequestSchema.safeParse(input);
   if (!request.success) throw new PublicRingEstimateError(400, "Invalid estimate request");
   const { templateCode, templateId, variantId, targetSize, personalizationPackage, gemstoneOptionId, gemstoneSlotNumber, certifiedStone, maintenancePlan } = request.data;
-  if (gemstoneOptionId && gemstoneSlotNumber === undefined && (gemstoneOptionId !== verifiedStone.optionId || templateCode !== verifiedStone.templateCode ||
-      variantId !== verifiedStone.variantId || targetSize !== verifiedStone.targetSize ||
-      personalizationPackage !== verifiedStone.personalizationPackage)) {
-    throw new PublicRingEstimateError(422, "Unavailable gemstone estimate configuration");
+  if (gemstoneOptionId && gemstoneSlotNumber === undefined) {
+    throw new PublicRingEstimateError(422, "Choose the exact gemstone slot for this estimate");
   }
 
   const template = templateId
@@ -152,25 +85,23 @@ export async function estimatePublicRing(
     : (await listPublicRingTemplates(read)).find((item) => item.templateCode === templateCode);
   if (template?.templateCode !== templateCode) throw new PublicRingEstimateError(422, "Unavailable estimate template");
 
-  const { estimateConfigurations, packages, slots, standardStones } = await readPublicRingCatalogDetails(template.id, read);
+  const { estimateConfigurations, packages, slots, standardStones, gemstoneCompatibility } = await readPublicRingCatalogDetails(template.id, read);
   const variant = estimateConfigurations.find(({ id }) => id === variantId);
-  if (!variant || !packages.includes(personalizationPackage) || targetSize < variant.minSize || targetSize > variant.maxSize) {
+  if (!variant || variant.inStock === false || !packages.includes(personalizationPackage) ||
+      targetSize < variant.minSize || targetSize > variant.maxSize) {
     throw new PublicRingEstimateError(422, "Unavailable estimate configuration");
   }
 
   let stone: QuotedGemstone | undefined;
   if (gemstoneOptionId) {
-    if (standardStones !== undefined) {
-      stone = standardStones.find((option) => option.optionId === gemstoneOptionId &&
-        option.variantId === variantId && option.slotNumber === gemstoneSlotNumber);
-    } else if (variant.materialId === verifiedStone.materialId && gemstoneOptionId === verifiedStone.optionId &&
-        targetSize === verifiedStone.targetSize && personalizationPackage === verifiedStone.personalizationPackage &&
-        (gemstoneSlotNumber === undefined || gemstoneSlotNumber === verifiedStone.slotNumber)) {
-      stone = await readPublicStandardStone(template, { estimateVariants: [variant], packages, slots }, read);
-    }
+    stone = standardStones?.find((option) => option.optionId === gemstoneOptionId && option.variantId === variantId &&
+      option.slotNumber === gemstoneSlotNumber && option.inStock !== false);
     if (!stone) throw new PublicRingEstimateError(422, "Unavailable gemstone estimate configuration");
   }
-  if (certifiedStone && !optionalCertifiedSlots(slots).includes(certifiedStone.slotNumber)) {
+  if (certifiedStone && (!optionalCertifiedSlots(slots).includes(certifiedStone.slotNumber) ||
+      gemstoneCompatibility.state !== "complete" || !gemstoneCompatibility.stones.some((option) =>
+        option.isCertified && option.variantId === variantId && option.slotNumber === certifiedStone.slotNumber &&
+        option.optionId === certifiedStone.optionId && option.inStock !== false))) {
     throw new PublicRingEstimateError(422, "Unavailable certified gemstone slot");
   }
   const selectedStone = certifiedStone ?? stone;
@@ -197,8 +128,7 @@ export async function estimatePublicRing(
     targetSize,
     personalizationPackage,
     ...(certifiedStone ? { gemstoneSelections: [{ ...gemstoneSelections[0], certifiedGemstoneId: certifiedStone.id }] }
-      : stone && standardStones !== undefined ? { gemstoneSelections }
-      : { gemstoneOptionIds: stone ? [stone.optionId] : [] }),
+      : stone ? { gemstoneSelections } : { gemstoneOptionIds: [] }),
     ...(maintenancePlan && { maintenancePlan }),
   }));
   if (!pricing.success) throw new PublicRingEstimateError(502, "Invalid pricing estimate response");
@@ -210,11 +140,12 @@ export async function estimatePublicRing(
   if (selectedStone ? gemstoneLineItems.length !== 1 || gemstoneLine.gemstoneOptionId !== selectedStone.optionId ||
       gemstoneLine.price !== gemstonesPrice || gemstoneLine.certifiedGemstoneId !== certifiedStone?.id ||
       (certifiedStone && (gemstoneLine.slotNumber !== certifiedStone.slotNumber || gemstoneLine.priceVersionId !== certifiedStone.priceVersionId)) ||
-      (stone && (standardStones === undefined ? (personalizationFee !== 0 || resizeFee !== 0) : gemstoneLine.slotNumber !== stone.slotNumber))
+      (stone && gemstoneLine.slotNumber !== stone.slotNumber)
     : gemstoneLineItems.length !== 0 || gemstonesPrice !== 0) {
     throw new PublicRingEstimateError(certifiedStone ? 422 : 502, "Inconsistent gemstone estimate");
   }
-  if (Boolean(maintenancePlan) !== (maintenancePlanFee > 0) ||
+  if ((personalizationPackage === "NONE" && personalizationFee !== 0) || (!resizing && resizeFee !== 0) ||
+      Boolean(maintenancePlan) !== (maintenancePlanFee > 0) ||
       baseBlankPrice + gemstonesPrice + personalizationFee + resizeFee + maintenancePlanFee !== estimatedTotal) {
     throw new PublicRingEstimateError(502, "Inconsistent pricing estimate total");
   }

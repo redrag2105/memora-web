@@ -35,6 +35,12 @@ Kiểm tra trình duyệt phát hiện nút Info chồng lên vùng click của 
 - Chromium compared the Landing navbar geometry and footer styling with 12 routes, including loaded Cart and Orders. Cart also passed layout checks at 11 widths from 320 to 1920 px. Controlled responses exercised Design Code preview, expiry and service errors, import proof, selection preservation, the Guest preview and menu focus. No live import was attempted.
 - The final Webpack production build, TypeScript, scoped ESLint and all 445 tests passed. Repository-wide ESLint still reports existing issues in legacy 3D and utility files.
 
+## Gemstone integration and navigation
+
+- The deployed BAR_001_SW catalog publishes gemstone compatibility only for Yellow Gold 18K. Its two optional slots each have three standard options and access to the same two priced certified units. The four other storefront variants have empty mappings and no certified stock. The scoped reports and live quote verification are in [Gemstone and navigation verification](GEMSTONE_NAVIGATION_REPORT.md).
+- Studio trusts exact variant, slot ID and gemstone mappings. It distinguishes incomplete metadata, unavailable prices and empty availability. The historical White Gold exception is gone. The one-stone Web flow, authoritative quote validation, ownership and certified price-version checks still apply.
+- Collection CTA navigation no longer waits for GSAP or creates an overlay. Next and the browser own route scrolling. Studio model metadata loads independently, and product detail streams the preview separately. The shared Storefront frame stays mounted while destination loaders render. Runtime consultation flags still resolve at request time.
+
 ## Cart selection and bulk removal
 
 - Account and Guest Cart can select every manageable ring. Select all reports mixed selection and refresh retains every eligible ID while the cart identity matches. Three or more selected rings stay selected for management and show the two-ring limit in Order Summary. Stock, review eligibility, and pricing stay independent of removal permission.

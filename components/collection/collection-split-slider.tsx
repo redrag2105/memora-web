@@ -8,8 +8,6 @@ import { collectionSlides } from "@/components/collection/collection-data";
 import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
 import { useCollectionSlider } from "@/components/collection/use-collection-slider";
 import { tw } from "@/lib/ui/memora-tw";
-import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap-setup";
-import { COLLECTION_TRANSITION_FLAG } from "@/components/page-transition-layer";
 
 export function CollectionSplitSlider() {
   const {
@@ -24,35 +22,6 @@ export function CollectionSplitSlider() {
   } = useCollectionSlider(collectionSlides);
 
   const activeSlide = collectionSlides[activeIndex];
-
-  useGSAP(
-    () => {
-      const root = rootRef.current;
-      if (
-        !root ||
-        sessionStorage.getItem(COLLECTION_TRANSITION_FLAG) !== "pending"
-      ) {
-        return;
-      }
-
-      if (prefersReducedMotion()) {
-        gsap.set(root, { autoAlpha: 1 });
-        return;
-      }
-
-      gsap.fromTo(
-        root,
-        { autoAlpha: 0 },
-        {
-          autoAlpha: 1,
-          duration: 0.85,
-          delay: 0.08,
-          ease: "power3.out",
-        },
-      );
-    },
-    { scope: rootRef },
-  );
 
   return (
     <main
@@ -187,6 +156,7 @@ export function CollectionSplitSlider() {
                   </p>
                   <Link
                     href={`/collection/${slide.id}`}
+                    prefetch={index === activeIndex ? undefined : false}
                     tabIndex={index === activeIndex ? undefined : -1}
                     className={cn(
                       tw.btnOutline,

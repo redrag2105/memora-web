@@ -12,15 +12,19 @@ export const certifiedStoneSelection = z.strictObject({
 export const certifiedStoneView = certifiedStoneSelection.extend({
   certificate: label, provider: label.optional(), price: z.int().positive(),
 });
+const inventoryIdentity = z.object({ id, gemstoneOptionId: id, status: z.string() });
+const inventoryStone = inventoryIdentity.extend({
+  status: z.literal("AVAILABLE"), certificateProvider: z.string().optional(), certificateNumber: label,
+  saleAmount: z.int().positive(), currency: z.literal("VND"), priceVersionId: id,
+});
 const availability = z.object({ statusCode: z.literal(200), data: z.object({
-  items: z.array(z.object({
-    id, gemstoneOptionId: id, status: z.literal("AVAILABLE"),
-    certificateProvider: z.string().optional(), certificateNumber: z.string().optional(),
-    saleAmount: z.number().optional(), currency: z.string().optional(), priceVersionId: z.string().optional(),
-  })).max(maxPageSize),
+  items: z.array(z.unknown()).max(maxPageSize),
   total: z.int().nonnegative(),
 }) });
-export const certifiedStonePage = z.object({ items: z.array(certifiedStoneView).max(maxPageSize), nextOffset: offset.nullable() });
+export const certifiedStonePage = z.object({
+  items: z.array(certifiedStoneView).max(maxPageSize), nextOffset: offset.nullable(),
+  total: offset, unpriced: offset, withheld: offset,
+});
 const queryInteger = z.string().regex(/^\d{1,10}$/).transform(Number).pipe(offset);
 export const certifiedStoneQuery = z.strictObject({
   templateId: id, variantId: id, offset: queryInteger, slotNumber: queryInteger,
@@ -35,24 +39,39 @@ export function optionalCertifiedSlots(slots: { slotNumber: number; isRequired: 
 
 export async function readPublicCertifiedStones(input: z.infer<typeof certifiedStoneQuery>, read: (path: string) => Promise<unknown>) {
   const { templateId, variantId, slotNumber, offset: start } = input;
-  const { slots, estimateConfigurations } = await readPublicRingCatalogDetails(templateId, read);
+  const { slots, estimateConfigurations, gemstoneCompatibility } = await readPublicRingCatalogDetails(templateId, read);
   if (!optionalCertifiedSlots(slots).includes(slotNumber) || !estimateConfigurations.some(({ id }) => id === variantId)) return;
+  if (gemstoneCompatibility.state !== "complete") throw new Error("Gemstone compatibility is incomplete");
+  const options = new Set(gemstoneCompatibility.stones.filter((stone) =>
+    stone.variantId === variantId && stone.slotNumber === slotNumber && stone.isCertified && stone.inStock !== false)
+    .map(({ optionId }) => optionId));
+  if (!options.size) return { items: [], nextOffset: null, total: 0, unpriced: 0, withheld: 0 };
 
   const params = new URLSearchParams({ templateVariantId: variantId, slotNumber: String(slotNumber),
     limit: String(maxPageSize), offset: String(start) });
   const { data } = availability.parse(await read(`/inventory/certified-gemstones/availability?${params}`));
-  const ids = new Set(data.items.map(({ id }) => id));
-  if (ids.size !== data.items.length || (data.items.length && data.total < start + data.items.length)) {
+  if ((data.items.length && data.total < start + data.items.length) || (!data.items.length && start < data.total)) {
     throw new Error("Inconsistent certified gemstone availability");
   }
-  const items = data.items.flatMap((stone) => {
-    if (stone.currency !== "VND") return [];
-    const result = certifiedStoneView.safeParse({
-      id: stone.id, optionId: stone.gemstoneOptionId, slotNumber, priceVersionId: stone.priceVersionId,
-      certificate: stone.certificateNumber, provider: stone.certificateProvider || undefined, price: stone.saleAmount,
-    });
-    return result.success ? [result.data] : [];
+  const ids = new Set<string>();
+  let unpriced = 0;
+  let withheld = 0;
+  const items = data.items.flatMap((raw) => {
+    const identity = inventoryIdentity.safeParse(raw).data;
+    if (identity && ids.has(identity.id)) throw new Error("Inconsistent certified gemstone availability");
+    if (identity) ids.add(identity.id);
+    if (!identity || !options.has(identity.gemstoneOptionId)) { withheld++; return []; }
+    if (identity.status !== "AVAILABLE") return [];
+    const stone = inventoryStone.safeParse(raw);
+    if (!stone.success) {
+      if (stone.error.issues.every(({ path }) => ["saleAmount", "priceVersionId", "currency"].includes(String(path[0]))) &&
+          z.object({ currency: z.literal("VND").optional() }).safeParse(raw).success) unpriced++;
+      else withheld++;
+      return [];
+    }
+    return [{ id: stone.data.id, optionId: stone.data.gemstoneOptionId, slotNumber, priceVersionId: stone.data.priceVersionId,
+      certificate: stone.data.certificateNumber, provider: label.safeParse(stone.data.certificateProvider).data, price: stone.data.saleAmount }];
   });
   const nextOffset = start + data.items.length;
-  return { items, nextOffset: data.items.length && nextOffset < data.total ? nextOffset : null };
+  return { items, nextOffset: nextOffset < data.total ? nextOffset : null, total: data.total, unpriced, withheld };
 }

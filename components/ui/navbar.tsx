@@ -1,6 +1,7 @@
 "use client";
 
 import { subscribeScroll } from "@/components/landing/lenis-scroll-bridge";
+import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
@@ -119,21 +120,21 @@ export function Navbar({ pathname }: { pathname: string }) {
               aria-current={current(collectionPath)}
               className={primaryNavLink}
             >
-              Collection
+              Collection <CollectionLinkProgress className="absolute -right-[1.15rem]" />
             </Link>
             <Link
               href={ordersPath}
               aria-current={current(ordersPath)}
               className={primaryNavLink}
             >
-              Orders
+              Orders <CollectionLinkProgress className="absolute -right-[1.15rem]" />
             </Link>
             <Link
               href="/about"
               aria-current={current("/about")}
               className={primaryNavLink}
             >
-              About
+              About <CollectionLinkProgress className="absolute -right-[1.15rem]" />
             </Link>
           </nav>
 
@@ -228,7 +229,7 @@ export function Navbar({ pathname }: { pathname: string }) {
                   className="nav-link-item block font-serif text-4xl leading-[1.1] text-txt-inverse transition-colors duration-300 hover:text-ring-accent aria-[current]:text-ring-accent md:text-6xl"
                   onClick={closeMenu}
                 >
-                  {link.label}
+                  <span className="inline-flex items-center gap-3">{link.label}<CollectionLinkProgress /></span>
                 </Link>
               </div>
             ))}
@@ -280,7 +281,7 @@ export function Navbar({ pathname }: { pathname: string }) {
   );
 }
 
-const primaryNavLink = "inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent aria-[current]:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent";
+const primaryNavLink = "relative inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent aria-[current]:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent";
 const navIcon = "grid size-11 cursor-pointer place-items-center rounded-full text-txt-inverse/80 transition-colors hover:bg-white/8 hover:text-ring-accent aria-[current]:text-ring-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-accent";
 
 function QuickAccountLink({

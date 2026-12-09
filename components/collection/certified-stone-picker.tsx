@@ -25,14 +25,18 @@ export function CertifiedStonePicker({ templateId, variantId, slotNumber, select
   return (
     <div className="mt-4 min-w-0 space-y-3">
       <div className="flex flex-wrap gap-2">
-        {pending && <p role="status" className="text-sm text-shop-muted">Loading certified stones…</p>}
-        {failure && <button type="button" className={actionClass} onClick={refresh}>Retry availability</button>}
+        {failure && <button type="button" className={actionClass} onClick={refresh}>Try again</button>}
         {selected && <button type="button" className={actionClass} onClick={() => onSelect()}>Remove certified stone</button>}
       </div>
       {selected && <p role="status" className="wrap-anywhere text-sm font-semibold">
         Selected certificate {selected.provider} {selected.certificate} · {formatVND(selected.price)}
       </p>}
-      {failure && <p role="alert" className="text-sm text-red-800">Certified stone availability could not be checked. Try again.</p>}
+      {pending && <div role="status" className="grid gap-2 sm:grid-cols-2">
+        <span className="sr-only">Loading certified stones…</span>
+        <span aria-hidden className="h-11 rounded-lg bg-customer-disabled motion-safe:animate-pulse" />
+        <span aria-hidden className="h-11 rounded-lg bg-customer-disabled motion-safe:animate-pulse" />
+      </div>}
+      {failure && <p role="alert" className="text-sm text-red-800">Gemstone options are temporarily unavailable.</p>}
       {result && (
         <div aria-busy={pending} className="grid min-w-0 gap-2">
           {result.items.length ? <ul className="grid max-h-72 gap-2 overflow-y-auto p-1 sm:grid-cols-2">
@@ -43,8 +47,9 @@ export function CertifiedStonePicker({ templateId, variantId, slotNumber, select
                 {stone.provider} {stone.certificate} · {formatVND(stone.price)}
               </button>
             </li>)}
-          </ul> : <p role="status" className="text-sm">{offset || result.nextOffset
-            ? "No priced certificates on this page." : "No priced certified stones are available for this ring."}</p>}
+          </ul> : <p role="status" className="text-sm">{result.withheld
+            ? "Some certificates could not be verified." : result.unpriced ? "These certificates do not have a verified price yet."
+              : result.total ? "No selectable certificates on this page." : "No certified gemstones available for this selection."}</p>}
           {result.nextOffset !== null && <button type="button" className={`w-fit ${actionClass}`} disabled={pending}
             onClick={() => setOffset(result.nextOffset ?? 0)}>Next stones</button>}
         </div>

@@ -84,7 +84,7 @@ export async function editCartDesign(request: Request, scope: "guest" | "account
       return json(receipt);
     }
     if (current.gemstoneSelections.length > 1) return failure("This design has more than one gemstone. Contact Memora to change it.", 409);
-    const ring = await loadStudioRing(template);
+    const ring = await loadStudioRing(template, undefined, undefined, { skipModel: true });
     if (!ring.variants.some(({ id }) => id === current.templateVariantId)) return failure("The saved material is no longer available.", 409);
     const stone = current.gemstoneSelections[0];
     let certified;
@@ -98,9 +98,7 @@ export async function editCartDesign(request: Request, scope: "guest" | "account
       }
       if (!certified) return failure("The saved certified stone could not be verified. The design is still in your cart.", 409);
     } else if (stone && !ring.standardStones?.some(({ variantId, optionId, slotNumber }) =>
-      variantId === current.templateVariantId && optionId === stone.gemstoneOptionId && slotNumber === stone.slotNumber) &&
-      !(ring.standardStone?.variantId === current.templateVariantId && ring.standardStone.optionId === stone.gemstoneOptionId &&
-        ring.standardStone.slotNumber === stone.slotNumber)) {
+      variantId === current.templateVariantId && optionId === stone.gemstoneOptionId && slotNumber === stone.slotNumber)) {
       return failure("The saved gemstone could not be verified. The design is still in your cart.", 409);
     }
     return json(cartDesignEditor.parse({ ring, seed: {

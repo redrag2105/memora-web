@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ShoppingBag } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { z } from "zod";
+import { useCatalogRequest } from "@/components/collection/use-catalog-request";
+import { StudioModelLoading } from "@/components/shop-3d/studio-model-loading";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { CartDesignSeed } from "@/lib/catalog/cart-design";
 import { PublicRingEstimate, type PublicRingStudioStep, type StudioRingProgress } from "@/components/collection/public-ring-estimate";
@@ -76,7 +79,9 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
   const active = items.find(({ id }) => id === activeId) ?? items[0];
   const activeProgress = progress[active.id];
   const current = steps[stepIndex];
-  const modelUrl = active.ring?.modelUrl;
+  const model = useCatalogRequest(active.ring && !active.ring.modelUrl
+    ? `/api/catalog/studio?ring=${active.ring.templateId}&part=model` : undefined);
+  const modelUrl = active.ring?.modelUrl ?? z.object({ modelUrl: z.url() }).safeParse(model.data).data?.modelUrl;
   const material = activeProgress?.material ?? active.saved?.material ?? "";
   const metal = inferMetalOption(material);
   const studioConfig: RingStudioConfig = {
@@ -245,7 +250,8 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
       <RingCanvasErrorBoundary key={modelUrl ?? active.id} fallback={<PreviewUnavailable />}>
         <DesignerStage studioConfig={studioConfig} motionRef={motionRef} washRef={washRef}
           handStageRef={handStageRef} handImageRef={handImageRef} lightSweepRef={lightSweepRef}
-          previewFallback={modelUrl ? undefined : <PreviewUnavailable saved={Boolean(active.saved)} />} showEngravingControls={false} />
+          previewFallback={modelUrl ? undefined : model.loading ? <StudioModelLoading forceShow /> :
+            <PreviewUnavailable saved={Boolean(active.saved)} />} showEngravingControls={false} />
       </RingCanvasErrorBoundary>
       <DesignerHeader productName={active.ring?.name ?? active.saved?.name ?? initialRing.name}
         collectionHref={collectionHref} headerRef={headerRef} backLabel={edit ? "Back to cart" : undefined}

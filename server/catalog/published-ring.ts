@@ -9,9 +9,8 @@ import {
   type PublicCatalogMaterial,
   type PublicRingTemplate,
 } from "@/lib/catalog/public-catalog";
-import { readPublishedCollectionPieces } from "@/lib/catalog/published-collection";
-import { MemoraPublicApiError, readCachedMemoraCatalog } from "@/lib/memora-public-api";
-import { readPublicStandardStone } from "@/lib/catalog/public-ring-estimate";
+import { readPublishedCollectionPieceMaterial, readPublishedCollectionPieces } from "@/lib/catalog/published-collection";
+import { MemoraPublicApiError, readCachedMemoraCatalog, readMemoraPublicApi } from "@/lib/memora-public-api";
 import { optionalCertifiedSlots } from "@/lib/catalog/public-certified-stones";
 import { studioChapters, type StudioChapter, type StudioCollection, type StudioRing } from "@/lib/catalog/studio-retail";
 import { getCollectionChapterById } from "@/components/collection/collection-data";
@@ -19,6 +18,8 @@ import { getCollectionChapterById } from "@/components/collection/collection-dat
 export const loadPublishedCollection = cache((id: string) =>
   readPublishedCollectionPieces(id, readCachedMemoraCatalog),
 );
+export const loadPublishedCollectionPieceMaterial = cache((id: string, ring: PublicRingTemplate) =>
+  readPublishedCollectionPieceMaterial(id, ring, readCachedMemoraCatalog));
 
 export const loadPublishedRing = cache(async (id: string) => {
   try {
@@ -29,28 +30,30 @@ export const loadPublishedRing = cache(async (id: string) => {
   }
 });
 
-export function loadPublishedRingModel(ring: PublicRingTemplate) {
+export const loadPublishedRingModel = cache((ring: PublicRingTemplate) => {
   return readPublicRingModelUrl(ring, readCachedMemoraCatalog).catch(() => undefined);
-}
+});
 
 export async function loadStudioRing(
   ring: PublicRingTemplate, chapter?: StudioChapter, material?: PublicCatalogMaterial["materialCode"],
+  options: { skipModel?: boolean; fresh?: boolean } = {},
 ): Promise<StudioRing> {
   const [view, modelUrl] = await Promise.all([
-    readPublicRingSpecificationView(ring, readCachedMemoraCatalog, material),
-    loadPublishedRingModel(ring),
+    readPublicRingSpecificationView(ring, options.fresh ? readMemoraPublicApi : readCachedMemoraCatalog, material),
+    options.skipModel ? undefined : loadPublishedRingModel(ring),
   ]);
   const specs = view.state === "complete" ? view.specifications : undefined;
   const variants = specs?.estimateVariants ?? [];
-  const standardStone = specs && specs.standardStones === undefined
-    ? await readPublicStandardStone(ring, specs, readCachedMemoraCatalog).catch(() => undefined) : undefined;
   return {
     templateCode: storefrontTemplateCodeSchema.parse(ring.templateCode), templateId: ring.id, name: ring.name, chapter,
     modelUrl, variants, packages: specs?.packages ?? [],
     defaultVariantId: material ? variants.find(({ id }) => id === specs?.preferredEstimateVariantId)?.id ?? variants[0]?.id ?? null : undefined,
-    standardStone: standardStone && variants.some(({ id }) => id === standardStone.variantId) ? standardStone : undefined,
     standardStones: specs?.standardStones,
     certifiedSlots: specs ? optionalCertifiedSlots(specs.slots) : [],
+    certifiedOptions: specs?.gemstoneCompatibility.state === "complete"
+      ? specs.gemstoneCompatibility.stones.filter(({ isCertified, inStock }) => isCertified && inStock !== false)
+        .map(({ variantId, slotNumber, optionId }) => ({ variantId, slotNumber, optionId }))
+      : undefined,
   };
 }
 

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { Suspense, use, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -47,10 +47,22 @@ function previewColor(material: PieceMaterial) {
   return metalPreviewColor(material.name, material.code);
 }
 
+function ProductModel({ model, config }: {
+  model: Promise<string | undefined>;
+  config: ReturnType<typeof collectionProductToStudioConfig>;
+}) {
+  const modelUrl = use(model);
+  return modelUrl ? <RingCanvasErrorBoundary key={modelUrl} fallback={<UnavailablePreview />}>
+    <RingEditorCanvas config={{ ...config, modelUrl }} showEngravingControls={false} offsetX={0.16}
+      variant="preview" className="relative z-10 h-full! w-full!" />
+  </RingCanvasErrorBoundary> : <UnavailablePreview />;
+}
+
 type ProductDetailPageProps = {
   slide: CollectionSlide;
   product: CollectionProduct;
   siblings: CollectionProduct[];
+  model: Promise<string | undefined>;
   published: {
     initialMaterial: PieceMaterial;
     materials: PieceMaterial[];
@@ -66,6 +78,7 @@ export function ProductDetailPage({
   slide,
   product,
   siblings,
+  model,
   published,
 }: ProductDetailPageProps) {
   const rootRef = useRef<HTMLElement>(null);
@@ -137,17 +150,9 @@ export function ProductDetailPage({
             style={{ backgroundColor: slide.tone }}
           >
             <div className="pointer-events-none absolute inset-0 z-1 bg-[radial-gradient(ellipse_60%_50%_at_50%_42%,rgba(255,255,255,0.55),transparent_72%),linear-gradient(180deg,rgba(255,255,255,0.2)_0%,transparent_40%,rgba(10,21,25,0.06)_100%)]" />
-            {studioConfig.modelUrl ? (
-              <RingCanvasErrorBoundary key={studioConfig.modelUrl} fallback={<UnavailablePreview />}>
-                <RingEditorCanvas
-                  config={studioConfig}
-                  showEngravingControls={false}
-                  offsetX={0.16}
-                  variant="preview"
-                  className="relative z-10 h-full! w-full!"
-                />
-              </RingCanvasErrorBoundary>
-            ) : <UnavailablePreview />}
+            <Suspense fallback={<StudioModelLoading forceShow />}>
+              <ProductModel model={model} config={studioConfig} />
+            </Suspense>
             {published.materials.length > 1 && (
               <fieldset className="absolute inset-x-3 bottom-5 z-20 mx-auto max-w-[38rem] touch-auto sm:bottom-8">
                 <legend className={cn(tw.label, "mx-auto mb-2.5 text-ring-primary/75")}>Material</legend>

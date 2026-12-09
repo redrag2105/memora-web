@@ -2,6 +2,7 @@
 
 import { useRef } from "react";
 import Link from "next/link";
+import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
 import { ArrowUpRight } from "lucide-react";
 import {
   gsap,
@@ -209,22 +210,18 @@ export function AvantHero() {
               <div className="flex items-center gap-4 max-sm:flex-wrap">
                 <Link
                   data-hero-reveal
-                  data-page-transition="collection"
-                  data-page-transition-color="#fffaf6"
-                  data-page-transition-fill="#fbfaf5"
                   href="/collection"
                   className={cn(
                     tw.btnPrimary,
                     "inline-flex min-w-[220px] items-center justify-center gap-2.5 px-7 py-3.5",
                   )}
                 >
-                  <span data-page-transition-content>Browse rings</span>
-                  <ArrowUpRight
-                    data-page-transition-content
+                  <span>Browse rings</span>
+                  <CollectionLinkProgress><ArrowUpRight
                     className="size-4"
                     strokeWidth={1.7}
                     aria-hidden="true"
-                  />
+                  /></CollectionLinkProgress>
                 </Link>
                 <DesignCodeLookup />
                 <div

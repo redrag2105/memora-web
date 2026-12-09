@@ -11,8 +11,6 @@ import "./globals.css";
 import { ConsultationLauncher } from "@/components/account/consultation-launcher";
 import { Toaster } from "@/components/ui/sonner";
 import { StorefrontFrame } from "@/components/ui/storefront-frame";
-import { ScrollManager } from "@/components/scroll-manager";
-import { PageTransitionLayer } from "@/components/page-transition-layer";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 import { isGuestConsultationEnabled } from "@/server/guest/config";
 
@@ -53,6 +51,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Standalone deployments inject consultation capability flags at runtime.
   await connection();
   const accountConsultation = isAccountConsultationEnabled();
   const guestConsultation = isGuestConsultationEnabled();
@@ -62,8 +61,6 @@ export default async function RootLayout({
       className={`${lato.variable} ${gretha.variable} ${articulat.variable} ${geistMono.variable}`}
     >
       <body suppressHydrationWarning className="antialiased">
-        <ScrollManager />
-        <PageTransitionLayer />
         <NuqsAdapter><StorefrontFrame>{children}</StorefrontFrame></NuqsAdapter>
         {accountConsultation || guestConsultation
           ? <ConsultationLauncher accountEnabled={accountConsultation} guestEnabled={guestConsultation} />

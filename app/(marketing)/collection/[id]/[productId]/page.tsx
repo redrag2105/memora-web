@@ -62,7 +62,7 @@ export default async function CollectionProductDetailRoute({
   const ringRead = loadPublishedRing(productId);
   const model = ringRead.then((ring) => ring && loadPublishedRingModel(ring));
   const specifications = ringRead.then((ring) => ring && readPublicRingSpecificationView(ring, readCachedMemoraCatalog));
-  const [ctx, model3dUrl, view] = await Promise.all([piece, model, specifications]);
+  const [ctx, view] = await Promise.all([piece, specifications]);
   if (!ctx) notFound();
   const { collection, ring, chapter } = ctx;
   const material = collection.material;
@@ -92,7 +92,8 @@ export default async function CollectionProductDetailRoute({
   return <ProductDetailPage
     key={`${ring.id}:${initialMaterial.code}`}
     slide={{ ...chapter, products }}
-    product={{ ...collectionProduct(ring, initialMaterial.name), model3dUrl }}
+    product={collectionProduct(ring, initialMaterial.name)}
+    model={model}
     siblings={products.filter(({ id }) => id !== ring.id)}
     published={{ initialMaterial, materials, specs }}
   />;

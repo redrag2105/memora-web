@@ -1,27 +1,38 @@
 import { publicCatalogMaterialCodeSchema, publicRingTemplateIdSchema } from "@/lib/catalog/public-catalog";
 import { studioChapterSchema } from "@/lib/catalog/studio-retail";
-import { loadPublishedCollection, loadPublishedRing, loadStudioCollections, loadStudioRing } from "@/server/catalog/published-ring";
+import { loadPublishedCollectionPieceMaterial, loadPublishedRing, loadPublishedRingModel, loadStudioCollections, loadStudioRing } from "@/server/catalog/published-ring";
 
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const chapter = studioChapterSchema.safeParse(query.get("chapter")).data;
   const material = publicCatalogMaterialCodeSchema.safeParse(query.get("material")).data;
   const id = publicRingTemplateIdSchema.safeParse(query.get("ring")).data;
+  const part = query.get("part");
+  if (part && (!id || (part !== "model" && part !== "gemstones"))) {
+    return Response.json({ error: "Choose a published ring." }, { status: 400 });
+  }
   if ((!id && query.has("ring")) || (!chapter && query.has("chapter")) || (!material && query.has("material"))) {
     return Response.json({ error: "Choose a published ring." }, { status: 400 });
   }
 
   try {
     if (!id) return Response.json(await loadStudioCollections(chapter));
-    const [ring, collection] = await Promise.all([
-      loadPublishedRing(id), chapter ? loadPublishedCollection(chapter) : null,
-    ]);
+    const ring = await loadPublishedRing(id);
+    const collection = chapter && ring ? await loadPublishedCollectionPieceMaterial(chapter, ring) : null;
     if (collection?.state === "unavailable") throw new Error("Published collection unavailable");
-    if (!ring || (collection && (collection.state !== "ready" || !collection.matches.some((item) => item.id === ring.id)))) {
+    if (!ring || (collection && collection.state !== "ready")) {
       return Response.json({ error: "This ring is unavailable." }, { status: 404 });
     }
-    const selected = await loadStudioRing(ring, chapter, material ?? collection?.material.materialCode);
-    return Response.json(selected);
+    if (part === "model") {
+      const modelUrl = await loadPublishedRingModel(ring);
+      return modelUrl ? Response.json({ modelUrl }) : Response.json({ error: "The 3D preview is temporarily unavailable." }, { status: 502 });
+    }
+    const selected = await loadStudioRing(ring, chapter, material ?? collection?.material.materialCode,
+      { skipModel: part === "gemstones", fresh: part === "gemstones" });
+    if (part === "gemstones" && selected.standardStones === undefined) {
+      return Response.json({ error: "Gemstone options are temporarily unavailable." }, { status: 502 });
+    }
+    return Response.json(selected, part === "gemstones" ? { headers: { "Cache-Control": "no-store" } } : undefined);
   } catch {
     return Response.json({ error: "Ring details are temporarily unavailable." }, { status: 502 });
   }

@@ -28,6 +28,28 @@ export type PublishedCollectionPieces =
   | { state: "unmapped" }
   | { state: "unavailable" };
 
+export async function readPublishedCollectionPieceMaterial(
+  id: string, ring: PublicRingTemplate, read: (path: string) => Promise<unknown>,
+) {
+  const code = isCollectionChapter(id) && codeByChapter[id];
+  if (!code) return { state: "unmapped" as const };
+  try {
+    const collection = detail.parse(await read(`/catalog/collections/${code}`)).data;
+    if (collection.code !== code ||
+        new Set(collection.templates.map(({ templateId }) => templateId)).size !== collection.templates.length) {
+      return { state: "unavailable" as const };
+    }
+    const member = collection.templates.find(({ templateId, templateCode }) => templateId === ring.id && templateCode === ring.templateCode);
+    if (!member) return { state: "unmapped" as const };
+    const [variants, materials] = await Promise.all([readPublicRingVariants(ring.id, read), listPublicCatalogMaterials(read)]);
+    const material = materials.find(({ id }) => variants.some((variant) => variant.materialId === id && member.variantIds.includes(variant.id)));
+    return material ? { state: "ready" as const, material } : { state: "unmapped" as const };
+  } catch (error) {
+    return error instanceof Error && "status" in error && error.status === 404 ? { state: "unmapped" as const }
+      : { state: "unavailable" as const };
+  }
+}
+
 export async function readPublishedCollectionPieces(
   id: string,
   read: (path: string) => Promise<unknown>,

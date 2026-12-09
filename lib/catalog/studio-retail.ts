@@ -36,15 +36,12 @@ export const studioRingSchema = z.object({
     inStock: z.boolean().optional(),
   })),
   packages: z.array(publicRingPackageSchema),
-  standardStone: z.object({
-    variantId: z.uuid(), optionId: z.uuid(), name: z.string(), slotNumber: z.number().int(),
-    targetSize: z.number(), personalizationPackage: publicRingPackageSchema,
-  }).optional(),
   standardStones: z.array(z.object({
     variantId: z.uuid(), optionId: z.uuid(), name: z.string(), slotNumber: z.int().nonnegative(),
     inStock: z.boolean().optional(),
   })).optional(),
   certifiedSlots: z.array(z.number().int()),
+  certifiedOptions: z.array(z.object({ variantId: z.uuid(), slotNumber: z.int().nonnegative(), optionId: z.uuid() })).optional(),
 });
 export type StudioRing = z.infer<typeof studioRingSchema>;
 
