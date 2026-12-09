@@ -17,8 +17,8 @@ import { CartCardSkeleton } from "./cart-item-card";
 export const cartAction = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2.5" });
 const summaryPanel = "min-w-0 rounded-[14px] border border-customer-border/35 bg-customer-surface p-5 sm:p-6";
 
-export function CartLayout({ count, items, busy, summary }: {
-  count?: number; items: ReactNode; busy?: boolean; summary?: ReactNode;
+export function CartLayout({ count, notice, toolbar, items, busy, summary }: {
+  count?: number; notice?: ReactNode; toolbar?: ReactNode; items: ReactNode; busy?: boolean; summary?: ReactNode;
 }) {
   const content = useRef<HTMLDivElement>(null);
   const summaryRail = useRef<HTMLElement>(null);
@@ -53,13 +53,19 @@ export function CartLayout({ count, items, busy, summary }: {
           </div>
           <Link href="/collection" className={cartAction}>Continue shopping <ArrowRight aria-hidden size={16} /></Link>
         </header>
-        <div ref={content} className={cn("mt-5 grid min-w-0 gap-6 sm:mt-7", summary &&
-          "min-[960px]:grid-cols-[minmax(0,1.85fr)_minmax(18rem,1fr)] lg:gap-8")}>
-          <section aria-label="Cart items" aria-busy={busy} className="min-w-0 space-y-3">{items}</section>
-          {summary && <aside ref={summaryRail} aria-label="Cart summary and tools"
-            className="grid min-w-0 self-start gap-3 [@media(min-width:960px)_and_(min-height:760px)]:sticky [@media(min-width:960px)_and_(min-height:760px)]:top-[min(6rem,calc(100dvh_-_var(--cart-summary-height,0px)_-_1rem))]">
-            {summary}
-          </aside>}
+        <div ref={content} className="mt-5 min-w-0 sm:mt-6">
+          {notice && <div className="mb-4">{notice}</div>}
+          {toolbar && <div className={cn("mb-2 min-w-0", summary && "min-[960px]:grid min-[960px]:grid-cols-[minmax(0,1.85fr)_minmax(18rem,1fr)] min-[960px]:gap-x-6 lg:gap-x-8")}>
+            <div className="min-w-0">{toolbar}</div>
+          </div>}
+          <div className={cn("grid min-w-0 gap-6", summary &&
+            "min-[960px]:grid-cols-[minmax(0,1.85fr)_minmax(18rem,1fr)] lg:gap-x-8")}>
+            <section aria-label="Cart items" aria-busy={busy} className="min-w-0 space-y-3">{items}</section>
+            {summary && <aside ref={summaryRail} aria-label="Cart summary and tools"
+              className="grid min-w-0 self-start gap-3 [@media(min-width:960px)_and_(min-height:760px)]:sticky [@media(min-width:960px)_and_(min-height:760px)]:top-[min(6rem,calc(100dvh_-_var(--cart-summary-height,0px)_-_1rem))]">
+              {summary}
+            </aside>}
+          </div>
         </div>
       </div>
     </main>
@@ -69,15 +75,24 @@ export function CartLayout({ count, items, busy, summary }: {
 export function CartSkeleton() {
   return <>
     <span role="status" className="sr-only">Loading your cart…</span>
-    <CartLayout busy items={<><CartCardSkeleton /><CartCardSkeleton /></>} summary={
-      <div aria-hidden className={cn(summaryPanel, "grid gap-5 motion-safe:animate-[pulse_1.65s_ease-in-out_infinite]")}>
+    <CartLayout busy toolbar={
+      <div aria-hidden className="flex h-11 items-center justify-between gap-4 motion-safe:animate-[pulse_1.65s_ease-in-out_infinite]">
+        <span className="h-6 w-24 rounded bg-customer-disabled" />
+        <span className="h-5 w-32 rounded bg-customer-disabled" />
+      </div>
+    } items={<><CartCardSkeleton /><CartCardSkeleton /></>} summary={<>
+      <div aria-hidden className={cn(summaryPanel, "grid gap-3 motion-safe:animate-[pulse_1.65s_ease-in-out_infinite]")}>
         <span className="h-7 w-40 rounded bg-customer-disabled" />
         <span className="h-4 w-28 rounded bg-customer-disabled" />
-        <span className="h-8 w-full rounded bg-customer-disabled" />
+        <div className="mt-1 flex items-center justify-between gap-4 border-t border-customer-border/25 pt-3">
+          <span className="h-4 w-24 rounded bg-customer-disabled" />
+          <span className="h-6 w-20 rounded bg-customer-disabled" />
+        </div>
         <span className="h-11 w-full rounded-lg bg-customer-disabled" />
         <span className="mx-auto h-3 w-2/3 rounded bg-customer-disabled" />
       </div>
-    } />
+      <div aria-hidden className="h-[4.5rem] rounded-[14px] border border-customer-border/30 bg-customer-disabled" />
+    </>} />
   </>;
 }
 
@@ -100,31 +115,27 @@ export function CartError({ message, children }: { message?: string; children: R
   </div>;
 }
 
-export function CartSelection({ count }: { count: number }) {
-  return <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-1">
-    <h2 className="font-serif text-2xl">Choose rings to order</h2>
-    <p aria-live="polite" className="text-sm text-customer-muted">{count} of 2 selected</p>
-    {count === 2 && <p className="w-full text-sm text-customer-muted">Deselect a ring to choose another.</p>}
-  </div>;
-}
-
-export function CartSummary({ selected, total, disabled, children }: {
-  selected: string[]; total: number | null; disabled: boolean; children: ReactNode;
+export function CartSummary({ selected, total, disabled, checking }: {
+  selected: string[]; total: number | null; disabled: boolean; checking: boolean;
 }) {
   const label = <>Continue to checkout <ArrowRight size={16} aria-hidden /></>;
+  const helper = !selected.length ? "Select a ring to continue."
+    : checking ? "Checking the latest price…"
+      : total === null ? "Estimated price is unavailable. Refresh your cart to try again."
+        : disabled ? "Checkout will be available when your cart is ready."
+          : "We’ll check the latest price at checkout.";
   return <div className={summaryPanel}>
     <h2 className="font-serif text-3xl">Order summary</h2>
-    <p className="mt-2 text-sm text-customer-muted">{selected.length ? `${selected.length} ${selected.length === 1 ? "ring" : "rings"} selected` : "Choose up to two rings to continue."}</p>
-    <div className="my-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-customer-border/25 pt-4" aria-live="polite">
+    <p className="mt-1 text-sm text-customer-muted">{selected.length ? `${selected.length} ${selected.length === 1 ? "ring" : "rings"} selected` : "No rings selected"}</p>
+    <div className="my-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-customer-border/25 pt-3" aria-live="polite">
       <span className="text-sm text-customer-muted">Estimated total</span>
-      <span className="min-w-0 text-lg font-semibold wrap-anywhere tabular-nums">{total === null ? "—" : formatVND(total)}</span>
+      <span className="min-w-0 text-xl font-semibold wrap-anywhere tabular-nums">{total === null ? "—" : formatVND(total)}</span>
     </div>
     {selected.length && !disabled ?
       <Button asChild variant="customer-primary" size="customer" className="w-full">
         <Link href={cartCheckoutHref(selected)}>{label}</Link>
       </Button> :
       <Button type="button" disabled variant="customer-primary" size="customer" className="w-full">{label}</Button>}
-    <p className="mt-3 text-center text-sm text-customer-muted">We’ll check the latest price at checkout.</p>
-    <div className="mt-2 flex flex-wrap justify-center gap-x-1">{children}</div>
+    <p className="mt-2.5 text-center text-sm text-customer-muted" role="status">{helper}</p>
   </div>;
 }

@@ -23,17 +23,17 @@ export function DesignCodeTicket(props: Parameters<typeof DesignCodePreview>[0])
 
   return (
     <section aria-labelledby={heading} data-design-ticket-open={open}
-      className="min-w-0 rounded-xl border border-customer-accent/35 bg-customer-accent/13 text-customer-ink motion-safe:transition-colors hover:border-customer-accent/55">
-      <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-x-2 px-3.5 py-1.5">
+      className="min-w-0 rounded-[14px] border border-customer-accent/35 bg-customer-accent/13 text-customer-ink motion-safe:transition-colors hover:border-customer-accent/55">
+      <div className="grid grid-cols-[auto_minmax(0,max-content)_2.75rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3.5 py-3">
         <button ref={trigger} type="button" aria-expanded={open} aria-controls={content} onClick={toggle}
-          className={cn(customerUi.focus, "grid min-h-11 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg text-left -outline-offset-2")}>
+          className={cn(customerUi.focus, "col-span-full row-start-1 grid min-h-11 cursor-pointer grid-cols-subgrid items-center rounded-lg text-left -outline-offset-2")}>
           <Ticket size={19} aria-hidden className="text-customer-warning" />
           <span className="grid min-w-0 gap-0.5">
             <span id={heading} className="text-sm font-semibold">Design Code</span>
             <span className="text-xs leading-tight text-customer-secondary">Preview a shared design</span>
           </span>
           <ChevronDown size={16} aria-hidden
-            className={cn("motion-safe:transition-transform motion-safe:duration-250", open && "rotate-180")} />
+            className={cn("col-start-5 motion-safe:transition-transform motion-safe:duration-250", open && "rotate-180")} />
         </button>
         <DesignCodeInfo />
       </div>
@@ -74,7 +74,7 @@ function DesignCodeInfo() {
     }}>
       <PopoverTrigger asChild>
         <button type="button" aria-label="How to use a Design Code"
-          className={cn(customerUi.focus, "grid size-11 cursor-pointer place-items-center rounded-full text-customer-secondary hover:text-customer-ink")}
+          className={cn(customerUi.focus, "relative z-10 col-start-3 row-start-1 grid size-11 cursor-pointer place-items-center rounded-full text-customer-secondary hover:text-customer-ink")}
           onPointerEnter={(event) => { if (event.pointerType === "mouse") reveal(); }}
           onPointerLeave={(event) => {
             if (event.pointerType === "mouse" && !event.currentTarget.matches(":focus-visible")) leave();

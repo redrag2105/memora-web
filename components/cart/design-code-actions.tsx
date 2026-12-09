@@ -12,7 +12,7 @@ const shortButton = "inline-flex min-h-10 items-center rounded-lg border border-
 const gatewayError = z.object({ error: z.string().min(1).max(250) });
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 
-export function DesignCodeActions({ scope, draftId, disabled = false, purpose = "DESIGN_CODE" }: {
+export function useDesignCodeAction({ scope, draftId, disabled = false, purpose = "DESIGN_CODE" }: {
   scope: "account" | "guest"; draftId: string; disabled?: boolean; purpose?: DraftSharePurpose;
 }) {
   const preview = purpose === "PREVIEW_LINK";
@@ -79,6 +79,11 @@ export function DesignCodeActions({ scope, draftId, disabled = false, purpose = 
     }
   }
 
+  return { preview, label, disabled, issued, pending, feedback, changeCode, copyCode };
+}
+
+export function DesignCodeActions({ action }: { action: ReturnType<typeof useDesignCodeAction> }) {
+  const { preview, label, disabled, issued, pending, feedback, changeCode, copyCode } = action;
   return (
     <div className="min-w-0">
       {issued ? <div className="space-y-3 rounded-2xl border border-ring-primary/15 bg-ring-background/40 p-3 sm:p-4">

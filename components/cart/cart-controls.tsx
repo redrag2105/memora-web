@@ -1,0 +1,118 @@
+"use client";
+
+import { useRef, useState, type ReactNode } from "react";
+import { Ellipsis, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import { DesignCodeActions, useDesignCodeAction } from "./design-code-actions";
+
+type CartDestructiveAction = { label: string; title: string; description: string; run: () => void };
+
+function CartOptions({ label, disabled, duplicate, share, destructive }: {
+  label: string; disabled: boolean; duplicate?: () => void; share?: ReactNode; destructive?: CartDestructiveAction;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState(false);
+  const [dialog, setDialog] = useState<"share" | "destructive" | null>(null);
+  function show(next: typeof dialog) {
+    setDialog(next);
+    setMenu(false);
+  }
+  const restore = (event: Event) => {
+    event.preventDefault();
+    trigger.current?.focus({ preventScroll: true });
+  };
+  const itemClass = "min-h-11 cursor-pointer px-3 font-medium focus:bg-customer-disabled/55 focus:text-customer-ink";
+
+  return <>
+    <DropdownMenu open={menu} onOpenChange={setMenu} modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button ref={trigger} type="button" variant="customer-icon" size="customer-icon" aria-label={label} disabled={disabled}>
+          <Ellipsis aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" collisionPadding={12} aria-label={label} inert={!menu}
+        className="z-[60] w-49 border border-customer-border/30 bg-customer-surface text-customer-ink shadow-sm ring-0 duration-180 motion-reduce:animate-none"
+        onCloseAutoFocus={(event) => { if (dialog) event.preventDefault(); }}>
+        {duplicate && <DropdownMenuItem className={itemClass} disabled={disabled}
+          onSelect={duplicate}>Duplicate design</DropdownMenuItem>}
+        {share && <DropdownMenuItem className={itemClass} disabled={disabled}
+          onSelect={() => show("share")}>Share design</DropdownMenuItem>}
+        {destructive && <DropdownMenuItem variant="destructive" disabled={disabled}
+          className={cn(itemClass, "data-[variant=destructive]:text-customer-error data-[variant=destructive]:focus:text-customer-error")}
+          onSelect={() => show("destructive")}>{destructive.label}</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+    {share && <Dialog open={dialog === "share"} onOpenChange={(open) => { if (!open) setDialog(null); }}>
+      <DialogContent appearance="customer" onCloseAutoFocus={restore}>
+        <DialogHeader>
+          <DialogTitle>Share design</DialogTitle>
+          <DialogDescription>Manage the preview link and Design Code for this ring.</DialogDescription>
+        </DialogHeader>
+        <div className="grid min-w-0 gap-3">{share}</div>
+      </DialogContent>
+    </Dialog>}
+    {destructive && <AlertDialog open={dialog === "destructive"} onOpenChange={(open) => { if (!open) setDialog(null); }}>
+      <AlertDialogContent appearance="customer" className="wrap-anywhere" onCloseAutoFocus={restore}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{destructive.title}</AlertDialogTitle>
+          <AlertDialogDescription>{destructive.description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" disabled={disabled} onClick={destructive.run}>{destructive.label}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>}
+  </>;
+}
+
+export function CartItemOptions({ scope, draftId, name, disabled, sharingDisabled, duplicate, remove }: {
+  scope: "account" | "guest"; draftId: string; name: string; disabled: boolean;
+  sharingDisabled?: boolean; duplicate?: () => void; remove?: () => void;
+}) {
+  const shareLocked = disabled || Boolean(sharingDisabled);
+  const previewLink = useDesignCodeAction({ scope, draftId, disabled: shareLocked, purpose: "PREVIEW_LINK" });
+  const designCode = useDesignCodeAction({ scope, draftId, disabled: shareLocked });
+  return <CartOptions label={`More options for ${name}`} disabled={disabled} duplicate={duplicate}
+    share={!sharingDisabled && <>
+      <DesignCodeActions action={previewLink} />
+      <DesignCodeActions action={designCode} />
+    </>}
+    destructive={remove && {
+      label: "Remove ring", title: `Remove ${name}?`, run: remove,
+      description: scope === "account" ? "This saved ring will be removed from your cart. Any unused Design Code for this ring will be revoked."
+        : "This saved ring will be removed from your guest cart.",
+    }} />;
+}
+
+export function CartSelection({ count, refreshing, locked, refresh, clear, clearLocked }: {
+  count: number; refreshing: boolean; locked: boolean; refresh: () => void; clear?: () => void; clearLocked?: boolean;
+}) {
+  return <div className="flex flex-wrap items-center justify-between gap-x-2">
+    <h2 className="font-serif text-2xl">Your rings</h2>
+    <div className="ml-auto flex items-center gap-1">
+      <p aria-live="polite" className="mr-1 text-sm text-customer-muted">{count} of 2 selected</p>
+      <TooltipProvider><Tooltip>
+        <TooltipTrigger asChild>
+          <Button type="button" variant="customer-icon" size="customer-icon" aria-label="Refresh cart"
+            disabled={locked} aria-busy={refreshing} onClick={refresh}>
+            <RefreshCw aria-hidden className={cn(refreshing && "motion-safe:animate-spin")} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Refresh cart</TooltipContent>
+      </Tooltip></TooltipProvider>
+      {clear && <CartOptions label="Manage guest cart" disabled={locked || Boolean(clearLocked)} destructive={{
+        label: "Clear cart", title: "Clear your guest cart?", description: "All saved rings in this guest cart will be removed.", run: clear,
+      }} />}
+    </div>
+    {count === 2 && <p className="w-full text-sm text-customer-muted">Deselect a ring to choose another.</p>}
+  </div>;
+}

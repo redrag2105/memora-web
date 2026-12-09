@@ -4,10 +4,10 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { displayedCartEstimate, selectedCartEstimate } from "@/lib/catalog/cart-selection";
-import { CartError, CartLayout, CartSelection, CartSkeleton, CartSummary, EmptyCart, cartAction } from "@/components/cart/cart-layout";
+import { CartError, CartLayout, CartSkeleton, CartSummary, EmptyCart, cartAction } from "@/components/cart/cart-layout";
+import { CartItemOptions, CartSelection } from "@/components/cart/cart-controls";
 import { CartItemCard } from "@/components/cart/cart-item-card";
 import { canEditPlainGuestDraft } from "@/lib/catalog/guest-cart";
-import { DesignCodeActions } from "@/components/cart/design-code-actions";
 import { DesignCodeTicket } from "@/components/cart/design-code-ticket";
 import { useAccountCart } from "@/components/cart/use-account-cart";
 import { useCartPrices, type CartPrice } from "@/components/cart/use-cart-prices";
@@ -26,15 +26,23 @@ import { studioCartError } from "@/components/shop/designer/studio-cart-add";
 
 const cartButton = buttonVariants({ variant: "customer-secondary", size: "customer", className: "rounded-full" });
 const editButton = cartAction;
-const removeButton = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2 hover:text-customer-error" });
 
 const cartDialogMotion = "wrap-anywhere duration-180 data-open:zoom-in-100 data-closed:zoom-out-100 data-open:slide-in-from-top-1 data-closed:slide-out-to-top-1";
 
 const accountPackageName = { NONE: undefined, FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave" };
+
+function ringDetails(material: string, size: number, gemstoneCount: number) {
+  return [material, `Size ${size}`, ...(gemstoneCount ? [`${gemstoneCount} ${gemstoneCount === 1 ? "gemstone" : "gemstones"}`] : [])];
+}
+
+function ringServices(personalization?: string, memory?: boolean, care?: string) {
+  return [personalization, memory ? "Digital Memory" : "", care].filter((label): label is string => Boolean(label));
+}
+
 export default function CartPage() {
   const { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected, toggleSelection, previewPrice } = useAccountCart();
   const items = state.phase === "ready" ? state.account.cart.items : [];
-  const prices = useCartPrices(items.filter(({ reviewKey }) => reviewKey).map(({ draftId }) => draftId), previewPrice);
+  const { prices, pending: priceRequests } = useCartPrices(items.filter(({ reviewKey }) => reviewKey).map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (feedback?.focus && document.activeElement === document.body) feedbackRef.current?.focus({ preventScroll: true });
@@ -52,6 +60,8 @@ export default function CartPage() {
     <CartLayout
       count={state.phase === "ready" ? items.length : undefined}
       busy={cartLocked}
+      toolbar={state.phase === "ready" && items.length > 0 &&
+        <CartSelection count={selected.length} refreshing={refreshing} locked={cartLocked} refresh={() => void refresh()} />}
       items={<>
         {state.phase === "error" && <CartError message={state.access ? state.message : undefined}>
           <button type="button" className={cartButton} onClick={() => void refresh()}>Try again</button>
@@ -88,57 +98,32 @@ export default function CartPage() {
               </AlertDialogContent>
             </AlertDialog>
           </section>}
-          {items.length > 0 && <CartSelection count={selected.length} />}
           {items.length ? items.map((item) => {
             const selectedItem = selected.includes(item.draftId);
             const price = prices[item.draftId];
             return <CartItemCard key={item.draftId} name={item.templateName}
-              price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)} packageName={accountPackageName[item.personalizationPackage]}
+              price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
               selected={selectedItem} onToggle={item.reviewKey ? () => toggleSelection(item.draftId) : undefined}
               disableToggle={estimateBlocked || (!selectedItem && selected.length >= 2)}
-              details={<>
-                <Detail label="Material" value={item.materialName} />
-                {item.gemstoneCount > 0 && <Detail label="Gemstones" value={String(item.gemstoneCount)} />}
-                <Detail label="Size" value={String(item.targetSize)} />
-                {item.memoryEnabled && <Detail label="Digital Memory" value="Included" />}
-                {item.hasMaintenance && <Detail label="Care plan" value={item.maintenancePlan ? retailCarePlanLabel : "Included"} />}
+              physical={ringDetails(item.materialName, item.targetSize, item.gemstoneCount)}
+              services={ringServices(accountPackageName[item.personalizationPackage], item.memoryEnabled,
+                item.hasMaintenance ? (item.maintenancePlan ? retailCarePlanLabel : "Care plan included") : undefined)}
+              actions={<>
+                <EditCartLink scope="account" draftId={item.draftId} disabled={Boolean(estimateBlocked)} />
+                <CartItemOptions scope="account" draftId={item.draftId} name={item.templateName} disabled={Boolean(estimateBlocked)}
+                  duplicate={item.duplicateKey ? () => void changeRing("copy", item.draftId) : undefined}
+                  remove={item.removeKey ? () => void changeRing("remove", item.draftId) : undefined} />
               </>}
             >
               <CartPriceNote price={price} inStock={item.inStock} />
-              <div className="flex min-w-0 flex-wrap items-center gap-x-1">
-                <EditCartLink scope="account" draftId={item.draftId} disabled={Boolean(estimateBlocked)} />
-                {item.removeKey && <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <button type="button" className={removeButton} disabled={cartLocked || feedback?.error}>
-                      {changing?.action === "remove" && changing.draftId === item.draftId ? "Removing ring…" : "Remove"}
-                    </button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent appearance="customer" className={cartDialogMotion}>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Remove {item.templateName}?</AlertDialogTitle>
-                      <AlertDialogDescription>This saved ring will be removed from your cart. Any unused Design Code for this ring will be revoked.</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Keep ring</AlertDialogCancel>
-                      <AlertDialogAction variant="destructive" disabled={cartLocked} onClick={() => void changeRing("remove", item.draftId)}>
-                        Remove ring
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>}
-              </div>
-              <CartSharing scope="account" draftId={item.draftId} disabled={Boolean(estimateBlocked)}
-                onCopy={item.duplicateKey ? () => void changeRing("copy", item.draftId) : undefined}
-                copying={changing?.action === "copy" && changing.draftId === item.draftId} />
             </CartItemCard>;
           }) : !guest?.revision && <EmptyCart />}
           {!items.length && <div className="mx-auto max-w-96">{ticket}</div>}
         </>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && <>
-        <CartSummary selected={selected} total={selectedTotal} disabled={Boolean(estimateBlocked)}>
-          <button type="button" disabled={cartLocked} className={cartAction} onClick={() => void refresh()}>Refresh cart</button>
-        </CartSummary>
+        <CartSummary selected={selected} total={selectedTotal} disabled={Boolean(estimateBlocked)}
+          checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}
       </>}
     />
@@ -152,7 +137,7 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
   } = useGuestCart(true);
   const items = state.phase === "ready" ? state.cart.items : [];
   const expiresAt = state.phase === "ready" ? state.cart.expiresAt : undefined;
-  const prices = useCartPrices(items.map(({ draftId }) => draftId), previewPrice);
+  const { prices, pending: priceRequests } = useCartPrices(items.map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (feedback?.focus && document.activeElement === document.body) feedbackRef.current?.focus({ preventScroll: true });
@@ -168,6 +153,19 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
     <CartLayout
       count={state.phase === "ready" ? items.length : undefined}
       busy={cartLocked}
+      notice={items.length > 0 && (canSignIn || expiresAt) && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[14px] border border-customer-border/30 bg-customer-surface px-4 py-3 text-sm sm:px-5">
+        <div className="min-w-0 space-y-0.5">
+          {canSignIn && <p className="font-semibold">Save your rings for later</p>}
+          {expiresAt && <p className="text-customer-muted">Guest cart expires <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</p>}
+        </div>
+        {canSignIn && <Link href={accountSignInHref(studioCartHref(selected))} className={cn(cartAction, "-ml-2.5 text-left sm:ml-0")}>
+          Sign in to review moving these rings
+        </Link>}
+      </div>}
+      toolbar={state.phase === "ready" && items.length > 0 &&
+        <CartSelection key={state.cart.id} count={selected.length} refreshing={refreshing} locked={cartLocked}
+          refresh={() => void load("current")} clearLocked={stale}
+          clear={() => void change({ kind: "abandon", cartId: state.cart.id })} />}
       items={<>
         {state.phase === "error" && (
           <CartError message={state.recovery !== "retry" || state.meaningful ? state.message : undefined}>
@@ -183,11 +181,6 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
         {state.phase === "ready" && <StudioCartFeedback />}
         {feedback && <p ref={feedbackRef} tabIndex={feedback.focus ? -1 : undefined}
           role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-customer-error")}>{feedback.text}</p>}
-        {canSignIn && items.length > 0 && <p className="text-sm text-ring-primary/75">
-          <Link href={accountSignInHref(studioCartHref(selected))} className="font-semibold underline underline-offset-4">Sign in</Link> to move your guest rings to your account.
-        </p>}
-        {expiresAt && items.length > 0 && <p className="text-sm text-ring-primary/70">Guest cart expires <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</p>}
-        {items.length > 0 && <CartSelection count={selected.length} />}
         {state.phase === "ready" && (items.length ? items.map((item) => {
           const selectedItem = selected.includes(item.draftId);
           const price = prices[item.draftId];
@@ -201,42 +194,24 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
               key={item.draftId}
               name={item.templateName}
               price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
-              packageName={packageName}
               selected={selectedItem}
               disableToggle={cartLocked || stale || (!selectedItem && selected.length >= 2)}
               onToggle={() => toggleSelection(item.draftId)}
-              details={<>
-                <Detail label="Material" value={item.materialName} />
-                {gemstoneCount > 0 && <Detail label="Gemstones" value={String(gemstoneCount)} />}
-                <Detail label="Size" value={String(item.targetSize)} />
-                {item.configuration?.memoryEnabled && <Detail label="Digital Memory" value="Included" />}
-                {item.maintenancePlan && <Detail label="Care plan" value={retailCarePlanLabel} />}
-              </>}
-            >
-              <CartPriceNote price={price} inStock={item.inStock} />
-              <div className="flex min-w-0 flex-wrap items-center gap-x-1">
+              physical={ringDetails(item.materialName, item.targetSize, gemstoneCount)}
+              services={ringServices(packageName, item.configuration?.memoryEnabled, item.maintenancePlan ? retailCarePlanLabel : undefined)}
+              actions={<>
                 {!editor && item.updatedAt && <EditCartLink scope="guest" draftId={item.draftId} disabled={cartLocked || stale} />}
-                {canEdit && !item.updatedAt && <button type="button" className={cartButton} aria-expanded={Boolean(editor)} aria-controls={editor ? editorId : undefined}
+                {canEdit && !item.updatedAt && <button type="button" className={editButton} aria-expanded={Boolean(editor)} aria-controls={editor ? editorId : undefined}
                   disabled={stale || pending !== null || (cartLocked && !editor)} onClick={() => editor ? closeSize() : void openSize(item.draftId)}>
                   {editor ? "Cancel size edit" : "Edit size"}
                 </button>}
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <button type="button" className={removeButton} disabled={cartLocked || stale}>Remove</button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent appearance="customer" className={cartDialogMotion}>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Remove {item.templateName}?</AlertDialogTitle>
-                      <AlertDialogDescription>This saved ring will be removed from your guest cart.</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Keep ring</AlertDialogCancel>
-                      <AlertDialogAction variant="destructive" disabled={cartLocked || stale}
-                        onClick={() => void change({ kind: "remove", item })}>Remove ring</AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              </div>
+                <CartItemOptions scope="guest" draftId={item.draftId} name={item.templateName} disabled={cartLocked || stale}
+                  sharingDisabled={Boolean(editor)}
+                  duplicate={canEdit && !editor ? () => void change({ kind: "duplicate", item }) : undefined}
+                  remove={() => void change({ kind: "remove", item })} />
+              </>}
+            >
+              <CartPriceNote price={price} inStock={item.inStock} />
               {editor && (
                 <div id={editorId} className="mt-4">
                   {editor.phase === "loading" && <p role="status" className="text-sm">Loading current size…</p>}
@@ -266,40 +241,14 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
                   )}
                 </div>
               )}
-              <CartSharing scope="guest" draftId={item.draftId} disabled={cartLocked || stale || Boolean(editor)}
-                onCopy={canEdit ? () => void change({ kind: "duplicate", item }) : undefined} />
             </CartItemCard>
           );
         }) : <EmptyCart />)}
         {!items.length && ticket && <div className="mx-auto max-w-96">{ticket}</div>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && (<>
-        <CartSummary selected={selected} total={total} disabled={cartLocked || stale}>
-          <button type="button" disabled={cartLocked} className={cartAction} onClick={() => void load("current")}>Refresh cart</button>
-          {items.length > 0 && (
-            <AlertDialog key={state.cart.id}>
-              <AlertDialogTrigger asChild>
-                <button type="button" disabled={cartLocked || stale}
-                  className={cartAction}>
-                  Empty guest cart
-                </button>
-              </AlertDialogTrigger>
-              <AlertDialogContent appearance="customer" className={cartDialogMotion}>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Empty your guest cart?</AlertDialogTitle>
-                  <AlertDialogDescription>All rings in this cart will be removed.</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Keep rings</AlertDialogCancel>
-                  <AlertDialogAction variant="destructive" disabled={cartLocked}
-                    onClick={() => void change({ kind: "abandon", cartId: state.cart.id })}>
-                    Empty cart
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
-        </CartSummary>
+        <CartSummary selected={selected} total={total} disabled={cartLocked || stale}
+          checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}
       </>)}
     />
@@ -322,28 +271,8 @@ function CartPriceNote({ price, inStock }: { price?: CartPrice; inStock?: boolea
   </p>;
 }
 
-function CartSharing({ scope, draftId, disabled, onCopy, copying }: {
-  scope: "account" | "guest"; draftId: string; disabled: boolean; onCopy?: () => void; copying?: boolean;
-}) {
-  return <details className="min-w-0">
-    <summary className={cn(customerUi.disclosure, "w-fit px-2 text-customer-muted")}>
-      More options
-    </summary>
-    {onCopy && <button type="button" className={cartAction} disabled={disabled} onClick={onCopy}>
-      {copying ? "Duplicating ring…" : "Duplicate"}
-    </button>}
-    <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-      <DesignCodeActions scope={scope} draftId={draftId} disabled={disabled} purpose="PREVIEW_LINK" />
-      <DesignCodeActions scope={scope} draftId={draftId} disabled={disabled} />
-    </div>
-  </details>;
-}
 
 function StudioCartFeedback() {
   const issue = studioCartError();
   return issue ? <p role="alert" className="rounded-xl border border-ring-accent/35 bg-white/60 p-4 text-sm text-ring-primary">{issue}</p> : null;
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return <li className="min-w-0 wrap-anywhere"><span className="sr-only">{label} </span>{label === "Size" ? `Size ${value}` : label === "Gemstones" ? `${value} ${value === "1" ? "gemstone" : "gemstones"}` : label === "Digital Memory" ? "Digital Memory" : value}</li>;
 }
