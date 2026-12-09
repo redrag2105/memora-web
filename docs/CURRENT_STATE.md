@@ -1,6 +1,6 @@
 # Memora web handoff
 
-Updated 2026-12-08. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) as the product baseline and `DECISIONS.md` for customer web context.
+Updated 2026-12-09. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) as the product baseline and `DECISIONS.md` for customer web context.
 
 The [review guide for BE](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists the current routes, workflow coverage and safe environment settings for both web apps.
 
@@ -111,6 +111,13 @@ Account Orders uses bearer-scoped authorization for `ORDER-002/003`. SoundWave u
 - Very large cart selections exceed QR capacity; show a friendly error, never crash or silently omit items.
 - Phone testing needs both devices to reach the app URL; localhost QR links cannot cross devices.
 - Older flow prose still describes drafts/login/early source plans. The banner in each main flow points to the overriding decisions.
+
+## Deployment
+
+- `.github/workflows/ci.yml` runs on `main`. Publish GHCR builds `ghcr.io/redrag2105/memora-web:<sha>` on a GitHub runner and rejects a root user or env/key files in the image. Deploy Mini PC runs on the self-hosted runner `runner-memora-web`, pulls that digest, and starts Compose with a generated override (`127.0.0.1:3100`, external `memora-network`).
+- Runtime env is `/opt/memora/secrets/web.env` (root, 600). The runner reads it only through a sudoers rule for `cat` of that file. Portal uses `portal.env`, runner `runner-memora-portal` and port 3200.
+- Cloudflare Tunnel `memora` routes `memora.style` and `www` to `http://memora-web:3000`, with a 301 from `www` to the apex. It routes `portal.memora.style` to `http://memora-web-portal:3000`. Always Use HTTPS is on.
+- Verified 2026-12-09: web `fab7aed` returns 200 at `/api/health`, and Portal `034c7ed` returns 204 at `/api/ready` through the tunnel. The actions still warn about Node 20.
 
 ## Verification
 
