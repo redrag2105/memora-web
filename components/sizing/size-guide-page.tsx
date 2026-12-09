@@ -100,6 +100,7 @@ export function SizeGuidePage() {
 
       {/* Methods */}
       <section
+        id="how-to-measure"
         className="relative z-10 border-t border-ring-primary/10 px-[clamp(1.25rem,5vw,4.5rem)] py-[clamp(3.5rem,8vw,5.5rem)]"
         aria-label="How to measure"
       >

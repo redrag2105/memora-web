@@ -120,21 +120,21 @@ export function Navbar({ pathname }: { pathname: string }) {
               aria-current={current(collectionPath)}
               className={primaryNavLink}
             >
-              Collection <CollectionLinkProgress className="absolute -right-[1.15rem]" />
+              Collection <CollectionLinkProgress />
             </Link>
             <Link
               href={ordersPath}
               aria-current={current(ordersPath)}
               className={primaryNavLink}
             >
-              Orders <CollectionLinkProgress className="absolute -right-[1.15rem]" />
+              Orders <CollectionLinkProgress />
             </Link>
             <Link
               href="/about"
               aria-current={current("/about")}
               className={primaryNavLink}
             >
-              About <CollectionLinkProgress className="absolute -right-[1.15rem]" />
+              About <CollectionLinkProgress />
             </Link>
           </nav>
 
@@ -229,7 +229,7 @@ export function Navbar({ pathname }: { pathname: string }) {
                   className="nav-link-item block font-serif text-4xl leading-[1.1] text-txt-inverse transition-colors duration-300 hover:text-ring-accent aria-[current]:text-ring-accent md:text-6xl"
                   onClick={closeMenu}
                 >
-                  <span className="inline-flex items-center gap-3">{link.label}<CollectionLinkProgress /></span>
+                  {link.label}<CollectionLinkProgress />
                 </Link>
               </div>
             ))}
@@ -281,7 +281,7 @@ export function Navbar({ pathname }: { pathname: string }) {
   );
 }
 
-const primaryNavLink = "relative inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent aria-[current]:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent";
+const primaryNavLink = "inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent aria-[current]:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent";
 const navIcon = "grid size-11 cursor-pointer place-items-center rounded-full text-txt-inverse/80 transition-colors hover:bg-white/8 hover:text-ring-accent aria-[current]:text-ring-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-accent";
 
 function QuickAccountLink({

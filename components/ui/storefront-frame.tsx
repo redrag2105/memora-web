@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Navbar } from "./navbar";
 import { SiteFooter } from "./site-footer";
+import { RouteReveal } from "./route-reveal";
 import { storefrontPolicy } from "@/lib/ui/storefront-navigation";
 import { cn } from "@/lib/utils";
 
@@ -21,9 +22,11 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
     <div id="storefront-content" tabIndex={-1} className={cn(
       navbar === "reserved" && "scroll-mt-16 bg-ring-background pt-16",
       navbar === "reserved" && footer !== "frame" && "[--customer-page-min-height:calc(100dvh-4rem)]",
-      footer === "frame" && "flex min-h-dvh flex-col bg-customer-page [--customer-page-min-height:0px] [&>main]:flex-1",
+      footer === "frame" && "flex min-h-dvh flex-col bg-customer-page [--customer-page-min-height:0px]",
     )}>
-      {children}
+      <RouteReveal pathname={pathname} className={cn("min-w-0", footer === "frame" && "flex flex-1 flex-col [&>main]:flex-1")}>
+        {children}
+      </RouteReveal>
       {policy.footer === "frame" && <SiteFooter animate={false} curveFill={policy.footerCurveFill} />}
     </div>
   </>;

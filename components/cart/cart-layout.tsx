@@ -9,8 +9,6 @@ import { CustomerState } from "@/components/ui/customer-feedback";
 import { cartCheckoutHref } from "@/lib/catalog/studio-retail";
 import { cartSelectionMode } from "@/lib/catalog/cart-selection";
 import { formatVND } from "@/lib/formatters";
-import { gsap, useGSAP } from "@/lib/gsap-setup";
-import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { CartCardSkeleton } from "./cart-item-card";
@@ -18,13 +16,11 @@ import { CartCardSkeleton } from "./cart-item-card";
 export const cartAction = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2.5" });
 const summaryPanel = "min-w-0 rounded-[14px] border border-customer-border/35 bg-customer-surface p-5 sm:p-6";
 
-export function CartLayout({ count, notice, toolbar, items, busy, summary }: {
-  count?: number; notice?: ReactNode; toolbar?: ReactNode; items: ReactNode; busy?: boolean; summary?: ReactNode;
+export function CartLayout({ count, notice, toolbar, items, busy, loading, summary }: {
+  count?: number; notice?: ReactNode; toolbar?: ReactNode; items: ReactNode; busy?: boolean; loading?: boolean; summary?: ReactNode;
 }) {
-  const content = useRef<HTMLDivElement>(null);
   const summaryRail = useRef<HTMLElement>(null);
   const hasSummary = Boolean(summary);
-  const loaded = count !== undefined;
   useLayoutEffect(() => {
     const rail = summaryRail.current;
     if (!hasSummary || !rail) return;
@@ -34,14 +30,8 @@ export function CartLayout({ count, notice, toolbar, items, busy, summary }: {
     observer.observe(rail, { box: "border-box" });
     return () => observer.disconnect();
   }, [hasSummary]);
-  useGSAP(() => {
-    if (!loaded || !content.current || prefersReducedMotion()) return;
-    gsap.fromTo(content.current, { y: 5, opacity: 0.85 }, {
-      y: 0, opacity: 1, duration: 0.22, ease: "power2.out", clearProps: "opacity,transform",
-    });
-  }, { scope: content, dependencies: [loaded], revertOnUpdate: true });
   return (
-    <main id="top" className={customerUi.page}>
+    <main id="top" className={customerUi.page} data-route-loading={loading ? "Cart" : undefined}>
       <div className={cn(customerUi.container, "max-w-[1240px] pt-3 pb-10 sm:pt-4 sm:pb-14")}>
         <nav aria-label="Breadcrumb" className="flex min-h-11 items-center gap-2.5 text-sm text-customer-muted">
           <Link href="/profile" className={cn(customerUi.focus, "rounded-sm hover:text-customer-ink")}>Account</Link>
@@ -54,7 +44,7 @@ export function CartLayout({ count, notice, toolbar, items, busy, summary }: {
           </div>
           <Link href="/collection" className={cartAction}>Continue shopping <ArrowRight aria-hidden size={16} /></Link>
         </header>
-        <div ref={content} className="mt-5 min-w-0 sm:mt-6">
+        <div className="mt-5 min-w-0 sm:mt-6">
           {notice && <div className="mb-4">{notice}</div>}
           {toolbar && <div className={cn("mb-2 min-w-0", summary && "min-[960px]:grid min-[960px]:grid-cols-[minmax(0,1.85fr)_minmax(18rem,1fr)] min-[960px]:gap-x-6 lg:gap-x-8")}>
             <div className="min-w-0">{toolbar}</div>
@@ -76,7 +66,7 @@ export function CartLayout({ count, notice, toolbar, items, busy, summary }: {
 export function CartSkeleton({ guest = false }: { guest?: boolean } = {}) {
   return <>
     <span role="status" className="sr-only">Loading your cart…</span>
-    <CartLayout busy notice={guest && (
+    <CartLayout busy loading notice={guest && (
       <div aria-hidden className="grid gap-2 rounded-[14px] border border-customer-border/30 bg-customer-surface px-4 py-4 motion-safe:animate-[pulse_1.65s_ease-in-out_infinite]">
         <span className="h-4 w-40 rounded bg-customer-disabled" />
         <span className="h-4 w-60 max-w-full rounded bg-customer-disabled" />

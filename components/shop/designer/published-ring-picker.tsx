@@ -10,6 +10,7 @@ import { loadGuestCart } from "@/lib/catalog/guest-cart-client";
 import { publicRingPackageNames } from "@/lib/catalog/public-catalog";
 import { studioCollectionsSchema, studioRingSchema, type StudioChapter, type StudioCollection, type StudioRing } from "@/lib/catalog/studio-retail";
 import { ensureGuestSession } from "@/lib/guest-session-client";
+import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { cn } from "@/lib/utils";
 import { pressable } from "./constants";
 
@@ -20,11 +21,21 @@ export type StudioSavedRing = {
   size: string;
   packageLabel: string;
   price: number;
+  gemstone?: string;
+  memory?: string;
+  care?: string;
+  issue?: string;
+  certificateIds?: string[];
 };
 type PickerMode = "collection" | "browse" | "cart";
 type Result = { mode: "collection" | "browse"; collections: StudioCollection[]; partial: boolean } |
   { mode: "cart"; rings: StudioSavedRing[] };
-const rowClass = cn(pressable, "group flex w-full items-center gap-4 rounded-2xl border border-ring-primary/12 bg-white/55 p-4 text-left hover:border-ring-accent/55 hover:bg-white/85");
+const rowClass = cn(pressable, "group flex min-h-14 w-full items-center gap-4 border-b border-ring-primary/15 px-2 py-3 text-left hover:bg-ring-primary/5");
+const stoneSummary = (count: number) => count === 0 ? "Without gemstone" : count === 1 ? "1 gemstone" : `${count} gemstones`;
+const stockIssue = (inStock?: boolean) => inStock === false ? "This saved ring is out of stock. Check your cart." : undefined;
+const collectionMetal: Record<StudioCollection["material"], string> = {
+  WG14K: "White Gold 14K", WG18K: "White Gold 18K", YG18K: "Yellow Gold 18K", RG18K: "Rose Gold 18K", PT950: "Platinum 950",
+};
 
 async function loadSavedRings(signal: AbortSignal): Promise<StudioSavedRing[]> {
   async function guest() {
@@ -34,6 +45,11 @@ async function loadSavedRings(signal: AbortSignal): Promise<StudioSavedRing[]> {
       draftId: item.draftId, name: item.templateName, material: item.materialName,
       size: String(item.targetSize), packageLabel: publicRingPackageNames[item.configuration?.personalizationPackage ?? "NONE"],
       price: item.estimatedPrice,
+      gemstone: item.configuration ? stoneSummary(item.configuration.gemstoneSelections.length) : undefined,
+      memory: item.configuration && item.configuration.personalizationPackage !== "NONE" ? (item.configuration.memoryEnabled ? "Included" : "Declined") : undefined,
+      care: item.maintenancePlan ? retailCarePlanLabel : "None",
+      issue: stockIssue(item.inStock),
+      certificateIds: item.configuration?.gemstoneSelections.flatMap(({ certifiedGemstoneId }) => certifiedGemstoneId ? [certifiedGemstoneId] : []),
     }));
   }
   return withCurrentAccountSession(async (session) => {
@@ -45,16 +61,21 @@ async function loadSavedRings(signal: AbortSignal): Promise<StudioSavedRing[]> {
       draftId: item.draftId, name: item.templateName, material: item.materialName,
       size: String(item.targetSize), packageLabel: publicRingPackageNames[item.personalizationPackage],
       price: item.estimatedPrice,
+      gemstone: stoneSummary(item.gemstoneCount),
+      memory: item.personalizationPackage !== "NONE" ? (item.memoryEnabled ? "Included" : "Declined") : undefined,
+      care: item.hasMaintenance ? retailCarePlanLabel : "None",
+      issue: stockIssue(item.inStock),
     }));
   });
 }
 
-export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, onPickSaved }: {
+export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, onPickSaved, restoreFocus }: {
   chapter?: StudioChapter;
   excludeDraftId?: string;
   onClose: () => void;
   onPick: (ring: StudioRing) => void;
   onPickSaved: (ring: StudioSavedRing) => void;
+  restoreFocus: () => void;
 }) {
   const [mode, setMode] = useState<PickerMode>();
   const [attempt, setAttempt] = useState(0);
@@ -63,6 +84,7 @@ export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, 
   const [picking, setPicking] = useState<string>();
   const [pickError, setPickError] = useState(false);
   const read = useRef<AbortController | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     if (!mode) return;
@@ -98,6 +120,7 @@ export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, 
     setFailedMode(undefined);
     setPicking(undefined);
     setPickError(false);
+    requestAnimationFrame(() => title.current?.focus());
   }
 
   async function choose(piece: StudioCollection["pieces"][number], collection: StudioCollection) {
@@ -135,16 +158,17 @@ export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, 
   const savedRings = result?.mode === "cart" ? result.rings.filter(({ draftId }) => draftId !== excludeDraftId) : [];
 
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-    <DialogContent className="max-h-[min(90dvh,46rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-[1.75rem] border border-ring-accent/25 bg-ring-background p-0 sm:max-w-2xl">
+    <DialogContent className="max-h-[min(90dvh,46rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-none border border-ring-primary/20 bg-ring-background p-0 sm:max-w-2xl"
+      onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}>
       <header className="border-b border-ring-primary/10 px-6 py-5 pr-12">
         {mode && <button type="button" onClick={() => goTo()} className={cn(pressable, "mb-2 inline-flex items-center gap-2 text-sm text-shop-muted")}>
           <ArrowLeft size={15} aria-hidden /> Back
         </button>}
-        <DialogTitle className="font-serif text-3xl text-ring-primary">
+        <DialogTitle ref={title} tabIndex={-1} className="font-serif text-3xl text-ring-primary">
           {choices.find(({ id }) => id === mode)?.name ?? "Add your second ring"}
         </DialogTitle>
         <DialogDescription className="mt-1 text-sm text-shop-muted">
-          {mode === "cart" ? "Your saved ring stays in your cart." : "Ring Item 2"}
+          {mode === "cart" ? "Your saved ring stays in your cart." : "Choose a design to pair with your first ring."}
         </DialogDescription>
       </header>
       <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-5 sm:p-6">
@@ -156,7 +180,10 @@ export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, 
         {mode && failedMode === mode ? <p role="alert" className="text-sm text-red-800">
           {mode === "cart" ? "Your cart" : "The collection"} is temporarily unavailable.{" "}
           <button type="button" className="cursor-pointer underline" onClick={() => { setFailedMode(undefined); setAttempt(attempt + 1); }}>Try again</button>
-        </p> : mode && !result && <p role="status" className="py-4 text-sm text-shop-muted">Loading {mode === "cart" ? "your rings" : "pieces"}…</p>}
+        </p> : mode && !result && <div role="status" className="grid gap-3">
+          <span className="sr-only">Loading {mode === "cart" ? "your rings" : "pieces"}…</span>
+          {[1, 2, 3].map((row) => <span key={row} aria-hidden className="h-14 bg-ring-primary/8 motion-safe:animate-pulse" />)}
+        </div>}
         {result && result.mode !== "cart" && result.partial && <p role="status" className="text-sm text-shop-muted">
           Some pieces could not be checked.{" "}
           <button type="button" className="cursor-pointer underline" onClick={() => { setResult(undefined); setAttempt(attempt + 1); }}>Try again</button>
@@ -168,8 +195,10 @@ export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, 
             <ChevronRight size={18} className="shrink-0 text-ring-accent" aria-hidden />
           </button>
         ) : <p className="text-sm text-shop-muted">There are no other saved rings in your cart.</p>)}
+        {result && result.mode !== "cart" && !result.collections.length && !result.partial &&
+          <p className="text-sm text-shop-muted">No collections have pieces available.</p>}
         {result && result.mode !== "cart" && result.collections.map((collection) => <section key={collection.id} className="space-y-2">
-          <h3 className="font-serif text-xl font-medium">{collection.name} · {collection.material === "RG18K" ? "Rose Gold 18K" : "Yellow Gold 18K"}</h3>
+          <h3 className="font-serif text-xl font-medium">{collection.name} · {collectionMetal[collection.material]}</h3>
           {!collection.pieces.length && <p className="text-sm text-shop-muted">No pieces are available in this collection.</p>}
           {collection.pieces.map((piece) => <button key={piece.id} type="button" disabled={Boolean(picking)} className={rowClass}
             onClick={() => void choose(piece, collection)}>

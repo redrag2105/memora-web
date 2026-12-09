@@ -1,13 +1,19 @@
 "use client";
 
-import { memo, Suspense, useEffect, useMemo } from "react";
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ComponentRef } from "react";
 import { Canvas, useLoader, useThree } from "@react-three/fiber";
 import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
-import { Group, Mesh, MeshStandardMaterial, type Material } from "three";
+import { Box3, Color, Group, Mesh, MeshStandardMaterial, Sphere, Spherical, Vector3, type Material, type PerspectiveCamera } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { normalizeRingObject } from "@/components/3d/prepare-ring-model";
+import { classifySurfaceMesh } from "@/components/shop-3d/biometric-default-textures";
+import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
 
-const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable }: { onUnavailable: () => void }) {
+gsap.registerPlugin(useGSAP);
+
+const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, studio }: { onUnavailable: () => void; studio?: boolean }) {
   const canvas = useThree((state) => state.gl.domElement);
 
   useEffect(() => {
@@ -17,25 +23,36 @@ const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable }: {
 
   return (
     <Environment resolution={128}>
-      <color attach="background" args={["#737577"]} />
+      <color attach="background" args={[studio ? "#9a9a9a" : "#737577"]} />
       <Lightformer intensity={3} position={[2, 3, 2]} target={[0, 0, 0]} scale={[3, 4, 1]} />
       <Lightformer intensity={1.6} position={[-3, 1, 2]} target={[0, 0, 0]} scale={[1.5, 4, 1]} />
       <Lightformer intensity={2} position={[0, 2, -3]} target={[0, 0, 0]} scale={[4, 2, 1]} />
+      {studio && <Lightformer intensity={1.5} position={[0, -3, 1]} target={[0, 0, 0]} scale={[5, 3, 1]} />}
     </Environment>
   );
 });
 
 type DesignLook = { modelUrl: string; metalColor: string; showGemstones: boolean };
 
-function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady }: DesignLook & { rotation: number; onReady: () => void }) {
+function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, onBounds }: DesignLook & {
+  rotation: number;
+  onReady: () => void;
+  studio?: boolean;
+  onBounds?: (radius: number) => void;
+}) {
   const { scene } = useLoader(GLTFLoader, modelUrl);
   const aspect = useThree(({ size }) => size.width / Math.max(size.height, 1));
-  const { group, materials } = useMemo(() => {
+  const invalidate = useThree(({ invalidate }) => invalidate);
+  const { group, materials, radius } = useMemo(() => {
     const group = new Group();
-    const materials = new Map<Material, Material>();
+    const materials = new Map<Material, MeshStandardMaterial>();
     group.add(scene.clone(true));
     group.traverse((node) => {
       if (!(node instanceof Mesh)) return;
+      if (studio && classifySurfaceMesh(node.name)) {
+        node.visible = false;
+        return;
+      }
       if (node.name.toLowerCase().includes("gem")) {
         if (!showGemstones) node.visible = false;
         return;
@@ -45,28 +62,130 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady }: De
         const cached = materials.get(source);
         if (cached) return cached;
         const colored = source.clone();
-        colored.color.set(metalColor);
-        colored.roughness = Math.max(colored.roughness, 0.2);
+        colored.roughness = studio ? 0.24 : Math.max(colored.roughness, 0.2);
+        if (studio) {
+          colored.metalness = 0.87;
+          colored.envMapIntensity = 1.15;
+        }
         materials.set(source, colored);
         return colored;
       };
       node.material = Array.isArray(node.material) ? node.material.map(withMetalColor) : withMetalColor(node.material);
     });
     normalizeRingObject(group);
-    return { group, materials };
-  }, [scene, metalColor, showGemstones]);
+    const radius = studio ? new Box3().setFromObject(group).getBoundingSphere(new Sphere()).radius : 0;
+    return { group, materials, radius };
+  }, [scene, showGemstones, studio]);
 
   useEffect(() => () => materials.forEach((material) => material.dispose()), [materials]);
+
+  const painted = useRef<typeof materials | null>(null);
+  useGSAP(() => {
+    const target = new Color(metalColor);
+    const animate = studio && painted.current === materials && !prefersReducedMotion();
+    painted.current = materials;
+    materials.forEach((material) => {
+      if (animate) {
+        const color = material.color.clone();
+        gsap.to(color, { r: target.r, g: target.g, b: target.b, duration: 0.3, ease: "power2.out",
+          onUpdate: () => { material.color.copy(color); invalidate(); } });
+      } else {
+        material.color.copy(target);
+      }
+    });
+    invalidate();
+  }, { dependencies: [materials, metalColor, studio, invalidate], revertOnUpdate: true });
+
+  useLayoutEffect(() => {
+    if (radius > 0) onBounds?.(radius);
+  }, [onBounds, radius]);
 
   useEffect(() => {
     onReady();
   }, [onReady]);
 
   return (
-    <group rotation={[-0.15, rotation, 0]} scale={Math.min(1, aspect * 1.15)} dispose={null}>
+    <group rotation={studio ? [0, 0, 0] : [-0.15, rotation, 0]} scale={studio ? 1 : Math.min(1, aspect * 1.15)} dispose={null}>
       <primitive object={group} />
     </group>
   );
+}
+
+export type StudioViewCommand = { action: "in" | "out" | "reset" | "left" | "right" | "up" | "down" };
+const viewDirection = new Vector3(1.45, 1, 1.8).normalize();
+
+function StudioView({ modelUrl, metalColor, autoRotate, command, onReady }: {
+  modelUrl: string;
+  metalColor: string;
+  autoRotate: boolean;
+  command?: StudioViewCommand;
+  onReady: () => void;
+}) {
+  const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
+  const camera = useThree(({ camera }) => camera) as PerspectiveCamera;
+  const aspect = useThree(({ size }) => size.width / Math.max(size.height, 1));
+  const invalidate = useThree(({ invalidate }) => invalidate);
+  const fit = useRef(0);
+  const previousCommand = useRef(command);
+
+  const fitRing = useMemo(() => (bounds: number) => {
+    const vertical = camera.fov * Math.PI / 360;
+    const halfAngle = Math.min(vertical, Math.atan(Math.tan(vertical) * Math.max(0.05, aspect)));
+    const distance = 1.08 * bounds / Math.sin(halfAngle);
+    if (!fit.current) camera.position.copy(viewDirection).multiplyScalar(distance);
+    else camera.position.multiplyScalar(distance / fit.current);
+    fit.current = distance;
+    if (controls.current) {
+      controls.current.minDistance = distance * 0.67;
+      controls.current.maxDistance = distance * 1.65;
+      controls.current.update();
+    }
+    invalidate();
+  }, [aspect, camera, invalidate]);
+
+  useLayoutEffect(() => {
+    if (!command || previousCommand.current === command || !fit.current || !controls.current) return;
+    previousCommand.current = command;
+    const controller = controls.current;
+    if (command.action === "reset") {
+      camera.position.copy(viewDirection).multiplyScalar(fit.current);
+    } else if (command.action === "in" || command.action === "out") {
+      const scale = command.action === "in" ? 0.82 : 1.22;
+      const distance = Math.min(controller.maxDistance, Math.max(controller.minDistance, camera.position.length() * scale));
+      camera.position.setLength(distance);
+    } else {
+      const position = new Spherical().setFromVector3(camera.position);
+      if (command.action === "left" || command.action === "right") position.theta += command.action === "left" ? -0.15 : 0.15;
+      else position.phi += command.action === "up" ? -0.15 : 0.15;
+      camera.position.setFromSpherical(position.makeSafe());
+    }
+    controller.update();
+    invalidate();
+  }, [camera, command, invalidate]);
+
+  return <>
+    <OrbitControls ref={controls} enablePan={false} enableZoom={false} makeDefault
+      autoRotate={autoRotate} autoRotateSpeed={0.85} enableDamping={false} />
+    <BaseRing modelUrl={modelUrl} showGemstones={false} metalColor={metalColor} rotation={0} studio onBounds={fitRing} onReady={onReady} />
+  </>;
+}
+
+export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable }: {
+  modelUrl: string;
+  metalColor: string;
+  autoRotate: boolean;
+  command?: StudioViewCommand;
+  onReady: () => void;
+  onUnavailable: () => void;
+}) {
+  return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
+    dpr={[1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
+    className="touch-pan-y! [&_canvas]:touch-pan-y!">
+    <PreviewEnvironment studio onUnavailable={onUnavailable} />
+    <Suspense fallback={null}>
+      <StudioView key={modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady} />
+    </Suspense>
+  </Canvas>;
 }
 
 export function PublicRingCanvas({ modelUrl, metalColor, showGemstones, rotation, onReady, onUnavailable }: DesignLook & {

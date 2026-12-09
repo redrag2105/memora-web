@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const responses = new Map<string, { expires: number; payload: unknown }>();
 const pending = new Map<string, Promise<unknown>>();
@@ -66,9 +66,13 @@ export function useCatalogRequest(url: string | undefined, body?: string, delay 
     return () => { active = false; window.clearTimeout(timer); };
   }, [url, body, key, delay, ttl, attempt, cached]);
   const result = settled?.key === key && settled?.attempt === attempt ? settled : undefined;
+  const refresh = useCallback(() => {
+    if (key) responses.delete(key);
+    setAttempt((previous) => previous + 1);
+  }, [key, setAttempt]);
   return {
     data: cached ?? result?.data, error: cached === undefined ? result?.error : undefined,
     loading: Boolean(key && cached === undefined && !result),
-    refresh: () => { if (key) responses.delete(key); setAttempt((previous) => previous + 1); },
+    refresh,
   };
 }

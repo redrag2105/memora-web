@@ -33,12 +33,12 @@ function checkoutIssue(review: { isValid: boolean; issues?: { code: string }[] }
   return review.isValid ? "Checkout is unavailable for this selection." : "The selected rings or prices changed. Return to your cart to review them.";
 }
 
-function CheckoutFrame({ items = [], quote, children, origin, scope }: {
-  items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio"; scope?: "guest" | "account";
+function CheckoutFrame({ items = [], quote, children, origin, scope, loading }: {
+  items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio"; scope?: "guest" | "account"; loading?: boolean;
 }) {
   const total = quote?.finalTotal ?? items.reduce((sum, item) => sum + item.estimatedPrice, 0);
   const singleStudioRing = origin === "studio" && scope && items.length === 1;
-  return <main className="min-h-svh bg-customer-page px-5 pb-12 text-customer-ink sm:px-8">
+  return <main className="min-h-svh bg-customer-page px-5 pb-12 text-customer-ink sm:px-8" data-route-loading={loading ? "Checkout" : undefined}>
     <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 border-b border-customer-border/35 py-3">
       <Link href={singleStudioRing ? `/design/edit/${items[0].draftId}?scope=${scope}` : studioCartHref(items.map(({ draftId }) => draftId))} className={link}>
         <ArrowLeft aria-hidden /> {singleStudioRing ? "Back to design" : "Back to cart"}
@@ -88,7 +88,7 @@ function CheckoutFrame({ items = [], quote, children, origin, scope }: {
 }
 
 export function CheckoutLoading() {
-  return <CheckoutFrame><CustomerLoading>Preparing checkout…</CustomerLoading></CheckoutFrame>;
+  return <CheckoutFrame loading><CustomerLoading>Preparing checkout…</CustomerLoading></CheckoutFrame>;
 }
 
 function selectionIssue(selected: string[], ringIds: string[], purchase: string | undefined) {
