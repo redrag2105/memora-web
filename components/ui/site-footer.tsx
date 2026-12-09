@@ -11,6 +11,7 @@ import {
 } from "@/lib/gsap-setup";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import { storefrontFooterDestination } from "@/lib/ui/storefront-navigation";
 
 /** Light tongue that dips for “Back to top” — also used as a knockout hole. */
 const CURVE_PATH =
@@ -18,6 +19,7 @@ const CURVE_PATH =
 
 const CURVE_HEIGHT = "h-[clamp(10.5rem,18vw,15rem)]";
 const FOOTER_DARK_TOP = "#071114";
+const footerLink = "rounded-sm font-sans text-sm decoration-current underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current motion-safe:transition-colors motion-safe:duration-180";
 
 export function SiteFooter({
   className = "",
@@ -30,11 +32,15 @@ export function SiteFooter({
   curveSilk = false,
   /** Soft gold/blue radial wash over the dark footer body. */
   ambientGlow = true,
+  landing = false,
+  animate = true,
 }: {
   className?: string;
   curveFill?: string;
   curveSilk?: boolean;
   ambientGlow?: boolean;
+  landing?: boolean;
+  animate?: boolean;
 }) {
   const footerRef = useRef<HTMLElement>(null);
   const maskId = `footer-curve-mask-${useId().replace(/:/g, "")}`;
@@ -44,7 +50,7 @@ export function SiteFooter({
   useGSAP(
     () => {
       const footer = footerRef.current;
-      if (!footer || prefersReducedMotion()) return;
+      if (!footer || !animate || prefersReducedMotion()) return;
 
       const curve = footer.querySelector<SVGElement>(".footer-curve");
       const backTop = footer.querySelector<HTMLElement>(".footer-back-top");
@@ -78,14 +84,16 @@ export function SiteFooter({
         .to(content, { autoAlpha: 1, y: 0, duration: 0.5 }, 0.22)
         .to(rule, { autoAlpha: 1, y: 0, duration: 0.36 }, 0.38);
 
-      requestAnimationFrame(() => ScrollTrigger.refresh());
+      const frame = requestAnimationFrame(() => ScrollTrigger.refresh());
+      return () => cancelAnimationFrame(frame);
     },
-    { scope: footerRef, dependencies: [knockout] },
+    { scope: footerRef, dependencies: [animate, knockout], revertOnUpdate: true },
   );
 
   return (
     <footer
       ref={footerRef}
+      data-storefront-footer="full"
       id="contact"
       className={cn(
         "relative z-10 -mt-px min-h-[29rem] overflow-hidden border-t-0 px-6 pt-[clamp(10.5rem,18vw,14.5rem)] pb-12 text-center text-txt-inverse md:px-16 md:pb-14",
@@ -176,10 +184,11 @@ export function SiteFooter({
         />
       ) : null}
       <a
-        href="#top"
+        href="#storefront-content"
         className={cn(
           tw.label,
-          "footer-back-top absolute top-[clamp(4.15rem,7.6vw,5.9rem)] left-1/2 z-30 -translate-x-1/2 text-ring-primary/58 transition-colors duration-300 hover:text-ring-primary motion-safe:opacity-0",
+          "footer-back-top absolute top-[clamp(4.15rem,7.6vw,5.9rem)] left-1/2 z-30 -translate-x-1/2 text-ring-primary/58 transition-colors duration-300 hover:text-ring-primary",
+          animate && "motion-safe:opacity-0",
         )}
       >
         Back to top
@@ -189,7 +198,8 @@ export function SiteFooter({
         />
       </a>
 
-      <div className="footer-content relative z-30 mx-auto flex min-h-[13.5rem] w-full max-w-6xl flex-col justify-center gap-9 will-change-[transform,opacity] motion-safe:opacity-0">
+      <div className={cn("footer-content relative z-30 mx-auto flex min-h-[13.5rem] w-full max-w-6xl flex-col justify-center gap-9",
+        animate && "will-change-[transform,opacity] motion-safe:opacity-0")}>
         <div className="grid items-center gap-12 text-center md:grid-cols-2">
           <div className="mx-auto max-w-xs md:mx-0 md:text-left">
             <p className={tw.footerMark}>Memora</p>
@@ -208,10 +218,10 @@ export function SiteFooter({
               {PROMO_FOOTER.links.map((link) => (
                 <a
                   key={link.href}
-                  href={link.href}
+                  href={storefrontFooterDestination(link.href, landing)}
                   className={cn(
-                    tw.label,
-                    "text-txt-inverse/38 transition-colors duration-300 hover:text-ring-accent/88",
+                    footerLink,
+                    "text-txt-inverse/70 hover:text-ring-accent",
                   )}
                 >
                   {link.label}
@@ -221,12 +231,11 @@ export function SiteFooter({
           </div>
         </div>
 
-        <div className="footer-rule h-px w-full bg-linear-to-r from-transparent via-ring-accent/18 to-transparent will-change-[transform,opacity] motion-safe:opacity-0" />
+        <div className={cn("footer-rule h-px w-full bg-linear-to-r from-transparent via-ring-accent/18 to-transparent",
+          animate && "will-change-[transform,opacity] motion-safe:opacity-0")} />
 
         <div className="flex flex-col items-center gap-5 text-center md:flex-row md:justify-between">
-          <p className={cn(tw.label, "text-txt-inverse/32")}>
-            Copyright 2026 Memora
-          </p>
+          <p className="font-sans text-sm text-txt-inverse/60">© 2026 Memora</p>
           <p className={cn(tw.label, "text-ring-accent/34")}>
             Secret QR / Biometric Engraving / Atelier Finish
           </p>

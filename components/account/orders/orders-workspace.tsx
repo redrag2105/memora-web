@@ -43,7 +43,7 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
 
   return (
     <main className={cn(customerUi.page, "pb-16")}>
-      <div className={cn(customerUi.container, orderId ? "max-w-4xl" : "max-w-[1240px]", "pt-5 sm:pt-8")}>
+      <div className={cn(customerUi.container, orderId ? "max-w-4xl" : "max-w-[1240px]", "pt-3 sm:pt-4")}>
         <div className="flex flex-wrap items-center justify-between gap-x-4">
           <nav ref={breadcrumb} tabIndex={-1} aria-label="Breadcrumb" className="flex min-h-11 items-center gap-2.5 text-sm text-customer-muted">
             <Link href="/profile" className={cn(customerUi.focus, "rounded-sm hover:text-customer-ink")}>Account</Link>

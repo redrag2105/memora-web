@@ -5,8 +5,8 @@ import { MemoraLogo } from "@/components/ui/memora-logo";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
-import { useGSAP } from "@gsap/react";
-import gsap from "gsap";
+import { storefrontNavSection } from "@/lib/ui/storefront-navigation";
+import { useStorefrontMenu } from "./use-storefront-menu";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import {
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -26,8 +25,6 @@ import {
 } from "react";
 
 const SCROLL_TOP_THRESHOLD = 40;
-const MENU_TRANSITION_PROPERTIES =
-  "border-radius,background-color,box-shadow,border-color";
 
 const menuLinks = [
   { label: "Home", href: "/" },
@@ -37,17 +34,16 @@ const menuLinks = [
   { label: "About", href: "/about" },
 ];
 
-export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = {}) {
+export function Navbar({ pathname }: { pathname: string }) {
   const collectionPath = "/collection";
   const ordersPath = "/order-status";
   const cartPath = "/cart";
   const accountPath = "/profile";
-  const containerRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
+  const { containerRef, contentRef, menuButton, isOpen, closeMenu, toggleMenu } = useStorefrontMenu(pathname);
+  const section = storefrontNavSection(pathname);
+  const current = (href: string) => section === href ? (pathname === href ? "page" : "location") : undefined;
   const [isAtTop, setIsAtTop] = useState(true);
   const isAtTopRef = useRef(true);
-  const tl = useRef<gsap.core.Timeline | null>(null);
 
   useEffect(() => {
     return subscribeScroll((scrollY) => {
@@ -58,106 +54,9 @@ export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = 
     });
   }, []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [isOpen]);
 
-  const closeMenu = useCallback(() => {
-    if (isOpen && containerRef.current) {
-      // GSAP owns menu dimensions; CSS transitions only own the scroll morph.
-      gsap.set(containerRef.current, {
-        transitionProperty: MENU_TRANSITION_PROPERTIES,
-      });
-      tl.current?.reverse();
-      if (prefersReducedMotion()) tl.current?.progress(0).pause();
-      setIsOpen(false);
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        closeMenu();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [closeMenu]);
-
-  useGSAP(
-    () => {
-      if (!containerRef.current || !contentRef.current) return;
-
-      // Keep the closed menu out of painting and hit testing, including its blur.
-      gsap.set(contentRef.current, { autoAlpha: 0 });
-      tl.current = gsap.timeline({
-        paused: true,
-        onComplete: () => {
-          gsap.set(containerRef.current, { clearProps: "transitionProperty" });
-        },
-        onReverseComplete: () => {
-          gsap.set(containerRef.current, {
-            clearProps: "width,height,transitionProperty",
-          });
-        },
-      });
-      tl.current.set(contentRef.current, { autoAlpha: 1 }, 0);
-
-      tl.current.to(containerRef.current, {
-        width: "96vw",
-        duration: 0.6,
-        ease: "power3.inOut",
-      });
-
-      tl.current.to(
-        containerRef.current,
-        {
-          height: "85vh",
-          duration: 0.6,
-          ease: "power3.inOut",
-        },
-        "-=0.2",
-      );
-
-      tl.current.fromTo(
-        ".nav-link-item",
-        { y: 50, opacity: 0 },
-        { y: 0, opacity: 1, stagger: 0.05, duration: 0.4, ease: "power2.out" },
-        "-=0.3",
-      );
-
-      tl.current.fromTo(
-        ".nav-sidebar, .nav-mobile-footer",
-        { opacity: 0, x: 20 },
-        { opacity: 1, x: 0, duration: 0.5 },
-        "<",
-      );
-    },
-    { scope: containerRef },
-  );
-
-  const toggleMenu = () => {
-    if (isOpen) {
-      closeMenu();
-    } else {
-      gsap.set(containerRef.current, {
-        transitionProperty: MENU_TRANSITION_PROPERTIES,
-      });
-      tl.current?.play();
-      if (prefersReducedMotion()) tl.current?.progress(1).pause();
-      setIsOpen(true);
-    }
-  };
-
-  const isExpanded = isAtTop && !isOpen;
-  const isFlat = isExpanded && !floatingAtTop;
-  const isCompact = !isExpanded && !isOpen;
+  const isFlat = isAtTop && !isOpen;
+  const isCompact = !isFlat && !isOpen;
 
   return (
     <div
@@ -169,7 +68,7 @@ export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = 
     >
       <div
         ref={containerRef}
-        data-nav-state={isOpen ? "open" : isFlat ? "flat" : isExpanded ? "floating" : "compact"}
+        data-nav-state={isOpen ? "open" : isFlat ? "flat" : "compact"}
         className={cn(
           "pointer-events-auto flex origin-top flex-col overscroll-contain",
           "transition-[width,height,border-radius,background-color,box-shadow,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
@@ -177,9 +76,7 @@ export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = 
             ? "h-16 w-full max-w-none rounded-none border-b border-ring-accent/15 bg-ring-secondary shadow-none"
             : isOpen
               ? "h-16 w-full max-w-none rounded-[28px] border border-ring-accent/25 bg-ring-secondary shadow-2xl shadow-black/40"
-              : isCompact
-                ? "h-12 w-[min(100%,24rem)] rounded-full border border-ring-accent/28 bg-ring-secondary shadow-[0_10px_40px_rgba(0,0,0,0.32)]"
-                : "h-16 w-full max-w-[1176px] rounded-full border border-ring-accent/25 bg-ring-secondary shadow-sm",
+              : "h-12 w-[min(100%,24rem)] rounded-full border border-ring-accent/28 bg-ring-secondary shadow-[0_10px_40px_rgba(0,0,0,0.32)]",
         )}
         onWheel={(e) => isOpen && e.stopPropagation()}
         onTouchMove={(e) => isOpen && e.stopPropagation()}
@@ -194,6 +91,7 @@ export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = 
             href="/"
             className="group flex h-full shrink-0 items-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring-accent"
             aria-label="Memora home"
+            aria-current={current("/")}
             onClick={() => {
               window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
 
@@ -205,44 +103,49 @@ export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = 
             <MemoraLogo
               size={isCompact ? "sm" : "md"}
               showWordmark={isCompact ? "responsive" : true}
+              className="max-[359px]:[&>span:last-child]:hidden"
             />
           </Link>
 
           <nav
             className={cn(
               "items-center gap-7",
-              isExpanded ? "hidden md:flex" : "hidden",
+              isFlat ? "hidden md:flex" : "hidden",
             )}
             aria-label="Primary"
           >
             <Link
               href={collectionPath}
-              className="inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent"
+              aria-current={current(collectionPath)}
+              className={primaryNavLink}
             >
               Collection
             </Link>
             <Link
               href={ordersPath}
-              className="inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent"
+              aria-current={current(ordersPath)}
+              className={primaryNavLink}
             >
               Orders
             </Link>
             <Link
               href="/about"
-              className="inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent"
+              aria-current={current("/about")}
+              className={primaryNavLink}
             >
               About
             </Link>
           </nav>
 
           <div className="flex h-full shrink-0 items-center gap-0.5 sm:gap-1.5">
-            <Link href={ordersPath} aria-label="Orders" title="Orders"
-              className={cn(navIcon, isExpanded && "md:hidden")} onClick={closeMenu}>
+            <Link href={ordersPath} aria-current={current(ordersPath)} aria-label="Orders" title="Orders"
+              className={cn(navIcon, isFlat && "md:hidden")} onClick={closeMenu}>
               <PackageSearch size={17} aria-hidden />
             </Link>
             <Link
               href={cartPath}
               aria-label="Cart"
+              aria-current={current(cartPath)}
               title="Cart"
               className={navIcon}
               onClick={closeMenu}
@@ -254,6 +157,7 @@ export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = 
               <Link
                 href={accountPath}
                 aria-label="Open My Memora"
+                aria-current={current(accountPath)}
                 title="My Memora"
                 className={navIcon}
                 onClick={closeMenu}
@@ -261,7 +165,7 @@ export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = 
                 <UserRound size={isCompact ? 14 : 15} strokeWidth={1.7} />
               </Link>
 
-              <div className="pointer-events-none invisible absolute top-full right-0 z-[80] w-64 translate-y-1 pt-2 opacity-0 transition-[opacity,translate,visibility] duration-200 group-focus-within/account:pointer-events-auto group-focus-within/account:visible group-focus-within/account:translate-y-0 group-focus-within/account:opacity-100 group-hover/account:pointer-events-auto group-hover/account:visible group-hover/account:translate-y-0 group-hover/account:opacity-100 motion-reduce:transition-none">
+              <div className="pointer-events-none invisible absolute top-full right-0 z-[80] w-64 max-w-[calc(100vw-3.5rem)] translate-y-1 pt-2 opacity-0 transition-[opacity,translate,visibility] duration-200 group-focus-within/account:pointer-events-auto group-focus-within/account:visible group-focus-within/account:translate-y-0 group-focus-within/account:opacity-100 group-hover/account:pointer-events-auto group-hover/account:visible group-hover/account:translate-y-0 group-hover/account:opacity-100 motion-reduce:transition-none">
                 <div className="overflow-hidden rounded-2xl border border-ring-accent/22 bg-ring-secondary/96 p-2 text-txt-inverse shadow-[0_22px_60px_rgba(0,0,0,0.35)] backdrop-blur-2xl">
                   <div className="border-b border-ring-accent/12 px-3 py-3">
                     <p className="truncate font-serif text-lg text-txt-inverse">
@@ -294,6 +198,7 @@ export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = 
 
             <button
               type="button"
+              ref={menuButton}
               onClick={toggleMenu}
               aria-label={isOpen ? "Close menu" : "Open menu"}
               aria-controls="storefront-menu"
@@ -315,11 +220,12 @@ export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = 
           className="invisible flex min-h-0 w-full flex-1 flex-col gap-8 overflow-y-auto px-6 pb-6 md:flex-row"
         >
           <div className="flex flex-1 flex-col justify-center gap-2 md:gap-4 md:pl-12">
-            {menuLinks.map((link, idx) => (
-              <div key={idx} className="overflow-hidden">
+            {menuLinks.map((link) => (
+              <div key={link.href} className="overflow-hidden">
                 <Link
                   href={link.href}
-                  className="nav-link-item block font-serif text-4xl leading-[1.1] text-txt-inverse transition-colors duration-300 hover:text-ring-accent md:text-6xl"
+                  aria-current={current(link.href)}
+                  className="nav-link-item block font-serif text-4xl leading-[1.1] text-txt-inverse transition-colors duration-300 hover:text-ring-accent aria-[current]:text-ring-accent md:text-6xl"
                   onClick={closeMenu}
                 >
                   {link.label}
@@ -374,7 +280,8 @@ export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = 
   );
 }
 
-const navIcon = "grid size-11 cursor-pointer place-items-center rounded-full text-txt-inverse/80 transition-colors hover:bg-white/8 hover:text-ring-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-accent";
+const primaryNavLink = "inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent aria-[current]:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent";
+const navIcon = "grid size-11 cursor-pointer place-items-center rounded-full text-txt-inverse/80 transition-colors hover:bg-white/8 hover:text-ring-accent aria-[current]:text-ring-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-accent";
 
 function QuickAccountLink({
   href,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MemoraLogo } from "@/components/ui/memora-logo";
+import { customerUi } from "@/lib/ui/memora-tw";
 import { readMemoraPublicApi } from "@/lib/memora-public-api";
 import { readCurrentPersonalizationPolicies } from "@/lib/personalization-policies";
 import { findConsentText, findPrivacyNotice } from "@/lib/personalization-policy-content";
@@ -17,13 +17,8 @@ export default async function BiometricPoliciesPage() {
   ] : [];
 
   return (
-    <main className="min-h-dvh bg-ring-background text-ring-primary">
-      <header className="mx-auto w-full max-w-6xl px-6 py-6 md:px-10">
-        <Link href="/" aria-label="Memora home">
-          <MemoraLogo />
-        </Link>
-      </header>
-      <section className="mx-auto w-full max-w-3xl px-6 pt-12 pb-20 md:px-10 md:pt-20" aria-labelledby="biometric-policies-title">
+    <main className={customerUi.page}>
+      <section className="mx-auto w-full max-w-3xl px-6 pt-8 pb-20 sm:pt-12 md:px-10" aria-labelledby="biometric-policies-title">
         <h1 id="biometric-policies-title" className="font-serif text-4xl font-medium tracking-tight sm:text-5xl">
           Biometric policies
         </h1>

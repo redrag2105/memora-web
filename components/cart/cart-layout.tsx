@@ -3,7 +3,6 @@
 import { useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, ShoppingBag } from "lucide-react";
-import { AccountFooter } from "@/components/account/account-footer";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { CustomerState } from "@/components/ui/customer-feedback";
@@ -30,8 +29,8 @@ export function CartLayout({ count, items, busy, summary }: {
     });
   }, { scope: content, dependencies: [loaded], revertOnUpdate: true });
   return (
-    <main id="top" className={cn(customerUi.page, "flex min-h-[calc(100dvh-4rem)] flex-col")}>
-      <div className={cn(customerUi.container, "max-w-[1240px] flex-1 pt-5 pb-10 sm:pt-8 sm:pb-14")}>
+    <main id="top" className={customerUi.page}>
+      <div className={cn(customerUi.container, "max-w-[1240px] pt-3 pb-10 sm:pt-4 sm:pb-14")}>
         <nav aria-label="Breadcrumb" className="flex min-h-11 items-center gap-2.5 text-sm text-customer-muted">
           <Link href="/profile" className={cn(customerUi.focus, "rounded-sm hover:text-customer-ink")}>Account</Link>
           <span aria-hidden>/</span><span aria-current="page" className="font-medium text-customer-ink">Cart</span>
@@ -46,10 +45,9 @@ export function CartLayout({ count, items, busy, summary }: {
         <div ref={content} className={cn("mt-5 grid min-w-0 gap-6 sm:mt-7", summary &&
           "min-[960px]:grid-cols-[minmax(0,1.85fr)_minmax(18rem,1fr)] lg:gap-8")}>
           <section aria-label="Cart items" aria-busy={busy} className="min-w-0 space-y-3">{items}</section>
-          {summary && <aside aria-label="Order summary" className="min-w-0 min-[960px]:self-start [@media(min-width:960px)_and_(min-height:760px)]:sticky [@media(min-width:960px)_and_(min-height:760px)]:top-24">{summary}</aside>}
+          {summary && <aside aria-label="Cart summary and tools" className="grid min-w-0 self-start gap-3 [@media(min-width:960px)_and_(min-height:760px)]:sticky [@media(min-width:960px)_and_(min-height:760px)]:top-24 has-[[data-design-ticket-open=true]]:static">{summary}</aside>}
         </div>
       </div>
-      <AccountFooter wide />
     </main>
   );
 }

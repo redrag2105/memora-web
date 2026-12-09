@@ -4,7 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PublicRingPreview } from "@/components/collection/public-ring-preview";
-import { AccountFooter } from "@/components/account/account-footer";
 import { buttonVariants } from "@/components/ui/button";
 import { MemoraPublicApiError, readCachedMemoraCatalog, readMemoraPublicApi } from "@/lib/memora-public-api";
 import { loadSharedRingPreview, resolveSharedRingModel } from "@/lib/shared-ring-preview";
@@ -52,7 +51,7 @@ export default async function SharedDesignPage({ searchParams }: { searchParams:
 
   return <main className="bg-ring-background text-ring-primary">
     <div className={tw.silkShell}>
-      <div className={cn(tw.silkContent, "mx-auto grid min-h-[calc(100svh-4rem)] max-w-[100rem] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]")}>
+      <div className={cn(tw.silkContent, "mx-auto grid max-w-[100rem] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]")}>
         <section aria-label="Ring design preview" className="min-w-0 self-stretch">
           {preview ? <Suspense fallback={<PreviewFallback message="Preparing the 3D preview…" />}>
             <DesignStage preview={preview} />
@@ -78,6 +77,5 @@ export default async function SharedDesignPage({ searchParams }: { searchParams:
         </section>
       </div>
     </div>
-    <AccountFooter />
   </main>;
 }

@@ -130,10 +130,10 @@ export function OrderGallery({ guest = false, initial, initialStatus, onAccessLo
           ) : <EmptyOrders query={query} clear={clear} />)}
         </div>
         {(Boolean(countText) || (knownPages ?? 0) > 1 || (busy && pendingCount > 0)) && (
-          <footer className="mt-4 flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <div className="mt-4 flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <p aria-live="polite" className="text-sm text-customer-muted tabular-nums">{busy ? "Updating orders…" : countText}</p>
             <OrderPagination page={query.page} total={knownPages ?? 0} select={paginate} />
-          </footer>
+          </div>
         )}
       </div>
     </>

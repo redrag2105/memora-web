@@ -39,7 +39,7 @@ export const tw = {
 } as const;
 
 export const customerUi = {
-  page: "min-h-svh bg-customer-page font-sans text-customer-ink",
+  page: "min-h-[var(--customer-page-min-height,100svh)] bg-customer-page font-sans text-customer-ink",
   container: "mx-auto w-full max-w-6xl px-4 sm:px-8",
   title: "font-serif text-[clamp(2.65rem,5vw,4.5rem)] leading-none font-medium tracking-[-0.03em] wrap-anywhere",
   sectionTitle: "font-serif text-2xl leading-tight font-medium wrap-anywhere",

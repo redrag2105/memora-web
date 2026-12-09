@@ -3,20 +3,27 @@
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Navbar } from "./navbar";
-import { storefrontNavbarFloatsAtTop, storefrontNavigation } from "@/lib/ui/storefront-navigation";
+import { SiteFooter } from "./site-footer";
+import { storefrontPolicy } from "@/lib/ui/storefront-navigation";
+import { cn } from "@/lib/utils";
 
 export function StorefrontFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const navigation = storefrontNavigation(pathname);
+  const { navbar, footer } = storefrontPolicy(pathname);
   return <>
-    {navigation !== "focused" && <>
+    {navbar !== "none" && <>
       <a href="#storefront-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-3 focus:z-[95] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:text-ring-primary">
         Skip to content
       </a>
-      <Navbar key={pathname} floatingAtTop={storefrontNavbarFloatsAtTop(pathname)} />
+      <Navbar pathname={pathname} />
     </>}
-    <div id="storefront-content" tabIndex={-1} className={navigation === "reserved" ? "scroll-mt-16 bg-ring-background pt-16" : undefined}>
+    <div id="storefront-content" tabIndex={-1} className={cn(
+      navbar === "reserved" && "scroll-mt-16 bg-ring-background pt-16",
+      navbar === "reserved" && footer !== "frame" && "[--customer-page-min-height:calc(100dvh-4rem)]",
+      footer === "frame" && "flex min-h-dvh flex-col bg-customer-page [--customer-page-min-height:0px] [&>main]:flex-1",
+    )}>
       {children}
+      {footer === "frame" && <SiteFooter animate={false} />}
     </div>
   </>;
 }

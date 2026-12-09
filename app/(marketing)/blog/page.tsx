@@ -18,9 +18,9 @@ export default async function BlogsPage({ searchParams }: PageProps) {
 
   // 3. Render - Minimalist Editorial Layout
   return (
-    <main className="min-h-screen bg-ring-background">
+    <main className="flex min-h-dvh flex-col bg-ring-background">
 
-      <section className={cn(tw.container, "px-4 py-24 md:py-32")}>
+      <section className={cn(tw.container, "flex-1 px-4 py-24 md:py-32")}>
         {/* Editorial Header */}
         <BlogHeader />
 
@@ -30,7 +30,7 @@ export default async function BlogsPage({ searchParams }: PageProps) {
         {/* Blog Grid with GSAP Animations */}
         <BlogGrid blogs={blogs} />
       </section>
-      <SiteFooter className={tw.surfaceLight} />
+      <SiteFooter />
     </main>
   );
 }

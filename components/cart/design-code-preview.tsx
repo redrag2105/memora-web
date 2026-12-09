@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { ArrowRight } from "lucide-react";
 import { z } from "zod";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { accountClient } from "@/lib/account-client";
 import { designCodeInput, designPreviewSchema, savedDesignCode } from "@/lib/design-code-preview";
 import { ensureGuestSession } from "@/lib/guest-session-client";
@@ -94,46 +97,53 @@ export function DesignCodePreview({ scope, disabled, onSaved }: { scope: "guest"
   }
 
   const busy = saving || view.state === "loading";
+  const valid = designCodeInput.shape.code.safeParse(code).success;
 
   return (
-    <section className="min-w-0 rounded-[1.75rem] border border-ring-primary/15 bg-white/60 p-5 sm:p-6" aria-labelledby={`${id}-title`} aria-busy={busy}>
-      <h2 id={`${id}-title`} className="font-serif text-2xl">Preview a shared design</h2>
-      <form className="mt-3" onSubmit={(event) => void submit(event)}>
-        <label className="text-sm font-semibold" htmlFor={id}>Design Code</label>
-        <div className="mt-2 flex min-w-0 flex-col items-start gap-2 sm:flex-row">
-          <input id={id} className="w-full min-w-0 rounded-xl border border-ring-primary/25 bg-white px-3 py-2.5 font-mono text-sm sm:flex-1"
-            value={code} onChange={(event) => { setCode(event.target.value); setView({ state: "idle" }); }}
-            required maxLength={80} autoComplete="off" autoCapitalize="off" spellCheck={false} disabled={disabled || busy} />
-          <button type="submit" disabled={disabled || busy}
-            className="cursor-pointer rounded-full border border-ring-primary/25 bg-white px-4 py-2.5 text-sm font-semibold transition-colors hover:bg-ring-background disabled:cursor-default disabled:opacity-60">
-            {view.state === "loading" ? "Loading preview…" : "Preview design"}
-          </button>
-        </div>
+    <div className="min-w-0">
+      <form className="grid gap-2" onSubmit={(event) => void submit(event)}>
+        <label className="sr-only" htmlFor={id}>Design Code</label>
+        <Input id={id} appearance="customer" className="bg-customer-surface font-mono text-sm"
+          value={code} onChange={(event) => { setCode(event.target.value); setView({ state: "idle" }); }}
+          onBlur={() => {
+            if (!busy && code.trim() && !valid) setView({ state: "error", message: "Enter a valid Design Code starting with DC-." });
+          }}
+          placeholder="Enter Design Code" aria-describedby={view.state === "error" ? `${id}-error` : undefined}
+          aria-invalid={view.state === "error" && !valid} required maxLength={80} autoComplete="off" autoCapitalize="off"
+          spellCheck={false} disabled={disabled} readOnly={busy} />
+        {view.state === "error" && <p id={`${id}-error`} className="text-sm text-customer-error" role="alert">{view.message}</p>}
+        <Button type="submit" variant="customer-secondary" size="customer" className="w-full justify-between bg-customer-surface"
+          disabled={disabled || busy || !valid}>
+          {view.state === "loading" ? "Loading preview…" : "Preview design"} <ArrowRight size={16} aria-hidden />
+        </Button>
       </form>
-      {view.state === "error" && <p className="mt-3 text-sm text-red-800" role="alert">{view.message}</p>}
-      {view.state === "ready" && (
-        <div className="mt-4 space-y-2 text-sm">
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
-            <dt>Ring size</dt><dd>{view.preview.targetSize}</dd>
-            <dt>Personalization</dt><dd>{packageNames[view.preview.personalizationPackage]}</dd>
-            <dt>Gemstones</dt><dd>{view.preview.gemstoneCount}</dd>
-            {view.preview.maintenancePlan && view.preview.maintenancePlan !== "NONE" && (
-              <><dt>Care plan</dt><dd>{planNames[view.preview.maintenancePlan]}</dd></>
-            )}
-            {view.preview.estimatedPrice !== undefined && (
-              <><dt>Current estimate</dt><dd>{priceFormat.format(view.preview.estimatedPrice)}</dd></>
-            )}
-            <dt>Code expires</dt><dd><time dateTime={view.preview.expiresAt}>{dateFormat.format(new Date(view.preview.expiresAt))}</time> (Vietnam time)</dd>
-          </dl>
-          {view.preview.requiredCertifiedSlots.length > 0 && (
-            <p>This design needs replacement certified stones before an estimate is available.</p>
-          )}
-          {view.preview.review && <button type="button" disabled={disabled || busy} onClick={() => void save()}
-            className="cursor-pointer rounded-full bg-ring-primary px-4 py-2.5 font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-default disabled:opacity-60">
-            {saving ? "Adding to cart…" : "Add a copy to cart"}
-          </button>}
-        </div>
-      )}
-    </section>
+      <span role="status" className="sr-only">{saving ? "Adding a copy to your cart…" :
+        view.state === "loading" ? "Loading design preview…" : view.state === "ready" ? "Design preview ready." : ""}</span>
+      {view.state === "ready" && <DesignCodeResult preview={view.preview} disabled={disabled || busy} saving={saving} save={() => void save()} />}
+    </div>
+  );
+}
+
+function DesignCodeResult({ preview, disabled, saving, save }: {
+  preview: z.infer<typeof designPreviewSchema>; disabled: boolean; saving: boolean; save: () => void;
+}) {
+  return (
+    <div className="mt-4 grid gap-3 border-t border-customer-border/35 pt-3 text-sm motion-safe:animate-in motion-safe:duration-180 motion-safe:fade-in-0 motion-safe:slide-in-from-top-1">
+      <dl className="grid grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)] gap-x-2 gap-y-1.5 wrap-anywhere [&>dt]:text-customer-secondary">
+        <dt>Ring size</dt><dd>{preview.targetSize}</dd>
+        <dt>Personalization</dt><dd>{packageNames[preview.personalizationPackage]}</dd>
+        {preview.gemstoneCount > 0 && <><dt>Gemstones</dt><dd>{preview.gemstoneCount}</dd></>}
+        {preview.maintenancePlan && preview.maintenancePlan !== "NONE" && (
+          <><dt>Care plan</dt><dd>{planNames[preview.maintenancePlan]}</dd></>
+        )}
+        {preview.estimatedPrice !== undefined && (
+          <><dt>Current estimate</dt><dd className="font-semibold tabular-nums">{priceFormat.format(preview.estimatedPrice)}</dd></>
+        )}
+        <dt>Code expires</dt><dd><time dateTime={preview.expiresAt}>{dateFormat.format(new Date(preview.expiresAt))}</time> (Vietnam time)</dd>
+      </dl>
+      {preview.requiredCertifiedSlots.length > 0 && <p>This design needs replacement certified stones before an estimate is available.</p>}
+      {preview.review && <Button type="button" variant="customer-secondary" size="customer" className="w-full bg-customer-surface"
+        disabled={disabled} onClick={save}>{saving ? "Adding to cart…" : "Add a copy to cart"}</Button>}
+    </div>
   );
 }

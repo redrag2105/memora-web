@@ -132,7 +132,7 @@ export default function LandingOrchestrator() {
         </div>
         <SectionMemory />
         <SectionMemoraEngraving />
-        <SiteFooter className="relative border-t-0" />
+        <SiteFooter landing className="relative border-t-0" />
       </div>
     </LenisContext.Provider>
   );

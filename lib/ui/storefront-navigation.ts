@@ -1,13 +1,41 @@
-export function storefrontNavigation(pathname: string) {
-  const studio = pathname.startsWith("/design/") && pathname !== "/design/shared";
-  const focused = studio || pathname === "/checkout" || pathname === "/forgot-password" ||
-    pathname === "/account/reset-password" || pathname === "/auth/error" ||
-    pathname === "/memory/invitation" || /^\/orders\/[^/]+\/personalize$/.test(pathname);
-  if (focused) return "focused";
-  if (["/", "/collection", "/about", "/blog"].includes(pathname)) return "overlay";
-  return "reserved";
+const sharedFooterPages = new Set([
+  "/cart", "/order-status", "/profile", "/account/claims", "/account/memory",
+  "/consultation", "/design/shared", "/privacy/biometrics", "/privacy/requests",
+]);
+const overlayPages = new Set(["/", "/collection", "/about", "/blog"]);
+const focusedPages = new Set([
+  "/checkout", "/forgot-password", "/account/reset-password", "/auth/error", "/memory/invitation",
+]);
+const redirectPages = new Set([
+  "/demo", "/experts", "/account", "/account/orders", "/account/consultation",
+  "/collection/catalog", "/collection/guest-cart", "/consultation/guest",
+  "/auth/callback", "/memory/redeem", "/reset-password",
+]);
+
+export function storefrontPolicy(pathname: string) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const collectionPiece = /^\/collection\/[^/]+(?:\/[^/]+)?$/.test(path);
+  const studio = path.startsWith("/design/") && path !== "/design/shared";
+  if (focusedPages.has(path) || studio || /^\/orders\/[^/]+\/personalize$/.test(path)) {
+    return { navbar: "none", footer: "none" } as const;
+  }
+  if (redirectPages.has(path) || /^\/(?:orders|product)(?:\/[^/]+)?$/.test(path)) {
+    return { navbar: "none", footer: "none" } as const;
+  }
+  const navbar = overlayPages.has(path) ? "overlay" : "reserved";
+  const footer = sharedFooterPages.has(path) ? "frame" :
+    path === "/" || path === "/about" || path === "/blog" || path === "/sizing" || collectionPiece ? "page" : "none";
+  return { navbar, footer } as const;
 }
 
-export function storefrontNavbarFloatsAtTop(pathname: string) {
-  return pathname === "/order-status" || pathname === "/cart";
+export function storefrontNavSection(pathname: string) {
+  if (pathname.startsWith("/collection/")) return "/collection";
+  if (pathname.startsWith("/account/") || pathname.startsWith("/privacy/") || pathname === "/consultation") return "/profile";
+  return pathname;
+}
+
+export function storefrontFooterDestination(href: string, landing: boolean) {
+  if (href === "#atelier") return "/about";
+  if (!landing && href === "#capabilities") return "/collection";
+  return !landing && href.startsWith("#") ? `/${href}` : href;
 }

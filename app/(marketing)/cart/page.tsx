@@ -8,7 +8,7 @@ import { CartError, CartLayout, CartSelection, CartSkeleton, CartSummary, EmptyC
 import { CartItemCard } from "@/components/cart/cart-item-card";
 import { canEditPlainGuestDraft } from "@/lib/catalog/guest-cart";
 import { DesignCodeActions } from "@/components/cart/design-code-actions";
-import { DesignCodePreview } from "@/components/cart/design-code-preview";
+import { DesignCodeTicket } from "@/components/cart/design-code-ticket";
 import { useAccountCart } from "@/components/cart/use-account-cart";
 import { useCartPrices, type CartPrice } from "@/components/cart/use-cart-prices";
 import { studioCartHref } from "@/lib/catalog/studio-retail";
@@ -46,6 +46,8 @@ export default function CartPage() {
   const cartLocked = refreshing || claiming || changing !== null;
   const estimateBlocked = cartLocked || feedback?.error;
   const selectedTotal = selectedCartEstimate(selected, items, prices);
+  const ticket = state.phase === "ready" &&
+    <DesignCodeTicket scope="account" disabled={Boolean(estimateBlocked)} onSaved={(id) => void refresh(id)} />;
   return (
     <CartLayout
       count={state.phase === "ready" ? items.length : undefined}
@@ -130,12 +132,15 @@ export default function CartPage() {
                 copying={changing?.action === "copy" && changing.draftId === item.draftId} />
             </CartItemCard>;
           }) : !guest?.revision && <EmptyCart />}
-          <CartDesignCode scope="account" disabled={Boolean(estimateBlocked)} onSaved={(id) => void refresh(id)} />
+          {!items.length && <div className="mx-auto max-w-96">{ticket}</div>}
         </>}
       </>}
-      summary={state.phase === "ready" && items.length > 0 && <CartSummary selected={selected} total={selectedTotal} disabled={Boolean(estimateBlocked)}>
-        <button type="button" disabled={cartLocked} className={cartAction} onClick={() => void refresh()}>Refresh cart</button>
-      </CartSummary>}
+      summary={state.phase === "ready" && items.length > 0 && <>
+        <CartSummary selected={selected} total={selectedTotal} disabled={Boolean(estimateBlocked)}>
+          <button type="button" disabled={cartLocked} className={cartAction} onClick={() => void refresh()}>Refresh cart</button>
+        </CartSummary>
+        {ticket}
+      </>}
     />
   );
 }
@@ -156,6 +161,8 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
   const cartLocked = refreshing || pending !== null || sizeEditor?.phase === "loading";
   const stale = refreshFailed || Boolean(feedback?.error);
   if (state.phase === "loading") return <CartSkeleton />;
+  const ticket = state.phase === "ready" &&
+    <DesignCodeTicket scope="guest" disabled={cartLocked || stale} onSaved={(id) => void load("current", id)} />;
 
   return (
     <CartLayout
@@ -264,9 +271,9 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
             </CartItemCard>
           );
         }) : <EmptyCart />)}
-        {state.phase === "ready" && <CartDesignCode scope="guest" disabled={cartLocked || stale} onSaved={(id) => void load("current", id)} />}
+        {!items.length && ticket && <div className="mx-auto max-w-96">{ticket}</div>}
       </>}
-      summary={state.phase === "ready" && items.length > 0 && (
+      summary={state.phase === "ready" && items.length > 0 && (<>
         <CartSummary selected={selected} total={total} disabled={cartLocked || stale}>
           <button type="button" disabled={cartLocked} className={cartAction} onClick={() => void load("current")}>Refresh cart</button>
           {items.length > 0 && (
@@ -293,16 +300,10 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
             </AlertDialog>
           )}
         </CartSummary>
-      )}
+        {ticket}
+      </>)}
     />
   );
-}
-
-function CartDesignCode(props: Parameters<typeof DesignCodePreview>[0]) {
-  return <details className="rounded-xl border border-customer-border/25 bg-customer-surface px-3">
-    <summary className={customerUi.disclosure}>Have a Design Code?</summary>
-    <div className="pb-3"><DesignCodePreview {...props} /></div>
-  </details>;
 }
 
 function EditCartLink({ draftId, scope, disabled }: { draftId: string; scope: "account" | "guest"; disabled: boolean }) {

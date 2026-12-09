@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { Sparkles } from "lucide-react";
-import { Navbar } from "@/components/ui/navbar";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { RingDesigner } from "@/components/shop/ring-designer";
 import { tw } from "@/lib/ui/memora-tw";
@@ -31,7 +30,6 @@ export function RingStudioPage({
   if (!productName || basePrice == null) {
     return (
       <main className="flex min-h-screen flex-col bg-ring-background text-ring-primary">
-        <Navbar />
         <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
           <h1 className="mb-4 font-serif text-4xl font-medium text-ring-primary">
             Ring not found
@@ -55,7 +53,6 @@ export function RingStudioPage({
   if (productId === "4") {
     return (
       <main className="flex min-h-screen flex-col bg-ring-background text-ring-primary">
-        <Navbar />
         <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
           <Sparkles size={32} className="mb-4 text-ring-accent" />
           <h1 className="mb-3 font-serif text-3xl font-medium text-ring-primary">
