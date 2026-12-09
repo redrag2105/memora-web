@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { CustomerAccess } from "@/components/ui/customer-access";
-import { CustomerLoading, CustomerState } from "@/components/ui/customer-feedback";
+import { CustomerState } from "@/components/ui/customer-feedback";
 import { buttonVariants } from "@/components/ui/button";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { z } from "zod";
 import { AccountDocumentDownload } from "@/components/account/account-document-download";
 import { AccountOrderClaim } from "@/components/account/account-order-claim";
@@ -29,9 +29,13 @@ import { AccountSoundwaveRecovery } from "@/components/account/account-soundwave
 import { AccountSoundwaveUpload } from "@/components/account/account-soundwave-upload";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
 import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
-import { OrderStatusFilter } from "@/components/account/order-status-filter";
+import { OrderGallery, OrderGalleryLoading } from "@/components/account/orders/order-gallery";
+import { fetchOrderView } from "@/components/account/orders/order-gallery-client";
+import { OrdersHeading } from "@/components/account/orders/order-gallery-controls";
+import { OrderDetailSkeleton } from "@/components/account/orders/order-gallery-card";
+import { backToOrderGallery, writeGalleryQuery } from "@/components/account/orders/order-gallery-navigation";
 import { PreProductionCancellation } from "@/components/account/pre-production-cancellation";
-import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { canStartOrderClaim } from "@/lib/account-claim-submission";
 import {
@@ -40,6 +44,7 @@ import {
   type OrderStatusSelection as Selection,
 } from "@/lib/account-orders";
 import { productionAuthorizationStatus } from "@/lib/order-production-lock";
+import { defaultGalleryQuery } from "@/lib/orders/order-gallery-query";
 import { ConsentWithdrawal } from "@/components/account/consent-withdrawal";
 import { AccountConsentAcceptance } from "@/components/account/account-consent-acceptance";
 
@@ -85,15 +90,9 @@ async function requestOrders(target: Selection, signal: AbortSignal): Promise<Vi
   if (target.transactionId) query.set("receipt", target.transactionId);
   if (target.paymentId) query.set("payment", target.paymentId);
   if (target.ringId) query.set("ring", target.ringId);
-  const request = () => fetch(`/api/account/orders?${query}`, { cache: "no-store", credentials: "same-origin", signal });
-  let response = await request();
-  if (response.status === 401) {
-    const session = await accountClient.session();
-    signal.throwIfAborted();
-    if (session.state === "signed-out") return { state: "signed-out" };
-    response = await request();
-  }
+  const response = await fetchOrderView(false, query, signal);
   const payload: unknown = await response.json();
+  if (response.status === 401) return { state: "signed-out" };
   if (!response.ok) {
     const error = errorSchema.safeParse(payload);
     if (!target.orderId && response.status === 403 && error.data?.code === customerIdentityRequired) {
@@ -369,13 +368,13 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
 
   useEffect(() => {
     function recheck() {
-      if (uploadRing) return;
+      if (uploadRing || activeRequest.current && view.state === "loading") return;
       if (canWatchPayment || viewingDelivery || selection.claim) {
         load(selection, true);
         return;
       }
-      setView({ state: "loading" });
-      load(selection);
+      if (selection.orderId) setView({ state: "loading" });
+      load(selection, !selection.orderId && view.state === "list");
     }
     function onMessage(event: MessageEvent<unknown>) {
       if (event.data !== accountSessionChanged) return;
@@ -383,6 +382,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
       setUploadRing(undefined);
       setView({ state: "loading" });
       setSelection({ page: 1 });
+      writeGalleryQuery(defaultGalleryQuery, false, true);
     }
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) {
@@ -400,7 +400,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
       window.removeEventListener("focus", recheck);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [canWatchPayment, load, selection, uploadRing, viewingDelivery]);
+  }, [canWatchPayment, initialSelection.orderId, load, selection, uploadRing, view.state, viewingDelivery]);
 
   useEffect(() => {
     if (view.state !== "loading" && moveFocus.current) {
@@ -420,19 +420,29 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   const listSelection = { page: selection.page, status: selection.status };
   const claimVersion = view.state === "ring" && selection.claim && canStartOrderClaim(view.result.order)
     ? view.result.versions.find(({ isCurrent }) => isCurrent) : undefined;
-  const back = selection.transactionId || selection.paymentId || selection.ringId
+  const back: { text: string; target: Selection } = selection.transactionId || selection.paymentId || selection.ringId
     ? { text: "Back to order", target: { ...listSelection, orderId: selection.orderId } }
     : { text: "Back to orders", target: listSelection };
   const backButton = () => (
-    <button type="button" className={actionClass} onClick={() => select(back.target)}>
+    <button type="button" className={actionClass} onClick={() => {
+      if (back.target.orderId || !initialSelection.orderId) select(back.target);
+      else backToOrderGallery(false);
+    }}>
       <ArrowLeft size={16} aria-hidden /> {back.text}
     </button>
   );
   const uploadScopes = soundwaveEnabled && view.state === "order" ? view.result.soundwaveUploadScopes ?? [] : [];
 
+  if (view.state === "list") return (
+    <OrderGallery initial={view.result} initialStatus={selection.status} onAccessLost={() => select({ ...selection })} />
+  );
+  if (view.state === "loading" && !selection.orderId) return <OrderGalleryLoading />;
+
   return (
-    <section className="mt-6" aria-busy={view.state === "loading"}>
-      {view.state === "loading" && <CustomerLoading>Loading orders…</CustomerLoading>}
+    <>
+    {!initialSelection.orderId && <OrdersHeading />}
+    <section className={initialSelection.orderId ? "mx-auto mt-2 max-w-4xl" : "mt-3"} aria-busy={view.state === "loading"}>
+      {view.state === "loading" && <OrderDetailSkeleton />}
       {view.state === "signed-out" && (
         <CustomerAccess titleRef={heading} title={selection.orderId ? "Open your order" : "Your orders"}
           description="Sign in to view your order details, payments and delivery updates."
@@ -447,41 +457,10 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
         </div>
       )}
       {view.state === "error" && (
-        <CustomerState titleRef={heading} title="Could not load this page" description={view.message} error>
-            <button type="button" className={actionClass} onClick={() => select({ ...selection })}>Try again</button>
+        <CustomerState titleRef={heading} title={selection.orderId ? "Could not load this page" : "Could not load your orders"} description={view.message} error>
+            <button type="button" className={actionClass} onClick={() => select({ ...selection })}>Retry</button>
             {selection.orderId && backButton()}
         </CustomerState>
-      )}
-      {view.state === "list" && (
-        <>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Your orders</h2>
-            <OrderStatusFilter value={selection.status} onChange={(status) => select({ page: 1, status })} />
-          </div>
-          {view.result.orders.length ? (
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {view.result.orders.map((order) => (
-                <li key={order.id} className={panelClass}>
-                  <h3 className="font-semibold wrap-anywhere">{order.orderNo}</h3>
-                  <p className="mt-1 text-sm">{label(order.status)} · {orderDate.format(new Date(order.createdAt))}</p>
-                  <p className="mt-1 text-sm">{order.itemsCount} {order.itemsCount === 1 ? "ring" : "rings"} · {money(order.totalAmount, order.currency)}</p>
-                  <button type="button" className={`${actionClass} mt-4`} aria-label={`View order ${order.orderNo}`}
-                    onClick={() => select({ ...listSelection, orderId: order.id })}>
-                    View order <ArrowRight size={16} aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : <p className={panelClass}>{view.result.page > 1 ? "There are no orders on this page."
-            : selection.status ? "No orders match this status." : "You have no orders in this account yet."}</p>}
-          {(view.result.totalPages > 1 || view.result.page > 1) && (
-            <nav aria-label="Order history pages" className="mt-5 flex flex-wrap items-center gap-3">
-              {view.result.page > 1 && <button type="button" className={actionClass} onClick={() => select({ ...listSelection, page: view.result.page - 1 })}>Previous</button>}
-              <span className="text-sm">Page {view.result.page}</span>
-              {view.result.page < view.result.totalPages && <button type="button" className={actionClass} onClick={() => select({ ...listSelection, page: view.result.page + 1 })}>Next</button>}
-            </nav>
-          )}
-        </>
       )}
       {view.state === "order" && (
         <>
@@ -690,5 +669,6 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
         </div>
       )}
     </section>
+    </>
   );
 }

@@ -1,15 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { AccountDocumentDownload } from "@/components/account/account-document-download";
 import { AccountOrderClaim } from "@/components/account/account-order-claim";
 import { GuestOrderLink } from "@/components/account/guest-order-link";
 import { buttonVariants } from "@/components/ui/button";
-import { CustomerLoading } from "@/components/ui/customer-feedback";
+import { CustomerState } from "@/components/ui/customer-feedback";
 import { customerUi } from "@/lib/ui/memora-tw";
-import { OrderStatusFilter } from "@/components/account/order-status-filter";
+import { OrderGallery, OrderGalleryLoading } from "@/components/account/orders/order-gallery";
+import { fetchOrderView } from "@/components/account/orders/order-gallery-client";
+import { OrdersHeading } from "@/components/account/orders/order-gallery-controls";
+import { OrderDetailSkeleton } from "@/components/account/orders/order-gallery-card";
+import { backToOrderGallery } from "@/components/account/orders/order-gallery-navigation";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
 import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
 import { RetryProductionAuthorization } from "@/components/account/retry-production-authorization";
@@ -127,8 +131,8 @@ function GuestQuoteReview({ review, disabled, confirm }: {
   );
 }
 
-export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
-  const initialSelection = useMemo<Selection>(() => ({ page: firstPage.page, orderId: initialOrderId }), [initialOrderId]);
+export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?: string; initialStatus?: OrderListStatus }) {
+  const [initialSelection] = useState<Selection>(() => ({ page: firstPage.page, orderId: initialOrderId, status: initialStatus }));
   const [view, setView] = useState<View>({ state: "loading" });
   const [accessPending, setAccessPending] = useState<AccessAction["action"]>();
   const [accessError, setAccessError] = useState<string>();
@@ -183,7 +187,7 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
     if (readInvoice) query.set("invoice", "summary");
     if (readPayments) query.set("payments", "history");
     if (paymentId) query.set(selection.receipt ? "receipt" : "payment", paymentId);
-    void fetch(`${ordersPath}?${query}`, { signal, cache: "no-store", credentials: "same-origin", redirect: "error" })
+    void fetchOrderView(true, query, signal)
       .then(async (response) => {
         const payload: unknown = await response.json();
         signal.throwIfAborted();
@@ -243,7 +247,8 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
     accessChannel.current = channel;
     if (channel) {
       channel.onmessage = (event: MessageEvent<unknown>) => {
-        if (event.data === guestOrderAccessChanged) load(firstPage, false);
+        if (event.data !== guestOrderAccessChanged) return;
+        load(initialSelection, false);
       };
     }
     load(initialSelection, false);
@@ -379,8 +384,7 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
     ? quoteConfirmation?.state === "confirmed" ? quoteConfirmation.receipt : view.result.confirmation
     : undefined;
   const authorizationSnapshot = view.state === "quote" ? view.result.confirmation?.snapshot ?? view.result.review?.snapshot : undefined;
-  const listStatus = view.state === "list" ? view.status : undefined;
-  const errorBack = view.state === "error" && view.selection.orderId && (
+  const errorBack: false | "" | undefined | { label: string; selection: Selection } = view.state === "error" && view.selection.orderId && (
     view.selection.receipt ? { label: "Back to payment", selection: { ...orderSelection(view.selection), paymentId: view.selection.paymentId } }
       : view.selection.paymentId ? { label: "Back to payment activity", selection: { ...orderSelection(view.selection), payments: true as const } }
       : view.selection.quote || isManualSubview(view.selection) ? { label: "Back to order", selection: orderSelection(view.selection) }
@@ -393,9 +397,27 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
       <Link href={initialOrderId ? `/order-status?order=${initialOrderId}` : "/order-status"} prefetch={false} className={`${buttonClass} mt-3`}>View account orders</Link>
     </section>
   );
+  if (view.state === "loading" && !initialOrderId) return <OrderGalleryLoading />;
+  if (view.state === "list") return (
+    <>
+      <div inert={pending}>
+        <OrderGallery guest initial={view.result} initialStatus={view.status} onAccessLost={() => load(initialSelection, false)} />
+      </div>
+      <div className="mt-6 space-y-3">
+        {accessPending === "clear" && <p role="status">Ending guest access…</p>}
+        {accessError && <CustomerState title="Could not update guest access" description={accessError} error>
+          <button type="button" className={buttonClass} disabled={pending} onClick={() => load(initialSelection)}>Check verification status</button>
+        </CustomerState>}
+        <div inert={pending}><GuestOrderLink recoverOnly={false} done={onAccountLinked} panelClass={panelClass} buttonClass={buttonClass} /></div>
+        <button type="button" disabled={pending} className={buttonClass} onClick={() => void updateAccess({ action: "clear" })}>End guest access</button>
+      </div>
+    </>
+  );
   return (
-    <section className="mt-6 space-y-4" aria-busy={view.state === "loading" || pending}>
-      {view.state === "loading" && <CustomerLoading>Loading guest orders…</CustomerLoading>}
+    <>
+    {!initialOrderId && <OrdersHeading />}
+    <section className={initialOrderId ? "mx-auto mt-2 max-w-4xl space-y-4" : "mt-3 space-y-4"} aria-busy={view.state === "loading" || pending}>
+      {view.state === "loading" && <OrderDetailSkeleton />}
       {accessPending && <p role="status">{accessPending === "request" ? "Sending verification code…" : accessPending === "confirm" ? "Verifying email…" : auth ? "Resetting verification…" : "Ending guest access…"}</p>}
       {accessError && (
         <div className={panelClass}>
@@ -430,49 +452,20 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
       )}
       {view.state === "error" && (
         <div className={panelClass}>
-          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Could not load this page</h2>
+          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">{view.selection.orderId ? "Could not load this page" : "Could not load your orders"}</h2>
           <p role="alert" className="mt-2 text-sm wrap-anywhere">{view.message}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className={buttonClass} disabled={pending} onClick={() => load(view.selection)}>Try again</button>
+            <button type="button" className={buttonClass} disabled={pending} onClick={() => load(view.selection)}>Retry</button>
             {errorBack && <button type="button" className={buttonClass} disabled={pending}
-              onClick={() => load(errorBack.selection)}>{errorBack.label}</button>}
+              onClick={() => errorBack.selection.orderId ? load(errorBack.selection) : backToOrderGallery(true)}>{errorBack.label}</button>}
           </div>
         </div>
-      )}
-      {view.state === "list" && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Your guest orders</h2>
-            <OrderStatusFilter value={listStatus} disabled={pending} onChange={(status) => load({ page: 1, status })} />
-          </div>
-          {view.result.orders.length > 0 ? (
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {view.result.orders.map((order) => (
-                <li key={order.id} className={panelClass}>
-                  <h3 className="font-semibold wrap-anywhere">{order.orderNo}</h3>
-                  <p className="mt-1 text-sm">{label(order.status)} · {orderDate.format(new Date(order.createdAt))}</p>
-                  <p className="mt-1 text-sm">{order.itemsCount} {order.itemsCount === 1 ? "ring" : "rings"} · {order.totalAmount === null ? "No quote yet" : money(order.totalAmount, order.currency)}</p>
-                  <button type="button" className={`${buttonClass} mt-4`} aria-label={`View order ${order.orderNo}`} disabled={pending}
-                    onClick={() => load({ page: view.result.page, status: listStatus, orderId: order.id })}>View order</button>
-                </li>
-              ))}
-            </ul>
-          ) : <p className={panelClass}>{view.result.page > 1 ? "There are no guest orders on this page."
-            : listStatus ? "No guest orders match this status." : "No guest orders were found for this email."}</p>}
-          {(view.result.totalPages > 1 || view.result.page > 1) && (
-            <nav aria-label="Guest order history pages" className="flex flex-wrap items-center gap-3 text-sm">
-              {view.result.page > 1 && <button type="button" className={buttonClass} disabled={pending} onClick={() => load({ page: view.result.page - 1, status: listStatus })}>Previous</button>}
-              <span>Page {view.result.page}</span>
-              {view.result.page < view.result.totalPages && <button type="button" className={buttonClass} disabled={pending} onClick={() => load({ page: view.result.page + 1, status: listStatus })}>Next</button>}
-            </nav>
-          )}
-        </>
       )}
       {view.state === "order" && (
         <>
           <div className={panelClass}>
             <button type="button" className={buttonClass} disabled={pending}
-              onClick={() => load({ page: view.selection.page, status: view.selection.status })}>Back to orders</button>
+              onClick={() => backToOrderGallery(true)}>Back to orders</button>
             <h2 ref={heading} tabIndex={-1} className="mt-4 text-lg font-semibold wrap-anywhere">Order {view.result.order.orderNo}</h2>
             <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
               <div><dt className="font-medium">Status</dt><dd>{label(view.result.order.status)}</dd></div>
@@ -705,10 +698,11 @@ export function GuestOrders({ initialOrderId }: { initialOrderId?: string }) {
             onClick={() => load(view.selection)}>Refresh receipt summary</button>
         </div>
       )}
-      {(view.state === "list" || view.state === "email") &&
+      {view.state === "email" &&
         <GuestOrderLink recoverOnly={view.state === "email"} orderId={initialOrderId}
           done={onAccountLinked} panelClass={panelClass} buttonClass={buttonClass} />}
       {canEndAccess && <button type="button" disabled={pending} className={buttonClass} onClick={() => void updateAccess({ action: "clear" })}>End guest access</button>}
     </section>
+    </>
   );
 }

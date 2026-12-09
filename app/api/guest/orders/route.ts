@@ -9,6 +9,7 @@ import {
   hasGuestConfirmationIdentity, loadGuestQuote, readGuestFinalConfirmation, reviewGuestFinalQuote,
 } from "../../../../server/guest/final-confirmation.ts";
 import { guestOrderCookie, guestOrderLinkCookie } from "../../../../server/guest/order-session.ts";
+import { orderHistoryIncomplete, readCompleteOrderHistory } from "../../../../lib/orders/order-history.ts";
 import {
   fetchGuestOrderPdf, GuestOrderUpstreamError, guestOrdersJson as json, guestOrdersRequest, guestOrdersUnavailable, guestOrdersUpstream,
 } from "../../../../server/guest/orders-http.ts";
@@ -37,6 +38,10 @@ export async function GET(request: Request) {
   const read = guestOrdersUpstream(baseUrl, session, signal);
 
   try {
+    if ("history" in query) {
+      const result = await readCompleteOrderHistory(async (page) => readGuestOrderPage(await read(orderListPath(page)), page), signal);
+      return result ? json(result) : json({ code: orderHistoryIncomplete, error: "The full order history could not be searched." }, 409);
+    }
     if ("page" in query) {
       const { page, status } = query;
       return json(readGuestOrderPage(await read(orderListPath(page, status)), page, status));

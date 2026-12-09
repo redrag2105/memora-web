@@ -13,7 +13,7 @@ const amount = z.number().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTE
 const nonnegativeAmount = amount.nonnegative();
 const baseOrderSchema = z.object({ id: z.uuid(), orderNo: reference, status: reference, createdAt: date });
 const orderSummarySchema = baseOrderSchema.extend({
-  itemsCount: z.number().int().nonnegative(), totalAmount: nonnegativeAmount, currency,
+  itemsCount: z.number().int().nonnegative(), totalAmount: nonnegativeAmount.nullable(), currency,
 });
 const orderDetailSchema = baseOrderSchema.extend({ fulfillmentMode: reference.nullish(), updatedAt: date });
 export const orderCancellationStatusSchema = z.object({
@@ -43,8 +43,12 @@ const ringDraftFields = z.object({
   templateVariantId: z.uuid(),
   memoryEnabled: z.boolean().default(false),
 });
-const paginationSchema = z.object({ page: z.number().int().positive(), totalPages: z.number().int().nonnegative() });
-export const accountOrdersPageSchema = paginationSchema.extend({ orders: z.array(orderSummarySchema) });
+export const orderListLimit = 12;
+const paginationSchema = z.object({
+  page: z.int().positive(), totalPages: z.int().nonnegative(),
+  limit: z.int().positive().optional().catch(undefined), total: z.int().nonnegative().optional().catch(undefined),
+});
+export const accountOrdersPageSchema = paginationSchema.extend({ orders: z.array(orderSummarySchema).max(orderListLimit) });
 export const orderListStatusSchema = z.enum(["READY_FOR_HANDOVER", "COMPLETED", "CANCELLED"]);
 export type OrderListStatus = z.infer<typeof orderListStatusSchema>;
 export type OrderStatusSelection = {
@@ -78,7 +82,7 @@ export function accountOrderStatusHref(selection: OrderStatusSelection) {
 }
 
 export function orderListPath(page: number, status?: OrderListStatus) {
-  const query = new URLSearchParams({ page: String(page), limit: "12" });
+  const query = new URLSearchParams({ page: String(page), limit: String(orderListLimit) });
   if (status) query.set("status", status);
   return `/orders?${query}`;
 }
@@ -213,7 +217,7 @@ function envelope<T extends z.ZodType>(data: T) {
   return z.object({ statusCode: z.literal(200), data });
 }
 
-const listResponse = envelope(z.array(orderSummarySchema))
+const listResponse = envelope(z.array(orderSummarySchema).max(orderListLimit))
   .extend({ meta: paginationSchema });
 const accountDetailResponse = envelope(orderDetailSchema.extend({ nextPayment: z.unknown(), cancellationRequest: z.unknown() }));
 const orderRingResponse = envelope(z.object({ items: z.array(ringVersionReferenceSchema).min(1).max(2) }));
@@ -271,7 +275,7 @@ const sourcesResponse = envelope(z.array(z.discriminatedUnion("status", [
 export function readOrderPage(payload: unknown, page: number, status?: OrderListStatus): AccountOrdersPage {
   const { data, meta } = listResponse.parse(payload);
   if (meta.page !== page || (status && data.some((order) => order.status !== status)) ||
-      new Set(data.map(({ id }) => id)).size !== data.length) {
+      (data.length > 0 && page > meta.totalPages) || new Set(data.map(({ id }) => id.toLowerCase())).size !== data.length) {
     throw new Error("Unexpected order page");
   }
   return { ...meta, orders: data };

@@ -37,7 +37,7 @@ const menuLinks = [
   { label: "About", href: "/about" },
 ];
 
-export function Navbar() {
+export function Navbar({ floatingAtTop = false }: { floatingAtTop?: boolean } = {}) {
   const collectionPath = "/collection";
   const ordersPath = "/order-status";
   const cartPath = "/cart";
@@ -155,8 +155,9 @@ export function Navbar() {
     }
   };
 
-  const isFlat = isAtTop && !isOpen;
-  const isCompact = !isFlat && !isOpen;
+  const isExpanded = isAtTop && !isOpen;
+  const isFlat = isExpanded && !floatingAtTop;
+  const isCompact = !isExpanded && !isOpen;
 
   return (
     <div
@@ -168,7 +169,7 @@ export function Navbar() {
     >
       <div
         ref={containerRef}
-        data-nav-state={isOpen ? "open" : isFlat ? "flat" : "compact"}
+        data-nav-state={isOpen ? "open" : isFlat ? "flat" : isExpanded ? "floating" : "compact"}
         className={cn(
           "pointer-events-auto flex origin-top flex-col overscroll-contain",
           "transition-[width,height,border-radius,background-color,box-shadow,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
@@ -176,7 +177,9 @@ export function Navbar() {
             ? "h-16 w-full max-w-none rounded-none border-b border-ring-accent/15 bg-ring-secondary shadow-none"
             : isOpen
               ? "h-16 w-full max-w-none rounded-[28px] border border-ring-accent/25 bg-ring-secondary shadow-2xl shadow-black/40"
-              : "h-12 w-[min(100%,24rem)] rounded-full border border-ring-accent/28 bg-ring-secondary shadow-[0_10px_40px_rgba(0,0,0,0.32)]",
+              : isCompact
+                ? "h-12 w-[min(100%,24rem)] rounded-full border border-ring-accent/28 bg-ring-secondary shadow-[0_10px_40px_rgba(0,0,0,0.32)]"
+                : "h-16 w-full max-w-[1176px] rounded-full border border-ring-accent/25 bg-ring-secondary shadow-sm",
         )}
         onWheel={(e) => isOpen && e.stopPropagation()}
         onTouchMove={(e) => isOpen && e.stopPropagation()}
@@ -208,7 +211,7 @@ export function Navbar() {
           <nav
             className={cn(
               "items-center gap-7",
-              isFlat ? "hidden md:flex" : "hidden",
+              isExpanded ? "hidden md:flex" : "hidden",
             )}
             aria-label="Primary"
           >
@@ -234,7 +237,7 @@ export function Navbar() {
 
           <div className="flex h-full shrink-0 items-center gap-0.5 sm:gap-1.5">
             <Link href={ordersPath} aria-label="Orders" title="Orders"
-              className={cn(navIcon, isFlat && "md:hidden")} onClick={closeMenu}>
+              className={cn(navIcon, isExpanded && "md:hidden")} onClick={closeMenu}>
               <PackageSearch size={17} aria-hidden />
             </Link>
             <Link

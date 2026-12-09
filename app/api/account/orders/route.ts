@@ -15,6 +15,7 @@ import { readSoundwaveSourceSummary, soundwaveSourceScope } from "../../../../li
 import { hasPaidSoundwaveDeposit, soundwaveUploadOrderStatus } from "../../../../lib/account-soundwave.ts";
 import { readRingSourceProcessing, selectRingProcessingSource } from "../../../../lib/account-source-processing.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
+import { orderHistoryIncomplete, readCompleteOrderHistory } from "../../../../lib/orders/order-history.ts";
 import {
   readFinalQuoteAudit, readFinalQuoteWrite, reviewAccountFinalQuote,
 } from "../../../../server/account/final-confirmation.ts";
@@ -28,6 +29,7 @@ import { getSoundwaveStorageOrigin, readSoundwaveUploadScopes } from "../../../.
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const querySchema = z.strictObject({
+  history: z.literal("complete").optional(),
   page: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive()).optional(),
   status: orderListStatusSchema.optional(),
   order: id.optional(),
@@ -47,10 +49,10 @@ const querySchema = z.strictObject({
   processing: id.optional(),
   processingVersion: id.optional(),
   download: z.literal("pdf").optional(),
-}).refine(({ page, status, order, receipt, payment, paymentUpdate, ring, pickup, timeline, production, quote, quoteVersion, placement, placementVersion,
+}).refine(({ history, page, status, order, receipt, payment, paymentUpdate, ring, pickup, timeline, production, quote, quoteVersion, placement, placementVersion,
   wavecode, wavecodeVersion, processing, processingVersion, download }) => {
   const subviews = [payment, ring, pickup, timeline, production, quote, placement, wavecode, processing].filter(Boolean).length;
-  return !((page || status) && order) && (!(receipt || download || subviews) || Boolean(order)) &&
+  return !(history && (page || status || order)) && !((page || status) && order) && (!(receipt || download || subviews) || Boolean(order)) &&
     subviews + Number(Boolean(receipt)) <= 1 && !(download && subviews) && (!paymentUpdate || Boolean(payment)) &&
     Boolean(quote) === Boolean(quoteVersion) && Boolean(placement) === Boolean(placementVersion) &&
     Boolean(wavecode) === Boolean(wavecodeVersion) && Boolean(processing) === Boolean(processingVersion);
@@ -138,7 +140,7 @@ export async function GET(request: Request) {
   const read = async (path: string): Promise<unknown> => (await fetchRecord(path, "application/json")).json();
 
   const {
-    order: orderId, page = 1, status, receipt: transactionId, payment: paymentId, paymentUpdate, ring: ringId, pickup, timeline, production,
+    order: orderId, page = 1, status, history, receipt: transactionId, payment: paymentId, paymentUpdate, ring: ringId, pickup, timeline, production,
     quote: quoteId, quoteVersion, placement: placementRingId, placementVersion, wavecode: wavecodeRingId, wavecodeVersion,
     processing: processingRingId, processingVersion, download,
   } = selection.data;
@@ -151,6 +153,10 @@ export async function GET(request: Request) {
     // The BE scopes both Order reads to the bearer account and omits customer identity fields.
     if (!orderId) {
       try {
+        if (history) {
+          const result = await readCompleteOrderHistory(async (p) => readOrderPage(await read(orderListPath(p)), p), signal);
+          return result ? respond(result) : respond({ code: orderHistoryIncomplete, error: "The full order history could not be searched." }, 409);
+        }
         return respond(readOrderPage(await read(orderListPath(page, status)), page, status));
       } catch (cause) {
         if (cause instanceof OrderReadError && cause.status === 400) {
