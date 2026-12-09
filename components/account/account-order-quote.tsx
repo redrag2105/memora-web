@@ -1,14 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
 import { RetryProductionAuthorization } from "@/components/account/retry-production-authorization";
 import { accountClient } from "@/lib/account-client";
 import {
-  accountFinalQuoteDetailSchema, finalQuoteAwaitingConfirmation, finalQuoteAwaitingP2, finalQuoteReceiptSchema, type finalQuoteReviewSchema,
+  accountFinalQuoteDetailSchema, finalQuoteAwaitingConfirmation, finalQuoteAwaitingP1, finalQuoteAwaitingP2, finalQuoteReceiptSchema,
 } from "@/lib/account-final-confirmation";
-import { quoteGemstoneDetails, type AccountQuoteSummary } from "@/lib/account-order-quote";
+import type { AccountQuoteSummary } from "@/lib/account-order-quote";
 import { finalQuoteRejectionInput, finalQuoteRejectionReceipt } from "@/lib/final-quote-rejection";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { actionClass } from "./orders/order-actions";
+import { QuoteBreakdown, ReviewConfiguration } from "./orders/quote-document";
+import { openOrderTask } from "./orders/order-gallery-navigation";
 
 type QuoteDetail = z.output<typeof accountFinalQuoteDetailSchema>;
 type Receipt = z.output<typeof finalQuoteReceiptSchema>;
@@ -25,88 +29,17 @@ const errorSchema = z.object({ error: z.string() });
 const formatTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
-const personalizationLabels = { NONE: "No personalization", FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave" } as const;
-class QuoteRequestError extends Error {}
+class QuoteRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
 
 function label(value: string) {
   return value.toLowerCase().replaceAll("_", " ").replace(/^./, (character) => character.toUpperCase());
 }
 
-function QuoteBreakdown({ detail }: { detail: QuoteDetail }) {
-  const { quote, lines } = detail;
-  const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: quote.currency });
-  const totals = [
-    { label: "Subtotal", amount: quote.subtotalAmount },
-    { label: "Delivery", amount: quote.deliveryAmount },
-    ...(quote.adjustmentAmount === 0 ? [] : [{ label: "Adjustment", amount: quote.adjustmentAmount }]),
-    { label: "Quote total", amount: quote.totalAmount },
-  ];
 
-  return (
-    <div className="mt-3 min-w-0 text-sm">
-      {lines.length === 0 ? <p className="mt-2">This quote has no itemized charges.</p> : (
-        <ul className="mt-3 grid divide-y divide-ring-primary/12 border-y border-ring-primary/12">
-          {lines.map((line, index) => (
-            <li key={index} className="flex flex-wrap items-start justify-between gap-x-5 gap-y-1 py-2">
-              <div className="min-w-0 wrap-anywhere">
-                {line.ringNumber && <span className="mr-2 font-semibold">Ring {line.ringNumber}</span>}
-                {line.maintenancePlan ? label(line.maintenancePlan.planCode) : line.gemstone?.optionName || line.description?.trim() || label(line.componentType)}
-                {line.gemstone && <span className="block text-ring-primary/75">{quoteGemstoneDetails(line.gemstone)}</span>}
-                <span className="block text-ring-primary/75">{line.quantity} × {money.format(line.unitAmount)}</span>
-                {line.maintenancePlan && (
-                  <dl className="mt-2 grid gap-1 text-ring-primary/80">
-                    <div><dt className="inline font-medium">Policy version </dt><dd className="inline">{line.maintenancePlan.policyVersion}</dd></div>
-                    {line.maintenancePlan.coveredServices.length > 0 && <div><dt className="inline font-medium">Covered services </dt>
-                      <dd className="inline">{line.maintenancePlan.coveredServices.map(label).join(", ")}</dd></div>}
-                    {line.maintenancePlan.excludedServices.length > 0 && <div><dt className="inline font-medium">Excluded services </dt>
-                      <dd className="inline">{line.maintenancePlan.excludedServices.map(label).join(", ")}</dd></div>}
-                    {line.maintenancePlan.maxCompletedBenefits > 0 && <div><dt className="inline font-medium">Maximum completed benefits </dt>
-                      <dd className="inline">{line.maintenancePlan.maxCompletedBenefits}</dd></div>}
-                    {line.maintenancePlan.periodMonths > 0 && <div><dt className="inline font-medium">Benefit period </dt>
-                      <dd className="inline">{line.maintenancePlan.periodMonths} months</dd></div>}
-                  </dl>
-                )}
-              </div>
-              <span className="font-medium">{money.format(line.lineAmount)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-        {totals.map((total) => (
-          <div key={total.label} className="min-w-0 wrap-anywhere">
-            <dt className={total.label === "Quote total" ? "font-semibold" : "font-medium"}>{total.label}</dt>
-            <dd>{money.format(total.amount)}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
-
-function ReviewConfiguration({ review }: { review: z.output<typeof finalQuoteReviewSchema> }) {
-  return (
-    <div className="grid gap-3">
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {review.rings.map((ring) => (
-          <li key={ring.itemNo} className="min-w-0 wrap-anywhere">
-            <p className="font-medium">Ring {ring.itemNo} · {ring.templateName}</p>
-            <p>{ring.materialName} · Size {ring.targetSize} · Version {ring.versionNo}</p>
-            {ring.personalizationPackage && <p>{personalizationLabels[ring.personalizationPackage]}</p>}
-            {ring.memoryEnabled && <p>Memory enabled</p>}
-            {ring.gemstones && <ul className="mt-1 grid gap-1">
-              {ring.gemstones.map(({ slotNumber, name }) => <li key={slotNumber}>Slot {slotNumber} · {name}</li>)}
-            </ul>}
-          </li>
-        ))}
-      </ul>
-      <p>{review.fulfillment.mode === "PICKUP" ? "Store pickup" : `Deliver to ${review.fulfillment.address.join(", ")}`}</p>
-    </div>
-  );
-}
-
-export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: {
-  orderId: string; quote: AccountQuoteSummary; buttonClass: string; onConfirmed: () => void;
+export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, dedicated }: {
+  orderId: string; quote: AccountQuoteSummary; buttonClass: string; onConfirmed: () => void; dedicated?: boolean;
 }) {
   const [view, setView] = useState<QuoteView>({ state: "idle" });
   const [confirmation, setConfirmation] = useState<Confirmation>({ state: "idle" });
@@ -115,7 +48,18 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
   const [reason, setReason] = useState("");
   const reasonField = useRef<HTMLTextAreaElement>(null);
   const activeRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => activeRequest.current?.abort(), []);
+  const [stale, setStale] = useState(false);
+  const declineTrigger = useRef<HTMLButtonElement>(null);
+  const quoteTitle = useRef<HTMLHeadingElement>(null);
+  const initialize = useEffectEvent(() => { if (dedicated) void readQuote(); });
+  const revalidate = useEffectEvent(() => { if (dedicated && view.state === "ready" && confirmation.state === "idle" &&
+    decline.state !== "sending" && decline.state !== "check") void readQuote(undefined, true); });
+  useEffect(() => {
+    initialize();
+    const onFocus = () => revalidate();
+    window.addEventListener("focus", onFocus);
+    return () => { activeRequest.current?.abort(); activeRequest.current = null; window.removeEventListener("focus", onFocus); };
+  }, []);
   useEffect(() => {
     if (decline.state === "editing") reasonField.current?.focus();
   }, [decline.state]);
@@ -132,7 +76,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
     }
     const payload: unknown = await response.json();
     signal.throwIfAborted();
-    if (!response.ok) throw new QuoteRequestError(errorSchema.safeParse(payload).data?.error ?? unavailable);
+    if (!response.ok) throw new QuoteRequestError(errorSchema.safeParse(payload).data?.error ?? unavailable, response.status);
     const detail = accountFinalQuoteDetailSchema.parse(payload);
     if (detail.quote.id !== quote.id || detail.quote.versionNo !== quote.versionNo) throw new Error(unavailable);
     return detail;
@@ -143,20 +87,28 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
     onConfirmed();
   }
 
-  async function readQuote(expectedSnapshot?: string) {
+  async function readQuote(expectedSnapshot?: string, background = false) {
     if (activeRequest.current) return;
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
-    setAcknowledged(false);
+    if (!background) setAcknowledged(false);
     if (expectedSnapshot) setConfirmation({ state: "checking", snapshot: expectedSnapshot });
-    else {
+    else if (!background) {
       setDecline({ state: "closed" });
       setReason("");
       setView({ state: "loading" });
     }
     try {
       const detail = await fetchQuote(signal);
+      const previous = view.state === "ready" ? view.detail : undefined;
+      if (background && (previous?.review?.snapshot !== detail.review?.snapshot ||
+          previous?.rejectionReview !== detail.rejectionReview || previous?.quote.status !== detail.quote.status)) {
+        setAcknowledged(false);
+        setDecline({ state: "closed" });
+        setReason("");
+      }
+      setStale(false);
       setView({ state: "ready", detail });
       if (!expectedSnapshot) setConfirmation({ state: "idle" });
       else if (detail.confirmation?.snapshot === expectedSnapshot && detail.confirmation.orderId === orderId && detail.confirmation.quoteId === quote.id) {
@@ -165,14 +117,20 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
     } catch (error) {
       if (signal.aborted) return;
       if (expectedSnapshot) setConfirmation({ state: "uncertain", snapshot: expectedSnapshot });
+      else if (error instanceof QuoteRequestError && [401, 403, 404, 410].includes(error.status)) {
+        setDecline({ state: "closed" });
+        setReason("");
+        setAcknowledged(false);
+        setView({ state: "error", message: error.message });
+      } else if (background) { setStale(true); setAcknowledged(false); }
       else setView({ state: "error", message: error instanceof QuoteRequestError ? error.message : unavailable });
     } finally {
-      activeRequest.current = null;
+      if (activeRequest.current === controller) activeRequest.current = null;
     }
   }
 
   async function confirmQuote(snapshot: string) {
-    if (activeRequest.current || !acknowledged || confirmation.state !== "idle" || decline.state !== "closed") return;
+    if (activeRequest.current || stale || !acknowledged || confirmation.state !== "idle" || decline.state !== "closed") return;
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
@@ -202,7 +160,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
   }
 
   async function declineQuote(snapshot: string) {
-    if (activeRequest.current || decline.state !== "editing" || confirmation.state !== "idle") return;
+    if (activeRequest.current || stale || decline.state !== "editing" || confirmation.state !== "idle") return;
     const input = finalQuoteRejectionInput.safeParse({ orderId, quoteId: quote.id, quoteVersion: quote.versionNo, snapshot, reason });
     if (!input.success) return;
     const controller = new AbortController();
@@ -250,19 +208,20 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
     <div className="min-w-0 wrap-anywhere">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 text-sm">
-          <p className="font-medium">{label(quote.quoteType)} quote {quote.quoteNo} · Version {quote.versionNo}</p>
-          <p className="mt-1 text-ring-primary/75">{money.format(quote.totalAmount)} · {label(status)}</p>
+          <h2 ref={quoteTitle} tabIndex={-1} className="font-semibold">{label(quote.quoteType)} quote {quote.quoteNo} · Version {quote.versionNo}</h2>
+          <p className="mt-1 text-ring-primary/75">{detail ? label(status) : `${money.format(quote.totalAmount)} · ${label(status)}`}</p>
           <p className="mt-1 text-ring-primary/75">
             {quote.issuedAt ? "Issued" : "Created"} <time dateTime={recordedAt}>{formatTime.format(new Date(recordedAt))}</time> (Vietnam time)
           </p>
         </div>
-        <button type="button" className={`${buttonClass} disabled:cursor-default disabled:opacity-60`}
+        <button type="button" className={`${dedicated ? actionClass : buttonClass} disabled:cursor-default disabled:opacity-60`}
           disabled={view.state === "loading" || waiting || requiresStatusCheck} onClick={() => void readQuote()}
           aria-label={`${actionLabel} for ${quote.quoteNo}, version ${quote.versionNo}`}>
           {actionLabel}
         </button>
       </div>
       <div aria-busy={view.state === "loading"}>
+        {stale && <p role="alert" className="text-sm text-customer-error">Refresh this quote before making changes.</p>}
         {view.state === "loading" && <p className="mt-2 text-sm" role="status">Loading quote details…</p>}
         {view.state === "error" && <p className="mt-2 text-sm text-red-800" role="alert">{view.message}</p>}
         {detail && <QuoteBreakdown detail={detail} />}
@@ -276,41 +235,52 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
             I approve this final quote and ring configuration
           </label>
           <button type="button" className={`${buttonClass} justify-self-start disabled:cursor-default disabled:opacity-60`}
-            disabled={!acknowledged || waiting} onClick={() => void confirmQuote(review.snapshot)}>
+            disabled={stale || !acknowledged || waiting} onClick={() => void confirmQuote(review.snapshot)}>
             Confirm final quote
           </button>
         </div>
       )}
       {rejectionReview && decline.state === "closed" && (
-        <button type="button" className={`${buttonClass} mt-3`} onClick={() => {
+        <button ref={declineTrigger} type="button" disabled={stale || waiting} className={`${actionClass} mt-3`} onClick={() => {
           setAcknowledged(false);
           setDecline({ state: "editing" });
         }}>Decline final quote</button>
       )}
-      {rejectionReview && (decline.state === "editing" || decline.state === "sending") && (
-        <form className="mt-4 grid min-w-0 gap-3 border-t border-ring-primary/12 pt-4 text-sm" aria-busy={waiting}
+      <Dialog open={Boolean(rejectionReview && (decline.state === "editing" || decline.state === "sending"))}
+        onOpenChange={(open) => { if (!open && !waiting) { setReason(""); setDecline({ state: "closed" }); } }}>
+        {rejectionReview && <DialogContent appearance="customer" showCloseButton={!waiting}
+          onOpenAutoFocus={(event) => { event.preventDefault(); reasonField.current?.focus(); }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            requestAnimationFrame(() => (declineTrigger.current ?? quoteTitle.current)?.focus());
+          }}>
+        <DialogTitle>Decline this quote?</DialogTitle>
+        <DialogDescription>{quote.quoteNo} · Version {quote.versionNo}. Your order will remain open while Memora reviews your feedback.</DialogDescription>
+        <form className="grid min-w-0 gap-3 text-sm" aria-busy={waiting}
           onSubmit={(event) => {
             event.preventDefault();
             void declineQuote(rejectionReview);
           }}>
-          <p>The order stays open so the atelier can review your feedback.</p>
           <label className="grid min-w-0 gap-1 font-medium">
             Reason for declining
             <textarea ref={reasonField} required maxLength={1000} rows={3} value={reason} disabled={waiting}
               onChange={(event) => setReason(event.target.value)}
               className="w-full min-w-0 rounded-xl border border-ring-primary/30 bg-transparent px-3 py-2" />
           </label>
+          <p className="text-xs text-customer-muted">{reason.length}/1000</p>
+          {stale && <p role="alert">Refresh the quote to continue.</p>}
           <div className="flex flex-wrap gap-2">
-            <button className={`${buttonClass} disabled:opacity-60`} type="submit" disabled={waiting || !reason.trim()}>
-              {waiting ? "Declining…" : "Confirm decline"}
+            <button className={`${buttonClass} disabled:opacity-60`} type="submit" disabled={stale || waiting || !reason.trim()}>
+              {waiting ? "Sending…" : "Send feedback"}
             </button>
-            <button className={buttonClass} type="button" disabled={waiting} onClick={() => {
+            <button className={actionClass} type="button" disabled={waiting} onClick={() => {
               setReason("");
               setDecline({ state: "closed" });
             }}>Back to quote</button>
           </div>
         </form>
-      )}
+        </DialogContent>}
+      </Dialog>
       {decline.state === "check" && <p role="alert" className="mt-3 text-sm text-red-800">{decline.message}</p>}
       {detail?.rejection && (
         <div className="mt-3 space-y-1 text-sm" role="status">
@@ -331,10 +301,13 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
       {receipt && !requiresStatusCheck && (
         <p className="mt-3 text-sm" role="status">
           <span className="block font-semibold">Final quote confirmed.</span>
-          {receipt.orderStatus === finalQuoteAwaitingP2 ? "Check Next payment for the amount due before production."
+          {receipt.orderStatus === finalQuoteAwaitingP1 ? "Review the initial payment from your order."
+            : receipt.orderStatus === finalQuoteAwaitingP2 ? "Review the production payment from your order."
             : receipt.orderStatus === finalQuoteAwaitingConfirmation ? "Production authorization is pending." : label(receipt.orderStatus)}
         </p>
       )}
+      {dedicated && !requiresStatusCheck && (receipt?.orderStatus === finalQuoteAwaitingP1 || receipt?.orderStatus === finalQuoteAwaitingP2) &&
+        <button type="button" className={`${buttonClass} mt-3`} onClick={() => openOrderTask("payment")}>Review payment</button>}
       {receipt?.orderStatus === finalQuoteAwaitingConfirmation && authorizationSnapshot && !requiresStatusCheck && (
         <RetryProductionAuthorization key={receipt.confirmationId} scope="account" receipt={receipt} quoteVersion={quote.versionNo}
           snapshot={authorizationSnapshot} buttonClass={buttonClass} onAuthorized={markConfirmed} onCheckStatus={() => void readQuote()} />

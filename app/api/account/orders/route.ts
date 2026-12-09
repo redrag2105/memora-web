@@ -370,6 +370,7 @@ export async function GET(request: Request) {
       ]);
       return respond({
         order, ring: { id: ring.id, itemNo: ring.itemNo, templateName: ring.templateName }, ...history, replacementCertificates,
+        siblings: rings.map(({ id, itemNo, templateName }) => ({ id, itemNo, templateName })),
         ...(ring.personalizationPackage === "SOUNDWAVE" && { soundwaveSourceAvailable: true }),
       });
     }

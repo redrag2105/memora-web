@@ -10,15 +10,17 @@ const saved = z.object({ state: z.literal("saved") });
 const noResponse = "The ring draft could not be loaded. Try again.";
 type Draft = z.infer<typeof ringDraftView>;
 
-export function AccountRingDraft({ order, ring, version, buttonClass, onSaved }: {
-  order: string; ring: string; version: string; buttonClass: string; onSaved: () => void;
+export function AccountRingDraft({ order, ring, version, revision, buttonClass, onSaved, onDirtyChange }: {
+  order: string; ring: string; version: string; revision: string; buttonClass: string; onSaved: () => void; onDirtyChange?: (dirty: boolean) => void;
 }) {
   const request = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [draft, setDraft] = useState<Draft>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [stale, setStale] = useState(false);
+  const [refreshRequired, setRefreshRequired] = useState(false);
+  const revisionChanged = draft && draft.revision !== revision;
+  const stale = refreshRequired || revisionChanged;
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => { if (draft) heading.current?.focus(); }, [draft]);
 
@@ -28,7 +30,7 @@ export function AccountRingDraft({ order, ring, version, buttonClass, onSaved }:
     request.current = controller;
     setPending(true);
     setError("");
-    setStale(false);
+    setRefreshRequired(false);
     try {
       const selection = { order, ring, version };
       const response = await fetch(body ? endpoint : `${endpoint}?${new URLSearchParams(selection)}`, {
@@ -40,11 +42,18 @@ export function AccountRingDraft({ order, ring, version, buttonClass, onSaved }:
       controller.signal.throwIfAborted();
       if (!response.ok) {
         setError(failure.safeParse(data).data?.error ?? noResponse);
-        setStale(response.status === 409);
+        setRefreshRequired(response.status === 409 || Boolean(body && response.status >= 500));
+        if ([401, 403, 404, 410].includes(response.status)) {
+          setDraft(undefined);
+          onDirtyChange?.(false);
+          onSaved();
+        }
         return;
       }
       if (body) {
         saved.parse(data);
+        setDraft(undefined);
+        onDirtyChange?.(false);
         onSaved();
         return;
       }
@@ -53,7 +62,7 @@ export function AccountRingDraft({ order, ring, version, buttonClass, onSaved }:
       setDraft(result);
     } catch {
       if (!controller.signal.aborted) setError(body ? "The save could not be confirmed. Refresh the draft before editing again." : noResponse);
-      if (body && !controller.signal.aborted) setStale(true);
+      if (body && !controller.signal.aborted) setRefreshRequired(true);
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setPending(false);
@@ -62,7 +71,7 @@ export function AccountRingDraft({ order, ring, version, buttonClass, onSaved }:
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft) return;
+    if (!draft || stale || request.current) return;
     const form = new FormData(event.currentTarget);
     const targetSize = form.has("size") ? Number(form.get("size")) : undefined;
     const memoryEnabled = form.has("memory");
@@ -76,7 +85,10 @@ export function AccountRingDraft({ order, ring, version, buttonClass, onSaved }:
   }
 
   return <div className="mt-4" aria-busy={pending}>
-    {draft ? <form className="grid gap-3 rounded-xl border border-ring-primary/15 bg-white/50 p-4" onSubmit={submit}>
+    {draft ? <form className="grid gap-3 border-t border-customer-border/30 py-4" onSubmit={submit} onChange={(event) => {
+      const fields = new FormData(event.currentTarget);
+      onDirtyChange?.((fields.has("size") && Number(fields.get("size")) !== draft.targetSize) || fields.has("memory") !== draft.memoryEnabled);
+    }}>
       <h4 ref={heading} tabIndex={-1} className="font-semibold">Edit ring draft</h4>
       {draft.sizeRange && <label className="grid w-full max-w-44 gap-1 font-medium">
         Ring size
@@ -92,7 +104,10 @@ export function AccountRingDraft({ order, ring, version, buttonClass, onSaved }:
       </label>
       <div className="flex flex-wrap gap-2">
         {!stale && <button type="submit" className={buttonClass} disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>}
-        <button type="button" className={buttonClass} disabled={pending} onClick={stale ? onSaved : () => { setDraft(undefined); setError(""); }}>
+        <button type="button" className={buttonClass} disabled={pending} onClick={() => {
+          setDraft(undefined); setError(""); onDirtyChange?.(false);
+          if (stale) onSaved();
+        }}>
           {stale ? "Refresh ring" : "Cancel"}
         </button>
       </div>
@@ -100,5 +115,6 @@ export function AccountRingDraft({ order, ring, version, buttonClass, onSaved }:
       {pending ? "Loading draft…" : stale ? "Refresh ring" : "Edit ring draft"}
     </button>}
     {error && <p role="alert" className="mt-2 wrap-anywhere text-red-800">{error}</p>}
+    {revisionChanged && <p role="alert" className="mt-2 text-sm">This draft changed. Refresh the ring before saving.</p>}
   </div>;
 }

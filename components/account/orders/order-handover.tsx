@@ -22,7 +22,7 @@ export function OrderHandover({ order, scope, pickupAvailable, buttonClass, onGu
     {pickupAvailable && <AccountPickupStatus {...props} pickupReady={ready} onGuestAccessExpired={onGuestAccessExpired} />}
     {delivery && <>
       {ready && <OrderDeliveryAppointment {...props} scope={scope} />}
-      <OrderDeliveryQr {...props} scope={scope} />
+      <OrderDeliveryQr {...props} scope={scope} onGuestAccessExpired={onGuestAccessExpired} />
       {ready && <OrderRedeliveryPayment {...props} scope={scope} />}
       <OrderDeliveryRecipient {...props} scope={scope} />
       {ready && <OrderDeliveryAddress {...props} scope={scope} />}

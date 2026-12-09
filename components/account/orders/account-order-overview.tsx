@@ -1,5 +1,4 @@
 import type { ReactNode, Ref } from "react";
-import { AccountOrderQuote } from "@/components/account/account-order-quote";
 import { AccountOrderTimelinePanel } from "@/components/account/account-order-timeline";
 import { AccountSoundwaveUpload } from "@/components/account/account-soundwave-upload";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
@@ -15,6 +14,8 @@ import { orderQuoteToReview } from "@/lib/orders/order-customer-status";
 import { OrderDetailLayout, OrderRingRow, OrderSection, detailSection } from "./order-detail-layout";
 import { actionClass, primaryAction, NextPayment, OrderRecords } from "./account-order-records";
 import { OrderHandover, orderHasHandover } from "./order-handover";
+import { openOrderTask } from "./order-gallery-navigation";
+import { orderActionPresentation } from "@/lib/orders/order-action-presentation";
 
 export function AccountOrderOverview({ result, back, heading, refresh, openRing, openPayment, openReceipt, soundwaveEnabled, uploadRing, setUploadRing }: {
   result: AccountOrderView; back: ReactNode; heading: Ref<HTMLHeadingElement>; refresh: () => void;
@@ -31,8 +32,12 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   const handover = orderHasHandover(order, result.storeHandoverStatusAvailable);
   const authorization = productionAuthorizationStatus.safeParse(order.status).success;
   const authorizationPending = order.status === "AWAITING_FINAL_CONFIRMATION";
-  const priorityHandover = handover && order.status === "READY_FOR_HANDOVER" && result.nextPayment.state === "absent";
   const currentQuote = result.quotes.state === "ready" ? orderQuoteToReview(order.status, result.quotes.value) : undefined;
+  const { paymentPrimary, handoverFirst: priorityHandover } = orderActionPresentation({
+    quote: Boolean(currentQuote), payment: result.nextPayment.state === "ready" && result.nextPayment.value.canPay &&
+      result.nextPayment.value.currency === "VND" && result.nextPayment.value.amountDue > 0,
+    handover: handover && order.status === "READY_FOR_HANDOVER",
+  });
   const invoice = result.invoice.state === "ready" ? result.invoice.value : undefined;
   const finance = invoice ? { label: "Invoice total", amount: invoice.totalAmount, currency: invoice.currency }
     : result.nextPayment.state === "ready" ? { label: "Quoted total", amount: result.nextPayment.value.orderTotal, currency: result.nextPayment.value.currency } : undefined;
@@ -44,9 +49,10 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   const priority = (activeCancellation || currentQuote || result.nextPayment.state !== "absent" || design || authorizationPending || priorityHandover) ? <>
     {activeCancellation && cancellation}
     {currentQuote && <OrderSection id="current-quote" title="Review your final quote">
-      <AccountOrderQuote orderId={order.id} quote={currentQuote} buttonClass={primaryAction} onConfirmed={refresh} />
+      <p className="text-sm">{currentQuote.quoteNo} · Version {currentQuote.versionNo}</p>
+      <button type="button" className={`${primaryAction} mt-3`} onClick={() => openOrderTask("quote", currentQuote)}>Review quote</button>
     </OrderSection>}
-    <NextPayment orderId={order.id} record={result.nextPayment} refresh={refresh} />
+    <NextPayment record={result.nextPayment} refresh={refresh} emphasized={paymentPrimary} />
     {design && <OrderSection id="order-personalization" title="Personalization">
       <AccountConsentAcceptance key={order.id} orderId={order.id} buttonClass={actionClass} panelClass={detailSection} refresh={refresh} />
           {uploadScopes.length > 0 && (
@@ -86,8 +92,8 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
     rings={result.rings.length > 0 && <OrderSection id="order-rings" title="Your rings">
       <ul className="divide-y divide-customer-border/35">
         {result.rings.map((ring) => <OrderRingRow key={ring.id} itemNo={ring.itemNo} name={ring.templateName} multiple={result.rings.length > 1}>
-          <button type="button" className={actionClass} aria-label={`View version history for ring ${ring.itemNo}`}
-            onClick={() => openRing(ring.id)}>View version history</button>
+          <button type="button" className={actionClass} aria-label={`View ring ${ring.itemNo}`}
+            onClick={() => openRing(ring.id)}>View ring</button>
           {canStartOrderClaim(order) && <button type="button" className={actionClass} aria-label={`Start a claim for ring ${ring.itemNo}`}
             onClick={() => openRing(ring.id, true)}>Start a claim</button>}
         </OrderRingRow>)}

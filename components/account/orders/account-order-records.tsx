@@ -1,15 +1,12 @@
 import type { ReactNode } from "react";
-import { buttonVariants } from "@/components/ui/button";
 import { AccountDocumentDownload } from "@/components/account/account-document-download";
-import { AccountOrderQuote } from "@/components/account/account-order-quote";
 import { ConsentWithdrawal } from "@/components/account/consent-withdrawal";
-import { OrderPayOsPayment } from "@/components/account/order-pay-os-payment";
 import type { AccountOrderView } from "@/lib/account-orders";
 import { orderCustomerStatus } from "@/lib/orders/order-customer-status";
 import { OrderDisclosure, orderMoney as money } from "./order-detail-layout";
-
-export const actionClass = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit min-w-0 px-2" });
-export const primaryAction = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit min-w-0 rounded-full" });
+import { actionClass, primaryAction } from "./order-actions";
+import { openOrderTask } from "./order-gallery-navigation";
+export { actionClass, primaryAction } from "./order-actions";
 
 export const orderDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
 export const orderTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
@@ -74,10 +71,12 @@ function Records<T>({ title, record, empty, children }: {
   );
 }
 
-export function NextPayment({ orderId, record, refresh }: { orderId: string; record: AccountOrderView["nextPayment"]; refresh: () => void }) {
+export function NextPayment({ record, refresh, emphasized = true }: {
+  record: AccountOrderView["nextPayment"]; refresh: () => void; emphasized?: boolean;
+}) {
   if (record.state === "absent") return null;
   return (
-    <section className="border-t border-ring-accent/70 bg-ring-background-warm px-4 py-4 sm:px-5">
+    <section className={emphasized ? "border-t border-ring-accent/70 bg-ring-background-warm px-4 py-4 sm:px-5" : "border-t border-customer-border/35 py-4"}>
       <h2 className="font-serif text-2xl font-semibold">Next payment</h2>
       {record.state === "ready" ? (
         <>
@@ -92,7 +91,9 @@ export function NextPayment({ orderId, record, refresh }: { orderId: string; rec
             <p className="mt-3 text-sm">Payment is currently unavailable for this stage.</p>
           )}
           {record.value.amountDue > 0 && record.value.canPay && record.value.currency === "VND" && (
-            <OrderPayOsPayment key={orderId} orderId={orderId} scope="account" buttonClass={primaryAction} />
+            <button type="button" className={`${emphasized ? primaryAction : actionClass} mt-3`} onClick={() => openOrderTask("payment")}>
+              Review payment
+            </button>
           )}
         </>
       ) : <>
@@ -107,6 +108,8 @@ export function OrderRecords({ result, openReceipt, openPayment, refresh, group,
   result: AccountOrderView; openReceipt: (transactionId: string) => void; openPayment: (transactionId: string) => void;
   refresh: () => void; group: "personalization" | "payments" | "documents"; excludedQuote?: string;
 }) {
+  const quotes = result.quotes.state === "ready"
+    ? { ...result.quotes, value: result.quotes.value.filter(({ id }) => id !== excludedQuote) } : result.quotes;
   return (
     <div className="min-w-0">
       {group === "personalization" && <><Records title="Personalization consent" record={result.consents} empty="No consent records are available.">
@@ -135,12 +138,16 @@ export function OrderRecords({ result, openReceipt, openPayment, refresh, group,
           </ul>
         )}
       </Records></>}
-      {group === "payments" && <Records title="Quotes" record={result.quotes} empty="No published quotes are available.">
+      {group === "payments" && !(excludedQuote && quotes.state === "ready" && !quotes.value.length) &&
+        <Records title="Quote history" record={quotes} empty="No published quotes are available.">
         {(quotes) => (
           <ul className="mt-2 grid divide-y divide-ring-primary/12">
-            {quotes.filter(({ id }) => id !== excludedQuote).map((quote) => (
+            {quotes.map((quote) => (
               <li key={quote.id} className="py-3">
-                <AccountOrderQuote orderId={result.order.id} quote={quote} buttonClass={actionClass} onConfirmed={refresh} />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm wrap-anywhere">{quote.quoteNo} · Version {quote.versionNo} · {label(quote.status)}</p>
+                  <button type="button" className={actionClass} onClick={() => openOrderTask("quote", quote)}>View quote</button>
+                </div>
               </li>
             ))}
           </ul>

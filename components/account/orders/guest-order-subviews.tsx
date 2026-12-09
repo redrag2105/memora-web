@@ -1,14 +1,15 @@
 import { useState, type Ref } from "react";
 import type { z } from "zod";
-import { quoteGemstoneDetails } from "@/lib/account-order-quote";
-import { finalQuoteAwaitingConfirmation, type finalQuoteReviewSchema } from "@/lib/account-final-confirmation";
+import { finalQuoteAwaitingConfirmation, finalQuoteAwaitingP1, finalQuoteAwaitingP2, type finalQuoteReviewSchema } from "@/lib/account-final-confirmation";
 import { AccountDocumentDownload } from "@/components/account/account-document-download";
 import { RetryProductionAuthorization } from "@/components/account/retry-production-authorization";
 import { ResumePayOs } from "@/components/account/resume-pay-os";
-import { OrderPayOsPayment } from "@/components/account/order-pay-os-payment";
 import { actionClass as buttonClass, primaryAction, orderDate, orderTime, label } from "./account-order-records";
 import { detailSection as panelClass, orderMoney as money } from "./order-detail-layout";
 import { orderSelection, type LoadGuestOrder, type QuoteConfirmation, type View } from "./guest-order-view";
+import { QuoteBreakdown, ReviewConfiguration } from "./quote-document";
+import { DocumentAmount, OrderDocumentFrame } from "./order-document-frame";
+import { closeOrderTask, openOrderTask } from "./order-gallery-navigation";
 
 function GuestQuoteReview({ review, disabled, confirm }: {
   review: z.output<typeof finalQuoteReviewSchema>; disabled: boolean; confirm: () => void;
@@ -20,16 +21,7 @@ function GuestQuoteReview({ review, disabled, confirm }: {
       if (acknowledged && !disabled) confirm();
     }}>
       <h3 className="text-base font-semibold">Review the final quote</h3>
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {review.rings.map((ring) => (
-          <li key={ring.itemNo} className="min-w-0 wrap-anywhere">
-            <p className="font-medium">Ring {ring.itemNo} · {ring.templateName}</p>
-            <p>{ring.materialName} · Size {ring.targetSize} · Version {ring.versionNo}</p>
-            {ring.memoryEnabled && <p>Memory enabled</p>}
-          </li>
-        ))}
-      </ul>
-      <p className="wrap-anywhere">{review.fulfillment.mode === "PICKUP" ? "Store pickup" : `Deliver to ${review.fulfillment.address.join(", ")}`}</p>
+      <ReviewConfiguration review={review} />
       <label className="flex items-start gap-2">
         <input type="checkbox" required checked={acknowledged} disabled={disabled}
           onChange={(event) => setAcknowledged(event.target.checked)} className="mt-1 size-4 shrink-0 accent-ring-primary" />
@@ -54,24 +46,10 @@ export function GuestOrderSubviews({ view, pending, heading, load, quoteConfirma
 
   return <>
       {view.state === "quote" && (
-        <div className={panelClass}>
-          <button type="button" className={buttonClass} disabled={pending} onClick={() => load(orderSelection(view.selection))}>Back to order</button>
-          <h1 ref={heading} tabIndex={-1} className="mt-4 font-serif text-3xl font-semibold sm:text-4xl wrap-anywhere">Quote {view.result.quote.quoteNo}</h1>
+        <OrderDocumentFrame title="Quote review" back={closeOrderTask} backDisabled={pending}>
+          <p className="wrap-anywhere font-semibold">Quote {view.result.quote.quoteNo}</p>
           <p className="mt-1 text-sm">Version {view.result.quote.versionNo} · {label(receipt ? "ACCEPTED" : view.result.quote.status)}</p>
-          {view.result.lines.length > 0 && (
-            <ul className="mt-3 divide-y divide-ring-primary/12 border-y border-ring-primary/12 text-sm">
-              {view.result.lines.map((line, index) => (
-                <li key={index} className="flex flex-wrap justify-between gap-2 py-2">
-                  <span className="min-w-0 wrap-anywhere">{line.ringNumber && <strong>Ring {line.ringNumber} · </strong>}{line.gemstone?.optionName || line.description?.trim() || label(line.componentType)}
-                    {line.gemstone && <span className="block text-ring-primary/75">{quoteGemstoneDetails(line.gemstone)}</span>}
-                    <span className="block">{line.quantity} × {money(line.unitAmount, view.result.quote.currency)}</span>
-                  </span>
-                  <span>{money(line.lineAmount, view.result.quote.currency)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="mt-3 text-sm font-semibold">Quote total · {money(view.result.quote.totalAmount, view.result.quote.currency)}</p>
+          <QuoteBreakdown detail={view.result} />
           {view.result.review && !quoteConfirmation && !receipt && (
             <GuestQuoteReview key={view.result.review.snapshot} review={view.result.review} disabled={pending}
               confirm={confirmQuote} />
@@ -86,13 +64,14 @@ export function GuestOrderSubviews({ view, pending, heading, load, quoteConfirma
           {receipt && quoteConfirmation?.state !== "check" && (
             <p ref={confirmationFeedback} tabIndex={-1} role="status" className="mt-3 text-sm">
               <span className="block font-semibold">Final quote confirmed.</span>
-              {receipt.orderStatus === "AWAITING_P1" ? "Your deposit is due before production can begin."
-                : receipt.orderStatus === finalQuoteAwaitingConfirmation ? "Production authorization is pending." : label(receipt.orderStatus)}
+              {receipt.orderStatus === finalQuoteAwaitingP1 ? "Your deposit is due before production can begin."
+                : receipt.orderStatus === finalQuoteAwaitingP2 ? "Your production payment is due."
+                  : receipt.orderStatus === finalQuoteAwaitingConfirmation ? "Production authorization is pending." : label(receipt.orderStatus)}
             </p>
           )}
-          {receipt?.orderStatus === "AWAITING_P1" && quoteConfirmation?.state !== "check" && (
+          {(receipt?.orderStatus === finalQuoteAwaitingP1 || receipt?.orderStatus === finalQuoteAwaitingP2) && quoteConfirmation?.state !== "check" && (
             <div className="mt-3">
-              <OrderPayOsPayment key={receipt.orderId} scope="guest" orderId={receipt.orderId} buttonClass={primaryAction} />
+              <button type="button" className={primaryAction} onClick={() => openOrderTask("payment")}>Review payment</button>
             </div>
           )}
           {receipt?.orderStatus === finalQuoteAwaitingConfirmation && quoteConfirmation?.state !== "check" && authorizationSnapshot && (
@@ -101,7 +80,7 @@ export function GuestOrderSubviews({ view, pending, heading, load, quoteConfirma
                 onAuthorized={(updated) => setQuoteConfirmation({ state: "confirmed", receipt: updated })}
                 onCheckStatus={() => load(view.selection, "confirmation")} />
           )}
-        </div>
+        </OrderDocumentFrame>
       )}
       {view.state === "invoice" && (
         <div className={panelClass}>
@@ -155,10 +134,10 @@ export function GuestOrderSubviews({ view, pending, heading, load, quoteConfirma
           <button type="button" className={buttonClass} disabled={pending}
             onClick={() => load({ ...orderSelection(view.selection), payments: true })}>Back to payment activity</button>
           <h1 ref={heading} tabIndex={-1} className="mt-4 font-serif text-3xl font-semibold sm:text-4xl">Payment details</h1>
+          <DocumentAmount caption="Transaction amount" amount={money(view.result.payment.amount, view.result.payment.currency)} />
           <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
             <div><dt className="font-medium">Stage</dt><dd>{label(view.result.payment.paymentStage)}</dd></div>
             <div><dt className="font-medium">Status</dt><dd aria-live="polite">{label(view.result.payment.status)}</dd></div>
-            <div><dt className="font-medium">Amount</dt><dd>{money(view.result.payment.amount, view.result.payment.currency)}</dd></div>
             {view.result.payment.paymentMethod && <div><dt className="font-medium">Method</dt><dd>{label(view.result.payment.paymentMethod)}</dd></div>}
             <div><dt className="font-medium">Requested</dt><dd><time dateTime={view.result.payment.requestedAt}>{orderTime.format(new Date(view.result.payment.requestedAt))}</time></dd></div>
             {view.result.payment.completedAt && <div><dt className="font-medium">Completed</dt><dd><time dateTime={view.result.payment.completedAt}>{orderTime.format(new Date(view.result.payment.completedAt))}</time></dd></div>}
@@ -175,26 +154,24 @@ export function GuestOrderSubviews({ view, pending, heading, load, quoteConfirma
         </div>
       )}
       {view.state === "receipt" && (
-        <div className={panelClass}>
-          <button type="button" className={buttonClass} disabled={pending}
-            onClick={() => load({ ...orderSelection(view.selection), paymentId: view.selection.paymentId })}>Back to payment</button>
-          <h1 ref={heading} tabIndex={-1} className="mt-4 font-serif text-3xl font-semibold sm:text-4xl">Receipt summary</h1>
-          {view.result.state === "ready" ? (
+        <OrderDocumentFrame title="Receipt summary" backLabel="Back to payment" backDisabled={pending}
+          back={() => load({ ...orderSelection(view.selection), paymentId: view.selection.paymentId })}>
+          {view.result.state === "ready" ? <>
+            <DocumentAmount caption="Amount paid" amount={money(view.result.value.amount, view.result.value.currency)} />
             <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
               <div><dt className="font-medium">Receipt number</dt><dd className="wrap-anywhere">{view.result.value.receiptNo}</dd></div>
-              <div><dt className="font-medium">Amount</dt><dd>{money(view.result.value.amount, view.result.value.currency)}</dd></div>
               <div><dt className="font-medium">Method</dt><dd>{label(view.result.value.paymentMethod)}</dd></div>
               <div><dt className="font-medium">Paid (Vietnam time)</dt><dd><time dateTime={view.result.value.completedAt}>{orderTime.format(new Date(view.result.value.completedAt))}</time></dd></div>
               <div><dt className="font-medium">Issued (Vietnam time)</dt><dd><time dateTime={view.result.value.issuedAt}>{orderTime.format(new Date(view.result.value.issuedAt))}</time></dd></div>
             </dl>
-          ) : <p className="mt-3 text-sm" role="status">No receipt has been issued for this payment yet.</p>}
+          </> : <p className="mt-3 text-sm" role="status">No receipt has been issued for this payment yet.</p>}
           {view.result.state === "ready" && view.selection.orderId && view.selection.paymentId && (
             <AccountDocumentDownload key={view.selection.paymentId} guest orderId={view.selection.orderId} transactionId={view.selection.paymentId}
               className={`${buttonClass} gap-2`} />
           )}
           <button type="button" className={`${buttonClass} mt-4`} disabled={pending}
             onClick={() => load(view.selection)}>Refresh receipt summary</button>
-        </div>
+        </OrderDocumentFrame>
       )}
 
   </>;

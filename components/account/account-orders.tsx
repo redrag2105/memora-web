@@ -9,11 +9,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AccountOrderOverview } from "./orders/account-order-overview";
 import { AccountOrderSubview } from "./orders/account-order-subview";
 import { OrderDetailSkeleton } from "./orders/order-detail-layout";
+import { AccountOrderTask, useOrderTask } from "./orders/order-task";
 import { actionClass } from "./orders/account-order-records";
 import { OrderGallery, OrderGalleryLoading } from "@/components/account/orders/order-gallery";
 import { fetchOrderView } from "@/components/account/orders/order-gallery-client";
 import { OrdersHeading } from "@/components/account/orders/order-gallery-controls";
-import { backToOrderGallery, writeGalleryQuery } from "@/components/account/orders/order-gallery-navigation";
+import { backToOrderGallery, navigateAccountOrderSubview, writeGalleryQuery } from "@/components/account/orders/order-gallery-navigation";
 import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import {
@@ -74,7 +75,9 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   initialSelection: Selection;
 }) {
   const [selection, setSelection] = useState(initialSelection);
+  const task = useOrderTask();
   const [view, setView] = useState<View>({ state: "loading" });
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [uploadRing, setUploadRing] = useState<string>();
   const activeRequest = useRef<AbortController | null>(null);
   const watchedPayment = useRef<Selection | null>(null);
@@ -87,11 +90,17 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     activeRequest.current = controller;
     requestOrders(target, controller.signal).then(
       (next) => {
-        const retain = background && next.state === "error" && ![401, 403, 404].includes(next.status ?? 0);
-        if (!controller.signal.aborted && !retain) setView(next);
+        const retain = background && next.state === "error" && ![401, 403, 404, 409, 410].includes(next.status ?? 0);
+        if (controller.signal.aborted) return;
+        setRefreshFailed(retain);
+        if (!retain) setView(next);
       },
-      () => { if (!controller.signal.aborted && !background) setView({ state: "error", message: unavailable }); },
-    );
+      () => {
+        if (controller.signal.aborted) return;
+        if (background) setRefreshFailed(true);
+        else setView({ state: "error", message: unavailable });
+      },
+    ).finally(() => { if (activeRequest.current === controller) activeRequest.current = null; });
   }, []);
 
   useEffect(() => {
@@ -101,8 +110,6 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
 
   const canWatchPayment = view.state === "payment" && view.result.canWatchStatus &&
     view.result.order.id === selection.orderId && view.result.payment.id === selection.paymentId;
-  const viewingDelivery = view.state === "order" && view.result.order.id === selection.orderId &&
-    view.result.order.fulfillmentMode === "DELIVERY";
   useEffect(() => {
     const { orderId, paymentId } = selection;
     if (!canWatchPayment || !orderId || !paymentId || watchedPayment.current === selection) return;
@@ -122,18 +129,13 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
 
   useEffect(() => {
     function recheck() {
-      if (uploadRing || activeRequest.current && view.state === "loading") return;
-      if (canWatchPayment || viewingDelivery || selection.claim) {
-        load(selection, true);
-        return;
-      }
-      if (selection.orderId) setView({ state: "loading" });
-      load(selection, !selection.orderId && view.state === "list");
+      if (!activeRequest.current && ["list", "order", "ring", "payment", "receipt"].includes(view.state)) load(selection, true);
     }
     function onMessage(event: MessageEvent<unknown>) {
       if (event.data !== accountSessionChanged) return;
       activeRequest.current?.abort();
       setUploadRing(undefined);
+      setRefreshFailed(false);
       setView({ state: "loading" });
       setSelection({ page: 1 });
       writeGalleryQuery(defaultGalleryQuery, false, true);
@@ -141,6 +143,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) {
         setUploadRing(undefined);
+        setRefreshFailed(false);
         setView({ state: "loading" });
         load(selection);
       }
@@ -154,7 +157,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
       window.removeEventListener("focus", recheck);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [canWatchPayment, initialSelection.orderId, load, selection, uploadRing, view.state, viewingDelivery]);
+  }, [load, selection, view.state]);
 
   useEffect(() => {
     if (view.state !== "loading" && moveFocus.current) {
@@ -164,9 +167,17 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   }, [view]);
 
   function select(target: Selection) {
+    if (target.orderId === selection.orderId && target.orderId &&
+      (target.ringId !== selection.ringId || target.paymentId !== selection.paymentId ||
+        target.transactionId !== selection.transactionId || target.claim !== selection.claim)) {
+      activeRequest.current?.abort();
+      navigateAccountOrderSubview(target);
+      return;
+    }
     activeRequest.current?.abort();
     moveFocus.current = true;
     setUploadRing(undefined);
+    setRefreshFailed(false);
     setView({ state: "loading" });
     setSelection(target);
   }
@@ -184,9 +195,14 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     </button>
   );
 
-  if (view.state === "list") return (
-    <OrderGallery initial={view.result} initialStatus={selection.status} onAccessLost={() => select({ ...selection })} />
-  );
+  if (view.state === "list") return <>
+    {refreshFailed && <CustomerState title="Could not refresh orders" description={unavailable} error>
+      <button type="button" className={actionClass} onClick={() => load(selection, true)}>Check orders again</button>
+    </CustomerState>}
+    <div inert={refreshFailed}>
+      <OrderGallery initial={view.result} initialStatus={selection.status} onAccessLost={() => select({ ...selection })} />
+    </div>
+  </>;
   if (view.state === "loading" && !selection.orderId) return <OrderGalleryLoading />;
 
   return (
@@ -213,12 +229,20 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
             {selection.orderId && backButton()}
         </CustomerState>
       )}
-      {view.state === "order" && <AccountOrderOverview result={view.result} back={backButton()} heading={heading}
+      {refreshFailed && <div role="status" className="mb-3 border-l-2 border-ring-accent pl-3 text-sm">
+        The latest order details could not be checked. Refresh before making changes.
+        <button type="button" className={actionClass} onClick={() => load(selection, true)}>Refresh order</button>
+      </div>}
+      <div inert={refreshFailed}>
+      {view.state === "order" && (task ? <AccountOrderTask result={view.result} task={task} refresh={() => load(selection, true)} /> :
+      <AccountOrderOverview result={view.result} back={backButton()} heading={heading}
         refresh={() => load(selection, true)} openRing={(ringId, claim) => select({ ...selection, ringId, claim })}
         openPayment={(paymentId) => select({ ...selection, paymentId })} openReceipt={(transactionId) => select({ ...selection, transactionId })}
-        {...{ soundwaveEnabled, uploadRing, setUploadRing }} />}
+        {...{ soundwaveEnabled, uploadRing, setUploadRing }} />)}
       {(view.state === "receipt" || view.state === "payment" || view.state === "ring") &&
-        <AccountOrderSubview view={view} selection={selection} select={select} back={backButton()} heading={heading} />}
+        <AccountOrderSubview view={view} selection={selection} select={select} back={backButton()} heading={heading}
+          refresh={() => load(selection, true)} />}
+      </div>
     </section>
     </>
   );

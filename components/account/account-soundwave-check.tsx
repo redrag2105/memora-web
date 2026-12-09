@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { accountClient } from "@/lib/account-client";
 import {
   placementCheckResultSchema, soundwavePlacementCheckInput, soundwavePlacementCheckViewSchema,
 } from "@/lib/account-placement-check";
+import { primaryAction } from "./orders/order-actions";
 
 type Context = z.output<typeof soundwavePlacementCheckViewSchema>;
 type Result = z.output<typeof placementCheckResultSchema>;
@@ -18,22 +19,36 @@ const styleLabels = {
   CLASSIC: "Classic", HAIRLINE: "Hairline", OSCILLOSCOPE: "Oscilloscope",
 };
 
-export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass }: {
-  orderId: string; ringId: string; versionId: string; buttonClass: string;
+const segmentLength = 3000;
+function recordingTime(milliseconds: number) {
+  const minutes = Math.floor(milliseconds / 60_000);
+  return `${minutes}:${((milliseconds % 60_000) / 1000).toFixed(2).padStart(5, "0")}`;
+}
+
+export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass, workspace, onDirtyChange }: {
+  orderId: string; ringId: string; versionId: string; buttonClass: string; workspace?: boolean; onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [context, setContext] = useState<Context | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [pending, setPending] = useState<"load" | "check" | "save" | null>(null);
+  const [startMs, setStartMs] = useState(0);
+  const [style, setStyle] = useState<Context["waveStyle"]>("CLASSIC");
+  const [checked, setChecked] = useState<string>();
   const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  const initialize = useEffectEvent(() => { if (workspace) void run(); });
+  useEffect(() => {
+    initialize();
+    return () => { active.current?.abort(); active.current = null; };
+  }, []);
 
-  async function run(input?: object, save = false) {
+  async function run(input?: z.infer<typeof soundwavePlacementCheckInput>, save = false) {
     if (active.current) return;
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
     setPending(input ? save ? "save" : "check" : "load");
     setFeedback(null);
+    setChecked(undefined);
     const query = new URLSearchParams({ order: orderId, ring: ringId, version: versionId, package: "SOUNDWAVE" });
     const request = () => fetch(input ? endpoint : `${endpoint}?${query}`, {
       signal, cache: "no-store", credentials: "same-origin", redirect: "error",
@@ -51,9 +66,15 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass 
         if (save || [401, 403, 404, 409].includes(response.status)) setContext(null);
         setFeedback({ error: errorSchema.safeParse(payload).data?.error ?? unavailable });
       } else if (input && !save) {
-        setFeedback({ result: placementCheckResultSchema.parse(payload) });
+        const result = placementCheckResultSchema.parse(payload);
+        setFeedback({ result });
+        if (result.valid) setChecked(JSON.stringify(input));
       } else {
-        setContext(soundwavePlacementCheckViewSchema.parse(payload));
+        const next = soundwavePlacementCheckViewSchema.parse(payload);
+        setContext(next);
+        setStartMs(next.segmentStartMs);
+        setStyle(next.waveStyle);
+        onDirtyChange?.(false);
         if (save) setFeedback({ saved: true });
       }
     } catch {
@@ -70,20 +91,28 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass 
   function check(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!context) return;
-    const data = new FormData(event.currentTarget);
-    const start = String(data.get("seconds") ?? "").trim();
     const input = soundwavePlacementCheckInput.safeParse({
       package: "SOUNDWAVE", orderId, ringId, versionId, revision: context.revision,
-      segmentStartMs: start ? Math.round(Number(start) * 1000) : NaN,
-      waveStyle: data.get("waveStyle"),
+      segmentStartMs: startMs, waveStyle: style,
     });
-    if (!input.success || input.data.segmentStartMs + 3000 > context.durationMs) {
+    if (!input.success || input.data.segmentStartMs + segmentLength > context.durationMs) {
       setFeedback({ error: "Choose a three-second segment within the recording." });
       return;
     }
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    void run(input.data, submitter instanceof HTMLButtonElement && submitter.value === "save");
+    const save = submitter instanceof HTMLButtonElement && submitter.value === "save";
+    if (save && (!context.canSave || checked !== JSON.stringify(input.data))) return;
+    void run(input.data, save);
   }
+
+  function change(nextStart: number, nextStyle: Context["waveStyle"]) {
+    setStartMs(nextStart);
+    setStyle(nextStyle);
+    setChecked(undefined);
+    setFeedback(null);
+    if (context) onDirtyChange?.(nextStart !== context.segmentStartMs || nextStyle !== context.waveStyle);
+  }
+  const validStart = context && Number.isFinite(startMs) && startMs >= 0 && startMs + segmentLength <= context.durationMs;
 
   return (
     <section className="mt-4 border-t border-ring-primary/12 pt-4" aria-label="SoundWave engraving settings">
@@ -92,27 +121,40 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass 
           {pending === "load" ? "Loading SoundWave settings…" : "Open SoundWave settings"}
         </button>
       ) : (
-        <form key={context.revision} onSubmit={check} onChange={() => setFeedback(null)} aria-busy={pending !== null}>
+        <form key={context.revision} onSubmit={check} aria-busy={pending !== null}>
           <fieldset className="min-w-0" disabled={pending !== null}>
             <legend className="font-semibold">SoundWave engraving settings</legend>
             <p className="mt-1 text-sm text-ring-primary/75">Try a three-second segment and style for this ring.</p>
-            <div className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
+            <div className="mt-3 grid min-w-0 gap-4">
+              <div className="border-y border-customer-border/35 bg-ring-background-warm px-3 py-4 sm:px-5">
+                <label className="grid gap-2 text-sm font-semibold">
+                  Recording timeline
+                  <input type="range" min={0} max={Math.max(0, context.durationMs - segmentLength)} step={1} value={validStart ? startMs : 0}
+                    aria-valuetext={validStart ? `${recordingTime(startMs)} to ${recordingTime(startMs + segmentLength)}` : "Choose a valid start"}
+                    className="min-h-10 w-full accent-ring-primary" onChange={(event) => change(event.currentTarget.valueAsNumber, style)} />
+                </label>
+                <div className="flex justify-between gap-2 text-xs text-customer-muted"><span>0:00</span><span>{recordingTime(context.durationMs)}</span></div>
+                {validStart && <p className="mt-3 text-sm tabular-nums">Selected segment {recordingTime(startMs)}–{recordingTime(startMs + segmentLength)}</p>}
+              </div>
               <label className="min-w-0 text-sm font-medium">
                 Segment start (seconds)
-                <input className={field} required name="seconds" type="number" min="0" max={(context.durationMs - 3000) / 1000}
-                  step="0.001" defaultValue={context.segmentStartMs / 1000} />
+                <input className={`${field} max-w-40`} required name="seconds" type="number" min="0" max={(context.durationMs - segmentLength) / 1000}
+                  step="0.001" value={Number.isFinite(startMs) ? startMs / 1000 : ""} onChange={(event) =>
+                    change(Math.round(event.currentTarget.valueAsNumber * 1000), style)} />
               </label>
-              <label className="min-w-0 text-sm font-medium">
-                Wave style
-                <select className={field} name="waveStyle" defaultValue={context.waveStyle}>
-                  {Object.entries(styleLabels).map(([style, label]) => <option key={style} value={style}>{label}</option>)}
-                </select>
-              </label>
+              <fieldset className="flex flex-wrap gap-2">
+                <legend className="mb-2 text-sm font-medium">Engraving style</legend>
+                {Object.entries(styleLabels).map(([value, label]) => <label key={value}
+                  className="flex min-h-11 items-center gap-2 border border-customer-border/35 px-3 text-sm has-checked:border-ring-primary has-checked:bg-ring-accent/10">
+                  <input type="radio" name="waveStyle" className="accent-ring-primary" value={value} checked={style === value}
+                    onChange={() => change(startMs, value as Context["waveStyle"])} />{label}
+                </label>)}
+              </fieldset>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="submit" className={buttonClass}>{pending === "check" ? "Checking settings…" : "Check settings"}</button>
-              {context.canSave && <button type="submit" value="save" className={buttonClass}>
-                {pending === "save" ? "Saving settings…" : "Save to this ring"}
+              {context.canSave && <button type="submit" value="save" className={primaryAction} disabled={!checked}>
+                {pending === "save" ? "Saving settings…" : "Save settings"}
               </button>}
             </div>
           </fieldset>

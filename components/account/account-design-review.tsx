@@ -1,21 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Check, Eye, LoaderCircle } from "lucide-react";
 import { z } from "zod";
 import { designActionResult, designPreviewView, type DesignAction } from "@/lib/account-design-review";
 import type { AccountRingHistory } from "@/lib/account-orders";
 import { accountClient } from "@/lib/account-client";
 import { cn } from "@/lib/utils";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { primaryAction } from "./orders/order-actions";
 
 const endpoint = "/api/account/orders/design-review";
 const failure = z.object({ error: z.string().max(300) });
 type Preview = z.infer<typeof designPreviewView>["preview"];
 type Action = DesignAction["action"];
 
-export function AccountDesignReview({ order, ring, version, design, buttonClass, onRefresh }: {
+export function AccountDesignReview({ order, ring, version, design, buttonClass, onRefresh, workspace }: {
   order: string; ring: string; version: AccountRingHistory["versions"][number];
-  design: NonNullable<AccountRingHistory["designEdit"]>; buttonClass: string; onRefresh: () => void;
+  design: NonNullable<AccountRingHistory["designEdit"]>; buttonClass: string; onRefresh: () => void; workspace?: boolean;
 }) {
   const active = useRef<AbortController | null>(null);
   const [asset, setAsset] = useState<Preview>();
@@ -28,8 +30,12 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
   const canPreview = canSubmit || ["SUBMITTED", "IN_REVIEW", "MANAGER_APPROVED", "CHANGES_REQUESTED"].includes(version.status ?? "");
   const canOpen = !design.locked && (design.canOpenCustomerEdit || design.canOpenRequestedRevision);
   const canConfirm = !design.locked && design.canConfirm;
+  const initialize = useEffectEvent(() => { if (workspace && canPreview) void run("preview"); });
 
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => {
+    initialize();
+    return () => { active.current?.abort(); active.current = null; };
+  }, []);
   useEffect(() => {
     if (!asset) return;
     const timer = window.setTimeout(() => {
@@ -42,6 +48,8 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
 
   async function run(action: Action | "preview") {
     if (active.current || refreshRequired) return;
+    if ((action === "submit" && !canSubmit) || (action === "confirm" && !canConfirm) ||
+      (action === "open" && !canOpen) || (action === "discard" && (design.locked || !design.canDiscardDraft))) return;
     const selection = { order, ring, version: version.id };
     const writes = action !== "preview";
     const placementHash = asset?.placementHash;
@@ -100,14 +108,18 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
     }
   }
 
-  if (!canPreview && !canOpen && !design.canDiscardDraft && !design.confirmedAt) return null;
+  if (!canPreview && !canOpen && !design.canDiscardDraft && !design.confirmedAt) return workspace
+    ? <p className="my-4 text-sm text-customer-muted">No engraving is available to review for this version.</p> : null;
   return <section aria-label="Design review" aria-busy={Boolean(busy)}
-    className="mt-4 grid min-w-0 gap-3 rounded-xl border border-ring-primary/15 bg-white/45 p-4">
+    className="mt-4 grid min-w-0 gap-4 border-t border-ring-primary/15 pt-4">
     <div>
-      <h4 className="font-semibold">Engraving and review</h4>
+      <h3 className="font-serif text-2xl font-semibold">Version {version.versionNo} · {version.personalizationPackage === "SOUNDWAVE" ? "SoundWave" : "Fingerprint"}</h3>
       {design.confirmedAt ? <p className="mt-1 flex items-center gap-1.5 text-ring-primary/80"><Check size={15} aria-hidden /> Design confirmed</p>
         : canConfirm ? <p className="mt-1 text-ring-primary/80">The Memora team approved this design. Confirm it to continue to your final quote.</p>
-          : canSubmit && <p className="mt-1 text-ring-primary/80">Save your placement, then check the engraving before sending your design to Memora.</p>}
+          : canSubmit ? <p className="mt-1 text-ring-primary/80">Save your placement, then check the engraving before sending your design to Memora.</p>
+            : version.status === "CHANGES_REQUESTED" ? <p className="mt-1 text-customer-muted">Memora has requested changes to this design.</p>
+              : (version.status === "SUBMITTED" || version.status === "IN_REVIEW") &&
+                <p className="mt-1 text-customer-muted">Memora is reviewing this version.</p>}
       {design.canOpenCustomerEdit && <p className="mt-1 text-ring-primary/80">
         {Math.max(0, design.customerEditQuota - design.customerEditUsed)} customer revision remaining. It is used when you submit the revised design.
       </p>}
@@ -120,32 +132,37 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
       {design.canDiscardDraft && !design.locked && !pending && <button type="button" className={buttonClass} disabled={Boolean(busy || refreshRequired)}
         onClick={() => setPending("discard")}>Discard draft</button>}
     </div>
-    {asset && <figure className="grid gap-3 rounded-lg border border-ring-primary/12 bg-shop-cream/70 p-4">
+    {asset && <figure className="grid gap-3 border-y border-ring-primary/12 bg-ring-background-warm p-4 sm:p-6">
       {/* The API returns a private SVG. Load it as an image without Next's shared image cache. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={asset.svgUrl} referrerPolicy="no-referrer" alt={`Saved engraving for version ${version.versionNo}`}
-        className="mx-auto block max-h-56 max-w-full object-contain" onLoad={() => setLoaded(true)} onError={() => {
+        className={cn("mx-auto block max-w-full object-contain", workspace ? "max-h-96 min-h-36" : "max-h-56")}
+        onLoad={() => setLoaded(true)} onError={() => {
           setAsset(undefined);
           setMessage("The engraving image couldn’t be loaded. Open it again to try a fresh link.");
         }} />
       <figcaption className="text-ring-primary/75">Saved engraving · Version {version.versionNo}</figcaption>
+      {!loaded && <p role="status" className="text-sm">Loading saved engraving…</p>}
       {canSubmit && version.personalizationPackage === "SOUNDWAVE" && <p className="text-ring-primary/75">
         Submitting the original waveform also confirms its style for the recording. You can still use a different segment or style on each ring.
       </p>}
-      {canSubmit && <button type="button" className={buttonClass} disabled={!loaded || Boolean(busy || refreshRequired)}
+      {canSubmit && <button type="button" className={primaryAction} disabled={!loaded || Boolean(busy || refreshRequired)}
         onClick={() => void run("submit")}>{busy === "submit" ? "Submitting…" : "Submit design for review"}</button>}
-      {canConfirm && !pending && <button type="button" className={buttonClass} disabled={!loaded || Boolean(busy || refreshRequired)}
+      {canConfirm && <button type="button" className={primaryAction} disabled={!loaded || Boolean(busy || refreshRequired)}
         onClick={() => setPending("confirm")}>Confirm design</button>}
     </figure>}
-    {pending && <div className="grid gap-2 rounded-lg border border-ring-primary/15 p-3">
-      <p>{pending === "discard" ? "Discard this draft and return to the previous version?"
-        : "Confirm this engraving? Memora will use this version for the final quote."}</p>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClass} disabled={Boolean(busy || refreshRequired) || (pending === "confirm" && !loaded)}
-          onClick={() => void run(pending)}>{pending === "discard" ? "Discard this draft" : "Confirm this version"}</button>
-        <button type="button" className={buttonClass} onClick={() => setPending(undefined)}>Cancel</button>
-      </div>
-    </div>}
+    <AlertDialog open={Boolean(pending)} onOpenChange={(open) => { if (!open) setPending(undefined); }}>
+      <AlertDialogContent appearance="customer">
+        <AlertDialogTitle>{pending === "discard" ? "Discard this draft?" : "Confirm this engraving?"}</AlertDialogTitle>
+        <AlertDialogDescription>{pending === "discard" ? "The earlier design becomes current. This draft stays in version history."
+          : `Memora will use version ${version.versionNo} for the final quote.`}</AlertDialogDescription>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Back to design</AlertDialogCancel>
+          <AlertDialogAction disabled={Boolean(busy || refreshRequired) || (pending === "confirm" && !loaded)}
+            onClick={() => { if (pending) void run(pending); }}>{pending === "discard" ? "Discard draft" : "Confirm this version"}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     {busy && busy !== "preview" && <span role="status" className="flex items-center gap-2"><LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden /> Updating design…</span>}
     {message && <p role="status" className="wrap-anywhere text-ring-primary/80">{message}</p>}
     {refreshRequired && <button type="button" className={cn(buttonClass, "justify-self-start")} onClick={onRefresh}>Refresh ring</button>}

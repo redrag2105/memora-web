@@ -174,6 +174,7 @@ const replacementCertificate = z.object({ previous: certificate, replacement: ce
 export const ringReplacementCertificatesSchema = section(z.array(replacementCertificate));
 export const accountRingHistorySchema = z.object({
   order: orderDetailSchema, ring: ringSchema,
+  siblings: z.array(ringSchema).max(2).optional(),
   versions: z.array(ringVersionSchema.extend({
     isCurrent: z.boolean(), canCheckSoundwave: z.literal(true).optional(), canRecoverSoundwave: z.literal(true).optional(),
     draft: ringDraftFields.optional(),

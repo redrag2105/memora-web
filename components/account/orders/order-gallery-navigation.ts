@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useSyncExternalStore } from "react";
+import type { OrderStatusSelection } from "@/lib/account-orders";
 import { galleryHref, readGalleryQuery, type GalleryQuery } from "@/lib/orders/order-gallery-query";
 
 const locationChanged = "memora-orders-location";
@@ -44,6 +45,53 @@ export function openGalleryOrder(query: GalleryQuery, guest: boolean, id: string
 }
 
 export function backToOrderGallery(guest: boolean) {
-  if (typeof window.history.state?.ordersReturn === "string") window.history.back();
+  if (typeof window.history.state?.ordersReturn === "string") window.history.go(-1 - (window.history.state.orderSubviewDepth ?? 0));
   else updateLocation(galleryHref(currentGalleryQuery(), guest), true);
+}
+
+export function navigateAccountOrderSubview(selection: OrderStatusSelection) {
+  const query = new URLSearchParams(window.location.search);
+  const history = window.history.state;
+  const depth: number = history?.orderSubviewDepth ?? 0;
+  const isSubview = Boolean(selection.ringId || selection.paymentId || selection.transactionId);
+  if (!isSubview && depth && history.orderSubviewHasOverview) {
+    window.history.go(-depth);
+    return;
+  }
+  const hasOverview = depth ? history.orderSubviewHasOverview === true : !["ring", "payment", "transaction"].some((key) => query.has(key));
+  for (const key of ["ring", "payment", "transaction", "claim", "task", "quote", "quoteVersion"]) query.delete(key);
+  if (selection.ringId) query.set("ring", selection.ringId);
+  if (selection.paymentId) query.set("payment", selection.paymentId);
+  if (selection.transactionId) query.set("transaction", selection.transactionId);
+  if (selection.claim) query.set("claim", "1");
+  updateLocation("/order-status?" + query, !isSubview, {
+    ...history, orderSubviewHasOverview: hasOverview, orderSubviewDepth: isSubview ? depth + 1 : 0,
+  });
+}
+
+export function openOrderTask(task: "payment" | "quote", quote?: { id: string; versionNo: number }) {
+  const query = new URLSearchParams(window.location.search);
+  const replacing = query.has("task");
+  if (replacing) {
+    query.delete("quote");
+    query.delete("quoteVersion");
+  }
+  query.set("task", task);
+  if (quote) {
+    query.set("quote", quote.id);
+    query.set("quoteVersion", String(quote.versionNo));
+  }
+  updateLocation("/order-status?" + query, replacing, {
+    ...window.history.state, orderTaskReturn: !replacing || window.history.state?.orderTaskReturn === true,
+  });
+}
+
+export function closeOrderTask() {
+  if (window.history.state?.orderTaskReturn === true) {
+    window.history.back();
+    return;
+  }
+  const query = new URLSearchParams(window.location.search);
+  for (const key of ["task", "quote", "quoteVersion"]) query.delete(key);
+  updateLocation("/order-status?" + query, true, window.history.state);
 }

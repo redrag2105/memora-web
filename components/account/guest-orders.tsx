@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { GuestOrderOverview } from "./orders/guest-order-overview";
 import { GuestOrderSubviews } from "./orders/guest-order-subviews";
+import { GuestOrderVerification } from "./orders/guest-order-verification";
 import { orderSelection, type Selection, type QuoteConfirmation, type View } from "./orders/guest-order-view";
 import { OrderDetailSkeleton } from "./orders/order-detail-layout";
+import { PaymentReview, useOrderTask } from "./orders/order-task";
 import { GuestOrderLink } from "@/components/account/guest-order-link";
 import { buttonVariants } from "@/components/ui/button";
 import { CustomerState } from "@/components/ui/customer-feedback";
@@ -14,7 +16,7 @@ import { customerUi } from "@/lib/ui/memora-tw";
 import { OrderGallery, OrderGalleryLoading } from "@/components/account/orders/order-gallery";
 import { fetchOrderView } from "@/components/account/orders/order-gallery-client";
 import { OrdersHeading } from "@/components/account/orders/order-gallery-controls";
-import { backToOrderGallery } from "@/components/account/orders/order-gallery-navigation";
+import { backToOrderGallery, closeOrderTask } from "@/components/account/orders/order-gallery-navigation";
 import {
   accountFinalQuoteDetailSchema, finalQuoteConfirmationInput, finalQuoteReceiptSchema,
 } from "@/lib/account-final-confirmation";
@@ -28,8 +30,6 @@ const ordersPath = "/api/guest/orders";
 const firstPage = { page: 1 };
 const panelClass = customerUi.panel;
 const buttonClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit rounded-full" });
-const primaryButton = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit rounded-full" });
-const fieldClass = customerUi.control;
 const unavailable = "Guest orders are temporarily unavailable. Please try again.";
 const invoiceUnavailable = "The invoice summary is temporarily unavailable. Please try again.";
 const paymentUnavailable = "Payment details are temporarily unavailable. Please try again.";
@@ -44,10 +44,16 @@ function isManualSubview(selection: Selection) {
 }
 
 export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?: string; initialStatus?: OrderListStatus }) {
-  const [initialSelection] = useState<Selection>(() => ({ page: firstPage.page, orderId: initialOrderId, status: initialStatus }));
+  const task = useOrderTask();
+  const quoteId = initialOrderId && task?.kind === "quote" ? task.id : undefined;
+  const quoteVersion = task?.kind === "quote" ? task.versionNo : undefined;
+  const initialSelection = useMemo<Selection>(() => ({ page: firstPage.page, orderId: initialOrderId, status: initialStatus,
+    quote: quoteId && quoteVersion ? { id: quoteId, versionNo: quoteVersion } : undefined,
+  }), [initialOrderId, initialStatus, quoteId, quoteVersion]);
   const [view, setView] = useState<View>({ state: "loading" });
   const [accessPending, setAccessPending] = useState<AccessAction["action"]>();
   const [accessError, setAccessError] = useState<string>();
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [quoteConfirmation, setQuoteConfirmation] = useState<QuoteConfirmation>();
   const [linked, setLinked] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
@@ -82,6 +88,7 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
       quoteAttempted.current = false;
       setAccessPending(undefined);
       setAccessError(undefined);
+      setRefreshFailed(false);
       setQuoteConfirmation(undefined);
       setView({ state: "loading" });
     }
@@ -105,9 +112,16 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
         signal.throwIfAborted();
         if (response.status === 401) {
           lastSelection.current = firstPage;
+          setRefreshFailed(false);
+          setQuoteConfirmation(undefined);
           setView({ state: feedbackSchema.safeParse(payload).data?.verification === "pending" ? "otp" : "email" });
         } else if (!response.ok) {
-          setView({ state: "error", selection, message: feedbackSchema.safeParse(payload).data?.error ?? errorMessage });
+          if (background && ![403, 404, 409, 410].includes(response.status)) setRefreshFailed(true);
+          else {
+            setRefreshFailed(false);
+            setView({ state: "error", selection, message: feedbackSchema.safeParse(payload).data?.error ?? errorMessage });
+          }
+          return;
         } else if (readInvoice) {
           const { orderId, invoice } = guestInvoiceViewSchema.parse(payload);
           if (orderId !== selection.orderId) throw new Error(invoiceUnavailable);
@@ -137,8 +151,11 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
           const result = guestOrderViewSchema.parse(payload);
           if (result.order.id !== selection.orderId) throw new Error(unavailable);
           // Recheck access on focus without rereading private invoice or payment information.
-          if (selection.invoice && result.invoiceAvailable === true) return;
-          if ((selection.payments || selection.paymentId) && result.paymentsAvailable === true) return;
+          if ((selection.invoice && result.invoiceAvailable === true) ||
+              ((selection.payments || selection.paymentId) && result.paymentsAvailable === true)) {
+            setRefreshFailed(false);
+            return;
+          }
           const parent = orderSelection(selection);
           lastSelection.current = parent;
           setView({ state: "order", selection: parent, result });
@@ -147,8 +164,12 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
           if (result.page !== selection.page) throw new Error(unavailable);
           setView({ state: "list", result, status: selection.status });
         }
+        setRefreshFailed(false);
       }).catch(() => {
-        if (!signal.aborted) setView({ state: "error", selection, message: errorMessage });
+        if (!signal.aborted) {
+          if (background) setRefreshFailed(true);
+          else setView({ state: "error", selection, message: errorMessage });
+        }
       }).finally(() => {
         if (activeRequest.current === controller) activeRequest.current = null;
       });
@@ -166,6 +187,7 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
     load(initialSelection, false);
     return () => {
       activeRequest.current?.abort();
+      writeRequest.current?.abort();
       activeRequest.current = null;
       writeRequest.current = null;
       accessChannel.current = null;
@@ -254,13 +276,13 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
   }
 
   async function confirmQuote() {
-    if (writeRequest.current || quoteAttempted.current || view.state !== "quote" || !view.result.review || view.result.confirmation) return;
+    if (activeRequest.current || writeRequest.current || refreshFailed || quoteAttempted.current ||
+      view.state !== "quote" || !view.result.review || view.result.confirmation) return;
     const input = finalQuoteConfirmationInput.safeParse({
       orderId: view.selection.orderId, quoteId: view.result.quote.id, quoteVersion: view.result.quote.versionNo,
       snapshot: view.result.review.snapshot, acknowledged: true,
     });
     if (!input.success) return;
-    activeRequest.current?.abort();
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
@@ -308,7 +330,10 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
   if (view.state === "loading" && !initialOrderId) return <OrderGalleryLoading guest />;
   if (view.state === "list") return (
     <>
-      <div inert={pending}>
+      {refreshFailed && <CustomerState title="Could not refresh orders" description={unavailable} error>
+        <button type="button" className={buttonClass} onClick={() => load(lastSelection.current, false, true)}>Check orders again</button>
+      </CustomerState>}
+      <div inert={pending || refreshFailed}>
         <OrderGallery guest initial={view.result} initialStatus={view.status} onAccessLost={() => load(initialSelection, false)} />
       </div>
       <div className="mt-6 space-y-3">
@@ -333,31 +358,8 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
           <button type="button" className={`${buttonClass} mt-3`} disabled={pending} onClick={() => load(initialSelection)}>Check verification status</button>
         </div>
       )}
-      {auth && (
-        <div className={panelClass}>
-          <h1 ref={heading} tabIndex={-1} className="font-serif text-4xl font-semibold">{view.state === "email" ? "Track your orders" : "Enter your verification code"}</h1>
-          <p className="mt-2 text-sm">{view.state === "email" ? "Use the email address you used to place your guest order." : "Enter the six-digit code sent to your email."}</p>
-          <form key={view.state} className="mt-4 grid max-w-sm gap-3" onSubmit={submitVerification}>
-            {view.state === "email" ? (
-              <label className="grid gap-1 text-sm font-medium">
-                Email address
-                <input type="email" name="email" autoComplete="email" maxLength={254} required disabled={pending} className={fieldClass} />
-              </label>
-            ) : (
-              <label className="grid gap-1 text-sm font-medium">
-                Verification code
-                <input type="text" name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={pending} className={fieldClass} />
-              </label>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <button type="submit" disabled={pending} className={primaryButton}>
-                {pending ? "Please wait…" : view.state === "email" ? "Send verification code" : "Verify email"}
-              </button>
-              {view.state === "otp" && <button type="button" disabled={pending} className={buttonClass} onClick={() => void updateAccess({ action: "clear" })}>Use a different email</button>}
-            </div>
-          </form>
-        </div>
-      )}
+      {(view.state === "email" || view.state === "otp") && <GuestOrderVerification step={view.state} heading={heading} pending={pending}
+        submit={submitVerification} reset={() => void updateAccess({ action: "clear" })} />}
       {view.state === "error" && (
         <div className={panelClass}>
           <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">{view.selection.orderId ? "Could not load this page" : "Could not load your orders"}</h2>
@@ -365,15 +367,24 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={buttonClass} disabled={pending} onClick={() => load(view.selection)}>Retry</button>
             {errorBack && <button type="button" className={buttonClass} disabled={pending}
-              onClick={() => errorBack.selection.orderId ? load(errorBack.selection) : backToOrderGallery(true)}>{errorBack.label}</button>}
+              onClick={() => view.selection.quote ? closeOrderTask() :
+                errorBack.selection.orderId ? load(errorBack.selection) : backToOrderGallery(true)}>{errorBack.label}</button>}
           </div>
         </div>
       )}
-      {view.state === "order" && <GuestOrderOverview result={view.result} selection={view.selection} {...{ pending, load, heading }}
-        back={<button type="button" className={buttonClass} disabled={pending} onClick={() => backToOrderGallery(true)}>Back to orders</button>} />}
+      {refreshFailed && <div role="status" className="border-l-2 border-ring-accent pl-3 text-sm">
+        The latest order details could not be checked.
+        <button type="button" className={buttonClass} onClick={() => load(lastSelection.current, false, true)}>Refresh order</button>
+      </div>}
+      <div inert={refreshFailed}>
+      {view.state === "order" && (task?.kind === "payment" ? <PaymentReview scope="guest" order={view.result.order}
+        onAccessExpired={() => load(view.selection, false)} /> :
+        <GuestOrderOverview result={view.result} selection={view.selection} {...{ pending, load, heading }}
+          back={<button type="button" className={buttonClass} disabled={pending} onClick={() => backToOrderGallery(true)}>Back to orders</button>} />)}
       {(view.state === "quote" || view.state === "invoice" || view.state === "payments" || view.state === "payment" || view.state === "receipt") &&
         <GuestOrderSubviews {...{ view, pending, heading, load, quoteConfirmation, confirmationFeedback, setQuoteConfirmation }}
           confirmQuote={() => void confirmQuote()} />}
+      </div>
       {view.state === "email" &&
         <GuestOrderLink recoverOnly={view.state === "email"} orderId={initialOrderId}
           done={onAccountLinked} panelClass={panelClass} buttonClass={buttonClass} />}

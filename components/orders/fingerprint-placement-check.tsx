@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { accountSignInHref } from "@/lib/account-destination";
 import { CustomerAccess } from "@/components/ui/customer-access";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -46,8 +48,12 @@ function readNumeric(fields: FormData, name: string) {
 export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
   orderId: string; ringId: string; versionId: string;
 }) {
+  const router = useRouter();
+  const designHref = accountOrderStatusHref({ orderId, ringId, page: 1 });
   const [context, setContext] = useState<Context>({ state: "loading" });
   const [check, setCheck] = useState<Check>({ state: "idle" });
+  const [dirty, setDirty] = useState(false);
+  const [leave, setLeave] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
@@ -57,6 +63,7 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
     activeRequest.current = controller;
     setContext({ state: "loading" });
     setCheck({ state: "idle" });
+    setDirty(false);
     const query = new URLSearchParams({ order: orderId, ring: ringId, version: versionId });
     const request = () => fetch(`${endpoint}?${query}`, {
       signal, cache: "no-store", credentials: "same-origin", redirect: "error",
@@ -101,6 +108,13 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   async function checkPlacement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (context.state !== "ready" || activeRequest.current) return;
@@ -143,6 +157,7 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
       } else if (!response.ok) setCheck({ state: "error", message: errorMessage(payload) });
       else if (save) {
         setContext({ state: "ready", view: placementCheckViewSchema.parse(payload) });
+        setDirty(false);
         setCheck({ state: "saved" });
       } else setCheck({ state: "done", result: placementCheckResultSchema.parse(payload) });
     } catch {
@@ -159,13 +174,15 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
 
   return (
     <main className="min-h-svh bg-ring-background px-5 py-8 text-ring-primary sm:px-8 sm:py-12">
-      <div className="mx-auto max-w-3xl">
-        <Link href={accountOrderStatusHref({ orderId, ringId, page: 1 })} className="text-sm font-semibold underline underline-offset-4">Back to ring</Link>
+      <div className="mx-auto max-w-[1160px]">
+        <Link href={designHref} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
+          onNavigate={(event) => { if (dirty) { event.preventDefault(); setLeave(true); } }}>Back to your design</Link>
         <h1 className="mt-5 font-serif text-4xl leading-tight sm:text-5xl">Fingerprint placement</h1>
         <p className="mt-3 text-sm text-ring-primary/75">Check the position, size and rotation of your fingerprint engraving.</p>
-        <FingerprintArtwork order={orderId} ring={ringId} version={versionId} buttonClass={buttonClass} onAccepted={() => void load()} />
+        <div className="mt-5 grid items-start gap-5 lg:grid-cols-[1fr_1.1fr]">
+          <FingerprintArtwork order={orderId} ring={ringId} version={versionId} buttonClass={buttonClass} onAccepted={() => void load()} />
         <section
-          className="mt-6 min-w-0 rounded-2xl border border-ring-primary/12 bg-white/75 p-4 sm:p-6"
+          className="min-w-0 border-t border-ring-primary/15 pt-4 sm:pt-6"
           aria-label="Engraving placement"
           aria-busy={context.state === "loading" || check.state === "checking" || check.state === "saving"}
         >
@@ -181,7 +198,12 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
             </>
           )}
           {context.state === "ready" && (
-            <form key={context.view.revision} onSubmit={(event) => void checkPlacement(event)} onChange={() => setCheck({ state: "idle" })}>
+            <form key={context.view.revision} onSubmit={(event) => void checkPlacement(event)} onChange={(event) => {
+              const fields = new FormData(event.currentTarget);
+              const initial = context.view.initial;
+              setDirty((["center", "heightMm", "sizeMm", "rotationDeg"] as const).some((name) => readNumeric(fields, name) !== initial[name]));
+              setCheck({ state: "idle" });
+            }}>
               <fieldset disabled={check.state === "checking" || check.state === "saving"} className="min-w-0">
                 <legend className="text-base font-semibold">
                   {context.view.surface.type === "CYLINDER" ? "Curved engraving surface" : "Flat engraving surface"}
@@ -225,7 +247,7 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
               </fieldset>
               {check.state === "saved" && <div role="status" className="mt-4 text-sm">
                 <p>Placement saved to this ring’s draft.</p>
-                <Link className={`${buttonClass} mt-3`} href={accountOrderStatusHref({ orderId, ringId, page: 1 })}>Review saved engraving</Link>
+                <Link className={`${buttonClass} mt-3`} href={designHref}>Review saved engraving</Link>
               </div>}
               {check.state === "error" && <p role="alert" className="mt-4 wrap-anywhere text-sm">{check.message}</p>}
               {check.state === "done" && (
@@ -243,6 +265,17 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
             </form>
           )}
         </section>
+        </div>
+        <AlertDialog open={leave} onOpenChange={setLeave}>
+          <AlertDialogContent appearance="customer">
+            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+            <AlertDialogDescription>Your changes to this placement haven’t been saved.</AlertDialogDescription>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep editing</AlertDialogCancel>
+              <AlertDialogAction onClick={() => router.push(designHref)}>Leave placement</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </main>
   );
