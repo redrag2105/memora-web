@@ -1,10 +1,9 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { Ellipsis, RefreshCw } from "lucide-react";
+import { Ellipsis, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -15,8 +14,9 @@ import { DesignCodeActions, useDesignCodeAction } from "./design-code-actions";
 
 type CartDestructiveAction = { label: string; title: string; description: string; run: () => void };
 
-function CartOptions({ label, disabled, duplicate, share, destructive }: {
+function CartOptions({ label, disabled, duplicate, share, destructive, refresh, destructiveDisabled }: {
   label: string; disabled: boolean; duplicate?: () => void; share?: ReactNode; destructive?: CartDestructiveAction;
+  refresh?: () => void; destructiveDisabled?: boolean;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
@@ -41,11 +41,14 @@ function CartOptions({ label, disabled, duplicate, share, destructive }: {
       <DropdownMenuContent align="end" collisionPadding={12} aria-label={label} inert={!menu}
         className="z-[60] w-49 border border-customer-border/30 bg-customer-surface text-customer-ink shadow-sm ring-0 duration-180 motion-reduce:animate-none"
         onCloseAutoFocus={(event) => { if (dialog) event.preventDefault(); }}>
+        {refresh && <DropdownMenuItem className={itemClass} disabled={disabled} onSelect={refresh}>
+          <RefreshCw aria-hidden className="size-4" /> Refresh cart
+        </DropdownMenuItem>}
         {duplicate && <DropdownMenuItem className={itemClass} disabled={disabled}
           onSelect={duplicate}>Duplicate design</DropdownMenuItem>}
         {share && <DropdownMenuItem className={itemClass} disabled={disabled}
           onSelect={() => show("share")}>Share design</DropdownMenuItem>}
-        {destructive && <DropdownMenuItem variant="destructive" disabled={disabled}
+        {destructive && <DropdownMenuItem variant="destructive" disabled={disabled || destructiveDisabled}
           className={cn(itemClass, "data-[variant=destructive]:text-customer-error data-[variant=destructive]:focus:text-customer-error")}
           onSelect={() => show("destructive")}>{destructive.label}</DropdownMenuItem>}
       </DropdownMenuContent>
@@ -67,7 +70,7 @@ function CartOptions({ label, disabled, duplicate, share, destructive }: {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={disabled} onClick={destructive.run}>{destructive.label}</AlertDialogAction>
+          <AlertDialogAction variant="destructive" disabled={disabled || destructiveDisabled} onClick={destructive.run}>{destructive.label}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>}
@@ -93,32 +96,33 @@ export function CartItemOptions({ scope, draftId, name, disabled, sharingDisable
     }} />;
 }
 
-export function CartSelection({ selected, selectable, checked, toggleAll, remove, removableCount, removing, scope, refreshing, locked, stale, refresh, clear }: {
+export function CartSelection({ selected, selectable, checked, toggleAll, remove, removableCount, removing, scope, locked, stale, refresh, clear }: {
   selected: readonly string[]; selectable: boolean;
   checked: boolean | "mixed"; toggleAll: () => void; remove: (ids: readonly string[]) => void; removableCount: number;
   removing: boolean; scope: "account" | "guest";
-  refreshing: boolean; locked: boolean; stale: boolean; refresh: () => void; clear?: () => void;
+  locked: boolean; stale: boolean; refresh: () => void; clear?: () => void;
 }) {
   const [confirmation, setConfirmation] = useState<readonly string[]>([]);
   const count = selected.length;
   const confirmedCount = confirmation.length;
   const selectionChanged = confirmedCount !== count || confirmation.some((id, index) => id !== selected[index]);
-  return <div className="flex flex-wrap items-center justify-between gap-x-3">
-    <h2 className="w-full font-serif text-2xl sm:w-auto">Your rings</h2>
-    <label className="flex min-h-11 items-center gap-2 rounded-md px-1 text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-customer-ink">
+  return <div className="flex flex-wrap items-center justify-between gap-x-2 border-b border-customer-border/40 pb-1">
+    <label className="inline-flex min-h-11 items-center gap-2 rounded-md px-1 text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-customer-ink">
       <input type="checkbox" className="size-5 accent-customer-ink" disabled={locked || !selectable} checked={checked === true}
         ref={(input) => { if (input) input.indeterminate = checked === "mixed"; }}
         aria-checked={checked} onChange={toggleAll} />
-      Select all
+      {checked === true ? "Deselect all" : "Select all"}
     </label>
     <div className="ml-auto flex min-h-11 flex-wrap items-center justify-end gap-x-1">
-      <p aria-live="polite" className="mr-1 text-sm text-customer-muted">{count} selected</p>
+      <p aria-live="polite" className="text-right text-xs whitespace-nowrap text-customer-muted sm:text-sm">{count} selected</p>
+      <div className="w-18 sm:w-25">
       <AlertDialog onOpenChange={(open) => { if (open) setConfirmation([...selected]); }}>
         <AlertDialogTrigger asChild>
           <Button type="button" variant="customer-tertiary" size="customer"
             aria-label={`Remove ${count} selected ${count === 1 ? "ring" : "rings"}`} disabled={locked || stale || count === 0 || count !== removableCount}
-            className="px-2 whitespace-nowrap text-customer-error">
-            {removing ? "Removing…" : `Remove (${count})`}
+            className={cn("w-full gap-1 px-1 text-xs whitespace-nowrap text-customer-error motion-safe:transition-opacity motion-safe:duration-150 sm:text-sm",
+              !count && !removing && "invisible opacity-0")}>
+            <Trash2 aria-hidden className="size-3.5" /> {removing ? "Removing…" : "Remove"}
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent appearance="customer">
@@ -138,18 +142,10 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <TooltipProvider><Tooltip>
-        <TooltipTrigger asChild>
-          <Button type="button" variant="customer-icon" size="customer-icon" aria-label="Refresh cart"
-            disabled={locked} aria-busy={refreshing} onClick={refresh}>
-            <RefreshCw aria-hidden className={cn(refreshing && "motion-safe:animate-spin")} />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Refresh cart</TooltipContent>
-      </Tooltip></TooltipProvider>
-      {clear && <CartOptions label="Cart options" disabled={locked || stale} destructive={{
+      </div>
+      <CartOptions label="Cart options" disabled={locked} refresh={refresh} destructiveDisabled={stale} destructive={clear && {
         label: "Clear cart", title: "Clear your guest cart?", description: "All saved rings in this guest cart will be removed.", run: clear,
-      }} />}
+      }} />
     </div>
     {removableCount < count && <p className="w-full text-sm text-customer-muted">
       {removableCount} of {count} selected rings can be removed. Deselect any ring without a Remove option to continue.

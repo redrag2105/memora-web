@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check } from "lucide-react";
@@ -17,9 +17,16 @@ const errorSchema = z.object({ code: z.string().optional(), error: z.string().ma
 const verified = z.object({ ok: z.literal(true) });
 const field = customerUi.control;
 const action = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit rounded-full px-5" });
+const secondary = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit rounded-full" });
 const recovery = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" });
 const uncertain = "We could not confirm whether your order was placed. Retry this same order or check Orders.";
 type Recipient = z.output<typeof checkoutRecipient>;
+const radioChoice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-sm border border-customer-border/35 px-3 py-3 text-sm leading-snug has-checked:border-ring-primary has-checked:bg-ring-accent/8";
+const recipientFields = [
+  { name: "recipientName", label: "Recipient name", type: "text", autoComplete: "name", maxLength: 120, message: "Enter the recipient’s full name." },
+  { name: "recipientPhone", label: "Phone number", type: "tel", autoComplete: "tel", maxLength: 32, message: "Enter a phone number with 8 to 15 digits." },
+  { name: "recipientEmail", label: "Email", type: "email", autoComplete: "email", maxLength: 254, message: "Enter a valid email address." },
+] as const;
 
 async function post(path: string, body: unknown) {
   const response = await fetch(path, {
@@ -40,6 +47,7 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
   const guest = scope === "guest";
   const ordersHref = guest ? "/order-status?view=guest" : "/order-status";
   const [recipient, setRecipient] = useState({ recipientName: "", recipientPhone: "", recipientEmail: "" });
+  const [touched, setTouched] = useState<Partial<Record<keyof Recipient, boolean>>>({});
   const [otp, setOtp] = useState("");
   const [codeEmail, setCodeEmail] = useState("");
   const [verifiedEmail, setVerifiedEmail] = useState("");
@@ -57,6 +65,7 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
   const [placed, setPlaced] = useState<{ href: string; number: string }>();
   const busy = useRef(false);
   const success = useRef(false);
+  const formId = useId();
 
   async function run(work: () => Promise<void>) {
     if (busy.current || success.current) return;
@@ -104,7 +113,16 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
   async function placeOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const details = retry ?? checkoutRecipient.safeParse(recipient).data;
-    if (!details) { setError("Enter the recipient’s name, full phone number and email."); return; }
+    if (!details) {
+      setTouched({ recipientName: true, recipientPhone: true, recipientEmail: true });
+      setError("Check the highlighted recipient details.");
+      const firstInvalid = recipientFields.find(({ name }) => !checkoutRecipient.shape[name].safeParse(recipient[name]).success);
+      if (firstInvalid) {
+        const input = event.currentTarget.elements.namedItem(firstInvalid.name);
+        if (input instanceof HTMLInputElement) input.focus();
+      }
+      return;
+    }
     if (guest && details.recipientEmail !== verifiedEmail) { setError("Verify the email to continue."); return; }
     if (!fulfillmentMode || (fulfillmentMode === "DELIVERY" && !delivery)) {
       setError("Choose how you want to receive the order.");
@@ -153,17 +171,23 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
   }
 
   const emailVerified = guest && verifiedEmail === checkoutEmail.safeParse(recipient.recipientEmail).data;
-  return <section aria-labelledby="checkout-details-title" className={cn(customerUi.panel, "grid gap-5 sm:p-8")}>
-      <h2 id="checkout-details-title" className={customerUi.sectionTitle}>Delivery and contact details</h2>
+  const blocked = stale ? "Review your order status or return to Cart before trying again."
+    : guest && !emailVerified ? "Verify your email to place the order."
+      : !fulfillmentMode ? "Choose how you’d like to receive the order."
+        : fulfillmentMode === "DELIVERY" && !delivery ? "Choose a delivery address to continue."
+          : sharedPackage && !sourcePlanMode ? "Choose how to personalize the two rings."
+            : preP1Notice && (!readNotice || !readDepositTerms) ? "Confirm both acknowledgements to continue." : undefined;
+  return <section aria-labelledby="checkout-details-title" className="grid min-w-0 gap-5 border-t border-customer-border/35 pt-4 sm:gap-6">
+      <h2 id="checkout-details-title" className={customerUi.sectionTitle}>Order details</h2>
       {placed ? <div className="grid gap-3">
         <p role="status" className="wrap-anywhere">Order {placed.number} was placed.</p>
         <Link href={placed.href} className={action}>View order <ArrowRight size={14} aria-hidden /></Link>
       </div> : <>
-        <fieldset className="grid gap-2" disabled={pending || stale || Boolean(retry)}>
-          <legend className="pb-2 text-sm font-medium">Receiving method</legend>
+        <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2" disabled={pending || stale || Boolean(retry)}>
+          <legend className="pb-3 font-serif text-xl font-medium">Delivery</legend>
           {([["PICKUP", "Pick up at the store"], ["DELIVERY", "Home delivery"]] as const).map(([mode, label]) =>
-            <label key={mode} className={customerUi.choice}>
-              <input type="radio" className="size-4 shrink-0 accent-customer-ink" name="fulfillmentMode" checked={fulfillmentMode === mode}
+            <label key={mode} className={radioChoice}>
+              <input type="radio" className={customerUi.choice} name="fulfillmentMode" checked={fulfillmentMode === mode}
                 onChange={() => { setFulfillmentMode(mode); setError(""); }} />
               {label}
             </label>)}
@@ -174,27 +198,28 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
             <button type="button" disabled={pending || stale || Boolean(retry)}
               className="w-fit underline underline-offset-4" onClick={() => setDelivery(undefined)}>Choose another address</button>
           </div> : !stale && <OrderDeliveryAddress scope={guest ? "guest-cart" : "account"}
-            panelClass="rounded-lg border border-ring-primary/15 p-3" buttonClass={action}
+            panelClass="border-y border-customer-border/35 py-4" buttonClass={secondary}
             description="Choose a street address within the delivery area."
             onChoose={(address) => { setDelivery(address); setError(""); }} />)}
-        <form onSubmit={placeOrder} className="grid min-w-0 gap-4" aria-busy={pending}>
-          <fieldset disabled={pending || stale || Boolean(retry)} className="grid min-w-0 gap-4">
-            <legend className="mb-3 text-sm font-semibold">Recipient details</legend>
-            <label className={customerUi.label}>Recipient name
-              <input className={field} name="recipientName" autoComplete="name" maxLength={120} required value={recipient.recipientName}
-                onChange={(event) => setRecipient({ ...recipient, recipientName: event.target.value })} />
-            </label>
-            <label className={customerUi.label}>Phone number
-              <input className={field} name="recipientPhone" type="tel" autoComplete="tel" maxLength={32} required value={recipient.recipientPhone}
-                onChange={(event) => setRecipient({ ...recipient, recipientPhone: event.target.value })} />
-            </label>
-            <label className={customerUi.label}>Email
-              <input className={field} name="recipientEmail" type="email" autoComplete="email" spellCheck={false} maxLength={254} required value={recipient.recipientEmail}
-                onChange={(event) => {
-                  setRecipient({ ...recipient, recipientEmail: event.target.value });
-                  setError(""); setNotice(""); setVerifiedEmail(""); setCodeEmail("");
-                }} />
-            </label>
+        <form onSubmit={placeOrder} className="grid min-w-0 gap-5 border-t border-customer-border/35 pt-5" aria-busy={pending} noValidate>
+          <fieldset disabled={pending || stale || Boolean(retry)} className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <legend className="mb-3 font-serif text-xl font-medium">Recipient details</legend>
+            {recipientFields.map(({ name, label, message, ...input }) => {
+              const invalid = touched[name] && !checkoutRecipient.shape[name].safeParse(recipient[name]).success;
+              const hint = `${formId}-${name}`;
+              return <label key={name} className={cn(customerUi.label, name === "recipientName" && "sm:col-span-2")}>
+                {label}
+                <input {...input} className={field} name={name} required value={recipient[name]} spellCheck={name !== "recipientEmail"}
+                  aria-invalid={invalid || undefined} aria-describedby={invalid ? hint : undefined}
+                  onBlur={() => setTouched((current) => ({ ...current, [name]: true }))}
+                  onChange={(event) => {
+                    setRecipient({ ...recipient, [name]: event.target.value });
+                    setError("");
+                    if (name === "recipientEmail") { setNotice(""); setVerifiedEmail(""); setCodeEmail(""); }
+                  }} />
+                {invalid && <span id={hint} className="text-xs text-customer-error">{message}</span>}
+              </label>;
+            })}
           </fieldset>
           {guest && emailVerified && <p className="inline-flex items-center gap-2 text-sm font-medium text-ring-primary">
             <Check className="size-4" aria-hidden /> Email verified
@@ -202,8 +227,8 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
           {sharedPackage && <fieldset disabled={pending || stale || Boolean(retry)} className="grid gap-2">
             <legend className="pb-2 text-sm font-medium">How should we personalize the two rings?</legend>
             {(["SHARED", "SEPARATE"] as const).map((mode) => <label key={mode}
-              className="flex cursor-pointer items-start gap-3 rounded-lg border border-ring-primary/15 bg-white px-3 py-3 text-sm">
-              <input className="mt-0.5 shrink-0 accent-ring-primary" type="radio" name="sourcePlanMode" checked={sourcePlanMode === mode}
+              className={radioChoice}>
+              <input className={customerUi.choice} type="radio" name="sourcePlanMode" checked={sourcePlanMode === mode}
                 onChange={() => setSourcePlanMode(mode)} />
               {mode === "SHARED"
                 ? sharedPackage === "FINGERPRINT" ? "Use the same fingerprint for both rings" : "Use the same recording for both rings"
@@ -211,44 +236,48 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
             </label>)}
           </fieldset>}
           {preP1Notice && <fieldset disabled={pending || stale || Boolean(retry)}
-            className="grid min-w-0 gap-3 rounded-xl border border-ring-accent/35 bg-white/70 p-4">
-            <legend className="px-1 font-serif text-xl">{preP1Notice.title}</legend>
+            className="grid min-w-0 gap-3 border-b border-customer-border/35 bg-ring-background-warm/50 p-3 sm:p-4">
+            <legend className="font-serif text-xl wrap-anywhere">{preP1Notice.title}</legend>
             {preP1Notice.paragraphs.map((paragraph, index) =>
               <p className="wrap-anywhere text-sm leading-relaxed text-shop-body" key={index}>{paragraph}</p>)}
-            <label className="flex cursor-pointer items-start gap-3 text-sm font-medium">
-              <input className="mt-0.5 shrink-0 accent-ring-primary" type="checkbox" checked={readNotice}
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
+              <input className={customerUi.choice} type="checkbox" checked={readNotice}
                 onChange={(event) => setReadNotice(event.currentTarget.checked)} />
               I have read the biometric personalization notice.
             </label>
-            <label className="flex cursor-pointer items-start gap-3 text-sm font-medium">
-              <input className="mt-0.5 shrink-0 accent-ring-primary" type="checkbox" checked={readDepositTerms}
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
+              <input className={customerUi.choice} type="checkbox" checked={readDepositTerms}
                 onChange={(event) => setReadDepositTerms(event.currentTarget.checked)} />
               I acknowledge the first-deposit terms.
             </label>
           </fieldset>}
-          {guest && !emailVerified && !stale && <div className="grid min-w-0 gap-2 rounded-lg border border-ring-primary/15 p-3">
-            {codeEmail && <label className="grid gap-1 text-sm font-medium">Six-digit code
-              <input className={cn(field, customerUi.otp)} name="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} disabled={pending}
-                onChange={(event) => setOtp(event.target.value)} />
+          {guest && !emailVerified && !stale && <fieldset className="grid min-w-0 gap-2" disabled={pending}>
+            <legend className="pb-2 font-serif text-xl font-medium">Verify your email</legend>
+            {codeEmail && <label className="grid max-w-52 gap-1 text-sm font-medium">Six-digit code
+              <input className={cn(field, customerUi.otp)} name="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp}
+                onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void verifyEmail(true); } }}
+                onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))} />
             </label>}
             {!codeEmail && <p className="text-sm text-shop-muted">Verify your email to place this guest order.</p>}
             <div className="flex flex-wrap items-center gap-3">
-              <button className={action} type="button" disabled={pending} onClick={() => void verifyEmail(Boolean(codeEmail))}>
+              <button className={secondary} type="button" onClick={() => void verifyEmail(Boolean(codeEmail))}>
                 {pending ? "Please wait…" : codeEmail ? "Verify email" : "Send email code"}
               </button>
-              {codeEmail && <button type="button" disabled={pending} className="text-sm font-medium underline underline-offset-4"
+              {codeEmail && <button type="button" className={recovery}
                 onClick={() => void verifyEmail(false)}>Send a new code</button>}
             </div>
-          </div>}
+          </fieldset>}
           {notice && <CustomerNotice tone="success">{notice}</CustomerNotice>}
           {error && <CustomerNotice tone="error">{error}</CustomerNotice>}
           {signIn && signInHref && <Link href={signInHref} className={recovery}>Sign in again</Link>}
           {(retry || stale) && <Link href={ordersHref} className={recovery}>Check Orders</Link>}
-          {!stale && (!guest || emailVerified) && <button type="submit" className={cn(action, "w-full")}
-            disabled={pending || !fulfillmentMode || (fulfillmentMode === "DELIVERY" && !delivery) ||
-              Boolean(sharedPackage && !sourcePlanMode) || Boolean(preP1Notice && (!readNotice || !readDepositTerms))}>
-            {pending ? "Placing order…" : retry ? "Retry this order" : "Place order"}
-          </button>}
+          <div className="grid gap-2 border-t border-customer-border/35 pt-4">
+            <button type="submit" className={cn(action, "w-full sm:w-fit sm:min-w-52")} disabled={pending || Boolean(blocked)}
+              aria-describedby={blocked ? `${formId}-requirements` : undefined}>
+              {pending && !blocked ? "Placing order…" : retry ? "Retry this order" : "Place order"}
+            </button>
+            {blocked && <p id={`${formId}-requirements`} className="text-sm leading-relaxed text-customer-muted">{blocked}</p>}
+          </div>
         </form>
       </>}
   </section>;

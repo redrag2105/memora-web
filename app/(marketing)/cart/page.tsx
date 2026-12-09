@@ -2,12 +2,13 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Bookmark, Pencil } from "lucide-react";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { canSelectAccountRing, cartCheckoutBlock, displayedCartEstimate, selectAllState, selectedCartEstimate } from "@/lib/catalog/cart-selection";
 import { CartError, CartLayout, CartSkeleton, CartSummary, EmptyCart, cartAction } from "@/components/cart/cart-layout";
 import { CartItemOptions, CartSelection } from "@/components/cart/cart-controls";
 import { CartItemCard } from "@/components/cart/cart-item-card";
+import { cartImage, ringPhysicalDetails, useCartImages } from "@/components/cart/cart-product";
 import { canEditPlainGuestDraft } from "@/lib/catalog/guest-cart";
 import { DesignCodeTicket } from "@/components/cart/design-code-ticket";
 import { useAccountCart } from "@/components/cart/use-account-cart";
@@ -32,10 +33,6 @@ const cartDialogMotion = "wrap-anywhere duration-180 data-open:zoom-in-100 data-
 
 const accountPackageName = { NONE: undefined, FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave" };
 
-function ringDetails(material: string, size: number, gemstoneCount: number) {
-  return [material, `Size ${size}`, ...(gemstoneCount ? [`${gemstoneCount} ${gemstoneCount === 1 ? "gemstone" : "gemstones"}`] : [])];
-}
-
 function ringServices(personalization?: string, memory?: boolean, care?: string) {
   return [personalization, memory ? "Digital Memory" : "", care].filter((label): label is string => Boolean(label));
 }
@@ -44,6 +41,7 @@ export default function CartPage() {
   const { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected,
     toggleSelection, selectAll, clearSelection, removeRings, previewPrice } = useAccountCart();
   const items = state.phase === "ready" ? state.account.cart.items : [];
+  const images = useCartImages(items.length > 0);
   const { prices, pending: priceRequests } = useCartPrices(items.filter(({ reviewKey }) => reviewKey).map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -70,7 +68,7 @@ export default function CartPage() {
         <CartSelection scope="account" selected={selected} selectable={selectable.length > 0} checked={checked}
           toggleAll={checked === true ? clearSelection : selectAll}
           removableCount={removableCount} remove={removeRings} removing={changing === "remove"}
-          refreshing={refreshing} locked={cartLocked} stale={Boolean(feedback?.error)} refresh={() => void refresh()} />}
+          locked={cartLocked} stale={Boolean(feedback?.error)} refresh={() => void refresh()} />}
       items={<>
         {state.phase === "error" && <CartError message={state.access ? state.message : undefined}>
           <button type="button" className={cartButton} onClick={() => void refresh()}>Try again</button>
@@ -79,6 +77,8 @@ export default function CartPage() {
           <StudioCartFeedback />
           {feedback && <p ref={feedbackRef} tabIndex={feedback.focus ? -1 : undefined}
             role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-customer-error")}>{feedback.message}</p>}
+          {feedback?.error && <button type="button" className={cartAction} disabled={cartLocked}
+            onClick={() => void refresh()}>Refresh cart</button>}
           {refreshing && <p role="status" className="text-sm text-customer-muted">Refreshing your cart…</p>}
           {changing && <p role="status" className="text-sm text-customer-muted">
             {changing === "remove" ? "Removing rings…" : "Duplicating ring…"}
@@ -113,11 +113,11 @@ export default function CartPage() {
           {items.length ? items.map((item) => {
             const selectedItem = selected.includes(item.draftId);
             const price = prices[item.draftId];
-            return <CartItemCard key={item.draftId} name={item.templateName}
+            return <CartItemCard key={item.draftId} name={item.templateName} image={cartImage(images, item.templateCode)}
               price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
               selected={selectedItem} onToggle={canSelectAccountRing(item) ? () => toggleSelection(item.draftId) : undefined}
               disableToggle={cartLocked} checkoutUnavailable={!item.reviewKey}
-              physical={ringDetails(item.materialName, item.targetSize, item.gemstoneCount)}
+              physical={ringPhysicalDetails(item.materialName, item.targetSize, item.gemstoneCount)}
               services={ringServices(accountPackageName[item.personalizationPackage], item.memoryEnabled,
                 item.hasMaintenance ? (item.maintenancePlan ? retailCarePlanLabel : "Care plan included") : undefined)}
               actions={<>
@@ -148,6 +148,7 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
     previewPrice, toggleSelection, selectAll, clearSelection, removeRings,
   } = useGuestCart(true);
   const items = state.phase === "ready" ? state.cart.items : [];
+  const images = useCartImages(items.length > 0);
   const expiresAt = state.phase === "ready" ? state.cart.expiresAt : undefined;
   const { prices, pending: priceRequests } = useCartPrices(items.map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
@@ -167,16 +168,16 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
     <CartLayout
       count={state.phase === "ready" ? items.length : undefined}
       busy={cartLocked}
-      notice={items.length > 0 && (canSignIn || expiresAt) && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[14px] border border-customer-border/30 bg-customer-surface px-4 py-3 text-sm sm:px-5">
-        <div className="min-w-0 space-y-0.5">
-          {canSignIn && <p className="font-semibold">Save your rings for later</p>}
-          <p className="text-customer-muted">
-            {canSignIn && (selected.length > 2 ? "Sign in to review transferring your entire guest cart. Your selection will reset. " :
-              "Sign in to review transferring your guest cart. ")}
-            {expiresAt && <>Guest cart expires on <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</>}
-          </p>
+      notice={items.length > 0 && (canSignIn || expiresAt) && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 border-b border-customer-border/30 bg-ring-background-warm/60 px-3 py-2 text-sm sm:px-4">
+        <div className="flex min-w-0 items-start gap-3 py-1">
+          <Bookmark aria-hidden className="mt-0.5 size-4 shrink-0 text-customer-warning" />
+          <div className="min-w-0 space-y-0.5">
+            {canSignIn && <p className="font-semibold">Keep your designs for later</p>}
+            {expiresAt && <p className="text-customer-muted">Guest cart saved until <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</p>}
+            {canSignIn && selected.length > 2 && <p className="text-customer-muted">Sign in to review moving your guest rings. Your current selection will reset.</p>}
+          </div>
         </div>
-        {canSignIn && <Link href={accountSignInHref(studioCartHref(exactCheckoutDraftIds(selected)))} className={cn(cartAction, "-ml-2.5 text-left sm:ml-0")}>
+        {canSignIn && <Link href={accountSignInHref(studioCartHref(exactCheckoutDraftIds(selected)))} className={cartAction}>
           Sign in <ArrowRight aria-hidden size={16} />
         </Link>}
       </div>}
@@ -184,7 +185,7 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
         <CartSelection key={state.cart.id} scope="guest" selected={selected} selectable checked={checked}
           toggleAll={checked === true ? clearSelection : selectAll} removableCount={selected.length}
           remove={removeRings} removing={pending === "bulkRemove" || pending === "remove"}
-          refreshing={refreshing} locked={cartLocked} stale={stale} refresh={() => void load("current")}
+          locked={cartLocked} stale={stale} refresh={() => void load("current")}
           clear={() => void change({ kind: "abandon", cartId: state.cart.id })} />}
       items={<>
         {state.phase === "error" && (
@@ -201,6 +202,8 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
         {state.phase === "ready" && <StudioCartFeedback />}
         {feedback && <p ref={feedbackRef} tabIndex={feedback.focus ? -1 : undefined}
           role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-customer-error")}>{feedback.text}</p>}
+        {state.phase === "ready" && stale && <button type="button" className={cartAction} disabled={cartLocked}
+          onClick={() => void load("current")}>Refresh cart</button>}
         {state.phase === "ready" && (items.length ? items.map((item) => {
           const selectedItem = selected.includes(item.draftId);
           const price = prices[item.draftId];
@@ -213,11 +216,12 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
             <CartItemCard
               key={item.draftId}
               name={item.templateName}
+              image={cartImage(images, item.templateCode)}
               price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
               selected={selectedItem}
               disableToggle={cartLocked}
               onToggle={() => toggleSelection(item.draftId)}
-              physical={ringDetails(item.materialName, item.targetSize, gemstoneCount)}
+              physical={ringPhysicalDetails(item.materialName, item.targetSize, gemstoneCount)}
               services={ringServices(packageName, item.configuration?.memoryEnabled, item.maintenancePlan ? retailCarePlanLabel : undefined)}
               actions={<>
                 {!editor && item.updatedAt && <EditCartLink scope="guest" draftId={item.draftId} disabled={cartLocked || stale} />}
@@ -277,7 +281,7 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
 
 function EditCartLink({ draftId, scope, disabled }: { draftId: string; scope: "account" | "guest"; disabled: boolean }) {
   return disabled ? <button type="button" disabled className={editButton}>Edit design</button> :
-    <Link href={`/design/edit/${draftId}?scope=${scope}`} className={editButton}>Edit design</Link>;
+    <Link href={`/design/edit/${draftId}?scope=${scope}`} className={editButton}><Pencil aria-hidden className="size-3.5" /> Edit design</Link>;
 }
 
 function CartPriceNote({ price, inStock }: { price?: CartPrice; inStock?: boolean }) {

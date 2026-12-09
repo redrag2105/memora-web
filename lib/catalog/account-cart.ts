@@ -27,6 +27,7 @@ export const accountCartAddReceiptSchema = z.object({ draftId: z.uuid(), estimat
 export type AccountCartAddSelection = z.infer<typeof accountCartAddSchema>;
 const itemSummary = z.object({
   templateName: label, materialName: label, targetSize: size, estimatedPrice: money,
+  templateCode: storefrontTemplateCodeSchema.optional(),
   personalizationPackage: publicRingPackageSchema,
   memoryEnabled: z.boolean(), hasMaintenance: z.boolean(), gemstoneCount: z.int().nonnegative(),
   inStock: z.boolean().optional(),
@@ -143,6 +144,7 @@ export function summarizeCartItem(item: ActiveCartItem) {
   return itemSummary.parse({
     ...item,
     templateName: item.templateName || item.templateCode || "Saved ring",
+    templateCode: storefrontTemplateCodeSchema.safeParse(item.templateCode).data,
     materialName: item.materialName || "Material unavailable",
     hasMaintenance: item.maintenancePlan !== "NONE",
     maintenancePlan: item.maintenancePlan === retailCarePlanCode ? retailCarePlanCode : undefined,

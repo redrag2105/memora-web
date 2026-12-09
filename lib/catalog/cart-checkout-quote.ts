@@ -25,6 +25,11 @@ export const cartCheckoutQuote = z.object({
 });
 export type CartCheckoutQuote = z.infer<typeof cartCheckoutQuote>;
 
+// Ordering rounds 30% of the Provisional or accepted Final Quote to whole VND for P1.
+export function estimateFirstDeposit({ finalTotal }: Pick<CartCheckoutQuote, "finalTotal">) {
+  return Math.round(finalTotal * 0.3);
+}
+
 type Selection = { draftId: string; estimatedPrice: number; maintenancePlan?: string };
 
 export function readCartCheckoutQuote(input: unknown, selected: Selection[], allNone: boolean): CartCheckoutQuote | undefined {
