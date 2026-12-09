@@ -30,7 +30,7 @@ export default async function BlogsPage({ searchParams }: PageProps) {
         {/* Blog Grid with GSAP Animations */}
         <BlogGrid blogs={blogs} />
       </section>
-      <SiteFooter />
+      <SiteFooter curveFill="var(--color-ring-background)" />
     </main>
   );
 }

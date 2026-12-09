@@ -23,33 +23,34 @@ export default function AboutPage() {
       <AboutTeam />
       <AboutProcess />
 
-      <section className={cn("relative", tw.surfaceDark, tw.sectionPadding)}>
-        <div className={cn(tw.container, "mx-auto max-w-4xl text-center")}>
-          <h2 className={cn(tw.sectionTitle, "text-txt-inverse")}>
-            Ready to design your ring?
-          </h2>
-          <p className={cn("mx-auto mt-6 max-w-2xl text-txt-muted", tw.bodyLg)}>
-            Start with the Collection or visit an atelier for the full biometric
-            experience.
-          </p>
-          <div className="mt-10 flex flex-col justify-center gap-4 sm:flex-row">
-            <Link
-              href="/collection"
-              className={cn(tw.btnPrimary, "inline-flex px-10 py-4")}
-            >
-              View Collection
-            </Link>
-            <Link
-              href="/#atelier"
-              className={cn(tw.btnOutline, "inline-flex px-10 py-4")}
-            >
-              Find an atelier
-            </Link>
+      <div className={tw.surfaceDark}>
+        <section className={tw.sectionPadding}>
+          <div className={cn(tw.container, "mx-auto max-w-4xl text-center")}>
+            <h2 className={cn(tw.sectionTitle, "text-txt-inverse")}>
+              Ready to design your ring?
+            </h2>
+            <p className={cn("mx-auto mt-6 max-w-2xl text-txt-muted", tw.bodyLg)}>
+              Start with the Collection or visit an atelier for the full biometric
+              experience.
+            </p>
+            <div className="mt-10 flex flex-col justify-center gap-4 sm:flex-row">
+              <Link
+                href="/collection"
+                className={cn(tw.btnPrimary, "inline-flex px-10 py-4")}
+              >
+                View Collection
+              </Link>
+              <Link
+                href="/#atelier"
+                className={cn(tw.btnOutline, "inline-flex px-10 py-4")}
+              >
+                Find an atelier
+              </Link>
+            </div>
           </div>
-        </div>
-      </section>
-
-      <SiteFooter />
+        </section>
+        <SiteFooter curveSilk darkCurve />
+      </div>
     </main>
   );
 }

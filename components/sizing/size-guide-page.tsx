@@ -360,7 +360,7 @@ export function SizeGuidePage() {
         </div>
       </section>
 
-      <SiteFooter curveFill="#f4efe6" />
+      <SiteFooter curveSilk />
     </main>
   );
 }

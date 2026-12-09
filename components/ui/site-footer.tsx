@@ -30,6 +30,7 @@ export function SiteFooter({
    * no separate painted fill, so there is no seam with the last section.
    */
   curveSilk = false,
+  darkCurve = false,
   /** Soft gold/blue radial wash over the dark footer body. */
   ambientGlow = true,
   landing = false,
@@ -38,6 +39,7 @@ export function SiteFooter({
   className?: string;
   curveFill?: string;
   curveSilk?: boolean;
+  darkCurve?: boolean;
   ambientGlow?: boolean;
   landing?: boolean;
   animate?: boolean;
@@ -187,13 +189,14 @@ export function SiteFooter({
         href="#storefront-content"
         className={cn(
           tw.label,
-          "footer-back-top absolute top-[clamp(4.15rem,7.6vw,5.9rem)] left-1/2 z-30 -translate-x-1/2 text-ring-primary/58 transition-colors duration-300 hover:text-ring-primary",
+          "footer-back-top absolute top-[clamp(4.15rem,7.6vw,5.9rem)] left-1/2 z-30 -translate-x-1/2 transition-colors duration-300",
+          darkCurve ? "text-txt-inverse/75 hover:text-txt-inverse" : "text-ring-primary/58 hover:text-ring-primary",
           animate && "motion-safe:opacity-0",
         )}
       >
         Back to top
         <span
-          className="mx-auto mt-2 block h-px w-12 bg-ring-primary/22"
+          className={cn("mx-auto mt-2 block h-px w-12", darkCurve ? "bg-txt-inverse/45" : "bg-ring-primary/22")}
           aria-hidden="true"
         />
       </a>

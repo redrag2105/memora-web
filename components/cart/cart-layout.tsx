@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, ShoppingBag } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -21,7 +21,18 @@ export function CartLayout({ count, items, busy, summary }: {
   count?: number; items: ReactNode; busy?: boolean; summary?: ReactNode;
 }) {
   const content = useRef<HTMLDivElement>(null);
+  const summaryRail = useRef<HTMLElement>(null);
+  const hasSummary = Boolean(summary);
   const loaded = count !== undefined;
+  useLayoutEffect(() => {
+    const rail = summaryRail.current;
+    if (!hasSummary || !rail) return;
+    const update = (height: number) => rail.style.setProperty("--cart-summary-height", `${height}px`);
+    update(rail.offsetHeight);
+    const observer = new ResizeObserver(([entry]) => update(entry.borderBoxSize?.[0]?.blockSize ?? rail.offsetHeight));
+    observer.observe(rail, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [hasSummary]);
   useGSAP(() => {
     if (!loaded || !content.current || prefersReducedMotion()) return;
     gsap.fromTo(content.current, { y: 5, opacity: 0.85 }, {
@@ -45,7 +56,10 @@ export function CartLayout({ count, items, busy, summary }: {
         <div ref={content} className={cn("mt-5 grid min-w-0 gap-6 sm:mt-7", summary &&
           "min-[960px]:grid-cols-[minmax(0,1.85fr)_minmax(18rem,1fr)] lg:gap-8")}>
           <section aria-label="Cart items" aria-busy={busy} className="min-w-0 space-y-3">{items}</section>
-          {summary && <aside aria-label="Cart summary and tools" className="grid min-w-0 self-start gap-3 [@media(min-width:960px)_and_(min-height:760px)]:sticky [@media(min-width:960px)_and_(min-height:760px)]:top-24 has-[[data-design-ticket-open=true]]:static">{summary}</aside>}
+          {summary && <aside ref={summaryRail} aria-label="Cart summary and tools"
+            className="grid min-w-0 self-start gap-3 [@media(min-width:960px)_and_(min-height:760px)]:sticky [@media(min-width:960px)_and_(min-height:760px)]:top-[min(6rem,calc(100dvh_-_var(--cart-summary-height,0px)_-_1rem))]">
+            {summary}
+          </aside>}
         </div>
       </div>
     </main>

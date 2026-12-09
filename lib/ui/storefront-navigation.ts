@@ -23,8 +23,10 @@ export function storefrontPolicy(pathname: string) {
     return { navbar: "none", footer: "none" } as const;
   }
   const navbar = overlayPages.has(path) ? "overlay" : "reserved";
-  const footer = sharedFooterPages.has(path) ? "frame" :
-    path === "/" || path === "/about" || path === "/blog" || path === "/sizing" || collectionPiece ? "page" : "none";
+  if (sharedFooterPages.has(path)) {
+    return { navbar, footer: "frame", footerCurveFill: "var(--color-customer-page)" } as const;
+  }
+  const footer = path === "/" || path === "/about" || path === "/blog" || path === "/sizing" || collectionPiece ? "page" : "none";
   return { navbar, footer } as const;
 }
 

@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils";
 
 export function StorefrontFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { navbar, footer } = storefrontPolicy(pathname);
+  const policy = storefrontPolicy(pathname);
+  const { navbar, footer } = policy;
   return <>
     {navbar !== "none" && <>
       <a href="#storefront-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-3 focus:z-[95] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:text-ring-primary">
@@ -23,7 +24,7 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
       footer === "frame" && "flex min-h-dvh flex-col bg-customer-page [--customer-page-min-height:0px] [&>main]:flex-1",
     )}>
       {children}
-      {footer === "frame" && <SiteFooter animate={false} />}
+      {policy.footer === "frame" && <SiteFooter animate={false} curveFill={policy.footerCurveFill} />}
     </div>
   </>;
 }
