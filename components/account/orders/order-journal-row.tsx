@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { AccountOrdersPage } from "@/lib/account-orders";
 import { orderCustomerStatus, orderJournalAction, orderStageNote } from "@/lib/orders/order-customer-status";
 import { galleryOrderDate } from "@/lib/orders/order-gallery-query";
@@ -62,18 +63,17 @@ export function OrderJournalRow({ order, href, open }: {
 }
 
 export function OrderJournalSkeleton({ count = 5 }: { count?: number }) {
-  const bar = "rounded-sm bg-customer-border/20";
-  return <div aria-hidden className="motion-safe:animate-pulse">
+  return <div aria-hidden>
     {Array.from({ length: count }, (_, index) => <div key={index} className={row}>
-      <div className={tile} />
+      <Skeleton className={tile} />
       <div className="grid gap-2">
-        <div className={cn(bar, "h-3 w-20")} />
-        <div className={cn(bar, "h-5 w-40 max-w-full")} />
-        <div className={cn(bar, "h-3 w-28 max-w-full")} />
+        <Skeleton className="h-3 w-20" />
+        <Skeleton className="h-5 w-40 max-w-full" />
+        <Skeleton className="h-3 w-28 max-w-full" />
       </div>
       <div className="col-start-2 grid gap-2 sm:col-start-3 sm:justify-items-end">
-        <div className={cn(bar, "h-4 w-20")} />
-        <div className={cn(bar, "h-3 w-24")} />
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-3 w-24" />
       </div>
     </div>)}
   </div>;

@@ -1,5 +1,5 @@
 import type { AccountConfig } from "./config.ts";
-import { googleErrorCode, googleErrorPath, googleSuccessPath } from "../../lib/account-google.ts";
+import { googleAttemptIdPattern } from "../../lib/account-google.ts";
 import {
   cookieMatchesPath, isAccountSessionCurrent, isCookieName, isCookiePath, isCookieValue,
   type AccountSession, type UpstreamCookie,
@@ -9,7 +9,9 @@ const day = 86_400_000;
 const maxSessionLifetime = 7 * day;
 const csrfCookieNames = new Set(["csrf", "csrf_token", "csrf-token", "csrftoken", "xsrf-token", "xsrf_token"]);
 const refreshPaths = ["/auth/csrf", "/auth/refresh", "/auth/logout"] as const;
-const gatewayGoogleCallback = "/auth/google/callback";
+const gatewayGoogleStart = "/auth/google";
+const googlePkceStart = "/auth/google/mobile/start";
+const googlePkceExchange = "/auth/google/mobile/exchange";
 
 export type AccountUser = {
   id: string;
@@ -192,46 +194,24 @@ export function createAccountUpstream(config: AccountConfig, fetcher: typeof fet
     return readSession(path, await send(path, proof), proof.cookies);
   }
 
-  function googleGet(requestUrl: URL, cookie?: string) {
-    return fetcher(requestUrl.href, {
-      headers: cookie ? { Cookie: cookie } : undefined,
-      cache: "no-store", redirect: "manual", credentials: "omit", signal: AbortSignal.timeout(10_000),
-    });
-  }
-
   return {
-    async beginGoogle(callbackUrl: string) {
-      const requestUrl = url("/auth/google");
-      const response = await googleGet(requestUrl);
-      if (response.status !== 302) throw new AccountUpstreamError(502);
-      const location = new URL(response.headers.get("Location") ?? "");
-      const [state] = location.searchParams.getAll("state");
-      if (location.origin !== "https://accounts.google.com" || location.pathname !== "/o/oauth2/v2/auth" ||
-          location.username || location.password || location.hash ||
-          location.searchParams.getAll("state").length !== 1 || !state || state.length > 512 ||
-          location.searchParams.getAll("redirect_uri").length !== 1 ||
-          location.searchParams.get("redirect_uri") !== callbackUrl) throw new AccountUpstreamError(502);
-      const cookies = response.headers.getSetCookie().flatMap((header) => {
-        const cookie = parseCookie(header, requestUrl, clock());
-        return cookie?.httpOnly && cookie.value && cookieMatchesPath(cookie.path, url(gatewayGoogleCallback).pathname) &&
-          (cookie.expiresAt === undefined || cookie.expiresAt > clock()) ? [`${cookie.name}=${cookie.value}`] : [];
-      });
-      if (!cookies.length) throw new AccountUpstreamError(502);
-      return { location: location.href, state, cookie: cookies.join("; ") };
+    async beginGoogle(redirectUri: string, codeChallenge: string) {
+      const response = await send(googlePkceStart, { body: { codeChallenge, codeChallengeMethod: "S256", redirectUri } });
+      if (response.status !== 201) throw new AccountUpstreamError(502);
+      const data = obj(await unwrap(response));
+      const attemptId = data?.attemptId;
+      const expiresIn = data?.expiresIn;
+      if (typeof attemptId !== "string" || !googleAttemptIdPattern.test(attemptId) ||
+        typeof expiresIn !== "number" || !Number.isSafeInteger(expiresIn) || expiresIn < 1) throw new AccountUpstreamError(502);
+      const authorizationUrl = url(gatewayGoogleStart);
+      authorizationUrl.searchParams.set("attemptId", attemptId);
+      if (data?.authorizationUrl !== authorizationUrl.href) throw new AccountUpstreamError(502);
+      return { attemptId, authorizationUrl: authorizationUrl.href, expiresIn };
     },
-    async finishGoogle(state: string, code: string, cookie: string, origin: string) {
-      const requestUrl = url(gatewayGoogleCallback);
-      requestUrl.search = new URLSearchParams({ state, code }).toString();
-      const response = await googleGet(requestUrl, cookie);
-      if (response.status !== 302) throw new AccountUpstreamError(502);
-      const location = new URL(response.headers.get("Location") ?? "");
-      if (location.origin !== origin || location.username || location.password || location.hash) throw new AccountUpstreamError(502);
-      if (location.pathname === googleErrorPath) {
-        return { location: googleErrorPath + "?" + new URLSearchParams({ error: googleErrorCode(location.searchParams.get("error")) }) };
-      }
-      if (location.pathname !== googleSuccessPath || location.search) throw new AccountUpstreamError(502);
-      const { session } = await refreshWithCookies(mergeCookies([], response, requestUrl));
-      return { location: googleSuccessPath, session };
+    async exchangeGoogle(attemptId: string, code: string, codeVerifier: string) {
+      const response = await send(googlePkceExchange, { body: { attemptId, code, codeVerifier } });
+      if (response.status !== 200) throw new AccountUpstreamError(502);
+      return readSession(googlePkceExchange, response);
     },
     async register({ email, password, confirmPassword, fullName, phone }: RegisterInput) {
       const response = await send("/auth/register", { body: { email, password, confirmPassword, fullName, phone } });

@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "./skeleton";
 
 const feedbackTone = cva("", {
   variants: {
@@ -31,9 +32,9 @@ export function CustomerLoading({ children }: { children: ReactNode }) {
   return (
     <div role="status" className="grid gap-3 border-y border-customer-border/25 py-5 text-sm text-customer-muted">
       {children}
-      <div aria-hidden className="grid gap-2 motion-safe:animate-pulse">
-        <div className="h-3 w-3/5 max-w-52 rounded-sm bg-customer-disabled" />
-        <div className="h-3 w-2/5 max-w-36 rounded-sm bg-customer-disabled" />
+      <div aria-hidden className="grid gap-2">
+        <Skeleton className="h-3 w-3/5 max-w-52" />
+        <Skeleton className="h-3 w-2/5 max-w-36" />
       </div>
     </div>
   );

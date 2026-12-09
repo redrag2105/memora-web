@@ -42,7 +42,8 @@ export async function loadStudioRing(
   options: { skipModel?: boolean; fresh?: boolean } = {},
 ): Promise<StudioRing> {
   const [view, asset] = await Promise.all([
-    readPublicRingSpecificationView(ring, options.fresh ? readMemoraPublicApi : readCachedMemoraCatalog, material),
+    readPublicRingSpecificationView(ring, options.fresh ? readMemoraPublicApi : readCachedMemoraCatalog, material,
+      { includeRequiredGemstones: true }),
     options.skipModel ? undefined : loadPublishedRingAsset(ring),
   ]);
   const specs = view.state === "complete" ? view.specifications : undefined;
@@ -52,7 +53,8 @@ export async function loadStudioRing(
     ...asset, variants, packages: specs?.packages ?? [],
     defaultVariantId: material ? variants.find(({ id }) => id === specs?.preferredEstimateVariantId)?.id ?? variants[0]?.id ?? null : undefined,
     standardStones: specs?.standardStones,
-    certifiedSlots: specs ? optionalCertifiedSlots(specs.slots) : [],
+    certifiedSlots: specs ? optionalCertifiedSlots(specs.slots, { includeRequired: true }) : [],
+    requiredSlots: specs?.slots.filter(({ isRequired }) => isRequired).map(({ slotNumber }) => slotNumber),
     certifiedOptions: specs?.gemstoneCompatibility.state === "complete"
       ? specs.gemstoneCompatibility.stones.flatMap(({ isCertified, inStock, ...stone }) =>
         isCertified && inStock !== false ? [stone] : [])

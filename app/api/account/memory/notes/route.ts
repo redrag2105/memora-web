@@ -6,12 +6,14 @@ import { memoryPin } from "../../../../../lib/memory-pin-reset.ts";
 import { getAccountConfig } from "../../../../../server/account/config.ts";
 import { memoryPhotoItems, privateMemoryPhotoResponse, readPrivateMemoryPhoto, sharedMemoryPhoto } from "../../../../../server/account/memory-photo-storage.ts";
 import { openMemoryView, sealMemoryView } from "../../../../../server/account/memory-view-token.ts";
+import { memoryMediaCookie, memoryMediaItems, openPrivateMemoryMedia, readMediaViewCookie, sharedMemoryMedia } from "../../../../../server/account/memory-media-storage.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
 import { readGuestOrdersBody } from "../../../../../server/guest/orders-http.ts";
 
 const card = z.uuid().transform((value) => value.toLowerCase());
 const cardQuery = z.strictObject({ card });
 const photoQuery = cardQuery.extend({ photo: z.uuid() });
+const mediaQuery = cardQuery.extend({ media: z.uuid() });
 const unlockInput = z.strictObject({ cardId: card, pin: memoryPin });
 const unlockReceipt = z.object({ statusCode: z.literal(200), data: z.object({
   unlockToken: z.string().regex(/^[a-f0-9]{64}$/), expiresInSeconds: z.int().positive().max(900),
@@ -32,7 +34,7 @@ function respond(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
-async function handle(request: Request, action: "read" | "photo" | "unlock" | "edit") {
+async function handle(request: Request, action: "read" | "photo" | "media" | "unlock" | "edit") {
   const config = getAccountConfig();
   if (!config) return respond({ error: missing }, 404);
   const { secret } = config;
@@ -48,7 +50,9 @@ async function handle(request: Request, action: "read" | "photo" | "unlock" | "e
   const selection = action === "read" && url.searchParams.size === 1 ? cardQuery.safeParse(Object.fromEntries(url.searchParams)).data : undefined;
   const photoSelection = action === "photo" && url.searchParams.size === 2
     ? photoQuery.safeParse(Object.fromEntries(url.searchParams)).data : undefined;
-  const requestedCard = unlockInputData?.cardId ?? edit?.cardId ?? selection?.card ?? photoSelection?.card;
+  const mediaSelection = action === "media" && url.searchParams.size === 2
+    ? mediaQuery.safeParse(Object.fromEntries(url.searchParams)).data : undefined;
+  const requestedCard = unlockInputData?.cardId ?? edit?.cardId ?? selection?.card ?? photoSelection?.card ?? mediaSelection?.card;
   if (!requestedCard) return respond({ error: action === "unlock" ? "Enter a PIN of 4 to 6 digits."
     : action === "edit" ? "Review the saved notes and enter valid note text." : "Choose a valid Memory card." }, 400);
   const cardId = requestedCard;
@@ -91,6 +95,34 @@ async function handle(request: Request, action: "read" | "photo" | "unlock" | "e
   let attemptedUnlock = false;
   let attemptedEdit = false;
   try {
+    if (mediaSelection) {
+      const failure = () => respond({ error: "This media is unavailable. Reopen the card to check its contents." }, 404);
+      const view = photoView.safeParse(openMemoryView(readMediaViewCookie(request), secret, photoViewScope)).data;
+      if (!view || view.cardId !== cardId || view.sessionHash !== sessionHash || view.expiresAt <= Date.now()) return failure();
+      const unlockHeader = view.unlockToken ? { unlockToken: view.unlockToken } : undefined;
+      async function selectedMedia() {
+        const response = await send("/contents", unlockHeader);
+        if (response.status !== 200) {
+          void response.body?.cancel().catch(() => undefined);
+          return;
+        }
+        const item = readMemoryContents(await response.json(), cardId).items.find(({ id }) => id === mediaSelection?.media);
+        return item && sharedMemoryMedia(item, cardId);
+      }
+      const before = await verifyCard(Boolean(unlockHeader));
+      if (before) return before;
+      const media = await selectedMedia();
+      if (!media || view.expiresAt <= Date.now()) return failure();
+      const stream = await openPrivateMemoryMedia(media, request.headers.get("Range"), AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]));
+      if (!stream) return respond({ error: "Playback is temporarily unavailable." }, 502);
+      const current = await selectedMedia();
+      const after = await verifyCard(Boolean(unlockHeader));
+      if (after || current?.key !== media.key || view.expiresAt <= Date.now()) {
+        void stream.body?.cancel().catch(() => undefined);
+        return after ?? failure();
+      }
+      return stream;
+    }
     if (photoSelection) {
       const { photo: photoId } = photoSelection;
       const failure = () => respond({ error: "This photo is unavailable. Reopen the card to check its contents." }, 404);
@@ -151,16 +183,22 @@ async function handle(request: Request, action: "read" | "photo" | "unlock" | "e
     const present = (current: typeof contents) => {
       const available = action !== "unlock" && readEditableMemory(current);
       const items = memoryPhotoItems(current, cardId);
+      const media = memoryMediaItems(current, cardId);
       const galleryExpiresAt = expiresAt ?? Math.min(Date.now() + 900_000, session.accessExpiresAt);
+      const canViewMedia = media.length > 0 && galleryExpiresAt > Date.now();
+      const viewToken = () => sealMemoryView({ cardId, sessionHash, expiresAt: galleryExpiresAt, unlockToken: unlock?.unlockToken }, secret, photoViewScope);
       const photos = items.length && galleryExpiresAt > Date.now() ? {
-        items,
-        view: sealMemoryView({ cardId, sessionHash, expiresAt: galleryExpiresAt, unlockToken: unlock?.unlockToken }, secret, photoViewScope),
+        items, view: viewToken(),
       } : undefined;
-      return respond({
+      const presentation = respond({
         ...current.view, ...(expiresAt !== undefined && { expiresAt }),
         ...(photos && { photos, expiresAt: galleryExpiresAt }),
+        ...(canViewMedia && { media, expiresAt: galleryExpiresAt }),
         ...(available && { edit: loadEditSnapshot(available.revision, available.note?.id) }),
       });
+      if (canViewMedia) presentation.headers.append("Set-Cookie", memoryMediaCookie(url.pathname,
+        (config.origin ?? url.origin).startsWith("https:"), viewToken(), galleryExpiresAt));
+      return presentation;
     };
     if (!edit) return present(contents);
 
@@ -202,13 +240,14 @@ async function handle(request: Request, action: "read" | "photo" | "unlock" | "e
     return present(confirmed);
   } catch {
     if (attemptedEdit) return respond({ code: "uncertain", error: uncertain }, 502);
-    return respond({ error: action === "photo" ? "This photo is temporarily unavailable."
+    return respond({ error: action === "photo" ? "This photo is temporarily unavailable." : action === "media" ? "Playback is temporarily unavailable."
       : attemptedUnlock ? "The notes could not be unlocked. Try again manually." : unavailable }, 502);
   }
 }
 
 export function GET(request: Request) {
-  return handle(request, new URL(request.url).searchParams.has("photo") ? "photo" : "read");
+  const query = new URL(request.url).searchParams;
+  return handle(request, query.has("media") ? "media" : query.has("photo") ? "photo" : "read");
 }
 
 export function POST(request: Request) {

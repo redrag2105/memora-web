@@ -6,6 +6,7 @@ import { ArrowRight, ShoppingBag } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { CustomerState } from "@/components/ui/customer-feedback";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cartCheckoutHref } from "@/lib/catalog/studio-retail";
 import { cartSelectionMode } from "@/lib/catalog/cart-selection";
 import { formatVND } from "@/lib/formatters";
@@ -28,7 +29,7 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
           <div className="min-w-0">
             <CustomerPageHeading className="text-4xl sm:text-5xl">Your cart</CustomerPageHeading>
             {count !== undefined && <p className="mt-2 text-sm text-customer-muted">{count} saved {count === 1 ? "ring" : "rings"}</p>}
-            {loading && <div aria-hidden className="mt-2 h-5 w-24 rounded bg-customer-border/20 motion-safe:animate-pulse" />}
+            {loading && <Skeleton className="mt-2 h-5 w-24" />}
           </div>
           <Link href="/collection" className={cartAction}>Continue shopping <ArrowRight aria-hidden size={16} /></Link>
         </header>
@@ -55,25 +56,25 @@ export function CartSkeleton({ guest = false }: { guest?: boolean } = {}) {
   return <>
     <span role="status" className="sr-only">Loading your cart…</span>
     <CartLayout busy loading notice={guest && (
-      <div aria-hidden className="grid gap-2 border-b border-customer-border/30 bg-ring-background-warm px-4 py-4 motion-safe:animate-pulse">
-        <span className="h-4 w-40 rounded bg-customer-disabled" />
-        <span className="h-4 w-60 max-w-full rounded bg-customer-disabled" />
+      <div aria-hidden className="grid gap-2 border-b border-customer-border/30 bg-ring-background-warm px-4 py-4">
+        <Skeleton className="h-4 w-40" />
+        <Skeleton className="h-4 w-60 max-w-full" />
       </div>
     )} toolbar={
-      <div aria-hidden className="flex min-h-12 items-center justify-between border-b border-customer-border/35 motion-safe:animate-pulse">
-        <span className="h-5 w-24 rounded bg-customer-disabled" />
-        <span className="h-4 w-24 rounded bg-customer-disabled" />
+      <div aria-hidden className="flex min-h-12 items-center justify-between border-b border-customer-border/35">
+        <Skeleton className="h-5 w-24" />
+        <Skeleton className="h-4 w-24" />
       </div>
     } items={<><CartCardSkeleton /><CartCardSkeleton /></>} summary={<>
-      <div aria-hidden className={cn(summaryPanel, "grid gap-3 motion-safe:animate-[pulse_1.65s_ease-in-out_infinite]")}>
-        <span className="h-7 w-40 rounded bg-customer-disabled" />
-        <span className="h-4 w-28 rounded bg-customer-disabled" />
+      <div aria-hidden className={cn(summaryPanel, "grid gap-3")}>
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="h-4 w-28" />
         <div className="mt-1 flex items-center justify-between gap-4 border-t border-customer-border/25 pt-3">
-          <span className="h-4 w-24 rounded bg-customer-disabled" />
-          <span className="h-6 w-20 rounded bg-customer-disabled" />
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-6 w-20" />
         </div>
-        <span className="h-11 w-full rounded-lg bg-customer-disabled" />
-        <span className="mx-auto h-3 w-2/3 rounded bg-customer-disabled" />
+        <Skeleton className="h-11 w-full rounded-lg" />
+        <Skeleton className="mx-auto h-3 w-2/3" />
       </div>
       <div aria-hidden className="h-12 border-y border-customer-border/30 bg-ring-background-warm" />
     </>} />

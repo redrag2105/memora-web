@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { studioCartHref } from "@/lib/catalog/studio-retail";
 import type { CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import { customerUi } from "@/lib/ui/memora-tw";
@@ -49,17 +50,17 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
 }
 
 function CheckoutSummarySkeleton() {
-  return <div aria-hidden className="grid gap-3 border-t border-ring-accent/55 bg-ring-background-warm p-4 motion-safe:animate-pulse sm:p-5 lg:col-start-2 lg:row-start-1">
-    <div className="h-6 w-35 rounded bg-customer-border/20" />
+  return <div aria-hidden className="grid gap-3 border-t border-ring-accent/55 bg-ring-background-warm p-4 sm:p-5 lg:col-start-2 lg:row-start-1">
+    <Skeleton className="h-6 w-35" />
     <div className="flex justify-between gap-3 border-t border-customer-border/25 pt-3">
-      <div className="h-4 w-25 rounded bg-customer-border/20" />
-      <div className="h-5 w-23 rounded bg-customer-border/20" />
+      <Skeleton className="h-4 w-25" />
+      <Skeleton className="h-5 w-23" />
     </div>
     <div className="hidden items-center gap-3 lg:flex">
-      <div className="size-17 shrink-0 rounded bg-customer-border/20" />
+      <Skeleton className="size-17 shrink-0" />
       <div className="grid flex-1 gap-2">
-        <div className="h-4 max-w-36 rounded bg-customer-border/20" />
-        <div className="h-3 max-w-25 rounded bg-customer-border/20" />
+        <Skeleton className="h-4 max-w-36" />
+        <Skeleton className="h-3 max-w-25" />
       </div>
     </div>
   </div>;

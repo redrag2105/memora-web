@@ -8,6 +8,7 @@ import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 import { isGuestConsultationEnabled } from "@/server/guest/config";
+import chatStyles from "@/components/account/consultation-chat.module.css";
 
 export const metadata: Metadata = { title: "Ring consultation | Memora", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -29,7 +30,9 @@ export default async function ConsultationPage({ searchParams }: { searchParams:
       <div className={cn(customerUi.container, "max-w-4xl pt-8 sm:pt-12")}>
         <Link href="/collection" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "mb-2 px-2" })}>Back to collections</Link>
         <CustomerPageHeading>Ring consultation</CustomerPageHeading>
-        <ConsultationWorkspace key={audience ?? "automatic"} view={audience} accountEnabled={account} guestEnabled={guest} />
+        <div className={cn(chatStyles.surface, "mt-5 flex h-[clamp(25rem,72dvh,42rem)] min-w-0 flex-col overflow-hidden rounded-[1.75rem] border border-ring-accent/30 pt-2")}>
+          <ConsultationWorkspace view={audience} accountEnabled={account} guestEnabled={guest} />
+        </div>
       </div>
     </main>
   );

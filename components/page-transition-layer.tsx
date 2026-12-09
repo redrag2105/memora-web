@@ -1,0 +1,127 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { collectionOpeningTone } from "@/components/collection/collection-split-layout";
+import { gsap } from "@/lib/gsap-setup";
+import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+
+const collectionPath = "/collection";
+type NavigationOptions = { replace?: boolean; scroll?: boolean; source?: HTMLAnchorElement | null };
+const PendingNavigationContext = createContext(false);
+const NavigateContext = createContext<((href: string, options?: NavigationOptions) => void) | null>(null);
+
+export function useStorefrontNavigation() {
+  return useContext(NavigateContext);
+}
+
+export function usePendingStorefrontRoute() {
+  return useContext(PendingNavigationContext);
+}
+
+function expandFromLink(anchor: HTMLAnchorElement, onCovered: () => void) {
+  const rect = anchor.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+
+  const overlay = document.createElement("div");
+  const computed = getComputedStyle(anchor);
+  overlay.className = "memora-page-transition-overlay";
+  overlay.setAttribute("aria-hidden", "true");
+  Object.assign(overlay.style, {
+    position: "fixed",
+    top: `${rect.top}px`,
+    left: `${rect.left}px`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+    backgroundColor: anchor.dataset.pageTransitionColor || computed.backgroundColor,
+    borderRadius: computed.borderRadius,
+    pointerEvents: "none",
+    zIndex: "130",
+  });
+  const tint = document.createElement("div");
+  Object.assign(tint.style, {
+    position: "absolute",
+    inset: "0",
+    borderRadius: "inherit",
+    backgroundColor: collectionOpeningTone,
+    opacity: "0",
+  });
+  overlay.appendChild(tint);
+  document.body.appendChild(overlay);
+
+  const scale = Math.max(window.innerWidth / rect.width, window.innerHeight / rect.height) * 1.42;
+  const x = (window.innerWidth - rect.width) / 2 - rect.left;
+  const y = (window.innerHeight - rect.height) / 2 - rect.top;
+  let covered = false;
+  let fade: Animation | undefined;
+  const expansion = gsap.timeline({
+    onComplete: () => {
+      covered = true;
+      onCovered();
+    },
+  })
+    .to(overlay, { x, y, scale, duration: 1.15, ease: "expo.inOut", force3D: true }, 0)
+    .to(tint, { opacity: 1, duration: 0.38, ease: "power2.inOut" }, 0.45);
+
+  return {
+    reveal() {
+      if (!covered || fade || !overlay.isConnected) return;
+      fade = overlay.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 260, easing: "cubic-bezier(0.22,1,0.36,1)", fill: "both",
+      });
+      fade.addEventListener("finish", () => overlay.remove(), { once: true });
+    },
+    cancel() {
+      expansion.kill();
+      fade?.cancel();
+      overlay.remove();
+    },
+  };
+}
+
+export function NavigationFeedbackProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [pending, setPending] = useState(false);
+  const [isPending, startTransition] = useTransition();
+  const circle = useRef<ReturnType<typeof expandFromLink>>(undefined);
+  const showCollectionLoading = isPending && pending && pathname === "/";
+  const collectionVisible = pathname === collectionPath || showCollectionLoading;
+
+  // The layout effect runs after the destination or its skeleton replaces Home in the DOM.
+  useLayoutEffect(() => {
+    if (collectionVisible) circle.current?.reveal();
+    else if (pathname !== "/") circle.current?.cancel();
+  }, [collectionVisible, pathname]);
+
+  useEffect(() => {
+    const stop = () => {
+      circle.current?.cancel();
+      circle.current = undefined;
+    };
+    window.addEventListener("popstate", stop);
+    return () => {
+      window.removeEventListener("popstate", stop);
+      stop();
+    };
+  }, []);
+
+  const navigate = useCallback((href: string, { replace, scroll, source }: NavigationOptions = {}) => {
+    circle.current?.cancel();
+    const openDestination = () => {
+      setPending(true);
+      startTransition(() => {
+        if (replace) router.replace(href, { scroll });
+        else router.push(href, { scroll });
+      });
+    };
+    circle.current = source && !prefersReducedMotion() ? expandFromLink(source, openDestination) : undefined;
+    if (!circle.current) openDestination();
+  }, [router]);
+
+  return (
+    <NavigateContext.Provider value={navigate}>
+      <PendingNavigationContext.Provider value={showCollectionLoading}>{children}</PendingNavigationContext.Provider>
+    </NavigateContext.Provider>
+  );
+}

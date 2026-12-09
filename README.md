@@ -17,17 +17,9 @@ For internal FE testing, see [Customer Web test setup](docs/FE_TEST_SETUP.md) to
 
 ### Google sign-in
 
-Open [My Memora](http://localhost:5176/profile) and set `MEMORA_ACCOUNT_ORIGIN=http://localhost:5176` in the Customer Web `.env`. Point `MEMORA_ACCOUNT_API_BASE_URL` at the Gateway configured for this web origin. If you run the Gateway locally on its default port, use `http://localhost:3000/api/v1` as the Account API base.
+Open **My Memora** at the address in `MEMORA_ACCOUNT_ORIGIN`. Point `MEMORA_ACCOUNT_API_BASE_URL` at the Gateway for that environment. Sign-in returns to the original supported page, including checkout with the selected draft IDs, when the flow began from a sign-in requirement.
 
-For a Gateway serving this local web, use these values in the Gateway environment.
-
-```dotenv
-GOOGLE_CALLBACK_URL=http://localhost:5176/api/account/google/callback
-FRONTEND_AUTH_SUCCESS_URL=http://localhost:5176/auth/callback
-FRONTEND_AUTH_FAILURE_URL=http://localhost:5176/auth/error
-```
-
-Add the exact `GOOGLE_CALLBACK_URL` to the Google OAuth client's authorized redirect URIs. Use the matching Customer Web HTTPS origin for all three URLs in a deployed environment. The Gateway supplies the OAuth result. Customer Web establishes its existing HttpOnly account session and sends the customer to My Memora. Exclude the OAuth callback query from reverse-proxy access logs.
+The Google callback stays at `https://api.memora.style/api/v1/auth/google/callback`. Next starts and exchanges the attempt using the Gateway's shared PKCE endpoints `/auth/google/mobile/start` and `/auth/google/mobile/exchange`. The browser opens the returned Gateway authorization URL. The Gateway sends the one-time code to `/api/account/google/callback/{attemptId}` on the web origin. Next exchanges it, establishes the HttpOnly session and restores the intended page. Live acceptance requires the exact web callback base in the running Gateway allowlist. [Google sign-in handoff](docs/BE_GOOGLE_SIGN_IN_HANDOFF.md)
 
 ## Production deployment
 

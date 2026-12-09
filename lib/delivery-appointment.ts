@@ -26,11 +26,14 @@ export const deliveryAppointmentProgress = deliveryProgress.extend({
     deliveryAddress: point.optional(),
     deliveryChange: z.object({ status: z.enum(["PENDING", "APPROVED", "REJECTED"]) }).optional(),
     redeliveryId: id.optional(), redeliveryAmountDue: z.number().nonnegative().optional(),
+    rebookReason: z.enum(["OPERATIONAL", "CUSTOMER_REDELIVERY"]).optional(),
   }),
 });
 export const deliveryAppointmentReceipt = z.object({ statusCode: z.literal(200), data: appointment });
 export const deliveryAppointmentBooking = z.object({ dates: z.array(day).min(1).max(31), expectedAppointmentId: id.nullable(), snapshot,
   redelivery: z.literal(true).optional(),
+  freeRebook: z.literal(true).optional(),
+  holdForPayment: z.literal(true).optional(),
 });
 const windowAnswer = z.enum(["OK", "NOT_AVAILABLE"]);
 export const deliveryWindowInput = z.strictObject({
@@ -41,11 +44,12 @@ export const deliveryWindowReceipt = z.object({ statusCode: z.literal(200), data
   appointmentId: id, requestId: id,
 }) });
 export const deliveryAppointmentView = z.object({ date: day.nullable(), booking: deliveryAppointmentBooking.nullable(),
+  payBy: timestamp.optional(),
   window: z.object({ timeWindow, respondBy: timestamp,
     review: z.object({ appointmentId: id, snapshot }).optional(),
   }).optional(),
 });
-export const deliveryAppointmentResult = z.object({ date: day });
+export const deliveryAppointmentResult = z.object({ date: day, payBy: timestamp.optional() });
 
 export type DeliveryAppointmentInput = z.infer<typeof deliveryAppointmentInput>;
 export type DeliveryAppointmentView = z.infer<typeof deliveryAppointmentView>;

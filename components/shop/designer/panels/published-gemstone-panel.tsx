@@ -69,11 +69,13 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
     {position && <div>
       <p className="mb-2 text-sm font-medium">Gemstone position</p>
       {positions.length > 1 ? <div role="group" aria-label="Gemstone position" className="flex flex-wrap gap-2">
-        {positions.map(({ slotNumber }) => <button key={slotNumber} type="button" className={studioPill}
-          aria-pressed={slotNumber === position.slotNumber} onClick={() => onSlot(slotNumber)}>Position {slotNumber}</button>)}
-      </div> : <p className="text-sm text-shop-muted">Position {position.slotNumber}</p>}
+        {positions.map(({ slotNumber, required }) => <button key={slotNumber} type="button" className={studioPill}
+          aria-pressed={slotNumber === position.slotNumber} onClick={() => onSlot(slotNumber)}>
+          Position {slotNumber}{required && " · Required"}
+        </button>)}
+      </div> : <p className="text-sm text-shop-muted">Position {position.slotNumber}{position.required && " · Required"}</p>}
     </div>}
-    {position && <StudioOption selected={!selectedAtPosition} onSelect={() => onRemove(position.slotNumber)}>
+    {position && !position.required && <StudioOption selected={!selectedAtPosition} onSelect={() => onRemove(position.slotNumber)}>
       <span>Without gemstone<span className="block text-xs font-normal text-shop-muted">Leave Position {position.slotNumber} empty.</span></span>
     </StudioOption>}
     {selected.length > 0 && <ul aria-label="Selected gemstones" className="divide-y divide-ring-primary/10 border-l-2 border-ring-accent px-3">
@@ -82,8 +84,9 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
           {stone.kind === "certified" && <> · {[stone.provider, stone.certificate].filter(Boolean).join(" ")}</>}
           {!valid && <span className="block text-red-800">Review this selection</span>}
         </span>
-        <button type="button" aria-label={`Remove gemstone from Position ${stone.slotNumber}`} onClick={() => onRemove(stone.slotNumber)}
-          className="min-h-11 shrink-0 px-1 font-semibold underline underline-offset-4">Remove</button>
+        {(!valid || !positions.some((slot) => slot.slotNumber === stone.slotNumber && slot.required)) &&
+          <button type="button" aria-label={`Remove gemstone from Position ${stone.slotNumber}`} onClick={() => onRemove(stone.slotNumber)}
+            className="min-h-11 shrink-0 px-1 font-semibold underline underline-offset-4">Remove</button>}
       </li>)}
     </ul>}
     {unavailable ? (pending ? <div role="status" className="space-y-2">

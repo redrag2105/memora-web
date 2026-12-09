@@ -44,6 +44,7 @@ export const studioRingSchema = z.object({
     inStock: z.boolean().optional(),
   })).optional(),
   certifiedSlots: z.array(z.number().int()),
+  requiredSlots: z.array(z.int().nonnegative()).optional(),
   certifiedOptions: z.array(gemstoneAppearanceSchema.extend({
     variantId: z.uuid(), slotNumber: z.int().nonnegative(), optionId: z.uuid(),
     name: z.string().optional(),

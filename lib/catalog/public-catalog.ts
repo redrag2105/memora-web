@@ -245,9 +245,10 @@ export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: Rea
 
 export async function readPublicRingSpecifications(
   id: string, read: ReadPublicApi, preferredMaterialCode?: PublicCatalogMaterial["materialCode"],
+  options?: { includeRequiredGemstones?: boolean },
 ) {
   const { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId, standardStones, gemstoneCompatibility } =
-    await readPublicRingCatalogDetails(id, read, preferredMaterialCode);
+    await readPublicRingCatalogDetails(id, read, preferredMaterialCode, options);
   const estimateVariants: PublicRingEstimateVariant[] = estimateConfigurations.map(
     ({ id, materialName, standardSize, minSize, maxSize, inStock }) => ({
       id, materialName, standardSize, minSize, maxSize, ...(inStock !== undefined && { inStock }),
@@ -258,12 +259,13 @@ export async function readPublicRingSpecifications(
 
 export async function readPublicRingSpecificationView(
   ring: PublicRingTemplate, read: ReadPublicApi, preferredMaterialCode?: PublicCatalogMaterial["materialCode"],
+  options?: { includeRequiredGemstones?: boolean },
 ) {
   const template = templateSchema.safeParse(ring).data;
   if (!template || !storefrontTemplateCodes.includes(template.templateCode)) return { state: "unavailable" as const };
   const templateId = template.id.toLowerCase();
   try {
-    const specifications = await readPublicRingSpecifications(templateId, read, preferredMaterialCode);
+    const specifications = await readPublicRingSpecifications(templateId, read, preferredMaterialCode, options);
     return { state: "complete" as const, specifications };
   } catch {
     try {
@@ -284,6 +286,7 @@ export async function readPublicRingSpecificationView(
 
 export async function readPublicRingCatalogDetails(
   id: string, read: ReadPublicApi, preferredMaterialCode?: PublicCatalogMaterial["materialCode"],
+  options?: { includeRequiredGemstones?: boolean },
 ) {
   if (!uuid.safeParse(id).success) throw new Error("Invalid ring template ID");
   const [configuration, resizePolicies] = await Promise.all([
@@ -327,7 +330,7 @@ export async function readPublicRingCatalogDetails(
     (value): value is PublicRingPackage => publicRingPackageSchema.safeParse(value).success,
   );
   const estimateConfigurations: ResolvedEstimateVariant[] = [];
-  if (!slots.some((slot) => slot.isRequired)) {
+  if (options?.includeRequiredGemstones || !slots.some((slot) => slot.isRequired)) {
     for (const variant of variants) {
       const { id: variantId, materialId, standardSize } = variant;
       const material = storefrontMaterials.find(({ id }) => id === materialId);

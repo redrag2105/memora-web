@@ -1,0 +1,30 @@
+@layer components {
+  .shape {
+    --skeleton-base: color-mix(in oklab, var(--color-ring-primary) 11%, transparent);
+    --skeleton-shine: rgb(255 255 255 / 38%);
+    position: relative;
+    display: block;
+    overflow: hidden;
+    background: var(--skeleton-base);
+  }
+
+  .shape[data-tone="inverse"] {
+    --skeleton-base: rgb(250 248 245 / 14%);
+    --skeleton-shine: rgb(255 255 255 / 13%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shape::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+    background: linear-gradient(105deg, transparent 12%, var(--skeleton-shine) 50%, transparent 88%);
+    animation: sweep 1.65s ease-in-out infinite;
+  }
+}
+
+@keyframes sweep {
+  0% { transform: translateX(-105%); }
+  72%, 100% { transform: translateX(105%); }
+}

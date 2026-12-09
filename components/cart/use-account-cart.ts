@@ -221,9 +221,9 @@ export function useAccountCart(checkoutOnly = false) {
     const controller = new AbortController();
     current.current = controller;
     const { signal } = controller;
+    const existingDrafts = new Set(state.account.cart.items.map(({ draftId }) => draftId));
     setClaiming(true);
     setFeedback(null);
-    setSelected([]);
     setReview(null);
     setReviewError(null);
     try {
@@ -231,7 +231,10 @@ export function useAccountCart(checkoutOnly = false) {
       const result = await withAccountSessionLock(() => claimReviewedGuestCart(claimKey, revision, signal));
       if (signal.aborted) return;
       setState({ ...state, account: result, guest: result.guest });
-      setSelected(readStudioSelection(result.cart.items.filter((item) => item.reviewKey)));
+      const selectedGuestDrafts = readStudioSelection(result.cart.items.filter(({ draftId }) => !existingDrafts.has(draftId)));
+      setSelected((previous) => retainCartSelection(
+        [...previous, ...selectedGuestDrafts], result.cart.items.filter(canSelectAccountRing),
+      ));
       const moved = result.moved ? `${result.moved} ${result.moved === 1 ? "ring was" : "rings were"} moved to your account cart.` : "No rings could be moved.";
       const repriced = result.repriced ? ` Updated estimates for ${result.repriced} ${result.repriced === 1 ? "ring" : "rings"}.` : "";
       const remaining = result.guest.items.length ? " The remaining rings are still in this guest cart." : "";

@@ -178,7 +178,7 @@ export async function addAccountCartItem(request: Request) {
   if (!writeVerified(request, config)) return error(403, "unverified", "This cart request could not be verified.");
   const session = getSession(request, config);
   if (!session) return error(401, "account-session", sessionMessage);
-  const input = accountCartAddSchema.safeParse(await readGuestOrdersBody(request, 1024));
+  const input = accountCartAddSchema.safeParse(await readGuestOrdersBody(request, 20_000));
   if (!input.success) return error(400, "invalid-selection", "Choose a supported ring and size.");
 
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);

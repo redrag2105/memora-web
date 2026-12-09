@@ -20,6 +20,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
   orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
 }) {
   const title = useId();
+  const dateField = `${title}-date`;
   const active = useRef<AbortController | null>(null);
   const [view, setView] = useState<DeliveryAppointmentView | null>(null);
   const [retry, setRetry] = useState<Command | null>(null);
@@ -58,11 +59,11 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
           ? "Reply recorded. Someone will be available to receive your order."
           : "Reply recorded. Memora has been notified that this window does not work for you." });
       } else if (command && "date" in command) {
-        const { date } = deliveryAppointmentResult.parse(payload);
+        const { date, payBy } = deliveryAppointmentResult.parse(payload);
         if (date !== command.date) throw new Error("Unexpected booking date");
-        setView({ date, booking: null });
+        setView({ date, payBy, booking: null });
         setRetry(null);
-        setNotice({ error: false, text: "Your delivery date is confirmed." });
+        setNotice({ error: false, text: payBy ? "Your delivery date is held pending final payment." : "Your delivery date is confirmed." });
       } else {
         setView(deliveryAppointmentView.parse(payload));
         setRetry(null);
@@ -98,6 +99,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
     <section className={panelClass} aria-labelledby={title}>
       <h3 id={title} className="text-lg font-semibold">Delivery date</h3>
       {view?.date && <p className="mt-2 text-sm">Scheduled for <time dateTime={view.date}>{formatDate.format(new Date(view.date))}</time> (Vietnam time).</p>}
+      {view?.payBy && <p className="mt-2 text-sm">Complete final payment by <time dateTime={view.payBy}>{formatDeadline.format(new Date(view.payBy))}</time> (Vietnam time) to keep this date.</p>}
       {view?.window && <div className="mt-3 space-y-2 rounded-xl border border-ring-primary/12 px-3 py-3 text-sm">
         <p>Expected delivery window <strong className="wrap-anywhere">{view.window.timeWindow}</strong> (Vietnam time)</p>
         {view.window.review && <>
@@ -122,18 +124,20 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
         <>
           {view?.booking ? (
             <form className="mt-3 space-y-3" key={view.booking.snapshot} onSubmit={book}>
-              <label className="grid max-w-sm gap-1 text-sm font-medium">
-                {view.date ? "New delivery date (Vietnam time)" : "Delivery date (Vietnam time)"}
-                <select name="date" defaultValue="" required disabled={pending}
+              <div className="grid max-w-sm gap-1 text-sm font-medium">
+                <label htmlFor={dateField}>{view.date ? "New delivery date (Vietnam time)" : "Delivery date (Vietnam time)"}</label>
+                <select id={dateField} name="date" defaultValue="" required disabled={pending}
                   className="min-h-10 w-full rounded-lg border border-ring-primary/20 bg-white px-3 py-2">
                   <option value="" disabled>Choose a date</option>
                   {view.booking.dates.map((date) => <option key={date} value={date}>{formatDate.format(new Date(date))}</option>)}
                 </select>
-              </label>
+              </div>
               {view.date && <p className="text-sm">Changing the date keeps your delivery location and replaces the current schedule.</p>}
               {view.booking.redelivery && <p className="text-sm">The redelivery fee must be paid before dispatch. Use the separate redelivery fee section to check payment.</p>}
+              {view.booking.freeRebook && <p className="text-sm">There is no fee for booking a new date for this delivery.</p>}
+              {view.booking.holdForPayment && <p className="text-sm">You can hold a delivery date now and complete final payment before the booking deadline.</p>}
               <button type="submit" className={buttonClass} disabled={pending}>
-                {pending ? "Confirming…" : view.date ? "Reschedule delivery" : view.booking.redelivery ? "Book redelivery" : "Book delivery"}
+                {pending ? "Confirming…" : view.date ? "Reschedule delivery" : view.booking.holdForPayment ? "Hold delivery date" : "Book delivery"}
               </button>
             </form>
           ) : view && !notice && <p className="mt-2 text-sm">No delivery dates are available to book here right now.</p>}

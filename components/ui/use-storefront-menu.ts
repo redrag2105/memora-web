@@ -1,32 +1,178 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { gsap, useGSAP } from "@/lib/gsap-setup";
-import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { startLenis, stopLenis, subscribeScroll } from "@/components/landing/lenis-scroll-bridge";
+import { CustomEase, gsap, useGSAP } from "@/lib/gsap-setup";
+import { useDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
 
-const menuTransitions = "border-radius,background-color,box-shadow,border-color";
+const flat = { compact: 0, inset: 0, drop: 0, reveal: 0, radius: 0 };
+const compact = { compact: 1, inset: 1, drop: 1, reveal: 0, radius: 32 };
+const compactWidth = 440;
+
+// Match the rendered OrchidPal dimensions, including the effect of its 500 ms CSS transition.
+const menuWidthCurve = "M0,0 C0.036,0 0.28,0 0.328,0.024 C0.429,0.076 0.461,0.221 0.566,0.542 C0.572,0.562 0.693,1 1,1";
+const menuHeightCurve = "M0,0 C0.169,0 0.216,0 0.42,0.015 C0.539,0.023 0.575,0.398 0.621,0.552 C0.668,0.71 0.725,1 1,1";
 
 export function useStorefrontMenu(pathname: string) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const timeline = useRef<gsap.core.Timeline | null>(null);
+  const driveMenu = useRef<(open: boolean) => void>(null);
+  const [isAtTop, setAtTop] = useState(true);
+  const [panelExpanded, setPanelExpanded] = useState(false);
   const [menu, setMenu] = useState({ pathname, open: false });
   if (menu.pathname !== pathname) setMenu({ pathname, open: false });
   const isOpen = menu.pathname === pathname && menu.open;
 
   const closeMenu = useCallback(() => {
-    if (!isOpen || !containerRef.current) return;
-    containerRef.current.style.transitionProperty = menuTransitions;
-    timeline.current?.reverse();
-    if (prefersReducedMotion()) timeline.current?.progress(0).pause();
-    setMenu({ pathname, open: false });
+    setMenu((previous) => previous.open ? { ...previous, open: false } : previous);
+  }, []);
+
+  function toggleMenu() {
+    setMenu((previous) => ({ pathname, open: !previous.open }));
+  }
+
+  useGSAP((_, contextSafe) => {
+    const wrapper = frameRef.current;
+    const shell = shellRef.current;
+    const panel = panelRef.current;
+    const header = shell?.querySelector("header");
+    if (!contextSafe || !wrapper || !shell || !panel || !header) return;
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const geometry = { ...flat };
+    const widthMotion = { duration: 0.61, ease: CustomEase.create("", menuWidthCurve) };
+    const links = panel.querySelectorAll("[data-nav-link]");
+    const aside = panel.querySelectorAll("[data-nav-aside]");
+    let viewportWidth = 0;
+    let gutter = 0;
+    let headerHeight = 0;
+    let panelHeight = 0;
+    let atTop = window.scrollY < 50;
+    let wantedOpen = false;
+    let menuEngaged = false;
+    let scrollMotion: gsap.core.Tween | undefined;
+
+    // Measure only on resize. The menu content keeps its open dimensions throughout the reveal.
+    const draw = () => {
+      const floatingWidth = viewportWidth - gutter * 2;
+      shell.style.width = `${viewportWidth - gutter * 2 * geometry.inset - Math.max(0, floatingWidth - compactWidth) * geometry.compact}px`;
+      shell.style.height = `${headerHeight + panelHeight * geometry.reveal}px`;
+      shell.style.translate = `0 ${gutter * geometry.drop}px`;
+      shell.style.borderRadius = `${geometry.radius}px`;
+    };
+
+    const measure = () => {
+      viewportWidth = wrapper.clientWidth;
+      gutter = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--nav-gutter"));
+      headerHeight = header.offsetHeight + 2;
+      panelHeight = panel.offsetHeight;
+      draw();
+    };
+    Object.assign(geometry, atTop ? flat : compact);
+    measure();
+    setAtTop(atTop);
+    setPanelExpanded(false);
+    const resize = new ResizeObserver(measure);
+    resize.observe(wrapper);
+    resize.observe(panel);
+
+    const moveClosed = contextSafe(() => {
+      scrollMotion?.kill();
+      const next = atTop ? flat : compact;
+      if (reduced.matches) {
+        Object.assign(geometry, next);
+        draw();
+        return;
+      }
+      scrollMotion = gsap.to(geometry, { ...next, ...widthMotion, onUpdate: draw });
+    });
+
+    const finishClose = () => {
+      menuEngaged = false;
+      panel.style.visibility = "hidden";
+      setPanelExpanded(false);
+      const next = atTop ? flat : compact;
+      if (geometry.compact !== next.compact || geometry.radius !== next.radius) moveClosed();
+    };
+
+    // Keep one reversible sequence. Its starting frame follows the current scroll morph.
+    const start = { ...geometry };
+    const phase = { width: 0, drop: 0, height: 0 };
+    const drawMenu = () => {
+      if (!menuEngaged) return;
+      geometry.compact = gsap.utils.interpolate(start.compact, 0, phase.width);
+      geometry.inset = gsap.utils.interpolate(start.inset, 1, phase.width);
+      geometry.drop = gsap.utils.interpolate(start.drop, 1, phase.drop);
+      geometry.reveal = phase.height;
+      const cornerProgress = viewportWidth - 2 * gutter > compactWidth ? phase.width : phase.height;
+      geometry.radius = gsap.utils.interpolate(start.radius, 24, cornerProgress);
+      draw();
+    };
+    const menuMotion = gsap.timeline({ paused: true, onUpdate: drawMenu, onReverseComplete: finishClose })
+      .to(phase, { width: 1, ...widthMotion }, 0)
+      .to(phase, { drop: 1, duration: 0.5, ease: "power2.inOut" }, 0)
+      .to(phase, { height: 1, duration: 0.87, ease: CustomEase.create("", menuHeightCurve) }, 0.15)
+      .fromTo(links, { y: 50, opacity: 0 }, { y: 0, opacity: 1, stagger: 0.05, duration: 0.36, ease: "power2.out" }, 0.21)
+      .fromTo(aside, { x: 20, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: "power2.out" }, 0.21);
+
+    driveMenu.current = contextSafe((open: boolean) => {
+      wantedOpen = open;
+      if (open && !menuEngaged) {
+        scrollMotion?.kill();
+        Object.assign(start, geometry);
+        menuEngaged = true;
+        panel.style.visibility = "visible";
+        setPanelExpanded(true);
+      }
+      if (!menuEngaged) return;
+      if (reduced.matches) {
+        menuMotion.pause().progress(open ? 1 : 0);
+        if (!open && menuEngaged) finishClose();
+      } else if (open) {
+        menuMotion.play();
+      } else if (menuMotion.time() > 0) {
+        menuMotion.reverse();
+      } else {
+        finishClose();
+      }
+    });
+
+    const unsubscribe = subscribeScroll((scrollY) => {
+      const next = scrollY < 50;
+      if (next === atTop) return;
+      atTop = next;
+      setAtTop(next);
+      if (!menuEngaged) moveClosed();
+    });
+    const updateMotion = () => {
+      if (!reduced.matches) return;
+      if (menuEngaged) driveMenu.current?.(wantedOpen);
+      else moveClosed();
+    };
+    reduced.addEventListener("change", updateMotion);
+    return () => {
+      unsubscribe();
+      resize.disconnect();
+      reduced.removeEventListener("change", updateMotion);
+      driveMenu.current = null;
+      panel.style.removeProperty("visibility");
+      for (const property of ["width", "height", "translate", "border-radius"]) {
+        shell.style.removeProperty(property);
+      }
+    };
+  }, { scope: shellRef, dependencies: [pathname], revertOnUpdate: true });
+
+  useLayoutEffect(() => {
+    driveMenu.current?.(isOpen);
   }, [isOpen, pathname]);
 
+  useDialogScrollLock(isOpen);
   useEffect(() => {
     if (!isOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    document.body.classList.add("memora-scroll-locked");
+    stopLenis();
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       closeMenu();
@@ -34,60 +180,11 @@ export function useStorefrontMenu(pathname: string) {
     };
     window.addEventListener("keydown", escape);
     return () => {
-      document.body.style.overflow = previous;
+      document.body.classList.remove("memora-scroll-locked");
+      startLenis();
       window.removeEventListener("keydown", escape);
     };
   }, [isOpen, closeMenu]);
 
-  useGSAP(() => {
-    const shell = containerRef.current;
-    const content = contentRef.current;
-    if (!shell || !content) return;
-    gsap.set(content, { autoAlpha: 0 });
-    const animation = gsap.timeline({
-      paused: true,
-      onComplete: () => { shell.style.removeProperty("transition-property"); },
-      onReverseComplete: () => {
-        shell.style.removeProperty("width");
-        shell.style.removeProperty("height");
-        shell.style.removeProperty("transition-property");
-        content.style.opacity = "0";
-        content.style.visibility = "hidden";
-      },
-    });
-    animation.set(content, { autoAlpha: 1 }, 0)
-      .to(shell, { width: "96vw", duration: 0.6, ease: "power3.inOut" })
-      .to(shell, { height: "85dvh", duration: 0.6, ease: "power3.inOut" }, "-=0.2")
-      .fromTo(".nav-link-item", { y: 8, opacity: 0 }, { y: 0, opacity: 1, duration: 0.28, ease: "power2.out" }, "-=0.24")
-      .fromTo(".nav-sidebar, .nav-mobile-footer", { opacity: 0, y: 5 }, { opacity: 1, y: 0, duration: 0.28 }, "<");
-    timeline.current = animation;
-    return () => {
-      timeline.current = null;
-      shell.style.removeProperty("width");
-      shell.style.removeProperty("height");
-      shell.style.removeProperty("transition-property");
-    };
-  }, { scope: containerRef, dependencies: [pathname], revertOnUpdate: true });
-
-  function toggleMenu() {
-    if (isOpen) {
-      closeMenu();
-      return;
-    }
-    const shell = containerRef.current;
-    const animation = timeline.current;
-    if (!shell || !animation) return;
-    shell.style.transitionProperty = menuTransitions;
-    if (!animation.progress()) {
-      const { width, height } = shell.getBoundingClientRect();
-      shell.style.width = `${width}px`;
-      shell.style.height = `${height}px`;
-      animation.invalidate();
-    }
-    animation.play();
-    if (prefersReducedMotion()) animation.progress(1).pause();
-    setMenu({ pathname, open: true });
-  }
-
-  return { containerRef, contentRef, menuButton, isOpen, closeMenu, toggleMenu };
+  return { frameRef, shellRef, panelRef, menuButton, isOpen, isAtTop, panelExpanded, closeMenu, toggleMenu };
 }

@@ -1,8 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import Link from "next/link";
-import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowUpRight } from "lucide-react";
 import {
   gsap,
@@ -18,6 +17,7 @@ import {
 } from "@/components/landing/landing-scroll-config";
 import { useLenis } from "@/components/landing/lenis-context";
 import { DesignCodeLookup } from "@/components/landing/design-code-lookup";
+import { MEMORA_DURATION, MEMORA_EASE_OUT } from "@/components/landing/memora-motion";
 
 export function AvantHero() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -31,17 +31,25 @@ export function AvantHero() {
 
   useGSAP(
     () => {
+      const section = sectionRef.current;
+      if (!section) return;
+      const copy = Array.from(section.querySelectorAll("[data-hero-reveal]"));
+      const actions = section.querySelectorAll("[data-hero-cta]");
       if (prefersReducedMotion()) {
-        gsap.set("[data-hero-reveal]", { y: 0, autoAlpha: 1 });
+        gsap.set(copy, { y: 0, autoAlpha: 1 });
         return;
       }
 
+      const copyStart = 0.2;
+      const copyStagger = 0.095;
+      const taglinePosition = copy.findIndex((item) => item.hasAttribute("data-hero-tagline"));
       const tl = gsap.timeline({
-        defaults: { ease: "power3.out" },
+        defaults: { ease: MEMORA_EASE_OUT },
         delay: 1.15,
       });
 
-      gsap.set("[data-hero-reveal]", { y: 34, autoAlpha: 0 });
+      gsap.set(copy, { y: 34, autoAlpha: 0 });
+      gsap.set(actions, { clipPath: "inset(0% 50% 0% 50%)", visibility: "hidden" });
 
       gsap.fromTo(
         videoRef.current,
@@ -62,15 +70,18 @@ export function AvantHero() {
         0,
       )
         .to(
-          "[data-hero-reveal]",
+          copy,
           {
             y: 0,
             autoAlpha: 1,
             duration: 0.9,
-            stagger: 0.095,
+            stagger: copyStagger,
           },
-          0.2,
+          copyStart,
         )
+        .addLabel("hero-actions", copyStart + Math.max(0, taglinePosition) * copyStagger)
+        .set(actions, { visibility: "visible" }, "hero-actions")
+        .to(actions, { clipPath: "inset(0% 0% 0% 0%)", duration: MEMORA_DURATION.fast, clearProps: "clipPath,visibility" }, "hero-actions")
         .fromTo(
           "[data-hero-rule]",
           { scaleX: 0, transformOrigin: "left center" },
@@ -201,6 +212,7 @@ export function AvantHero() {
             <div className="mt-7 grid max-w-2xl gap-6">
               <p
                 data-hero-reveal
+                data-hero-tagline
                 className="max-w-xl font-serif text-[clamp(1.08rem,1.75vw,1.5rem)] leading-relaxed font-normal text-txt-inverse/74"
               >
                 &quot;A private memory, cast in gold and worn close to the
@@ -209,19 +221,21 @@ export function AvantHero() {
 
               <div className="flex items-center gap-4 max-sm:flex-wrap">
                 <Link
-                  data-hero-reveal
+                  data-hero-cta
+                  data-page-transition="collection"
+                  data-page-transition-color="#fffaf6"
                   href="/collection"
                   className={cn(
                     tw.btnPrimary,
-                    "inline-flex min-w-[220px] items-center justify-center gap-2.5 px-7 py-3.5",
+                    "inline-flex min-w-[220px] items-center justify-center gap-2.5 px-7 py-3.5 transition-[color,background-color,border-color,translate] motion-reduce:transition-none",
                   )}
                 >
                   <span>Browse rings</span>
-                  <CollectionLinkProgress><ArrowUpRight
+                  <ArrowUpRight
                     className="size-4"
                     strokeWidth={1.7}
                     aria-hidden="true"
-                  /></CollectionLinkProgress>
+                  />
                 </Link>
                 <DesignCodeLookup />
                 <div

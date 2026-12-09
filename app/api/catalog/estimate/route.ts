@@ -1,4 +1,5 @@
 import { estimatePublicRing, PublicRingEstimateError } from "@/lib/catalog/public-ring-estimate";
+import { readGuestOrdersBody } from "@/server/guest/orders-http";
 import {
   calculateMemoraPublicPriceEstimate,
   MemoraPublicApiError,
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
   if (contentType !== "application/json") {
     return respond({ error: "Send a ring configuration as JSON." }, 415);
   }
-  const input: unknown = await request.json().catch(() => null);
+  const input = await readGuestOrdersBody(request, 20_000);
 
   try {
     const estimate = await estimatePublicRing(

@@ -18,6 +18,7 @@ import { accountClient, accountSessionChanged, getAccountSessionChannel } from "
 import { accountSignInHref } from "@/lib/account-destination";
 import {
   accountClaimEligibilitySchema, accountClaimsPageSchema, accountClaimViewSchema, canDeclineUnpaidServiceQuote, canPayServiceQuote,
+  canReadSettledServicePayment,
   claimStatus, claimWorkspacePath,
   type AccountClaimsPage, type AccountClaimView, type ClaimAudience, type ClaimStatus,
 } from "@/lib/account-claims";
@@ -176,9 +177,10 @@ function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, onCance
                       claimId={detail.summary.claimId} page={page} listStatus={listStatus} refresh={retry} audience={audience} />
                   </>
                 )}
-                {canPayServiceQuote(quote, quotes.items) &&
-                  detail.summary.claimType === "MAINTENANCE" && detail.summary.status === "RESOLUTION_IN_PROGRESS" && (
-                    <ClaimPayment claimId={detail.summary.claimId} quoteId={quote.id} audience={audience}
+                  {detail.summary.claimType === "MAINTENANCE" &&
+                    ((detail.summary.status === "RESOLUTION_IN_PROGRESS" && canPayServiceQuote(quote, quotes.items)) ||
+                      canReadSettledServicePayment(quote, quotes.items)) && (
+                    <ClaimPayment key={detail.summary.claimId + ":" + quote.id} claimId={detail.summary.claimId} quoteId={quote.id} audience={audience}
                       page={page} listStatus={listStatus} buttonClass={actionClass} />
                   )}
               </li>

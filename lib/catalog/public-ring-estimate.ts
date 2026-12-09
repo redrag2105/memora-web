@@ -15,7 +15,7 @@ const estimateRequestSchema = z.strictObject({
   gemstoneOptionId: z.uuid().optional(),
   gemstoneSlotNumber: z.int().nonnegative().optional(),
   certifiedStone: certifiedStoneSelection.optional(),
-  gemstones: z.array(gemstoneChoiceSchema.refine(certifiedPricePair)).max(gemstoneLimit).refine(distinctGemstoneChoices).optional(),
+  gemstones: z.array(gemstoneChoiceSchema.refine(certifiedPricePair)).min(1).max(gemstoneLimit).refine(distinctGemstoneChoices).optional(),
   maintenancePlan: z.literal(retailCarePlanCode).optional(),
 }).refine(({ gemstoneOptionId, gemstoneSlotNumber, certifiedStone, gemstones }) =>
   (!gemstoneOptionId || !certifiedStone) && (gemstoneSlotNumber === undefined || Boolean(gemstoneOptionId)) &&
@@ -89,7 +89,8 @@ export async function estimatePublicRing(
     : (await listPublicRingTemplates(read)).find((item) => item.templateCode === templateCode);
   if (template?.templateCode !== templateCode) throw new PublicRingEstimateError(422, "Unavailable estimate template");
 
-  const { estimateConfigurations, packages, slots, standardStones, gemstoneCompatibility } = await readPublicRingCatalogDetails(template.id, read);
+  const { estimateConfigurations, packages, slots, standardStones, gemstoneCompatibility } =
+    await readPublicRingCatalogDetails(template.id, read, undefined, { includeRequiredGemstones: true });
   const variant = estimateConfigurations.find(({ id }) => id === variantId);
   if (!variant || variant.inStock === false || !packages.includes(personalizationPackage) ||
       targetSize < variant.minSize || targetSize > variant.maxSize) {
@@ -100,7 +101,10 @@ export async function estimatePublicRing(
     ? [{ optionId: certifiedStone.optionId, slotNumber: certifiedStone.slotNumber,
       certifiedGemstoneId: certifiedStone.id, priceVersionId: certifiedStone.priceVersionId }]
     : gemstoneOptionId && gemstoneSlotNumber !== undefined ? [{ optionId: gemstoneOptionId, slotNumber: gemstoneSlotNumber }] : []);
-  const eligibleCertified = optionalCertifiedSlots(slots);
+  if (slots.some(({ slotNumber, isRequired }) => isRequired && !choices.some((choice) => choice.slotNumber === slotNumber))) {
+    throw new PublicRingEstimateError(422, "A required gemstone position has no selection");
+  }
+  const eligibleCertified = optionalCertifiedSlots(slots, { includeRequired: true });
   const selectedStones = choices.map((stone) => {
     const matches = (option: { optionId: string; variantId: string; slotNumber: number; inStock?: boolean }) =>
       option.optionId === stone.optionId && option.variantId === variantId &&

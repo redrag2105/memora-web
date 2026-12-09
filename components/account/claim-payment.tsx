@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { claimWorkspacePath, type ClaimAudience, type ClaimStatus } from "@/lib/account-claims";
 import { claimPaymentCheckout, claimPaymentReview } from "@/lib/claim-payment";
@@ -20,11 +20,13 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus, but
   const [review, setReview] = useState<z.infer<typeof claimPaymentReview>>();
   const [message, setMessage] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
   const active = useRef<AbortController | null>(null);
-  useEffect(() => () => { active.current?.abort(); }, []);
 
-  async function requestPayment(confirm: boolean) {
-    if (active.current || (confirm && !review)) return;
+  const requestPayment = useCallback(async (previous?: z.infer<typeof claimPaymentReview>) => {
+    if (active.current) return;
+    const snapshot = previous?.snapshot;
+    const confirm = Boolean(snapshot);
     const request = new AbortController();
     active.current = request;
     setPending(true);
@@ -33,9 +35,9 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus, but
       const endpoint = `${claimWorkspacePath(audience)}/payment`;
       const params = new URLSearchParams({ claim: claimId, quote: quoteId });
       const response = await fetch(confirm ? endpoint : `${endpoint}?${params}`, {
-        ...(confirm && review && {
+        ...(snapshot && {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ claimId, quoteId, snapshot: review.snapshot, page, listStatus }),
+          body: JSON.stringify({ claimId, quoteId, snapshot, page, listStatus }),
         }),
         signal: request.signal, credentials: "same-origin", cache: "no-store", redirect: "error",
       });
@@ -43,6 +45,7 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus, but
       if (request.signal.aborted) return;
       if (!response.ok) {
         setReview(undefined);
+        setConfirmed(false);
         setMessage(issue.safeParse(payload).data?.error ?? fallback);
         return;
       }
@@ -58,23 +61,59 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus, but
     } catch {
       if (!request.signal.aborted) {
         setReview(undefined);
+        setConfirmed(false);
         setMessage(confirm ? "The PayOS link could not be confirmed. Review the payment again before continuing." : fallback);
       }
     } finally {
       if (active.current === request) active.current = null;
       if (!request.signal.aborted) setPending(false);
     }
+  }, [audience, claimId, quoteId, page, listStatus]);
+
+  useEffect(() => {
+    const start = new AbortController();
+    void Promise.resolve().then(() => { if (!start.signal.aborted) void requestPayment(); });
+    return () => {
+      start.abort();
+      active.current?.abort();
+      active.current = null;
+    };
+  }, [requestPayment]);
+
+  const resumable = review?.attempt?.checkout;
+  const settled = review?.amount === 0 || review?.attempt?.status === "SUCCEEDED";
+
+  function resume() {
+    if (!resumable || Date.parse(resumable.expiresAt) <= Date.now()) {
+      setConfirmed(false);
+      void requestPayment();
+      return;
+    }
+    window.location.assign(resumable.url);
   }
 
   return (
     <div className="mt-3 grid min-w-0 gap-2" aria-busy={pending}>
-      {review && <p role="status">Amount to pay through PayOS <strong>{formatVND(review.amount)}</strong></p>}
+      {review && confirmed && !settled && <p role="status">Amount to pay through PayOS <strong>{formatVND(review.amount)}</strong></p>}
+      {settled && <p role="status">{review?.amount === 0 ? "No balance is due for this quote."
+        : "PayOS recorded the payment. Refresh the claim to see the latest balance."}</p>}
+      {review?.attempt?.status === "PENDING" && !resumable && <p role="status">The previous payment is pending. You can check its status or try again through PayOS.</p>}
+      {review?.attempt?.status === "EXPIRED" && <p role="status">The previous PayOS link expired.</p>}
+      {(review?.attempt?.status === "FAILED" || review?.attempt?.status === "CANCELLED") && <p role="status">The previous payment did not complete.</p>}
       <div className="flex min-w-0 flex-wrap gap-2">
-        <button type="button" className={`${buttonClass} disabled:opacity-60`} disabled={pending}
-          onClick={() => void requestPayment(Boolean(review))}>
-          {pending ? "Checking payment…" : review ? "Continue to PayOS" : "Review service payment"}
-        </button>
-        {review && <button type="button" className={buttonClass} disabled={pending} onClick={() => setReview(undefined)}>Cancel</button>}
+        {!settled && <button type="button" className={`${buttonClass} disabled:opacity-60`} disabled={pending}
+          onClick={() => {
+            if (resumable) resume();
+            else if (!review) void requestPayment();
+            else if (confirmed) void requestPayment(review);
+            else setConfirmed(true);
+          }}>
+          {pending ? "Checking payment…" : resumable ? "Resume PayOS payment" : confirmed ? "Continue to PayOS"
+            : review ? "Review service payment" : "Check payment status"}
+        </button>}
+        {review && !settled && !confirmed && <button type="button" className={buttonClass} disabled={pending}
+          onClick={() => void requestPayment()}>Refresh payment status</button>}
+        {confirmed && <button type="button" className={buttonClass} disabled={pending} onClick={() => setConfirmed(false)}>Cancel</button>}
       </div>
       {message && <p role="alert" className="wrap-anywhere text-red-800">{message}</p>}
     </div>

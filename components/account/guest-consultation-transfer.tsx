@@ -74,6 +74,7 @@ export function GuestConsultationTransfer({ refresh, className, buttonClass }: {
         setFeedback({ message: `${count} ${count === 1 ? "conversation moved" : "conversations moved"} to your account.` });
         getAccountSessionChannel()?.postMessage(consultationOwnerChanged);
         getGuestSessionChannel()?.postMessage(consultationOwnerChanged);
+        window.dispatchEvent(new Event(consultationOwnerChanged));
         await refresh();
       }
     } catch {

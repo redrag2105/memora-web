@@ -1,15 +1,15 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { googleCallbackPath, googleErrorPath, googleErrorCode } from "../../lib/account-google.ts";
+import { gatewayGoogleErrorCode, googleAttemptIdPattern, googleCallbackPath, googleErrorPath } from "../../lib/account-google.ts";
 import { accountDestination } from "../../lib/account-destination.ts";
 import { getAccountConfig } from "./config.ts";
 import { accountSessionCookie } from "./session.ts";
-import { createAccountUpstream } from "./upstream.ts";
+import { AccountUpstreamError, createAccountUpstream } from "./upstream.ts";
 
-const cookieName = "memora_account_google_flow";
+const cookieName = "memora_account_google_pkce";
 const cookieScope = Buffer.from(`${cookieName}:v1`);
 const lifetime = 600;
-const flowSchema = z.object({ state: z.string().min(1).max(512), cookie: z.string().min(1).max(2400), expiresAt: z.int(),
+const flowSchema = z.object({ attemptId: z.string().regex(googleAttemptIdPattern), codeVerifier: z.string().regex(/^[A-Za-z0-9_-]{43}$/), expiresAt: z.int(),
   destination: z.string().max(512).optional() });
 type Flow = z.infer<typeof flowSchema>;
 const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
@@ -41,8 +41,8 @@ function readFlow(cookies: string | null, key: Buffer) {
   }
 }
 
-function flowCookie(origin: string, value: string, age: number) {
-  return `${cookieName}=${value}; Path=${googleCallbackPath}; Max-Age=${age}; HttpOnly; SameSite=Lax${origin.startsWith("https:") ? "; Secure" : ""}`;
+function flowCookie(origin: string, attemptId: string, value: string, age: number) {
+  return `${cookieName}=${value}; Path=${googleCallbackPath}/${attemptId}; Max-Age=${age}; HttpOnly; SameSite=Lax${origin.startsWith("https:") ? "; Secure" : ""}`;
 }
 
 function redirect(location: string) {
@@ -63,43 +63,54 @@ export async function startAccountGoogle(request: Request) {
   }
 
   try {
-    const { location, state, cookie } = await createAccountUpstream(config).beginGoogle(config.origin + googleCallbackPath);
-    const encoded = sealFlow(flowSchema.parse({ state, cookie, destination, expiresAt: Date.now() + lifetime * 1000 }), config.secret);
-    const response = redirect(location);
-    response.headers.append("Set-Cookie", flowCookie(config.origin, encoded, lifetime));
+    const codeVerifier = randomBytes(32).toString("base64url");
+    const codeChallenge = createHash("sha256").update(codeVerifier).digest("base64url");
+    const { authorizationUrl, attemptId, expiresIn } = await createAccountUpstream(config)
+      .beginGoogle(config.origin + googleCallbackPath, codeChallenge);
+    const age = Math.min(lifetime, expiresIn);
+    const encoded = sealFlow({ attemptId, codeVerifier, destination, expiresAt: Date.now() + age * 1000 }, config.secret);
+    const response = redirect(authorizationUrl);
+    response.headers.append("Set-Cookie", flowCookie(config.origin, attemptId, encoded, age));
     return response;
-  } catch {
-    return redirect(errorUrl("google_unavailable", destination));
+  } catch (cause) {
+    const status = cause instanceof AccountUpstreamError ? cause.status : 502;
+    const error = status === 429 ? "rate_limited" : status === 400 ? "google_handoff_unavailable" : "google_unavailable";
+    return redirect(errorUrl(error, destination));
   }
 }
 
-export async function finishAccountGoogle(request: Request) {
+export async function finishAccountGoogle(request: Request, { params }: { params: Promise<{ attemptId: string }> }) {
   const config = getAccountConfig();
   if (!config?.origin) return redirect(errorUrl("google_unavailable"));
   const { origin, secret } = config;
+  const { attemptId } = await params;
+  const flow = readFlow(request.headers.get("Cookie"), secret);
+  if (!flow || flow.attemptId !== attemptId) return redirect(errorUrl("oauth_state_expired"));
+  const destination = accountDestination(flow.destination);
   const complete = (location: string) => {
     const response = redirect(location);
-    response.headers.append("Set-Cookie", flowCookie(origin, "", 0));
+    response.headers.append("Set-Cookie", flowCookie(origin, attemptId, "", 0));
     return response;
   };
-  const flow = readFlow(request.headers.get("Cookie"), secret);
   const query = new URL(request.url).searchParams;
-  const states = query.getAll("state");
-  if (!flow || states.length !== 1 || states[0] !== flow.state) return redirect(errorUrl("oauth_state_expired"));
-  const destination = accountDestination(flow.destination);
-  if (query.getAll("error").length === 1 && query.get("error") === "access_denied") {
-    return complete(errorUrl("google_cancelled", destination));
-  }
+  const errors = query.getAll("error");
   const codes = query.getAll("code");
-  if (query.has("error") || codes.length !== 1 || !codes[0] || codes[0].length > 2048) return complete(errorUrl("sign_in_failed", destination));
+  if (errors.length === 1 && codes.length === 0) {
+    return complete(errorUrl(gatewayGoogleErrorCode(errors[0]), destination));
+  }
+  if (errors.length || codes.length !== 1 || !/^[A-Za-z0-9_-]{32,128}$/.test(codes[0])) {
+    return complete(errorUrl("sign_in_failed", destination));
+  }
 
   try {
-    const result = await createAccountUpstream(config).finishGoogle(flow.state, codes[0], flow.cookie, origin);
-    const response = complete(result.session ? destination ?? result.location
-      : errorUrl(googleErrorCode(new URL(result.location, origin).searchParams.get("error")), destination));
-    if (result.session) response.headers.append("Set-Cookie", accountSessionCookie(origin, secret, result.session));
+    const { session } = await createAccountUpstream(config).exchangeGoogle(attemptId, codes[0], flow.codeVerifier);
+    const response = complete(destination ?? "/profile");
+    response.headers.append("Set-Cookie", accountSessionCookie(origin, secret, session));
     return response;
-  } catch {
-    return complete(errorUrl("sign_in_failed", destination));
+  } catch (cause) {
+    const status = cause instanceof AccountUpstreamError ? cause.status : 502;
+    const error = status === 429 ? "rate_limited" : status === 403 ? "staff_google_login_forbidden" :
+      status === 401 ? "oauth_state_expired" : "sign_in_failed";
+    return complete(errorUrl(error, destination));
   }
 }

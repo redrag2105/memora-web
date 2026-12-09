@@ -40,7 +40,7 @@ const ringVersionSchema = z.object({
     "SUPERSEDED", "WITHDRAWN", "DISCARDED", "REVIEW_NOT_REQUIRED"]).optional().catch(undefined),
   revisionKind: z.enum(["INITIAL", "CUSTOMER_EDIT", "MANAGER_REQUESTED"]).optional(),
   parentVersionId: z.uuid().optional(), submittedAt: date.optional(), customerConfirmedAt: date.optional(),
-  gemstones: z.array(z.object({ slotNumber: z.int().positive(), gemstoneOptionId: z.uuid(), optionName: label,
+  gemstones: z.array(z.object({ slotNumber: z.int().nonnegative(), gemstoneOptionId: z.uuid(), optionName: label,
     certifiedGemstoneId: z.uuid().optional(), certificateNumber: label.optional() })).max(50).optional().catch(undefined),
 });
 const designEditSchema = z.object({

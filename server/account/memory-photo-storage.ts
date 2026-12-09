@@ -17,7 +17,7 @@ function isPhotoKey(assetKey: unknown, cardId: string): assetKey is string {
     /^\d{13}-[a-f0-9]{8}\/photo\.(jpg|png|webp)$/.test(assetKey.slice(prefix.length));
 }
 
-function signedPhotoUrl(value: unknown, assetKey: string) {
+export function signedMemoryAssetUrl(value: unknown, assetKey: string) {
   const url = typeof value === "string" && value.length <= 2048 ? URL.parse(value) : null;
   if (!url || url.origin !== origin || url.pathname !== `/${storageBucket}/${assetKey}` ||
       url.hash || url.username || url.password) return;
@@ -39,7 +39,7 @@ export function memoryPhotoUploadOffer(payload: unknown, cardId: string, filenam
   const { data } = envelope.parse(payload);
   const ttl = Date.parse(data.expiresAt) - Date.now();
   const url = isPhotoKey(data.assetKey, cardId) && data.assetKey.endsWith("/" + filename) &&
-    ttl > 0 && ttl <= 910_000 ? signedPhotoUrl(data.uploadUrl, data.assetKey) : undefined;
+    ttl > 0 && ttl <= 910_000 ? signedMemoryAssetUrl(data.uploadUrl, data.assetKey) : undefined;
   if (!url) throw new Error("Unexpected Memory photo upload offer");
   return { assetKey: data.assetKey, url };
 }
@@ -51,7 +51,7 @@ export function sharedMemoryPhoto(
   if (item.contentType !== "IMAGE" || item.status !== "ACTIVE" || typeof item.assetKey !== "string") return;
   const contentType = memoryPhotoKeyType(item.assetKey, cardId);
   if (!contentType) return;
-  const url = signedPhotoUrl(item.assetUrl, item.assetKey);
+  const url = signedMemoryAssetUrl(item.assetUrl, item.assetKey);
   if (!url) return;
   return { key: item.assetKey, url, contentType };
 }

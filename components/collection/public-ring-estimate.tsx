@@ -85,6 +85,9 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
     positions.find(({ slotNumber }) => slotNumber === stones[0]?.slotNumber) ?? positions[0];
   const selectedAtPosition = selected.find(({ stone }) => stone.slotNumber === position?.slotNumber)?.stone;
   const selectionNeedsReview = selected.some(({ valid }) => !valid);
+  const missingRequired = positions.some((slot) => slot.required && !selected.some(
+    ({ stone, valid }) => valid && stone.slotNumber === slot.slotNumber,
+  ));
   const materialName = variant?.materialName ?? "";
   const packageLabel = personalizationPackage ? publicRingPackageNames[personalizationPackage] : "Choose a package";
   const gemstoneSummary = selected.length > 1 ? `${selected.length} gemstones` : selected[0]?.name ?? "No gemstone";
@@ -105,12 +108,15 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
     ...(includeCarePlan && { maintenancePlan: retailCarePlanCode }),
   };
   const canEstimate = sizeValid && variant?.inStock !== false && Boolean(personalizationPackage) && !saved &&
-    !selectionNeedsReview;
+    !selectionNeedsReview && !missingRequired;
   const estimate = useCatalogRequest(canEstimate ? "/api/catalog/estimate" : undefined, JSON.stringify(request), 250);
   // Package and care fees are keyed by code in Commerce. Quote their display prices against a stable configuration.
-  const referenceVariant = variants.find(({ inStock }) => inStock !== false);
-  const priceReference = { templateCode, templateId, variantId: referenceVariant?.id, targetSize: referenceVariant?.standardSize };
-  const priceEndpoint = !saved && step === "package" && referenceVariant ? "/api/catalog/estimate" : undefined;
+  const hasRequiredSlots = Boolean(catalog.requiredSlots?.length);
+  const referenceVariant = hasRequiredSlots ? variant : variants.find(({ inStock }) => inStock !== false);
+  const priceReference = { templateCode, templateId, variantId: referenceVariant?.id, targetSize: referenceVariant?.standardSize,
+    ...(hasRequiredSlots && { gemstones: choices }) };
+  const priceEndpoint = !saved && step === "package" && referenceVariant &&
+    (!hasRequiredSlots || (!missingRequired && !selectionNeedsReview)) ? "/api/catalog/estimate" : undefined;
   const planResult = useCatalogRequest(priceEndpoint && packages.length ? priceEndpoint : undefined,
     JSON.stringify({ ...priceReference, personalizationPackage: packages.includes("NONE") ? "NONE" : packages[0], maintenancePlan: retailCarePlanCode }));
   const quote = useMemo(() => studioEstimateSchema.safeParse(estimate.data).data, [estimate.data]);
@@ -136,6 +142,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
     ? "Remove the care plan to get a current estimate." : unavailable) : undefined);
   const issue = !variant ? "Choose an available material." : variant.inStock === false ? "This material is out of stock. Choose another material."
     : selectionNeedsReview ? "Review the gemstone before saving this ring."
+      : missingRequired ? "Choose a gemstone for each required position."
       : !sizeValid ? "Enter a ring size within the published range."
         : !personalizationPackage ? "Choose a personalization package." : estimateError;
   const retryEstimate = estimateError && !selectedPlanUnpriced ? estimate.refresh : undefined;

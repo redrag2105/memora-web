@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { canReviewClaimQuote, claimPageHref, matchesClaimSelection, readClaimQuoteReview, readOwnedClaim } from "../../lib/account-claims.ts";
-import { claimPaymentInput, claimPaymentQuery, claimPaymentReceipt } from "../../lib/claim-payment.ts";
+import {
+  canReadSettledServicePayment, canReviewClaimQuote, claimPageHref, matchesClaimSelection, readClaimQuoteReview, readClaimQuotes, readOwnedClaim,
+} from "../../lib/account-claims.ts";
+import { claimPaymentInput, claimPaymentQuery, claimPaymentReceipt, readClaimPaymentAttempt } from "../../lib/claim-payment.ts";
 import { GuestOrderUpstreamError, guestOrdersJson as respond, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { resolveClaimAccess, type ClaimAudience } from "./claim-access.ts";
 
@@ -48,9 +50,16 @@ export async function claimPaymentRoute(request: Request, audience: ClaimAudienc
 
   async function review() {
     const detail = readOwnedClaim(await send(), selectedClaimId);
-    if (!detail || !canReviewClaimQuote(detail.summary)) return;
+    if (!detail || detail.summary.claimType !== "MAINTENANCE") return;
     const claim = detail.summary;
+    if (post && !canReviewClaimQuote(claim)) return;
     const payload = await send("/quotes");
+    if (!post) {
+      const history = readClaimQuotes(payload, claim);
+      const selected = history.find((quote) => quote.id === quoteId);
+      if (selected && canReadSettledServicePayment(selected, history)) return { settled: true as const };
+    }
+    if (!canReviewClaimQuote(claim)) return;
     const terms = readClaimQuoteReview(payload, claim, Date.now(), true);
     if (!terms || terms.quote.id !== quoteId || terms.quote.status !== "ACCEPTED") return;
     const balance = terms.terms.balance;
@@ -58,14 +67,22 @@ export async function claimPaymentRoute(request: Request, audience: ClaimAudienc
     const proof = createHmac("sha256", secret).update(JSON.stringify([
       "claim-service-payment", audience, authorization, claim, terms, balance,
     ])).digest();
-    return { claim, amount: balance.amountDue, proof };
+    return { settled: false as const, claim, amount: balance.amountDue, proof };
   }
 
   let sent = false;
   try {
     const before = await review();
-    if (!before || (input && !timingSafeEqual(before.proof, Buffer.from(input.snapshot, "hex")))) return respond({ error: changed }, 409);
-    if (!input) return respond({ quoteId, amount: before.amount, snapshot: before.proof.toString("hex") });
+    if (!before) return respond({ error: changed }, 409);
+    if (before.settled) {
+      const attempt = readClaimPaymentAttempt(await send("/payments"), quoteId, 0);
+      return respond({ quoteId, amount: 0, attempt });
+    }
+    if (!input) {
+      const attempt = readClaimPaymentAttempt(await send("/payments"), quoteId, before.amount);
+      return respond({ quoteId, amount: before.amount, snapshot: before.proof.toString("hex"), attempt });
+    }
+    if (!timingSafeEqual(before.proof, Buffer.from(input.snapshot, "hex"))) return respond({ error: changed }, 409);
     const destination = new URL(claimPageHref(audience), origin);
     destination.searchParams.set("claim", claimId);
     destination.searchParams.set("page", String(input.page));
@@ -78,7 +95,7 @@ export async function claimPaymentRoute(request: Request, audience: ClaimAudienc
       return respond({ error: uncertain }, 502);
     }
     const after = await review();
-    if (!after || !matchesClaimSelection(after.claim, before.claim) || !timingSafeEqual(after.proof, before.proof) ||
+    if (!after || after.settled || !matchesClaimSelection(after.claim, before.claim) || !timingSafeEqual(after.proof, before.proof) ||
         Date.parse(receipt.expiresAt) <= Date.now()) return respond({ error: uncertain }, 502);
     return respond({ url: receipt.checkoutUrl, expiresAt: receipt.expiresAt });
   } catch (error) {
@@ -86,6 +103,7 @@ export async function claimPaymentRoute(request: Request, audience: ClaimAudienc
     if (status === 401) return respond({ error: signIn }, 401);
     if (!sent && (status === 403 || status === 404)) return respond({ error: unavailable }, 404);
     if (status === 429) return respond({ error: "Wait before checking this payment again." }, 429);
+    if (status === 503 && sent) return respond({ error: "PayOS is checking the previous payment link. Check the payment status again in a few minutes." }, 503);
     if (status === 409 && sent) return respond({ error: uncertain }, 409);
     if (status && [400, 409, 422].includes(status)) return respond({ error: changed }, 409);
     return respond({ error: sent ? uncertain : unavailable }, 502);

@@ -1,3 +1,5 @@
+import { collectionOpeningTone } from "./collection-split-layout";
+
 export type CollectionProductCraftBeat = {
   label: string;
   title: string;
@@ -91,7 +93,7 @@ export const collectionChapters: CollectionChapter[] = [
     leftObject: "object-[center_48%]",
     productObject: "object-[center_50%]",
     frameOffset: "-translate-x-3 translate-y-4",
-    tone: "#f5efe3",
+    tone: collectionOpeningTone,
     accent: "text-[#977b42]",
     story: [
       "Aurelia is a gold family built around touch — fingerprint, vow line, and the quiet weight of a band meant to be worn every day.",

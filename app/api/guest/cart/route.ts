@@ -14,7 +14,7 @@ import { issueCheckoutReview } from "../../../../server/cart/checkout-review.ts"
 import { isGuestCartEnabled, isGuestOrdersEnabled } from "../../../../server/guest/config.ts";
 import { readGuestSession } from "../../../../server/guest/session.ts";
 
-const limit = 4096;
+const limit = 20_000;
 const unavailable = "The guest cart is temporarily unavailable.";
 const conflict = "This ring changed or is no longer in the cart. Refresh the cart and try again.";
 

@@ -33,7 +33,7 @@ export async function editCartDesign(request: Request, scope: "guest" | "account
   if (account && account.accessExpiresAt > Date.now()) credentials.set("Authorization", `Bearer ${account.accessToken}`);
   else if (guest) credentials.set("X-Guest-Session", guest.token);
   else return failure("Your cart session ended. Return to the cart to continue.", 401);
-  const update = write ? cartDesignUpdate.safeParse(await readGuestOrdersBody(request, 2048)).data : undefined;
+  const update = write ? cartDesignUpdate.safeParse(await readGuestOrdersBody(request, 20_000)).data : undefined;
   const draftId = write ? update?.draftId : z.uuid().safeParse(url.searchParams.get("draft")).data;
   if (!draftId || (!write && url.searchParams.size !== 1)) return failure("Choose a saved design.", 400);
 

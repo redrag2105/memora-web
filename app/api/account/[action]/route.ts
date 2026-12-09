@@ -255,7 +255,7 @@ export async function POST(request: Request, { params }: Context) {
     }
   } catch (cause) {
     if (cause instanceof AccountUpstreamError) {
-      if (cause.status === 401 && (action === "refresh" || action === "logout")) {
+      if ([401, 403].includes(cause.status) && (action === "refresh" || action === "logout")) {
         return json(signedOut, 200, writeSession(request, config));
       }
       if (cause.status === 429) return error("Too many attempts. Please wait before trying again.", 429);

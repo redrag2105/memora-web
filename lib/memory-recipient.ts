@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { memoryNotesSchema } from "./memory-notes.ts";
 import { memoryPhotoGallery } from "./memory-photo.ts";
+import { memoryMediaItemsSchema } from "./memory-media.ts";
 import { memoryPin, memoryPinOtp } from "./memory-pin-reset.ts";
 
 export const memoryInvitationToken = z.string().regex(/^[a-f0-9]{64}$/);
@@ -10,6 +11,7 @@ export const memoryRecipientView = z.discriminatedUnion("state", [
   z.object({
     state: z.literal("ready"), notes: memoryNotesSchema.shape.notes, expiresAt: z.int().positive(),
     photos: memoryPhotoGallery.optional(),
+    media: memoryMediaItemsSchema.optional(),
   }),
 ]);
 export const memoryRecipientCommand = z.discriminatedUnion("action", [

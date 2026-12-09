@@ -8,6 +8,7 @@ import { collectionSlides } from "@/components/collection/collection-data";
 import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
 import { useCollectionSlider } from "@/components/collection/use-collection-slider";
 import { tw } from "@/lib/ui/memora-tw";
+import { collectionSplit } from "./collection-split-layout";
 
 export function CollectionSplitSlider() {
   const {
@@ -26,16 +27,16 @@ export function CollectionSplitSlider() {
   return (
     <main
       ref={rootRef}
-      className="relative h-[100svh] min-h-[640px] w-full overflow-hidden bg-ring-secondary text-ring-primary"
+      className={collectionSplit.frame}
       aria-label="Memora collection split-screen slider"
     >
-      <section className="grid h-full w-full grid-cols-1 md:grid-cols-2">
-        <div className="relative min-h-[43svh] overflow-hidden bg-black md:min-h-0">
+      <section className={collectionSplit.grid}>
+        <div className={collectionSplit.left}>
           {collectionSlides.map((slide, index) => (
             <div
               key={slide.id}
               ref={(node) => setLeftImageRef(node, index)}
-              className="absolute inset-0 will-change-[transform,opacity]"
+              className={cn("absolute inset-0 will-change-[transform,opacity]", index > 0 && "invisible")}
             >
               <Image
                 src={slide.leftImage}
@@ -57,7 +58,7 @@ export function CollectionSplitSlider() {
               <h1
                 key={slide.id}
                 ref={(node) => setTitleRef(node, index)}
-                className="absolute max-w-[10.5ch] px-[0.06em] font-serif text-[clamp(3.05rem,9.2vw,7.9rem)] leading-[0.86] font-medium tracking-normal whitespace-nowrap text-txt-inverse drop-shadow-[0_18px_48px_rgba(0,0,0,0.45)] will-change-[transform,opacity,clip-path]"
+                className={cn("absolute max-w-[10.5ch] px-[0.06em] font-serif text-[clamp(3.05rem,9.2vw,7.9rem)] leading-[0.86] font-medium tracking-normal whitespace-nowrap text-txt-inverse drop-shadow-[0_18px_48px_rgba(0,0,0,0.45)] will-change-[transform,opacity,clip-path]", index > 0 && "invisible")}
               >
                 {slide.title}
               </h1>
@@ -74,13 +75,13 @@ export function CollectionSplitSlider() {
 
         <div
           ref={toneRef}
-          className="relative isolate min-h-[57svh] overflow-hidden md:min-h-0"
+          className={collectionSplit.right}
         >
           {collectionSlides.map((slide, index) => (
             <div
               key={slide.id}
               ref={(node) => setPanelRef(node, index)}
-              className="absolute inset-0 will-change-transform"
+              className={cn("absolute inset-0 will-change-transform", index > 0 && "invisible")}
               style={{ backgroundColor: slide.tone }}
               aria-hidden="true"
             />
@@ -95,7 +96,7 @@ export function CollectionSplitSlider() {
           <div className="pointer-events-none absolute inset-x-[12%] top-[12%] z-[6] h-32 bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.72),transparent_72%)] blur-2xl" />
           <div className="pointer-events-none absolute inset-y-0 left-0 z-[6] hidden w-px bg-ring-primary/10 md:block" />
 
-          <div className="relative z-10 flex h-full -translate-y-4 flex-col justify-center px-[clamp(1.25rem,5vw,5.5rem)] pt-12 pb-16 md:-translate-y-8 md:pt-18 md:pb-20">
+          <div className={collectionSplit.body}>
             <div className="relative mx-auto flex w-full max-w-[27rem] flex-1 items-center justify-center">
               {collectionSlides.map((slide, index) => (
                 <div
@@ -104,7 +105,7 @@ export function CollectionSplitSlider() {
                 >
                   <div
                     ref={(node) => setProductRef(node, index)}
-                    className="relative aspect-[0.72] w-[min(34vw,11.5rem)] transform-gpu will-change-[transform,opacity] md:w-[min(17vw,13.75rem)]"
+                    className={cn(collectionSplit.art, "relative transform-gpu will-change-[transform,opacity]", index > 0 && "invisible")}
                   >
                     {/* Frame clips on its own node (synced with media) so offset border isn't parent-clipped */}
                     <div
@@ -140,7 +141,7 @@ export function CollectionSplitSlider() {
                 <div
                   key={slide.id}
                   ref={(node) => setCopyRef(node, index)}
-                  className="absolute inset-x-0 bottom-0 transform-gpu will-change-[transform,opacity,clip-path] contain-paint"
+                  className={cn("absolute inset-x-0 bottom-0 transform-gpu will-change-[transform,opacity,clip-path] contain-paint", index > 0 && "invisible")}
                 >
                   <div className="mb-4 flex items-center justify-between gap-5">
                     <p className={cn(tw.label, slide.accent)}>
@@ -156,7 +157,6 @@ export function CollectionSplitSlider() {
                   </p>
                   <Link
                     href={`/collection/${slide.id}`}
-                    prefetch={index === activeIndex ? undefined : false}
                     tabIndex={index === activeIndex ? undefined : -1}
                     className={cn(
                       tw.btnOutline,

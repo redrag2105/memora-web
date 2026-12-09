@@ -4,6 +4,7 @@ import { memoryInvitationToken, memoryRecipientCommand } from "../../lib/memory-
 import { getAccountConfig } from "../account/config.ts";
 import { memoryPhotoItems, privateMemoryPhotoResponse, readPrivateMemoryPhoto, sharedMemoryPhoto } from "../account/memory-photo-storage.ts";
 import { openMemoryView, sealMemoryView } from "../account/memory-view-token.ts";
+import { memoryMediaCookie, memoryMediaItems, openPrivateMemoryMedia, readMediaViewCookie, sharedMemoryMedia } from "../account/memory-media-storage.ts";
 import { readGuestOrdersBody } from "./orders-http.ts";
 
 const browserSessionSeconds = 30 * 24 * 60 * 60;
@@ -84,7 +85,8 @@ export async function memoryRecipient(request: Request) {
   if (request.method === "DELETE") return respond(unavailable, 200, { access: null, invitation: null });
   const notes = reading && url.searchParams.size === 1 && url.searchParams.get("view") === "notes";
   const photoId = reading && url.searchParams.size === 1 ? z.uuid().safeParse(url.searchParams.get("photo")).data : undefined;
-  if (reading && url.search && !notes && !photoId) return respond({ error: "Open the shared Memory page to continue." }, 400);
+  const mediaId = reading && url.searchParams.size === 1 ? z.uuid().safeParse(url.searchParams.get("media")).data : undefined;
+  if (reading && url.search && !notes && !photoId && !mediaId) return respond({ error: "Open the shared Memory page to continue." }, 400);
   const cookies = request.headers.get("Cookie");
   const current = readCookie(accessCookie, cookies, secret);
   const pending = readCookie(invitationCookie, cookies, secret);
@@ -105,6 +107,37 @@ export async function memoryRecipient(request: Request) {
     const payload: unknown = await response.json();
     if (contentReceipt.parse(payload).data.cardId !== cardId) throw new Error("Unexpected Memory card");
     return readMemoryContents(payload, cardId);
+  }
+
+  if (mediaId) {
+    const view = photoView.safeParse(openMemoryView(readMediaViewCookie(request), secret, photoViewScope)).data;
+    if (!access || invitation || !view || view.expiresAt <= Date.now() ||
+      view.accessSessionId !== access.accessSessionId || view.cardId !== access.cardId) return respond(unavailable, 404);
+    const selectedAccess = access;
+    const unlockToken = view.unlockToken;
+    async function selectedMedia() {
+      const response = await send(`/access/${selectedAccess.accessSessionId}`, undefined, unlockToken);
+      if (response.status !== 200) {
+        void response.body?.cancel().catch(() => undefined);
+        return;
+      }
+      const item = (await contents(response, selectedAccess.cardId)).items.find(({ id }) => id === mediaId);
+      return item && sharedMemoryMedia(item, selectedAccess.cardId);
+    }
+    try {
+      const media = await selectedMedia();
+      if (!media || view.expiresAt <= Date.now() || access.expiresAt <= Date.now()) return respond(unavailable, 404);
+      const stream = await openPrivateMemoryMedia(media, request.headers.get("Range"), AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]));
+      if (!stream) return respond({ error: "Playback is temporarily unavailable." }, 502);
+      const current = await selectedMedia();
+      if (current?.key !== media.key || view.expiresAt <= Date.now() || access.expiresAt <= Date.now()) {
+        void stream.body?.cancel().catch(() => undefined);
+        return respond(unavailable, 404);
+      }
+      return stream;
+    } catch {
+      return respond({ error: "Playback is temporarily unavailable." }, 502);
+    }
   }
 
   if (photoId) {
@@ -148,15 +181,19 @@ export async function memoryRecipient(request: Request) {
     if (response.status !== 200) return respond({ error: offline }, 502);
     const visible = await contents(response, access.cardId);
     const photos = memoryPhotoItems(visible, access.cardId);
+    const media = memoryMediaItems(visible, access.cardId);
     if (access.expiresAt <= Date.now()) return respond(unavailable);
     if (expiresAt <= Date.now()) return respond({ state: "locked" });
     const viewExpiresAt = Math.min(expiresAt, access.expiresAt);
-    return respond({ state: "ready", notes: visible.view.notes, expiresAt: viewExpiresAt,
+    const viewToken = () => sealMemoryView({ cardId: access.cardId, accessSessionId: access.accessSessionId, expiresAt: viewExpiresAt, unlockToken }, secret, photoViewScope);
+    const presentation = respond({ state: "ready", notes: visible.view.notes, expiresAt: viewExpiresAt,
       ...(photos.length > 0 && { photos: {
-        items: photos,
-        view: sealMemoryView({ cardId: access.cardId, accessSessionId: access.accessSessionId, expiresAt: viewExpiresAt, unlockToken }, secret, photoViewScope),
+        items: photos, view: viewToken(),
       } }),
+      ...(media.length > 0 && { media }),
     });
+    if (media.length) presentation.headers.append("Set-Cookie", memoryMediaCookie(cookiePath, secure, viewToken(), viewExpiresAt));
+    return presentation;
   }
 
   const previousView = access ? { state: "verified" } : unavailable;

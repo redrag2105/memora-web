@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { z } from "zod";
 import { AccountField, accountPrimaryButton, accountTextButton } from "@/components/account/account-form";
 import { MemoryPhotos } from "@/components/account/memory-photos";
+import { MemoryMedia } from "@/components/account/memory-media";
 import { memoryRecipientView } from "@/lib/memory-recipient";
 
 type Recipient = z.output<typeof memoryRecipientView>;
@@ -215,7 +216,8 @@ export function MemoryRecipient() {
           </ul>}
           {screen.photos && <MemoryPhotos key={screen.photos.view} gallery={screen.photos} expiresAt={screen.expiresAt}
             onAccessChanged={() => conceal("content-changed")} />}
-          {!screen.notes.length && !screen.photos && <p className="text-sm">There are no notes or viewable photos in this memory.</p>}
+          {Boolean(screen.media?.length) && <MemoryMedia key={screen.expiresAt} items={screen.media ?? []} expiresAt={screen.expiresAt} />}
+          {!screen.notes.length && !screen.photos && !screen.media?.length && <p className="text-sm">This memory has no viewable content.</p>}
           <p className="mt-4 text-sm text-shop-muted">Visible until <time dateTime={new Date(screen.expiresAt).toISOString()}>{expiryFormat.format(screen.expiresAt)}</time> (Vietnam time).</p>
           <button type="button" className={`${accountTextButton} mt-4`} onClick={() => conceal()}>
             Hide memory

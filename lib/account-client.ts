@@ -44,6 +44,7 @@ export function getAccountSessionChannel() {
 async function notifyAccountSessionChange<T>(request: Promise<T>): Promise<T> {
   const result = await request;
   getAccountSessionChannel()?.postMessage(accountSessionChanged);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(accountSessionChanged));
   return result;
 }
 

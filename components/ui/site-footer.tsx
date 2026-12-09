@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useId, useRef } from "react";
 import { PROMO_FOOTER } from "@/components/landing/promo-content";
 import { landingScrollTrigger } from "@/components/landing/landing-scroll-config";
@@ -218,8 +220,8 @@ export function SiteFooter({
               className="grid w-full max-w-sm grid-cols-2 gap-x-12 gap-y-4 text-center md:text-right"
               aria-label="Footer"
             >
-              {PROMO_FOOTER.links.map((link) => (
-                <a
+                {PROMO_FOOTER.links.map((link) => (
+                  <Link
                   key={link.href}
                   href={storefrontFooterDestination(link.href, landing)}
                   className={cn(
@@ -228,7 +230,7 @@ export function SiteFooter({
                   )}
                 >
                   {link.label}
-                </a>
+                  </Link>
               ))}
             </nav>
           </div>

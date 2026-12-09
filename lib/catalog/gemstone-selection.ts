@@ -7,7 +7,7 @@ export const gemstoneChoiceSchema = z.strictObject({
 export type GemstoneChoice = z.infer<typeof gemstoneChoiceSchema>;
 export const certifiedPricePair = ({ certifiedGemstoneId, priceVersionId }: GemstoneChoice) =>
   Boolean(certifiedGemstoneId) === Boolean(priceVersionId);
-export const gemstoneLimit = 8;
+export const gemstoneLimit = 64;
 
 export function distinctGemstoneChoices(stones: readonly GemstoneChoice[]) {
   const certificates = stones.flatMap(({ certifiedGemstoneId }) => certifiedGemstoneId ? [certifiedGemstoneId.toLowerCase()] : []);

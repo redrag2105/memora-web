@@ -31,7 +31,6 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
   const activeIndexRef = useRef(0);
   const animatingRef = useRef(false);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
-  const introRef = useRef<gsap.core.Timeline | null>(null);
   const touchStartYRef = useRef<number | null>(null);
   const pendingIndexRef = useRef<number | null>(null);
   const goToRef = useRef<(nextIndex: number) => void>(() => {});
@@ -134,7 +133,6 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
       animatingRef.current = true;
       activeIndexRef.current = nextIndex;
       setActiveIndex(nextIndex);
-      introRef.current?.kill();
       const direction = nextIndex > currentIndex ? 1 : -1;
       const leftDirection = direction;
       const rightDirection = -direction;
@@ -450,39 +448,6 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
         },
       );
 
-      if (!prefersReducedMotion()) {
-        const intro = gsap.timeline({ defaults: { duration: 0.6, ease: "power4.out" } });
-        introRef.current = intro;
-        intro.fromTo(
-          [titleRefs.current[0], productRefs.current[0], copyRefs.current[0]],
-          { y: 64, autoAlpha: 0 },
-          {
-            y: 0,
-            autoAlpha: 1,
-            stagger: 0.06,
-          },
-          0,
-        );
-        if (firstClip) {
-          intro.fromTo(
-            firstClip,
-            { clipPath: "inset(100% 0% 0% 0%)" },
-            {
-              clipPath: "inset(0% 0% 0% 0%)",
-            },
-            0.06,
-          );
-        }
-        intro.fromTo(
-          [titleRefs.current[0], copyRefs.current[0]],
-          { clipPath: "inset(100% 0% 0% 0%)" },
-          {
-            clipPath: "inset(0% 0% 0% 0%)",
-            stagger: 0.06,
-          },
-          0,
-        );
-      }
     },
     { scope: rootRef },
   );
@@ -498,8 +463,7 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
   }, [lenis]);
 
   useEffect(() => {
-    // Collection owns scroll lock for the whole visit. Always clear on leave —
-    // never restore a leftover "hidden" from the page-transition overlay race.
+    // The full-viewport slider handles its own wheel and touch interaction.
     document.body.style.overflow = "hidden";
     document.documentElement.style.overflow = "hidden";
 

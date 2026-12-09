@@ -1,5 +1,5 @@
-import { CatalogRouteLoading } from "@/components/collection/catalog-route-loading";
+import { CollectionSplitLoading } from "@/components/collection/collection-split-loading";
 
 export default function Loading() {
-  return <CatalogRouteLoading page="collection" />;
+  return <CollectionSplitLoading />;
 }

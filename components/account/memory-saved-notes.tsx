@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { MemoryPhotos } from "@/components/account/memory-photos";
+import { MemoryMedia } from "@/components/account/memory-media";
 import { PinField } from "@/components/account/memory-pin-settings";
 import { accountClient, withAccountSessionLock } from "@/lib/account-client";
 import { memoryNoteEditInput, memoryNotesSchema } from "@/lib/memory-notes";
@@ -185,13 +186,16 @@ export function MemorySavedNotes({ cardId, hasPin, onRefresh }: { cardId: string
               </li>
             ))}
           </ul>
-        ) : !view.photos && <p role="status" className="mt-2">This card has no saved notes or viewable photos.</p>)}
+        ) : !view.photos && !view.media?.length && <p role="status" className="mt-2">This card has no viewable content.</p>)}
         {view.state === "ready" && !editorOpen && view.photos && view.expiresAt && (
           <MemoryPhotos key={view.photos.view} gallery={view.photos} expiresAt={view.expiresAt} cardId={cardId}
             onAccessChanged={() => {
               hideNotes();
               setView({ state: "error", message: "The card or your access changed. Open it again to check for updates." });
             }} />
+        )}
+        {view.state === "ready" && !editorOpen && Boolean(view.media?.length) && view.expiresAt && (
+          <MemoryMedia key={`${cardId}:${view.expiresAt}`} items={view.media ?? []} expiresAt={view.expiresAt} cardId={cardId} />
         )}
       </div>
       {saved && !editorOpen && <p role="status" className="mt-2">Note saved.</p>}

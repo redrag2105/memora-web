@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import { CustomerAccess } from "@/components/ui/customer-access";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CartPlaceOrder } from "./cart-place-order";
 import { CheckoutFrame, checkoutLink as link } from "./checkout-frame";
 import { useAccountCart } from "./use-account-cart";
@@ -23,15 +24,15 @@ function checkoutIssue(review: { isValid: boolean; issues?: { code: string }[] }
 export function CheckoutLoading() {
   return <CheckoutFrame loading>
     <p role="status" className="sr-only">Preparing checkout…</p>
-    <div aria-hidden className="grid gap-4 border-t border-customer-border/35 pt-4 motion-safe:animate-pulse">
-      <div className="h-6 w-35 rounded bg-customer-border/20" />
+    <div aria-hidden className="grid gap-4 border-t border-customer-border/35 pt-4">
+      <Skeleton className="h-6 w-35" />
       <div className="grid gap-2 sm:grid-cols-2">
-        <div className="h-11 rounded-sm bg-customer-border/15" />
-        <div className="h-11 rounded-sm bg-customer-border/15" />
+        <Skeleton className="h-11" />
+        <Skeleton className="h-11" />
       </div>
       <div className="grid gap-3 border-t border-customer-border/25 pt-4">
-        <div className="h-5 w-30 rounded bg-customer-border/20" />
-        <div className="h-11 rounded-lg bg-customer-border/15" />
+        <Skeleton className="h-5 w-30" />
+        <Skeleton className="h-11 rounded-lg" />
       </div>
     </div>
   </CheckoutFrame>;

@@ -31,16 +31,21 @@ export const certifiedStoneQuery = z.strictObject({
 });
 export type CertifiedStoneView = z.infer<typeof certifiedStoneView>;
 
-export function optionalCertifiedSlots(slots: { slotNumber: number; isRequired: boolean; gemstoneGroupId?: string }[]) {
-  if (slots.some(({ isRequired }) => isRequired) || new Set(slots.map(({ slotNumber }) => slotNumber)).size !== slots.length) return [];
+export function optionalCertifiedSlots(slots: { slotNumber: number; isRequired: boolean; gemstoneGroupId?: string }[],
+  options?: { includeRequired?: boolean }) {
+  if ((!options?.includeRequired && slots.some(({ isRequired }) => isRequired)) ||
+      new Set(slots.map(({ slotNumber }) => slotNumber)).size !== slots.length) return [];
   return slots.filter(({ slotNumber, gemstoneGroupId }) => id.safeParse(gemstoneGroupId).success && slot.safeParse(slotNumber).success)
     .map(({ slotNumber }) => slotNumber);
 }
 
 export async function readPublicCertifiedStones(input: z.infer<typeof certifiedStoneQuery>, read: (path: string) => Promise<unknown>) {
   const { templateId, variantId, slotNumber, offset: start } = input;
-  const { slots, estimateConfigurations, gemstoneCompatibility } = await readPublicRingCatalogDetails(templateId, read);
-  if (!optionalCertifiedSlots(slots).includes(slotNumber) || !estimateConfigurations.some(({ id }) => id === variantId)) return;
+  const { slots, estimateConfigurations, gemstoneCompatibility } = await readPublicRingCatalogDetails(
+    templateId, read, undefined, { includeRequiredGemstones: true },
+  );
+  if (!optionalCertifiedSlots(slots, { includeRequired: true }).includes(slotNumber) ||
+      !estimateConfigurations.some(({ id }) => id === variantId)) return;
   if (gemstoneCompatibility.state !== "complete") throw new Error("Gemstone compatibility is incomplete");
   const options = new Set(gemstoneCompatibility.stones.filter((stone) =>
     stone.variantId === variantId && stone.slotNumber === slotNumber && stone.isCertified && stone.inStock !== false)

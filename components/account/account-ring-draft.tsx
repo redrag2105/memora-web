@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
-import { ringDraftView } from "@/lib/account-ring-draft";
+import { ringDraftView, type ringDraftPatch } from "@/lib/account-ring-draft";
 
 const endpoint = "/api/account/orders/ring-draft";
-const failure = z.object({ error: z.string().max(300) });
+const failure = z.object({ error: z.string().max(300), code: z.literal("VERSION_CONTENT_CHANGED").optional() });
 const saved = z.object({ state: z.literal("saved") });
 const noResponse = "The ring draft could not be loaded. Try again.";
 type Draft = z.infer<typeof ringDraftView>;
@@ -15,22 +15,25 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
 }) {
   const request = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const formElement = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState<Draft>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [refreshRequired, setRefreshRequired] = useState(false);
-  const revisionChanged = draft && draft.revision !== revision;
+  const [reloadDraft, setReloadDraft] = useState(false);
+  const openedAtRevision = useRef(revision);
+  const revisionChanged = draft && openedAtRevision.current !== revision;
   const stale = refreshRequired || revisionChanged;
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => { if (draft) heading.current?.focus(); }, [draft]);
 
-  async function run(body?: { targetSize?: number; memoryEnabled?: boolean }) {
+  async function run(body?: Pick<z.infer<typeof ringDraftPatch>, "targetSize" | "memoryEnabled" | "gemstoneSelections">) {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
     setError("");
-    setRefreshRequired(false);
+    setReloadDraft(false);
     try {
       const selection = { order, ring, version };
       const response = await fetch(body ? endpoint : `${endpoint}?${new URLSearchParams(selection)}`, {
@@ -41,8 +44,10 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
       const data: unknown = await response.json();
       controller.signal.throwIfAborted();
       if (!response.ok) {
-        setError(failure.safeParse(data).data?.error ?? noResponse);
-        setRefreshRequired(response.status === 409 || Boolean(body && response.status >= 500));
+        const issue = failure.safeParse(data).data;
+        setError(issue?.error ?? noResponse);
+        setRefreshRequired(response.status === 409 || Boolean(body && response.status >= 500) || Boolean(draft && !body));
+        setReloadDraft((response.status === 409 && issue?.code === "VERSION_CONTENT_CHANGED") || Boolean(draft && !body));
         if ([401, 403, 404, 410].includes(response.status)) {
           setDraft(undefined);
           onDirtyChange?.(false);
@@ -59,10 +64,17 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
       }
       const result = ringDraftView.parse(data);
       if (result.version !== version) throw new Error(noResponse);
+      openedAtRevision.current = revision;
+      setRefreshRequired(false);
+      formElement.current?.reset();
       setDraft(result);
+      onDirtyChange?.(false);
     } catch {
       if (!controller.signal.aborted) setError(body ? "The save could not be confirmed. Refresh the draft before editing again." : noResponse);
-      if (body && !controller.signal.aborted) setRefreshRequired(true);
+      if ((body || draft) && !controller.signal.aborted) {
+        setRefreshRequired(true);
+        setReloadDraft(true);
+      }
     } finally {
       request.current = null;
       if (!controller.signal.aborted) setPending(false);
@@ -77,17 +89,20 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
     const memoryEnabled = form.has("memory");
     const sizeChanged = targetSize !== undefined && targetSize !== draft.targetSize;
     const memoryChanged = memoryEnabled !== draft.memoryEnabled;
-    if (!sizeChanged && !memoryChanged) {
-      setError("Change the size or Digital Memory before saving.");
+    const gemstoneSelections = changedGemstones(form, draft);
+    if (!sizeChanged && !memoryChanged && !gemstoneSelections?.length) {
+      setError("Choose a change before saving.");
       return;
     }
-    void run({ ...(sizeChanged && { targetSize }), ...(memoryChanged && { memoryEnabled }) });
+    void run({ ...(sizeChanged && { targetSize }), ...(memoryChanged && { memoryEnabled }),
+      ...(gemstoneSelections?.length && { gemstoneSelections }) });
   }
 
   return <div className="mt-4" aria-busy={pending}>
-    {draft ? <form className="grid gap-3 border-t border-customer-border/30 py-4" onSubmit={submit} onChange={(event) => {
+    {draft ? <form ref={formElement} key={draft.revision} className="grid gap-3 border-t border-customer-border/30 py-4" onSubmit={submit} onChange={(event) => {
       const fields = new FormData(event.currentTarget);
-      onDirtyChange?.((fields.has("size") && Number(fields.get("size")) !== draft.targetSize) || fields.has("memory") !== draft.memoryEnabled);
+      onDirtyChange?.((fields.has("size") && Number(fields.get("size")) !== draft.targetSize) ||
+        fields.has("memory") !== draft.memoryEnabled || changedGemstones(fields, draft).length > 0);
     }}>
       <h4 ref={heading} tabIndex={-1} className="font-semibold">Edit ring draft</h4>
       {draft.sizeRange && <label className="grid w-full max-w-44 gap-1 font-medium">
@@ -98,6 +113,14 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
         <span className="text-xs font-normal text-ring-primary/75">Available size range {draft.sizeRange.min}–{draft.sizeRange.max}</span>
       </label>}
       {!draft.sizeRange && <p>Size editing is unavailable for this ring.</p>}
+      {draft.gemstoneSlots?.map((stone) => <label key={stone.slotNumber} className="grid min-w-0 gap-1 font-medium">
+        Gemstone · Slot {stone.slotNumber}
+        <select name={`gemstone-${stone.slotNumber}`} defaultValue={stone.gemstoneOptionId} disabled={pending || stale}
+          className="min-h-10 w-full rounded-lg border border-ring-primary/20 bg-white px-3 py-2">
+          <option value={stone.gemstoneOptionId}>{stone.optionName}</option>
+          {stone.options.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>)}
       <label className="flex items-start gap-2">
         <input name="memory" type="checkbox" defaultChecked={draft.memoryEnabled} disabled={pending || stale} className="mt-1 accent-ring-primary" />
         Include Digital Memory
@@ -105,10 +128,14 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
       <div className="flex flex-wrap gap-2">
         {!stale && <button type="submit" className={buttonClass} disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>}
         <button type="button" className={buttonClass} disabled={pending} onClick={() => {
+          if (reloadDraft || revisionChanged) {
+            void run();
+            return;
+          }
           setDraft(undefined); setError(""); onDirtyChange?.(false);
           if (stale) onSaved();
         }}>
-          {stale ? "Refresh ring" : "Cancel"}
+          {reloadDraft || revisionChanged ? "Reload latest draft" : stale ? "Refresh ring" : "Cancel"}
         </button>
       </div>
     </form> : <button type="button" className={buttonClass} disabled={pending} onClick={() => stale ? onSaved() : void run()}>
@@ -117,4 +144,11 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
     {error && <p role="alert" className="mt-2 wrap-anywhere text-red-800">{error}</p>}
     {revisionChanged && <p role="alert" className="mt-2 text-sm">This draft changed. Refresh the ring before saving.</p>}
   </div>;
+}
+
+function changedGemstones(form: FormData, draft: Draft) {
+  return draft.gemstoneSlots?.flatMap(({ slotNumber, gemstoneOptionId }) => {
+    const option = form.get(`gemstone-${slotNumber}`);
+    return typeof option === "string" && option !== gemstoneOptionId ? [{ slotNumber, gemstoneOptionId: option }] : [];
+  }) ?? [];
 }

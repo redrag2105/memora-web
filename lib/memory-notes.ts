@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { MemoryCard } from "./memory-cards.ts";
 import { memoryPhotoGallery, memoryPhotoKeyType } from "./memory-photo.ts";
+import { memoryMediaItemsSchema } from "./memory-media.ts";
 
 const title = z.string().max(400).refine((value) => [...value].length <= 200).optional();
 const text = z.string().min(1).max(32_000).refine((value) => value.trim().length > 0);
@@ -14,6 +15,7 @@ const maximumItems = 200;
 export const memoryNotesSchema = z.object({
   cardId: z.uuid(), notes: z.array(noteSchema).max(maximumItems), expiresAt: z.int().positive().optional(), edit: editSchema.optional(),
   photos: memoryPhotoGallery.optional(),
+  media: memoryMediaItemsSchema.optional(),
 });
 export const memoryNoteEditInput = editSchema.extend({ cardId: z.uuid().transform((value) => value.toLowerCase()), title, text }).strict();
 export type MemoryNote = z.infer<typeof noteSchema>;
