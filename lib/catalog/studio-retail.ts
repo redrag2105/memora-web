@@ -61,11 +61,21 @@ export const studioEstimateSchema = z.object({
   carePlan: retailCarePlanQuote.optional(),
 });
 
-export function studioCartDraftIds(values: readonly string[]) {
+function normalizeRingIds(values: readonly string[]) {
   return [...new Set(values.flatMap((value) => {
     const id = z.uuid().safeParse(value).data;
     return id ? [id.toLowerCase()] : [];
-  }))].slice(0, 2);
+  }))];
+}
+
+export function studioCartDraftIds(values: readonly string[]) {
+  return normalizeRingIds(values).slice(0, 2);
+}
+
+export function exactCheckoutDraftIds(values: readonly string[]) {
+  if (values.length < 1 || values.length > 2) return [];
+  const ids = normalizeRingIds(values);
+  return ids.length === values.length ? ids : [];
 }
 
 export function studioCartHref(ids: readonly string[]) {
@@ -76,7 +86,7 @@ export function studioCartHref(ids: readonly string[]) {
 }
 
 export function cartCheckoutHref(ids: readonly string[], resumeGuest = false, origin?: "studio") {
-  const draftIds = studioCartDraftIds(ids);
+  const draftIds = exactCheckoutDraftIds(ids);
   if (!draftIds.length) return "/cart";
   const query = new URLSearchParams(draftIds.map((id) => ["ring", id]));
   if (resumeGuest) query.set("resume", "guest");

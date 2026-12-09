@@ -1,7 +1,8 @@
 "use client";
 
-import { readStudioSelection } from "@/lib/catalog/studio-retail";
-import { retainCartSelection } from "@/lib/catalog/cart-selection";
+import { exactCheckoutDraftIds, readStudioSelection } from "@/lib/catalog/studio-retail";
+import { allCartDraftIds, retainCartSelection, toggleCartSelection } from "@/lib/catalog/cart-selection";
+import { CartRemovalScopeChanged, cartRemovalMessage, removeCartSelection } from "@/lib/catalog/cart-removal";
 import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/components/shop/designer/studio-cart-add";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -29,6 +30,7 @@ export const guestCartCheckIssueLabels = {
 export const guestCartPendingLabels = {
   size: "Updating estimate…",
   remove: "Removing ring…",
+  bulkRemove: "Removing selected rings…",
   duplicate: "Duplicating ring…",
   abandon: "Emptying guest cart…",
   review: "Checking estimates…",
@@ -36,11 +38,11 @@ export const guestCartPendingLabels = {
 type Action = keyof typeof guestCartPendingLabels;
 type Change =
   | { kind: "size"; item: GuestCartItem; size: number }
-  | { kind: "duplicate" | "remove"; item: GuestCartItem }
+  | { kind: "duplicate"; item: GuestCartItem }
+  | { kind: "remove"; item: GuestCartItem }
   | { kind: "abandon"; cartId: string };
 const changeSuccess = {
   size: "Ring estimate updated.",
-  remove: "Ring removed.",
   duplicate: "Ring copied to your cart.",
   abandon: "Guest cart cleared.",
 };
@@ -155,6 +157,7 @@ export function useGuestCart(preserveOnRefresh = false) {
   }, [load]);
 
   async function change(action: Change) {
+    if (action.kind === "remove") return removeRings([action.item.draftId]);
     if (active.current || editorRequest.current || state.phase !== "ready" || refreshFailed) return;
     if (action.kind === "abandon" && (state.cart.id !== action.cartId || !state.cart.items.length)) return;
     const controller = new AbortController();
@@ -165,7 +168,7 @@ export function useGuestCart(preserveOnRefresh = false) {
     try {
       if (action.kind === "abandon") await abandonGuestCart(action.cartId, controller.signal);
       else if (action.kind === "duplicate") await duplicateGuestCartItem(state.cart.id, action.item, controller.signal);
-      else await changeGuestCartItem(action.item, controller.signal, action.kind === "size" ? action.size : undefined);
+      else await changeGuestCartItem(action.item, controller.signal, action.size);
       confirmed = true;
       const cart = await loadGuestCart(controller.signal);
       if (active.current !== controller) return;
@@ -176,7 +179,7 @@ export function useGuestCart(preserveOnRefresh = false) {
       closeSize();
       setReview(null);
       setSelected((previous) => retainCartSelection(previous, cart.items));
-      setFeedback({ text: changeSuccess[action.kind], focus: action.kind === "remove" || action.kind === "abandon" });
+      setFeedback({ text: changeSuccess[action.kind], focus: action.kind === "abandon" });
     } catch (error) {
       if (active.current !== controller || controller.signal.aborted) return;
       if (!confirmed && error instanceof GuestCartRequestError && ["invalid-selection", "rate-limit"].includes(error.code)) {
@@ -187,6 +190,58 @@ export function useGuestCart(preserveOnRefresh = false) {
           ? { ...result, message: "The change was confirmed. Refresh to see the updated cart.", meaningful: true }
           : result);
       }
+    } finally {
+      if (active.current === controller) {
+        active.current = null;
+        setPending(null);
+      }
+    }
+  }
+
+  async function removeRings(ids: readonly string[]) {
+    if (!preserveOnRefresh || active.current || editorRequest.current || refreshFailed || feedback?.error ||
+        state.phase !== "ready" || !ids.length) return;
+    const initial = state.cart;
+    if (ids.some((id) => !initial.items.some((item) => item.draftId === id))) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
+    closeSize();
+    setPending(ids.length > 1 ? "bulkRemove" : "remove");
+    setFeedback(null);
+    setReview(null);
+    let expiry: GuestCartRequestError | undefined;
+    try {
+      const result = await removeCartSelection({
+        ids, initial: state.cart, signal, view: (cart) => cart, canRemove: () => true,
+        read: loadGuestCart,
+        remove: async (cart, id, request) => {
+          const item = cart.items.find(({ draftId }) => draftId === id);
+          if (!item) throw new Error(unavailable);
+          await changeGuestCartItem(item, request);
+          return loadGuestCart(request);
+        },
+        failure: (error) => {
+          if (error instanceof GuestCartRequestError) {
+            if (["guest-expired", "cart-expired"].includes(error.code)) { expiry = error; return "session"; }
+            if (error.status === 401 || error.status === 403) return "session";
+            if (error.code === "changed" && error.status === 409) return "changed";
+          }
+          return "stop";
+        },
+      });
+      signal.throwIfAborted();
+      setState({ phase: "ready", cart: result.cart });
+      setSelected((previous) => retainCartSelection(previous, result.cart.items));
+      setFeedback({ text: cartRemovalMessage(result.removed, result.failed) + (result.refreshRequired ? " Refresh your cart before trying again." : ""),
+        error: result.refreshRequired, focus: true });
+    } catch (error) {
+      if (signal.aborted) return;
+      if (expiry) {
+        setSelected([]);
+        setState(cartError(expiry));
+      } else if (error instanceof CartRemovalScopeChanged) void load("current", undefined, true);
+      else setFeedback({ text: "Removal could not be confirmed. Refresh your cart before trying again.", error: true, focus: true });
     } finally {
       if (active.current === controller) {
         active.current = null;
@@ -243,7 +298,8 @@ export function useGuestCart(preserveOnRefresh = false) {
   }
 
   async function checkEstimates() {
-    if (active.current || editorRequest.current || state.phase !== "ready" || !selected.length) return;
+    if (active.current || editorRequest.current || state.phase !== "ready" || !exactCheckoutDraftIds(selected).length ||
+        retainCartSelection(selected, state.cart.items).length !== selected.length) return;
     const controller = new AbortController();
     active.current = controller;
     setFeedback(null);
@@ -268,16 +324,24 @@ export function useGuestCart(preserveOnRefresh = false) {
   }
 
   function toggleSelection(draftId: string) {
-    if (active.current || editorRequest.current) return;
-    setSelected((previous) => {
-      if (previous.includes(draftId)) return previous.filter((id) => id !== draftId);
-      return previous.length < 2 ? [...previous, draftId] : previous;
-    });
+    if (active.current || editorRequest.current || state.phase !== "ready") return;
+    setSelected((previous) => toggleCartSelection(previous, draftId, state.cart.items, preserveOnRefresh ? undefined : 2));
     setReview(null);
+  }
+
+  function selectAll() {
+    if (preserveOnRefresh && !active.current && !editorRequest.current && state.phase === "ready") {
+      setSelected(allCartDraftIds(state.cart.items));
+    }
+  }
+
+  function clearSelection() {
+    if (preserveOnRefresh && !active.current && !editorRequest.current) setSelected([]);
   }
 
   const previewPrice = useCallback((draftId: string, signal: AbortSignal) => state.phase === "ready"
     ? reviewGuestCart(state.cart, [draftId], signal, true) : Promise.resolve(undefined), [state]);
 
-  return { state, pending, feedback, selected, review, sizeEditor, load, refreshing, refreshFailed, change, openSize, closeSize, saveSize, checkEstimates, toggleSelection, previewPrice };
+  return { state, pending, feedback, selected, review, sizeEditor, load, refreshing, refreshFailed, change, openSize, closeSize,
+    saveSize, checkEstimates, toggleSelection, selectAll, clearSelection, removeRings, previewPrice };
 }

@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { CustomerState } from "@/components/ui/customer-feedback";
 import { cartCheckoutHref } from "@/lib/catalog/studio-retail";
+import { cartSelectionMode } from "@/lib/catalog/cart-selection";
 import { formatVND } from "@/lib/formatters";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
@@ -72,13 +73,22 @@ export function CartLayout({ count, notice, toolbar, items, busy, summary }: {
   );
 }
 
-export function CartSkeleton() {
+export function CartSkeleton({ guest = false }: { guest?: boolean } = {}) {
   return <>
     <span role="status" className="sr-only">Loading your cart…</span>
-    <CartLayout busy toolbar={
-      <div aria-hidden className="flex h-11 items-center justify-between gap-4 motion-safe:animate-[pulse_1.65s_ease-in-out_infinite]">
+    <CartLayout busy notice={guest && (
+      <div aria-hidden className="grid gap-2 rounded-[14px] border border-customer-border/30 bg-customer-surface px-4 py-4 motion-safe:animate-[pulse_1.65s_ease-in-out_infinite]">
+        <span className="h-4 w-40 rounded bg-customer-disabled" />
+        <span className="h-4 w-60 max-w-full rounded bg-customer-disabled" />
+      </div>
+    )} toolbar={
+      <div aria-hidden className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 motion-safe:animate-[pulse_1.65s_ease-in-out_infinite]">
         <span className="h-6 w-24 rounded bg-customer-disabled" />
-        <span className="h-5 w-32 rounded bg-customer-disabled" />
+        <div className="flex h-11 items-center gap-3">
+          <span className="size-4 rounded bg-customer-disabled" />
+          <span className="h-4 w-16 rounded bg-customer-disabled" />
+          <span className="h-5 w-28 rounded bg-customer-disabled" />
+        </div>
       </div>
     } items={<><CartCardSkeleton /><CartCardSkeleton /></>} summary={<>
       <div aria-hidden className={cn(summaryPanel, "grid gap-3 motion-safe:animate-[pulse_1.65s_ease-in-out_infinite]")}>
@@ -115,15 +125,17 @@ export function CartError({ message, children }: { message?: string; children: R
   </div>;
 }
 
-export function CartSummary({ selected, total, disabled, checking }: {
-  selected: string[]; total: number | null; disabled: boolean; checking: boolean;
+export function CartSummary({ selected, total, disabled, checking, blocker }: {
+  selected: string[]; total: number | null; disabled: boolean; checking: boolean; blocker?: string;
 }) {
   const label = <>Continue to checkout <ArrowRight size={16} aria-hidden /></>;
-  const helper = !selected.length ? "Select a ring to continue."
-    : checking ? "Checking the latest price…"
-      : total === null ? "Estimated price is unavailable. Refresh your cart to try again."
-        : disabled ? "Checkout will be available when your cart is ready."
-          : "We’ll check the latest price at checkout.";
+  const mode = cartSelectionMode(selected.length);
+  const excess = selected.length - 2;
+  const helper = mode === "EMPTY" ? "Select a ring to continue."
+    : mode === "BULK_ONLY" ? `Up to two rings per order. Deselect ${excess} ${excess === 1 ? "ring" : "rings"} to continue.`
+      : blocker ?? (checking ? "Checking the latest price…"
+        : disabled ? "Checkout will be available when your cart is ready." : "We’ll check the latest price at checkout.");
+  const href = mode === "CHECKOUT" && !blocker && !disabled && !checking && cartCheckoutHref(selected);
   return <div className={summaryPanel}>
     <h2 className="font-serif text-3xl">Order summary</h2>
     <p className="mt-1 text-sm text-customer-muted">{selected.length ? `${selected.length} ${selected.length === 1 ? "ring" : "rings"} selected` : "No rings selected"}</p>
@@ -131,11 +143,12 @@ export function CartSummary({ selected, total, disabled, checking }: {
       <span className="text-sm text-customer-muted">Estimated total</span>
       <span className="min-w-0 text-xl font-semibold wrap-anywhere tabular-nums">{total === null ? "—" : formatVND(total)}</span>
     </div>
-    {selected.length && !disabled ?
+    {href && href !== "/cart" ?
       <Button asChild variant="customer-primary" size="customer" className="w-full">
-        <Link href={cartCheckoutHref(selected)}>{label}</Link>
+        <Link href={href}>{label}</Link>
       </Button> :
       <Button type="button" disabled variant="customer-primary" size="customer" className="w-full">{label}</Button>}
-    <p className="mt-2.5 text-center text-sm text-customer-muted" role="status">{helper}</p>
+    <p className={cn("mt-2.5 text-center text-sm", mode === "BULK_ONLY" ? "text-customer-warning" : "text-customer-muted")}
+      role="status">{helper}</p>
   </div>;
 }

@@ -8,9 +8,9 @@ const card = "grid min-w-0 grid-cols-[auto_3.5rem_minmax(0,1fr)] items-start gap
 const image = "relative grid aspect-square place-items-center overflow-hidden rounded-lg bg-customer-disabled/75 sm:row-span-2";
 const placeholder = "rounded bg-customer-border/15";
 
-export function CartItemCard({ name, price, selected, onToggle, disableToggle, physical, services, actions, children }: {
+export function CartItemCard({ name, price, selected, onToggle, disableToggle, checkoutUnavailable, physical, services, actions, children }: {
   name: string; price: number | null; selected: boolean; onToggle?: () => void;
-  disableToggle?: boolean; physical: string[]; services: string[]; actions: ReactNode; children?: ReactNode;
+  disableToggle?: boolean; checkoutUnavailable?: boolean; physical: string[]; services: string[]; actions: ReactNode; children?: ReactNode;
 }) {
   return <article className={cn(card, selected ? "border-customer-accent" : "border-customer-border/35",
     "motion-safe:transition-colors motion-safe:duration-180")}>
@@ -33,7 +33,7 @@ export function CartItemCard({ name, price, selected, onToggle, disableToggle, p
       <h3 className="mb-1 font-serif text-[1.4rem] leading-[1.12] font-medium wrap-anywhere sm:text-[1.625rem]">{name}</h3>
       <Metadata items={physical} label="Ring configuration" />
       {!!services.length && <Metadata items={services} label="Personalization and services" />}
-      {!onToggle && <p className="mt-1 text-sm text-customer-muted">Unavailable for checkout</p>}
+      {checkoutUnavailable && <p className="mt-1 text-sm text-customer-muted">Unavailable for checkout</p>}
     </div>
     <div className="col-span-full min-w-0 border-t border-customer-border/25 pt-1 sm:col-span-1 sm:col-start-3">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

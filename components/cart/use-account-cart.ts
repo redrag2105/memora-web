@@ -1,6 +1,6 @@
 "use client";
 
-import { readStudioSelection, studioCartDraftIds } from "@/lib/catalog/studio-retail";
+import { exactCheckoutDraftIds, readStudioSelection } from "@/lib/catalog/studio-retail";
 import { loadGuestCart } from "@/lib/catalog/guest-cart-client";
 import { canResumeGuestCheckout, clearGuestCheckout } from "@/lib/catalog/guest-checkout-return";
 import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/components/shop/designer/studio-cart-add";
@@ -8,7 +8,8 @@ import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/comp
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { accountClient, AccountRequestError, accountSessionChanged, getAccountSessionChannel, withAccountSessionLock } from "@/lib/account-client";
-import { retainCartSelection } from "@/lib/catalog/cart-selection";
+import { allCartDraftIds, canSelectAccountRing, retainCartSelection, toggleCartSelection } from "@/lib/catalog/cart-selection";
+import { CartRemovalScopeChanged, cartRemovalMessage, removeCartSelection } from "@/lib/catalog/cart-removal";
 import {
   accountCartDuplicateInput, accountCartDuplicateResult, accountCartRemoveInput, accountCartRemoveResult,
   accountCartReviewInput, accountCartReviewResult,
@@ -30,7 +31,7 @@ type State = Ready | { phase: "loading" } | { phase: "signed-out" } | { phase: "
 type EstimateSelection = z.infer<typeof accountCartReviewInput>;
 type DuplicateSelection = z.infer<typeof accountCartDuplicateInput>;
 type RemoveSelection = z.infer<typeof accountCartRemoveInput>;
-type Change = { draftId: string; action: "copy" | "remove" };
+type Change = "copy" | "remove";
 
 class CartRequestError extends Error {
   constructor(message: string, readonly status: number) {
@@ -74,10 +75,10 @@ async function claimReviewedGuestCart(claimKey: string, revision: string, signal
 async function restoreGuestCheckout(account: AccountCartView, signal: AbortSignal, confirmed: boolean) {
   const query = new URLSearchParams(window.location.search);
   const raw = query.getAll("ring");
-  const ids = studioCartDraftIds(raw);
+  const ids = exactCheckoutDraftIds(raw);
   const missing = ids.filter((id) => !account.cart.items.some(({ draftId }) => draftId === id));
   const { claimKey } = account;
-  if (query.get("resume") !== "guest" || query.has("purchase") ||
+  if (query.get("resume") !== "guest" || query.has("purchase") || !ids.length ||
       ids.length !== raw.length || !missing.length || !claimKey ||
       (!confirmed && !canResumeGuestCheckout(ids))) return account;
 
@@ -168,7 +169,10 @@ export function useAccountCart(checkoutOnly = false) {
           setSelected(purchase && !purchase.error
             ? purchase.draftIds.filter((id) => eligible.some(({ draftId }) => draftId === id))
             : readStudioSelection(eligible));
-        } else setSelected((previous) => retainCartSelection(previous, eligible));
+        } else {
+          const sameCart = lastReady.current?.account.cart.id === account.cart.id;
+          setSelected((previous) => sameCart ? retainCartSelection(previous, account.cart.items.filter(canSelectAccountRing)) : []);
+        }
         if (savedDraftId && account.cart.items.some(({ draftId }) => draftId === savedDraftId)) {
           setFeedback({ message: "A copy of the shared design was added to your cart." });
         }
@@ -242,42 +246,78 @@ export function useAccountCart(checkoutOnly = false) {
     }
   }
 
-  async function changeRing(action: Change["action"], draftId: string) {
+  async function changeRing(action: Change, draftId: string) {
+    if (action === "remove") return removeRings([draftId]);
     if (state.phase !== "ready" || current.current || feedback?.error) return;
     const item = state.account.cart.items.find((candidate) => candidate.draftId === draftId);
     const copyKey = item?.duplicateKey;
-    const removeKey = item?.removeKey;
-    if (!item || (action === "copy" ? !copyKey : !removeKey)) return;
+    if (!item || !copyKey) return;
     const controller = new AbortController();
     current.current = controller;
     const { signal } = controller;
-    setChanging({ draftId, action });
+    setChanging("copy");
     setFeedback(null);
     setReview(null);
     setReviewError(null);
-    const uncertain = action === "copy" ? copyUncertain : removeUncertain;
     try {
       const { account, message } = await withAccountSessionLock(async () => {
-        if (action === "copy") {
-          if (!copyKey) throw new Error(uncertain);
-          const result = await cartRequest(`${accountCartPath}/duplicate`, signal, accountCartDuplicateResult, uncertain,
-            { draftId, duplicateKey: copyKey, requestId: crypto.randomUUID() });
-          const copied = result.cart.items.find((candidate) => candidate.draftId === result.copiedDraftId);
-          if (!copied || copied.draftId === draftId) throw new Error(uncertain);
-          return { account: result, message: copied.estimatedPrice === item.estimatedPrice
-            ? "Ring copied to your cart." : "Ring copied to your cart with an updated estimate." };
-        }
-        if (!removeKey) throw new Error(uncertain);
-        const result = await cartRequest(`${accountCartPath}/items`, signal, accountCartRemoveResult, uncertain, { draftId, removeKey });
-        if (result.draftId !== draftId || result.cart.items.some((candidate) => candidate.draftId === draftId)) throw new Error(uncertain);
-        return { account: result, message: result.outcome === "removed" ? "Ring removed from your cart." : "This ring is no longer in your cart." };
+        const result = await cartRequest(`${accountCartPath}/duplicate`, signal, accountCartDuplicateResult, copyUncertain,
+          { draftId, duplicateKey: copyKey, requestId: crypto.randomUUID() });
+        const copied = result.cart.items.find((candidate) => candidate.draftId === result.copiedDraftId);
+        if (!copied || copied.draftId === draftId) throw new Error(copyUncertain);
+        return { account: result, message: copied.estimatedPrice === item.estimatedPrice
+          ? "Ring copied to your cart." : "Ring copied to your cart with an updated estimate." };
       });
       if (signal.aborted) return;
       setState({ ...state, account });
-      setSelected((previous) => retainCartSelection(previous, account.cart.items.filter((candidate) => candidate.reviewKey)));
-      setFeedback({ message, focus: action === "remove" });
+      setSelected((previous) => retainCartSelection(previous, account.cart.items.filter(canSelectAccountRing)));
+      setFeedback({ message });
     } catch (error) {
-      if (!signal.aborted) setFeedback({ error: true, message: error instanceof Error ? error.message : uncertain });
+      if (!signal.aborted) setFeedback({ error: true, message: error instanceof Error ? error.message : copyUncertain });
+    } finally {
+      if (current.current === controller) {
+        current.current = null;
+        setChanging(null);
+      }
+    }
+  }
+
+  async function removeRings(ids: readonly string[]) {
+    if (checkoutOnly || state.phase !== "ready" || current.current || feedback?.error ||
+        !ids.length || ids.some((id) => !state.account.cart.items.some((item) => item.draftId === id && item.removeKey))) return;
+    const controller = new AbortController();
+    current.current = controller;
+    const { signal } = controller;
+    setChanging("remove");
+    setFeedback(null);
+    setReview(null);
+    setReviewError(null);
+    try {
+      const session = await accountClient.session();
+      if (session.state !== "signed-in" || session.account.id !== owner.current) throw new CartRemovalScopeChanged();
+      const result = await withAccountSessionLock(() => removeCartSelection({
+        ids, initial: state.account, signal, view: ({ cart }) => cart,
+        canRemove: ({ cart }, id) => cart.items.some((item) => item.draftId === id && item.removeKey),
+        read: (request) => cartRequest(accountCartPath, request, accountCartViewSchema, unavailable),
+        remove: async ({ cart }, draftId, request) => {
+          const removeKey = cart.items.find((item) => item.draftId === draftId)?.removeKey;
+          if (!removeKey) throw new Error(removeUncertain);
+          const receipt = await cartRequest(`${accountCartPath}/items`, request, accountCartRemoveResult, removeUncertain, { draftId, removeKey });
+          if (receipt.draftId !== draftId) throw new Error(removeUncertain);
+          return receipt;
+        },
+        failure: (error) => error instanceof CartRequestError && [401, 403].includes(error.status) ? "session"
+          : error instanceof CartRequestError && error.status === 409 ? "changed" : "stop",
+      }));
+      signal.throwIfAborted();
+      setState({ ...state, account: result.cart });
+      setSelected((previous) => retainCartSelection(previous, result.cart.cart.items.filter(canSelectAccountRing)));
+      setFeedback({ message: cartRemovalMessage(result.removed, result.failed) + (result.refreshRequired ? ` ${removeUncertain}` : ""),
+        error: result.refreshRequired, focus: true });
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof CartRemovalScopeChanged) void refresh(undefined, false, true);
+      else setFeedback({ error: true, focus: true, message: removeUncertain });
     } finally {
       if (current.current === controller) {
         current.current = null;
@@ -287,18 +327,25 @@ export function useAccountCart(checkoutOnly = false) {
   }
 
   function toggleSelection(draftId: string) {
-    if (current.current || state.phase !== "ready" || reviewError?.refreshCart ||
-        !state.account.cart.items.some((item) => item.draftId === draftId && item.reviewKey)) return;
-    setSelected((previous) => {
-      if (previous.includes(draftId)) return previous.filter((id) => id !== draftId);
-      return previous.length < 2 ? [...previous, draftId] : previous;
-    });
+    if (current.current || state.phase !== "ready" || reviewError?.refreshCart) return;
+    const eligible = state.account.cart.items.filter(checkoutOnly ? (item) => Boolean(item.reviewKey) : canSelectAccountRing);
+    setSelected((previous) => toggleCartSelection(previous, draftId, eligible, checkoutOnly ? 2 : undefined));
     setReview(null);
     setReviewError(null);
   }
 
+  function selectAll() {
+    if (!checkoutOnly && !current.current && state.phase === "ready") {
+      setSelected(allCartDraftIds(state.account.cart.items.filter(canSelectAccountRing)));
+    }
+  }
+
+  function clearSelection() {
+    if (!checkoutOnly && !current.current) setSelected([]);
+  }
+
   async function checkEstimates() {
-    if (current.current || state.phase !== "ready" || !selected.length || reviewError?.refreshCart || feedback?.error) return;
+    if (current.current || state.phase !== "ready" || !exactCheckoutDraftIds(selected).length || reviewError?.refreshCart || feedback?.error) return;
     const selection = state.account.cart.items.flatMap(({ draftId, reviewKey }) =>
       reviewKey && selected.includes(draftId) ? [{ draftId, reviewKey }] : []);
     if (selection.length !== selected.length) return;
@@ -332,5 +379,6 @@ export function useAccountCart(checkoutOnly = false) {
       { selected: [{ draftId, reviewKey: item.reviewKey }], preview: true });
   }, [state]);
 
-  return { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected, review, reviewing, reviewError, toggleSelection, checkEstimates, previewPrice };
+  return { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected, review, reviewing, reviewError,
+    toggleSelection, selectAll, clearSelection, removeRings, checkEstimates, previewPrice };
 }

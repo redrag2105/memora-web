@@ -2,8 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
-import { displayedCartEstimate, selectedCartEstimate } from "@/lib/catalog/cart-selection";
+import { canSelectAccountRing, cartCheckoutBlock, displayedCartEstimate, selectAllState, selectedCartEstimate } from "@/lib/catalog/cart-selection";
 import { CartError, CartLayout, CartSkeleton, CartSummary, EmptyCart, cartAction } from "@/components/cart/cart-layout";
 import { CartItemOptions, CartSelection } from "@/components/cart/cart-controls";
 import { CartItemCard } from "@/components/cart/cart-item-card";
@@ -11,7 +12,7 @@ import { canEditPlainGuestDraft } from "@/lib/catalog/guest-cart";
 import { DesignCodeTicket } from "@/components/cart/design-code-ticket";
 import { useAccountCart } from "@/components/cart/use-account-cart";
 import { useCartPrices, type CartPrice } from "@/components/cart/use-cart-prices";
-import { studioCartHref } from "@/lib/catalog/studio-retail";
+import { exactCheckoutDraftIds, studioCartHref } from "@/lib/catalog/studio-retail";
 import { accountSignInHref } from "@/lib/account-destination";
 import { guestCartPendingLabels, useGuestCart } from "@/components/cart/use-guest-cart";
 import {
@@ -40,7 +41,8 @@ function ringServices(personalization?: string, memory?: boolean, care?: string)
 }
 
 export default function CartPage() {
-  const { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected, toggleSelection, previewPrice } = useAccountCart();
+  const { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected,
+    toggleSelection, selectAll, clearSelection, removeRings, previewPrice } = useAccountCart();
   const items = state.phase === "ready" ? state.account.cart.items : [];
   const { prices, pending: priceRequests } = useCartPrices(items.filter(({ reviewKey }) => reviewKey).map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
@@ -54,6 +56,10 @@ export default function CartPage() {
   const cartLocked = refreshing || claiming || changing !== null;
   const estimateBlocked = cartLocked || feedback?.error;
   const selectedTotal = selectedCartEstimate(selected, items, prices);
+  const blocker = cartCheckoutBlock(selected, items.map((item) => ({ ...item, canCheckout: Boolean(item.reviewKey) })), prices, selectedTotal);
+  const selectable = items.filter(canSelectAccountRing);
+  const checked = selectAllState(selected, selectable);
+  const removableCount = items.filter((item) => item.removeKey && selected.includes(item.draftId)).length;
   const ticket = state.phase === "ready" &&
     <DesignCodeTicket scope="account" disabled={Boolean(estimateBlocked)} onSaved={(id) => void refresh(id)} />;
   return (
@@ -61,7 +67,10 @@ export default function CartPage() {
       count={state.phase === "ready" ? items.length : undefined}
       busy={cartLocked}
       toolbar={state.phase === "ready" && items.length > 0 &&
-        <CartSelection count={selected.length} refreshing={refreshing} locked={cartLocked} refresh={() => void refresh()} />}
+        <CartSelection scope="account" selected={selected} selectable={selectable.length > 0} checked={checked}
+          toggleAll={checked === true ? clearSelection : selectAll}
+          removableCount={removableCount} remove={removeRings} removing={changing === "remove"}
+          refreshing={refreshing} locked={cartLocked} stale={Boolean(feedback?.error)} refresh={() => void refresh()} />}
       items={<>
         {state.phase === "error" && <CartError message={state.access ? state.message : undefined}>
           <button type="button" className={cartButton} onClick={() => void refresh()}>Try again</button>
@@ -71,6 +80,9 @@ export default function CartPage() {
           {feedback && <p ref={feedbackRef} tabIndex={feedback.focus ? -1 : undefined}
             role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-customer-error")}>{feedback.message}</p>}
           {refreshing && <p role="status" className="text-sm text-customer-muted">Refreshing your cart…</p>}
+          {changing && <p role="status" className="text-sm text-customer-muted">
+            {changing === "remove" ? "Removing rings…" : "Duplicating ring…"}
+          </p>}
           {claiming && <p role="status" className="text-sm">Moving guest rings and checking your carts…</p>}
           {state.guestError && <p role="status" className="text-sm text-ring-primary/75">{state.guestError}</p>}
           {guest?.revision && <section aria-labelledby="guest-rings-title" className={customerUi.panel}>
@@ -103,8 +115,8 @@ export default function CartPage() {
             const price = prices[item.draftId];
             return <CartItemCard key={item.draftId} name={item.templateName}
               price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
-              selected={selectedItem} onToggle={item.reviewKey ? () => toggleSelection(item.draftId) : undefined}
-              disableToggle={estimateBlocked || (!selectedItem && selected.length >= 2)}
+              selected={selectedItem} onToggle={canSelectAccountRing(item) ? () => toggleSelection(item.draftId) : undefined}
+              disableToggle={cartLocked} checkoutUnavailable={!item.reviewKey}
               physical={ringDetails(item.materialName, item.targetSize, item.gemstoneCount)}
               services={ringServices(accountPackageName[item.personalizationPackage], item.memoryEnabled,
                 item.hasMaintenance ? (item.maintenancePlan ? retailCarePlanLabel : "Care plan included") : undefined)}
@@ -122,7 +134,7 @@ export default function CartPage() {
         </>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && <>
-        <CartSummary selected={selected} total={selectedTotal} disabled={Boolean(estimateBlocked)}
+        <CartSummary selected={selected} total={blocker ? null : selectedTotal} blocker={blocker} disabled={Boolean(estimateBlocked)}
           checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}
       </>}
@@ -133,7 +145,7 @@ export default function CartPage() {
 function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
   const {
     state, pending, feedback, selected, sizeEditor, load, refreshing, refreshFailed, change, openSize, closeSize, saveSize,
-    previewPrice, toggleSelection,
+    previewPrice, toggleSelection, selectAll, clearSelection, removeRings,
   } = useGuestCart(true);
   const items = state.phase === "ready" ? state.cart.items : [];
   const expiresAt = state.phase === "ready" ? state.cart.expiresAt : undefined;
@@ -143,9 +155,11 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
     if (feedback?.focus && document.activeElement === document.body) feedbackRef.current?.focus({ preventScroll: true });
   }, [feedback]);
   const total = selectedCartEstimate(selected, items, prices);
+  const blocker = cartCheckoutBlock(selected, items.map((item) => ({ ...item, canCheckout: true })), prices, total);
+  const checked = selectAllState(selected, items);
   const cartLocked = refreshing || pending !== null || sizeEditor?.phase === "loading";
   const stale = refreshFailed || Boolean(feedback?.error);
-  if (state.phase === "loading") return <CartSkeleton />;
+  if (state.phase === "loading") return <CartSkeleton guest />;
   const ticket = state.phase === "ready" &&
     <DesignCodeTicket scope="guest" disabled={cartLocked || stale} onSaved={(id) => void load("current", id)} />;
 
@@ -156,15 +170,21 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
       notice={items.length > 0 && (canSignIn || expiresAt) && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[14px] border border-customer-border/30 bg-customer-surface px-4 py-3 text-sm sm:px-5">
         <div className="min-w-0 space-y-0.5">
           {canSignIn && <p className="font-semibold">Save your rings for later</p>}
-          {expiresAt && <p className="text-customer-muted">Guest cart expires <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</p>}
+          <p className="text-customer-muted">
+            {canSignIn && (selected.length > 2 ? "Sign in to review transferring your entire guest cart. Your selection will reset. " :
+              "Sign in to review transferring your guest cart. ")}
+            {expiresAt && <>Guest cart expires on <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</>}
+          </p>
         </div>
-        {canSignIn && <Link href={accountSignInHref(studioCartHref(selected))} className={cn(cartAction, "-ml-2.5 text-left sm:ml-0")}>
-          Sign in to review moving these rings
+        {canSignIn && <Link href={accountSignInHref(studioCartHref(exactCheckoutDraftIds(selected)))} className={cn(cartAction, "-ml-2.5 text-left sm:ml-0")}>
+          Sign in <ArrowRight aria-hidden size={16} />
         </Link>}
       </div>}
       toolbar={state.phase === "ready" && items.length > 0 &&
-        <CartSelection key={state.cart.id} count={selected.length} refreshing={refreshing} locked={cartLocked}
-          refresh={() => void load("current")} clearLocked={stale}
+        <CartSelection key={state.cart.id} scope="guest" selected={selected} selectable checked={checked}
+          toggleAll={checked === true ? clearSelection : selectAll} removableCount={selected.length}
+          remove={removeRings} removing={pending === "bulkRemove" || pending === "remove"}
+          refreshing={refreshing} locked={cartLocked} stale={stale} refresh={() => void load("current")}
           clear={() => void change({ kind: "abandon", cartId: state.cart.id })} />}
       items={<>
         {state.phase === "error" && (
@@ -195,7 +215,7 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
               name={item.templateName}
               price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
               selected={selectedItem}
-              disableToggle={cartLocked || stale || (!selectedItem && selected.length >= 2)}
+              disableToggle={cartLocked}
               onToggle={() => toggleSelection(item.draftId)}
               physical={ringDetails(item.materialName, item.targetSize, gemstoneCount)}
               services={ringServices(packageName, item.configuration?.memoryEnabled, item.maintenancePlan ? retailCarePlanLabel : undefined)}
@@ -247,7 +267,7 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
         {!items.length && ticket && <div className="mx-auto max-w-96">{ticket}</div>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && (<>
-        <CartSummary selected={selected} total={total} disabled={cartLocked || stale}
+        <CartSummary selected={selected} total={blocker ? null : total} blocker={blocker} disabled={cartLocked || stale}
           checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}
       </>)}

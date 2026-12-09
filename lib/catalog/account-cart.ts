@@ -31,7 +31,7 @@ const itemSummary = z.object({
   maintenancePlan: z.literal(retailCarePlanCode).optional(),
 });
 const itemView = itemSummary.extend({ draftId: z.uuid(), reviewKey: digest.optional(), duplicateKey: digest.optional(), removeKey: digest.optional() });
-const cartView = z.object({ items: z.array(itemView), totalEstimatedPrice: money });
+const cartView = z.object({ id: z.uuid().optional(), items: z.array(itemView), totalEstimatedPrice: money });
 export const accountCartViewSchema = z.object({ cart: cartView, claimKey: digest.optional() });
 export const guestClaimPreviewSchema = z.object({ items: z.array(itemSummary), revision: digest.optional() });
 export const cartClaimResultSchema = accountCartViewSchema.extend({

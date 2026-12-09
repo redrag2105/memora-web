@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -81,7 +81,7 @@ export function CartItemOptions({ scope, draftId, name, disabled, sharingDisable
   const shareLocked = disabled || Boolean(sharingDisabled);
   const previewLink = useDesignCodeAction({ scope, draftId, disabled: shareLocked, purpose: "PREVIEW_LINK" });
   const designCode = useDesignCodeAction({ scope, draftId, disabled: shareLocked });
-  return <CartOptions label={`More options for ${name}`} disabled={disabled} duplicate={duplicate}
+  return <CartOptions label={`Ring options for ${name}`} disabled={disabled} duplicate={duplicate}
     share={!sharingDisabled && <>
       <DesignCodeActions action={previewLink} />
       <DesignCodeActions action={designCode} />
@@ -93,13 +93,51 @@ export function CartItemOptions({ scope, draftId, name, disabled, sharingDisable
     }} />;
 }
 
-export function CartSelection({ count, refreshing, locked, refresh, clear, clearLocked }: {
-  count: number; refreshing: boolean; locked: boolean; refresh: () => void; clear?: () => void; clearLocked?: boolean;
+export function CartSelection({ selected, selectable, checked, toggleAll, remove, removableCount, removing, scope, refreshing, locked, stale, refresh, clear }: {
+  selected: readonly string[]; selectable: boolean;
+  checked: boolean | "mixed"; toggleAll: () => void; remove: (ids: readonly string[]) => void; removableCount: number;
+  removing: boolean; scope: "account" | "guest";
+  refreshing: boolean; locked: boolean; stale: boolean; refresh: () => void; clear?: () => void;
 }) {
-  return <div className="flex flex-wrap items-center justify-between gap-x-2">
-    <h2 className="font-serif text-2xl">Your rings</h2>
-    <div className="ml-auto flex items-center gap-1">
-      <p aria-live="polite" className="mr-1 text-sm text-customer-muted">{count} of 2 selected</p>
+  const [confirmation, setConfirmation] = useState<readonly string[]>([]);
+  const count = selected.length;
+  const confirmedCount = confirmation.length;
+  const selectionChanged = confirmedCount !== count || confirmation.some((id, index) => id !== selected[index]);
+  return <div className="flex flex-wrap items-center justify-between gap-x-3">
+    <h2 className="w-full font-serif text-2xl sm:w-auto">Your rings</h2>
+    <label className="flex min-h-11 items-center gap-2 rounded-md px-1 text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-customer-ink">
+      <input type="checkbox" className="size-5 accent-customer-ink" disabled={locked || !selectable} checked={checked === true}
+        ref={(input) => { if (input) input.indeterminate = checked === "mixed"; }}
+        aria-checked={checked} onChange={toggleAll} />
+      Select all
+    </label>
+    <div className="ml-auto flex min-h-11 flex-wrap items-center justify-end gap-x-1">
+      <p aria-live="polite" className="mr-1 text-sm text-customer-muted">{count} selected</p>
+      <AlertDialog onOpenChange={(open) => { if (open) setConfirmation([...selected]); }}>
+        <AlertDialogTrigger asChild>
+          <Button type="button" variant="customer-tertiary" size="customer"
+            aria-label={`Remove ${count} selected ${count === 1 ? "ring" : "rings"}`} disabled={locked || stale || count === 0 || count !== removableCount}
+            className="px-2 whitespace-nowrap text-customer-error">
+            {removing ? "Removing…" : `Remove (${count})`}
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent appearance="customer">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {confirmedCount} selected {confirmedCount === 1 ? "ring" : "rings"}?</AlertDialogTitle>
+            <AlertDialogDescription>{selectionChanged ? "Your selection changed. Close this dialog and review it again."
+              : confirmedCount === 1 ? "This design will be removed from your cart." : "These designs will be removed from your cart."}
+              {!selectionChanged && scope === "account" && " Any unused Design Codes for the removed designs will be revoked."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep {confirmedCount === 1 ? "ring" : "rings"}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={locked || stale || selectionChanged || count !== removableCount}
+              onClick={() => remove(confirmation)}>
+              Remove {confirmedCount} {confirmedCount === 1 ? "ring" : "rings"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <TooltipProvider><Tooltip>
         <TooltipTrigger asChild>
           <Button type="button" variant="customer-icon" size="customer-icon" aria-label="Refresh cart"
@@ -109,10 +147,12 @@ export function CartSelection({ count, refreshing, locked, refresh, clear, clear
         </TooltipTrigger>
         <TooltipContent>Refresh cart</TooltipContent>
       </Tooltip></TooltipProvider>
-      {clear && <CartOptions label="Manage guest cart" disabled={locked || Boolean(clearLocked)} destructive={{
+      {clear && <CartOptions label="Cart options" disabled={locked || stale} destructive={{
         label: "Clear cart", title: "Clear your guest cart?", description: "All saved rings in this guest cart will be removed.", run: clear,
       }} />}
     </div>
-    {count === 2 && <p className="w-full text-sm text-customer-muted">Deselect a ring to choose another.</p>}
+    {removableCount < count && <p className="w-full text-sm text-customer-muted">
+      {removableCount} of {count} selected rings can be removed. Deselect any ring without a Remove option to continue.
+    </p>}
   </div>;
 }
