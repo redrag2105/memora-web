@@ -2,6 +2,14 @@
 
 Updated 2026-12-09. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
+## Cart redesign and Orders polish
+
+- Cart shares the floating customer navbar, heading scale and content width with Orders. Account and Guest Cart share compact rows, the estimate summary, route and client skeletons, and `AccountFooter`. The footer follows the content in normal flow. Empty and initial error states span the content width.
+- Cart still uses the existing Account and Guest BFF, upstream DESIG-001 and the signed standalone checkout review. Ordinary Cart refresh retains up to two eligible draft IDs. Session changes clear loaded records and their selection. Failed same-session refresh keeps the last view visible with writes and checkout disabled. Authorization failures clear it.
+- Saved estimates remain visible when preview fails. Per-ring feedback distinguishes unavailable previews and price changes. Summary requires an estimate for every selected ring. Design Code, share links, scoped editing, guest size edit and reviewed transfer continue through existing adapters. Generic artwork is used because the current summary lacks an exact verified image.
+- The reported local failure reproduced as `GET /api/account/session` HTTP 503 and `GET /api/account/cart` HTTP 404 `disabled` before any Commerce request or DTO parsing. Created the ignored local `.env` following [FE test setup](FE_TEST_SETUP.md). The dev server on port 5176 now returns HTTP 200 with `signed-out` for the Account session endpoint. Credentialed staging cart verification remains open.
+- Orders uses one stable observer and listener set for the tab indicator. The active label is measured at each transition. Pagination uses the known destination size where metadata permits. Complete-history snapshots expire after two minutes, and manual retry and owner revalidation bypass stale snapshots.
+
 ## Orders Gallery
 
 - `/order-status` uses the existing storefront frame and navigation. Account and Verified Guest Orders share the gallery, summary cards, decorative ring SVGs, filter popover, skeleton, pagination and GSAP motion. The legacy redirects and order, payment, receipt and ring detail URLs use the existing selections.

@@ -13,51 +13,58 @@ export function OrderStatusTabs({ value, onChange }: { value: OrderTab; onChange
   const indicator = useRef<HTMLSpanElement>(null);
   const initialized = useRef(false);
   const tween = useRef<gsap.core.Tween | null>(null);
+  const measureTab = useRef<(animate: boolean) => void>(() => {});
   const { contextSafe } = useGSAP({ scope: strip });
 
   useGSAP(() => {
     const bar = strip.current;
     const slider = indicator.current;
     const viewport = scroller.current;
-    const label = bar?.querySelector<HTMLElement>("[aria-pressed=true] span");
-    if (!bar || !slider || !label || !viewport) return;
+    if (!bar || !slider || !viewport) return;
+    let geometry = { viewport: 0, x: 0, width: 0 };
     const measure = contextSafe((animate: boolean) => {
+      const label = bar.querySelector<HTMLElement>("[aria-pressed=true] span");
+      if (!label) return;
       const rect = label.getBoundingClientRect();
       const x = rect.left - bar.getBoundingClientRect().left;
       const visible = viewport.getBoundingClientRect();
+      const next = { viewport: visible.width, x, width: rect.width };
+      const changed = next.viewport !== geometry.viewport || next.x !== geometry.x || next.width !== geometry.width;
+      geometry = next;
       const edge = rect.left < visible.left ? rect.left - visible.left - 3 :
         rect.right > visible.right ? rect.right - visible.right + 3 : 0;
-      const moving = animate && initialized.current && !prefersReducedMotion();
+      const reduced = prefersReducedMotion();
+      const moving = animate && initialized.current && !reduced;
       if (edge) viewport.scrollBy({ left: edge, behavior: moving ? "smooth" : "instant" });
+      if (initialized.current && !changed && !(reduced && tween.current?.isActive())) return;
       tween.current?.kill();
       const position = { x, width: rect.width, opacity: 1 };
       if (moving) tween.current = gsap.to(slider, { ...position, ease: "power3.out", duration: 0.32, overwrite: true });
-      else gsap.set(slider, position);
+      else {
+        tween.current = null;
+        gsap.set(slider, position);
+      }
       initialized.current = true;
     });
-    measure(true);
+    measureTab.current = measure;
     const resize = () => measure(false);
-    let measuredWidth = viewport.clientWidth;
-    let measuredLabel = bar.getBoundingClientRect().width;
-    const observer = new ResizeObserver(() => {
-      const width = viewport.clientWidth;
-      const labelWidth = bar.getBoundingClientRect().width;
-      if (width !== measuredWidth || labelWidth !== measuredLabel) resize();
-      measuredWidth = width;
-      measuredLabel = labelWidth;
-    });
+    const observer = new ResizeObserver(resize);
     observer.observe(viewport);
     observer.observe(bar);
+    bar.querySelectorAll("button").forEach((button) => observer.observe(button));
     document.fonts.addEventListener("loadingdone", resize);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     reducedMotion.addEventListener("change", resize);
     return () => {
       tween.current?.kill();
+      initialized.current = false;
+      measureTab.current = () => {};
       observer.disconnect();
       document.fonts.removeEventListener("loadingdone", resize);
       reducedMotion.removeEventListener("change", resize);
     };
-  }, { dependencies: [value], scope: strip });
+  }, { scope: strip });
+  useGSAP(() => { measureTab.current(true); }, { dependencies: [value], scope: strip });
 
   return (
     <div ref={scroller} data-lenis-prevent className="min-w-0 overflow-x-auto overscroll-x-contain [scrollbar-width:none]">

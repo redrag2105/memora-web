@@ -15,7 +15,7 @@ const statuses = new Map<string, Status>(Object.entries({
   AWAITING_P2: { label: "Awaiting production payment", tab: "progress", tone: "warning" },
   AWAITING_P3: { label: "Awaiting final payment", tab: "progress", tone: "warning" },
   DESIGN_IN_PROGRESS: { label: "Design in progress", tab: "progress", tone: "progress" },
-  PRODUCTION_AUTHORIZED: { label: "Production authorized", tab: "progress", tone: "progress" },
+  PRODUCTION_AUTHORIZED: { label: "Approved for production", tab: "progress", tone: "progress" },
   IN_PRODUCTION: { label: "In production", tab: "progress", tone: "progress" },
   READY_FOR_HANDOVER: { label: "Ready for handover", tab: "ready", tone: "success" },
   COMPLETED: { label: "Completed", tab: "completed", tone: "success" },

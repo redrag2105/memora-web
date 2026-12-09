@@ -8,7 +8,7 @@ const failure = z.object({ code: z.string(), error: z.string().min(1).max(250) }
 
 export class GuestCartRequestError extends Error {
   readonly code: string;
-  constructor(code: string, message: string) {
+  constructor(code: string, message: string, readonly status?: number) {
     super(message);
     this.code = code;
   }
@@ -36,8 +36,8 @@ async function send<T>(
     signal.throwIfAborted();
     if (!response.ok) {
       const result = failure.safeParse(payload);
-      if (result.success) throw new GuestCartRequestError(result.data.code, result.data.error);
-      throw fallback;
+      if (result.success) throw new GuestCartRequestError(result.data.code, result.data.error, response.status);
+      throw new GuestCartRequestError(fallback.code, fallback.message, response.status);
     }
     const result = schema.safeParse(payload);
     if (!result.success) throw fallback;

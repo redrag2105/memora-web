@@ -46,7 +46,7 @@ export function OrderGallery({ guest = false, initial, initialStatus, onAccessLo
   guest?: boolean; initial: AccountOrdersPage; initialStatus?: OrderListStatus; onAccessLost: () => void;
 }) {
   const query = readGalleryQuery(new URLSearchParams(useOrdersLocation()));
-  const { page, state, knownPages, retry } = useOrderGalleryData(guest, initial, initialStatus, query, onAccessLost);
+  const { page, state, knownPages, pendingCount, retry } = useOrderGalleryData(guest, initial, initialStatus, query, onAccessLost);
   const results = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const [searchReset, setSearchReset] = useState(0);
@@ -112,7 +112,7 @@ export function OrderGallery({ guest = false, initial, initialStatus, onAccessLo
       <span role="status" className="sr-only">{busy ? "Loading orders…" : ""}</span>
       <div aria-busy={busy} className="mt-5 scroll-mt-24">
         <div ref={results}>
-          {busy && <OrderGallerySkeleton />}
+          {busy && <OrderGallerySkeleton count={pendingCount || 6} />}
           {state === "limited" && <CustomerState title="Could not search the full order history"
             description={`We can search up to ${orderHistoryPageLimit * orderListLimit} orders when the history is available. Retry or clear filters to browse by page.`}>
             <Button type="button" variant="customer-secondary" size="customer" onClick={retry}>Retry</Button>
@@ -129,7 +129,7 @@ export function OrderGallery({ guest = false, initial, initialStatus, onAccessLo
             </ul>
           ) : <EmptyOrders query={query} clear={clear} />)}
         </div>
-        {(Boolean(countText) || (knownPages ?? 0) > 1) && (
+        {(Boolean(countText) || (knownPages ?? 0) > 1 || (busy && pendingCount > 0)) && (
           <footer className="mt-4 flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <p aria-live="polite" className="text-sm text-customer-muted tabular-nums">{busy ? "Updating orders…" : countText}</p>
             <OrderPagination page={query.page} total={knownPages ?? 0} select={paginate} />

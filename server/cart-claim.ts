@@ -160,7 +160,9 @@ export async function readAccountCart(request: Request) {
   } catch (cause) {
     return cause instanceof CartUpstreamError && cause.status === 401
       ? error(401, "account-session", "Refresh your account session to view your cart.")
-      : error(502, "unavailable", unavailable);
+      : cause instanceof CartUpstreamError && cause.status === 403
+        ? error(403, "forbidden", "Your account cannot access this cart.")
+        : error(502, "unavailable", unavailable);
   }
 }
 

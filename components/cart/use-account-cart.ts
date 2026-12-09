@@ -7,7 +7,8 @@ import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/comp
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { accountClient, accountSessionChanged, getAccountSessionChannel, withAccountSessionLock } from "@/lib/account-client";
+import { accountClient, AccountRequestError, accountSessionChanged, getAccountSessionChannel, withAccountSessionLock } from "@/lib/account-client";
+import { retainCartSelection } from "@/lib/catalog/cart-selection";
 import {
   accountCartDuplicateInput, accountCartDuplicateResult, accountCartRemoveInput, accountCartRemoveResult,
   accountCartReviewInput, accountCartReviewResult,
@@ -25,7 +26,7 @@ const removeUncertain = "Removal could not be confirmed. Refresh your cart befor
 const accountCartPath = "/api/account/cart";
 const guestClaimPath = "/api/guest/cart/claim";
 type Ready = { phase: "ready"; account: AccountCartView; guest: GuestClaimPreview | null; guestError?: string };
-type State = Ready | { phase: "loading" } | { phase: "signed-out" } | { phase: "error"; message: string };
+type State = Ready | { phase: "loading" } | { phase: "signed-out" } | { phase: "error"; message: string; access?: boolean };
 type EstimateSelection = z.infer<typeof accountCartReviewInput>;
 type DuplicateSelection = z.infer<typeof accountCartDuplicateInput>;
 type RemoveSelection = z.infer<typeof accountCartRemoveInput>;
@@ -102,17 +103,31 @@ export function useAccountCart(checkoutOnly = false) {
   const [review, setReview] = useState<AccountCartReview | null>(null);
   const [reviewError, setReviewError] = useState<{ message: string; refreshCart: boolean } | null>(null);
   const chooseStudioRings = useRef(true);
+  const owner = useRef<string | undefined>(undefined);
+  const lastReady = useRef<Ready | undefined>(undefined);
+  const [refreshing, setRefreshing] = useState(false);
+  useEffect(() => { lastReady.current = state.phase === "ready" ? state : undefined; }, [state]);
 
-  const refresh = useCallback(async (savedDraftId?: string, confirmGuestCheckout = false) => {
+  const refresh = useCallback(async (savedDraftId?: string, confirmGuestCheckout = false, resetSession = false) => {
+    if (!checkoutOnly && current.current && !resetSession) return;
+    let retain = !checkoutOnly && !resetSession && Boolean(lastReady.current);
     current.current?.abort();
     const controller = new AbortController();
     current.current = controller;
     const { signal } = controller;
-    setState({ phase: "loading" });
+    if (resetSession) {
+      owner.current = undefined;
+      lastReady.current = undefined;
+      if (!checkoutOnly) chooseStudioRings.current = false;
+    }
+    if (!retain) {
+      setSelected([]);
+      setState({ phase: "loading" });
+    }
+    setRefreshing(retain);
     setClaiming(false);
     setChanging(null);
     setFeedback(null);
-    setSelected([]);
     setReviewing(false);
     setReview(null);
     setReviewError(null);
@@ -120,8 +135,18 @@ export function useAccountCart(checkoutOnly = false) {
       const session = await accountClient.session();
       signal.throwIfAborted();
       if (session.state === "signed-out") {
+        owner.current = undefined;
+        setSelected([]);
         setState({ phase: "signed-out" });
         return;
+      }
+      if (owner.current !== session.account.id) {
+        retain = false;
+        owner.current = session.account.id;
+        if (!checkoutOnly) {
+          setSelected([]);
+          setState({ phase: "loading" });
+        }
       }
       await waitForStudioCart();
       const loaded = await cartRequest(accountCartPath, signal, accountCartViewSchema, unavailable);
@@ -136,30 +161,42 @@ export function useAccountCart(checkoutOnly = false) {
       }
       if (!signal.aborted) {
         setState(next);
-        if (checkoutOnly || chooseStudioRings.current) {
+        const eligible = account.cart.items.filter((item) => item.reviewKey);
+        if (checkoutOnly || chooseStudioRings.current && !resetSession) {
           chooseStudioRings.current = false;
-          const eligible = account.cart.items.filter((item) => item.reviewKey);
           const purchase = readStudioCheckout();
           setSelected(purchase && !purchase.error
             ? purchase.draftIds.filter((id) => eligible.some(({ draftId }) => draftId === id))
             : readStudioSelection(eligible));
-        }
+        } else setSelected((previous) => retainCartSelection(previous, eligible));
         if (savedDraftId && account.cart.items.some(({ draftId }) => draftId === savedDraftId)) {
           setFeedback({ message: "A copy of the shared design was added to your cart." });
         }
       }
     } catch (error) {
-      if (!signal.aborted) setState({ phase: "error", message: error instanceof Error ? error.message : unavailable });
+      if (signal.aborted) return;
+      const access = (error instanceof CartRequestError || error instanceof AccountRequestError) &&
+        (error.status === 401 || error.status === 403);
+      if (retain && !access) setFeedback({ error: true, message: "Couldn't refresh your cart. Try again." });
+      else {
+        setSelected([]);
+        setState({ phase: "error", message: error instanceof Error ? error.message : unavailable, access });
+      }
     } finally {
-      if (current.current === controller) current.current = null;
+      if (current.current === controller) {
+        current.current = null;
+        setRefreshing(false);
+      }
     }
   }, [checkoutOnly]);
 
   useEffect(() => {
     const account = getAccountSessionChannel();
     const guest = getGuestSessionChannel();
-    const onAccount = ({ data }: MessageEvent<unknown>) => { if (data === accountSessionChanged) void refresh(); };
-    const onGuest = ({ data }: MessageEvent<unknown>) => { if (data === guestSessionChanged) void refresh(); };
+    const onAccount = ({ data }: MessageEvent<unknown>) => { if (data === accountSessionChanged) void refresh(undefined, false, true); };
+    const onGuest = ({ data }: MessageEvent<unknown>) => {
+      if (data === guestSessionChanged) void refresh(undefined, false, true);
+    };
     void refresh();
     const onStudioCart = () => { if (!current.current) void refresh(); };
     window.addEventListener(studioCartSettled, onStudioCart);
@@ -167,6 +204,7 @@ export function useAccountCart(checkoutOnly = false) {
     guest?.addEventListener("message", onGuest);
     return () => {
       current.current?.abort();
+      current.current = null;
       window.removeEventListener(studioCartSettled, onStudioCart);
       account?.removeEventListener("message", onAccount);
       guest?.removeEventListener("message", onGuest);
@@ -236,7 +274,7 @@ export function useAccountCart(checkoutOnly = false) {
       });
       if (signal.aborted) return;
       setState({ ...state, account });
-      setSelected((previous) => previous.filter((id) => account.cart.items.some((candidate) => candidate.draftId === id && candidate.reviewKey)));
+      setSelected((previous) => retainCartSelection(previous, account.cart.items.filter((candidate) => candidate.reviewKey)));
       setFeedback({ message, focus: action === "remove" });
     } catch (error) {
       if (!signal.aborted) setFeedback({ error: true, message: error instanceof Error ? error.message : uncertain });
@@ -294,5 +332,5 @@ export function useAccountCart(checkoutOnly = false) {
       { selected: [{ draftId, reviewKey: item.reviewKey }], preview: true });
   }, [state]);
 
-  return { state, refresh, claim, claiming, changeRing, changing, feedback, selected, review, reviewing, reviewError, toggleSelection, checkEstimates, previewPrice };
+  return { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected, review, reviewing, reviewError, toggleSelection, checkEstimates, previewPrice };
 }

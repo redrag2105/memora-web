@@ -7,3 +7,7 @@ export function storefrontNavigation(pathname: string) {
   if (["/", "/collection", "/about", "/blog"].includes(pathname)) return "overlay";
   return "reserved";
 }
+
+export function storefrontNavbarFloatsAtTop(pathname: string) {
+  return pathname === "/order-status" || pathname === "/cart";
+}
