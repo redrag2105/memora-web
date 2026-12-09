@@ -2,7 +2,7 @@
 
 Updated 2026-12-09. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
-## Editorial Studio refinement
+## Editorial Studio and Orders
 
 - The desktop ruler and transparent 3D stage share one champagne background with a translucent configuration panel. GSAP animates the ruler from fixed positions. Tablet and mobile use the same step state in a compact rail.
 - Gemstones browse by position and category independently from each ring's saved selection. Certified rows use published names and shapes. Size adjustment reflects only the current matching estimate. Gateway verified zero fees for sizes 11, 12, 12.5 and 13 on the Bar Ring Yellow Gold 18K NONE configuration. A positive fee was tested with a controlled response.
@@ -10,6 +10,8 @@ Updated 2026-12-09. Scope `bioring-web`. Use [Portal main flows](../../bioring-w
 - Studio keeps one independent selection per compatible gemstone position on each ring. The Canvas draws all selected positions on their published GLB anchors and scales oversize previews to fit the authorized footprints. Estimate, Cart and Edit Design keep the full set of position, option and certificate identities. Production fit and live authenticated draft writes still need acceptance.
 - Studio reuses package and care prices from a stable reference configuration. The standard size displays Included immediately. The live ring estimate still checks the exact options and size. Gateway quoted 22,500,000 VND for Sapphire and Lab Diamond in positions 1 and 2 on the Bar Ring Yellow Gold 18K, size 12, NONE.
 - Live Chromium verified two mounted stones, per-position replacement and removal, duplicate certificate prevention, and fixed-price reuse after size changes. Scoped lint, TypeScript and all 468 tests passed. [Gemstone preview evidence](EDITORIAL_STUDIO_REPORT.md#gemstone-preview-trên-glb)
+
+- Order status uses an editorial Journal and an action-first Account/Guest detail with the existing quote/payment checks, ring version identity, guest access and handover permissions. Scoped lint, TypeScript, 470 tests, Webpack production build and Chromium fixture QA passed. Live protected writes still need staging acceptance. [Orders handoff](EDITORIAL_ORDERS_REPORT.md)
 
 ## Working tree recovery
 

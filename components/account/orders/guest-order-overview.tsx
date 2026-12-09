@@ -1,0 +1,109 @@
+import { useState, type ReactNode, type Ref } from "react";
+import { AccountOrderClaim } from "@/components/account/account-order-claim";
+import { OrderPayOsPayment } from "@/components/account/order-pay-os-payment";
+import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
+import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
+import { PreProductionCancellation } from "@/components/account/pre-production-cancellation";
+import { canStartOrderClaim } from "@/lib/account-claim-submission";
+import { productionAuthorizationStatus } from "@/lib/order-production-lock";
+import { canReviewDirectCancellation } from "@/lib/pre-production-cancellation";
+import { postLockCancellationOrderStatus } from "@/lib/order-cancellation";
+import { orderQuoteToReview } from "@/lib/orders/order-customer-status";
+import type { GuestOrderView } from "@/lib/guest-orders";
+import { actionClass as buttonClass, primaryAction, label } from "./account-order-records";
+import { OrderDetailLayout, OrderDisclosure, OrderRingRow, OrderSection, detailSection as panelClass, orderMoney as money } from "./order-detail-layout";
+import { OrderHandover, orderHasHandover } from "./order-handover";
+import type { LoadGuestOrder, Selection } from "./guest-order-view";
+
+function GuestRingClaim({ orderId, ringNo, target }: { orderId: string; ringNo: number; target: { ringItemId: string; versionId: string } }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-2">
+      <button type="button" className={buttonClass} aria-expanded={open} aria-label={`${open ? "Close claim form" : "Start a claim"} for ring ${ringNo}`}
+        onClick={() => setOpen(!open)}>{open ? "Close claim form" : "Start a claim"}</button>
+      {open && <AccountOrderClaim audience="guest" orderId={orderId} {...target} buttonClass={buttonClass} />}
+    </div>
+  );
+}
+
+
+export function GuestOrderOverview({ result, selection, load, pending, heading, back }: {
+  result: GuestOrderView; selection: Selection; pending: boolean; heading: Ref<HTMLHeadingElement>; back: ReactNode;
+  load: LoadGuestOrder;
+}) {
+  const { order } = result;
+  const handover = orderHasHandover(order, result.storeHandoverStatusAvailable);
+  const showPayment = result.paymentsAvailable && (order.status === "READY_FOR_HANDOVER" || order.status === "AWAITING_P1");
+  const authorization = productionAuthorizationStatus.safeParse(order.status).success;
+  const authorizationPending = order.status === "AWAITING_FINAL_CONFIRMATION";
+  const activeCancellation = result.cancellation && ["REQUESTED", "PROCESSING", "REFUND_PENDING"].includes(result.cancellation.status);
+  const support = Boolean(result.cancellation) || canReviewDirectCancellation(order.status, "guest") ||
+    postLockCancellationOrderStatus.safeParse(order.status).success;
+  const currentQuote = result.quotes.state === "ready" ? orderQuoteToReview(order.status, result.quotes.value) : undefined;
+  const cancellation = <OrderCancellationRequest key={`request-${order.id}`} actor="guest" orderId={order.id}
+    orderStatus={order.status} current={result.cancellation} buttonClass={buttonClass} panelClass={panelClass} />;
+  const priorityHandover = handover && order.status === "READY_FOR_HANDOVER";
+  const receiving = handover && <OrderHandover order={order} scope="guest" pickupAvailable={result.storeHandoverStatusAvailable}
+    buttonClass={buttonClass} onGuestAccessExpired={() => load(selection, false)} />;
+  const productionProof = authorization && <OrderProductionAuthorization key={`production-${order.id}`} orderId={order.id} scope="guest"
+    buttonClass={buttonClass} panelClass={panelClass} onGuestAccessExpired={() => load(selection, false)} />;
+  const priority = activeCancellation || currentQuote || showPayment || authorizationPending || priorityHandover ? <>
+    {activeCancellation && cancellation}
+    {currentQuote && <OrderSection id="current-quote" title="Review your final quote">
+      <p className="text-sm">{currentQuote.quoteNo} · Version {currentQuote.versionNo}</p>
+      <button type="button" className={`${primaryAction} mt-3`} disabled={pending}
+        onClick={() => load({ ...selection, quote: { id: currentQuote.id, versionNo: currentQuote.versionNo } })}>Review quote</button>
+    </OrderSection>}
+    {showPayment && <section className="border-t border-ring-accent/70 bg-ring-background-warm px-4 py-4 sm:px-5">
+      <h2 className="font-serif text-2xl font-semibold">Order payment</h2>
+      <OrderPayOsPayment key={order.id} scope="guest" orderId={order.id} buttonClass={primaryAction} />
+    </section>}
+    {authorizationPending && !currentQuote && productionProof}
+    {priorityHandover && receiving}
+  </> : undefined;
+
+  return <OrderDetailLayout order={order} back={back} heading={heading} priority={priority} ringCount={result.rings.length}
+    links={[
+      { id: "order-rings", label: "Your rings" }, { id: "order-payments", label: "Payments & quotes" },
+      ...(handover ? [{ id: "order-handover", label: "Receiving" }] : []),
+      ...(support ? [{ id: "order-support", label: "Order support" }] : []),
+    ]}
+    rings={<OrderSection id="order-rings" title="Your rings">
+      <ul className="divide-y divide-customer-border/35">
+        {result.rings.map((ring) => <OrderRingRow key={ring.itemNo} itemNo={ring.itemNo} name={ring.templateName} multiple={result.rings.length > 1}>
+          {ring.claimTarget && canStartOrderClaim(order) && <GuestRingClaim key={ring.claimTarget.versionId}
+            orderId={order.id} ringNo={ring.itemNo} target={ring.claimTarget} />}
+        </OrderRingRow>)}
+      </ul>
+    </OrderSection>}>
+    {authorization && (!authorizationPending || currentQuote) && <OrderSection id="order-documents" title="Documents">{productionProof}</OrderSection>}
+    {!priorityHandover && receiving}
+    <OrderSection id="order-payments" title="Payments & quotes">
+      <OrderDisclosure title="Quote history">
+        {result.quotes.state === "unavailable" ? <p className="text-sm">Quotes are temporarily unavailable.</p> :
+          !result.quotes.value.length ? <p className="text-sm">No published quotes are available.</p> :
+            <ul className="divide-y divide-customer-border/35 text-sm">
+              {result.quotes.value.filter(({ id }) => id !== currentQuote?.id).map((quote) => (
+                <li key={quote.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0 wrap-anywhere">
+                    <p className="font-semibold">{quote.quoteNo}</p>
+                    <p>Version {quote.versionNo} · {label(quote.status)} · {money(quote.totalAmount, quote.currency)}</p>
+                  </div>
+                  <button type="button" className={buttonClass} aria-label={`View quote ${quote.quoteNo}`} disabled={pending}
+                    onClick={() => load({ ...selection, quote: { id: quote.id, versionNo: quote.versionNo } })}>View quote</button>
+                </li>
+              ))}
+            </ul>}
+      </OrderDisclosure>
+      {result.invoiceAvailable && <button type="button" className={buttonClass} disabled={pending}
+        onClick={() => load({ ...selection, invoice: true })}>View invoice summary</button>}
+      {result.paymentsAvailable && <button type="button" className={buttonClass} disabled={pending}
+        onClick={() => load({ ...selection, payments: true })}>View payment activity</button>}
+    </OrderSection>
+    {support && <OrderSection id="order-support" title="Order support">
+      {!activeCancellation && cancellation}
+      <PreProductionCancellation key={`direct-${order.id}`} audience="guest" orderId={order.id} orderNo={order.orderNo}
+        orderStatus={order.status} buttonClass={buttonClass} panelClass={panelClass} onCheckOrder={() => load(selection, false)} />
+    </OrderSection>}
+  </OrderDetailLayout>;
+}

@@ -14,10 +14,12 @@ import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { currentGalleryQuery } from "./order-gallery-navigation";
 
-export function OrdersHeading({ search }: { search?: React.ReactNode }) {
+export function OrdersHeading({ search, guest = false }: { search?: React.ReactNode; guest?: boolean }) {
   return (
     <header className="flex min-w-0 flex-col gap-4 pt-3 pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:pt-5 sm:pb-5">
-      <CustomerPageHeading className="text-5xl leading-[.95] font-medium sm:text-6xl lg:text-[4.25rem]">My orders</CustomerPageHeading>
+      <CustomerPageHeading className="text-4xl sm:text-5xl" description={search && "Follow your rings from design to delivery."}>
+        {guest ? "Guest orders" : "My orders"}
+      </CustomerPageHeading>
       {search}
     </header>
   );
@@ -56,8 +58,8 @@ export function OrderSearch({ value, reset, onSearch }: { value: string; reset: 
   return (
     <form role="search" className="relative w-full sm:w-78" onSubmit={(event) => { event.preventDefault(); update(draft.value, true); }}>
       <Search aria-hidden size={17} className="pointer-events-none absolute top-3.5 left-4 text-customer-muted" />
-      <Input ref={input} type="text" name="q" aria-label="Find an order" aria-invalid={!valid} aria-describedby={!valid ? errorId : undefined}
-        autoComplete="off" maxLength={120} appearance="customer" placeholder="Find an order..." value={draft.value}
+      <Input ref={input} type="text" name="q" aria-label="Search by order number" aria-invalid={!valid} aria-describedby={!valid ? errorId : undefined}
+        autoComplete="off" maxLength={120} appearance="customer" placeholder="Search by order number" value={draft.value}
         onChange={(event) => update(event.target.value)} className="rounded-full border-customer-border/45 bg-customer-surface pr-12 pl-11 text-sm" />
       {draft.value && (
         <button type="button" aria-label="Clear search" onClick={() => { update("", true); input.current?.focus(); }}

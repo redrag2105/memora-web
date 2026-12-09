@@ -1,4 +1,5 @@
 import type { OrderListStatus } from "../account-orders.ts";
+import type { AccountQuoteSummary } from "../account-order-quote.ts";
 
 export const orderTabs = [
   ["all", "All orders"], ["progress", "In progress"], ["ready", "Ready"],
@@ -24,6 +25,34 @@ const statuses = new Map<string, Status>(Object.entries({
 
 export function orderCustomerStatus(code: string) {
   return statuses.get(code) ?? { label: "Status unavailable", tone: "neutral" as const, tab: undefined };
+}
+
+export function orderJournalAction(code: string) {
+  switch (code) {
+    case "AWAITING_FINAL_CONFIRMATION": return "Review quote";
+    case "AWAITING_P1":
+    case "AWAITING_P2":
+    case "AWAITING_P3": return "Review payment";
+    case "DESIGN_IN_PROGRESS": return "View design progress";
+    case "READY_FOR_HANDOVER": return "View handover";
+    default: return "View order";
+  }
+}
+
+const notes = new Map([
+  ["PENDING_FINAL_QUOTE", "We’re preparing the final quote for your order."],
+  ["IN_PRODUCTION", "Your rings are being crafted. We’ll update this order when they’re ready for the next stage."],
+  ["READY_FOR_HANDOVER", "Check the receiving arrangements for your order."],
+]);
+
+export function orderStageNote(code: string) {
+  return notes.get(code);
+}
+
+export function orderQuoteToReview(status: string, quotes: readonly AccountQuoteSummary[]) {
+  if (status !== "AWAITING_FINAL_CONFIRMATION") return;
+  const issued = quotes.filter((quote) => quote.quoteType === "FINAL" && quote.status === "ISSUED");
+  return issued.length === 1 ? issued[0] : undefined;
 }
 
 const listStatuses: Partial<Record<OrderTab, OrderListStatus>> = {

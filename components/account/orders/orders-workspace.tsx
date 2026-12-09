@@ -12,7 +12,6 @@ import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { cn } from "@/lib/utils";
-import { OrdersHeading } from "./order-gallery-controls";
 import { useOrdersLocation } from "./order-gallery-navigation";
 
 export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabled: boolean; soundwaveEnabled: boolean }) {
@@ -25,7 +24,6 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
   const gallery = readGalleryQuery(params);
   const status = needsOrderHistory(gallery) ? undefined : upstreamOrderStatus(gallery.tab);
   const detail = useRef<HTMLDivElement>(null);
-  const breadcrumb = useRef<HTMLElement>(null);
   const key = [orderId, ringId, paymentId, transactionId, claim].join("/");
   const accessLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-1.5 text-sm" });
 
@@ -34,7 +32,6 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
     if (!orderId || !content) return;
     if (typeof window.history.state?.ordersReturn === "string") {
       window.scrollTo({ top: 0, behavior: "instant" });
-      breadcrumb.current?.focus({ preventScroll: true });
     }
     if (!prefersReducedMotion()) gsap.fromTo(content, { opacity: 0.85, y: 5 }, {
       opacity: 1, y: 0, duration: 0.22, ease: "power2.out", clearProps: "opacity,transform",
@@ -43,23 +40,24 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
 
   return (
     <main className={cn(customerUi.page, "pb-16")}>
-      <div className={cn(customerUi.container, orderId ? "max-w-4xl" : "max-w-[1240px]", "pt-3 sm:pt-4")}>
+      <div className={cn(customerUi.container, "max-w-[1160px] pt-3 sm:pt-5")}>
         <div className="flex flex-wrap items-center justify-between gap-x-4">
-          <nav ref={breadcrumb} tabIndex={-1} aria-label="Breadcrumb" className="flex min-h-11 items-center gap-2.5 text-sm text-customer-muted">
-            <Link href="/profile" className={cn(customerUi.focus, "rounded-sm hover:text-customer-ink")}>Account</Link>
-            <span aria-hidden>/</span>
-            <span aria-current="page" className="font-medium text-customer-ink">Orders</span>
+          <nav aria-label="Breadcrumb" className="flex min-h-11 items-center gap-2.5 text-sm text-customer-muted">
+            {!guest && !orderId && <>
+              <Link href="/profile" className={cn(customerUi.focus, "rounded-sm hover:text-customer-ink")}>Account</Link>
+              <span aria-hidden>/</span>
+            </>}
+            <span className={orderId || guest ? "sr-only" : "font-medium text-customer-ink"}>Orders</span>
           </nav>
           {guestEnabled && (
             <nav aria-label="Orders access" className="flex flex-wrap gap-x-2">
               <Link href={guest ? "/order-status" : "/order-status?view=guest"} prefetch={false} className={accessLink}>
-                {guest ? "View account orders" : "View guest orders"}
+                {guest ? "View account orders" : "Track a guest order"}
               </Link>
               {guest && <Link href="/account/claims?view=guest" prefetch={false} className={accessLink}>View guest claims</Link>}
             </nav>
           )}
         </div>
-        {orderId && <OrdersHeading />}
         <div ref={detail}>
           {guest ? <GuestOrders key={`guest-${orderId ?? "list"}`} initialOrderId={orderId} initialStatus={status} /> :
             <AccountOrders key={`account-${key}`} initialSelection={orderId ? parsed : { page: 1, status }}

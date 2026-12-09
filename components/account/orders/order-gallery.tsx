@@ -10,7 +10,7 @@ import { orderListLimit, type AccountOrdersPage, type OrderListStatus } from "@/
 import { orderTabs } from "@/lib/orders/order-customer-status";
 import { defaultGalleryQuery, galleryHref, needsOrderHistory, readGalleryQuery, type GalleryQuery } from "@/lib/orders/order-gallery-query";
 import { orderHistoryPageLimit, orderPageTotal } from "@/lib/orders/order-history";
-import { OrderGalleryCard, OrderGallerySkeleton, orderGalleryGrid } from "./order-gallery-card";
+import { OrderJournalRow, OrderJournalSkeleton } from "./order-journal-row";
 import { OrderFilterPopover, OrderPagination, OrdersHeading, OrderSearch } from "./order-gallery-controls";
 import { OrderStatusTabs } from "./order-status-tabs";
 import { useOrderGalleryData } from "./order-gallery-client";
@@ -33,12 +33,12 @@ function EmptyOrders({ query, clear }: { query: GalleryQuery; clear: () => void 
   </CustomerState>;
 }
 
-export function OrderGalleryLoading() {
+export function OrderGalleryLoading({ guest = false }: { guest?: boolean } = {}) {
   return <>
-    <OrdersHeading search={<div aria-hidden className="h-11 w-full rounded-full bg-customer-disabled/50 sm:w-78" />} />
+    <OrdersHeading guest={guest} search={<div aria-hidden className="h-11 w-full rounded-full bg-customer-disabled/50 sm:w-78" />} />
     <div aria-hidden className="h-[94px] border-y border-customer-border/25 sm:h-[50px]" />
     <span role="status" className="sr-only">Loading orders…</span>
-    <div aria-busy="true" className="mt-5"><OrderGallerySkeleton /></div>
+    <div aria-busy="true"><OrderJournalSkeleton /></div>
   </>;
 }
 
@@ -49,6 +49,7 @@ export function OrderGallery({ guest = false, initial, initialStatus, onAccessLo
   const { page, state, knownPages, pendingCount, retry } = useOrderGalleryData(guest, initial, initialStatus, query, onAccessLost);
   const results = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
+  const animated = useRef<string | undefined>(undefined);
   const [searchReset, setSearchReset] = useState(0);
   const total = page && orderPageTotal(page);
   const maximumPage = page ? Math.min(page.page, Math.max(1, page.totalPages)) : undefined;
@@ -72,18 +73,22 @@ export function OrderGallery({ guest = false, initial, initialStatus, onAccessLo
     if (!ready || restored.current) return;
     restored.current = true;
     const { ordersScroll, ordersFocus } = window.history.state ?? {};
-    if (typeof ordersScroll === "number") window.scrollTo({ top: ordersScroll, behavior: "instant" });
+    if (typeof ordersScroll === "number") {
+      animated.current = key;
+      window.scrollTo({ top: ordersScroll, behavior: "instant" });
+    }
     if (typeof ordersFocus === "string") {
       const target = results.current?.querySelector<HTMLAnchorElement>(`[data-order-id="${CSS.escape(ordersFocus)}"]`);
       target?.focus({ preventScroll: true });
     }
-  }, [ready]);
+  }, [key, ready]);
 
   useGSAP(() => {
     const content = results.current;
-    if (!ready || !content || prefersReducedMotion()) return;
+    if (!ready || !content || animated.current === key || prefersReducedMotion()) return;
+    animated.current = key;
     gsap.fromTo(content, { opacity: 0.82, y: 5 }, {
-      opacity: 1, y: 0, duration: 0.22, ease: "power2.out", overwrite: true, clearProps: "opacity,transform",
+      opacity: 1, y: 0, duration: 0.2, ease: "power2.out", overwrite: true, clearProps: "opacity,transform",
     });
   }, { scope: results, dependencies: [key, ready], revertOnUpdate: true });
 
@@ -104,15 +109,15 @@ export function OrderGallery({ guest = false, initial, initialStatus, onAccessLo
 
   return (
     <>
-      <OrdersHeading search={<OrderSearch value={query.q} reset={searchReset} onSearch={(q) => change({ q }, true)} />} />
+      <OrdersHeading guest={guest} search={<OrderSearch value={query.q} reset={searchReset} onSearch={(q) => change({ q }, true)} />} />
       <div className="grid min-w-0 border-y border-customer-border/25 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
         <OrderStatusTabs value={query.tab} onChange={(tab) => change({ tab })} />
         <OrderFilterPopover query={query} apply={(filters) => change(filters)} />
       </div>
       <span role="status" className="sr-only">{busy ? "Loading orders…" : ""}</span>
-      <div aria-busy={busy} className="mt-5 scroll-mt-24">
+      <div aria-busy={busy} className="scroll-mt-24">
         <div ref={results}>
-          {busy && <OrderGallerySkeleton count={pendingCount || 6} />}
+          {busy && <OrderJournalSkeleton count={pendingCount || 6} />}
           {state === "limited" && <CustomerState title="Could not search the full order history"
             description={`We can search up to ${orderHistoryPageLimit * orderListLimit} orders when the history is available. Retry or clear filters to browse by page.`}>
             <Button type="button" variant="customer-secondary" size="customer" onClick={retry}>Retry</Button>
@@ -123,8 +128,8 @@ export function OrderGallery({ guest = false, initial, initialStatus, onAccessLo
             <Button type="button" variant="customer-secondary" size="customer" onClick={retry}>Retry</Button>
           </CustomerState>}
           {ready && page && (count ? (
-            <ul aria-label={guest ? "Guest orders" : "Account orders"} className={orderGalleryGrid}>
-              {page.orders.map((order) => <OrderGalleryCard key={order.id} order={order} href={galleryHref(query, guest, order.id)}
+            <ul aria-label={guest ? "Guest orders" : "Account orders"}>
+              {page.orders.map((order) => <OrderJournalRow key={order.id} order={order} href={galleryHref(query, guest, order.id)}
                 open={() => openGalleryOrder(query, guest, order.id)} />)}
             </ul>
           ) : <EmptyOrders query={query} clear={clear} />)}
