@@ -9,6 +9,7 @@ import { retailCarePlanCode } from "../../../../lib/catalog/retail-care-plan.ts"
 import { getAccountConfig } from "../../../../server/account/config.ts";
 import { duplicateDraft, DuplicateDraftUpstreamError } from "../../../../server/cart/duplicate-draft.ts";
 import { CartPriceChanged, quotedRingCartBody } from "../../../../server/cart/quoted-ring.ts";
+import { outOfStockMessage, readCartConflictMessage } from "../../../../server/cart/stock-conflict.ts";
 import { issueCheckoutReview } from "../../../../server/cart/checkout-review.ts";
 import { isGuestCartEnabled, isGuestOrdersEnabled } from "../../../../server/guest/config.ts";
 import { readGuestSession } from "../../../../server/guest/session.ts";
@@ -20,10 +21,12 @@ const conflict = "This ring changed or is no longer in the cart. Refresh the car
 class CartUpstreamError extends Error {
   readonly status: number;
   readonly guest: boolean;
-  constructor(status: number, guest: boolean) {
+  readonly outOfStock: boolean;
+  constructor(status: number, guest: boolean, outOfStock = false) {
     super(unavailable);
     this.status = status;
     this.guest = guest;
+    this.outOfStock = outOfStock;
   }
 }
 
@@ -70,6 +73,7 @@ function replyToFailure(error: unknown, attemptedWrite: boolean) {
   if (error instanceof CartPriceChanged) return issue(409, "price-changed", error.message);
   if (error instanceof CartExpiredError && !attemptedWrite) return issue(409, "cart-expired", error.message);
   if (error instanceof CartUpstreamError || error instanceof PublicRingEstimateError) {
+    if (error instanceof CartUpstreamError && error.outOfStock) return issue(409, "out-of-stock", outOfStockMessage);
     if (error instanceof CartUpstreamError && error.status === 401 && error.guest) {
       return issue(401, "guest-expired", "This guest session has expired.");
     }
@@ -115,6 +119,10 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
       signal,
     });
     if (!response.ok) {
+      if (path.startsWith("/cart/items") && response.status === 409) {
+        const message = await readCartConflictMessage(response);
+        throw new CartUpstreamError(response.status, guest, message === "OUT_OF_STOCK" || message.startsWith("OUT_OF_STOCK:"));
+      }
       void response.body?.cancel().catch(() => undefined);
       throw new CartUpstreamError(response.status, guest);
     }

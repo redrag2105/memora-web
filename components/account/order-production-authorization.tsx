@@ -84,7 +84,8 @@ export function OrderProductionAuthorization({ orderId, scope, panelClass, butto
           </div>
         ) : <p role="status" className="mt-2 wrap-anywhere">
           {view.record.status === "NO_LOCK_RECORDED" ? "This order is still awaiting production authorization."
-            : view.record.blockedReason === "RETRYING" ? "Your confirmation is saved. Production authorization is still being prepared."
+            : view.record.blockedCode === "STOCK_UNAVAILABLE" ? "Your confirmation is saved. The atelier is waiting for materials before production can start."
+              : view.record.blockedReason === "RETRYING" ? "Your confirmation is saved. Production authorization is still being prepared."
               : "Your confirmation is saved. The atelier needs to review an issue before authorizing production."}
         </p>)}
       </div>

@@ -133,7 +133,7 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
           router.replace(href);
           return;
         }
-        if (error?.code && ["cart-changed", "review-expired", "account-session", "notice-changed"].includes(error.code)) setStale(true);
+        if (error?.code && ["cart-changed", "out-of-stock", "review-expired", "account-session", "notice-changed"].includes(error.code)) setStale(true);
         if (!guest && response.status === 401) {
           setStale(true);
           setSignIn(true);

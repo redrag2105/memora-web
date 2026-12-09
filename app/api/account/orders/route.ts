@@ -8,7 +8,7 @@ import {
   accountPickupProgressSchema, customerIdentityRequired, orderListPath, orderListStatusSchema, readAccountOrderDetail,
   readOrderConfirmations, readOrderConsents, readOrderInvoice, readOrderPage, readOrderPayment,
   readOrderPayments, readOrderPersonalizationSources, readOrderPickupProgress, readOrderPickupSession, readOrderQuotes, readOrderReceipt,
-  readOrderRings, readRingReplacementCertificates, readRingVersions,
+  readOrderRings, readRingReplacementCertificates, readRingHistory,
 } from "../../../../lib/account-orders.ts";
 import { readActivePersonalizationEvidence, readFingerprintConstraints } from "../../../../lib/account-ring-constraints.ts";
 import { readSoundwaveSourceSummary, soundwaveSourceScope } from "../../../../lib/account-soundwave-source.ts";
@@ -364,12 +364,12 @@ export async function GET(request: Request) {
       if (!ring) return respond({ error: "This ring is unavailable." }, 404);
       const ringPath = `${path}/items/${ring.id}`;
       const certificatesEligible = order.fulfillmentMode === "PICKUP" && ["READY_FOR_HANDOVER", "COMPLETED"].includes(order.status);
-      const [versions, replacementCertificates] = await Promise.all([
-        read(`${ringPath}/versions`).then((details) => readRingVersions(details, orderId, ring)),
+      const [history, replacementCertificates] = await Promise.all([
+        read(`${ringPath}/versions`).then((details) => readRingHistory(details, orderId, ring)),
         certificatesEligible ? readSection(async () => readRingReplacementCertificates(await read(ringPath), orderId, ring)) : undefined,
       ]);
       return respond({
-        order, ring: { id: ring.id, itemNo: ring.itemNo, templateName: ring.templateName }, versions, replacementCertificates,
+        order, ring: { id: ring.id, itemNo: ring.itemNo, templateName: ring.templateName }, ...history, replacementCertificates,
         ...(ring.personalizationPackage === "SOUNDWAVE" && { soundwaveSourceAvailable: true }),
       });
     }

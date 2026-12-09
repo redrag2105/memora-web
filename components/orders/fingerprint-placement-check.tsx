@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { z } from "zod";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { placementCheckResultSchema, placementCheckViewSchema } from "@/lib/account-placement-check";
+import { accountOrderStatusHref } from "@/lib/account-orders";
+import { FingerprintArtwork } from "./fingerprint-artwork";
 
 type PlacementView = z.output<typeof placementCheckViewSchema>;
 type Result = z.output<typeof placementCheckResultSchema>;
@@ -24,7 +26,7 @@ const endpoint = "/api/account/orders/placement-check";
 const unavailable = "Placement information is temporarily unavailable. Please try again.";
 const signInMessage = "Sign in to check placement for this ring.";
 const errorSchema = z.object({ error: z.string().min(1).max(300) });
-const buttonClass = "inline-flex w-fit items-center rounded-full border border-ring-primary/20 bg-white px-4 py-2.5 text-sm font-semibold hover:border-ring-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:cursor-default disabled:opacity-60";
+const buttonClass = "inline-flex w-fit cursor-pointer items-center rounded-full border border-ring-primary/20 bg-white px-4 py-2.5 text-sm font-semibold transition-colors hover:border-ring-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:cursor-default disabled:opacity-60";
 const inputClass = "mt-1 block w-full rounded-lg border border-ring-primary/20 bg-white px-3 py-2 text-base text-ring-primary focus-visible:outline-2 focus-visible:outline-ring-primary";
 const numberFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 20 });
 
@@ -158,9 +160,10 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
   return (
     <main className="min-h-svh bg-ring-background px-5 py-8 text-ring-primary sm:px-8 sm:py-12">
       <div className="mx-auto max-w-3xl">
-        <Link href="/account/orders" className="text-sm font-semibold underline underline-offset-4">Back to orders</Link>
+        <Link href={accountOrderStatusHref({ orderId, ringId, page: 1 })} className="text-sm font-semibold underline underline-offset-4">Back to ring</Link>
         <h1 className="mt-5 font-serif text-4xl leading-tight sm:text-5xl">Fingerprint placement</h1>
         <p className="mt-3 text-sm text-ring-primary/75">Check the position, size and rotation of your fingerprint engraving.</p>
+        <FingerprintArtwork order={orderId} ring={ringId} version={versionId} buttonClass={buttonClass} onAccepted={() => void load()} />
         <section
           className="mt-6 min-w-0 rounded-2xl border border-ring-primary/12 bg-white/75 p-4 sm:p-6"
           aria-label="Engraving placement"
@@ -220,7 +223,10 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
                   </button>}
                 </div>
               </fieldset>
-              {check.state === "saved" && <p role="status" className="mt-4 text-sm">Placement saved to this ring’s draft.</p>}
+              {check.state === "saved" && <div role="status" className="mt-4 text-sm">
+                <p>Placement saved to this ring’s draft.</p>
+                <Link className={`${buttonClass} mt-3`} href={accountOrderStatusHref({ orderId, ringId, page: 1 })}>Review saved engraving</Link>
+              </div>}
               {check.state === "error" && <p role="alert" className="mt-4 wrap-anywhere text-sm">{check.message}</p>}
               {check.state === "done" && (
                 <div role="status" className="mt-4 wrap-anywhere text-sm">

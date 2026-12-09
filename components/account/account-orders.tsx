@@ -15,6 +15,7 @@ import { AccountOrderTimelinePanel } from "@/components/account/account-order-ti
 import { AccountPickupStatus } from "@/components/account/account-pickup-status";
 import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
 import { AccountRingDraft } from "@/components/account/account-ring-draft";
+import { AccountDesignReview } from "@/components/account/account-design-review";
 import { OrderDeliveryAppointment } from "@/components/account/order-delivery-appointment";
 import { OrderRedeliveryPayment } from "@/components/account/order-redelivery-payment";
 import { ResumePayOs } from "@/components/account/resume-pay-os";
@@ -65,6 +66,8 @@ const knownLabels = new Map(Object.entries({
   AWAITING_P3: "Awaiting final payment", DELIVERY: "Home delivery", PICKUP: "Store pickup", PAYOS: "PayOS",
   P1: "Initial payment", DEPOSIT_P1: "Initial payment", P2: "Production payment", MILESTONE_P2: "Production payment",
   P3: "Final payment", FINAL_P3: "Final payment", FULL_PAYMENT: "Full payment",
+  DRAFT: "Draft", READY_FOR_REVIEW: "Ready to send", SUBMITTED: "Awaiting review", IN_REVIEW: "Under review",
+  MANAGER_APPROVED: "Approved by Memora", CHANGES_REQUESTED: "Changes requested", DISCARDED: "Discarded draft",
 }));
 const personalizationLabels = {
   FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave",
@@ -617,13 +620,18 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
             {view.result.versions.map((version) => (
               <li key={version.id} className="py-3 text-sm">
                 <h3 className="font-semibold">Version {version.versionNo}{version.isCurrent ? " · Current version" : ""}</h3>
-                <p className="mt-1 text-ring-primary/75">Created {orderTime.format(new Date(version.createdAt))}</p>
+                <p className="mt-1 text-ring-primary/75">
+                  {version.status && <>{label(version.status)} · </>}Created {orderTime.format(new Date(version.createdAt))}
+                </p>
                 <dl className="mt-3 grid gap-3 sm:grid-cols-2">
                   <Info caption="Ring">{version.templateName}</Info>
                   <Info caption="Material">{version.materialName}</Info>
                   <Info caption="Size">{version.targetSize}</Info>
                   <Info caption="Personalization">{version.personalizationPackage === "NONE"
                     ? "No personalization" : personalizationLabels[version.personalizationPackage]}</Info>
+                  {version.gemstones?.map((stone) => <Info key={stone.slotNumber} caption={`Gemstone · Slot ${stone.slotNumber}`}>
+                    {[stone.optionName, stone.certificateNumber && `Certificate ${stone.certificateNumber}`].filter(Boolean).join(" · ")}
+                  </Info>)}
                 </dl>
                 {version.draft && version.personalizationPackage !== "NONE" && view.result.order.status === "DESIGN_IN_PROGRESS" && (
                   <AccountRingDraft key={version.draft.revision} order={view.result.order.id} ring={view.result.ring.id}
@@ -659,6 +667,11 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
                         versionId={version.id} buttonClass={actionClass} />
                     )}
                   </>
+                )}
+                {version.isCurrent && view.result.designEdit && (
+                  <AccountDesignReview order={view.result.order.id} ring={view.result.ring.id} version={version}
+                    design={view.result.designEdit} buttonClass={actionClass}
+                    onRefresh={() => select({ ...selection })} />
                 )}
               </li>
             ))}

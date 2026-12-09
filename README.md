@@ -13,6 +13,8 @@ npm run dev
 
 Configure the Gateway and web origin in .env using [.env.example](.env.example). Open [Collection](http://localhost:5176/collection), [Cart](http://localhost:5176/cart) or [My Memora](http://localhost:5176/profile).
 
+For internal FE testing, see [Customer Web test setup](docs/FE_TEST_SETUP.md) to generate a local environment and choose a Gateway for each flow.
+
 ### Google sign-in
 
 Open [My Memora](http://localhost:5176/profile) and set `MEMORA_ACCOUNT_ORIGIN=http://localhost:5176` in the Customer Web `.env`. Point `MEMORA_ACCOUNT_API_BASE_URL` at the Gateway configured for this web origin. If you run the Gateway locally on its default port, use `http://localhost:3000/api/v1` as the Account API base.

@@ -104,9 +104,9 @@ export default function CartPage() {
                 {item.hasMaintenance && <Detail label="Care plan" value={item.maintenancePlan ? retailCarePlanLabel : "Included"} />}
               </>}
             >
-              <CartPriceNote price={price} />
+              <CartPriceNote price={price} inStock={item.inStock} />
               <div className="flex min-w-0 flex-wrap items-center gap-x-1">
-                <EditCartLink scope="account" draftId={item.draftId} disabled={cartLocked} />
+                <EditCartLink scope="account" draftId={item.draftId} disabled={Boolean(estimateBlocked)} />
                 {item.removeKey && <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <button type="button" className={removeButton} disabled={cartLocked || feedback?.error}>
@@ -213,9 +213,9 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
                 {item.maintenancePlan && <Detail label="Care plan" value={retailCarePlanLabel} />}
               </>}
             >
-              <CartPriceNote price={price} />
+              <CartPriceNote price={price} inStock={item.inStock} />
               <div className="flex min-w-0 flex-wrap items-center gap-x-1">
-                {!editor && item.updatedAt && <EditCartLink scope="guest" draftId={item.draftId} disabled={cartLocked} />}
+                {!editor && item.updatedAt && <EditCartLink scope="guest" draftId={item.draftId} disabled={cartLocked || stale} />}
                 {canEdit && !item.updatedAt && <button type="button" className={cartButton} aria-expanded={Boolean(editor)} aria-controls={editor ? editorId : undefined}
                   disabled={stale || pending !== null || (cartLocked && !editor)} onClick={() => editor ? closeSize() : void openSize(item.draftId)}>
                   {editor ? "Cancel size edit" : "Edit size"}
@@ -311,12 +311,14 @@ function EditCartLink({ draftId, scope, disabled }: { draftId: string; scope: "a
     <Link href={`/design/edit/${draftId}?scope=${scope}`} className={editButton}>Edit design</Link>;
 }
 
-function CartPriceNote({ price }: { price?: CartPrice }) {
-  if (!price || price.isValid) return null;
-  return <p className="mt-3 text-sm text-customer-warning" role="status">
-    {price.unavailable ? "Couldn’t check the latest estimate. We’ll check again at checkout." :
-      price.issues?.some(({ code }) => code === "PRICE_CHANGED") ? "The estimate changed. Open Edit design to review it." :
-      "This ring’s current estimate is unavailable."}
+function CartPriceNote({ price, inStock }: { price?: CartPrice; inStock?: boolean }) {
+  const outOfStock = price?.issues?.some(({ code }) => code === "OUT_OF_STOCK") || (inStock === false && !price?.isValid);
+  if (!outOfStock && (!price || price.isValid)) return null;
+  return <p className={cn("mt-2 text-sm", outOfStock ? "text-customer-error" : "text-customer-warning")} role="status">
+    {outOfStock ? "The saved material or gemstone is out of stock. Edit your design to choose another one."
+      : price?.unavailable ? "Couldn’t check the latest estimate. We’ll check again at checkout."
+        : price?.issues?.some(({ code }) => code === "PRICE_CHANGED") ? "The estimate changed. Open Edit design to review it."
+          : "This ring’s current estimate is unavailable."}
   </p>;
 }
 

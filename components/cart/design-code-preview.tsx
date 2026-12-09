@@ -130,6 +130,7 @@ function DesignCodeResult({ preview, disabled, saving, save }: {
   return (
     <div className="mt-4 grid gap-3 border-t border-customer-border/35 pt-3 text-sm motion-safe:animate-in motion-safe:duration-180 motion-safe:fade-in-0 motion-safe:slide-in-from-top-1">
       <dl className="grid grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)] gap-x-2 gap-y-1.5 wrap-anywhere [&>dt]:text-customer-secondary">
+        <dt>Material</dt><dd>{preview.materialName ?? "Unavailable"}</dd>
         <dt>Ring size</dt><dd>{preview.targetSize}</dd>
         <dt>Personalization</dt><dd>{packageNames[preview.personalizationPackage]}</dd>
         {preview.gemstoneCount > 0 && <><dt>Gemstones</dt><dd>{preview.gemstoneCount}</dd></>}

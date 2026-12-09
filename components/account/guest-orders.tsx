@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { z } from "zod";
+import { quoteGemstoneDetails } from "@/lib/account-order-quote";
 import { AccountDocumentDownload } from "@/components/account/account-document-download";
 import { AccountOrderClaim } from "@/components/account/account-order-claim";
 import { GuestOrderLink } from "@/components/account/guest-order-link";
@@ -565,7 +566,8 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
             <ul className="mt-3 divide-y divide-ring-primary/12 border-y border-ring-primary/12 text-sm">
               {view.result.lines.map((line, index) => (
                 <li key={index} className="flex flex-wrap justify-between gap-2 py-2">
-                  <span className="min-w-0 wrap-anywhere">{line.ringNumber && <strong>Ring {line.ringNumber} · </strong>}{line.description?.trim() || label(line.componentType)}
+                  <span className="min-w-0 wrap-anywhere">{line.ringNumber && <strong>Ring {line.ringNumber} · </strong>}{line.gemstone?.optionName || line.description?.trim() || label(line.componentType)}
+                    {line.gemstone && <span className="block text-ring-primary/75">{quoteGemstoneDetails(line.gemstone)}</span>}
                     <span className="block">{line.quantity} × {money(line.unitAmount, view.result.quote.currency)}</span>
                   </span>
                   <span>{money(line.lineAmount, view.result.quote.currency)}</span>

@@ -26,6 +26,12 @@ type CheckoutItem = {
   personalizationPackage: PublicRingPackage; memoryEnabled?: boolean; gemstoneCount?: number; hasMaintenance?: boolean;
 };
 const link = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" });
+const stockIssue = "A selected material or gemstone is out of stock. Return to your cart to update the selection.";
+
+function checkoutIssue(review: { isValid: boolean; issues?: { code: string }[] }) {
+  if (review.issues?.some(({ code }) => code === "OUT_OF_STOCK")) return stockIssue;
+  return review.isValid ? "Checkout is unavailable for this selection." : "The selected rings or prices changed. Return to your cart to review them.";
+}
 
 function CheckoutFrame({ items = [], quote, children, origin, scope }: {
   items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio"; scope?: "guest" | "account";
@@ -67,7 +73,11 @@ function CheckoutFrame({ items = [], quote, children, origin, scope }: {
               <span className="text-sm">{quote?.autoFinalQuoteEligible ? "Order total" : "Estimated total"}</span>
               <strong className="font-serif text-[clamp(1.5rem,3vw,2.15rem)] font-medium text-ring-accent-soft tabular-nums">{formatVND(total)}</strong>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-white/80">The first deposit is 30%. Payment is available from your order after placement and the applicable quote confirmation.</p>
+            <p className="mt-2 text-sm leading-relaxed text-white/80">
+              {items.every(({ personalizationPackage }) => personalizationPackage === "NONE")
+                ? "The 30% PayOS deposit is due within 24 hours of confirming your final quote."
+                : "The first deposit is 30%. You can pay with PayOS from your order after checkout."}
+            </p>
           </div>
           {quote && <CartCheckoutQuotePreview quote={quote} items={items} expanded />}
         </aside>}
@@ -134,7 +144,7 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
         ticket={review.checkoutTicket} preP1Notice={review.preP1Notice}
         signInHref={accountSignInHref(cartCheckoutHref(selected, false, origin))}
         sharedPackage={sharedCheckoutPackage(items.map(({ personalizationPackage }) => personalizationPackage))} />
-      : <CheckoutNotice error>{review.isValid ? "Checkout is unavailable for this selection." : "The selected rings or prices changed. Return to your cart to review them."}</CheckoutNotice>}
+      : <CheckoutNotice error>{checkoutIssue(review)}</CheckoutNotice>}
   </CheckoutFrame>;
 }
 
@@ -163,6 +173,6 @@ function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purch
       </CheckoutNotice>
       : pending || !review ? <CheckoutNotice>Checking the current price of your rings…</CheckoutNotice>
       : review.isValid && review.checkoutTicket && quote ? <CartPlaceOrder key={review.checkoutTicket} scope="guest" ticket={review.checkoutTicket} />
-      : <CheckoutNotice error>{review.isValid ? "Checkout is unavailable for this selection." : "The selected rings or prices changed. Return to your cart to review them."}</CheckoutNotice>}
+      : <CheckoutNotice error>{checkoutIssue(review)}</CheckoutNotice>}
   </CheckoutFrame>;
 }

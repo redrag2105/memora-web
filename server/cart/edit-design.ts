@@ -9,8 +9,10 @@ import { readActiveCart, readAccountCartAddReceipt, matchesAccountCartAdd } from
 import { cartDesignEditor, cartDesignUpdate } from "@/lib/catalog/cart-design";
 import { listPublicRingTemplates } from "@/lib/catalog/public-catalog";
 import { readPublicCertifiedStones } from "@/lib/catalog/public-certified-stones";
+import { PublicRingEstimateError } from "@/lib/catalog/public-ring-estimate";
 import { calculateMemoraPublicPriceEstimate, readMemoraPublicApi } from "@/lib/memora-public-api";
 import { quotedRingCartBody, CartPriceChanged } from "./quoted-ring";
+import { outOfStockMessage, readCartConflictMessage } from "./stock-conflict";
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 const failure = (error: string, status: number) => json({ error }, status);
@@ -52,21 +54,24 @@ export async function editCartDesign(request: Request, scope: "guest" | "account
       const { selection, revision } = update;
       if (current.updatedAt !== revision ||
           selection.templateCode !== current.templateCode || selection.templateId !== template.id) return failure(changed, 409);
-      if (selection.variantId !== current.templateVariantId) {
-        return failure("The cart service cannot change the material of a saved ring yet. Choose the original material to save other changes.", 409);
-      }
       const { templateVariantId, ...body } = await quotedRingCartBody(selection, readMemoraPublicApi, calculateMemoraPublicPriceEstimate);
       const latest = await readCart();
       const latestItem = latest.items.find((item) => item.draftId === draftId);
-      if (latest.id !== before.id || latestItem?.updatedAt !== revision || latestItem.templateVariantId !== templateVariantId) {
+      if (latest.id !== before.id || latestItem?.updatedAt !== revision || latestItem.templateVariantId !== current.templateVariantId) {
         return failure(changed, 409);
       }
       credentials.set("Content-Type", "application/json");
       sent = true;
       const response = await fetch(`${config.baseUrl}/cart/items/${draftId}`, {
         method: "PATCH", headers: credentials,
-        body: JSON.stringify(body), cache: "no-store", redirect: "error", signal,
+        body: JSON.stringify(templateVariantId === current.templateVariantId ? body : { ...body, templateVariantId }),
+        cache: "no-store", redirect: "error", signal,
       });
+      if (response.status === 409) {
+        const message = await readCartConflictMessage(response);
+        if (message === "OUT_OF_STOCK" || message.startsWith("OUT_OF_STOCK:")) return failure(outOfStockMessage, 409);
+        if (message.startsWith("VARIANT_CHANGE_CONFLICT")) return failure("The selected size or gemstone cannot be used with this material. Review your selections.", 409);
+      }
       if ([400, 404, 409, 422].includes(response.status)) return failure(changed, 409);
       if (response.status !== 200) throw new Error("Update unavailable");
       const responseBody = z.object({ statusCode: z.literal(200), data: z.unknown() }).parse(await response.json());
@@ -106,6 +111,9 @@ export async function editCartDesign(request: Request, scope: "guest" | "account
     } }));
   } catch (error) {
     if (error instanceof CartPriceChanged) return failure(error.message, 409);
+    if (!sent && error instanceof PublicRingEstimateError && [400, 404, 409, 422].includes(error.status)) {
+      return failure("The chosen material, size or gemstone is no longer available together. Review your selections.", 409);
+    }
     return failure(sent ? "The update could not be confirmed. Open your cart to check the saved design."
       : "The saved design is temporarily unavailable.", 502);
   }

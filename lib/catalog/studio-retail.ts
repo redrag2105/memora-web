@@ -33,6 +33,7 @@ export const studioRingSchema = z.object({
     standardSize: z.number().positive(),
     minSize: z.number().positive(),
     maxSize: z.number().positive(),
+    inStock: z.boolean().optional(),
   })),
   packages: z.array(publicRingPackageSchema),
   standardStone: z.object({
@@ -41,6 +42,7 @@ export const studioRingSchema = z.object({
   }).optional(),
   standardStones: z.array(z.object({
     variantId: z.uuid(), optionId: z.uuid(), name: z.string(), slotNumber: z.int().nonnegative(),
+    inStock: z.boolean().optional(),
   })).optional(),
   certifiedSlots: z.array(z.number().int()),
 });

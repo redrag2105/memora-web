@@ -89,7 +89,7 @@ export function OrderCancellationRequest({ actor, orderId, orderStatus, current,
           {opened ? (
             <form onSubmit={submit}>
               <h3 className="text-lg font-semibold">Request cancellation</h3>
-              <p className="mt-2 text-sm leading-relaxed">The Memora team will review your request. Production can continue while the request is under review. Any deduction is limited to the amount already paid.</p>
+              <p className="mt-2 text-sm leading-relaxed">The Memora team will review your request. Production can continue during the review. Any deduction is based on work and materials already used, up to the amount you paid.</p>
               <label htmlFor={reasonId} className="mt-4 block text-sm font-medium">Reason for cancellation</label>
               <textarea id={reasonId} ref={textarea} value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)}
                 rows={4} maxLength={1000} required className="mt-2 w-full resize-y rounded-xl border border-ring-primary/25 bg-white/80 px-3 py-2 text-sm" />

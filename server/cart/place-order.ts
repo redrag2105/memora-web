@@ -10,6 +10,7 @@ import { guestOrdersJson as json, readGuestOrdersBody } from "../guest/orders-ht
 import { readGuestSession } from "../guest/session.ts";
 import { guestCheckoutBinding, readCheckoutReview } from "./checkout-review.ts";
 import { resolveCheckoutNotice } from "./checkout-notice.ts";
+import { readCartConflictMessage } from "./stock-conflict.ts";
 
 const upstreamReceipt = z.object({ statusCode: z.literal(201), data: cartOrderReceipt.extend({
   itemsCount: z.int().min(1).max(2), sourcePlanMode: z.union([z.literal("N/A"), checkoutSourcePlan]), currency: z.literal("VND"),
@@ -106,9 +107,12 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
       return json(cartOrderReceipt.parse(data), 201);
     }
     if (response.status === 409) {
-      const conflict = z.object({ message: z.string() }).safeParse(await response.json().catch(() => null)).data;
-      if (conflict?.message.includes("REQUEST_ID_IN_USE")) return uncertain();
-      if (personalized && conflict?.message.toLowerCase().includes("privacy notice changed")) {
+      const conflict = await readCartConflictMessage(response);
+      if (conflict.includes("REQUEST_ID_IN_USE")) return uncertain();
+      if (conflict === "OUT_OF_STOCK" || conflict.startsWith("OUT_OF_STOCK:")) {
+        return orderFailure(409, "out-of-stock", "A selected material or gemstone sold out. Return to your cart to update the selection.");
+      }
+      if (personalized && conflict.toLowerCase().includes("privacy notice changed")) {
         return orderFailure(409, "notice-changed", "The privacy notice changed. Check your cart again to review the new version.");
       }
       return orderFailure(409, "cart-changed", "A selected ring or its price changed. Refresh the cart and review the current selection.");

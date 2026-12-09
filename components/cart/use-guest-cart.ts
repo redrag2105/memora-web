@@ -24,6 +24,7 @@ export const guestCartCheckIssueLabels = {
   PRICE_CHANGED: "The estimate has changed. Refresh this ring’s estimate.",
   REPRICING_FAILED: "An estimate is unavailable for this selection.",
   DRAFT_NOT_IN_CART: "This ring is no longer in the cart. Refresh the guest cart.",
+  OUT_OF_STOCK: "This material or gemstone is out of stock.",
 };
 export const guestCartPendingLabels = {
   size: "Updating estimate…",

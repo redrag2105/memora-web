@@ -8,6 +8,7 @@ import {
 import { readCartRemoveReceipt } from "../lib/catalog/guest-cart.ts";
 import { PublicRingEstimateError } from "../lib/catalog/public-ring-estimate.ts";
 import { CartPriceChanged, quotedRingCartBody } from "./cart/quoted-ring.ts";
+import { outOfStockMessage, readCartConflictMessage } from "./cart/stock-conflict.ts";
 import { getAccountConfig, type AccountConfig } from "./account/config.ts";
 import { readAccountSessionCookie, type AccountSession } from "./account/session.ts";
 import { duplicateDraft, DuplicateDraftUpstreamError } from "./cart/duplicate-draft.ts";
@@ -105,9 +106,11 @@ function upstream(request: Request, config: AccountConfig) {
 
 class CartUpstreamError extends Error {
   readonly status: number;
-  constructor(status: number) {
+  readonly outOfStock: boolean;
+  constructor(status: number, outOfStock = false) {
     super("Cart unavailable");
     this.status = status;
+    this.outOfStock = outOfStock;
   }
 }
 
@@ -188,6 +191,10 @@ export async function addAccountCartItem(request: Request) {
     });
     // Catalog configuration validation may use 200 or 201.
     if (response.status !== status && !(path === "/catalog/configurations/validate" && response.status === 201)) {
+      if (path === "/cart/items" && response.status === 409) {
+        const message = await readCartConflictMessage(response);
+        throw new CartUpstreamError(response.status, message === "OUT_OF_STOCK" || message.startsWith("OUT_OF_STOCK:"));
+      }
       void response.body?.cancel().catch(() => undefined);
       throw new CartUpstreamError(response.status);
     }
@@ -214,6 +221,7 @@ export async function addAccountCartItem(request: Request) {
   } catch (cause) {
     if (phase === "readback") return error(502, "uncertain", uncertainAdd);
     if (cause instanceof CartPriceChanged) return error(409, "price-changed", cause.message);
+    if (cause instanceof CartUpstreamError && cause.outOfStock) return error(409, "out-of-stock", outOfStockMessage);
     if (cause instanceof CartUpstreamError && cause.status === 429) {
       return error(429, "rate-limit", "Wait a moment before adding the ring again.");
     }

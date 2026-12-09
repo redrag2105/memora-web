@@ -1,0 +1,153 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Check, Eye, LoaderCircle } from "lucide-react";
+import { z } from "zod";
+import { designActionResult, designPreviewView, type DesignAction } from "@/lib/account-design-review";
+import type { AccountRingHistory } from "@/lib/account-orders";
+import { accountClient } from "@/lib/account-client";
+import { cn } from "@/lib/utils";
+
+const endpoint = "/api/account/orders/design-review";
+const failure = z.object({ error: z.string().max(300) });
+type Preview = z.infer<typeof designPreviewView>["preview"];
+type Action = DesignAction["action"];
+
+export function AccountDesignReview({ order, ring, version, design, buttonClass, onRefresh }: {
+  order: string; ring: string; version: AccountRingHistory["versions"][number];
+  design: NonNullable<AccountRingHistory["designEdit"]>; buttonClass: string; onRefresh: () => void;
+}) {
+  const active = useRef<AbortController | null>(null);
+  const [asset, setAsset] = useState<Preview>();
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState<Action | "preview">();
+  const [pending, setPending] = useState<"discard" | "confirm">();
+  const [message, setMessage] = useState("");
+  const [refreshRequired, setRefreshRequired] = useState(false);
+  const canSubmit = !design.locked && (version.status === "DRAFT" || version.status === "READY_FOR_REVIEW");
+  const canPreview = canSubmit || ["SUBMITTED", "IN_REVIEW", "MANAGER_APPROVED", "CHANGES_REQUESTED"].includes(version.status ?? "");
+  const canOpen = !design.locked && (design.canOpenCustomerEdit || design.canOpenRequestedRevision);
+  const canConfirm = !design.locked && design.canConfirm;
+
+  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => {
+    if (!asset) return;
+    const timer = window.setTimeout(() => {
+      setAsset(undefined);
+      setLoaded(false);
+      setMessage("The engraving preview expired. Open it again to continue.");
+    }, (asset.expiresInSeconds - 1) * 1000);
+    return () => window.clearTimeout(timer);
+  }, [asset]);
+
+  async function run(action: Action | "preview") {
+    if (active.current || refreshRequired) return;
+    const selection = { order, ring, version: version.id };
+    const writes = action !== "preview";
+    const placementHash = asset?.placementHash;
+    if ((action === "submit" || action === "confirm") && (!placementHash || !loaded)) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setPending(undefined);
+    setBusy(action);
+    setMessage("");
+    if (!writes) {
+      setAsset(undefined);
+      setLoaded(false);
+    }
+    try {
+      const request = () => fetch(writes ? endpoint : `${endpoint}?${new URLSearchParams(selection)}`, {
+        signal: controller.signal, credentials: "same-origin", cache: "no-store", redirect: "error",
+        ...(writes && { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...selection, action, ...((action === "submit" || action === "confirm") && { placementHash }) }) }),
+      });
+      let response = await request();
+      if (!writes && response.status === 401) {
+        const session = await accountClient.session();
+        controller.signal.throwIfAborted();
+        if (session.state === "signed-in") response = await request();
+      }
+      const data: unknown = await response.json();
+      controller.signal.throwIfAborted();
+      if (!response.ok) {
+        setMessage(failure.safeParse(data).data?.error ?? "The design could not be loaded.");
+        setRefreshRequired(response.status === 409 || (writes && response.status >= 500));
+        return;
+      }
+      if (writes) {
+        const result = designActionResult.parse(data);
+        if ((action === "open" && result.version === version.id) ||
+            (action === "discard" && result.version !== version.parentVersionId) ||
+            ((action === "submit" || action === "confirm") && result.version !== version.id)) throw new Error("Unexpected version");
+        onRefresh();
+        return;
+      }
+      const { preview } = designPreviewView.parse(data);
+      if (!preview || preview.ringItemVersionId !== version.id) {
+        setMessage("The engraving preview is unavailable. Save a placement and try again.");
+        return;
+      }
+      setAsset(preview);
+    } catch {
+      if (controller.signal.aborted) return;
+      setRefreshRequired(writes);
+      setMessage(writes ? "We couldn’t verify the update. Refresh the ring to check its status." : "The preview couldn’t be loaded. Try again.");
+    } finally {
+      if (!controller.signal.aborted) {
+        active.current = null;
+        setBusy(undefined);
+      }
+    }
+  }
+
+  if (!canPreview && !canOpen && !design.canDiscardDraft && !design.confirmedAt) return null;
+  return <section aria-label="Design review" aria-busy={Boolean(busy)}
+    className="mt-4 grid min-w-0 gap-3 rounded-xl border border-ring-primary/15 bg-white/45 p-4">
+    <div>
+      <h4 className="font-semibold">Engraving and review</h4>
+      {design.confirmedAt ? <p className="mt-1 flex items-center gap-1.5 text-ring-primary/80"><Check size={15} aria-hidden /> Design confirmed</p>
+        : canConfirm ? <p className="mt-1 text-ring-primary/80">The Memora team approved this design. Confirm it to continue to your final quote.</p>
+          : canSubmit && <p className="mt-1 text-ring-primary/80">Save your placement, then check the engraving before sending your design to Memora.</p>}
+      {design.canOpenCustomerEdit && <p className="mt-1 text-ring-primary/80">
+        {Math.max(0, design.customerEditQuota - design.customerEditUsed)} customer revision remaining. It is used when you submit the revised design.
+      </p>}
+    </div>
+    <div className="flex flex-wrap gap-2">
+      {canPreview && <button type="button" className={buttonClass} disabled={Boolean(busy || asset || refreshRequired)}
+        onClick={() => void run("preview")}><Eye size={16} aria-hidden /> {busy === "preview" ? "Loading preview…" : "View engraving"}</button>}
+      {canOpen && <button type="button" className={buttonClass} disabled={Boolean(busy || refreshRequired)}
+        onClick={() => void run("open")}>{busy === "open" ? "Opening draft…" : design.canOpenRequestedRevision ? "Make requested changes" : "Revise design"}</button>}
+      {design.canDiscardDraft && !design.locked && !pending && <button type="button" className={buttonClass} disabled={Boolean(busy || refreshRequired)}
+        onClick={() => setPending("discard")}>Discard draft</button>}
+    </div>
+    {asset && <figure className="grid gap-3 rounded-lg border border-ring-primary/12 bg-shop-cream/70 p-4">
+      {/* The API returns a private SVG. Load it as an image without Next's shared image cache. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={asset.svgUrl} referrerPolicy="no-referrer" alt={`Saved engraving for version ${version.versionNo}`}
+        className="mx-auto block max-h-56 max-w-full object-contain" onLoad={() => setLoaded(true)} onError={() => {
+          setAsset(undefined);
+          setMessage("The engraving image couldn’t be loaded. Open it again to try a fresh link.");
+        }} />
+      <figcaption className="text-ring-primary/75">Saved engraving · Version {version.versionNo}</figcaption>
+      {canSubmit && version.personalizationPackage === "SOUNDWAVE" && <p className="text-ring-primary/75">
+        Submitting the original waveform also confirms its style for the recording. You can still use a different segment or style on each ring.
+      </p>}
+      {canSubmit && <button type="button" className={buttonClass} disabled={!loaded || Boolean(busy || refreshRequired)}
+        onClick={() => void run("submit")}>{busy === "submit" ? "Submitting…" : "Submit design for review"}</button>}
+      {canConfirm && !pending && <button type="button" className={buttonClass} disabled={!loaded || Boolean(busy || refreshRequired)}
+        onClick={() => setPending("confirm")}>Confirm design</button>}
+    </figure>}
+    {pending && <div className="grid gap-2 rounded-lg border border-ring-primary/15 p-3">
+      <p>{pending === "discard" ? "Discard this draft and return to the previous version?"
+        : "Confirm this engraving? Memora will use this version for the final quote."}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={buttonClass} disabled={Boolean(busy || refreshRequired) || (pending === "confirm" && !loaded)}
+          onClick={() => void run(pending)}>{pending === "discard" ? "Discard this draft" : "Confirm this version"}</button>
+        <button type="button" className={buttonClass} onClick={() => setPending(undefined)}>Cancel</button>
+      </div>
+    </div>}
+    {busy && busy !== "preview" && <span role="status" className="flex items-center gap-2"><LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden /> Updating design…</span>}
+    {message && <p role="status" className="wrap-anywhere text-ring-primary/80">{message}</p>}
+    {refreshRequired && <button type="button" className={cn(buttonClass, "justify-self-start")} onClick={onRefresh}>Refresh ring</button>}
+  </section>;
+}

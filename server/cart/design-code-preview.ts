@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { designCodeInput, designCodeReceipt, designCodeReviewSchema, readDesignCodePreview, redeemDesignCodeInput } from "../../lib/design-code-preview.ts";
+import { designCodeInput, designCodeMaterialResponse, designCodeReceipt, designCodeReviewSchema, readDesignCodePreview, redeemDesignCodeInput } from "../../lib/design-code-preview.ts";
 import { readActiveCart } from "../../lib/catalog/account-cart.ts";
 import { getAccountConfig } from "../account/config.ts";
 import { readAccountSessionCookie } from "../account/session.ts";
@@ -81,8 +81,20 @@ export async function previewDesignCode(request: Request, scope: "guest" | "acco
     }
     const result = readDesignCodePreview(await upstream.json());
     if (!result) return respond({ error: missingCode }, 404);
-    const { preview, review: reviewed } = result;
-    return respond({ ...preview, ...(reviewed && { review: designCodeReviewSchema.parse({ ...reviewed,
+    const { preview, review: reviewed, templateVariantId } = result;
+    // Read the public catalog on the same Gateway as the shared design, without forwarding session credentials.
+    const materialName = await fetch(`${config.baseUrl}/catalog/resize-policies?${new URLSearchParams({ templateVariantId })}`, {
+      headers: { Accept: "application/json" }, cache: "no-store", credentials: "omit", redirect: "error",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(2_500)]),
+    }).then(async (response) => {
+      if (response.status !== 200) {
+        void response.body?.cancel().catch(() => undefined);
+        return undefined;
+      }
+      const variant = designCodeMaterialResponse.safeParse(await response.json()).data?.data[0];
+      return variant?.templateVariantId === templateVariantId ? variant.materialName : undefined;
+    }).catch(() => undefined);
+    return respond({ ...preview, ...(materialName && { materialName }), ...(reviewed && { review: designCodeReviewSchema.parse({ ...reviewed,
       proof: seal(reviewed.expectedSourceRevision, reviewed.previewEstimatedPrice, reviewed.expiresAt).toString("hex"),
     }) }) });
   } catch {

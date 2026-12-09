@@ -87,6 +87,7 @@ const specificationsSchema = z.object({
       materialId: z.string(),
       standardSize: z.number().positive(),
       status: z.string(),
+      inStock: z.boolean().optional(),
     })),
     gemstoneSlots: z.array(gemstoneSlotSchema),
     allowedPersonalizationPackages: z.array(z.string()),
@@ -95,6 +96,7 @@ const specificationsSchema = z.object({
     })).optional(),
     gemstoneOptions: z.array(z.object({
       id: uuid, name: z.string().trim().min(1), isCertified: z.boolean().default(false), status: z.string(),
+      inStock: z.boolean().optional(),
     })).optional(),
   }),
 });
@@ -136,8 +138,9 @@ export type PublicRingEstimateVariant = {
   standardSize: number;
   minSize: number;
   maxSize: number;
+  inStock?: boolean;
 };
-export type StandardStoneOption = { optionId: string; name: string; slotNumber: number; variantId: string };
+export type StandardStoneOption = { optionId: string; name: string; slotNumber: number; variantId: string; inStock?: boolean };
 type ResolvedEstimateVariant = PublicRingEstimateVariant & { materialId: string };
 type ReadPublicApi = (path: string) => Promise<unknown>;
 
@@ -246,7 +249,9 @@ export async function readPublicRingSpecifications(
   const { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId, standardStones } =
     await readPublicRingCatalogDetails(id, read, preferredMaterialCode);
   const estimateVariants: PublicRingEstimateVariant[] = estimateConfigurations.map(
-    ({ id, materialName, standardSize, minSize, maxSize }) => ({ id, materialName, standardSize, minSize, maxSize }),
+    ({ id, materialName, standardSize, minSize, maxSize, inStock }) => ({
+      id, materialName, standardSize, minSize, maxSize, ...(inStock !== undefined && { inStock }),
+    }),
   );
   return { materials, packages, slots, estimateVariants, preferredEstimateVariantId, standardStones };
 }
@@ -345,6 +350,7 @@ export async function readPublicRingCatalogDetails(
         standardSize,
         minSize: range?.minSize ?? standardSize,
         maxSize: range?.maxSize ?? standardSize,
+        ...(variant.inStock !== undefined && { inStock: variant.inStock }),
       });
     }
   }
@@ -364,7 +370,8 @@ export async function readPublicRingCatalogDetails(
       const option = matches?.[0];
       return matches?.length === 1 && option?.status === "ACTIVE" && !option.isCertified &&
         !/\b(?:auto\s*test|test payment)\b/i.test(option.name)
-        ? [{ optionId, name: option.name, slotNumber, variantId: templateVariantId }] : [];
+        ? [{ optionId, name: option.name, slotNumber, variantId: templateVariantId,
+            ...(option.inStock !== undefined && { inStock: option.inStock }) }] : [];
     });
   });
   return { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId, standardStones };

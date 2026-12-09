@@ -63,6 +63,7 @@ const guestCartItemSchema = z.object({
   standardSize: size,
   targetSize: size,
   estimatedPrice: money.positive(),
+  inStock: z.boolean().optional(),
   maintenancePlan: z.enum(["NONE", retailCarePlanCode]).optional().transform((plan) => plan === retailCarePlanCode ? plan : undefined),
   configuration: configuration.optional(),
 });
@@ -146,7 +147,7 @@ const duplicateResponse = z.object({
 });
 const reviewIssue = z.object({
   draftId,
-  code: z.enum(["PRICE_CHANGED", "REPRICING_FAILED", "DRAFT_NOT_IN_CART"]),
+  code: z.enum(["PRICE_CHANGED", "REPRICING_FAILED", "DRAFT_NOT_IN_CART", "OUT_OF_STOCK"]),
 });
 const reviewResponse = z.object({
   statusCode: z.literal(200),

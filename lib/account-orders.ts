@@ -36,6 +36,17 @@ const ringVersionSchema = z.object({
   id: z.uuid(), versionNo: z.int().positive(), templateName: label, materialName: label,
   targetSize: z.number().positive(), personalizationPackage: packageType,
   createdAt: date,
+  status: z.enum(["DRAFT", "READY_FOR_REVIEW", "SUBMITTED", "IN_REVIEW", "CHANGES_REQUESTED", "MANAGER_APPROVED",
+    "SUPERSEDED", "WITHDRAWN", "DISCARDED", "REVIEW_NOT_REQUIRED"]).optional().catch(undefined),
+  revisionKind: z.enum(["INITIAL", "CUSTOMER_EDIT", "MANAGER_REQUESTED"]).optional(),
+  parentVersionId: z.uuid().optional(), submittedAt: date.optional(), customerConfirmedAt: date.optional(),
+  gemstones: z.array(z.object({ slotNumber: z.int().positive(), gemstoneOptionId: z.uuid(), optionName: label,
+    certifiedGemstoneId: z.uuid().optional(), certificateNumber: label.optional() })).max(50).optional().catch(undefined),
+});
+const designEditSchema = z.object({
+  customerEditQuota: z.int().nonnegative(), customerEditUsed: z.int().nonnegative(),
+  canOpenCustomerEdit: z.boolean(), canOpenRequestedRevision: z.boolean(), canDiscardDraft: z.boolean(), canConfirm: z.boolean(),
+  openDraftVersionId: z.uuid().optional(), confirmedAt: date.optional(), locked: z.boolean(),
 });
 const ringDraftFields = z.object({
   revision: z.string().regex(/^[a-f0-9]{16}$/),
@@ -168,6 +179,7 @@ export const accountRingHistorySchema = z.object({
     draft: ringDraftFields.optional(),
   })).min(1),
   replacementCertificates: ringReplacementCertificatesSchema.optional(),
+  designEdit: designEditSchema.optional(),
   soundwaveSourceAvailable: z.literal(true).optional(),
 });
 
@@ -223,8 +235,8 @@ const accountDetailResponse = envelope(orderDetailSchema.extend({ nextPayment: z
 const orderRingResponse = envelope(z.object({ items: z.array(ringVersionReferenceSchema).min(1).max(2) }));
 const ringVersionsResponse = envelope(z.object({
   orderId: z.uuid(), ringItemId: z.uuid(),
+  designEdit: designEditSchema.optional().catch(undefined),
   versions: z.array(ringVersionSchema.extend({
-    status: editablePlacementStatus.optional().catch(undefined),
     revision: z.unknown(), templateCode: z.unknown(), templateVariantId: z.unknown(), memoryEnabled: z.unknown(),
   })).min(1),
 }));
@@ -341,25 +353,38 @@ export function readRingVersions(
   orderId: string,
   ring: z.infer<typeof ringVersionReferenceSchema>,
 ): AccountRingHistory["versions"] {
+  return readRingHistory(payload, orderId, ring).versions;
+}
+
+export function readRingHistory(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
   const { data } = ringVersionsResponse.parse(payload);
+  const current = data.versions.find(({ id, versionNo }) => id === ring.currentVersionId && versionNo === ring.versionNo);
   if (data.orderId !== orderId || data.ringItemId !== ring.id ||
       new Set(data.versions.map(({ id }) => id)).size !== data.versions.length ||
       new Set(data.versions.map(({ versionNo }) => versionNo)).size !== data.versions.length ||
-      !data.versions.some(({ id, versionNo }) => id === ring.currentVersionId && versionNo === ring.versionNo) ||
-      data.versions.some(({ versionNo }) => versionNo > ring.versionNo)) {
+      !current || ["SUPERSEDED", "WITHDRAWN", "DISCARDED"].includes(current.status ?? "") ||
+      data.versions.some(({ versionNo, status }) => versionNo > ring.versionNo && status !== "DISCARDED")) {
     throw new Error("Unexpected ring version history");
   }
-  return data.versions.toSorted((a, b) => b.versionNo - a.versionNo).map(({ status, revision, templateCode, templateVariantId, memoryEnabled, ...version }) => {
+  const versions = data.versions.toSorted((a, b) => b.versionNo - a.versionNo).map(({ status, revision, templateCode, templateVariantId, memoryEnabled, ...version }) => {
     const isCurrent = version.id === ring.currentVersionId;
     const currentSoundwave = isCurrent && version.personalizationPackage === "SOUNDWAVE";
     const draft = isCurrent && status === "DRAFT"
       ? ringDraftFields.safeParse({ revision, templateCode, templateVariantId, memoryEnabled }).data : undefined;
     return {
-      ...version, isCurrent, ...(currentSoundwave && status && { canCheckSoundwave: true }),
-      ...(currentSoundwave && status === "DRAFT" && { canRecoverSoundwave: true }),
+      ...version, status, isCurrent, ...(currentSoundwave && editablePlacementStatus.safeParse(status).success && { canCheckSoundwave: true as const }),
+      ...(currentSoundwave && status === "DRAFT" && { canRecoverSoundwave: true as const }),
       ...(draft && { draft }),
     };
   });
+  const edit = data.designEdit;
+  const designEdit = edit && current.personalizationPackage !== "NONE" &&
+    (!edit.openDraftVersionId || (edit.openDraftVersionId === current.id && ["DRAFT", "READY_FOR_REVIEW"].includes(current.status ?? ""))) &&
+    (!edit.canDiscardDraft || Boolean(edit.openDraftVersionId && current.parentVersionId)) &&
+    (!edit.canConfirm || current.status === "MANAGER_APPROVED") &&
+    (!edit.canOpenRequestedRevision || current.status === "CHANGES_REQUESTED") &&
+    (!edit.canOpenCustomerEdit || ["SUBMITTED", "MANAGER_APPROVED"].includes(current.status ?? "")) ? edit : undefined;
+  return { versions, designEdit };
 }
 
 export function readRingReplacementCertificates(

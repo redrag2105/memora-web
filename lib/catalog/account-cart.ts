@@ -27,6 +27,7 @@ const itemSummary = z.object({
   templateName: label, materialName: label, targetSize: size, estimatedPrice: money,
   personalizationPackage: publicRingPackageSchema,
   memoryEnabled: z.boolean(), hasMaintenance: z.boolean(), gemstoneCount: z.int().nonnegative(),
+  inStock: z.boolean().optional(),
   maintenancePlan: z.literal(retailCarePlanCode).optional(),
 });
 const itemView = itemSummary.extend({ draftId: z.uuid(), reviewKey: digest.optional(), duplicateKey: digest.optional(), removeKey: digest.optional() });
@@ -47,7 +48,7 @@ export const accountCartRemoveResult = accountCartViewSchema.extend({
 });
 
 const checkoutIssue = z.object({
-  draftId: z.uuid(), code: z.enum(["PRICE_CHANGED", "REPRICING_FAILED", "DRAFT_NOT_IN_CART"]),
+  draftId: z.uuid(), code: z.enum(["PRICE_CHANGED", "REPRICING_FAILED", "DRAFT_NOT_IN_CART", "OUT_OF_STOCK"]),
 });
 export const accountCartReviewInput = z.strictObject({
   preview: z.literal(true).optional(),

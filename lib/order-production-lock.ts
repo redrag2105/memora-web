@@ -25,7 +25,8 @@ const notLockedResult = z.object({
   data: z.object({ orderId: z.uuid(), status: z.literal("NOT_LOCKED"), finalConfirmationId: z.uuid(), quoteId: z.uuid(),
     items: z.tuple([]), blockedReason: z.enum(["CONFLICT", "RETRYING"]) }),
 });
-const pendingProductionView = notLockedResult.shape.data.pick({ orderId: true, status: true, blockedReason: true });
+const pendingProductionView = notLockedResult.shape.data.pick({ orderId: true, status: true, blockedReason: true })
+  .extend({ blockedCode: z.literal("STOCK_UNAVAILABLE").optional() });
 const absentProductionView = z.object({ orderId: z.uuid(), status: z.literal("NO_LOCK_RECORDED") });
 export const orderProductionView = z.union([lockedProductionView, pendingProductionView, absentProductionView]);
 export type OrderProductionView = z.infer<typeof orderProductionView>;
@@ -35,7 +36,9 @@ export function readOrderProductionView(payload: unknown, order: { id: string; s
 )[]) {
   const pending = notLockedResult.safeParse(payload).data?.data;
   if (pending) {
-    return pending.orderId === order.id && order.status === "AWAITING_FINAL_CONFIRMATION" ? pendingProductionView.parse(pending) : null;
+    if (pending.orderId !== order.id || order.status !== "AWAITING_FINAL_CONFIRMATION") return null;
+    const code = z.object({ data: z.object({ blockedCode: z.literal("STOCK_UNAVAILABLE") }) }).safeParse(payload).data?.data.blockedCode;
+    return pendingProductionView.parse({ ...pending, ...(pending.blockedReason === "CONFLICT" && code && { blockedCode: code }) });
   }
   const lock = activeProductionLock.safeParse(payload).data?.data;
   if (!lock || lock.orderId !== order.id || Date.parse(lock.lockedAt) < Date.parse(order.createdAt) ||
