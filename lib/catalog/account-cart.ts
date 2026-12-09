@@ -3,11 +3,13 @@ import { cartCheckoutQuote, readCartCheckoutQuote } from "./cart-checkout-quote.
 import { checkoutNotice, checkoutTicket } from "./cart-order.ts";
 import { publicRingPackageSchema, storefrontTemplateCodeSchema } from "./public-catalog.ts";
 import { retailCarePlanCode, retailCarePlanQuote } from "./retail-care-plan.ts";
+import { certifiedPricePair, distinctGemstoneChoices, gemstoneChoiceSchema, gemstoneChoices, gemstoneLimit } from "./gemstone-selection.ts";
 
 const money = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const size = z.number().positive();
 const label = z.string().trim().min(1).max(250);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const cartGemstone = gemstoneChoiceSchema.extend({ price: money.positive() }).refine(certifiedPricePair);
 export const accountCartAddSchema = z.strictObject({
   templateCode: storefrontTemplateCodeSchema,
   templateId: z.uuid().optional(),
@@ -15,12 +17,12 @@ export const accountCartAddSchema = z.strictObject({
   targetSize: size,
   personalizationPackage: publicRingPackageSchema.default("NONE"),
   memoryEnabled: z.boolean().default(false),
-  gemstone: z.strictObject({ optionId: z.uuid(), slotNumber: z.int().nonnegative(), price: money.positive(),
-    certifiedGemstoneId: z.uuid().optional(), priceVersionId: z.uuid().optional(),
-  }).refine((stone) => Boolean(stone.certifiedGemstoneId) === Boolean(stone.priceVersionId)).optional(),
+  gemstone: cartGemstone.optional(),
+  gemstones: z.array(cartGemstone).max(gemstoneLimit).refine(distinctGemstoneChoices).optional(),
   carePlan: retailCarePlanQuote.optional(),
   estimatedPrice: money.positive(),
-}).refine(({ personalizationPackage, memoryEnabled }) => !memoryEnabled || personalizationPackage !== "NONE");
+}).refine(({ personalizationPackage, memoryEnabled, gemstone, gemstones }) =>
+  (!memoryEnabled || personalizationPackage !== "NONE") && !(gemstone && gemstones));
 export const accountCartAddReceiptSchema = z.object({ draftId: z.uuid(), estimatedPrice: money.positive() });
 export type AccountCartAddSelection = z.infer<typeof accountCartAddSchema>;
 const itemSummary = z.object({
@@ -121,11 +123,10 @@ export type ActiveCart = ReturnType<typeof readActiveCart>;
 type ActiveCartItem = ActiveCart["items"][number];
 
 export function matchesAccountCartAdd(item: ActiveCartItem, expected: AccountCartAddSelection) {
-  const stone = item.gemstoneSelections[0];
-  const gemstoneMatches = expected.gemstone
-    ? item.gemstoneSelections.length === 1 && stone.gemstoneOptionId === expected.gemstone.optionId &&
-      stone.slotNumber === expected.gemstone.slotNumber && stone.certifiedGemstoneId === expected.gemstone.certifiedGemstoneId
-    : item.gemstoneSelections.length === 0;
+  const stones = gemstoneChoices(expected);
+  const gemstoneMatches = item.gemstoneSelections.length === stones.length && stones.every((stone) =>
+    item.gemstoneSelections.some((saved) => saved.gemstoneOptionId === stone.optionId &&
+      saved.slotNumber === stone.slotNumber && saved.certifiedGemstoneId === stone.certifiedGemstoneId));
   return item.templateCode === expected.templateCode && item.templateVariantId === expected.variantId &&
     item.targetSize === expected.targetSize && item.personalizationPackage === expected.personalizationPackage &&
     item.memoryEnabled === expected.memoryEnabled && gemstoneMatches &&

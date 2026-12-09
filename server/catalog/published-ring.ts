@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import {
   publicRingGallery,
-  readPublicRingModelUrl,
+  readPublicRingModel,
   readPublicRingSpecificationView,
   readPublicRingTemplate,
   storefrontTemplateCodeSchema,
@@ -30,29 +30,32 @@ export const loadPublishedRing = cache(async (id: string) => {
   }
 });
 
-export const loadPublishedRingModel = cache((ring: PublicRingTemplate) => {
-  return readPublicRingModelUrl(ring, readCachedMemoraCatalog).catch(() => undefined);
+export const loadPublishedRingAsset = cache((ring: PublicRingTemplate) => {
+  return readPublicRingModel(ring, readCachedMemoraCatalog).catch(() => undefined);
 });
+export async function loadPublishedRingModel(ring: PublicRingTemplate) {
+  return (await loadPublishedRingAsset(ring))?.modelUrl;
+}
 
 export async function loadStudioRing(
   ring: PublicRingTemplate, chapter?: StudioChapter, material?: PublicCatalogMaterial["materialCode"],
   options: { skipModel?: boolean; fresh?: boolean } = {},
 ): Promise<StudioRing> {
-  const [view, modelUrl] = await Promise.all([
+  const [view, asset] = await Promise.all([
     readPublicRingSpecificationView(ring, options.fresh ? readMemoraPublicApi : readCachedMemoraCatalog, material),
-    options.skipModel ? undefined : loadPublishedRingModel(ring),
+    options.skipModel ? undefined : loadPublishedRingAsset(ring),
   ]);
   const specs = view.state === "complete" ? view.specifications : undefined;
   const variants = specs?.estimateVariants ?? [];
   return {
     templateCode: storefrontTemplateCodeSchema.parse(ring.templateCode), templateId: ring.id, name: ring.name, chapter,
-    modelUrl, variants, packages: specs?.packages ?? [],
+    ...asset, variants, packages: specs?.packages ?? [],
     defaultVariantId: material ? variants.find(({ id }) => id === specs?.preferredEstimateVariantId)?.id ?? variants[0]?.id ?? null : undefined,
     standardStones: specs?.standardStones,
     certifiedSlots: specs ? optionalCertifiedSlots(specs.slots) : [],
     certifiedOptions: specs?.gemstoneCompatibility.state === "complete"
-      ? specs.gemstoneCompatibility.stones.filter(({ isCertified, inStock }) => isCertified && inStock !== false)
-        .map(({ variantId, slotNumber, optionId }) => ({ variantId, slotNumber, optionId }))
+      ? specs.gemstoneCompatibility.stones.flatMap(({ isCertified, inStock, ...stone }) =>
+        isCertified && inStock !== false ? [stone] : [])
       : undefined,
   };
 }

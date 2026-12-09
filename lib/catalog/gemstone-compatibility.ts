@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { gemstoneAppearanceSchema } from "./gemstone-preview.ts";
 
 const mapping = z.object({
   templateVariantId: z.uuid(),
@@ -6,12 +7,14 @@ const mapping = z.object({
   slotNumber: z.int().nonnegative(),
   gemstoneOptionIds: z.array(z.uuid()),
 });
-const option = z.object({
+const option = gemstoneAppearanceSchema.extend({
   id: z.uuid(), name: z.string().trim().min(1), isCertified: z.boolean(), status: z.string(), inStock: z.boolean().optional(),
 });
 const contract = z.object({ variantSlotOptions: z.array(mapping), gemstoneOptions: z.array(option) });
 
-export type StandardStoneOption = { optionId: string; name: string; slotNumber: number; variantId: string; inStock?: boolean };
+export type StandardStoneOption = z.infer<typeof gemstoneAppearanceSchema> & {
+  optionId: string; name: string; slotNumber: number; variantId: string; inStock?: boolean;
+};
 export type CompatibleGemstone = StandardStoneOption & { isCertified: boolean };
 
 export function readGemstoneCompatibility(raw: unknown, variants: readonly { id: string }[],
@@ -37,9 +40,9 @@ export function readGemstoneCompatibility(raw: unknown, variants: readonly { id:
     for (const optionId of gemstoneOptionIds) {
       const stone = options.get(optionId);
       if (!stone) return { state: "invalid" as const };
-      if (stone.status !== "ACTIVE" || /\b(?:auto\s*test|test payment)\b/i.test(stone.name)) continue;
-      stones.push({ optionId, variantId, slotNumber, name: stone.name, isCertified: stone.isCertified,
-        ...(stone.inStock !== undefined && { inStock: stone.inStock }) });
+      const { id, status, ...details } = stone;
+      if (status !== "ACTIVE" || /\b(?:auto\s*test|test payment)\b/i.test(details.name)) continue;
+      stones.push({ ...details, optionId: id, variantId, slotNumber });
     }
   }
   return { state: "complete" as const, stones };

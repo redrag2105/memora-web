@@ -46,7 +46,7 @@ export function StudioReview({ rings, busy, onEdit }: {
               {!ring.locked && <dd>
                 <button type="button" disabled={busy} onClick={() => onEdit(ring.id, step)}
                   aria-label={`Edit ${label.toLowerCase()} for Ring 0${index + 1}`}
-                  className="min-h-9 px-1 text-xs font-semibold underline underline-offset-4 disabled:opacity-55">Edit</button>
+                  className="min-h-10 rounded-full px-2.5 text-xs font-semibold underline decoration-ring-primary/30 underline-offset-4 hover:bg-ring-primary/5 hover:decoration-ring-primary focus-visible:outline-2 disabled:opacity-55">Edit</button>
               </dd>}
             </div>)}
         </dl>
@@ -81,14 +81,14 @@ export function StudioActions({ step, price, total, showTotal, progress, busy, b
   const review = step === "ready";
   const primary = "min-h-11 w-full bg-ring-primary px-3 py-2 text-sm font-semibold text-ring-background enabled:hover:bg-ring-secondary disabled:opacity-50";
   const secondary = "min-h-11 border border-ring-primary/25 px-3 py-2 text-sm font-semibold enabled:hover:bg-ring-primary/5 disabled:opacity-50";
-  return <div className="sticky bottom-0 z-10 shrink-0 border-t border-ring-primary/15 bg-ring-background px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-7 min-[768px]:[@media(min-height:560px)]:static xl:px-9">
+  return <div className="sticky bottom-0 z-10 shrink-0 border-t border-ring-primary/15 bg-ring-background px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-7 min-[768px]:[@media(min-height:560px)]:static min-[768px]:[@media(min-height:560px)]:bg-transparent xl:px-9">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
       <span className="text-sm text-shop-muted">{showTotal ? "Estimated total · both rings" : "Estimated price"}</span>
       <strong className="font-serif text-xl tabular-nums xl:text-2xl">
         {showTotal ? (total === undefined ? "—" : formatVND(total)) : price === undefined ? "—" : formatVND(price)}
       </strong>
     </div>
-    {progress?.estimating && !showTotal && <p role="status" className="text-xs text-shop-muted">{price === undefined ? "Getting estimate…" : "Updating estimate…"}</p>}
+    {progress?.estimating && !showTotal && price !== undefined && <p role="status" className="text-xs text-shop-muted">Updating estimate…</p>}
     {progress?.estimateError && !(review && blocker === progress.estimateError) && <p className="mt-1 text-xs text-red-800">{progress.estimateError}</p>}
     {progress?.estimateError && progress.retryEstimate && <button type="button" disabled={busy || checkCart}
       onClick={progress.retryEstimate} className="min-h-8 text-xs font-semibold underline underline-offset-4">Retry estimate</button>}

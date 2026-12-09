@@ -15,13 +15,14 @@ gsap.registerPlugin(useGSAP);
 
 export const studioSteps = [
   { id: "material", label: "Material", guide: "Choose the metal for your ring." },
-  { id: "gemstone", label: "Gemstone", guide: "Choose a stone or keep the original design." },
+  { id: "gemstone", label: "Gemstone", guide: "Choose which positions to set with gemstones." },
   { id: "size", label: "Ring Size", guide: "Set the size for the selected material." },
   { id: "package", label: "Personalization", guide: "Choose how you’d like to make this ring yours." },
   { id: "ready", label: "Review", guide: "Check your selections before continuing." },
 ] as const;
 
-export const studioGrid = "grid min-h-0 min-w-0 grid-cols-1 min-[768px]:grid-cols-[minmax(0,1fr)_minmax(21rem,42%)] min-[768px]:max-[1119px]:[@media(min-height:560px)]:grid-rows-[auto_minmax(0,1fr)] min-[1120px]:grid-cols-[clamp(11rem,16vw,16rem)_minmax(0,1fr)_clamp(22rem,32vw,29rem)]";
+export const studioGrid = "grid min-h-0 min-w-0 grid-cols-1 min-[768px]:grid-cols-[minmax(0,1fr)_minmax(21rem,42%)] min-[768px]:max-[1119px]:[@media(min-height:560px)]:grid-rows-[auto_minmax(0,1fr)] min-[1120px]:grid-cols-[clamp(15.25rem,18vw,18rem)_minmax(0,1fr)_clamp(22rem,32vw,29rem)]";
+export const studioWorkspace = "bg-[radial-gradient(ellipse_at_43%_34%,var(--color-ring-background)_8%,var(--color-ring-background-warm)_65%,#e6dace_100%)]";
 export const studioViewport = "min-h-dvh min-[768px]:[@media(min-height:560px)]:h-dvh";
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary";
 const headerButton = cn(focus, "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 px-2.5 text-xs font-medium sm:px-3 sm:text-sm");
@@ -71,39 +72,6 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
   </header>;
 }
 
-export function StudioNavigation({ current, values, locked, busy, onSelect }: {
-  current: PublicRingStudioStep;
-  values: Record<PublicRingStudioStep, string>;
-  locked: boolean;
-  busy: boolean;
-  onSelect: (id: PublicRingStudioStep) => void;
-}) {
-  const nav = useRef<HTMLElement>(null);
-  useGSAP(() => {
-    const rail = nav.current;
-    const active = rail?.querySelector<HTMLElement>('[aria-current="step"]');
-    if (!rail || !active || rail.scrollWidth <= rail.clientWidth) return;
-    rail.scrollTo({ left: active.offsetLeft - (rail.clientWidth - active.offsetWidth) / 2,
-      behavior: prefersReducedMotion() ? "instant" : "smooth" });
-  }, { scope: nav, dependencies: [current] });
-
-  return <nav ref={nav} aria-label="Configuration steps" className="relative col-span-full min-w-0 overflow-x-auto border-b border-ring-primary/15 min-[1120px]:col-span-1 min-[1120px]:overflow-y-auto min-[1120px]:border-r min-[1120px]:border-b-0 min-[1120px]:px-3 min-[1120px]:pt-8 xl:px-6">
-    <ol className="flex w-max min-w-full min-[1120px]:w-full min-[1120px]:flex-col min-[1120px]:gap-1">
-      {studioSteps.map(({ id, label }, index) => <li key={id} className="min-w-max flex-[1_0_auto] min-[1120px]:min-w-0">
-        <button type="button" aria-current={id === current ? "step" : undefined}
-          disabled={busy || (locked && id !== "ready")} onClick={() => onSelect(id)}
-          className={cn(focus, "grid w-full grid-cols-[auto_1fr] items-start gap-x-2 border-b-2 border-transparent px-3 py-3 text-left text-shop-muted transition-colors motion-reduce:transition-none enabled:hover:bg-ring-primary/5 aria-[current=step]:border-ring-primary aria-[current=step]:text-ring-primary disabled:opacity-65 min-[1120px]:min-h-17 min-[1120px]:border-b-0 min-[1120px]:border-l-2 min-[1120px]:px-3 min-[1120px]:py-3.5")}>
-          <span aria-hidden className="mt-0.5 text-[0.68rem] tabular-nums">{String(index + 1).padStart(2, "0")}</span>
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold">{label}</span>
-            <span className="hidden wrap-anywhere text-xs leading-snug min-[1120px]:mt-1 min-[1120px]:block">{values[id]}</span>
-          </span>
-        </button>
-      </li>)}
-    </ol>
-  </nav>;
-}
-
 export function StudioConfiguration({ step, ringId, children, actions }: {
   step: PublicRingStudioStep;
   ringId: string;
@@ -117,11 +85,11 @@ export function StudioConfiguration({ step, ringId, children, actions }: {
   useGSAP(() => {
     if (body.current) body.current.scrollTop = 0;
     if (!prefersReducedMotion()) {
-      gsap.fromTo(content.current, { opacity: 0.45, y: 7 }, { opacity: 1, y: 0, duration: 0.22, ease: "power2.out", clearProps: "transform,opacity" });
+      gsap.fromTo(content.current, { opacity: 0.55, y: 6 }, { opacity: 1, y: 0, duration: 0.2, ease: "power2.out", clearProps: "transform,opacity" });
     }
   }, { scope: body, dependencies: [step, ringId], revertOnUpdate: true });
 
-  return <section aria-labelledby="studio-step-title" className="flex min-h-0 min-w-0 flex-col border-t border-ring-primary/15 bg-ring-background min-[768px]:border-t-0 min-[768px]:border-l">
+  return <section aria-labelledby="studio-step-title" className="flex min-h-0 min-w-0 flex-col border-t border-ring-primary/15 bg-white/50 min-[768px]:border-t-0 min-[768px]:border-l min-[768px]:border-ring-primary/8">
     <div className="shrink-0 px-5 pt-6 pb-4 sm:px-7 xl:px-9">
       <p className="mb-1 text-xs font-medium tracking-[.16em] text-shop-muted">STEP {String(index + 1).padStart(2, "0")} / 05</p>
       <h2 id="studio-step-title" tabIndex={-1} className="scroll-mt-4 font-serif text-3xl leading-tight xl:text-4xl">{current.label}</h2>

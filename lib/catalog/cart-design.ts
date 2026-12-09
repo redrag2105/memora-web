@@ -3,11 +3,20 @@ import { accountCartAddSchema } from "./account-cart.ts";
 import { publicRingPackageSchema } from "./public-catalog.ts";
 import { certifiedStoneView } from "./public-certified-stones.ts";
 import { studioRingSchema } from "./studio-retail.ts";
+import { gemstoneLimit } from "./gemstone-selection.ts";
+
+const standardSelection = z.object({ optionId: z.uuid(), slotNumber: z.int().nonnegative() });
+const designStone = z.discriminatedUnion("kind", [
+  standardSelection.extend({ kind: z.literal("standard") }),
+  certifiedStoneView.extend({ kind: z.literal("certified") }),
+]);
+export type DesignStone = z.infer<typeof designStone>;
 
 export const cartDesignSeed = z.object({
   draftId: z.uuid(), revision: z.iso.datetime({ offset: true }), variantId: z.uuid(), targetSize: z.number().positive(),
   personalizationPackage: publicRingPackageSchema, memoryEnabled: z.boolean(), carePlan: z.boolean(),
-  standard: z.object({ optionId: z.uuid(), slotNumber: z.int().nonnegative() }).optional(),
+  gemstones: z.array(designStone).max(gemstoneLimit).optional(),
+  standard: standardSelection.optional(),
   certified: certifiedStoneView.optional(),
 });
 export const cartDesignEditor = z.object({ ring: studioRingSchema, seed: cartDesignSeed });

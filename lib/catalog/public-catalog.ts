@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { readGemstoneCompatibility } from "./gemstone-compatibility.ts";
+import { readGemstoneAnchors } from "./gemstone-preview.ts";
 export type { StandardStoneOption } from "./gemstone-compatibility.ts";
 
 // The public API also marks test records ACTIVE. Review additions to this list
@@ -37,7 +38,7 @@ const catalogDetailSchema = z.object({
 });
 const catalogRingModelSchema = z.object({
   statusCode: z.literal(200),
-  data: z.object({ templateId: uuid, glbUrl: z.url(), model3dAssetKey: z.string().optional() }),
+  data: z.object({ templateId: uuid, glbUrl: z.url(), model3dAssetKey: z.string().optional(), anchors: z.unknown().optional() }),
 });
 export const publicRingPackageSchema = z.enum(["NONE", "FINGERPRINT", "SOUNDWAVE"]);
 const materialSchema = z.object({
@@ -215,7 +216,7 @@ export function publicRingAssetKey(value: string) {
   return /^models\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.glb$/i.test(path) ? path : undefined;
 }
 
-export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: ReadPublicApi, expectedAssetKey?: string): Promise<string | undefined> {
+export async function readPublicRingModel(ring: PublicRingTemplate, read: ReadPublicApi, expectedAssetKey?: string) {
   const template = templateSchema.safeParse(ring).data;
   if (!template || !storefrontTemplateCodes.includes(template.templateCode)) return undefined;
 
@@ -235,7 +236,11 @@ export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: Rea
     if (!expected || url.search || url.hash || publicRingAssetKey(url.pathname) !== expected ||
         (reported && publicRingAssetKey(reported) !== expected)) return undefined;
   }
-  return url.href;
+  return { modelUrl: url.href, gemstoneAnchors: readGemstoneAnchors(response.data.anchors) };
+}
+
+export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: ReadPublicApi, expectedAssetKey?: string): Promise<string | undefined> {
+  return (await readPublicRingModel(ring, read, expectedAssetKey))?.modelUrl;
 }
 
 export async function readPublicRingSpecifications(
@@ -360,8 +365,8 @@ export async function readPublicRingCatalogDetails(
   const raw = z.object({ data: z.unknown() }).parse(configuration).data;
   const gemstoneCompatibility = readGemstoneCompatibility(raw, data.availableVariants.filter((variant) => variant.ringTemplateId === id), slots);
   const standardStones = gemstoneCompatibility.state === "complete"
-    ? gemstoneCompatibility.stones.filter((stone) => !stone.isCertified && estimateConfigurations.some(({ id }) => id === stone.variantId))
-      .map(({ variantId, slotNumber, optionId, name, inStock }) => ({ variantId, slotNumber, optionId, name, ...(inStock !== undefined && { inStock }) }))
+    ? gemstoneCompatibility.stones.flatMap(({ isCertified, ...stone }) =>
+      !isCertified && estimateConfigurations.some(({ id }) => id === stone.variantId) ? [stone] : [])
     : undefined;
   return { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId, standardStones, gemstoneCompatibility };
 }

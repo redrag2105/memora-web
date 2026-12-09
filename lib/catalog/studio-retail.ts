@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { publicCatalogMaterialCodeSchema, publicRingPackageSchema, storefrontTemplateCodeSchema } from "./public-catalog.ts";
 import { retailCarePlanQuote } from "./retail-care-plan.ts";
+import { gemstoneAnchorSchema, gemstoneAppearanceSchema } from "./gemstone-preview.ts";
+import { gemstoneChoiceSchema, gemstoneLimit } from "./gemstone-selection.ts";
 
 export const studioChapters = ["aurelia", "rose-memory", "nocturne"] as const;
 export const studioChapterSchema = z.enum(studioChapters);
@@ -26,6 +28,7 @@ export const studioRingSchema = z.object({
   name: z.string(),
   chapter: studioChapterSchema.optional(),
   modelUrl: z.string().optional(),
+  gemstoneAnchors: z.array(gemstoneAnchorSchema).optional(),
   defaultVariantId: z.uuid().nullable().optional(),
   variants: z.array(z.object({
     id: z.uuid(),
@@ -36,25 +39,29 @@ export const studioRingSchema = z.object({
     inStock: z.boolean().optional(),
   })),
   packages: z.array(publicRingPackageSchema),
-  standardStones: z.array(z.object({
+  standardStones: z.array(gemstoneAppearanceSchema.extend({
     variantId: z.uuid(), optionId: z.uuid(), name: z.string(), slotNumber: z.int().nonnegative(),
     inStock: z.boolean().optional(),
   })).optional(),
   certifiedSlots: z.array(z.number().int()),
-  certifiedOptions: z.array(z.object({ variantId: z.uuid(), slotNumber: z.int().nonnegative(), optionId: z.uuid() })).optional(),
+  certifiedOptions: z.array(gemstoneAppearanceSchema.extend({
+    variantId: z.uuid(), slotNumber: z.int().nonnegative(), optionId: z.uuid(),
+    name: z.string().optional(),
+  })).optional(),
 });
 export type StudioRing = z.infer<typeof studioRingSchema>;
 
+const studioQuotedGemstone = gemstoneChoiceSchema.extend({
+  name: z.string().trim().min(1), price: z.number().positive(),
+});
 export const studioEstimateSchema = z.object({
   currency: z.literal("VND"),
   estimatedTotal: z.number().positive(),
   breakdown: z.object({
     baseBlankPrice: z.number().positive(), personalizationFee: z.number().nonnegative(), resizeFee: z.number().nonnegative(),
   }),
-  gemstone: z.object({
-    optionId: z.uuid(), name: z.string().trim().min(1), slotNumber: z.number().int().nonnegative(), price: z.number().positive(),
-    certifiedGemstoneId: z.uuid().optional(), priceVersionId: z.uuid().optional(),
-  }).optional(),
+  gemstone: studioQuotedGemstone.optional(),
+  gemstones: z.array(studioQuotedGemstone).max(gemstoneLimit).optional(),
   carePlan: retailCarePlanQuote.optional(),
 });
 

@@ -6,7 +6,8 @@ import { isGuestCartEnabled } from "../guest/config";
 import { readGuestSession } from "../guest/session";
 import { loadStudioRing } from "../catalog/published-ring";
 import { readActiveCart, readAccountCartAddReceipt, matchesAccountCartAdd } from "@/lib/catalog/account-cart";
-import { cartDesignEditor, cartDesignUpdate } from "@/lib/catalog/cart-design";
+import { cartDesignEditor, cartDesignUpdate, type DesignStone } from "@/lib/catalog/cart-design";
+import { gemstoneLimit } from "@/lib/catalog/gemstone-selection";
 import { listPublicRingTemplates } from "@/lib/catalog/public-catalog";
 import { readPublicCertifiedStones } from "@/lib/catalog/public-certified-stones";
 import { PublicRingEstimateError } from "@/lib/catalog/public-ring-estimate";
@@ -83,12 +84,20 @@ export async function editCartDesign(request: Request, scope: "guest" | "account
           receipt.estimatedPrice !== selection.estimatedPrice) throw new Error("Update could not be confirmed");
       return json(receipt);
     }
-    if (current.gemstoneSelections.length > 1) return failure("This design has more than one gemstone. Contact Memora to change it.", 409);
+    if (current.gemstoneSelections.length > gemstoneLimit) return failure("This design has too many gemstones to edit in Studio.", 409);
     const ring = await loadStudioRing(template, undefined, undefined, { skipModel: true });
     if (!ring.variants.some(({ id }) => id === current.templateVariantId)) return failure("The saved material is no longer available.", 409);
-    const stone = current.gemstoneSelections[0];
-    let certified;
-    if (stone?.certifiedGemstoneId) {
+    const gemstones: DesignStone[] = [];
+    for (const stone of current.gemstoneSelections) {
+      if (!stone.certifiedGemstoneId) {
+        if (!ring.standardStones?.some(({ variantId, optionId, slotNumber }) =>
+          variantId === current.templateVariantId && optionId === stone.gemstoneOptionId && slotNumber === stone.slotNumber)) {
+          return failure("A saved gemstone could not be verified. The design is still in your cart.", 409);
+        }
+        gemstones.push({ kind: "standard", optionId: stone.gemstoneOptionId, slotNumber: stone.slotNumber });
+        continue;
+      }
+      let certified;
       let offset: number | null = 0;
       for (let page = 0; page < 5 && offset !== null && !certified; page += 1) {
         const result = await readPublicCertifiedStones({ templateId: template.id, variantId: current.templateVariantId,
@@ -97,15 +106,12 @@ export async function editCartDesign(request: Request, scope: "guest" | "account
         offset = result?.nextOffset ?? null;
       }
       if (!certified) return failure("The saved certified stone could not be verified. The design is still in your cart.", 409);
-    } else if (stone && !ring.standardStones?.some(({ variantId, optionId, slotNumber }) =>
-      variantId === current.templateVariantId && optionId === stone.gemstoneOptionId && slotNumber === stone.slotNumber)) {
-      return failure("The saved gemstone could not be verified. The design is still in your cart.", 409);
+      gemstones.push({ kind: "certified", ...certified });
     }
     return json(cartDesignEditor.parse({ ring, seed: {
       draftId, revision: current.updatedAt, variantId: current.templateVariantId, targetSize: current.targetSize,
       personalizationPackage: current.personalizationPackage, memoryEnabled: current.memoryEnabled,
-      carePlan: current.maintenancePlan === "POLISHING_3Y", certified,
-      standard: stone && !certified ? { optionId: stone.gemstoneOptionId, slotNumber: stone.slotNumber } : undefined,
+      carePlan: current.maintenancePlan === "POLISHING_3Y", gemstones,
     } }));
   } catch (error) {
     if (error instanceof CartPriceChanged) return failure(error.message, 409);

@@ -4,16 +4,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { CartDesignSeed } from "@/lib/catalog/cart-design";
+import { gemstoneChoices } from "@/lib/catalog/gemstone-selection";
 import { PublicRingEstimate, type PublicRingStudioStep, type StudioRingProgress } from "@/components/collection/public-ring-estimate";
 import { studioCartHref, type StudioRing } from "@/lib/catalog/studio-retail";
-import { studioGrid, studioSteps, studioViewport, StudioConfiguration, StudioHeader, StudioNavigation } from "./editorial/studio-layout";
+import { studioGrid, studioSteps, studioViewport, studioWorkspace, StudioConfiguration, StudioHeader } from "./editorial/studio-layout";
+import { StudioNavigation } from "./editorial/studio-navigation";
 import { StudioActions, StudioReview, type StudioReviewRing } from "./editorial/studio-review";
 import { StudioProductStage } from "./editorial/studio-product-stage";
 import { PublishedRingPicker, type StudioSavedRing } from "./published-ring-picker";
 import { addStudioCartRings, flyToStudioCart, prepareStudioCheckout, type StudioCartReceipt } from "./studio-cart-add";
 
 type RingItem = { id: string } & ({ ring: StudioRing; saved?: never } | { saved: StudioSavedRing; ring?: never });
-type ConfirmedRing = StudioCartReceipt & { certificateId?: string };
+type ConfirmedRing = StudioCartReceipt & { certificateIds: string[] };
+
+function certificatesFor(selection?: StudioRingProgress["selection"]) {
+  return selection ? gemstoneChoices(selection).flatMap(({ certifiedGemstoneId }) => certifiedGemstoneId ? [certifiedGemstoneId] : []) : [];
+}
 
 export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
   initialRing: StudioRing; collectionHref: string; edit?: { scope: "guest" | "account"; seed: CartDesignSeed };
@@ -42,7 +48,6 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
     const config = progress[item.id];
     const saved = item.saved;
     const receipt = receipts[item.id] ?? saved;
-    const certificateId = receipts[item.id]?.certificateId ?? config?.selection?.gemstone?.certifiedGemstoneId;
     return {
       id: item.id,
       name: item.ring?.name ?? saved?.name ?? "",
@@ -57,7 +62,7 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
       issue: saved?.issue ?? (!receipt ? config?.issue : undefined),
       locked: Boolean(receipt),
       selection: config?.selection,
-      certificateIds: saved?.certificateIds ?? (certificateId ? [certificateId] : []),
+      certificateIds: saved?.certificateIds ?? receipts[item.id]?.certificateIds ?? certificatesFor(config?.selection),
       receipt,
     } satisfies StudioReviewRing & { receipt?: StudioCartReceipt; selection?: StudioRingProgress["selection"]; certificateIds: string[] };
   });
@@ -69,7 +74,7 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
   const certificates = reviewItems.flatMap(({ certificateIds }) => certificateIds);
   const duplicateCertificate = new Set(certificates).size !== certificates.length;
   const total = complete ? reviewItems.reduce((sum, { estimate }) => sum + (estimate ?? 0), 0) : undefined;
-  const blocker = duplicateCertificate ? "Choose a different certified gemstone for each ring."
+  const blocker = duplicateCertificate ? "Choose a different certified gemstone for each position."
     : complete ? undefined
       : activeReview.issue ?? (reviewItems.some(({ estimating }) => estimating) ? "Waiting for a current estimate."
         : items.length === 2 ? "Resolve the configuration issues for both rings to continue." : "Complete this ring’s configuration to continue.");
@@ -135,8 +140,8 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
     if (cartIconRef.current) flyToStudioCart(button, cartIconRef.current);
     let failed = false;
     void addStudioCartRings(unsaved, (id, receipt) => {
-      const certificateId = unsaved.find((entry) => entry.id === id)?.selection.gemstone?.certifiedGemstoneId;
-      setReceipts((previous) => ({ ...previous, [id]: { ...receipt, certificateId } }));
+      const certificateIds = certificatesFor(unsaved.find((entry) => entry.id === id)?.selection);
+      setReceipts((previous) => ({ ...previous, [id]: { ...receipt, certificateIds } }));
       setPendingCount((count) => count - 1);
     }, (text, uncertain) => {
       failed = true;
@@ -187,11 +192,10 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
 
   const values: Record<PublicRingStudioStep, string> = {
     material: activeProgress?.stockIssue ? "Out of stock" : activeReview.material || "Choose metal",
-    gemstone: activeReview.gemstone ?? "See saved design",
+    gemstone: activeProgress?.stoneIssue ? "Needs review" : activeProgress?.gemstoneSummary ?? activeReview.gemstone ?? "See saved design",
     size: activeProgress?.adjustmentNote ? `Size ${activeReview.size} · Adjusted` : activeReview.size ? `Size ${activeReview.size}` : "Enter a valid size",
     package: activeReview.packageLabel ?? "Choose a package",
-    ready: activeReview.locked ? "Saved in cart" : activeReview.estimate && !duplicateCertificate ? "Estimate ready"
-      : activeReview.estimating ? "Updating estimate" : "Review required",
+    ready: activeReview.locked ? "Saved in cart" : "Check your design",
   };
   const canManage = !edit && !saving && !checkCart;
   const secondSaved = Boolean(reviewItems[1]?.receipt);
@@ -217,10 +221,10 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
         pickerTriggerRef.current = document.querySelector('[data-studio-header] [aria-label="Ring options"]');
         setRemoveOpen(true);
       } : undefined} />
-    <div className={`flex-1 ${studioGrid}`}>
+    <div className={`flex-1 ${studioGrid} ${studioWorkspace}`}>
       <StudioNavigation current={current} values={values} locked={activeReview.locked} busy={saving} onSelect={(step) => goTo(step)} />
       <StudioProductStage ringId={active.id} ring={active.ring} saved={Boolean(active.saved)}
-        name={activeReview.name} material={activeReview.material} />
+        name={activeReview.name} material={activeReview.material} gemstones={activeProgress?.gemstonePreviews} />
       <StudioConfiguration step={current} ringId={active.id} actions={
         <StudioActions step={current} price={activeEstimate} total={total} showTotal={current === "ready" && items.length === 2}
           progress={!activeReview.locked ? activeProgress : undefined} busy={saving} blocker={blocker} cartStatus={cartStatus}
