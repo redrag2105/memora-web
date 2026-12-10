@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { OrderCancellationStatus } from "@/components/account/order-cancellation-status";
-import { destructiveAction, primaryAction, secondaryAction } from "./orders/order-actions";
+import { destructiveAction, secondaryAction } from "./orders/order-actions";
+import { Button } from "@/components/ui/button";
 import type { AccountOrderView } from "@/lib/account-orders";
 import {
   cancellationCommandResponse, cancellationReason, cancellationReviewResponse, paidPreLockCancellationStatus, postLockCancellationOrderStatus,
@@ -117,7 +118,9 @@ export function OrderCancellationRequest({ actor, orderId, orderStatus, current,
                 </label>)}
               </fieldset>}
               <div className="mt-3 flex flex-wrap gap-2">
-                <button type="submit" className={primaryAction} disabled={busy || !reason.trim() || (refundChoices?.selectionRequired && !refundDestination)}>{busy ? "Sending request…" : "Send request"}</button>
+                <Button type="submit" variant="customer-primary" size="customer"
+                  pending={busy} pendingLabel="Sending request…"
+                  disabled={!reason.trim() || Boolean(refundChoices?.selectionRequired && !refundDestination)}>Send request</Button>
                 <button type="button" className={secondaryAction} disabled={busy} onClick={() => setOpened(false)}>Keep order</button>
               </div>
             </form>

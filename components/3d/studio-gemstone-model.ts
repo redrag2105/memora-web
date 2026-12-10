@@ -1,11 +1,15 @@
 import { Mesh, MeshPhysicalMaterial, MeshStandardMaterial, type Object3D } from "three";
-import { fitGemstonePreview, type GemstoneAnchor, type GemstonePreview, type GemstonePreviewStatus } from "../../lib/catalog/gemstone-preview.ts";
+import {
+  fitGemstonePreview, type GemstoneAnchorMetadata, type GemstonePreview, type GemstonePreviewFailure, type GemstonePreviewOutcome,
+} from "../../lib/catalog/gemstone-preview.ts";
 
 export const isGemstoneSetting = (name: string) => /^GEM_SETTING(?:_|$)/i.test(name);
 const isStoneMesh = (name: string) => /^GEMSTONE(?:_|$)/i.test(name);
 
-export function bindStudioGemstoneSlots(model: Object3D, anchors: readonly GemstoneAnchor[]) {
+export function bindStudioGemstoneSlots(model: Object3D, metadata?: GemstoneAnchorMetadata) {
   const slots = new Map<number, { anchor: Object3D; stone: Mesh; settings: Mesh[] }>();
+  const failures = new Map<number, GemstonePreviewFailure>(metadata?.issues.map(({ slotNumber, reason }) => [slotNumber, reason]));
+  const anchors = metadata?.anchors ?? [];
   const nodes = new Map<string, Object3D | null>();
   const names = new Set(anchors.map(({ nodeName }) => nodeName));
   model.traverse((node) => {
@@ -13,22 +17,36 @@ export function bindStudioGemstoneSlots(model: Object3D, anchors: readonly Gemst
   });
   for (const { nodeName, slotNumber } of anchors) {
     const anchor = nodes.get(nodeName);
-    if (!anchor || anchor.userData.memora_role !== "gem_slot" || anchor.userData.memora_gem !== "round_brilliant") continue;
+    if (anchor === null) { failures.set(slotNumber, "AMBIGUOUS_ANCHOR"); continue; }
+    if (!anchor) { failures.set(slotNumber, "MISSING_ANCHOR"); continue; }
+    if (anchor.userData.memora_role !== "gem_slot" || anchor.userData.memora_gem !== "round_brilliant") {
+      failures.set(slotNumber, "INVALID_ANCHOR_METADATA");
+      continue;
+    }
     const stones = anchor.children.filter((child): child is Mesh => child instanceof Mesh && isStoneMesh(child.name));
     const settings = anchor.children.filter((child): child is Mesh => child instanceof Mesh && isGemstoneSetting(child.name));
-    if (stones.length === 1 && settings.length > 0) slots.set(slotNumber, { anchor, stone: stones[0], settings });
+    if (!stones.length) failures.set(slotNumber, "MISSING_STONE_MESH");
+    else if (stones.length > 1) failures.set(slotNumber, "AMBIGUOUS_STONE_MESH");
+    else if (!settings.length) failures.set(slotNumber, "MISSING_SETTING_MESH");
+    else slots.set(slotNumber, { anchor, stone: stones[0], settings });
   }
-  return slots;
+  return { slots, failures, invalidMetadata: metadata?.state === "invalid" };
 }
 
-export function showStudioGemstone(slots: ReturnType<typeof bindStudioGemstoneSlots>, selection: GemstonePreview, keepDefaultFootprint = false):
-  { status: GemstonePreviewStatus; clear?: () => void } {
+export function showStudioGemstone({ slots, failures, invalidMetadata }: ReturnType<typeof bindStudioGemstoneSlots>,
+  selection: GemstonePreview, keepDefaultFootprint = false): GemstonePreviewOutcome & { clear?: () => void } {
   const slot = slots.get(selection.slotNumber);
-  if (!slot) return { status: "unavailable" };
+  if (!slot) return { status: "unavailable", reason: failures.get(selection.slotNumber) ?? (invalidMetadata ? "INVALID_ANCHOR_METADATA" : "MISSING_ANCHOR") };
   const { anchor, stone, settings } = slot;
+  for (let parent: Object3D | null = anchor; parent; parent = parent.parent) {
+    if (!parent.visible) return { status: "unavailable", reason: "HIDDEN_PARENT" };
+  }
   const originalMaterial = stone.material;
-  const fit = fitGemstonePreview(selection, anchor.userData.memora_base_diameter_mm, anchor.userData.memora_allowed_diameters_mm, keepDefaultFootprint);
-  if (!fit || !(originalMaterial instanceof MeshStandardMaterial)) return { status: "unavailable" };
+  const fit = fitGemstonePreview(selection, anchor.userData, keepDefaultFootprint);
+  if (typeof fit === "string") return { status: "unavailable", reason: fit };
+  if (!(originalMaterial instanceof MeshStandardMaterial) || !originalMaterial.visible) {
+    return { status: "unavailable", reason: "UNSUPPORTED_MATERIAL" };
+  }
 
   const material = originalMaterial.clone();
   material.color.set(fit.color);
@@ -37,6 +55,8 @@ export function showStudioGemstone(slots: ReturnType<typeof bindStudioGemstoneSl
   if (material instanceof MeshPhysicalMaterial) material.transmission = Math.min(material.transmission, 0.5);
 
   const originalScale = anchor.scale.clone();
+  const visibility = [stone, ...settings].map((mesh) => ({ mesh, visible: mesh.visible }));
+  let cleared = false;
   // This GLB convention uses Y up, with the stone's footprint in the local XZ plane.
   anchor.scale.set(originalScale.x * fit.scale, originalScale.y * fit.scale, originalScale.z * fit.scale * fit.widthScale);
   stone.material = material;
@@ -45,10 +65,11 @@ export function showStudioGemstone(slots: ReturnType<typeof bindStudioGemstoneSl
   return {
     status: fit.status,
     clear() {
+      if (cleared) return;
+      cleared = true;
       anchor.scale.copy(originalScale);
       stone.material = originalMaterial;
-      stone.visible = false;
-      settings.forEach((setting) => { setting.visible = false; });
+      visibility.forEach(({ mesh, visible }) => { mesh.visible = visible; });
       material.dispose();
     },
   };

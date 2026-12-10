@@ -6,6 +6,7 @@ interface Props {
   children: ReactNode;
   fallback?: ReactNode;
   resetKey?: string;
+  onError?: () => void;
 }
 
 interface State {
@@ -25,6 +26,10 @@ export class RingCanvasErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    if (this.props.onError) {
+      this.props.onError();
+      return;
+    }
     console.warn("[LivingRingCanvas]", error.message, info.componentStack);
   }
 

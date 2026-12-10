@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
-import { accountPrimaryButton } from "@/components/account/account-form";
+import { Button } from "@/components/ui/button";
+import { actionClass } from "./orders/order-actions";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { claimQuoteAcceptanceReceipt, claimWorkspacePath, type AccountClaimView, type ClaimAudience, type ClaimStatus } from "@/lib/account-claims";
 import { withAccountSessionLock } from "@/lib/account-client";
@@ -112,13 +113,12 @@ export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review,
                 onChange={(event) => setConfirmed(event.target.checked)} />
               <span>I accept the listed services for {money.format(total)}.</span>
             </label>
-            <button className={`${accountPrimaryButton} justify-self-start`} type="submit" disabled={!confirmed || state === "pending"}>
-              {state === "pending" ? "Checking quote…" : "Accept service quote"}
-            </button>
+            <Button type="submit" variant="customer-primary" size="customer" className="justify-self-start"
+              disabled={!confirmed} pending={state === "pending"} pendingLabel="Checking quote…">Accept service quote</Button>
           </form>
         )}
         {(state === "recheck" || state === "accepted") && (
-          <button type="button" className={`${accountPrimaryButton} mt-3`}
+          <button type="button" className={`${actionClass} mt-3`}
             onClick={() => void (state === "accepted" ? refresh() : recheck())}>
             Refresh service quotes
           </button>

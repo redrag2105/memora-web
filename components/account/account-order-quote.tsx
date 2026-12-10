@@ -241,10 +241,11 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
               onChange={(event) => setAcknowledged(event.target.checked)} />
             I approve this final quote and ring configuration
           </label>
-          <button type="button" className={`${buttonClass} justify-self-start`}
+          <Button type="button" variant="customer-primary" size="customer" className="justify-self-start"
+            pending={confirmation.state === "sending"} pendingLabel="Confirming final quote…"
             disabled={stale || !acknowledged || waiting} onClick={() => void confirmQuote(review.snapshot)}>
             Confirm final quote
-          </button>
+          </Button>
         </div>
       )}
       {rejectionReview && decline.state === "closed" && (

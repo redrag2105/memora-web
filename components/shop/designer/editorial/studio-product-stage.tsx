@@ -5,20 +5,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { Orbit, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
-import { z } from "zod";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
 import { StudioModelLoading } from "@/components/shop-3d/studio-model-loading";
 import { buttonVariants } from "@/components/ui/button";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
-import { gemstoneAnchorSchema, type GemstonePreview, type GemstonePreviewStatus } from "@/lib/catalog/gemstone-preview";
-import type { StudioRing } from "@/lib/catalog/studio-retail";
+import type { GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
+import { studioAssetSchema, type StudioRing } from "@/lib/catalog/studio-retail";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 
 gsap.registerPlugin(useGSAP);
 const StudioRingCanvas = dynamic(() => import("@/components/collection/public-ring-canvas").then(({ StudioRingCanvas }) => StudioRingCanvas), { ssr: false });
-const modelResponse = z.object({ modelUrl: z.url(), gemstoneAnchors: z.array(gemstoneAnchorSchema).optional() });
 const keyboardOrbit = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" } as const;
 
 function PreviewMessage({ children }: { children: string }) {
@@ -33,26 +31,40 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
   material?: string;
   gemstones?: readonly GemstonePreview[];
 }) {
-  const model = useCatalogRequest(ring && (!ring.modelUrl || ring.gemstoneAnchors === undefined)
+  const originalMetadata = ring?.gemstoneAnchorMetadata;
+  const needsModel = ring && (!ring.modelUrl || !originalMetadata ||
+    originalMetadata.state === "missing" || originalMetadata.state === "invalid");
+  const model = useCatalogRequest(needsModel
     ? `/api/catalog/studio?ring=${ring.templateId}&part=model` : undefined);
-  const assetData = useMemo(() => modelResponse.safeParse(model.data).data, [model.data]);
+  const assetData = useMemo(() => studioAssetSchema.safeParse(model.data).data, [model.data]);
   const modelUrl = ring?.modelUrl ?? assetData?.modelUrl;
-  const gemstoneAnchors = ring?.gemstoneAnchors ?? (assetData?.modelUrl === modelUrl ? assetData?.gemstoneAnchors : undefined);
-  const [asset, setAsset] = useState<{ url?: string; status: "ready" | "failed" }>();
-  const [gemstoneResult, setGemstoneResult] = useState<{ key: object; results: { slotNumber: number; status: GemstonePreviewStatus }[] }>();
+  const mappingVersion = ring?.mappingVersion ?? assetData?.mappingVersion;
+  const matchesAsset = assetData?.modelUrl === modelUrl && assetData?.mappingVersion === mappingVersion;
+  const gemstoneAnchorMetadata = (matchesAsset ? assetData?.gemstoneAnchorMetadata : undefined) ?? originalMetadata;
+  const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const [asset, setAsset] = useState<{ url?: string; attempt: number; status: "ready" | "failed" }>();
+  const [gemstoneResult, setGemstoneResult] = useState<{ key: object; results: GemstonePreviewResult[] }>();
   const [autoRotate, setAutoRotate] = useState(false);
   const [command, setCommand] = useState<StudioViewCommand>();
   const preview = useRef<HTMLDivElement>(null);
-  const ready = Boolean(modelUrl && asset?.url === modelUrl && asset?.status === "ready");
-  const failed = Boolean(modelUrl && asset?.url === modelUrl && asset?.status === "failed");
-  const onReady = useCallback(() => setAsset({ url: modelUrl, status: "ready" }), [modelUrl]);
-  const onUnavailable = useCallback(() => setAsset({ url: modelUrl, status: "failed" }), [modelUrl]);
-  const gemstoneKey = useMemo(() => ({ gemstones, modelUrl, gemstoneAnchors }), [gemstones, modelUrl, gemstoneAnchors]);
+  const currentAsset = asset?.url === modelUrl && asset?.attempt === attempt ? asset : undefined;
+  const ready = currentAsset?.status === "ready";
+  const failed = currentAsset?.status === "failed";
+  const modelFailed = failed || (!modelUrl && !model.loading && Boolean(model.error || model.data !== undefined));
+  const onReady = useCallback(() => setAsset({ url: modelUrl, attempt, status: "ready" }), [modelUrl, attempt]);
+  const onUnavailable = useCallback(() => setAsset({ url: modelUrl, attempt, status: "failed" }), [modelUrl, attempt]);
+  const gemstoneKey = useMemo(() => ({ ringId, gemstones, modelUrl, mappingVersion, gemstoneAnchorMetadata, attempt }),
+    [ringId, gemstones, modelUrl, mappingVersion, gemstoneAnchorMetadata, attempt]);
   const onGemstoneStatus = useCallback((results: NonNullable<typeof gemstoneResult>["results"]) =>
     setGemstoneResult({ key: gemstoneKey, results }), [gemstoneKey]);
-  const results = gemstoneResult?.key === gemstoneKey ? gemstoneResult.results : [];
+  const results = ready && gemstoneResult?.key === gemstoneKey ? gemstoneResult.results : [];
   const visible = gemstones?.filter(({ slotNumber }) => results.some((result) => result.slotNumber === slotNumber && result.status !== "unavailable")) ?? [];
   const missing = results.some(({ status }) => status === "unavailable");
+  const debug = process.env.NODE_ENV === "development"
+    ? modelFailed ? "MODEL_LOAD_FAILED"
+      : results.flatMap((result) => result.status === "unavailable" ? [`${result.slotNumber}:${result.reason}`] : []).join(",") || undefined
+    : undefined;
   useGSAP(() => {
     if (ready && preview.current && !prefersReducedMotion()) {
       gsap.fromTo(preview.current, { opacity: 0.6 }, { opacity: 1, duration: 0.28, ease: "power2.out", clearProps: "opacity" });
@@ -65,18 +77,38 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
     return () => window.clearTimeout(timeout);
   }, [failed, modelUrl, onUnavailable, ready]);
 
+  async function retryModel() {
+    if (!modelUrl) { model.refresh(); return; }
+    setRetrying(true);
+    try {
+      const { clearStudioModelLoad } = await import("@/components/collection/public-ring-canvas");
+      clearStudioModelLoad(modelUrl);
+      setAttempt((current) => current + 1);
+    } catch {
+      onUnavailable();
+    } finally {
+      setRetrying(false);
+    }
+  }
+
   const controls = [
     { label: "Zoom in", Icon: ZoomIn, action: "in" },
     { label: "Zoom out", Icon: ZoomOut, action: "out" },
     { label: "Reset view", Icon: RotateCcw, action: "reset" },
   ] as const;
   const controlClass = buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "border-customer-border/45 bg-customer-surface/65" });
-  return <figure aria-label={`3D product stage for ${name}`} className="m-0 flex min-h-0 min-w-0 flex-col">
+  return <figure aria-label={`3D product stage for ${name}`} data-preview-diagnostics={debug} className="m-0 flex min-h-0 min-w-0 flex-col">
     <div className="relative h-[clamp(10.5rem,27dvh,23rem)] min-h-0 min-w-0 min-[768px]:[@media(min-height:560px)]:h-auto min-[768px]:[@media(min-height:560px)]:flex-1">
-      {!modelUrl && model.loading ? <StudioModelLoading forceShow /> : !modelUrl ? <PreviewMessage>
+      {retrying || (!modelUrl && model.loading) ? <StudioModelLoading forceShow /> : modelFailed ?
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-5 text-center">
+          <p role="status" className="text-sm text-shop-muted">The 3D preview could not load.</p>
+          <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer" })}
+            onClick={() => void retryModel()}>Retry 3D preview</button>
+        </div> : !modelUrl ? <PreviewMessage>
         {saved ? "This saved ring has no 3D preview in Studio." : "The 3D preview is currently unavailable."}
-      </PreviewMessage> : failed ? <PreviewMessage>The 3D preview could not load.</PreviewMessage> :
-        <RingCanvasErrorBoundary resetKey={ringId} fallback={<PreviewMessage>The 3D preview could not load.</PreviewMessage>}>
+      </PreviewMessage> :
+        <RingCanvasErrorBoundary key={attempt} resetKey={modelUrl} onError={onUnavailable}
+          fallback={<PreviewMessage>The 3D preview could not load.</PreviewMessage>}>
           <div ref={preview} role="group" aria-label={`3D preview of ${name}. Use arrow keys to rotate.`}
             tabIndex={ready ? 0 : undefined} className="absolute inset-0 cursor-grab active:cursor-grabbing focus-visible:outline-offset-[-3px]"
             onKeyDown={(event) => {
@@ -87,7 +119,7 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
             }}>
             <StudioRingCanvas modelUrl={modelUrl} metalColor={metalPreviewColor(material ?? "")} command={command}
               autoRotate={autoRotate} onReady={onReady} onUnavailable={onUnavailable}
-              gemstoneAnchors={gemstoneAnchors} gemstones={gemstones} onGemstoneStatus={onGemstoneStatus} />
+              gemstoneAnchorMetadata={gemstoneAnchorMetadata} gemstones={gemstones} onGemstoneStatus={onGemstoneStatus} />
           </div>
           {!ready && <StudioModelLoading forceShow />}
         </RingCanvasErrorBoundary>}
@@ -110,7 +142,9 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
         </> : <>
           <span>Base ring preview{ready ? " · Drag to rotate" : ""}</span>
         </>}
-        {ready && missing && !model.loading && <span>3D preview unavailable for {visible.length ? "some" : "the selected"} gemstones.</span>}
+        {ready && Boolean(gemstones?.length) && !results.length && <span>Applying gemstone preview…</span>}
+        {ready && missing && !model.loading && <span>{visible.length ? "3D preview unavailable for some selected gemstones."
+          : gemstones?.length === 1 ? "3D preview unavailable for this gemstone." : "3D preview unavailable for the selected gemstones."}</span>}
       </p>
     </figcaption>
   </figure>;

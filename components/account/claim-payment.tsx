@@ -5,17 +5,18 @@ import { z } from "zod";
 import { claimWorkspacePath, type ClaimAudience, type ClaimStatus } from "@/lib/account-claims";
 import { claimPaymentCheckout, claimPaymentReview } from "@/lib/claim-payment";
 import { formatVND } from "@/lib/formatters";
+import { Button } from "@/components/ui/button";
+import { actionClass, secondaryAction } from "./orders/order-actions";
 
 const issue = z.object({ error: z.string().min(1).max(250) });
 const fallback = "This service payment is temporarily unavailable.";
 
-export function ClaimPayment({ audience, claimId, quoteId, page, listStatus, buttonClass }: {
+export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
   audience: ClaimAudience;
   claimId: string;
   quoteId: string;
   page: number;
   listStatus?: ClaimStatus;
-  buttonClass: string;
 }) {
   const [review, setReview] = useState<z.infer<typeof claimPaymentReview>>();
   const [message, setMessage] = useState<string>();
@@ -101,19 +102,20 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus, but
       {review?.attempt?.status === "EXPIRED" && <p role="status">The previous PayOS link expired.</p>}
       {(review?.attempt?.status === "FAILED" || review?.attempt?.status === "CANCELLED") && <p role="status">The previous payment did not complete.</p>}
       <div className="flex min-w-0 flex-wrap gap-2">
-        {!settled && <button type="button" className={`${buttonClass} disabled:opacity-60`} disabled={pending}
+        {!settled && <Button type="button" variant={review ? "customer-primary" : "customer-secondary"} size="customer"
+          pending={pending} pendingLabel="Checking payment…"
           onClick={() => {
             if (resumable) resume();
             else if (!review) void requestPayment();
             else if (confirmed) void requestPayment(review);
             else setConfirmed(true);
           }}>
-          {pending ? "Checking payment…" : resumable ? "Resume PayOS payment" : confirmed ? "Continue to PayOS"
+          {resumable ? "Resume PayOS payment" : confirmed ? "Continue to PayOS"
             : review ? "Review service payment" : "Check payment status"}
-        </button>}
-        {review && !settled && !confirmed && <button type="button" className={buttonClass} disabled={pending}
+        </Button>}
+        {review && !settled && !confirmed && <button type="button" className={actionClass} disabled={pending}
           onClick={() => void requestPayment()}>Refresh payment status</button>}
-        {confirmed && <button type="button" className={buttonClass} disabled={pending} onClick={() => setConfirmed(false)}>Cancel</button>}
+        {confirmed && <button type="button" className={secondaryAction} disabled={pending} onClick={() => setConfirmed(false)}>Cancel</button>}
       </div>
       {message && <p role="alert" className="wrap-anywhere text-red-800">{message}</p>}
     </div>

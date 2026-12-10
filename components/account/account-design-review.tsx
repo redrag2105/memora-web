@@ -9,6 +9,7 @@ import { accountClient } from "@/lib/account-client";
 import { cn } from "@/lib/utils";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { destructiveAction, primaryAction } from "./orders/order-actions";
+import { Button } from "@/components/ui/button";
 
 const endpoint = "/api/account/orders/design-review";
 const failure = z.object({ error: z.string().max(300) });
@@ -146,8 +147,9 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
       {canSubmit && version.personalizationPackage === "SOUNDWAVE" && <p className="text-ring-primary/75">
         Submitting the original waveform also confirms its style for the recording. You can still use a different segment or style on each ring.
       </p>}
-      {canSubmit && <button type="button" className={primaryAction} disabled={!loaded || Boolean(busy || refreshRequired)}
-        onClick={() => void run("submit")}>{busy === "submit" ? "Submitting…" : "Submit design for review"}</button>}
+      {canSubmit && <Button type="button" variant="customer-primary" size="customer" className="w-fit"
+        disabled={!loaded || Boolean(busy || refreshRequired)} pending={busy === "submit"} pendingLabel="Submitting…"
+        onClick={() => void run("submit")}>Submit design for review</Button>}
       {canConfirm && <button type="button" className={primaryAction} disabled={!loaded || Boolean(busy || refreshRequired)}
         onClick={() => setPending("confirm")}>Confirm design</button>}
     </figure>}

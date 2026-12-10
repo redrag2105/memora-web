@@ -2,6 +2,12 @@
 
 Updated 2026-12-10. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
+## Gemstone preview · Phase 02
+
+- Bypass and Signet 001 publish an original-only seat. Signet Classic publishes `2.4-3.5`. The former renderer skipped those three seats. Studio now fits the exact mesh using the published fixed diameter, range or discrete sizes, with slot-level diagnostics and model retry. Commerce selection and price use the Catalog contract. The model API retains `gemstoneAnchors` and publishes metadata state separately.
+- GLTFLoader checked seven slots across five CDN binaries. Chromium with live Gateway and CDN showed Standard and Certified previews, two Bar slots, and independent selections when switching between Bar and Bypass. A controlled Edit Design draft restored both slots. Claim Payment Account/Guest uses a primary PayOS action and stable pending feedback with controlled replies.
+- Scoped ESLint, TypeScript, all 487 tests and the production Webpack build passed. Live financial writes and production fit remain open. [Phase 02 handoff](GEMSTONE_3D_REFINEMENT_REPORT.md)
+
 ## Button system · Phase 01
 
 - Button and buttonVariants source the 6px `--radius-action` token, customer hierarchy, responsive sizes and stable pending presentation. Studio selections and the storefront's purpose-built shapes retain their own semantics and motion.

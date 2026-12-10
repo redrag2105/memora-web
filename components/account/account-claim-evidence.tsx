@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
-import { accountPrimaryButton } from "@/components/account/account-form";
+import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { withAccountSessionLock } from "@/lib/account-client";
@@ -152,9 +152,10 @@ export function AccountClaimEvidence({ detail, page, listStatus, refresh, classN
               className="w-full min-w-0 text-sm" disabled={pending || uncertain} onChange={(event) => chooseFiles(event.currentTarget)} />
           </label>
           <p id="claim-photo-help" className="text-sm text-ring-primary/75">Up to five JPEG, PNG or WebP photos, 10 MB each.</p>
-          <button type="submit" className={`${accountPrimaryButton} justify-self-start`} disabled={pending}>
-            {pending ? "Saving evidence…" : uncertain ? "Try saving again" : "Add evidence"}
-          </button>
+          <Button type="submit" variant="customer-primary" size="customer" className="justify-self-start"
+            pending={pending} pendingLabel="Saving evidence…">
+            {uncertain ? "Try saving again" : "Add evidence"}
+          </Button>
         </form>
       )}
     </section>

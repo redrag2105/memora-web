@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { readGemstoneCompatibility } from "./gemstone-compatibility.ts";
-import { readGemstoneAnchors } from "./gemstone-preview.ts";
+import { readGemstoneAnchorMetadata } from "./gemstone-preview.ts";
 export type { StandardStoneOption } from "./gemstone-compatibility.ts";
 
 // The public API also marks test records ACTIVE. Review additions to this list
@@ -38,7 +38,8 @@ const catalogDetailSchema = z.object({
 });
 const catalogRingModelSchema = z.object({
   statusCode: z.literal(200),
-  data: z.object({ templateId: uuid, glbUrl: z.url(), model3dAssetKey: z.string().optional(), anchors: z.unknown().optional() }),
+  data: z.object({ templateId: uuid, glbUrl: z.url(), model3dAssetKey: z.string().optional(), mappingVersion: z.string().max(80).optional().catch(undefined),
+    anchors: z.unknown().optional() }),
 });
 export const publicRingPackageSchema = z.enum(["NONE", "FINGERPRINT", "SOUNDWAVE"]);
 const materialSchema = z.object({
@@ -236,7 +237,9 @@ export async function readPublicRingModel(ring: PublicRingTemplate, read: ReadPu
     if (!expected || url.search || url.hash || publicRingAssetKey(url.pathname) !== expected ||
         (reported && publicRingAssetKey(reported) !== expected)) return undefined;
   }
-  return { modelUrl: url.href, gemstoneAnchors: readGemstoneAnchors(response.data.anchors) };
+  const gemstoneAnchorMetadata = readGemstoneAnchorMetadata(response.data.anchors);
+  return { modelUrl: url.href, gemstoneAnchors: gemstoneAnchorMetadata.anchors,
+    mappingVersion: response.data.mappingVersion, gemstoneAnchorMetadata };
 }
 
 export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: ReadPublicApi, expectedAssetKey?: string): Promise<string | undefined> {

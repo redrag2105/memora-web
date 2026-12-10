@@ -128,7 +128,7 @@ export function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, 
                     ((detail.summary.status === "RESOLUTION_IN_PROGRESS" && canPayServiceQuote(quote, quotes.items)) ||
                       canReadSettledServicePayment(quote, quotes.items)) && (
                     <ClaimPayment key={detail.summary.claimId + ":" + quote.id} claimId={detail.summary.claimId} quoteId={quote.id} audience={audience}
-                      page={page} listStatus={listStatus} buttonClass={secondaryAction} />
+                      page={page} listStatus={listStatus} />
                   )}
               </li>
             ))}

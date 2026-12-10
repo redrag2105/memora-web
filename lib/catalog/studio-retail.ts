@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { publicCatalogMaterialCodeSchema, publicRingPackageSchema, storefrontTemplateCodeSchema } from "./public-catalog.ts";
 import { retailCarePlanQuote } from "./retail-care-plan.ts";
-import { gemstoneAnchorSchema, gemstoneAppearanceSchema } from "./gemstone-preview.ts";
+import { gemstoneAnchorMetadataSchema, gemstoneAnchorSchema, gemstoneAppearanceSchema } from "./gemstone-preview.ts";
 import { gemstoneChoiceSchema, gemstoneLimit } from "./gemstone-selection.ts";
 
 export const studioChapters = ["aurelia", "rose-memory", "nocturne"] as const;
@@ -22,13 +22,18 @@ const studioCollectionSchema = z.object({
 export const studioCollectionsSchema = z.object({ collections: z.array(studioCollectionSchema), partial: z.boolean() });
 export type StudioCollection = z.infer<typeof studioCollectionSchema>;
 
-export const studioRingSchema = z.object({
+export const studioAssetSchema = z.object({
+  modelUrl: z.url(),
+  gemstoneAnchors: z.array(gemstoneAnchorSchema).optional(),
+  mappingVersion: z.string().optional(),
+  gemstoneAnchorMetadata: gemstoneAnchorMetadataSchema.optional(),
+});
+
+export const studioRingSchema = studioAssetSchema.partial().extend({
   templateCode: storefrontTemplateCodeSchema,
   templateId: z.uuid(),
   name: z.string(),
   chapter: studioChapterSchema.optional(),
-  modelUrl: z.string().optional(),
-  gemstoneAnchors: z.array(gemstoneAnchorSchema).optional(),
   defaultVariantId: z.uuid().nullable().optional(),
   variants: z.array(z.object({
     id: z.uuid(),
