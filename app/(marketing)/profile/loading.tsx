@@ -1,5 +1,5 @@
-import { CustomerRouteLoading } from "@/components/ui/customer-route-loading";
+import { AccountWorkspaceLoading } from "@/components/account/profile/account-workspace-loading";
 
 export default function Loading() {
-  return <CustomerRouteLoading label="My Memora" />;
+  return <AccountWorkspaceLoading />;
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
+import { ArrowRight } from "lucide-react";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { guestOrderSyncApi, guestOrderSyncHref, guestOrderSyncPage, guestOrderSyncResult, guestOrderSyncStatus,
@@ -23,17 +24,36 @@ async function read(path: string, signal: AbortSignal, body?: object) {
   return data as unknown;
 }
 
-export function GuestOrderSyncLink({ returnTo }: { returnTo?: string }) {
+export function GuestOrderSyncLink({ returnTo, notice = false }: { returnTo?: string; notice?: boolean }) {
   const [pending, setPending] = useState<{ orderCount?: number }>();
   useEffect(() => {
-    const request = new AbortController();
-    void read("", request.signal).then((value) => {
-      const status = guestOrderSyncStatus.parse(value);
-      if (!request.signal.aborted && status.status === "PENDING") setPending(status);
-    }).catch(() => undefined);
-    return () => request.abort();
-  }, []);
-  return pending && <Link className="w-fit font-semibold underline underline-offset-4" href={guestOrderSyncHref(returnTo)}>
+    let request: AbortController | undefined;
+    const refresh = () => {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      void read("", controller.signal).then((value) => {
+        const status = guestOrderSyncStatus.parse(value);
+        if (!controller.signal.aborted) setPending(status.status === "PENDING" ? status : undefined);
+      }).catch(() => { if (!controller.signal.aborted) setPending(undefined); });
+    };
+    refresh();
+    const channel = notice ? getAccountSessionChannel() : null;
+    const receive = ({ data }: MessageEvent<unknown>) => { if (data === accountSessionChanged) refresh(); };
+    channel?.addEventListener("message", receive);
+    return () => { request?.abort(); channel?.removeEventListener("message", receive); };
+  }, [notice]);
+  if (!pending) return null;
+  if (notice) return <section aria-label="Guest orders" className="mt-7 border-l-2 border-ring-accent/65 bg-ring-background-warm px-4 py-4 sm:px-5">
+    <h2 className="font-serif text-2xl leading-tight">Bring your guest orders together</h2>
+    <p className="mt-1 text-sm leading-relaxed text-customer-muted">{pending.orderCount
+      ? `${pending.orderCount} guest ${pending.orderCount === 1 ? "order is" : "orders are"} available to link to your account.`
+      : "You have guest orders available to link to your account."}</p>
+    <Button asChild variant="editorial-ivory" size="customer" className="mt-3">
+      <Link href={guestOrderSyncHref(returnTo)}>Review guest orders <ArrowRight aria-hidden data-editorial-arrow /></Link>
+    </Button>
+  </section>;
+  return <Link className="w-fit font-semibold underline underline-offset-4" href={guestOrderSyncHref(returnTo)}>
     Sync guest orders{pending.orderCount ? ` (${pending.orderCount})` : ""}
   </Link>;
 }

@@ -7,11 +7,11 @@ import { CollectionSplitLoading } from "@/components/collection/collection-split
 import { CartSkeleton } from "@/components/cart/cart-layout";
 import { CheckoutLoading } from "@/components/cart/checkout-loading";
 import { OrdersRouteLoading } from "@/components/account/orders/order-gallery-loading";
+import { AccountWorkspaceLoading } from "@/components/account/profile/account-workspace-loading";
 import { CustomerRouteLoading } from "./customer-route-loading";
 
-type AccountLoadingLayout = "profile" | "list" | "conversation" | "form";
+type AccountLoadingLayout = "list" | "conversation" | "form";
 const accountPages = new Map<string, { title: string; layout: AccountLoadingLayout }>([
-  ["/profile", { title: "My Memora", layout: "profile" }],
   ["/account/claims", { title: "Claims", layout: "list" }],
   ["/account/memory", { title: "Memory Cards", layout: "list" }],
   ["/consultation", { title: "Ring consultation", layout: "conversation" }],
@@ -37,20 +37,6 @@ function PlaceholderPanel({ className }: { className?: string }) {
 }
 
 function AccountRouteLoading({ title, layout }: { title: string; layout: AccountLoadingLayout }) {
-  if (layout === "profile") return (
-    <main className={cn(customerUi.page, "px-4 pb-16 sm:px-8")}>
-      <section className={cn(customerUi.panel, "mx-auto mt-8 w-full max-w-md sm:mt-14 sm:p-8")}>
-        <CustomerPageHeading className="text-[clamp(2.5rem,5vw,3.5rem)]">{title}</CustomerPageHeading>
-        <span className="sr-only" role="status">Loading your account…</span>
-        <div aria-hidden className="mt-5 grid gap-4">
-          <Skeleton className="h-11 rounded-full" />
-          <Skeleton className="h-4 w-28" />
-          <Skeleton className="h-11 rounded-xl" />
-          <Skeleton className="h-11 rounded-xl" />
-        </div>
-      </section>
-    </main>
-  );
   return (
     <main className={cn(customerUi.page, "pb-16")}>
       <div className={cn(customerUi.container, "max-w-4xl pt-8 sm:pt-12")}>
@@ -109,6 +95,7 @@ export function StorefrontRouteLoading({ pathname }: { pathname: string }) {
   if (pathname === "/cart") return <CartSkeleton />;
   if (pathname === "/checkout") return <CheckoutLoading />;
   if (pathname === "/order-status") return <OrdersRouteLoading />;
+  if (pathname === "/profile") return <AccountWorkspaceLoading />;
   if (pathname === "/profile/guest-orders") return <CustomerRouteLoading label="Guest orders" />;
   if (pathname.startsWith("/orders/")) return <CustomerRouteLoading label={pathname.endsWith("/personalize") ? "Personalization" : "Order details"} />;
   const account = accountPages.get(pathname);

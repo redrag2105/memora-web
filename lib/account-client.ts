@@ -157,7 +157,8 @@ export const accountClient = {
     withAccountSessionLock(() => requestAccount("resend", emailCodeSchema, body)),
   logout: () =>
     withAccountSessionLock(() => notifyAccountSessionChange(requestAccount("logout", signedOutSchema, {}))),
-  updateProfile: (body: { accountId: string; fullName?: string; phone?: string | null }) => submitSettings("profile", body),
+  updateProfile: (body: { accountId: string; fullName?: string; phone?: string | null }) =>
+    notifyAccountSessionChange(submitSettings("profile", body)),
   changePassword: (body: { accountId: string; currentPassword: string; password: string; confirmPassword: string }) =>
     notifyAccountSessionChange(submitSettings("password", body)),
   disconnectGoogle: (body: { accountId: string; currentPassword: string }) =>
