@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -13,6 +15,7 @@ const unavailable = "The PayOS link is temporarily unavailable. Refresh payment 
 export function ResumePayOs({ orderId, paymentId, amount, scope, buttonClass }: {
   orderId: string; paymentId: string; amount: number; scope: "account" | "guest"; buttonClass: string;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const active = useRef<AbortController | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +23,7 @@ export function ResumePayOs({ orderId, paymentId, amount, scope, buttonClass }: 
   useEffect(() => () => active.current?.abort(), []);
 
   async function resume() {
-    if (active.current) return;
+    if (active.current || writesBlocked) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -53,7 +56,7 @@ export function ResumePayOs({ orderId, paymentId, amount, scope, buttonClass }: 
   }
 
   return <>
-    <button type="button" className={buttonClass} disabled={pending} onClick={() => void resume()}>
+    <button type="button" className={buttonClass} disabled={pending || writesBlocked} onClick={() => void resume()}>
       {pending ? "Checking PayOS…" : "Resume PayOS payment"}
     </button>
     {error && <p role="alert" className="w-full text-sm text-red-800">{error}</p>}

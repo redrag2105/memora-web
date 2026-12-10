@@ -10,6 +10,8 @@ const customerAction = cn(
   "max-w-full font-sans leading-snug font-semibold whitespace-normal wrap-anywhere focus-visible:ring-0 disabled:opacity-60",
   customerUi.focus,
 );
+const editorialAction = cn(customerAction,
+  "editorial-action border-(--editorial-border) transition-[translate,box-shadow] duration-200");
 
 const buttonStyles = cva(
   "inline-flex shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-(--radius-action) border border-transparent bg-clip-padding text-sm font-medium outline-none transition-colors duration-150 motion-reduce:transition-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-60 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -34,6 +36,8 @@ const buttonStyles = cva(
         "customer-icon": cn(customerAction, "text-customer-ink hover:bg-customer-disabled/55 active:bg-customer-disabled aria-pressed:border-customer-ink/40 aria-pressed:bg-customer-disabled"),
         "customer-inverse": cn(customerAction, "bg-customer-surface text-customer-ink hover:bg-white active:bg-customer-disabled focus-visible:outline-ring-accent-soft"),
         "customer-inverse-secondary": cn(customerAction, "border-txt-inverse/50 text-txt-inverse hover:border-txt-inverse/75 hover:bg-white/10 active:bg-white/15 focus-visible:outline-ring-accent-soft"),
+        "editorial-ivory": cn(editorialAction, "editorial-action-ivory text-customer-ink"),
+        "editorial-midnight": cn(editorialAction, "editorial-action-midnight text-txt-inverse"),
       },
       size: {
         default:

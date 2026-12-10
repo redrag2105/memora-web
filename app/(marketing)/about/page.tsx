@@ -37,7 +37,7 @@ export default function AboutPage() {
             <div className="mt-10 flex flex-col justify-center gap-4 sm:flex-row">
               <Link
                 href="/collection"
-                className={buttonVariants({ variant: "customer-inverse", size: "customer-lg" })}
+                className={buttonVariants({ variant: "editorial-ivory", size: "customer-lg", className: "focus-visible:outline-ring-accent-soft" })}
               >
                 View Collection
               </Link>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { SoundWaveSourceInput } from "@/components/orders/soundwave-source-input";
@@ -48,6 +50,7 @@ function validateFile(file: File) {
 }
 
 export function AccountSoundwaveUpload({ orderId, scope, refresh }: { orderId: string; scope: SoundwaveUploadScope; refresh: () => void }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [anchor, sibling] = scope.rings;
   const attempt = useRef<PendingUpload | null>(null);
   const active = useRef<AbortController | null>(null);
@@ -59,7 +62,7 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh }: { orderId: s
   useEffect(() => () => { active.current?.abort(); attempt.current = null; }, []);
 
   async function upload(file?: File, durationMs?: number, segmentStartMs?: number) {
-    if (active.current) return;
+    if (active.current || writesBlocked) return;
     if (!navigator.locks) {
       setError("Use a browser that supports secure upload coordination.");
       return;
@@ -128,7 +131,7 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh }: { orderId: s
           <p className="text-sm">Choose a WAV, MP3, M4A or AAC file between 3 and 30 seconds, up to 10 MB. Uploading sends the recording for processing.</p>
           {sibling && <p className="mt-2 text-sm">Both rings use this recording. Each ring can have its own segment and style after processing.</p>}
           <SoundWaveSourceInput rings={[{ id: anchor.id, number: anchor.itemNo }]}
-            upload={{ accept: soundwaveAccept, maxDurationMs: 30_000, validateFile, pending }}
+            upload={{ accept: soundwaveAccept, maxDurationMs: 30_000, validateFile, pending: pending || writesBlocked }}
             onConfirm={({ durationMs, startMsByRing }, file) => void upload(file, durationMs, startMsByRing[anchor.id])} />
         </>
       )}
@@ -137,7 +140,7 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh }: { orderId: s
       {status === "accepted" && <p role="status" className="mt-3 text-sm">SoundWave audio uploaded. Processing may take a moment.</p>}
       {(canRetry || status === "accepted" || needsRefresh) && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {canRetry && <button type="button" className={button} disabled={pending} onClick={() => void upload()}>Retry upload</button>}
+          {canRetry && <button type="button" className={button} disabled={pending || writesBlocked} onClick={() => void upload()}>Retry upload</button>}
           <button type="button" className={button} disabled={pending} onClick={refresh}>Refresh order</button>
         </div>
       )}

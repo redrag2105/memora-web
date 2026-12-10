@@ -10,6 +10,7 @@ import { orderSelection, type LoadGuestOrder, type QuoteConfirmation, type View 
 import { QuoteBreakdown, ReviewConfiguration } from "./quote-document";
 import { DocumentAmount, OrderDocumentFrame } from "./order-document-frame";
 import { closeOrderTask, openOrderTask } from "./order-gallery-navigation";
+import { useOrderWritesBlocked } from "./order-write-scope";
 
 function GuestQuoteReview({ review, disabled, confirm }: {
   review: z.output<typeof finalQuoteReviewSchema>; disabled: boolean; confirm: () => void;
@@ -39,6 +40,7 @@ export function GuestOrderSubviews({ view, pending, heading, load, quoteConfirma
   load: LoadGuestOrder;
   quoteConfirmation?: QuoteConfirmation; confirmQuote: () => void; setQuoteConfirmation: (value: QuoteConfirmation) => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const receipt = view.state === "quote"
     ? quoteConfirmation?.state === "confirmed" ? quoteConfirmation.receipt : view.result.confirmation
     : undefined;
@@ -51,7 +53,7 @@ export function GuestOrderSubviews({ view, pending, heading, load, quoteConfirma
           <p className="mt-1 text-sm">Version {view.result.quote.versionNo} · {label(receipt ? "ACCEPTED" : view.result.quote.status)}</p>
           <QuoteBreakdown detail={view.result} />
           {view.result.review && !quoteConfirmation && !receipt && (
-            <GuestQuoteReview key={view.result.review.snapshot} review={view.result.review} disabled={pending}
+            <GuestQuoteReview key={view.result.review.snapshot} review={view.result.review} disabled={pending || writesBlocked}
               confirm={confirmQuote} />
           )}
           {quoteConfirmation?.state === "sending" && <p role="status" className="mt-3 text-sm">Confirming final quote…</p>}

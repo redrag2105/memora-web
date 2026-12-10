@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
@@ -12,6 +14,7 @@ type Review = z.infer<typeof acceptanceReview>;
 export function AccountConsentAcceptance({ orderId, buttonClass, panelClass, refresh }: {
   orderId: string; buttonClass: string; panelClass: string; refresh: () => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [review, setReview] = useState<Review>();
   const [selected, setSelected] = useState<string>();
   const [checked, setChecked] = useState(false);
@@ -22,7 +25,7 @@ export function AccountConsentAcceptance({ orderId, buttonClass, panelClass, ref
   useEffect(() => () => active.current?.abort(), []);
 
   async function request(proof?: string) {
-    if (active.current) return;
+    if (active.current || (proof && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -103,7 +106,7 @@ export function AccountConsentAcceptance({ orderId, buttonClass, panelClass, ref
             onChange={(event) => setChecked(event.target.checked)} />
           <span>I agree to the processing described above for the selected {option.ringNumbers.length === 1 ? "ring" : "rings"}.</span>
         </label>
-        <button type="submit" className={`${buttonClass} w-fit`} disabled={!checked || pending}>Confirm consent</button>
+        <button type="submit" className={`${buttonClass} w-fit`} disabled={writesBlocked || !checked || pending}>Confirm consent</button>
       </div>}
     </form>}
   </section>;

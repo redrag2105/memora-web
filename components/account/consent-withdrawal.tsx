@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { z } from "zod";
@@ -11,6 +13,7 @@ const fallback = "Withdrawal could not be confirmed. Refresh the order to check 
 export function ConsentWithdrawal({ orderId, review, refresh }: {
   orderId: string; review: z.infer<typeof consentWithdrawalReviewSchema>; refresh: () => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -21,7 +24,7 @@ export function ConsentWithdrawal({ orderId, review, refresh }: {
   useEffect(() => { if (open) heading.current?.focus(); }, [open]);
 
   async function withdraw() {
-    if (active.current) return;
+    if (active.current || writesBlocked) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -59,7 +62,7 @@ export function ConsentWithdrawal({ orderId, review, refresh }: {
       {error && <p role="alert" className="wrap-anywhere text-red-800">{error}</p>}
       {error ? <button type="button" className={action} onClick={refresh}>Refresh order</button>
         : <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={pending} className={`${action} text-red-800`} onClick={() => void withdraw()}>Confirm withdrawal</button>
+          <button type="button" disabled={pending || writesBlocked} className={`${action} text-red-800`} onClick={() => void withdraw()}>Confirm withdrawal</button>
           <button type="button" disabled={pending} className={action} onClick={() => { setOpen(false); toggle.current?.focus(); }}>Keep consent</button>
         </div>}
     </div>}

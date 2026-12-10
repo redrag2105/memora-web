@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { OrderCancellationStatus } from "@/components/account/order-cancellation-status";
 import { destructiveAction, secondaryAction } from "./orders/order-actions";
@@ -18,6 +20,7 @@ export function OrderCancellationRequest({ actor, orderId, orderStatus, current,
   current?: Cancellation;
   panelClass: string;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const reasonId = useId();
   const textarea = useRef<HTMLTextAreaElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -58,7 +61,7 @@ export function OrderCancellationRequest({ actor, orderId, orderStatus, current,
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const validReason = cancellationReason.safeParse(reason).data;
-    if (!validReason || !eligible || !snapshot || request.current || (refundChoices?.selectionRequired && !refundDestination)) return;
+    if (writesBlocked || !validReason || !eligible || !snapshot || request.current || (refundChoices?.selectionRequired && !refundDestination)) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -120,7 +123,7 @@ export function OrderCancellationRequest({ actor, orderId, orderStatus, current,
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button type="submit" variant="customer-primary" size="customer"
                   pending={busy} pendingLabel="Sending request…"
-                  disabled={!reason.trim() || Boolean(refundChoices?.selectionRequired && !refundDestination)}>Send request</Button>
+                  disabled={writesBlocked || !reason.trim() || Boolean(refundChoices?.selectionRequired && !refundDestination)}>Send request</Button>
                 <button type="button" className={secondaryAction} disabled={busy} onClick={() => setOpened(false)}>Keep order</button>
               </div>
             </form>

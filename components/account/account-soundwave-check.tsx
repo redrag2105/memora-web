@@ -8,6 +8,7 @@ import {
 } from "@/lib/account-placement-check";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
 
 type Context = z.output<typeof soundwavePlacementCheckViewSchema>;
 type Result = z.output<typeof placementCheckResultSchema>;
@@ -26,9 +27,11 @@ function recordingTime(milliseconds: number) {
   return `${minutes}:${((milliseconds % 60_000) / 1000).toFixed(2).padStart(5, "0")}`;
 }
 
-export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass, workspace, onDirtyChange }: {
+export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass, workspace, onDirtyChange, onSaved, onWriting }: {
   orderId: string; ringId: string; versionId: string; buttonClass: string; workspace?: boolean; onDirtyChange?: (dirty: boolean) => void;
+  onSaved?: () => Promise<unknown>; onWriting?: (pending: boolean) => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [context, setContext] = useState<Context | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [pending, setPending] = useState<"load" | "check" | "save" | null>(null);
@@ -43,11 +46,12 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass,
   }, []);
 
   async function run(input?: z.infer<typeof soundwavePlacementCheckInput>, save = false) {
-    if (active.current) return;
+    if (active.current || (save && writesBlocked)) return;
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
     setPending(input ? save ? "save" : "check" : "load");
+    if (save) onWriting?.(true);
     setFeedback(null);
     setChecked(undefined);
     const query = new URLSearchParams({ order: orderId, ring: ringId, version: versionId, package: "SOUNDWAVE" });
@@ -61,7 +65,7 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass,
         signal.throwIfAborted();
         response = await request();
       }
-      const payload: unknown = await response.json();
+      const payload: unknown = await response.json().catch(() => undefined);
       signal.throwIfAborted();
       if (!response.ok) {
         if (save || [401, 403, 404, 409].includes(response.status)) setContext(null);
@@ -76,7 +80,10 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass,
         setStartMs(next.segmentStartMs);
         setStyle(next.waveStyle);
         onDirtyChange?.(false);
-        if (save) setFeedback({ saved: true });
+        if (save) {
+          setFeedback({ saved: true });
+          await onSaved?.();
+        }
       }
     } catch {
       if (!signal.aborted) {
@@ -84,6 +91,7 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass,
         setFeedback({ error: save ? "The save could not be confirmed. Reload the ring settings." : unavailable });
       }
     } finally {
+      if (save) onWriting?.(false);
       if (active.current === controller) active.current = null;
       if (!signal.aborted) setPending(null);
     }
@@ -159,7 +167,7 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass,
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button type="submit" variant="customer-secondary" size="customer" pending={pending === "check"} pendingLabel="Checking settings…">Check settings</Button>
-              {context.canSave && <Button type="submit" value="save" variant="customer-primary" size="customer" disabled={!checked}
+              {context.canSave && <Button type="submit" value="save" variant="customer-primary" size="customer" disabled={!checked || writesBlocked}
                 pending={pending === "save"} pendingLabel="Saving settings…">Save settings</Button>}
             </div>
           </fieldset>

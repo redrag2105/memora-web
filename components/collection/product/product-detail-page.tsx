@@ -235,14 +235,14 @@ export function ProductDetailPage({
             >
               <Link
                 href={studioHref}
-                className={buttonVariants({ variant: "customer-primary", size: "customer-lg" })}
+                className={buttonVariants({ variant: "editorial-midnight", size: "customer-lg" })}
               >
                 Design this piece
-                <CollectionLinkProgress><ArrowUpRight className="size-4" strokeWidth={1.7} /></CollectionLinkProgress>
+                <CollectionLinkProgress><ArrowUpRight className="size-4 [--editorial-arrow-y:-2px]" data-editorial-arrow strokeWidth={1.7} /></CollectionLinkProgress>
               </Link>
               <Link
                 href={collectionHref}
-                className={buttonVariants({ variant: "customer-secondary", size: "customer-lg", className: "relative pr-10" })}
+                className={buttonVariants({ variant: "customer-tertiary", size: "customer-lg" })}
               >
                 All {slide.title} pieces
                 <CollectionLinkProgress className="absolute right-2.5" />

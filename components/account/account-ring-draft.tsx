@@ -5,6 +5,8 @@ import { z } from "zod";
 import { ringDraftView, type ringDraftPatch } from "@/lib/account-ring-draft";
 import { Button } from "@/components/ui/button";
 import { actionClass } from "./orders/order-actions";
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 const endpoint = "/api/account/orders/ring-draft";
 const failure = z.object({ error: z.string().max(300), code: z.literal("VERSION_CONTENT_CHANGED").optional() });
@@ -12,9 +14,12 @@ const saved = z.object({ state: z.literal("saved") });
 const noResponse = "The ring draft could not be loaded. Try again.";
 type Draft = z.infer<typeof ringDraftView>;
 
-export function AccountRingDraft({ order, ring, version, revision, buttonClass, onSaved, onDirtyChange }: {
-  order: string; ring: string; version: string; revision: string; buttonClass: string; onSaved: () => void; onDirtyChange?: (dirty: boolean) => void;
+export function AccountRingDraft({ order, ring, version, revision, buttonClass, onSaved, onDirtyChange, onWriting }: {
+  order: string; ring: string; version: string; revision: string; buttonClass: string;
+  onSaved: () => void | Promise<unknown>; onDirtyChange?: (dirty: boolean) => void;
+  onWriting?: (pending: boolean) => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const request = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const formElement = useRef<HTMLFormElement>(null);
@@ -23,16 +28,32 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
   const [error, setError] = useState("");
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [reloadDraft, setReloadDraft] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [leave, setLeave] = useState(false);
   const openedAtRevision = useRef(revision);
   const revisionChanged = draft && openedAtRevision.current !== revision;
   const stale = refreshRequired || revisionChanged;
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => { if (draft) heading.current?.focus(); }, [draft]);
 
+  function updateDirty(changed: boolean) {
+    setDirty(changed);
+    onDirtyChange?.(changed);
+  }
+
+  function closeOrReload() {
+    if (reloadDraft || revisionChanged) { void run(); return; }
+    setDraft(undefined);
+    setError("");
+    updateDirty(false);
+    if (stale) onSaved();
+  }
+
   async function run(body?: Pick<z.infer<typeof ringDraftPatch>, "targetSize" | "memoryEnabled" | "gemstoneSelections">) {
-    if (request.current) return;
+    if (request.current || (body && writesBlocked)) return;
     const controller = new AbortController();
     request.current = controller;
+    if (body) onWriting?.(true);
     setPending(true);
     setError("");
     setReloadDraft(false);
@@ -43,7 +64,7 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
         ...(body && { headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ...selection, revision: draft?.revision, ...body }) }),
       });
-      const data: unknown = await response.json();
+      const data: unknown = await response.json().catch(() => undefined);
       controller.signal.throwIfAborted();
       if (!response.ok) {
         const issue = failure.safeParse(data).data;
@@ -52,7 +73,7 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
         setReloadDraft((response.status === 409 && issue?.code === "VERSION_CONTENT_CHANGED") || Boolean(draft && !body));
         if ([401, 403, 404, 410].includes(response.status)) {
           setDraft(undefined);
-          onDirtyChange?.(false);
+          updateDirty(false);
           onSaved();
         }
         return;
@@ -60,8 +81,8 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
       if (body) {
         saved.parse(data);
         setDraft(undefined);
-        onDirtyChange?.(false);
-        onSaved();
+        updateDirty(false);
+        await onSaved();
         return;
       }
       const result = ringDraftView.parse(data);
@@ -70,7 +91,7 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
       setRefreshRequired(false);
       formElement.current?.reset();
       setDraft(result);
-      onDirtyChange?.(false);
+      updateDirty(false);
     } catch {
       if (!controller.signal.aborted) setError(body ? "The save could not be confirmed. Refresh the draft before editing again." : noResponse);
       if ((body || draft) && !controller.signal.aborted) {
@@ -78,6 +99,7 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
         setReloadDraft(true);
       }
     } finally {
+      if (body) onWriting?.(false);
       request.current = null;
       if (!controller.signal.aborted) setPending(false);
     }
@@ -85,7 +107,7 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft || stale || request.current) return;
+    if (!draft || stale || request.current || writesBlocked) return;
     const form = new FormData(event.currentTarget);
     const targetSize = form.has("size") ? Number(form.get("size")) : undefined;
     const memoryEnabled = form.has("memory");
@@ -103,7 +125,7 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
   return <div className="mt-4" aria-busy={pending}>
     {draft ? <form ref={formElement} key={draft.revision} className="grid gap-3 border-t border-customer-border/30 py-4" onSubmit={submit} onChange={(event) => {
       const fields = new FormData(event.currentTarget);
-      onDirtyChange?.((fields.has("size") && Number(fields.get("size")) !== draft.targetSize) ||
+      updateDirty((fields.has("size") && Number(fields.get("size")) !== draft.targetSize) ||
         fields.has("memory") !== draft.memoryEnabled || changedGemstones(fields, draft).length > 0);
     }}>
       <h4 ref={heading} tabIndex={-1} className="font-semibold">Edit ring draft</h4>
@@ -128,14 +150,10 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
         Include Digital Memory
       </label>
       <div className="flex flex-wrap gap-2">
-        {!stale && <Button type="submit" variant="customer-primary" size="customer" pending={pending} pendingLabel="Saving…">Save changes</Button>}
+        {!stale && <Button type="submit" variant="customer-primary" size="customer" disabled={writesBlocked} pending={pending} pendingLabel="Saving…">Save changes</Button>}
         <button type="button" className={actionClass} disabled={pending} onClick={() => {
-          if (reloadDraft || revisionChanged) {
-            void run();
-            return;
-          }
-          setDraft(undefined); setError(""); onDirtyChange?.(false);
-          if (stale) onSaved();
+          if (dirty) setLeave(true);
+          else closeOrReload();
         }}>
           {reloadDraft || revisionChanged ? "Reload latest draft" : stale ? "Refresh ring" : "Cancel"}
         </button>
@@ -145,6 +163,16 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
     </button>}
     {error && <p role="alert" className="mt-2 wrap-anywhere text-red-800">{error}</p>}
     {revisionChanged && <p role="alert" className="mt-2 text-sm">This draft changed. Refresh the ring before saving.</p>}
+    <AlertDialog open={leave} onOpenChange={setLeave}>
+      <AlertDialogContent appearance="customer">
+        <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+        <AlertDialogDescription>Your saved ring draft will be kept.</AlertDialogDescription>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep editing</AlertDialogCancel>
+          <AlertDialogAction variant="customer-destructive" onClick={closeOrReload}>Discard changes</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div>;
 }
 

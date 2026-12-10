@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import {
@@ -19,6 +21,7 @@ const statusMessage = {
 export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass }: {
   orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const id = useId();
   const active = useRef<AbortController | null>(null);
   const [view, setView] = useState<DeliveryRecipientChangeView | null>(null);
@@ -28,7 +31,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
   useEffect(() => () => active.current?.abort(), []);
 
   async function perform(command?: DeliveryRecipientChangeInput) {
-    if (active.current) return;
+    if (active.current || (command && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -85,7 +88,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
       {view?.change && <p role="status" className="mt-2 text-sm">{statusMessage[view.change.status]}</p>}
       {error && <p role="alert" className="mt-2 wrap-anywhere text-sm text-red-800">{error}</p>}
       {retry ? (
-        <button type="button" className={`${buttonClass} mt-3`} disabled={pending} onClick={() => void perform(retry)}>
+        <button type="button" className={`${buttonClass} mt-3`} disabled={pending || writesBlocked} onClick={() => void perform(retry)}>
           {pending ? "Checking…" : "Check and retry the same request"}
         </button>
       ) : view?.appointment ? (
@@ -102,7 +105,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
               className="min-w-0 w-full rounded-lg border border-ring-primary/20 bg-white px-3 py-2.5" />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className={buttonClass} disabled={pending}>{pending ? "Submitting…" : "Submit recipient change"}</button>
+            <button type="submit" className={buttonClass} disabled={pending || writesBlocked}>{pending ? "Submitting…" : "Submit recipient change"}</button>
             <button type="button" className={buttonClass} disabled={pending} onClick={() => { setView(null); setError(null); }}>Close</button>
           </div>
         </form>

@@ -23,6 +23,7 @@ import {
   type OrderStatusSelection as Selection,
 } from "@/lib/account-orders";
 import { defaultGalleryQuery } from "@/lib/orders/order-gallery-query";
+import { OrderWriteBoundary } from "./orders/order-write-scope";
 
 type View = { state: "loading" | "signed-out" | "identity-required" } | { state: "error"; message: string; status?: number } |
   { state: "list"; result: AccountOrdersPage } | { state: "order"; result: AccountOrderView } |
@@ -40,8 +41,8 @@ async function requestOrders(target: Selection, signal: AbortSignal): Promise<Vi
   if (target.paymentId) query.set("payment", target.paymentId);
   if (target.ringId) query.set("ring", target.ringId);
   const response = await fetchOrderView(false, query, signal);
-  const payload: unknown = await response.json();
   if (response.status === 401) return { state: "signed-out" };
+  const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     const error = errorSchema.safeParse(payload);
     if (!target.orderId && response.status === 403 && error.data?.code === customerIdentityRequired) {
@@ -84,16 +85,17 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(Boolean(initialSelection.orderId));
 
-  const load = useCallback((target: Selection, background = false) => {
+  const load = useCallback(async (target: Selection, background = false) => {
     activeRequest.current?.abort();
     const controller = new AbortController();
     activeRequest.current = controller;
-    requestOrders(target, controller.signal).then(
+    return requestOrders(target, controller.signal).then(
       (next) => {
         const retain = background && next.state === "error" && ![401, 403, 404, 409, 410].includes(next.status ?? 0);
         if (controller.signal.aborted) return;
         setRefreshFailed(retain);
         if (!retain) setView(next);
+        return retain ? undefined : next;
       },
       () => {
         if (controller.signal.aborted) return;
@@ -199,9 +201,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     {refreshFailed && <CustomerState title="Could not refresh orders" description={unavailable} error>
       <button type="button" className={actionClass} onClick={() => load(selection, true)}>Check orders again</button>
     </CustomerState>}
-    <div inert={refreshFailed}>
-      <OrderGallery initial={view.result} initialStatus={selection.status} onAccessLost={() => select({ ...selection })} />
-    </div>
+    <OrderGallery initial={view.result} initialStatus={selection.status} onAccessLost={() => select({ ...selection })} />
   </>;
   if (view.state === "loading" && !selection.orderId) return <OrderGalleryLoading />;
 
@@ -233,7 +233,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
         The latest order details could not be checked. Refresh before making changes.
         <button type="button" className={actionClass} onClick={() => load(selection, true)}>Refresh order</button>
       </div>}
-      <div inert={refreshFailed}>
+      <OrderWriteBoundary stale={refreshFailed}>
       {view.state === "order" && (task ? <AccountOrderTask result={view.result} task={task} refresh={() => load(selection, true)} /> :
       <AccountOrderOverview result={view.result} back={backButton()} heading={heading}
         refresh={() => load(selection, true)} openRing={(ringId, claim) => select({ ...selection, ringId, claim })}
@@ -241,8 +241,11 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
         {...{ soundwaveEnabled, uploadRing, setUploadRing }} />)}
       {(view.state === "receipt" || view.state === "payment" || view.state === "ring") &&
         <AccountOrderSubview view={view} selection={selection} select={select} back={backButton()} heading={heading}
-          refresh={() => load(selection, true)} />}
-      </div>
+          refresh={async () => {
+            const next = await load(selection, true);
+            return next?.state === "ring" ? next.result : undefined;
+          }} />}
+      </OrderWriteBoundary>
     </section>
     </>
   );

@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import type { deliveryAddressReview } from "@/lib/delivery-address-lookup";
@@ -21,13 +23,14 @@ type View = { state: "idle" | "checking" } | { state: "review"; appointment: App
 export function OrderDeliveryAddressChange({ orderId, scope, review, buttonClass }: {
   orderId: string; scope: "account" | "guest"; review: z.infer<typeof deliveryAddressReview>; buttonClass: string;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const active = useRef<AbortController | null>(null);
   const [view, setView] = useState<View>({ state: "idle" });
   const route = `/api/${scope}/orders/delivery-recipient`;
   useEffect(() => () => active.current?.abort(), []);
 
   async function perform(command?: AddressCommand) {
-    if (active.current) return;
+    if (active.current || (command && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
     setView(command ? { state: "sending", command } : { state: "checking" });
@@ -66,7 +69,7 @@ export function OrderDeliveryAddressChange({ orderId, scope, review, buttonClass
       {view.state === "review" && <>
         <p>Request this address for your {view.appointment.date} delivery. The delivery team will review the change.</p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={buttonClass} onClick={() => void perform({ orderId, expectedAppointmentId: view.appointment.appointmentId,
+          <button type="button" className={buttonClass} disabled={writesBlocked} onClick={() => void perform({ orderId, expectedAppointmentId: view.appointment.appointmentId,
             attemptId: crypto.randomUUID(), address: review })}>Submit address change</button>
           <button type="button" className={buttonClass} onClick={() => setView({ state: "idle" })}>Cancel</button>
         </div>
@@ -74,7 +77,7 @@ export function OrderDeliveryAddressChange({ orderId, scope, review, buttonClass
       {view.state === "submitted" && <p role="status">{statusMessage[view.status]}</p>}
       {(view.state === "error" || view.state === "retry") && <p role="alert" className="wrap-anywhere text-red-800">{view.error}</p>}
       {view.state === "error" && view.canCheckAgain && <button type="button" className={buttonClass} onClick={() => void perform()}>Check delivery again</button>}
-      {view.state === "retry" && <button type="button" className={buttonClass} onClick={() => void perform(view.command)}>Check and retry the same request</button>}
+      {view.state === "retry" && <button type="button" className={buttonClass} disabled={writesBlocked} onClick={() => void perform(view.command)}>Check and retry the same request</button>}
     </div>
   );
 }

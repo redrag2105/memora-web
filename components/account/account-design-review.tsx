@@ -5,47 +5,74 @@ import { Check, Eye, LoaderCircle } from "lucide-react";
 import { z } from "zod";
 import { designActionResult, designPreviewView, type DesignAction } from "@/lib/account-design-review";
 import type { AccountRingHistory } from "@/lib/account-orders";
+import { currentRingVersion } from "@/lib/orders/ring-review-context";
 import { accountClient } from "@/lib/account-client";
 import { cn } from "@/lib/utils";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { destructiveAction, primaryAction } from "./orders/order-actions";
 import { Button } from "@/components/ui/button";
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
 
 const endpoint = "/api/account/orders/design-review";
 const failure = z.object({ error: z.string().max(300) });
 type Preview = z.infer<typeof designPreviewView>["preview"];
 type Action = DesignAction["action"];
 
-export function AccountDesignReview({ order, ring, version, design, buttonClass, onRefresh, workspace }: {
+export function AccountDesignReview({ order, ring, version, history, design, buttonClass, onRefresh, workspace, onWriting }: {
   order: string; ring: string; version: AccountRingHistory["versions"][number];
-  design: NonNullable<AccountRingHistory["designEdit"]>; buttonClass: string; onRefresh: () => void; workspace?: boolean;
+  history: AccountRingHistory; design: NonNullable<AccountRingHistory["designEdit"]>; buttonClass: string;
+  onRefresh: () => Promise<AccountRingHistory | undefined>; workspace?: boolean; onWriting?: (pending: boolean) => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const active = useRef<AbortController | null>(null);
-  const [asset, setAsset] = useState<Preview>();
-  const [loaded, setLoaded] = useState(false);
+  const autoPreviewed = useRef<AccountRingHistory | undefined>(undefined);
+  const [previewRead, setPreviewRead] = useState<{ asset: Preview; history: AccountRingHistory }>();
+  const asset = previewRead?.history === history ? previewRead.asset : undefined;
+  const [loadedAsset, setLoadedAsset] = useState<Preview>();
+  const loaded = Boolean(asset && loadedAsset === asset);
   const [busy, setBusy] = useState<Action | "preview">();
-  const [pending, setPending] = useState<"discard" | "confirm">();
+  const [confirmation, setConfirmation] = useState<{ action: "discard" | "confirm"; history: AccountRingHistory; asset?: Preview }>();
+  const pending = confirmation?.history === history && (confirmation.action === "discard" || confirmation.asset === asset)
+    ? confirmation.action : undefined;
   const [message, setMessage] = useState("");
   const [refreshRequired, setRefreshRequired] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   const canSubmit = !design.locked && (version.status === "DRAFT" || version.status === "READY_FOR_REVIEW");
   const canPreview = canSubmit || ["SUBMITTED", "IN_REVIEW", "MANAGER_APPROVED", "CHANGES_REQUESTED"].includes(version.status ?? "");
   const canOpen = !design.locked && (design.canOpenCustomerEdit || design.canOpenRequestedRevision);
   const canConfirm = !design.locked && design.canConfirm;
-  const initialize = useEffectEvent(() => { if (workspace && canPreview) void run("preview"); });
+  const initialize = useEffectEvent(() => {
+    if (workspace && canPreview && !asset && autoPreviewed.current !== history) void run("preview");
+  });
 
   useEffect(() => {
-    initialize();
-    return () => { active.current?.abort(); active.current = null; };
+    return () => {
+      active.current?.abort();
+      active.current = null;
+      autoPreviewed.current = undefined;
+    };
   }, []);
+  useEffect(() => { initialize(); }, [history, refreshRequired, busy, canPreview]);
   useEffect(() => {
     if (!asset) return;
     const timer = window.setTimeout(() => {
-      setAsset(undefined);
-      setLoaded(false);
+      setPreviewRead(undefined);
       setMessage("The engraving preview expired. Open it again to continue.");
     }, (asset.expiresInSeconds - 1) * 1000);
     return () => window.clearTimeout(timer);
   }, [asset]);
+
+  async function recover() {
+    if (recovering || active.current) return;
+    setRecovering(true);
+    const next = await onRefresh();
+    const current = next && currentRingVersion(next, order, ring);
+    if (current?.id === version.id && next?.designEdit) {
+      setMessage("");
+      setRefreshRequired(false);
+    }
+    setRecovering(false);
+  }
 
   async function run(action: Action | "preview") {
     if (active.current || refreshRequired) return;
@@ -53,16 +80,18 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
       (action === "open" && !canOpen) || (action === "discard" && (design.locked || !design.canDiscardDraft))) return;
     const selection = { order, ring, version: version.id };
     const writes = action !== "preview";
+    if (writes && writesBlocked) return;
     const placementHash = asset?.placementHash;
     if ((action === "submit" || action === "confirm") && (!placementHash || !loaded)) return;
     const controller = new AbortController();
     active.current = controller;
-    setPending(undefined);
+    setConfirmation(undefined);
     setBusy(action);
+    if (writes) onWriting?.(true);
     setMessage("");
     if (!writes) {
-      setAsset(undefined);
-      setLoaded(false);
+      autoPreviewed.current = history;
+      setPreviewRead(undefined);
     }
     try {
       const request = () => fetch(writes ? endpoint : `${endpoint}?${new URLSearchParams(selection)}`, {
@@ -76,11 +105,15 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
         controller.signal.throwIfAborted();
         if (session.state === "signed-in") response = await request();
       }
-      const data: unknown = await response.json();
+      const data: unknown = await response.json().catch(() => undefined);
       controller.signal.throwIfAborted();
       if (!response.ok) {
         setMessage(failure.safeParse(data).data?.error ?? "The design could not be loaded.");
-        setRefreshRequired(response.status === 409 || (writes && response.status >= 500));
+        if ([401, 403, 404, 410].includes(response.status)) {
+          setPreviewRead(undefined);
+          await onRefresh();
+        }
+        setRefreshRequired(response.status === 409 || (writes && ([401, 403, 404, 410].includes(response.status) || response.status >= 500)));
         return;
       }
       if (writes) {
@@ -88,7 +121,11 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
         if ((action === "open" && result.version === version.id) ||
             (action === "discard" && result.version !== version.parentVersionId) ||
             ((action === "submit" || action === "confirm") && result.version !== version.id)) throw new Error("Unexpected version");
-        onRefresh();
+        const next = await onRefresh();
+        if (!next || currentRingVersion(next, order, ring)?.id !== result.version) {
+          setRefreshRequired(true);
+          setMessage("The update was accepted. Refresh the ring to verify the current version.");
+        }
         return;
       }
       const { preview } = designPreviewView.parse(data);
@@ -96,12 +133,13 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
         setMessage("The engraving preview is unavailable. Save a placement and try again.");
         return;
       }
-      setAsset(preview);
+      setPreviewRead({ asset: preview, history });
     } catch {
       if (controller.signal.aborted) return;
       setRefreshRequired(writes);
       setMessage(writes ? "We couldn’t verify the update. Refresh the ring to check its status." : "The preview couldn’t be loaded. Try again.");
     } finally {
+      if (writes) onWriting?.(false);
       if (!controller.signal.aborted) {
         active.current = null;
         setBusy(undefined);
@@ -128,18 +166,18 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
     <div className="flex flex-wrap gap-2">
       {canPreview && <button type="button" className={buttonClass} disabled={Boolean(busy || asset || refreshRequired)}
         onClick={() => void run("preview")}><Eye size={16} aria-hidden /> {busy === "preview" ? "Loading preview…" : "View engraving"}</button>}
-      {canOpen && <button type="button" className={buttonClass} disabled={Boolean(busy || refreshRequired)}
+      {canOpen && <button type="button" className={buttonClass} disabled={Boolean(busy || refreshRequired || writesBlocked)}
         onClick={() => void run("open")}>{busy === "open" ? "Opening draft…" : design.canOpenRequestedRevision ? "Make requested changes" : "Revise design"}</button>}
-      {design.canDiscardDraft && !design.locked && !pending && <button type="button" className={destructiveAction} disabled={Boolean(busy || refreshRequired)}
-        onClick={() => setPending("discard")}>Discard draft</button>}
+      {design.canDiscardDraft && !design.locked && !pending && <button type="button" className={destructiveAction} disabled={Boolean(busy || refreshRequired || writesBlocked)}
+        onClick={() => setConfirmation({ action: "discard", history })}>Discard draft</button>}
     </div>
     {asset && <figure className="grid gap-3 border-y border-ring-primary/12 bg-ring-background-warm p-4 sm:p-6">
       {/* The API returns a private SVG. Load it as an image without Next's shared image cache. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={asset.svgUrl} referrerPolicy="no-referrer" alt={`Saved engraving for version ${version.versionNo}`}
+      <img key={`${asset.placementHash}/${asset.svgUrl}`} src={asset.svgUrl} referrerPolicy="no-referrer" alt={`Saved engraving for version ${version.versionNo}`}
         className={cn("mx-auto block max-w-full object-contain", workspace ? "max-h-96 min-h-36" : "max-h-56")}
-        onLoad={() => setLoaded(true)} onError={() => {
-          setAsset(undefined);
+        onLoad={() => setLoadedAsset(asset)} onError={() => {
+          setPreviewRead((current) => current?.asset === asset ? undefined : current);
           setMessage("The engraving image couldn’t be loaded. Open it again to try a fresh link.");
         }} />
       <figcaption className="text-ring-primary/75">Saved engraving · Version {version.versionNo}</figcaption>
@@ -148,12 +186,12 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
         Submitting the original waveform also confirms its style for the recording. You can still use a different segment or style on each ring.
       </p>}
       {canSubmit && <Button type="button" variant="customer-primary" size="customer" className="w-fit"
-        disabled={!loaded || Boolean(busy || refreshRequired)} pending={busy === "submit"} pendingLabel="Submitting…"
+        disabled={!loaded || Boolean(busy || refreshRequired || writesBlocked)} pending={busy === "submit"} pendingLabel="Submitting…"
         onClick={() => void run("submit")}>Submit design for review</Button>}
-      {canConfirm && <button type="button" className={primaryAction} disabled={!loaded || Boolean(busy || refreshRequired)}
-        onClick={() => setPending("confirm")}>Confirm design</button>}
+      {canConfirm && <button type="button" className={primaryAction} disabled={!loaded || Boolean(busy || refreshRequired || writesBlocked)}
+        onClick={() => setConfirmation({ action: "confirm", history, asset })}>Confirm design</button>}
     </figure>}
-    <AlertDialog open={Boolean(pending)} onOpenChange={(open) => { if (!open) setPending(undefined); }}>
+    <AlertDialog open={Boolean(pending)} onOpenChange={(open) => { if (!open) setConfirmation(undefined); }}>
       <AlertDialogContent appearance="customer">
         <AlertDialogTitle>{pending === "discard" ? "Discard this draft?" : "Confirm this engraving?"}</AlertDialogTitle>
         <AlertDialogDescription>{pending === "discard" ? "The earlier design becomes current. This draft stays in version history."
@@ -161,13 +199,14 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
         <AlertDialogFooter>
           <AlertDialogCancel>Back to design</AlertDialogCancel>
           <AlertDialogAction variant={pending === "discard" ? "customer-destructive" : "customer-primary"}
-            disabled={Boolean(busy || refreshRequired) || (pending === "confirm" && !loaded)}
+            disabled={Boolean(busy || refreshRequired || writesBlocked) || (pending === "confirm" && !loaded)}
             onClick={() => { if (pending) void run(pending); }}>{pending === "discard" ? "Discard draft" : "Confirm this version"}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
     {busy && busy !== "preview" && <span role="status" className="flex items-center gap-2"><LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden /> Updating design…</span>}
     {message && <p role="status" className="wrap-anywhere text-ring-primary/80">{message}</p>}
-    {refreshRequired && <button type="button" className={cn(buttonClass, "justify-self-start")} onClick={onRefresh}>Refresh ring</button>}
+    {refreshRequired && <button type="button" className={cn(buttonClass, "justify-self-start")} disabled={recovering}
+      onClick={() => void recover()}>{recovering ? "Checking ring…" : "Refresh ring"}</button>}
   </section>;
 }

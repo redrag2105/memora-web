@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { soundwaveRecoveryContext } from "@/lib/account-soundwave-recovery";
@@ -12,6 +14,7 @@ const receipt = z.object({ status: z.enum(["ACCEPTED", "PROCESSING", "READY"]) }
 export function AccountSoundwaveRecovery({ orderId, ringId, versionId, buttonClass }: {
   orderId: string; ringId: string; versionId: string; buttonClass: string;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [context, setContext] = useState<z.output<typeof soundwaveRecoveryContext>>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -21,7 +24,7 @@ export function AccountSoundwaveRecovery({ orderId, ringId, versionId, buttonCla
 
   const selection = { order: orderId, ring: ringId, version: versionId };
   async function run(segmentStartMs?: number) {
-    if (active.current) return;
+    if (active.current || (segmentStartMs !== undefined && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -78,7 +81,7 @@ export function AccountSoundwaveRecovery({ orderId, ringId, versionId, buttonCla
           <input className="min-w-0 max-w-full rounded-lg border border-ring-primary/20 bg-white px-3 py-2 text-base focus-visible:outline-2"
             type="number" name="start" min="0" max={(context.durationMs - 3000) / 1000} step="0.001" required disabled={pending} />
         </label>
-        <button type="submit" className={buttonClass} disabled={pending}>{pending ? "Requesting processing…" : "Process new segment"}</button>
+        <button type="submit" className={buttonClass} disabled={pending || writesBlocked}>{pending ? "Requesting processing…" : "Process new segment"}</button>
       </form> : <button type="button" className={buttonClass} disabled={pending} onClick={() => void run()}>
         {pending ? "Checking recording…" : "Troubleshoot audio processing"}
       </button>}

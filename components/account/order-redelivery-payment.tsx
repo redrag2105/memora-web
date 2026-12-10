@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
 import { redeliveryPaymentView, type RedeliveryPaymentView } from "@/lib/redelivery-payment";
@@ -11,6 +13,7 @@ const amountFormat = new Intl.NumberFormat("en-VN", { style: "currency", currenc
 export function OrderRedeliveryPayment({ orderId, scope, panelClass, buttonClass }: {
   orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const title = useId();
   const active = useRef<AbortController | null>(null);
   const [view, setView] = useState<RedeliveryPaymentView | null>(null);
@@ -19,7 +22,7 @@ export function OrderRedeliveryPayment({ orderId, scope, panelClass, buttonClass
   useEffect(() => () => active.current?.abort(), []);
 
   async function load(snapshot?: string) {
-    if (active.current) return;
+    if (active.current || (snapshot && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -66,7 +69,7 @@ export function OrderRedeliveryPayment({ orderId, scope, panelClass, buttonClass
         <div className="mt-2 space-y-2 text-sm">
           <p>{amountFormat.format(view.amount)} for the current redelivery, paid separately through PayOS.</p>
           {view.state === "pending" && <p role="status">A payment attempt is in progress. You can check its status or continue to PayOS.</p>}
-          <button type="button" className={buttonClass} disabled={pending} onClick={() => void load(view.snapshot)}>
+          <button type="button" className={buttonClass} disabled={pending || writesBlocked} onClick={() => void load(view.snapshot)}>
             {pending ? "Checking…" : "Continue to PayOS"}
           </button>
         </div>

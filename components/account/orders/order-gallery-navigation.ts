@@ -72,6 +72,9 @@ export function navigateAccountOrderSubview(selection: OrderStatusSelection) {
 export function openOrderTask(task: "payment" | "quote", quote?: { id: string; versionNo: number }) {
   const query = new URLSearchParams(window.location.search);
   const replacing = query.has("task");
+  if (!replacing) {
+    window.history.replaceState({ ...window.history.state, orderTaskScroll: window.scrollY }, "", window.location.href);
+  }
   if (replacing) {
     query.delete("quote");
     query.delete("quoteVersion");
@@ -82,7 +85,7 @@ export function openOrderTask(task: "payment" | "quote", quote?: { id: string; v
     query.set("quoteVersion", String(quote.versionNo));
   }
   updateLocation("/order-status?" + query, replacing, {
-    ...window.history.state, orderTaskReturn: !replacing || window.history.state?.orderTaskReturn === true,
+    ...window.history.state, orderTaskScroll: undefined, orderTaskReturn: !replacing || window.history.state?.orderTaskReturn === true,
   });
 }
 

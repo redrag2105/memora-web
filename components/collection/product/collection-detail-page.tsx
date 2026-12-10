@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, type CSSProperties } from "react";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowDown, ArrowLeft } from "lucide-react";
 import type { CollectionChapter } from "@/components/collection/collection-data";
 import { DesignCoverflowCarousel } from "@/components/collection/product/design-coverflow-carousel";
 import { useCollectionDetailAnimations } from "@/components/collection/product/use-collection-detail-animations";
@@ -93,11 +93,12 @@ export function CollectionDetailPage({ slide, published }: CollectionDetailPageP
             >
               <a
                 href="#pieces"
-                className={buttonVariants({ variant: "customer-primary", size: "customer-lg" })}
+                className={buttonVariants({ variant: "editorial-midnight", size: "customer-lg" })}
               >
                 View pieces
-                <ArrowUpRight
-                  className="size-4"
+                <ArrowDown
+                  className="size-4 [--editorial-arrow-x:0px] [--editorial-arrow-y:3px]"
+                  data-editorial-arrow
                   strokeWidth={1.7}
                   aria-hidden
                 />

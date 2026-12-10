@@ -144,17 +144,22 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
     JSON.stringify({ ...priceReference, personalizationPackage: "FINGERPRINT" }));
   const soundWaveQuote = useCatalogRequest(packages.includes("SOUNDWAVE") ? priceEndpoint : undefined,
     JSON.stringify({ ...priceReference, personalizationPackage: "SOUNDWAVE" }));
-  function packageFee(result: typeof fingerprintQuote, kind: PublicRingPackage) {
-    const fee = (quoteMatches && personalizationPackage === kind ? quote?.breakdown.personalizationFee : undefined) ??
-      studioEstimateSchema.safeParse(result.data).data?.breakdown.personalizationFee;
-    return fee === undefined ? (result.loading ? "Loading price…" : "Price unavailable") : fee > 0 ? `+${formatVND(fee)}` : "Included";
-  }
   const quotedStones = useMemo(() => quote ? gemstoneChoices(quote) : [], [quote]);
   const quoteMatches = Boolean(canEstimate && !estimate.loading && quote && personalizationPackage &&
     quotedStones.length === choices.length && choices.every((stone) => quotedStones.some((quoted) => sameGemstoneChoice(stone, quoted))) &&
     stones.every((stone) => stone.kind !== "certified" || quotedStones.some((quoted) => quoted.slotNumber === stone.slotNumber && quoted.price === stone.price)) &&
     quote.carePlan?.code === (includeCarePlan ? retailCarePlanCode : undefined) &&
     (personalizationPackage !== "NONE" || quote.breakdown.personalizationFee === 0));
+  function packagePrice(result: typeof fingerprintQuote, kind: PublicRingPackage) {
+    const currentFee = quoteMatches && personalizationPackage === kind ? quote?.breakdown.personalizationFee : undefined;
+    const fee = currentFee ?? studioEstimateSchema.safeParse(result.data).data?.breakdown.personalizationFee;
+    return {
+      text: fee === undefined ? (result.loading ? "Loading price…" : "Price unavailable") : fee > 0 ? `+${formatVND(fee)}` : "Included",
+      retry: fee === undefined && !result.loading && (result.error || result.data !== undefined) ? result.refresh : undefined,
+    };
+  }
+  const fingerprintPrice = packagePrice(fingerprintQuote, "FINGERPRINT");
+  const soundWavePrice = packagePrice(soundWaveQuote, "SOUNDWAVE");
   const planFee = (quoteMatches ? quote?.carePlan?.fee : undefined) ?? studioEstimateSchema.safeParse(planResult.data).data?.carePlan?.fee;
   const estimateError = estimate.error ?? (estimate.data !== undefined && !quoteMatches ? (selectedPlanUnpriced
     ? "Remove the care plan to get a current estimate." : unavailable) : undefined);
@@ -243,10 +248,10 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
     case "package":
       return <PublishedPersonalizationPanel value={personalizationPackage ? bioByPackage[personalizationPackage] : undefined}
         allowed={packages.map((item) => bioByPackage[item])}
-        prices={{ none: "Included", fingerprint: packageFee(fingerprintQuote, "FINGERPRINT"), soundwave: packageFee(soundWaveQuote, "SOUNDWAVE") }}
-        retryPrices={fingerprintQuote.error || soundWaveQuote.error ? () => {
-          if (fingerprintQuote.error) fingerprintQuote.refresh();
-          if (soundWaveQuote.error) soundWaveQuote.refresh();
+        prices={{ none: "Included", fingerprint: fingerprintPrice.text, soundwave: soundWavePrice.text }}
+        retryPrices={fingerprintPrice.retry || soundWavePrice.retry ? () => {
+          fingerprintPrice.retry?.();
+          soundWavePrice.retry?.();
         } : undefined}
         engraving={engraving && engravingKind ? {
           preview: engraving, styles: styleSet?.options, selected: chosenStyle?.code,

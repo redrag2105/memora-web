@@ -11,6 +11,8 @@ import { useCollectionSlider } from "@/components/collection/use-collection-slid
 import { tw } from "@/lib/ui/memora-tw";
 import { collectionSplit } from "./collection-split-layout";
 
+const exploreAction = buttonVariants({ variant: "editorial-ivory", size: "customer-lg", className: "mt-7" });
+
 export function CollectionSplitSlider() {
   const {
     activeIndex,
@@ -142,7 +144,7 @@ export function CollectionSplitSlider() {
                 <div
                   key={slide.id}
                   ref={(node) => setCopyRef(node, index)}
-                  className={cn("absolute inset-x-0 bottom-0 transform-gpu will-change-[transform,opacity,clip-path] contain-paint", index > 0 && "invisible")}
+                  className={cn("absolute -inset-x-2 -bottom-6 transform-gpu px-2 pb-6 will-change-[transform,opacity,clip-path]", index > 0 && "invisible")}
                 >
                   <div className="mb-4 flex items-center justify-between gap-5">
                     <p className={cn(tw.label, slide.accent)}>
@@ -159,10 +161,10 @@ export function CollectionSplitSlider() {
                   <Link
                     href={`/collection/${slide.id}`}
                     tabIndex={index === activeIndex ? undefined : -1}
-                    className={buttonVariants({ variant: "customer-secondary", size: "customer-lg", className: "relative mt-7" })}
+                    className={exploreAction}
                   >
                     Explore now
-                    <CollectionLinkProgress className="absolute right-2" />
+                    <CollectionLinkProgress><ArrowUpRight className="size-4 [--editorial-arrow-y:-2px]" data-editorial-arrow /></CollectionLinkProgress>
                   </Link>
                 </div>
               ))}
@@ -179,7 +181,7 @@ export function CollectionSplitSlider() {
                 >
                   {activeSlide.description}
                 </p>
-                <span className="mt-7 inline-flex px-7 py-3">Explore now</span>
+                <span className={exploreAction}>Explore now <span className="size-4" /></span>
               </div>
             </div>
           </div>

@@ -11,7 +11,8 @@ import { detailSection as panelClass, orderMoney as money } from "./order-detail
 
 export function AccountOrderSubview({ view, selection, select, back, heading, refresh }: {
   view: { state: "receipt"; result: AccountOrderReceipt } | { state: "payment"; result: AccountPaymentView } | { state: "ring"; result: AccountRingHistory };
-  selection: Selection; select: (target: Selection) => void; back: ReactNode; heading: Ref<HTMLHeadingElement>; refresh: () => void;
+  selection: Selection; select: (target: Selection) => void; back: ReactNode; heading: Ref<HTMLHeadingElement>;
+  refresh: () => Promise<AccountRingHistory | undefined>;
 }) {
   const claimVersion = view.state === "ring" && selection.claim && canStartOrderClaim(view.result.order)
     ? view.result.versions.find(({ isCurrent }) => isCurrent) : undefined;

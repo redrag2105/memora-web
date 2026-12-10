@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import {
@@ -19,6 +21,7 @@ type Command = DeliveryAppointmentInput | DeliveryWindowInput;
 export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonClass }: {
   orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const title = useId();
   const dateField = `${title}-date`;
   const active = useRef<AbortController | null>(null);
@@ -29,7 +32,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
   useEffect(() => () => active.current?.abort(), []);
 
   async function load(command?: Command) {
-    if (active.current) return;
+    if (active.current || (command && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -105,15 +108,15 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
         {view.window.review && <>
           <p>Can someone receive your order? Reply by <time dateTime={view.window.respondBy}>{formatDeadline.format(new Date(view.window.respondBy))}</time>.</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={buttonClass} disabled={pending} onClick={() => respondToWindow("OK")}>Someone can receive it</button>
-            <button type="button" className={buttonClass} disabled={pending} onClick={() => respondToWindow("NOT_AVAILABLE")}>No one can receive it</button>
+            <button type="button" className={buttonClass} disabled={pending || writesBlocked} onClick={() => respondToWindow("OK")}>Someone can receive it</button>
+            <button type="button" className={buttonClass} disabled={pending || writesBlocked} onClick={() => respondToWindow("NOT_AVAILABLE")}>No one can receive it</button>
           </div>
         </>}
       </div>}
       {notice && <p role={notice.error ? "alert" : "status"} className={`mt-2 text-sm${notice.error ? " text-red-800" : ""}`}>{notice.text}</p>}
       {retry ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className={buttonClass} disabled={pending} onClick={() => void load(retry)}>
+          <button type="button" className={buttonClass} disabled={pending || writesBlocked} onClick={() => void load(retry)}>
             {pending ? "Checking…" : "response" in retry ? "Retry the same reply" : "Check and retry the same date"}
           </button>
           {"response" in retry && <button type="button" className={buttonClass} disabled={pending} onClick={() => void load()}>
@@ -136,7 +139,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
               {view.booking.redelivery && <p className="text-sm">The redelivery fee must be paid before dispatch. Use the separate redelivery fee section to check payment.</p>}
               {view.booking.freeRebook && <p className="text-sm">There is no fee for booking a new date for this delivery.</p>}
               {view.booking.holdForPayment && <p className="text-sm">You can hold a delivery date now and complete final payment before the booking deadline.</p>}
-              <button type="submit" className={buttonClass} disabled={pending}>
+              <button type="submit" className={buttonClass} disabled={pending || writesBlocked}>
                 {pending ? "Confirming…" : view.date ? "Reschedule delivery" : view.booking.holdForPayment ? "Hold delivery date" : "Book delivery"}
               </button>
             </form>

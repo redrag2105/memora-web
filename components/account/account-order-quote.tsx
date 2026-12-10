@@ -15,13 +15,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { actionClass } from "./orders/order-actions";
 import { QuoteBreakdown, ReviewConfiguration } from "./orders/quote-document";
 import { openOrderTask } from "./orders/order-gallery-navigation";
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+import { getQuoteAttempt, quoteAttemptKey, setQuoteAttempt } from "./orders/quote-attempt";
 
 type QuoteDetail = z.output<typeof accountFinalQuoteDetailSchema>;
 type Receipt = z.output<typeof finalQuoteReceiptSchema>;
 type QuoteView = { state: "idle" | "loading" } |
   { state: "error"; message: string } | { state: "ready"; detail: QuoteDetail };
-type Confirmation = { state: "idle" | "sending" } | { state: "checking"; snapshot: string } |
-  { state: "error"; message: string } | { state: "uncertain"; snapshot: string } | { state: "confirmed"; receipt: Receipt };
+type Confirmation = { state: "idle" | "sending" } | { state: "checking"; snapshot?: string } |
+  { state: "error"; message: string } | { state: "uncertain"; snapshot?: string } | { state: "confirmed"; receipt: Receipt };
 type Decline = { state: "closed" | "editing" | "sending" } | { state: "check"; message: string };
 
 const unavailable = "Quote details are temporarily unavailable. Please try again.";
@@ -40,9 +42,12 @@ function label(value: string) {
 }
 
 
-export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, dedicated }: {
+export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, dedicated, onWriting }: {
   orderId: string; quote: AccountQuoteSummary; buttonClass: string; onConfirmed: () => void; dedicated?: boolean;
+  onWriting?: (pending: boolean) => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
+  const attemptKey = quoteAttemptKey("account", orderId, quote);
   const [view, setView] = useState<QuoteView>({ state: "idle" });
   const [confirmation, setConfirmation] = useState<Confirmation>({ state: "idle" });
   const [acknowledged, setAcknowledged] = useState(false);
@@ -76,15 +81,17 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
       signal.throwIfAborted();
       response = await request();
     }
-    const payload: unknown = await response.json();
+    const payload: unknown = await response.json().catch(() => undefined);
     signal.throwIfAborted();
     if (!response.ok) throw new QuoteRequestError(errorSchema.safeParse(payload).data?.error ?? unavailable, response.status);
     const detail = accountFinalQuoteDetailSchema.parse(payload);
-    if (detail.quote.id !== quote.id || detail.quote.versionNo !== quote.versionNo) throw new Error(unavailable);
+    if (detail.quote.id !== quote.id || detail.quote.versionNo !== quote.versionNo || (detail.confirmation &&
+      (detail.confirmation.orderId !== orderId || detail.confirmation.quoteId !== quote.id))) throw new Error(unavailable);
     return detail;
   }
 
   function markConfirmed(receipt: Receipt) {
+    setQuoteAttempt(attemptKey);
     setConfirmation({ state: "confirmed", receipt });
     onConfirmed();
   }
@@ -94,8 +101,8 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
-    if (!background) setAcknowledged(false);
-    if (expectedSnapshot) setConfirmation({ state: "checking", snapshot: expectedSnapshot });
+    const attempted = getQuoteAttempt(attemptKey) ?? (expectedSnapshot || confirmation.state === "uncertain" ? "confirm" : undefined);
+    if (attempted === "confirm") setConfirmation({ state: "checking", snapshot: expectedSnapshot });
     else if (!background) {
       setDecline({ state: "closed" });
       setReason("");
@@ -104,27 +111,36 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
     try {
       const detail = await fetchQuote(signal);
       const previous = view.state === "ready" ? view.detail : undefined;
-      if (background && (previous?.review?.snapshot !== detail.review?.snapshot ||
-          previous?.rejectionReview !== detail.rejectionReview || previous?.quote.status !== detail.quote.status)) {
+      if (previous?.review?.snapshot !== detail.review?.snapshot ||
+          previous?.rejectionReview !== detail.rejectionReview || previous?.quote.status !== detail.quote.status) {
         setAcknowledged(false);
         setDecline({ state: "closed" });
         setReason("");
       }
       setStale(false);
       setView({ state: "ready", detail });
-      if (!expectedSnapshot) setConfirmation({ state: "idle" });
-      else if (detail.confirmation?.snapshot === expectedSnapshot && detail.confirmation.orderId === orderId && detail.confirmation.quoteId === quote.id) {
+      if (attempted === "confirm" && detail.confirmation && (!expectedSnapshot || detail.confirmation.snapshot === expectedSnapshot)) {
         markConfirmed(detail.confirmation);
-      } else setConfirmation({ state: "uncertain", snapshot: expectedSnapshot });
+      } else if (attempted === "confirm" && (detail.review || detail.confirmation)) {
+        setConfirmation({ state: "uncertain", snapshot: expectedSnapshot });
+      } else if (attempted === "decline" && detail.rejectionReview) {
+        setDecline({ state: "check", message: declineUncertain });
+      } else {
+        setQuoteAttempt(attemptKey);
+        setConfirmation({ state: "idle" });
+        if (attempted === "decline") setDecline({ state: "closed" });
+      }
     } catch (error) {
       if (signal.aborted) return;
-      if (expectedSnapshot) setConfirmation({ state: "uncertain", snapshot: expectedSnapshot });
-      else if (error instanceof QuoteRequestError && [401, 403, 404, 410].includes(error.status)) {
+      if (error instanceof QuoteRequestError && [401, 403, 404, 410].includes(error.status)) {
         setDecline({ state: "closed" });
         setReason("");
         setAcknowledged(false);
+        setConfirmation({ state: "idle" });
         setView({ state: "error", message: error.message });
-      } else if (background) { setStale(true); setAcknowledged(false); }
+        onConfirmed();
+      } else if (attempted === "confirm") setConfirmation({ state: "uncertain", snapshot: expectedSnapshot });
+      else if (background) setStale(true);
       else setView({ state: "error", message: error instanceof QuoteRequestError ? error.message : unavailable });
     } finally {
       if (activeRequest.current === controller) activeRequest.current = null;
@@ -132,11 +148,13 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
   }
 
   async function confirmQuote(snapshot: string) {
-    if (activeRequest.current || stale || !acknowledged || confirmation.state !== "idle" || decline.state !== "closed") return;
+    if (activeRequest.current || stale || writesBlocked || !acknowledged || confirmation.state !== "idle" || decline.state !== "closed") return;
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
     setConfirmation({ state: "sending" });
+    setQuoteAttempt(attemptKey, "confirm");
+    onWriting?.(true);
     setAcknowledged(false);
     try {
       const response = await fetch("/api/account/orders", {
@@ -144,9 +162,11 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderId, quoteId: quote.id, quoteVersion: quote.versionNo, snapshot, acknowledged: true }),
       });
-      const payload: unknown = await response.json();
+      const payload: unknown = await response.json().catch(() => undefined);
       signal.throwIfAborted();
       if (!response.ok && [400, 401, 403, 404, 409].includes(response.status)) {
+        setQuoteAttempt(attemptKey);
+        if ([401, 403, 404].includes(response.status)) { setView({ state: "error", message: unavailable }); onConfirmed(); }
         setConfirmation({ state: "error", message: errorSchema.safeParse(payload).data?.error ?? unavailable });
         return;
       }
@@ -158,26 +178,35 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
       if (!signal.aborted) setConfirmation({ state: "uncertain", snapshot });
     } finally {
       activeRequest.current = null;
+      onWriting?.(false);
     }
   }
 
   async function declineQuote(snapshot: string) {
-    if (activeRequest.current || stale || decline.state !== "editing" || confirmation.state !== "idle") return;
+    if (activeRequest.current || stale || writesBlocked || decline.state !== "editing" || confirmation.state !== "idle") return;
     const input = finalQuoteRejectionInput.safeParse({ orderId, quoteId: quote.id, quoteVersion: quote.versionNo, snapshot, reason });
     if (!input.success) return;
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
     setDecline({ state: "sending" });
+    setQuoteAttempt(attemptKey, "decline");
+    onWriting?.(true);
     try {
       const response = await fetch("/api/account/orders/quote-rejection", {
         method: "POST", signal, credentials: "same-origin", cache: "no-store", redirect: "error",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(input.data),
       });
-      const payload: unknown = await response.json();
+      const payload: unknown = await response.json().catch(() => undefined);
       signal.throwIfAborted();
       if (!response.ok) {
-        setDecline({ state: "check", message: errorSchema.safeParse(payload).data?.error ?? declineUncertain });
+        const message = errorSchema.safeParse(payload).data?.error ?? declineUncertain;
+        if ([401, 403, 404, 410].includes(response.status)) {
+          setView({ state: "error", message });
+          setDecline({ state: "closed" });
+          setReason("");
+          onConfirmed();
+        } else setDecline({ state: "check", message });
         return;
       }
       const { orderId: savedOrder, quoteId: savedQuote, ...rejection } = finalQuoteRejectionReceipt.parse(payload);
@@ -187,11 +216,13 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
       } });
       setReason("");
       setDecline({ state: "closed" });
+      setQuoteAttempt(attemptKey);
       onConfirmed();
     } catch {
       if (!signal.aborted) setDecline({ state: "check", message: declineUncertain });
     } finally {
       activeRequest.current = null;
+      onWriting?.(false);
     }
   }
 
@@ -217,7 +248,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
           </p>
         </div>
         <button type="button" className={dedicated ? actionClass : buttonClass}
-          disabled={view.state === "loading" || waiting || requiresStatusCheck} onClick={() => void readQuote()}
+          disabled={view.state === "loading" || waiting || requiresStatusCheck} onClick={() => void readQuote(undefined, view.state === "ready")}
           aria-label={`${actionLabel} for ${quote.quoteNo}, version ${quote.versionNo}`}>
           {actionLabel}
         </button>
@@ -243,13 +274,13 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
           </label>
           <Button type="button" variant="customer-primary" size="customer" className="justify-self-start"
             pending={confirmation.state === "sending"} pendingLabel="Confirming final quote…"
-            disabled={stale || !acknowledged || waiting} onClick={() => void confirmQuote(review.snapshot)}>
+            disabled={stale || writesBlocked || !acknowledged || waiting} onClick={() => void confirmQuote(review.snapshot)}>
             Confirm final quote
           </Button>
         </div>
       )}
       {rejectionReview && decline.state === "closed" && (
-        <button ref={declineTrigger} type="button" disabled={stale || waiting} className={`${actionClass} mt-3`} onClick={() => {
+        <button ref={declineTrigger} type="button" disabled={stale || writesBlocked || waiting} className={`${actionClass} mt-3`} onClick={() => {
           setAcknowledged(false);
           setDecline({ state: "editing" });
         }}>Decline final quote</button>
@@ -278,7 +309,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
           <p className="text-xs text-customer-muted">{reason.length}/1000</p>
           {stale && <p role="alert">Refresh the quote to continue.</p>}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="customer-primary" size="customer" disabled={stale || !reason.trim()}
+            <Button type="submit" variant="customer-primary" size="customer" disabled={stale || writesBlocked || !reason.trim()}
               pending={waiting} pendingLabel="Sending…">Send feedback</Button>
             <button className={actionClass} type="button" disabled={waiting} onClick={() => {
               setReason("");

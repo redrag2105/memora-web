@@ -18,11 +18,13 @@ import {
   type AccountClaimsPage, type AccountClaimView, type ClaimAudience, type ClaimStatus,
 } from "@/lib/account-claims";
 import { guestOrderAccessChanged, openGuestOrderChannel } from "@/lib/guest-orders";
+import { guestClaimsHref } from "@/lib/orders/order-return";
+import { OrderWriteBoundary } from "./orders/order-write-scope";
 
 type Selection = { page: number; claimId?: string; status?: ClaimStatus };
 type View =
   | { state: "loading" | "signed-out" }
-  | { state: "error"; message: string }
+  | { state: "error"; message: string; transient?: boolean }
   | { state: "list"; result: AccountClaimsPage }
   | { state: "detail"; result: AccountClaimView };
 
@@ -46,7 +48,7 @@ async function requestClaims(selection: Selection, audience: ClaimAudience, sign
   if (response.status === 401) return { state: "signed-out" };
   if (response.status === 403) return { state: "error", message: "This account cannot view claims." };
   if (response.status === 404) return { state: "error", message: "This claim is unavailable." };
-  if (!response.ok) return { state: "error", message: unavailable };
+  if (!response.ok) return { state: "error", message: unavailable, transient: response.status >= 500 };
 
   const payload: unknown = await response.json();
   if (selection.claimId) {
@@ -65,6 +67,7 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
 }) {
   const [selection, setSelection] = useState(initialSelection);
   const [view, setView] = useState<View>({ state: "loading" });
+  const [stale, setStale] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
   const cancellationInProgress = useRef(false);
   const [cancellationNotice, setCancellationNotice] = useState<(ClaimCancellationOutcome & { claimNo: string })>();
@@ -80,11 +83,12 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
     activeRequest.current = controller;
     function accept(next: View) {
       if (controller.signal.aborted) return false;
-      setView((previous) => keepDetail && previous.state === "detail" && next.state === "error" && next.message === unavailable
-        ? previous : next);
+      const retain = keepDetail && next.state === "error" && next.transient === true;
+      setStale(retain);
+      setView((previous) => retain && previous.state === "detail" ? previous : next);
       return next.state === "detail" && next.result.quotes.state === "ready";
     }
-    return requestClaims(target, audience, controller.signal).then(accept, () => accept({ state: "error", message: unavailable }));
+    return requestClaims(target, audience, controller.signal).then(accept, () => accept({ state: "error", message: unavailable, transient: true }));
   }, [audience]);
 
   useEffect(() => {
@@ -94,14 +98,14 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
 
   useEffect(() => {
     function recheck() {
-      if (!cancellationInProgress.current) load(selection);
+      if (!cancellationInProgress.current) load(selection, Boolean(selection.claimId));
     }
     function onMessage(event: MessageEvent<unknown>) {
       if (event.data !== (audience === "guest" ? guestOrderAccessChanged : accountSessionChanged)) return;
       activeRequest.current?.abort();
       setCancellationNotice(undefined);
       setView({ state: "loading" });
-      setSelection({ page: 1 });
+      setSelection((current) => audience === "guest" ? { ...current } : { page: 1 });
     }
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) {
@@ -143,7 +147,7 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
   if (selection.status) returnQuery.set("status", selection.status);
   return (
     <section className="mt-6" aria-busy={view.state === "loading"}>
-      {cancellationNotice && view.state !== "signed-out" && (
+      {cancellationNotice && (view.state === "list" || view.state === "detail") && (
         "receipt" in cancellationNotice ? (
           <CustomerNotice className="mb-4">
             Claim {cancellationNotice.claimNo} was cancelled on <ClaimTime value={cancellationNotice.receipt.cancelledAt} />.
@@ -164,7 +168,8 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
       {view.state === "signed-out" && (
         audience === "guest" ? <CustomerState titleRef={heading} title="View your guest claims"
           description="Verify the email you used at checkout to access claims for that order.">
-          <Link href="/order-status?view=guest" className={listAction}>Verify email in Guest Orders</Link>
+          <Link href={`/order-status?${new URLSearchParams({ view: "guest", return: guestClaimsHref(selection) })}`}
+            className={listAction}>Verify email in Guest Orders</Link>
         </CustomerState> : <CustomerAccess titleRef={heading} title={selection.claimId ? "Open your claim" : "Track your claims"}
           description="Sign in to see claim updates or respond to a request from Memora."
           href={accountSignInHref(`/account/claims?${returnQuery}`)} />
@@ -220,11 +225,14 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
             <ArrowLeft size={16} aria-hidden /> Back to claims
           </button>
           <h2 ref={heading} tabIndex={-1} className="mb-4 text-xl font-semibold wrap-anywhere">{view.result.detail.summary.claimNo}</h2>
-          <ClaimDetail result={view.result} page={selection.page} listStatus={selection.status} retry={() => load(selection, true)} audience={audience}
+          {stale && <CustomerNotice className="mb-4">Claim details could not be refreshed.
+            <button type="button" className={listLink} onClick={() => void load(selection, true)}>Refresh claim</button>
+          </CustomerNotice>}
+          <OrderWriteBoundary stale={stale}><ClaimDetail result={view.result} page={selection.page} listStatus={selection.status} retry={() => load(selection, true)} audience={audience}
             onCancelAttempt={onCancelAttempt} onCancelOutcome={(outcome) => {
               select({ page: 1, status: selection.status });
               setCancellationNotice({ ...outcome, claimNo: view.result.detail.summary.claimNo });
-            }} />
+            }} /></OrderWriteBoundary>
         </>
       )}
     </section>

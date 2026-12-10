@@ -10,8 +10,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { z } from "zod";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { placementCheckResultSchema, placementCheckViewSchema } from "@/lib/account-placement-check";
-import { accountOrderStatusHref } from "@/lib/account-orders";
 import { FingerprintArtwork } from "./fingerprint-artwork";
+import { backToRingFolio, useDirtyOrderNavigation } from "@/components/account/orders/use-dirty-order-navigation";
 
 type PlacementView = z.output<typeof placementCheckViewSchema>;
 type Result = z.output<typeof placementCheckResultSchema>;
@@ -47,16 +47,17 @@ function readNumeric(fields: FormData, name: string) {
   return typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
 }
 
-export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
-  orderId: string; ringId: string; versionId: string;
+export function FingerprintPlacementCheck({ orderId, ringId, versionId, designHref }: {
+  orderId: string; ringId: string; versionId: string; designHref: string;
 }) {
   const router = useRouter();
-  const designHref = accountOrderStatusHref({ orderId, ringId, page: 1 });
   const [context, setContext] = useState<Context>({ state: "loading" });
   const [check, setCheck] = useState<Check>({ state: "idle" });
   const [dirty, setDirty] = useState(false);
-  const [leave, setLeave] = useState(false);
+  const [leave, setLeave] = useState<{ run: () => void }>();
   const activeRequest = useRef<AbortController | null>(null);
+  const allowNavigation = useDirtyOrderNavigation(dirty, (run) => setLeave({ run }));
+  const backToDesign = () => backToRingFolio(designHref, () => router.push(designHref));
 
   const load = useCallback(async () => {
     activeRequest.current?.abort();
@@ -76,7 +77,7 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
         signal.throwIfAborted();
         response = await request();
       }
-      const payload: unknown = await response.json();
+      const payload: unknown = await response.json().catch(() => undefined);
       signal.throwIfAborted();
       if (response.status === 401) setContext({ state: "error", message: signInMessage, signIn: true });
       else if (!response.ok) setContext({ state: "error", message: errorMessage(payload) });
@@ -110,13 +111,6 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
     };
   }, [load]);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-
   async function checkPlacement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (context.state !== "ready" || activeRequest.current) return;
@@ -149,9 +143,9 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
           center, heightMm, sizeMm, rotationDeg,
         }),
       });
-      const payload: unknown = await response.json();
+      const payload: unknown = await response.json().catch(() => undefined);
       signal.throwIfAborted();
-      if (response.status === 401 || response.status === 409 || response.status === 404 || (save && response.status >= 500)) {
+      if ([401, 403, 404, 409, 410].includes(response.status) || (save && response.status >= 500)) {
         setContext(response.status === 401
           ? { state: "error", message: signInMessage, signIn: true }
           : { state: "error", message: errorMessage(payload) });
@@ -177,8 +171,13 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
   return (
     <main className="min-h-svh bg-ring-background px-5 py-8 text-ring-primary sm:px-8 sm:py-12">
       <div className="mx-auto max-w-[1160px]">
-        <Link href={designHref} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4"
-          onNavigate={(event) => { if (dirty) { event.preventDefault(); setLeave(true); } }}>Back to your design</Link>
+        <Link href={designHref} data-order-navigation className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 aria-disabled:pointer-events-none aria-disabled:opacity-60"
+          aria-disabled={check.state === "saving"} onNavigate={(event) => {
+            event.preventDefault();
+            if (check.state === "saving") return;
+            if (dirty) setLeave({ run: backToDesign });
+            else backToDesign();
+          }}>Back to your design</Link>
         <h1 className="mt-5 font-serif text-4xl leading-tight sm:text-5xl">Fingerprint placement</h1>
         <p className="mt-3 text-sm text-ring-primary/75">Check the position, size and rotation of your fingerprint engraving.</p>
         <div className="mt-5 grid items-start gap-5 lg:grid-cols-[1fr_1.1fr]">
@@ -191,7 +190,7 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
           {context.state === "loading" && <p role="status">Loading engraving placement…</p>}
           {context.state === "error" && (context.signIn
             ? <CustomerAccess title="Continue editing this ring" description={context.message}
-              href={accountSignInHref(`/orders/${orderId}/personalize?${new URLSearchParams({ ring: ringId, version: versionId })}`)} />
+              href={accountSignInHref(`/orders/${orderId}/personalize?${new URLSearchParams({ ring: ringId, version: versionId, return: designHref })}`)} />
             : <>
               <p role="alert" className="wrap-anywhere text-sm">{context.message}</p>
               <div className="mt-4 flex flex-wrap gap-3">
@@ -249,7 +248,8 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
               </fieldset>
               {check.state === "saved" && <div role="status" className="mt-4 text-sm">
                 <p>Placement saved to this ring’s draft.</p>
-                <Link className={`${buttonClass} mt-3`} href={designHref}>Review saved engraving</Link>
+                <Link className={`${buttonClass} mt-3`} href={designHref}
+                  onNavigate={(event) => { event.preventDefault(); backToDesign(); }}>Review saved engraving</Link>
               </div>}
               {check.state === "error" && <p role="alert" className="mt-4 wrap-anywhere text-sm">{check.message}</p>}
               {check.state === "done" && (
@@ -268,13 +268,13 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
           )}
         </section>
         </div>
-        <AlertDialog open={leave} onOpenChange={setLeave}>
+        <AlertDialog open={Boolean(leave)} onOpenChange={(open) => { if (!open) setLeave(undefined); }}>
           <AlertDialogContent appearance="customer">
             <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
             <AlertDialogDescription>Your changes to this placement haven’t been saved.</AlertDialogDescription>
             <AlertDialogFooter>
               <AlertDialogCancel>Keep editing</AlertDialogCancel>
-              <AlertDialogAction onClick={() => router.push(designHref)}>Leave placement</AlertDialogAction>
+              <AlertDialogAction onClick={() => { if (leave) allowNavigation(leave.run); setLeave(undefined); }}>Leave placement</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

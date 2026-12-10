@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
@@ -30,13 +32,14 @@ export function AccountPickupStatus({ orderId, pickupReady, buttonClass, panelCl
   orderId: string; pickupReady: boolean; buttonClass: string; panelClass: string;
   onGuestAccessExpired?: () => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [view, setView] = useState<PickupView>({ state: "idle" });
   const [selectedDate, setSelectedDate] = useState("");
   const activeRequest = useRef<AbortController | null>(null);
   useEffect(() => () => activeRequest.current?.abort(), []);
 
   async function updateStatus(input?: z.infer<typeof pickupAppointmentInput>) {
-    if (activeRequest.current) return;
+    if (activeRequest.current || (input && writesBlocked)) return;
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
@@ -159,7 +162,7 @@ export function AccountPickupStatus({ orderId, pickupReady, buttonClass, panelCl
               {booking.dates.map((date) => <option key={date} value={date}>{formatDate.format(new Date(date))}</option>)}
             </select>
           </label>
-          <button type="submit" className={`${buttonClass} disabled:cursor-default disabled:opacity-60`} disabled={!selectedDate}>
+          <button type="submit" className={`${buttonClass} disabled:cursor-default disabled:opacity-60`} disabled={writesBlocked || !selectedDate}>
             {current ? "Reschedule pickup" : "Book pickup"}
           </button>
         </form>

@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { readOrderStatusSelection } from "@/lib/account-orders";
 import { upstreamOrderStatus } from "@/lib/orders/order-customer-status";
 import { needsOrderHistory, readGalleryQuery } from "@/lib/orders/order-gallery-query";
+import { guestClaimsReturn } from "@/lib/orders/order-return";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
@@ -25,18 +26,25 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
   const status = needsOrderHistory(gallery) ? undefined : upstreamOrderStatus(gallery.tab);
   const detail = useRef<HTMLDivElement>(null);
   const key = [orderId, ringId, paymentId, transactionId, claim].join("/");
+  const taskKey = params.has("task") ? [params.get("task"), params.get("quote"), params.get("quoteVersion")].join("/") : "";
+  const previousTask = useRef(taskKey);
+  const returnTo = guest && !orderId && params.getAll("return").length === 1 ? guestClaimsReturn(params.get("return") ?? undefined) : undefined;
   const accessLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-1.5 text-sm" });
 
   useGSAP(() => {
     const content = detail.current;
     if (!orderId || !content) return;
-    if (typeof window.history.state?.ordersReturn === "string") {
+    const returnScroll = window.history.state?.orderTaskScroll;
+    if (previousTask.current && !taskKey && typeof returnScroll === "number") {
+      window.scrollTo({ top: returnScroll, behavior: "instant" });
+    } else if (taskKey || typeof window.history.state?.ordersReturn === "string") {
       window.scrollTo({ top: 0, behavior: "instant" });
     }
+    previousTask.current = taskKey;
     if (!prefersReducedMotion()) gsap.fromTo(content, { opacity: 0.85, y: 5 }, {
       opacity: 1, y: 0, duration: 0.22, ease: "power2.out", clearProps: "opacity,transform",
     });
-  }, { scope: detail, dependencies: [guest, key, orderId], revertOnUpdate: true });
+  }, { scope: detail, dependencies: [guest, key, orderId, taskKey], revertOnUpdate: true });
 
   return (
     <main className={cn(customerUi.page, "pb-16")}>
@@ -59,7 +67,7 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
           )}
         </div>
         <div ref={detail}>
-          {guest ? <GuestOrders key={`guest-${orderId ?? "list"}`} initialOrderId={orderId} initialStatus={status} /> :
+          {guest ? <GuestOrders key={`guest-${orderId ?? "list"}`} initialOrderId={orderId} initialStatus={status} returnTo={returnTo} /> :
             <AccountOrders key={`account-${key}`} initialSelection={orderId ? parsed : { page: 1, status }}
               guestOrdersEnabled={guestEnabled} soundwaveEnabled={soundwaveEnabled} />}
         </div>

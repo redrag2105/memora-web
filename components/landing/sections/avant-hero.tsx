@@ -226,7 +226,7 @@ export function AvantHero() {
                   data-page-transition="collection"
                   data-page-transition-color="#fffaf6"
                   href="/collection"
-                  className={buttonVariants({ variant: "customer-inverse", size: "customer-lg", className: "min-w-[220px]" })}
+                  className={buttonVariants({ variant: "editorial-ivory", size: "customer-lg", className: "min-w-[220px] focus-visible:outline-ring-accent-soft" })}
                 >
                   <span>Browse rings</span>
                   <ArrowUpRight

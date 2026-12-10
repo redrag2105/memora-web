@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
 import { claimWorkspacePath, type ClaimAudience, type ClaimStatus } from "@/lib/account-claims";
 import { claimPaymentCheckout, claimPaymentReview } from "@/lib/claim-payment";
 import { formatVND } from "@/lib/formatters";
 import { Button } from "@/components/ui/button";
 import { actionClass, secondaryAction } from "./orders/order-actions";
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
 
 const issue = z.object({ error: z.string().min(1).max(250) });
 const fallback = "This service payment is temporarily unavailable.";
@@ -18,14 +19,15 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
   page: number;
   listStatus?: ClaimStatus;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [review, setReview] = useState<z.infer<typeof claimPaymentReview>>();
   const [message, setMessage] = useState<string>();
   const [pending, setPending] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const active = useRef<AbortController | null>(null);
 
-  const requestPayment = useCallback(async (previous?: z.infer<typeof claimPaymentReview>) => {
-    if (active.current) return;
+  async function requestPayment(previous?: z.infer<typeof claimPaymentReview>) {
+    if (active.current || (previous && writesBlocked)) return;
     const snapshot = previous?.snapshot;
     const confirm = Boolean(snapshot);
     const request = new AbortController();
@@ -57,6 +59,7 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
       } else {
         const next = claimPaymentReview.parse(payload);
         if (next.quoteId !== quoteId) throw new Error(fallback);
+        if (next.snapshot !== review?.snapshot) setConfirmed(false);
         setReview(next);
       }
     } catch {
@@ -69,22 +72,30 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
       if (active.current === request) active.current = null;
       if (!request.signal.aborted) setPending(false);
     }
-  }, [audience, claimId, quoteId, page, listStatus]);
+  }
+
+  const readPayment = useEffectEvent(() => { void requestPayment(); });
 
   useEffect(() => {
     const start = new AbortController();
-    void Promise.resolve().then(() => { if (!start.signal.aborted) void requestPayment(); });
+    void Promise.resolve().then(() => { if (!start.signal.aborted) readPayment(); });
+    const restore = () => readPayment();
+    window.addEventListener("pageshow", restore);
+    window.addEventListener("focus", restore);
     return () => {
       start.abort();
       active.current?.abort();
       active.current = null;
+      window.removeEventListener("pageshow", restore);
+      window.removeEventListener("focus", restore);
     };
-  }, [requestPayment]);
+  }, [audience, claimId, quoteId]);
 
   const resumable = review?.attempt?.checkout;
   const settled = review?.amount === 0 || review?.attempt?.status === "SUCCEEDED";
 
   function resume() {
+    if (writesBlocked) return;
     if (!resumable || Date.parse(resumable.expiresAt) <= Date.now()) {
       setConfirmed(false);
       void requestPayment();
@@ -103,7 +114,7 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
       {(review?.attempt?.status === "FAILED" || review?.attempt?.status === "CANCELLED") && <p role="status">The previous payment did not complete.</p>}
       <div className="flex min-w-0 flex-wrap gap-2">
         {!settled && <Button type="button" variant={review ? "customer-primary" : "customer-secondary"} size="customer"
-          pending={pending} pendingLabel="Checking payment…"
+          disabled={Boolean(review && writesBlocked)} pending={pending} pendingLabel="Checking payment…"
           onClick={() => {
             if (resumable) resume();
             else if (!review) void requestPayment();

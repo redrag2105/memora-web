@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import {
@@ -15,6 +17,7 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
   audience: "account" | "guest";
   orderId: string; orderNo: string; orderStatus: string; panelClass: string; buttonClass: string; onCheckOrder: () => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [lastReview, setReview] = useState<{ status: string; snapshot: string } | null>(null);
   const [feedback, setFeedback] = useState<{ message: string; error?: true } | null>(null);
   const [pending, setPending] = useState(false);
@@ -39,7 +42,7 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
   useEffect(() => () => active.current?.abort(), []);
 
   async function cancelOrder() {
-    if (!review || active.current || !eligibleStatus) return;
+    if (writesBlocked || !review || active.current || !eligibleStatus) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -86,7 +89,7 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep order</AlertDialogCancel>
-            <AlertDialogAction variant="customer-destructive" onClick={() => void cancelOrder()}>Cancel order</AlertDialogAction>
+            <AlertDialogAction variant="customer-destructive" disabled={writesBlocked} onClick={() => void cancelOrder()}>Cancel order</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>}

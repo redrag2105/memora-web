@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { z } from "zod";
@@ -17,6 +19,7 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
   orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
   pickup?: boolean; onGuestAccessExpired?: () => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const label = pickup ? "pickup QR" : "delivery QR";
   const unavailable = `The ${label} is currently unavailable. Check again shortly.`;
   const id = useId();
@@ -56,7 +59,7 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
   }, [expiresAt, label]);
 
   async function perform(command: Command) {
-    if (active.current) return;
+    if (active.current || (command.action !== "view" && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(command.action);
@@ -134,7 +137,7 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
               inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={pending !== null} />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className={buttonClass} disabled={pending !== null}>{pending === "replace" ? "Verifying…" : "Verify and replace QR"}</button>
+            <button type="submit" className={buttonClass} disabled={pending !== null || writesBlocked}>{pending === "replace" ? "Verifying…" : "Verify and replace QR"}</button>
             <button type="button" className={buttonClass} disabled={pending !== null} onClick={() => setChallenge(null)}>Close verification</button>
           </div>
         </form>
@@ -144,7 +147,7 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
             onClick={() => view?.state === "ready" ? setView(null) : void perform({ action: "view" })}>
             {pending === "view" ? "Checking…" : view?.state === "ready" ? `Hide ${label}` : `Show ${label}`}
           </button>
-          {replaceSession && <button type="button" className={buttonClass} disabled={pending !== null}
+          {replaceSession && <button type="button" className={buttonClass} disabled={pending !== null || writesBlocked}
             onClick={() => void perform({ action: "challenge", sessionId: replaceSession })}>
             {pending === "challenge" ? "Sending email…" : "Email a code to replace QR"}
           </button>}

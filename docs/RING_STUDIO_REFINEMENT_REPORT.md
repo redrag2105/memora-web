@@ -1,0 +1,14 @@
+# Published Ring Studio · Phase 03.2
+
+Baseline `3ce6b7f18756719390daf75b1c684b7a918a9c04`. Phase 03.1 introduced stable ring identities, independent removal and the published engraving pipeline. The hardening in this pass targets package-price retries, asset audit reporting and the WebAR demo.
+
+- A failed package estimate and a successful HTTP response missing a valid estimate both show **Price unavailable** with a retry. A verified zero fee shows **Included**. Display-price recovery preserves quote matching and the authoritative total in Review.
+- `npm run audit:studio-assets -- --strict` distinguishes model parsing, gemstone geometry, engraving metadata and sample footprints. It exits with an error when there are zero inspected models. Strict mode also reports missing or unsupported advertised metadata through the exit code. The audit covers catalog data, GLB parsing and numeric placement. SVG sanitizing, browser rasterization, coverage of the UV island and WebGL appearance require browser checks.
+- Strict audit read the public Catalog through the local BFF and checked the five official GLB binaries from the downloaded CDN assets. It reported five parsed models, 28 scaled gemstone previews, five compatible engraving surfaces and 18 compatible sample footprints. [Audit results](../coverage/phase03/phase032-asset-audit.json)
+- **Personalization → SoundWave → Watch the WebAR demo** plays the supplied portrait video. The source and local file match byte-for-byte. The web endpoint answered both a complete MP4 request and a byte-range request. Chromium played the 27.7-second video and verified the dialog at 1440 and 390 px, including closing it with Escape. [Desktop](../coverage/phase03/webar-video-1440.png) · [Mobile](../coverage/phase03/webar-video-390.png)
+
+## Browser regression
+
+- On the production build, a controlled HTTP 200 without `personalizationFee` showed Price unavailable. One manual retry displayed the valid fee. [Recovered price](../coverage/phase03/package-price-recovered-1440.png)
+- Chromium exercised Ring 01 and Ring 02 removal, cancel via Keep ring and Escape, re-add, renumbering and preservation of the remaining ring's Hairline style. The panel fit 320, 360, 390 and 430 px. The test used the official GLB and SVG bytes with a controlled browser network layer. [Remaining ring controls](../coverage/phase03/phase031-remove-02-390.png)
+- Chromium rendered all seven styles in dev using the official SVGs and GLBs for Bar and Signet Classic with a controlled estimate and saved draft. It checked Sapphire retention, style change, NONE cleanup and no extra estimate or GLB requests. The headless production retest stopped at GLB loading for the controlled Bar draft. Preview fidelity on every material and the remaining GLBs, model retry and live Cart writes still need browser acceptance. [SoundWave](../coverage/phase03/official-oscilloscope-1440.png) · [Fingerprint](../coverage/phase03/official-heart-1440.png)

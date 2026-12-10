@@ -2,7 +2,7 @@
 
 import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useRef, useState, type Ref } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
@@ -17,8 +17,10 @@ import { AccountSoundwaveSource } from "@/components/account/account-soundwave-s
 import { AccountSoundwaveCheck } from "@/components/account/account-soundwave-check";
 import { AccountSoundwaveRecovery } from "@/components/account/account-soundwave-recovery";
 import type { AccountRingHistory } from "@/lib/account-orders";
+import { currentRingVersion } from "@/lib/orders/ring-review-context";
 import { actionClass, primaryAction, Info, label, orderTime, personalizationLabels } from "./account-order-records";
 import { OrderDisclosure } from "./order-detail-layout";
+import { useDirtyOrderNavigation } from "./use-dirty-order-navigation";
 
 type Version = AccountRingHistory["versions"][number];
 type Tab = "design" | "personalization" | "history";
@@ -73,18 +75,19 @@ function RingConfiguration({ version }: { version: Version }) {
 
 export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
   result: AccountRingHistory; backToOrder: () => void; heading: Ref<HTMLHeadingElement>; openRing: (id: string) => void;
-  refresh: () => void;
+  refresh: () => Promise<AccountRingHistory | undefined>;
 }) {
   const [tab, setTab] = useState<Tab>("design");
   const [work, setWork] = useState<Work>();
   const [dirtyDraftVersion, setDirtyDraftVersion] = useState<string>();
   const [dirtyRecordingVersion, setDirtyRecordingVersion] = useState<string>();
   const [leave, setLeave] = useState<{ run: () => void }>();
+  const [writing, setWriting] = useState(false);
+  const [editorReset, setEditorReset] = useState(0);
   const router = useRouter();
   const panel = useRef<HTMLDivElement>(null);
-  const currentVersions = result.versions.filter(({ isCurrent }) => isCurrent);
-  const current = currentVersions.length === 1 ? currentVersions[0] : undefined;
   const { order, ring, designEdit } = result;
+  const current = currentRingVersion(result, order.id, ring.id);
   const currentId = current?.id;
   const personalized = current && current.personalizationPackage !== "NONE";
   const recordingDirty = Boolean(currentId && dirtyRecordingVersion === currentId);
@@ -93,18 +96,14 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
     new Set(result.siblings.map(({ itemNo }) => itemNo)).size === 2 &&
     result.siblings.some(({ id, itemNo }) => id === ring.id && itemNo === ring.itemNo) ? result.siblings : undefined;
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  const allowNavigation = useDirtyOrderNavigation(dirty, (run) => setLeave({ run }));
   useGSAP(() => {
     if (!panel.current || prefersReducedMotion()) return;
     gsap.from(panel.current, { opacity: 0.85, y: 5, duration: 0.22, ease: "power2.out", overwrite: "auto", clearProps: "opacity,transform" });
   }, { scope: panel, dependencies: [tab, work, currentId], revertOnUpdate: true });
 
   function go(run: () => void, hasChanges = dirty) {
+    if (writing) return;
     if (hasChanges) setLeave({ run });
     else run();
   }
@@ -114,7 +113,7 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
   const showCheck = current?.canCheckSoundwave && order.status === "DESIGN_IN_PROGRESS";
   return <div className="mx-auto max-w-4xl min-w-0">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <button type="button" className={actionClass} onClick={() => go(backToOrder)}><ArrowLeft aria-hidden size={16} /> Back to order</button>
+      <button type="button" className={actionClass} disabled={writing} onClick={() => go(backToOrder)}><ArrowLeft aria-hidden size={16} /> Back to order</button>
       <p className="text-sm wrap-anywhere text-customer-muted">Order {order.orderNo}</p>
     </div>
     <header className="border-b border-customer-border/35 py-5">
@@ -127,7 +126,7 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
       {siblings && <nav className="mt-3 flex flex-wrap gap-2" aria-label="Rings in this order">
         {siblings.map(({ id, itemNo }) => <button type="button" key={id} className={buttonVariants({ variant: "customer-secondary", size: "customer", className:
           "px-3 aria-[current=true]:border-customer-ink/65 aria-[current=true]:bg-customer-disabled aria-[current=true]:opacity-100" })}
-          aria-current={id === ring.id ? "true" : undefined} disabled={id === ring.id} onClick={() => go(() => openRing(id))}>
+          aria-current={id === ring.id ? "true" : undefined} disabled={writing || id === ring.id} onClick={() => go(() => openRing(id))}>
           Ring {String(itemNo).padStart(2, "0")}
         </button>)}
       </nav>}
@@ -135,25 +134,28 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
 
     <div ref={panel} className="min-w-0 pt-4">
       {!current ? <p role="status">The current design is unavailable. Refresh the order to check again.</p> : work === "engraving" && designEdit ? <>
-        <button type="button" className={actionClass} onClick={() => setWork(undefined)}>Back to your design</button>
+        <button type="button" className={actionClass} disabled={writing} onClick={() => setWork(undefined)}>Back to your design</button>
         <h2 className="font-serif text-3xl font-semibold">Review your engraving</h2>
-        <AccountDesignReview key={current.id} order={order.id} ring={ring.id} version={current}
-          design={designEdit} buttonClass={actionClass} onRefresh={refresh} workspace />
+        <AccountDesignReview key={current.id} order={order.id} ring={ring.id} version={current} history={result}
+          design={designEdit} buttonClass={actionClass} onRefresh={refresh} onWriting={setWriting} workspace />
       </> : work === "recording" && showCheck ? <>
-        <button type="button" className={actionClass} onClick={() => go(() => { setDirtyRecordingVersion(undefined); setWork(undefined); }, recordingDirty)}>Back to your design</button>
+        <button type="button" className={actionClass} disabled={writing}
+          onClick={() => go(() => { setDirtyRecordingVersion(undefined); setWork(undefined); }, recordingDirty)}>Back to your design</button>
         <h2 className="font-serif text-3xl font-semibold">SoundWave engraving</h2>
         <AccountSoundwaveCheck key={current.id} orderId={order.id} ringId={ring.id} versionId={current.id}
-          buttonClass={secondaryAction} workspace onDirtyChange={(changed) => setDirtyRecordingVersion(changed ? current.id : undefined)} />
+          buttonClass={secondaryAction} workspace onSaved={refresh} onWriting={setWriting}
+          onDirtyChange={(changed) => setDirtyRecordingVersion(changed ? current.id : undefined)} />
       </> : <>
         {(awaiting || requested) && <section className="mb-5 border-t border-ring-accent/65 bg-ring-background-warm p-4">
           <h2 className="font-serif text-2xl font-semibold">{requested ? "Update your design" : "Your engraving is ready to review"}</h2>
           <p className="mt-1 text-sm text-customer-muted">{requested ? "Review the current design before opening a new draft." : "Check the saved engraving before confirming this version."}</p>
           <button type="button" className={`${primaryAction} mt-3`} onClick={() => go(() => setWork("engraving"))}>Review design</button>
         </section>}
-        <Tabs value={tab === "personalization" && !personalized ? "design" : tab} activationMode="manual" onValueChange={(next) => setTab(next as Tab)}>
+        <Tabs value={tab === "personalization" && !personalized ? "design" : tab} activationMode="manual"
+          onValueChange={(next) => { if (next !== tab) go(() => { setDirtyDraftVersion(undefined); setTab(next as Tab); }); }}>
           <TabsList variant="line" aria-label="Your design" className="w-full justify-start border-b border-customer-border/35">
             {tabs.filter(([key]) => key !== "personalization" || personalized).map(([key, title]) => (
-              <TabsTrigger value={key} key={key} className="min-h-11 flex-none px-1.5 text-xs whitespace-normal sm:px-3 sm:text-sm">
+              <TabsTrigger value={key} key={key} disabled={writing} className="min-h-11 flex-none px-1.5 text-xs whitespace-normal sm:px-3 sm:text-sm">
                 {title}
               </TabsTrigger>
             ))}
@@ -161,8 +163,9 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
           <TabsContent forceMount value="design" className="pt-4 data-[state=inactive]:hidden">
             <RingConfiguration version={current} />
             {current.draft && personalized && order.status === "DESIGN_IN_PROGRESS" &&
-              <AccountRingDraft key={current.id} order={order.id} ring={ring.id} version={current.id} revision={current.draft.revision}
-                buttonClass={secondaryAction} onSaved={() => { setDirtyDraftVersion(undefined); refresh(); }}
+              <AccountRingDraft key={`${current.id}/${editorReset}`} order={order.id} ring={ring.id} version={current.id} revision={current.draft.revision}
+                buttonClass={secondaryAction} onSaved={() => { setDirtyDraftVersion(undefined); return refresh(); }}
+                onWriting={setWriting}
                 onDirtyChange={(changed) => setDirtyDraftVersion(changed ? current.id : undefined)} />}
           </TabsContent>
           {personalized && <TabsContent value="personalization" className="pt-3">
@@ -170,7 +173,7 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
             {current.personalizationPackage === "FINGERPRINT" && <>
               <AccountRingConstraints orderId={order.id} ringId={ring.id} versionId={current.id} buttonClass={actionClass} />
               <button type="button" className={`${actionClass} mt-3`} onClick={() => go(() => router.push(
-                `/orders/${order.id}/personalize?${new URLSearchParams({ ring: ring.id, version: current.id })}`))}>
+                `/orders/${order.id}/personalize?${new URLSearchParams({ ring: ring.id, version: current.id, return: location.pathname + location.search })}`))}>
                 Check Fingerprint placement
               </button>
             </>}
@@ -209,7 +212,8 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
             setLeave(undefined);
             setDirtyDraftVersion(undefined);
             setDirtyRecordingVersion(undefined);
-            next?.();
+            if (dirtyDraftVersion) setEditorReset((reset) => reset + 1);
+            if (next) allowNavigation(next);
           }}>Leave design</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

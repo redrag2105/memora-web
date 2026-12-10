@@ -2,6 +2,13 @@
 
 Updated 2026-12-10. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
+## Editorial actions, Studio and Orders · 2026-12-10
+
+- Shared Sculpted Ivory and Soft Midnight variants apply to the existing editorial collection actions. [CTA handoff](CONTEXTUAL_ACTION_SYSTEM_REPORT.md)
+- Studio retries malformed package prices and reports asset audit coverage accurately. Strict audit checked five published GLBs. The supplied portrait clip plays in Personalization → SoundWave → Watch the WebAR demo. [Studio handoff](RING_STUDIO_REFINEMENT_REPORT.md)
+- Orders keeps read navigation available during transient failures, scopes blocked mutations, revalidates engraving and payment, and preserves gallery and guest Claims return context. Protected production records and payment settlement remain open for acceptance. [Orders handoff](ORDER_STABILITY_REPORT.md)
+- Focused lint, TypeScript, 497 tests, Webpack and targeted Chromium scenarios passed. CTA screenshots and the Studio render and live-order verification limits are recorded in the reports.
+
 ## Studio Review · Phase 03A
 
 - One ring displays its estimated price in the footer. Two rings display current or saved estimates beside their ring numbers and a combined total in the footer. Each breakdown opens independently and shows the base ring, positive fees and included benefits. The breakdown uses the matching Commerce estimate. Saved rings use their receipts.

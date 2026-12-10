@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { z } from "zod";
+import { useRouter } from "next/navigation";
 import { GuestOrderOverview } from "./orders/guest-order-overview";
 import { GuestOrderSubviews } from "./orders/guest-order-subviews";
 import { GuestOrderVerification } from "./orders/guest-order-verification";
-import { orderSelection, type Selection, type QuoteConfirmation, type View } from "./orders/guest-order-view";
+import { guestAccessSuccess, guestConfirmationResponse, guestOrderFeedback, guestOrderMessages, orderSelection,
+  type AccessAction, type Selection, type QuoteConfirmation, type View } from "./orders/guest-order-view";
 import { OrderDetailSkeleton } from "./orders/order-detail-layout";
 import { PaymentReview, useOrderTask } from "./orders/order-task";
 import { GuestOrderLink } from "@/components/account/guest-order-link";
@@ -17,33 +18,23 @@ import { OrderGallery, OrderGalleryLoading } from "@/components/account/orders/o
 import { fetchOrderView } from "@/components/account/orders/order-gallery-client";
 import { OrdersHeading } from "@/components/account/orders/order-gallery-controls";
 import { backToOrderGallery, closeOrderTask } from "@/components/account/orders/order-gallery-navigation";
-import {
-  accountFinalQuoteDetailSchema, finalQuoteConfirmationInput, finalQuoteReceiptSchema,
-} from "@/lib/account-final-confirmation";
+import { accountFinalQuoteDetailSchema, finalQuoteConfirmationInput } from "@/lib/account-final-confirmation";
 import { guestInvoiceViewSchema, guestOrderAccessChanged, guestOrdersPageSchema, guestOrderViewSchema, openGuestOrderChannel } from "@/lib/guest-orders";
 import { guestPaymentHistorySchema, guestPaymentViewSchema, guestReceiptViewSchema } from "@/lib/guest-payments";
 import type { OrderListStatus } from "@/lib/account-orders";
-
-type AccessAction = { action: "request"; email: string } | { action: "confirm"; otp: string } | { action: "clear" };
+import { OrderWriteBoundary } from "./orders/order-write-scope";
+import { getQuoteAttempt, quoteAttemptKey, setQuoteAttempt } from "./orders/quote-attempt";
 
 const ordersPath = "/api/guest/orders";
 const firstPage = { page: 1 };
 const panelClass = customerUi.panel;
 const buttonClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
-const unavailable = "Guest orders are temporarily unavailable. Please try again.";
-const invoiceUnavailable = "The invoice summary is temporarily unavailable. Please try again.";
-const paymentUnavailable = "Payment details are temporarily unavailable. Please try again.";
-const paymentHistoryUnavailable = "Payment activity is temporarily unavailable. Please try again.";
-const receiptUnavailable = "The receipt summary is temporarily unavailable. Please try again.";
-const confirmationUncertain = "We could not verify whether the quote was confirmed. Check its status before continuing.";
-const feedbackSchema = z.object({ verification: z.literal("pending").optional(), error: z.string().max(500).optional() });
-const successSchema = z.object({ ok: z.literal(true) });
-const confirmationResponse = z.object({ confirmation: finalQuoteReceiptSchema });
+const { unavailable, invoiceUnavailable, paymentUnavailable, paymentHistoryUnavailable, receiptUnavailable, confirmationUncertain } = guestOrderMessages;
 function isManualSubview(selection: Selection) {
   return Boolean(selection.invoice || selection.payments || selection.paymentId);
 }
-
-export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?: string; initialStatus?: OrderListStatus }) {
+export function GuestOrders({ initialOrderId, initialStatus, returnTo }: { initialOrderId?: string; initialStatus?: OrderListStatus; returnTo?: string }) {
+  const router = useRouter();
   const task = useOrderTask();
   const quoteId = initialOrderId && task?.kind === "quote" ? task.id : undefined;
   const quoteVersion = task?.kind === "quote" ? task.versionNo : undefined;
@@ -65,18 +56,16 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
   const heading = useRef<HTMLHeadingElement>(null);
   const confirmationFeedback = useRef<HTMLParagraphElement>(null);
   const linkHeading = useRef<HTMLHeadingElement>(null);
-
   const onAccountLinked = useCallback(() => {
     activeRequest.current?.abort();
     setLinked(true);
     accessChannel.current?.postMessage(guestOrderAccessChanged);
   }, []);
-
   useEffect(() => {
     if (linked) linkHeading.current?.focus();
   }, [linked]);
-
   const load = useCallback((selection: Selection, focus: typeof moveFocus.current = "heading", background = false) => {
+    if (writeRequest.current) return;
     activeRequest.current?.abort();
     const controller = new AbortController();
     const { signal } = controller;
@@ -84,7 +73,6 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
     lastSelection.current = selection;
     moveFocus.current = focus;
     if (!background) {
-      writeRequest.current = null;
       quoteAttempted.current = false;
       setAccessPending(undefined);
       setAccessError(undefined);
@@ -108,18 +96,18 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
     if (paymentId) query.set(selection.receipt ? "receipt" : "payment", paymentId);
     void fetchOrderView(true, query, signal)
       .then(async (response) => {
-        const payload: unknown = await response.json();
+        const payload: unknown = await response.json().catch(() => undefined);
         signal.throwIfAborted();
         if (response.status === 401) {
           lastSelection.current = firstPage;
           setRefreshFailed(false);
           setQuoteConfirmation(undefined);
-          setView({ state: feedbackSchema.safeParse(payload).data?.verification === "pending" ? "otp" : "email" });
+          setView({ state: guestOrderFeedback.safeParse(payload).data?.verification === "pending" ? "otp" : "email" });
         } else if (!response.ok) {
           if (background && ![403, 404, 409, 410].includes(response.status)) setRefreshFailed(true);
           else {
             setRefreshFailed(false);
-            setView({ state: "error", selection, message: feedbackSchema.safeParse(payload).data?.error ?? errorMessage });
+            setView({ state: "error", selection, message: guestOrderFeedback.safeParse(payload).data?.error ?? errorMessage });
           }
           return;
         } else if (readInvoice) {
@@ -142,9 +130,18 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
           }
         } else if (selection.quote) {
           const result = accountFinalQuoteDetailSchema.parse(payload);
-          if (result.quote.id !== selection.quote.id || result.quote.versionNo !== selection.quote.versionNo ||
+          if (!selection.orderId || result.quote.id !== selection.quote.id || result.quote.versionNo !== selection.quote.versionNo ||
               (result.confirmation && (result.confirmation.orderId !== selection.orderId || result.confirmation.quoteId !== selection.quote.id))) {
             throw new Error(unavailable);
+          }
+          const key = quoteAttemptKey("guest", selection.orderId, result.quote);
+          if (getQuoteAttempt(key) && !result.confirmation && result.review) {
+            quoteAttempted.current = true;
+            setQuoteConfirmation({ state: "check", message: confirmationUncertain });
+          } else {
+            quoteAttempted.current = false;
+            setQuoteAttempt(key);
+            setQuoteConfirmation(undefined);
           }
           setView({ state: "quote", selection, result });
         } else if (selection.orderId) {
@@ -162,6 +159,7 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
         } else {
           const result = guestOrdersPageSchema.parse(payload);
           if (result.page !== selection.page) throw new Error(unavailable);
+          if (returnTo) { router.replace(returnTo); return; }
           setView({ state: "list", result, status: selection.status });
         }
         setRefreshFailed(false);
@@ -173,7 +171,7 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
       }).finally(() => {
         if (activeRequest.current === controller) activeRequest.current = null;
       });
-  }, []);
+  }, [returnTo, router]);
 
   useEffect(() => {
     const channel = openGuestOrderChannel();
@@ -245,12 +243,16 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
       const payload: unknown = await response.json();
       signal.throwIfAborted();
       if (!response.ok) {
-        setAccessError(feedbackSchema.safeParse(payload).data?.error ?? "Guest order access could not be updated. Please try again.");
+        setAccessError(guestOrderFeedback.safeParse(payload).data?.error ?? "Guest order access could not be updated. Please try again.");
         return;
       }
-      successSchema.parse(payload);
+      guestAccessSuccess.parse(payload);
       accessChannel.current?.postMessage(guestOrderAccessChanged);
-      if (input.action === "confirm") load(initialSelection);
+      if (input.action === "confirm") {
+        writeRequest.current = null;
+        setAccessPending(undefined);
+        load(initialSelection);
+      }
       else {
         moveFocus.current = "heading";
         setQuoteConfirmation(undefined);
@@ -274,7 +276,6 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
     if (typeof value !== "string") return;
     void updateAccess(view.state === "email" ? { action: "request", email: value.trim() } : { action: "confirm", otp: value });
   }
-
   async function confirmQuote() {
     if (activeRequest.current || writeRequest.current || refreshFailed || quoteAttempted.current ||
       view.state !== "quote" || !view.result.review || view.result.confirmation) return;
@@ -288,20 +289,25 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
     activeRequest.current = controller;
     writeRequest.current = controller;
     quoteAttempted.current = true;
+    const key = quoteAttemptKey("guest", input.data.orderId, view.result.quote);
+    setQuoteAttempt(key, "confirm");
     setQuoteConfirmation({ state: "sending" });
     try {
       const response = await fetch(`${ordersPath}/confirmation`, {
         method: "POST", signal, cache: "no-store", credentials: "same-origin", redirect: "error",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(input.data),
       });
-      const payload: unknown = await response.json();
+      const payload: unknown = await response.json().catch(() => undefined);
       signal.throwIfAborted();
       if (!response.ok) {
-        setQuoteConfirmation({ state: "check", message: feedbackSchema.safeParse(payload).data?.error ?? confirmationUncertain });
+        if ([400, 401, 403, 404, 409].includes(response.status)) setQuoteAttempt(key);
+        if ([401, 403, 404, 410].includes(response.status)) { writeRequest.current = null; load(view.selection); }
+        else setQuoteConfirmation({ state: "check", message: guestOrderFeedback.safeParse(payload).data?.error ?? confirmationUncertain });
         return;
       }
-      const { confirmation } = confirmationResponse.parse(payload);
+      const { confirmation } = guestConfirmationResponse.parse(payload);
       if (confirmation.orderId !== input.data.orderId || confirmation.quoteId !== input.data.quoteId) throw new Error(confirmationUncertain);
+      setQuoteAttempt(key);
       setQuoteConfirmation({ state: "confirmed", receipt: confirmation });
     } catch {
       if (!signal.aborted) setQuoteConfirmation({ state: "check", message: confirmationUncertain });
@@ -333,15 +339,14 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
       {refreshFailed && <CustomerState title="Could not refresh orders" description={unavailable} error>
         <button type="button" className={buttonClass} onClick={() => load(lastSelection.current, false, true)}>Check orders again</button>
       </CustomerState>}
-      <div inert={pending || refreshFailed}>
-        <OrderGallery guest initial={view.result} initialStatus={view.status} onAccessLost={() => load(initialSelection, false)} />
-      </div>
+      <OrderGallery guest initial={view.result} initialStatus={view.status} onAccessLost={() => load(initialSelection, false)} />
       <div className="mt-6 space-y-3">
         {accessPending === "clear" && <p role="status">Ending guest access…</p>}
         {accessError && <CustomerState title="Could not update guest access" description={accessError} error>
           <button type="button" className={buttonClass} disabled={pending} onClick={() => load(initialSelection)}>Check verification status</button>
         </CustomerState>}
-        <div inert={pending}><GuestOrderLink recoverOnly={false} done={onAccountLinked} panelClass={panelClass} buttonClass={buttonClass} /></div>
+        <OrderWriteBoundary stale={pending || refreshFailed}><GuestOrderLink recoverOnly={false} done={onAccountLinked}
+          panelClass={panelClass} buttonClass={buttonClass} /></OrderWriteBoundary>
         <button type="button" disabled={pending} className={buttonClass} onClick={() => void updateAccess({ action: "clear" })}>End guest access</button>
       </div>
     </>
@@ -376,7 +381,7 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
         The latest order details could not be checked.
         <button type="button" className={buttonClass} onClick={() => load(lastSelection.current, false, true)}>Refresh order</button>
       </div>}
-      <div inert={refreshFailed}>
+      <OrderWriteBoundary stale={refreshFailed}>
       {view.state === "order" && (task?.kind === "payment" ? <PaymentReview scope="guest" order={view.result.order}
         onAccessExpired={() => load(view.selection, false)} /> :
         <GuestOrderOverview result={view.result} selection={view.selection} {...{ pending, load, heading }}
@@ -384,7 +389,7 @@ export function GuestOrders({ initialOrderId, initialStatus }: { initialOrderId?
       {(view.state === "quote" || view.state === "invoice" || view.state === "payments" || view.state === "payment" || view.state === "receipt") &&
         <GuestOrderSubviews {...{ view, pending, heading, load, quoteConfirmation, confirmationFeedback, setQuoteConfirmation }}
           confirmQuote={() => void confirmQuote()} />}
-      </div>
+      </OrderWriteBoundary>
       {view.state === "email" &&
         <GuestOrderLink recoverOnly={view.state === "email"} orderId={initialOrderId}
           done={onAccountLinked} panelClass={panelClass} buttonClass={buttonClass} />}

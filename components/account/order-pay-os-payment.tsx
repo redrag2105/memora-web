@@ -7,19 +7,23 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { orderPaymentView, type OrderPaymentView } from "@/lib/order-payment";
 import { actionClass, orderTime, label } from "./orders/account-order-records";
 import { orderMoney } from "./orders/order-detail-layout";
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
 
 const failure = z.object({ error: z.string().min(1).max(250) });
 const unavailable = "Payment is temporarily unavailable. Check the latest payment status.";
 
-export function OrderPayOsPayment({ orderId, scope, buttonClass, dedicated, deadline, onAccessExpired }: {
+export function OrderPayOsPayment({ orderId, scope, buttonClass, dedicated, deadline, onAccessExpired, onWriting }: {
   orderId: string; scope: "account" | "guest"; buttonClass: string; dedicated?: boolean;
   deadline?: { stage: string; amountDue: number; expiresAt?: string; currency: string }; onAccessExpired?: () => void;
+  onWriting?: (pending: boolean) => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const active = useRef<AbortController | null>(null);
   const leavingForCheckout = useRef(false);
   const [view, setView] = useState<Exclude<OrderPaymentView, { state: "checkout" }> | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
   const begin = useEffectEvent(() => { if (dedicated) void load(); });
   useEffect(() => {
     begin();
@@ -31,24 +35,29 @@ export function OrderPayOsPayment({ orderId, scope, buttonClass, dedicated, dead
         active.current = null;
         setView(null);
         setPending(false);
+        onWriting?.(false);
       }
       begin();
     };
     window.addEventListener("focus", focus);
     window.addEventListener("pageshow", restore);
+    const visibility = () => { if (document.visibilityState === "visible") begin(); };
+    document.addEventListener("visibilitychange", visibility);
     return () => {
       window.removeEventListener("focus", focus);
       window.removeEventListener("pageshow", restore);
+      document.removeEventListener("visibilitychange", visibility);
       active.current?.abort();
       active.current = null;
     };
-  }, []);
+  }, [onWriting]);
 
   async function load(snapshot?: string) {
-    if (active.current) return;
+    if (active.current || (snapshot && (stale || writesBlocked))) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
+    if (snapshot) { setStale(true); onWriting?.(true); }
     setError(null);
     const path = `/api/${scope}/orders/payment`;
     try {
@@ -56,11 +65,14 @@ export function OrderPayOsPayment({ orderId, scope, buttonClass, dedicated, dead
         ...(snapshot && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, snapshot }) }),
         signal: controller.signal, credentials: "same-origin", redirect: "error", cache: "no-store",
       });
-      const payload: unknown = await result.json();
+      const payload: unknown = await result.json().catch(() => undefined);
       controller.signal.throwIfAborted();
       if (!result.ok) {
-        setView(null);
-        if (result.status === 401 || result.status === 403) onAccessExpired?.();
+        setStale(true);
+        if ([401, 403, 404, 410].includes(result.status)) {
+          setView(null);
+          onAccessExpired?.();
+        }
         setError(failure.safeParse(payload).data?.error ?? unavailable);
         return;
       }
@@ -72,21 +84,24 @@ export function OrderPayOsPayment({ orderId, scope, buttonClass, dedicated, dead
           setError("This checkout link expired. Review the current payment again.");
           return;
         }
-        window.location.assign(next.url);
         leavingForCheckout.current = true;
+        window.location.assign(next.url);
       } else {
         if (snapshot) throw new Error("Unexpected payment result");
         setView(next);
+        setStale(false);
       }
     } catch {
       if (!controller.signal.aborted) {
-        setView(null);
+        leavingForCheckout.current = false;
+        setStale(true);
         setError(snapshot ? "The PayOS link could not be confirmed. Check the current payment before continuing." : unavailable);
       }
     } finally {
       if (!leavingForCheckout.current) {
         if (active.current === controller) active.current = null;
         if (!controller.signal.aborted) setPending(false);
+        if (snapshot) onWriting?.(false);
       }
     }
   }
@@ -107,7 +122,7 @@ export function OrderPayOsPayment({ orderId, scope, buttonClass, dedicated, dead
         {expiresAt && <p className="text-sm">Due <time dateTime={expiresAt}>{orderTime.format(new Date(expiresAt))}</time> (Vietnam time)</p>}
       </div> : <p role="status" className="text-sm">{label(view.stage)} · {orderMoney(view.amount, "VND")}</p>}
       <Button type="button" variant="customer-primary" size="customer" className="w-fit" pending={pending}
-        pendingLabel="Checking PayOS…" onClick={() => void load(view.snapshot)}>
+        disabled={stale || writesBlocked} pendingLabel="Checking PayOS…" onClick={() => void load(view.snapshot)}>
         {view.pending ? "Resume PayOS payment" : "Continue to PayOS"}
       </Button>
     </>}

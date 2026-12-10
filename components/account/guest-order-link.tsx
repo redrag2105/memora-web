@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
@@ -13,13 +15,14 @@ const uncertain = "The link could not be confirmed. Check its status before tryi
 export function GuestOrderLink({ recoverOnly, orderId, done, panelClass, buttonClass }: {
   recoverOnly: boolean; orderId?: string; done: () => void; panelClass: string; buttonClass: string;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [pending, setPending] = useState<"review" | "link">();
   const [review, setReview] = useState<Review>();
   const [error, setError] = useState<{ message: string; status?: number }>();
   const active = useRef<AbortController | null>(null);
 
   const load = useCallback(async (mode: "review" | "link", quiet = false, reviewed?: Review) => {
-    if (active.current) return;
+    if (active.current || (reviewed && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
     if (!quiet) {
@@ -53,7 +56,7 @@ export function GuestOrderLink({ recoverOnly, orderId, done, panelClass, buttonC
       if (active.current === controller) active.current = null;
       if (!controller.signal.aborted && !quiet) setPending(undefined);
     }
-  }, [done]);
+  }, [done, writesBlocked]);
 
   useEffect(() => {
     if (recoverOnly) void load("review", true);
@@ -87,7 +90,7 @@ export function GuestOrderLink({ recoverOnly, orderId, done, panelClass, buttonC
             <span>Link the orders for this guest email to the signed-in account shown above.</span>
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className={buttonClass} disabled={Boolean(pending)}>{pending === "link" ? "Linking orders…" : "Link guest orders"}</button>
+            <button type="submit" className={buttonClass} disabled={Boolean(pending) || writesBlocked}>{pending === "link" ? "Linking orders…" : "Link guest orders"}</button>
             <button type="button" className={buttonClass} disabled={Boolean(pending)} onClick={() => setReview(undefined)}>Cancel</button>
           </div>
         </form>
