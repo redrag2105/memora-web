@@ -17,8 +17,11 @@ import {
   type AccountCartReview, type AccountCartView, type GuestClaimPreview,
 } from "@/lib/catalog/account-cart";
 import { getGuestSessionChannel, guestSessionChanged } from "@/lib/guest-session-client";
+import { guestOrderSyncRequired } from "@/lib/guest-order-sync";
+import { guestCartClaimConflict } from "@/lib/catalog/cart-claim-conflict";
+import { guestCartClaimCompleted, guestCartReloadRequested, isCompletedGuestClaim, rememberCompletedGuestClaim, withGuestCartLock } from "@/lib/catalog/guest-cart-concurrency";
 
-const failureSchema = z.object({ error: z.string().min(1).max(250) });
+const failureSchema = z.object({ error: z.string().min(1).max(250), code: z.string().optional() });
 const unavailable = "The account cart is temporarily unavailable.";
 const claimUncertain = "The move could not be confirmed. Refresh the carts to see where your rings were saved.";
 const reviewUnavailable = "The latest estimates could not be checked. Try again.";
@@ -27,14 +30,14 @@ const removeUncertain = "Removal could not be confirmed. Refresh your cart befor
 const accountCartPath = "/api/account/cart";
 const guestClaimPath = "/api/guest/cart/claim";
 type Ready = { phase: "ready"; account: AccountCartView; guest: GuestClaimPreview | null; guestError?: string };
-type State = Ready | { phase: "loading" } | { phase: "signed-out" } | { phase: "error"; message: string; access?: boolean };
+type State = Ready | { phase: "loading" } | { phase: "signed-out" } | { phase: "error"; message: string; access?: boolean; needsGuestSync?: boolean };
 type EstimateSelection = z.infer<typeof accountCartReviewInput>;
 type DuplicateSelection = z.infer<typeof accountCartDuplicateInput>;
 type RemoveSelection = z.infer<typeof accountCartRemoveInput>;
 type Change = "copy" | "remove";
 
 class CartRequestError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly code?: string) {
     super(message);
   }
 }
@@ -55,7 +58,7 @@ async function cartRequest<T>(
   const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
     const failure = failureSchema.safeParse(body);
-    throw new CartRequestError(failure.success ? failure.data.error : message, response.status);
+    throw new CartRequestError(failure.success ? failure.data.error : message, response.status, failure.data?.code);
   }
   const value = schema.safeParse(body);
   if (!value.success) throw new Error(message);
@@ -64,12 +67,13 @@ async function cartRequest<T>(
 
 async function claimReviewedGuestCart(claimKey: string, revision: string, signal: AbortSignal) {
   const claim = `${claimKey}.${revision}`;
-  const send = async () => {
-    signal.throwIfAborted();
+  return withGuestCartLock(signal, async () => {
+    if (isCompletedGuestClaim(revision)) throw new CartRequestError("Your guest cart was already moved. Your account cart is up to date.", 409, "CART_ALREADY_CLAIMED");
     await cartRequest(guestClaimPath, signal, z.null(), claimUncertain, { claim });
-    return cartRequest("/api/account/cart/claim", signal, cartClaimResultSchema, claimUncertain, { claim });
-  };
-  return navigator.locks ? navigator.locks.request("memora-guest-cart", { signal }, send) : send();
+    const result = await cartRequest("/api/account/cart/claim", signal, cartClaimResultSchema, claimUncertain, { claim });
+    rememberCompletedGuestClaim(revision, result.guest.revision);
+    return { ...result, guest: { items: result.guest.items } };
+  });
 }
 
 async function restoreGuestCheckout(account: AccountCartView, signal: AbortSignal, confirmed: boolean) {
@@ -87,9 +91,16 @@ async function restoreGuestCheckout(account: AccountCartView, signal: AbortSigna
     if (!preview.revision) return account;
     const guest = await loadGuestCart(signal);
     if (!missing.every((id) => guest.items.some(({ draftId }) => draftId === id))) return account;
-    const result = await claimReviewedGuestCart(claimKey, preview.revision, signal);
-    if (ids.every((id) => result.cart.items.some(({ draftId }) => draftId === id))) clearGuestCheckout();
-    return result;
+    try {
+      const result = await claimReviewedGuestCart(claimKey, preview.revision, signal);
+      if (ids.every((id) => result.cart.items.some(({ draftId }) => draftId === id))) clearGuestCheckout();
+      return result;
+    } catch (error) {
+      if (error instanceof CartRequestError && ["changed", "CART_CLAIM_IN_PROGRESS", "CART_ALREADY_CLAIMED"].includes(error.code ?? "")) {
+        return cartRequest(accountCartPath, signal, accountCartViewSchema, unavailable);
+      }
+      throw error;
+    }
   });
 }
 
@@ -98,11 +109,11 @@ export function useAccountCart(checkoutOnly = false) {
   const [state, setState] = useState<State>({ phase: "loading" });
   const [claiming, setClaiming] = useState(false);
   const [changing, setChanging] = useState<Change | null>(null);
-  const [feedback, setFeedback] = useState<{ message: string; error?: boolean; focus?: boolean } | null>(null);
+  const [feedback, setFeedback] = useState<{ message: string; error?: boolean; focus?: boolean; needsGuestSync?: boolean } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState(false);
   const [review, setReview] = useState<AccountCartReview | null>(null);
-  const [reviewError, setReviewError] = useState<{ message: string; refreshCart: boolean } | null>(null);
+  const [reviewError, setReviewError] = useState<{ message: string; refreshCart: boolean; needsGuestSync?: boolean } | null>(null);
   const chooseStudioRings = useRef(true);
   const owner = useRef<string | undefined>(undefined);
   const lastReady = useRef<Ready | undefined>(undefined);
@@ -150,12 +161,20 @@ export function useAccountCart(checkoutOnly = false) {
         }
       }
       await waitForStudioCart();
-      const loaded = await cartRequest(accountCartPath, signal, accountCartViewSchema, unavailable);
+      const loadCart = () => cartRequest(accountCartPath, signal, accountCartViewSchema, unavailable);
+      const loaded = await loadCart().catch(async (error: unknown) => {
+        if (!(error instanceof CartRequestError) || error.status !== 401) throw error;
+        const recovered = await accountClient.recoverSession();
+        signal.throwIfAborted();
+        if (recovered.state !== "signed-in" || recovered.account.id !== session.account.id) throw error;
+        return loadCart();
+      });
       const account = checkoutOnly ? await restoreGuestCheckout(loaded, signal, confirmGuestCheckout) : loaded;
       const next: Ready = { phase: "ready", account, guest: null };
       if (!checkoutOnly && account.claimKey) {
         try {
-          next.guest = await cartRequest(guestClaimPath, signal, guestClaimPreviewSchema, "The guest cart could not be checked.");
+          const guest = await cartRequest(guestClaimPath, signal, guestClaimPreviewSchema, "The guest cart could not be checked.");
+          next.guest = isCompletedGuestClaim(guest.revision) ? { items: guest.items } : guest;
         } catch (error) {
           next.guestError = error instanceof Error ? error.message : "The guest cart could not be checked.";
         }
@@ -184,7 +203,8 @@ export function useAccountCart(checkoutOnly = false) {
       if (retain && !access) setFeedback({ error: true, message: "Couldn't refresh your cart. Try again." });
       else {
         setSelected([]);
-        setState({ phase: "error", message: error instanceof Error ? error.message : unavailable, access });
+        setState({ phase: "error", message: error instanceof Error ? error.message : unavailable, access,
+          needsGuestSync: error instanceof CartRequestError && error.code === guestOrderSyncRequired });
       }
     } finally {
       if (current.current === controller) {
@@ -200,16 +220,25 @@ export function useAccountCart(checkoutOnly = false) {
     const onAccount = ({ data }: MessageEvent<unknown>) => { if (data === accountSessionChanged) void refresh(undefined, false, true); };
     const onGuest = ({ data }: MessageEvent<unknown>) => {
       if (data === guestSessionChanged) void refresh(undefined, false, true);
+      if (data === guestCartClaimCompleted) reloadAccountCart();
     };
+    function reloadAccountCart() {
+      if (current.current) return;
+      void accountClient.session().then((session) => {
+        if (session.state === "signed-in" && !current.current) return refresh();
+      }).catch(() => undefined);
+    }
     void refresh();
     const onStudioCart = () => { if (!current.current) void refresh(); };
     window.addEventListener(studioCartSettled, onStudioCart);
+    window.addEventListener(guestCartReloadRequested, reloadAccountCart);
     account?.addEventListener("message", onAccount);
     guest?.addEventListener("message", onGuest);
     return () => {
       current.current?.abort();
       current.current = null;
       window.removeEventListener(studioCartSettled, onStudioCart);
+      window.removeEventListener(guestCartReloadRequested, reloadAccountCart);
       account?.removeEventListener("message", onAccount);
       guest?.removeEventListener("message", onGuest);
     };
@@ -240,7 +269,13 @@ export function useAccountCart(checkoutOnly = false) {
       const remaining = result.guest.items.length ? " The remaining rings are still in this guest cart." : "";
       setFeedback({ message: moved + repriced + remaining });
     } catch (error) {
-      if (!signal.aborted) setFeedback({ error: true, message: error instanceof Error ? error.message : claimUncertain });
+      if (signal.aborted) return;
+      if (error instanceof CartRequestError && (error.code === "changed" || guestCartClaimConflict(error.code ?? ""))) {
+        current.current = null;
+        await refresh();
+        if (error.code !== "changed") setFeedback({ message: error.message });
+      } else setFeedback({ error: true, message: error instanceof Error ? error.message : claimUncertain,
+        needsGuestSync: error instanceof CartRequestError && error.code === guestOrderSyncRequired });
     } finally {
       if (current.current === controller) {
         current.current = null;
@@ -366,6 +401,7 @@ export function useAccountCart(checkoutOnly = false) {
       if (!signal.aborted) setReviewError({
         message: error instanceof Error ? error.message : reviewUnavailable,
         refreshCart: error instanceof CartRequestError && [401, 409].includes(error.status),
+        needsGuestSync: error instanceof CartRequestError && error.code === guestOrderSyncRequired,
       });
     } finally {
       if (current.current === controller) {

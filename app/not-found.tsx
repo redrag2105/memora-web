@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
 import { CustomerState } from "@/components/ui/customer-feedback";
 import { customerUi } from "@/lib/ui/memora-tw";

@@ -6,6 +6,9 @@ import { memoryPhotoItems, privateMemoryPhotoResponse, readPrivateMemoryPhoto, s
 import { openMemoryView, sealMemoryView } from "../account/memory-view-token.ts";
 import { memoryMediaCookie, memoryMediaItems, openPrivateMemoryMedia, readMediaViewCookie, sharedMemoryMedia } from "../account/memory-media-storage.ts";
 import { readGuestOrdersBody } from "./orders-http.ts";
+import { memoryArTarget, memoryTemplate } from "../../lib/memory-templates.ts";
+import { trustedGatewayHeaders } from "../trusted-client-ip.ts";
+import { memoryArStoragePair, memoryArTargetStatus, readMemoryArImage } from "./memory-ar-target.ts";
 
 const browserSessionSeconds = 30 * 24 * 60 * 60;
 const invitationSeconds = 15 * 60;
@@ -14,6 +17,7 @@ const accessCookie = "memora_memory_recipient";
 const invitationCookie = "memora_memory_invitation";
 const cookiePath = "/api/memory/invitation";
 const photoViewScope = "memora-memory-recipient-photos:v1";
+const arViewScope = "memora-memory-recipient-ar:v1";
 const privateHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 const unavailable = { state: "unavailable" };
 const offline = "Shared Memory is temporarily unavailable. Try again shortly.";
@@ -31,6 +35,7 @@ const photoView = z.object({
   accessSessionId: z.uuid(), cardId: z.uuid(), expiresAt: z.int().positive(),
   unlockToken: memoryInvitationToken.optional(),
 });
+const arView = photoView.extend({ key: z.string().max(180) });
 
 const codeReceipt = z.object({ statusCode: z.literal(202), data: z.object({
   challengeId: z.uuid(), maskedEmail, expiresInSeconds: z.int().positive().max(300), retryAfterSeconds: z.int().nonnegative().max(86_400).default(0),
@@ -39,7 +44,8 @@ const redeemReceipt = z.object({ statusCode: z.literal(200), data: z.object({ ac
 const unlockReceipt = z.object({ statusCode: z.literal(200), data: z.object({
   unlockToken: memoryInvitationToken, expiresInSeconds: z.int().positive().max(noteViewSeconds),
 }) });
-const contentReceipt = z.object({ statusCode: z.literal(200), data: z.object({ status: z.literal("ACTIVE"), cardId: z.uuid() }) });
+const contentReceipt = z.object({ statusCode: z.literal(200), data: z.object({ status: z.literal("ACTIVE"), cardId: z.uuid(),
+  template: memoryTemplate.nullish().catch(undefined), arTarget: memoryArTarget.nullish().catch(undefined), }) });
 const pinRequired = z.object({ message: z.literal("MEMORY_UNLOCK_REQUIRED") });
 
 function cookie(name: typeof accessCookie | typeof invitationCookie, record: Session | null, secret: Buffer, secure: boolean) {
@@ -85,9 +91,11 @@ export async function memoryRecipient(request: Request) {
   if (request.method === "DELETE") return respond(unavailable, 200, { access: null, invitation: null });
   const notes = reading && url.searchParams.size === 1 && url.searchParams.get("view") === "notes";
   const openApp = reading && url.searchParams.size === 1 && url.searchParams.get("open") === "app";
+  const arTarget = reading && url.searchParams.size === 1 && url.searchParams.get("view") === "ar-target";
+  const arStatus = reading && url.searchParams.size === 1 && url.searchParams.get("view") === "ar-status";
   const photoId = reading && url.searchParams.size === 1 ? z.uuid().safeParse(url.searchParams.get("photo")).data : undefined;
   const mediaId = reading && url.searchParams.size === 1 ? z.uuid().safeParse(url.searchParams.get("media")).data : undefined;
-  if (reading && url.search && !notes && !photoId && !mediaId && !openApp) return respond({ error: "Open the shared Memory page to continue." }, 400);
+  if (reading && url.search && !notes && !photoId && !mediaId && !openApp && !arTarget && !arStatus) return respond({ error: "Open the shared Memory page to continue." }, 400);
   const cookies = request.headers.get("Cookie");
   const current = readCookie(accessCookie, cookies, secret);
   const pending = readCookie(invitationCookie, cookies, secret);
@@ -99,19 +107,49 @@ export async function memoryRecipient(request: Request) {
   }
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]);
 
-  function send(path: string, body?: object, unlockToken?: string) {
+  async function send(path: string, body?: object, unlockToken?: string) {
     signal.throwIfAborted();
     return fetch(`${baseUrl}/memory${path}`, {
       method: body ? "POST" : "GET", body: body && JSON.stringify(body), cache: "no-store", credentials: "omit", redirect: "error", signal,
-      headers: { Accept: "application/json", ...(body && { "Content-Type": "application/json" }),
+      headers: { Accept: "application/json", ...await trustedGatewayHeaders(request.headers), ...(body && { "Content-Type": "application/json" }),
         ...(unlockToken && { "X-Memory-Unlock": unlockToken }) },
     });
   }
 
   async function contents(response: Response, cardId: string) {
     const payload: unknown = await response.json();
-    if (contentReceipt.parse(payload).data.cardId !== cardId) throw new Error("Unexpected Memory card");
-    return readMemoryContents(payload, cardId);
+    const { data } = contentReceipt.parse(payload);
+    if (data.cardId !== cardId) throw new Error("Unexpected Memory card");
+    return { ...readMemoryContents(payload, cardId), template: data.template, arTarget: memoryArStoragePair(data.arTarget) };
+  }
+
+  if (arTarget || arStatus) {
+    const view = arView.safeParse(openMemoryView(request.headers.get("X-Memory-AR-View"), secret, arViewScope)).data;
+    if (!access || invitation || !view || view.expiresAt <= Date.now() ||
+        view.accessSessionId !== access.accessSessionId || view.cardId !== access.cardId) return respond(unavailable, 404);
+    const selected = { access, view };
+    async function currentTarget() {
+      const response = await send(`/access/${selected.access.accessSessionId}`, undefined, selected.view.unlockToken);
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => undefined);
+        return;
+      }
+      const target = (await contents(response, selected.access.cardId)).arTarget;
+      return target?.key === selected.view.key ? target : undefined;
+    }
+    try {
+      const target = await currentTarget();
+      if (!target) return respond(unavailable, 404);
+      if (arStatus) {
+        const status = await memoryArTargetStatus(target, signal);
+        return view.expiresAt > Date.now() && access.expiresAt > Date.now() ? respond({ status }) : respond(unavailable, 404);
+      }
+      const image = await readMemoryArImage(target, signal);
+      if (!image || !await currentTarget() || view.expiresAt <= Date.now() || access.expiresAt <= Date.now()) return respond(unavailable, 404);
+      return privateMemoryPhotoResponse(image);
+    } catch {
+      return respond({ error: "AR is temporarily unavailable." }, 502);
+    }
   }
 
   if (mediaId) {
@@ -191,7 +229,13 @@ export async function memoryRecipient(request: Request) {
     if (expiresAt <= Date.now()) return respond({ state: "locked" });
     const viewExpiresAt = Math.min(expiresAt, access.expiresAt);
     const viewToken = () => sealMemoryView({ cardId: access.cardId, accessSessionId: access.accessSessionId, expiresAt: viewExpiresAt, unlockToken }, secret, photoViewScope);
+    const arExpiresAt = visible.arTarget && Math.min(visible.arTarget.expiresAt, viewExpiresAt);
+    const arScan = visible.arTarget && arExpiresAt && arExpiresAt > Date.now() && {
+      expiresAt: arExpiresAt, view: sealMemoryView({ cardId: access.cardId, accessSessionId: access.accessSessionId,
+        expiresAt: arExpiresAt, unlockToken, key: visible.arTarget.key }, secret, arViewScope),
+    };
     const presentation = respond({ state: "ready", notes: visible.view.notes, expiresAt: viewExpiresAt,
+      ...(visible.template && { template: visible.template }), ...(arScan && { arScan }),
       ...(photos.length > 0 && { photos: {
         items: photos, view: viewToken(),
       } }),

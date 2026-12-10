@@ -1,6 +1,7 @@
 "use client";
 
 import { MemoraLogo } from "@/components/ui/memora-logo";
+import { NotificationInbox } from "@/components/shared/notification-inbox";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useState } from "react";
 
 const menuLinks = [
@@ -26,6 +27,10 @@ const menuLinks = [
   { label: "Cart", href: "/cart" },
   { label: "About", href: "/about" },
 ];
+
+async function renewInboxSession() {
+  return (await accountClient.recoverSession()).state === "signed-in";
+}
 
 export function Navbar({ pathname }: { pathname: string }) {
   const collectionPath = "/collection";
@@ -139,6 +144,7 @@ export function Navbar({ pathname }: { pathname: string }) {
             >
               <ShoppingBag size={15} strokeWidth={1.65} aria-hidden />
             </Link>
+            {typeof profileInitial === "string" && <NotificationInbox onOpen={closeMenu} renew={renewInboxSession} className={navAction} />}
 
             <Link
               href={accountPath}

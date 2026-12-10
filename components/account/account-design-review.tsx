@@ -101,7 +101,7 @@ export function AccountDesignReview({ order, ring, version, history, design, but
       });
       let response = await request();
       if (!writes && response.status === 401) {
-        const session = await accountClient.session();
+        const session = await accountClient.recoverSession();
         controller.signal.throwIfAborted();
         if (session.state === "signed-in") response = await request();
       }

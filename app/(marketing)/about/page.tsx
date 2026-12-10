@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { buttonVariants } from "@/components/ui/button";
 import { SiteFooter } from "@/components/ui/site-footer";
 import {

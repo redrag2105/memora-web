@@ -1,4 +1,6 @@
 import type { ReactNode, Ref } from "react";
+import type { z } from "zod";
+import type { fulfillmentModeChangeSchema } from "@/lib/account-orders";
 import { ChevronDown } from "lucide-react";
 import { orderCustomerStatus, orderStageNote } from "@/lib/orders/order-customer-status";
 import { galleryOrderDate } from "@/lib/orders/order-gallery-query";
@@ -13,7 +15,8 @@ export function orderMoney(amount: number, currency: string) {
   return new Intl.NumberFormat(currency === "VND" ? "vi-VN" : "en-GB", { style: "currency", currency }).format(amount);
 }
 
-type OrderHeading = { orderNo: string; status: string; createdAt: string; fulfillmentMode?: string | null };
+type OrderHeading = { orderNo: string; status: string; createdAt: string; fulfillmentMode?: string | null;
+  fulfillmentModeChange?: z.infer<typeof fulfillmentModeChangeSchema> | null };
 
 export function OrderDetailLayout({ order, back, heading, priority, rings, children, links, finance, ringCount }: {
   order: OrderHeading; back: ReactNode; heading: Ref<HTMLHeadingElement>; priority?: ReactNode; rings?: ReactNode; children: ReactNode;
@@ -47,6 +50,11 @@ export function OrderDetailLayout({ order, back, heading, priority, rings, child
           <div className="flex flex-wrap justify-between gap-x-3"><dt className="text-customer-muted">Rings</dt><dd>{ringCount}</dd></div>
           {method && <div className="flex flex-wrap justify-between gap-x-3"><dt className="text-customer-muted">Receiving</dt><dd>{method}</dd></div>}
         </dl>
+        {order.fulfillmentModeChange && <p className="mt-3 text-sm leading-relaxed text-customer-muted">
+          {order.fulfillmentModeChange.reason === "DELIVERY_DECLINES_EXHAUSTED"
+            ? "This order moved to Store pickup after two delivery windows were declined."
+            : "This order moved to Store pickup after two unsuccessful delivery attempts."}
+        </p>}
         <nav aria-label="In this order" className="mt-4 flex flex-wrap gap-x-4 border-t border-customer-border/35 pt-1">
           {links.map(({ id, label }) => <a key={id} href={`#${id}`} className={cn(customerUi.focus, "inline-flex min-h-11 items-center rounded-sm text-sm underline-offset-4 hover:underline")}>{label}</a>)}
         </nav>

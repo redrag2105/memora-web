@@ -8,7 +8,7 @@ const snapshot = z.string().regex(/^[a-f0-9]{64}$/);
 const timestamp = z.iso.datetime({ offset: true });
 const timeWindow = z.string().trim().min(1).max(80);
 const appointment = point.extend({ appointmentId: id, date: day, status: z.string(), paymentDeadlineAt: timestamp,
-  timeWindow: timeWindow.nullish().catch(undefined) });
+  timeWindow: timeWindow.nullish().catch(undefined), windowNoticeId: id.nullish().catch(undefined) });
 const amount = z.number().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const deliverySettlement = z.object({ statusCode: z.literal(200), data: z.object({
   orderId: id, orderNo: z.string(), invoiceNo: z.string().min(1), issuedAt: z.iso.datetime({ offset: true }),
@@ -37,15 +37,18 @@ export const deliveryAppointmentBooking = z.object({ dates: z.array(day).min(1).
 });
 const windowAnswer = z.enum(["OK", "NOT_AVAILABLE"]);
 export const deliveryWindowInput = z.strictObject({
-  orderId: id, expectedAppointmentId: id, response: windowAnswer, requestId: id, snapshot,
+  orderId: id, expectedAppointmentId: id, expectedNoticeId: id, response: windowAnswer, requestId: id, snapshot,
 });
-export const deliveryWindowResult = z.object({ response: windowAnswer, respondedAt: timestamp });
+export const deliveryWindowResult = z.object({ response: windowAnswer, respondedAt: timestamp, windowNoticeId: id,
+  deliveryUnscheduled: z.boolean().optional(), declinesRemaining: z.int().min(0).max(1).optional(),
+  homeDeliveryClosed: z.boolean().optional(),
+});
 export const deliveryWindowReceipt = z.object({ statusCode: z.literal(200), data: deliveryWindowResult.extend({
   appointmentId: id, requestId: id,
 }) });
 export const deliveryAppointmentView = z.object({ date: day.nullable(), booking: deliveryAppointmentBooking.nullable(),
   payBy: timestamp.optional(),
-  window: z.object({ timeWindow, respondBy: timestamp,
+  window: z.object({ noticeId: id, timeWindow, respondBy: timestamp,
     review: z.object({ appointmentId: id, snapshot }).optional(),
   }).optional(),
 });
@@ -54,3 +57,10 @@ export const deliveryAppointmentResult = z.object({ date: day, payBy: timestamp.
 export type DeliveryAppointmentInput = z.infer<typeof deliveryAppointmentInput>;
 export type DeliveryAppointmentView = z.infer<typeof deliveryAppointmentView>;
 export type DeliveryWindowInput = z.infer<typeof deliveryWindowInput>;
+
+export function deliveryNoticeOrderHref(orderId: string, noticeId?: string, guest = false) {
+  const query = new URLSearchParams({ order: orderId });
+  if (guest) query.set("view", "guest");
+  if (noticeId) query.set("notice", noticeId);
+  return `/order-status?${query}`;
+}

@@ -74,7 +74,7 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
       let response = await send();
       if (response.status === 401 && command.action !== "replace") {
         if (scope === "guest" && onGuestAccessExpired) { onGuestAccessExpired(); return; }
-        if (scope === "account" && (await accountClient.session()).state === "signed-in") {
+        if (scope === "account" && (await accountClient.recoverSession()).state === "signed-in") {
           controller.signal.throwIfAborted();
           response = await send();
         }

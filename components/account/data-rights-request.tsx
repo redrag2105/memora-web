@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { dataRightsRequest, dataRightsTypes } from "@/lib/data-rights";

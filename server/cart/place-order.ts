@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { cartCheckoutCommand, cartOrderReceipt, checkoutSourcePlan, sharedCheckoutPackage } from "../../lib/catalog/cart-order.ts";
+import { checkoutValidationResponse, readActiveCart } from "../../lib/catalog/account-cart.ts";
+import { readCartCheckoutQuote } from "../../lib/catalog/cart-checkout-quote.ts";
 import { publicRingPackageSchema } from "../../lib/catalog/public-catalog.ts";
 import { verifyDeliveryAddressReview } from "../account/delivery-address-review.ts";
 import { getAccountConfig } from "../account/config.ts";
@@ -8,9 +10,11 @@ import { isGuestCartEnabled, isGuestOrdersEnabled } from "../guest/config.ts";
 import { readGuestOrderSession } from "../guest/order-session.ts";
 import { guestOrdersJson as json, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { readGuestSession } from "../guest/session.ts";
-import { guestCheckoutBinding, readCheckoutReview } from "./checkout-review.ts";
+import { guestCheckoutBinding, issueCheckoutReview, readCheckoutReview, type CheckoutReview } from "./checkout-review.ts";
 import { resolveCheckoutNotice } from "./checkout-notice.ts";
 import { readCartConflictMessage } from "./stock-conflict.ts";
+import { guestOrderSyncRequired, guestOrderSyncRequiredMessage } from "../../lib/guest-order-sync.ts";
+import { trustedGatewayHeaders } from "../trusted-client-ip.ts";
 
 const upstreamReceipt = z.object({ statusCode: z.literal(201), data: cartOrderReceipt.extend({
   itemsCount: z.int().min(1).max(2), sourcePlanMode: z.union([z.literal("N/A"), checkoutSourcePlan]), currency: z.literal("VND"),
@@ -20,6 +24,63 @@ const upstreamReceipt = z.object({ statusCode: z.literal(201), data: cartOrderRe
 const orderFailure = (status: number, code: string, error: string) => json({ code, error }, status);
 const uncertain = () => orderFailure(502, "uncertain",
   "We could not confirm whether your order was placed. Retry this same order or check Orders.");
+const changed = () => orderFailure(409, "cart-changed", "A selected ring or its price changed. Refresh the cart and review the current selection.");
+const stock = () => orderFailure(409, "out-of-stock", "A selected material or gemstone sold out. Return to your cart to update the selection.");
+
+async function revalidateCheckoutPrice(request: Request, baseUrl: string, secret: Buffer, scope: "guest" | "account", token: string,
+  review: CheckoutReview) {
+  const unavailable = () => orderFailure(409, "cart-changed", "The price changed and could not be confirmed. Return to your cart to check the current estimate.");
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]);
+  const headers = { Accept: "application/json", ...await trustedGatewayHeaders(request.headers),
+    ...(scope === "guest" ? { "X-Guest-Session": token } : { Authorization: `Bearer ${token}` }) };
+  const options = { cache: "no-store", credentials: "omit", redirect: "error", signal } as const;
+  const selectedDraftIds = review.expectedDrafts.map(({ draftId }) => draftId);
+  const readSelection = async () => {
+    const response = await fetch(`${baseUrl}/cart`, { ...options, headers });
+    if (response.status !== 200) {
+      void response.body?.cancel().catch(() => undefined);
+      throw new Error("Cart unavailable");
+    }
+    const cart = readActiveCart(await response.json());
+    const items = review.expectedDrafts.flatMap(({ draftId, updatedAt, personalizationPackage }) => cart.items.filter((item) =>
+      item.draftId === draftId && item.updatedAt === updatedAt && item.personalizationPackage === personalizationPackage));
+    return { id: cart.id, items };
+  };
+  try {
+    const before = await readSelection();
+    if (before.items.length !== selectedDraftIds.length) return changed();
+    const response = await fetch(`${baseUrl}/cart/validate-checkout`, {
+      ...options, method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ selectedDraftIds }),
+    });
+    if (response.status !== 200) {
+      void response.body?.cancel().catch(() => undefined);
+      return unavailable();
+    }
+    const result: unknown = await response.json();
+    const { isValid, issues, totalEstimatedPrice } = checkoutValidationResponse.parse(result).data;
+    if (issues.some(({ code, draftId }) => code === "OUT_OF_STOCK" && selectedDraftIds.includes(draftId))) return stock();
+    if (isValid === Boolean(issues.length) || issues.some(({ code, draftId }) => code !== "PRICE_CHANGED" || !selectedDraftIds.includes(draftId))) {
+      return changed();
+    }
+    const after = await readSelection();
+    if (after.id !== before.id || after.items.length !== selectedDraftIds.length ||
+        after.items.some((item, index) => item.estimatedPrice !== before.items[index].estimatedPrice)) return changed();
+    const updateDraftIds = new Set(issues.map(({ draftId }) => draftId));
+    if (updateDraftIds.size !== issues.length) return changed();
+    const allNone = after.items.every(({ personalizationPackage }) => personalizationPackage === "NONE");
+    const checkoutQuote = readCartCheckoutQuote(result, after.items, allNone, updateDraftIds);
+    if (!checkoutQuote || checkoutQuote.finalTotal !== totalEstimatedPrice + checkoutQuote.deliveryAmount) return unavailable();
+    if (!isValid) return json({ code: "price-changed", error: "Save the updated estimate for each affected ring before placing your order.",
+      priceReview: { currentTotal: checkoutQuote.finalTotal, updateDraftIds: [...updateDraftIds] } }, 409);
+    const checkoutTicket = issueCheckoutReview(checkoutQuote, after.items, { scope, token }, secret,
+      Date.now(), review.noticeVersion ? { version: review.noticeVersion } : undefined);
+    if (!checkoutTicket) return unavailable();
+    return json({ code: "price-changed", error: "The price changed. Review the updated total before placing your order.",
+      priceReview: { checkoutTicket, checkoutQuote } }, 409);
+  } catch {
+    return unavailable();
+  }
+}
 
 export async function placeCartOrder(request: Request, scope: "guest" | "account", resolveNotice = resolveCheckoutNotice) {
   const config = getAccountConfig();
@@ -87,13 +148,13 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
   const versions = expectedDrafts.map(({ draftId, updatedAt }) => ({ draftId, updatedAt }));
   try {
     const response = await fetch(`${config.baseUrl}/orders`, {
-      method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json", ...credential },
+      method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json", ...credential, ...await trustedGatewayHeaders(request.headers) },
       body: JSON.stringify({ ...details, ...(command.fulfillmentMode === "DELIVERY" && { deliveryAddress: command.delivery.address }),
-        requestId, selectedDraftIds, expectedDrafts: versions,
+        requestId, selectedDraftIds, expectedDrafts: versions, expectedTotal,
         ...(personalized ? {
           preP1Acknowledgement: command.preP1Acknowledgement,
           ...(command.sourcePlanMode && { sourcePlanMode: command.sourcePlanMode }),
-        } : { expectedTotal, confirmFinalQuote: true }) }),
+        } : { confirmFinalQuote: true }) }),
       credentials: "omit", redirect: "error", cache: "no-store", signal: AbortSignal.any([request.signal, AbortSignal.timeout(18_000)]),
     });
     if (response.status === 201) {
@@ -108,14 +169,19 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
     }
     if (response.status === 409) {
       const conflict = await readCartConflictMessage(response);
+      if (scope === "account" && conflict === guestOrderSyncRequired) return orderFailure(409, guestOrderSyncRequired, guestOrderSyncRequiredMessage);
       if (conflict.includes("REQUEST_ID_IN_USE")) return uncertain();
       if (conflict === "OUT_OF_STOCK" || conflict.startsWith("OUT_OF_STOCK:")) {
-        return orderFailure(409, "out-of-stock", "A selected material or gemstone sold out. Return to your cart to update the selection.");
+        return stock();
       }
       if (personalized && conflict.toLowerCase().includes("privacy notice changed")) {
         return orderFailure(409, "notice-changed", "The privacy notice changed. Check your cart again to review the new version.");
       }
-      return orderFailure(409, "cart-changed", "A selected ring or its price changed. Refresh the cart and review the current selection.");
+      if (/^PRICE_CHANGED:\d+(?:\.\d+)?$/.test(conflict) ||
+          selectedDraftIds.some((draftId) => conflict.startsWith(`The price for draft ${draftId} changed.`))) {
+        return revalidateCheckoutPrice(request, config.baseUrl, config.secret, scope, actorToken, review);
+      }
+      return changed();
     }
     void response.body?.cancel().catch(() => undefined);
     if (response.status === 401 || response.status === 403) {

@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { getAccountConfig } from "../account/config.ts";
 import { isGuestOrdersEnabled } from "./config.ts";
 import { readGuestOrderSession, type GuestOrderAccess } from "./order-session.ts";
@@ -6,10 +7,12 @@ export const guestOrdersUnavailable = "Guest orders are temporarily unavailable.
 
 export class GuestOrderUpstreamError extends Error {
   readonly status: number;
+  readonly code?: string;
 
-  constructor(status: number) {
+  constructor(status: number, code?: string) {
     super(guestOrdersUnavailable);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -39,7 +42,7 @@ async function fetchGuestOrderRecord(
 ) {
   signal.throwIfAborted();
   if (session.expiresAt <= Date.now()) throw new GuestOrderUpstreamError(401);
-  const response = await fetch(url, {
+  const response = await fetchFromGateway(url, {
     headers: {
       Accept: accept, "X-Guest-Access": session.credential,
       ...(confirmation && { "Content-Type": "application/json" }),

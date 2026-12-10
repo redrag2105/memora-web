@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { Check, X } from "lucide-react";

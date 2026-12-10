@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { guestCartClaimConflict } from "./cart-claim-conflict.ts";
+import { requestAccountCartReload, withGuestCartLock } from "./guest-cart-concurrency.ts";
 import {
   guestCartAbandonReceiptSchema, guestCartDraftDetailSchema, guestCartSchema, guestCartReceiptSchema,
   guestCartReviewResultSchema, type GuestCart, type GuestCartAddSelection, type GuestCartItem,
@@ -8,9 +10,12 @@ const failure = z.object({ code: z.string(), error: z.string().min(1).max(250) }
 
 export class GuestCartRequestError extends Error {
   readonly code: string;
-  constructor(code: string, message: string, readonly status?: number) {
+  readonly status?: number;
+
+  constructor(code: string, message: string, status?: number) {
     super(message);
     this.code = code;
+    this.status = status;
   }
 }
 
@@ -36,7 +41,10 @@ async function send<T>(
     signal.throwIfAborted();
     if (!response.ok) {
       const result = failure.safeParse(payload);
-      if (result.success) throw new GuestCartRequestError(result.data.code, result.data.error, response.status);
+      if (result.success) {
+        if (guestCartClaimConflict(result.data.code)) requestAccountCartReload();
+        throw new GuestCartRequestError(result.data.code, result.data.error, response.status);
+      }
       throw new GuestCartRequestError(fallback.code, fallback.message, response.status);
     }
     const result = schema.safeParse(payload);
@@ -44,9 +52,7 @@ async function send<T>(
     return result.data;
   }
   // GET lazily creates an active cart upstream; serialize normal cart access across tabs.
-  return serialize && navigator.locks
-    ? navigator.locks.request("memora-guest-cart", { signal }, request)
-    : request();
+  return serialize ? withGuestCartLock(signal, request) : request();
 }
 
 export function loadGuestCart(signal: AbortSignal) {

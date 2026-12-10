@@ -6,9 +6,12 @@ const failure = z.object({ error: z.string().min(1).max(250), code: z.string().m
 export class AccountCartAddError extends Error {
   readonly inspectCart: boolean;
 
-  constructor(message: string, inspectCart: boolean) {
+  readonly code?: string;
+
+  constructor(message: string, inspectCart: boolean, code?: string) {
     super(message);
     this.inspectCart = inspectCart;
+    this.code = code;
   }
 }
 
@@ -23,7 +26,7 @@ export async function addAccountCartItem(selection: AccountCartAddSelection, sig
   signal.throwIfAborted();
   if (response.status !== 201) {
     const issue = failure.safeParse(body);
-    if (issue.success) throw new AccountCartAddError(issue.data.error, issue.data.code === "uncertain");
+    if (issue.success) throw new AccountCartAddError(issue.data.error, issue.data.code === "uncertain", issue.data.code);
     throw uncertain;
   }
   const result = accountCartAddReceiptSchema.safeParse(body);

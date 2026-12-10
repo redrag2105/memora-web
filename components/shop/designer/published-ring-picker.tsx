@@ -9,8 +9,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { withCurrentAccountSession } from "@/lib/account-client";
 import { accountCartViewSchema } from "@/lib/catalog/account-cart";
 import { loadGuestCart } from "@/lib/catalog/guest-cart-client";
-import { publicRingPackageNames } from "@/lib/catalog/public-catalog";
-import { studioCollectionsSchema, studioRingSchema, type StudioChapter, type StudioCollection, type StudioRing } from "@/lib/catalog/studio-retail";
+import { publicRingPackageNames, storefrontTemplateCodeSchema } from "@/lib/catalog/public-catalog";
+import { studioCollectionsForTemplate, studioCollectionsSchema, studioRingSchema, type StudioChapter, type StudioCollection, type StudioRing } from "@/lib/catalog/studio-retail";
 import { ensureGuestSession } from "@/lib/guest-session-client";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,7 @@ import { pressable } from "./constants";
 
 export type StudioSavedRing = {
   draftId: string;
+  templateCode?: string;
   name: string;
   material: string;
   size: string;
@@ -46,6 +47,7 @@ async function loadSavedRings(signal: AbortSignal): Promise<StudioSavedRing[]> {
     const cart = await loadGuestCart(signal);
     return cart.items.map((item) => ({
       draftId: item.draftId, name: item.templateName, material: item.materialName,
+      templateCode: storefrontTemplateCodeSchema.safeParse(item.templateCode).data,
       size: String(item.targetSize), packageLabel: publicRingPackageNames[item.configuration?.personalizationPackage ?? "NONE"],
       price: item.estimatedPrice,
       gemstone: item.configuration ? stoneSummary(item.configuration.gemstoneSelections.length) : undefined,
@@ -61,7 +63,7 @@ async function loadSavedRings(signal: AbortSignal): Promise<StudioSavedRing[]> {
     if (!response.ok) throw new Error("Cart unavailable");
     const view = accountCartViewSchema.parse(await response.json());
     return view.cart.items.map((item) => ({
-      draftId: item.draftId, name: item.templateName, material: item.materialName,
+      draftId: item.draftId, name: item.templateName, material: item.materialName, templateCode: item.templateCode,
       size: String(item.targetSize), packageLabel: publicRingPackageNames[item.personalizationPackage],
       price: item.estimatedPrice,
       gemstone: stoneSummary(item.gemstoneCount),
@@ -72,8 +74,9 @@ async function loadSavedRings(signal: AbortSignal): Promise<StudioSavedRing[]> {
   });
 }
 
-export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, onPickSaved, restoreFocus }: {
+export function PublishedRingPicker({ chapter, templateCode, excludeDraftId, onClose, onPick, onPickSaved, restoreFocus }: {
   chapter?: StudioChapter;
+  templateCode?: string;
   excludeDraftId?: string;
   onClose: () => void;
   onPick: (ring: StudioRing) => void;
@@ -102,8 +105,10 @@ export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, 
           const query = mode === "collection" && chapter ? `?chapter=${chapter}` : "";
           const response = await fetch(`/api/catalog/studio${query}`, { signal });
           if (!response.ok) throw new Error("Collections unavailable");
-          const collections = studioCollectionsSchema.parse(await response.json());
-          if (!signal.aborted) setResult({ mode, ...collections });
+          const { collections, partial } = studioCollectionsSchema.parse(await response.json());
+          const matching = mode === "collection" && !chapter && templateCode
+            ? studioCollectionsForTemplate(collections, templateCode) : collections;
+          if (!signal.aborted) setResult({ mode, collections: matching, partial });
         }
       } catch {
         if (!signal.aborted) setFailedMode(mode);
@@ -111,7 +116,7 @@ export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, 
     }
     void load();
     return () => controller.abort();
-  }, [mode, chapter, attempt]);
+  }, [mode, chapter, templateCode, attempt]);
 
   useEffect(() => () => read.current?.abort(), []);
 
@@ -154,7 +159,7 @@ export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, 
   }
 
   const choices = [
-    ...(chapter ? [{ id: "collection" as const, Icon: Layers3, name: "Same collection", detail: "Choose another piece or the same design." }] : []),
+    ...(chapter || templateCode ? [{ id: "collection" as const, Icon: Layers3, name: "Same collection", detail: "Choose another piece or the same design." }] : []),
     { id: "cart" as const, Icon: ShoppingBag, name: "Choose from cart", detail: "Pair this design with a ring you have already saved." },
     { id: "browse" as const, Icon: LayoutGrid, name: "Browse collections", detail: "Pair rings from different collections." },
   ];
@@ -199,7 +204,8 @@ export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, 
           </button>
         ) : <p className="text-sm text-shop-muted">There are no other saved rings in your cart.</p>)}
         {result && result.mode !== "cart" && !result.collections.length && !result.partial &&
-          <p className="text-sm text-shop-muted">No collections have pieces available.</p>}
+          <p className="text-sm text-shop-muted">{result.mode === "collection"
+            ? "This ring has no collection available to browse." : "No collections have pieces available."}</p>}
         {result && result.mode !== "cart" && result.collections.map((collection) => <section key={collection.id} className="space-y-2">
           <h3 className="font-serif text-xl font-medium">{collection.name} · {collectionMetal[collection.material]}</h3>
           {!collection.pieces.length && <p className="text-sm text-shop-muted">No pieces are available in this collection.</p>}

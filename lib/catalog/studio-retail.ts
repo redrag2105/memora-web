@@ -11,6 +11,7 @@ export type StudioChapter = z.infer<typeof studioChapterSchema>;
 export const studioPieceSchema = z.object({
   id: z.uuid(),
   name: z.string(),
+  templateCode: storefrontTemplateCodeSchema.optional(),
   image: z.string().optional(),
 });
 const studioCollectionSchema = z.object({
@@ -21,6 +22,10 @@ const studioCollectionSchema = z.object({
 });
 export const studioCollectionsSchema = z.object({ collections: z.array(studioCollectionSchema), partial: z.boolean() });
 export type StudioCollection = z.infer<typeof studioCollectionSchema>;
+
+export function studioCollectionsForTemplate(collections: StudioCollection[], templateCode: string) {
+  return collections.filter(({ pieces }) => pieces.some((piece) => piece.templateCode === templateCode));
+}
 
 export const studioAssetSchema = z.object({
   modelUrl: z.url(),

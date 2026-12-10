@@ -65,11 +65,11 @@ export const accountCartReviewResult = z.discriminatedUnion("isValid", [
 ]);
 export type AccountCartReview = z.infer<typeof accountCartReviewResult>;
 
-const checkoutValidationResponse = z.object({
+export const checkoutValidationResponse = z.object({
   statusCode: z.literal(200),
   data: z.object({
     isValid: z.boolean().default(false), totalEstimatedPrice: money.default(0), currency: z.literal("VND"),
-    issues: z.array(checkoutIssue).max(2).default([]),
+    issues: z.array(checkoutIssue).default([]),
   }),
 });
 

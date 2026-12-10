@@ -1,11 +1,14 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { designCodeInput, designCodeMaterialResponse, designCodeReceipt, designCodeReviewSchema, readDesignCodePreview, redeemDesignCodeInput } from "../../lib/design-code-preview.ts";
 import { readActiveCart } from "../../lib/catalog/account-cart.ts";
+import { guestCartClaimConflict } from "../../lib/catalog/cart-claim-conflict.ts";
 import { getAccountConfig } from "../account/config.ts";
 import { readAccountSessionCookie } from "../account/session.ts";
 import { isGuestCartEnabled } from "../guest/config.ts";
 import { readGuestOrdersBody } from "../guest/orders-http.ts";
 import { readGuestSession } from "../guest/session.ts";
+import { readCartConflictMessage } from "./stock-conflict.ts";
 
 const unavailable = "The design preview is temporarily unavailable.";
 const missingCode = "This Design Code is invalid, expired or already used.";
@@ -57,11 +60,14 @@ export async function previewDesignCode(request: Request, scope: "guest" | "acco
     const payload = { code: input.code, ...(review && {
       expectedSourceRevision: review.expectedSourceRevision, previewEstimatedPrice: review.previewEstimatedPrice,
     }) };
-    const upstream = await fetch(`${config.baseUrl}/design/drafts/design-code/${saving ? "redeem" : "preview"}`, {
+    const upstream = await fetchFromGateway(`${config.baseUrl}/design/drafts/design-code/${saving ? "redeem" : "preview"}`, {
       method: "POST", body: JSON.stringify(payload), headers, cache: "no-store", credentials: "omit", redirect: "error", signal,
     });
     if (upstream.status !== (saving ? 201 : 200)) {
-      void upstream.body?.cancel().catch(() => undefined);
+      if (saving && scope === "guest" && upstream.status === 409) {
+        const conflict = guestCartClaimConflict(await readCartConflictMessage(upstream));
+        if (conflict) return respond(conflict, 409);
+      } else void upstream.body?.cancel().catch(() => undefined);
       if (upstream.status === 401) return respond({ error: "Refresh your session to preview this design." }, 401);
       if (upstream.status === 404) return respond({ error: missingCode }, 404);
       if ([400, 409, 422].includes(upstream.status)) return respond({ error: saving ? changed : "This design can no longer be previewed." }, 409);
@@ -70,7 +76,7 @@ export async function previewDesignCode(request: Request, scope: "guest" | "acco
     }
     if (review) {
       const { data: saved } = designCodeReceipt.parse(await upstream.json());
-      const current = await fetch(`${config.baseUrl}/cart`, { headers, cache: "no-store", credentials: "omit", redirect: "error", signal });
+      const current = await fetchFromGateway(`${config.baseUrl}/cart`, { headers, cache: "no-store", credentials: "omit", redirect: "error", signal });
       if (current.status !== 200) {
         void current.body?.cancel().catch(() => undefined);
         return respond({ error: unsaved }, 502);
@@ -83,7 +89,7 @@ export async function previewDesignCode(request: Request, scope: "guest" | "acco
     if (!result) return respond({ error: missingCode }, 404);
     const { preview, review: reviewed, templateVariantId } = result;
     // Read the public catalog on the same Gateway as the shared design, without forwarding session credentials.
-    const materialName = await fetch(`${config.baseUrl}/catalog/resize-policies?${new URLSearchParams({ templateVariantId })}`, {
+    const materialName = await fetchFromGateway(`${config.baseUrl}/catalog/resize-policies?${new URLSearchParams({ templateVariantId })}`, {
       headers: { Accept: "application/json" }, cache: "no-store", credentials: "omit", redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(2_500)]),
     }).then(async (response) => {

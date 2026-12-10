@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readAccountOrderDetail, readOrderRings, readRingVersions } from "../../../../../lib/account-orders.ts";
 import { readActivePersonalizationEvidence } from "../../../../../lib/account-ring-constraints.ts";
@@ -35,7 +36,7 @@ async function handle(request: Request, submitting: boolean) {
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(18_000)]);
   const read = async (upstreamPath: string, body?: object): Promise<unknown> => {
     if (session.accessExpiresAt <= Date.now()) throw new AccountUpstreamError(401);
-    const response = await fetch(config.baseUrl + upstreamPath, {
+    const response = await fetchFromGateway(config.baseUrl + upstreamPath, {
       method: body ? "POST" : "GET", credentials: "omit", redirect: "error", cache: "no-store", signal,
       headers: { Accept: "application/json", Authorization: `Bearer ${session.accessToken}`,
         ...(body && { "Content-Type": "application/json" }) },

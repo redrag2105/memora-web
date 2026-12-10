@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowRight } from "lucide-react";
 import { buttonVariants } from "./button";
 import { CustomerState } from "./customer-feedback";

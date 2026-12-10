@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { fulfillmentModeChangeSchema } from "./account-orders.ts";
 
 const eventCode = z.enum(["PRE_P1_ACKNOWLEDGED", "ORDER_CREATED", "ORDER_CANCELLED"]);
 const event = z.object({
@@ -6,7 +7,9 @@ const event = z.object({
   occurredAt: z.iso.datetime({ offset: true }),
 });
 
-export const accountOrderTimelineSchema = z.object({ events: z.array(event).min(1).max(3) });
+export const accountOrderTimelineSchema = z.object({ events: z.array(event).min(1).max(3),
+  fulfillmentModeChange: fulfillmentModeChangeSchema.optional(),
+});
 export type AccountOrderTimeline = z.infer<typeof accountOrderTimelineSchema>;
 
 const upstreamTimeline = z.object({
@@ -14,6 +17,7 @@ const upstreamTimeline = z.object({
   data: z.object({
     orderId: z.uuid(),
     orderNo: z.string().min(1).max(120),
+    fulfillmentModeChange: fulfillmentModeChangeSchema.nullish().catch(undefined),
     events: z.array(z.object({
       eventType: z.string().min(1).max(120),
       occurredAt: z.unknown(),
@@ -48,5 +52,9 @@ export function readOrderTimeline(payload: unknown, order: { id: string; orderNo
   // The server records the acknowledgment before the order is committed, so it may appear first.
   const events = recorded.toSorted((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt) ||
     eventCode.options.indexOf(a.code) - eventCode.options.indexOf(b.code));
-  return accountOrderTimelineSchema.parse({ events });
+  const change = data.fulfillmentModeChange;
+  const switchedAt = change && Date.parse(change.changedAt);
+  const validChange = switchedAt !== null && switchedAt !== undefined && switchedAt >= createdAt &&
+    (cancelledAt === undefined || switchedAt <= cancelledAt);
+  return accountOrderTimelineSchema.parse({ events, ...(validChange && { fulfillmentModeChange: change }) });
 }

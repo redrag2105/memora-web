@@ -13,7 +13,7 @@ export async function fetchOrderView(guest: boolean, query: URLSearchParams, sig
   const request = () => fetch(`${path}?${query}`, { cache: "no-store", credentials: "same-origin", signal, redirect: "error" });
   const response = await request();
   if (guest || response.status !== 401) return response;
-  const session = await accountClient.session();
+  const session = await accountClient.recoverSession();
   signal.throwIfAborted();
   return session.state === "signed-out" ? response : request();
 }

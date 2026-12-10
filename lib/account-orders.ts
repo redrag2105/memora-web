@@ -21,8 +21,13 @@ export const orderProductionWaitSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("NEEDS_STORE_ACTION"), reasonCode: z.literal("STORE_REVIEW") }),
 ]);
 export type OrderProductionWait = z.infer<typeof orderProductionWaitSchema>;
+export const fulfillmentModeChangeSchema = z.object({
+  originalMode: z.literal("DELIVERY"), changedAt: date,
+  reason: z.enum(["DELIVERY_ATTEMPTS_EXHAUSTED", "DELIVERY_DECLINES_EXHAUSTED"]),
+});
 const orderDetailSchema = baseOrderSchema.extend({
   fulfillmentMode: reference.nullish(), updatedAt: date,
+  fulfillmentModeChange: fulfillmentModeChangeSchema.nullish().catch(undefined),
   productionWait: orderProductionWaitSchema.optional().catch(undefined),
 });
 export const orderCancellationStatusSchema = z.object({
@@ -304,7 +309,10 @@ export function readOrderPage(payload: unknown, page: number, status?: OrderList
 }
 
 export function readAccountOrderDetail(payload: unknown, id: string) {
-  const { data: { nextPayment, cancellationRequest, ...order } } = accountDetailResponse.parse(payload);
+  const { data: { nextPayment, cancellationRequest, fulfillmentModeChange, ...recordedOrder } } = accountDetailResponse.parse(payload);
+  const switchedToPickup = recordedOrder.fulfillmentMode === "PICKUP" && fulfillmentModeChange &&
+    Date.parse(fulfillmentModeChange.changedAt) >= Date.parse(recordedOrder.createdAt);
+  const order = { ...recordedOrder, ...(switchedToPickup && { fulfillmentModeChange }) };
   if (order.id !== id) return null;
   const record = upstreamCancellationStatus.safeParse(cancellationRequest).data;
   const cancellation = record && record.orderStatus === order.status &&

@@ -44,7 +44,7 @@ export function MemoryFirstPhoto({ cardId }: { cardId: string }) {
     try {
       let response = await (writing ? withAccountSessionLock(send) : send());
       if (!writing && response.status === 401) {
-        const session = await accountClient.session();
+        const session = await accountClient.recoverSession();
         signal.throwIfAborted();
         if (session.state === "signed-in") response = await send();
       }

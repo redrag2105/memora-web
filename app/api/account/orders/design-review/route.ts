@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { designAction, readDesignPlacement, readDesignTransition } from "../../../../../lib/account-design-review.ts";
 import { readAccountOrderDetail, readOrderRings, readRingHistory } from "../../../../../lib/account-orders.ts";
 import { ringDraftQuery } from "../../../../../lib/account-ring-draft.ts";
@@ -43,7 +44,7 @@ async function designReview(request: Request) {
   let sent = false;
   async function call(path: string, method = "GET", body?: object) {
     if (method !== "GET") sent = true;
-    const response = await fetch(baseUrl + path, {
+    const response = await fetchFromGateway(baseUrl + path, {
       method, cache: "no-store", redirect: "error", signal,
       headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}`,
         ...(body && { "Content-Type": "application/json" }) },

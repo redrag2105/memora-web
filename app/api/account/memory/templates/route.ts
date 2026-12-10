@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { z } from "zod";
 import { readOwnedMemoryCard } from "../../../../../lib/memory-cards.ts";
 import { memoryTemplate, memoryTemplateList } from "../../../../../lib/memory-templates.ts";
@@ -20,7 +21,7 @@ async function readTemplates(request: Request) {
   }
   const session = readAccountSessionCookie(request.headers.get("Cookie"), config.secret);
   if (!session || session.accessExpiresAt <= Date.now()) return respond({ error: "Sign in again to continue." }, 401);
-  const send = (path: string, template?: string | null) => fetch(config.baseUrl + path, {
+  const send = (path: string, template?: string | null) => fetchFromGateway(config.baseUrl + path, {
     method: template === undefined ? "GET" : "PUT",
     headers: { Authorization: `Bearer ${session.accessToken}`, Accept: "application/json",
       ...(template !== undefined && { "Content-Type": "application/json" }) },

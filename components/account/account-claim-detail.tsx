@@ -157,7 +157,7 @@ function ClaimEligibility({ claimId, page, status, audience }: { claimId: string
     const request = () => fetch(`${claimWorkspacePath(audience)}?${query}`, { credentials: "same-origin", cache: "no-store", redirect: "error", signal });
     try {
       let response = await request();
-      if (audience === "account" && response.status === 401 && (await accountClient.session()).state === "signed-in") {
+      if (audience === "account" && response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") {
         signal.throwIfAborted();
         response = await request();
       }

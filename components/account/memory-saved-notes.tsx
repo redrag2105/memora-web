@@ -75,7 +75,7 @@ export function MemorySavedNotes({ cardId, hasPin, onRefresh }: { cardId: string
         return read();
       }));
       if (pin === undefined && response.status === 401) {
-        const session = await accountClient.session();
+        const session = await accountClient.recoverSession();
         signal.throwIfAborted();
         if (session.state === "signed-in") response = await read();
       }

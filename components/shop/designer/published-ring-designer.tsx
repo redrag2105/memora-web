@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import type { CartDesignSeed } from "@/lib/catalog/cart-design";
 import { gemstoneChoices } from "@/lib/catalog/gemstone-selection";
 import { PublicRingEstimate, type PublicRingStudioStep, type StudioRingProgress } from "@/components/collection/public-ring-estimate";
@@ -12,6 +13,7 @@ import { StudioActions, StudioReview, type StudioReviewRing } from "./editorial/
 import { StudioProductStage } from "./editorial/studio-product-stage";
 import { StudioRemoveRing, type StudioRemoval } from "./editorial/studio-remove-ring";
 import { PublishedRingPicker, type StudioSavedRing } from "./published-ring-picker";
+import { guestOrderSyncRequired } from "@/lib/guest-order-sync";
 import { addStudioCartRings, flyToStudioCart, prepareStudioCheckout, type StudioCartReceipt } from "./studio-cart-add";
 
 type RingItem = { id: string } & ({ ring: StudioRing; saved?: never } | { saved: StudioSavedRing; ring?: never });
@@ -39,7 +41,7 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
   const [receipts, setReceipts] = useState<Record<string, ConfirmedRing>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
   const [removal, setRemoval] = useState<StudioRemoval>();
-  const [cartStatus, setCartStatus] = useState<{ text: string; error?: boolean }>();
+  const [cartStatus, setCartStatus] = useState<{ text: string; error?: boolean; needsGuestSync?: boolean }>();
   const [pendingCount, setPendingCount] = useState(0);
   const [saving, setSaving] = useState(false);
   const [openingCheckout, setOpeningCheckout] = useState(false);
@@ -48,6 +50,7 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
   const pickerTriggerRef = useRef<HTMLElement | null>(null);
   const savingRef = useRef(false);
   const router = useRouter();
+  const navigate = useStorefrontNavigation();
   useEffect(() => { router.prefetch("/checkout"); }, [router]);
 
   const active = items.find(({ id }) => id === activeId) ?? items[0];
@@ -146,9 +149,9 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
       const certificateIds = certificatesFor(unsaved.find((entry) => entry.id === id)?.selection);
       setReceipts((previous) => ({ ...previous, [id]: { ...receipt, certificateIds } }));
       setPendingCount((count) => count - 1);
-    }, (text, uncertain) => {
+    }, (text, uncertain, code) => {
       failed = true;
-      setCartStatus({ text, error: true });
+      setCartStatus({ text, error: true, needsGuestSync: code === guestOrderSyncRequired });
       if (uncertain) setCheckCart(true);
     }).finally(() => {
       savingRef.current = false;
@@ -163,7 +166,9 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
     savingRef.current = true;
     setSaving(true);
     setOpeningCheckout(true);
-    router.push(prepareStudioCheckout(reviewItems));
+    const href = prepareStudioCheckout(reviewItems);
+    if (navigate) navigate(href);
+    else router.push(href);
   }
 
   async function saveDesign() {
@@ -183,7 +188,9 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
         if (response.status >= 500 || response.ok) setCheckCart(true);
         throw new Error(result.error ?? "The update could not be confirmed. Check the design in your cart.");
       }
-      router.replace(studioCartHref([result.draftId]));
+      const href = studioCartHref([result.draftId]);
+      if (navigate) navigate(href, { replace: true });
+      else router.replace(href);
     } catch (cause) {
       if (cause instanceof TypeError || (cause instanceof Error && ["TimeoutError", "SyntaxError"].includes(cause.name))) setCheckCart(true);
       setCartStatus({ text: cause instanceof Error ? cause.message : "The design could not be updated.", error: true });
@@ -248,7 +255,8 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
         {current === "ready" && <StudioReview rings={reviewItems} busy={saving || checkCart} onEdit={(id, step) => goTo(step, id, true)} />}
       </StudioConfiguration>
     </div>
-    {pickerOpen && <PublishedRingPicker chapter={active.ring?.chapter} excludeDraftId={activeReview.receipt?.draftId}
+    {pickerOpen && <PublishedRingPicker chapter={active.ring?.chapter} templateCode={active.ring?.templateCode ?? active.saved?.templateCode}
+      excludeDraftId={activeReview.receipt?.draftId}
       onClose={() => setPickerOpen(false)} restoreFocus={restoreHeaderFocus}
       onPick={(ring) => addSecondRing({ ring })} onPickSaved={(saved) => addSecondRing({ saved })} />}
     <StudioRemoveRing target={removal} disabled={!canManage} onConfirm={removeRing} onClose={() => setRemoval(undefined)} restoreFocus={restoreHeaderFocus} />

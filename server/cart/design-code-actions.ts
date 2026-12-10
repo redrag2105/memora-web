@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { readActiveCart } from "../../lib/catalog/account-cart.ts";
 import { issueDesignCodeInput, readDesignCodeIssue, readDesignCodeRevoke, revokeDesignCodeInput, type DraftSharePurpose } from "../../lib/design-code-actions.ts";
 import { getAccountConfig } from "../account/config.ts";
@@ -41,7 +42,7 @@ export async function manageDesignCode(request: Request, scope: "guest" | "accou
   const options = { headers: credentials, cache: "no-store", credentials: "omit", redirect: "error" } as const;
   const draftUnavailable = "This ring is no longer in your active cart.";
   try {
-    const current = await fetch(`${config.baseUrl}/cart`, {
+    const current = await fetchFromGateway(`${config.baseUrl}/cart`, {
       ...options, method: "GET", signal: AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]),
     });
     if (current.status !== 200) {
@@ -61,7 +62,7 @@ export async function manageDesignCode(request: Request, scope: "guest" | "accou
   const revoke = "linkId" in input.data ? input.data.linkId : undefined;
   if (!revoke) credentials.set("Content-Type", "application/json");
   try {
-    const result = await fetch(revoke ? `${path}/${revoke}?purpose=${purpose}` : path, {
+    const result = await fetchFromGateway(revoke ? `${path}/${revoke}?purpose=${purpose}` : path, {
       ...options, method: revoke ? "DELETE" : "POST", body: revoke ? undefined : JSON.stringify({ purpose }),
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]),
     });

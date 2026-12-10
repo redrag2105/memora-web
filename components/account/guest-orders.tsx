@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useRouter } from "next/navigation";
+import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import { GuestOrderOverview } from "./orders/guest-order-overview";
+import { OrderDeliveryAppointment } from "./order-delivery-appointment";
+import { deliveryNoticeOrderHref } from "@/lib/delivery-appointment";
 import { GuestOrderSubviews } from "./orders/guest-order-subviews";
 import { GuestOrderVerification } from "./orders/guest-order-verification";
 import { guestAccessSuccess, guestConfirmationResponse, guestOrderFeedback, guestOrderMessages, orderSelection,
@@ -14,7 +17,8 @@ import { GuestOrderLink } from "@/components/account/guest-order-link";
 import { buttonVariants } from "@/components/ui/button";
 import { CustomerState } from "@/components/ui/customer-feedback";
 import { customerUi } from "@/lib/ui/memora-tw";
-import { OrderGallery, OrderGalleryLoading } from "@/components/account/orders/order-gallery";
+import { OrderGallery } from "@/components/account/orders/order-gallery";
+import { OrderGalleryLoading } from "@/components/account/orders/order-gallery-loading";
 import { fetchOrderView } from "@/components/account/orders/order-gallery-client";
 import { OrdersHeading } from "@/components/account/orders/order-gallery-controls";
 import { backToOrderGallery, closeOrderTask } from "@/components/account/orders/order-gallery-navigation";
@@ -33,8 +37,11 @@ const { unavailable, invoiceUnavailable, paymentUnavailable, paymentHistoryUnava
 function isManualSubview(selection: Selection) {
   return Boolean(selection.invoice || selection.payments || selection.paymentId);
 }
-export function GuestOrders({ initialOrderId, initialStatus, returnTo }: { initialOrderId?: string; initialStatus?: OrderListStatus; returnTo?: string }) {
+export function GuestOrders({ initialOrderId, initialStatus, deliveryNoticeId, returnTo }: {
+  initialOrderId?: string; initialStatus?: OrderListStatus; deliveryNoticeId?: string; returnTo?: string;
+}) {
   const router = useRouter();
+  const navigate = useStorefrontNavigation();
   const task = useOrderTask();
   const quoteId = initialOrderId && task?.kind === "quote" ? task.id : undefined;
   const quoteVersion = task?.kind === "quote" ? task.versionNo : undefined;
@@ -159,7 +166,11 @@ export function GuestOrders({ initialOrderId, initialStatus, returnTo }: { initi
         } else {
           const result = guestOrdersPageSchema.parse(payload);
           if (result.page !== selection.page) throw new Error(unavailable);
-          if (returnTo) { router.replace(returnTo); return; }
+          if (returnTo) {
+            if (navigate) navigate(returnTo, { replace: true });
+            else router.replace(returnTo);
+            return;
+          }
           setView({ state: "list", result, status: selection.status });
         }
         setRefreshFailed(false);
@@ -171,7 +182,7 @@ export function GuestOrders({ initialOrderId, initialStatus, returnTo }: { initi
       }).finally(() => {
         if (activeRequest.current === controller) activeRequest.current = null;
       });
-  }, [returnTo, router]);
+  }, [navigate, returnTo, router]);
 
   useEffect(() => {
     const channel = openGuestOrderChannel();
@@ -382,7 +393,11 @@ export function GuestOrders({ initialOrderId, initialStatus, returnTo }: { initi
         <button type="button" className={buttonClass} onClick={() => load(lastSelection.current, false, true)}>Refresh order</button>
       </div>}
       <OrderWriteBoundary stale={refreshFailed}>
-      {view.state === "order" && (task?.kind === "payment" ? <PaymentReview scope="guest" order={view.result.order}
+      {view.state === "order" && (deliveryNoticeId ? <div className="space-y-4">
+        <Link className={buttonClass} href={deliveryNoticeOrderHref(view.result.order.id, undefined, true)}>Back to order</Link>
+        <OrderDeliveryAppointment scope="guest" orderId={view.result.order.id} noticeId={deliveryNoticeId}
+          panelClass={panelClass} buttonClass={buttonClass} onGuestAccessExpired={() => load(view.selection, false)} />
+      </div> : task?.kind === "payment" ? <PaymentReview scope="guest" order={view.result.order}
         onAccessExpired={() => load(view.selection, false)} /> :
         <GuestOrderOverview result={view.result} selection={view.selection} {...{ pending, load, heading }}
           back={<button type="button" className={buttonClass} disabled={pending} onClick={() => backToOrderGallery(true)}>Back to orders</button>} />)}

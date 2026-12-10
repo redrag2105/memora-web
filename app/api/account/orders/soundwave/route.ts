@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { soundwaveUploadErrorCode, type SoundwaveUploadErrorCode } from "../../../../../lib/account-soundwave.ts";
 import { getAccountConfig } from "../../../../../server/account/config.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
   async function upstream(apiPath: string, body?: object) {
     if (accessExpiresAt <= Date.now()) throw new RequestError(401);
-    const response = await fetch(baseUrl + apiPath, {
+    const response = await fetchFromGateway(baseUrl + apiPath, {
       method: body ? "POST" : "GET",
       headers: {
         Accept: "application/json", Authorization: `Bearer ${accessToken}`,

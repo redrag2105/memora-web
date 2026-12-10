@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import type { ReactNode, RefObject } from "react";
 import { ArrowLeft } from "lucide-react";
 import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";

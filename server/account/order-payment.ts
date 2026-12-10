@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { orderPaymentInput, orderPaymentQuery, orderPaymentReceipt } from "../../lib/order-payment.ts";
 import { pendingPayOsOrder, readPayableOrder, readPendingPayOsLink } from "../../lib/pay-os-resume.ts";
@@ -38,7 +39,7 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(body ? 12_000 : 5_000)]);
     signal.throwIfAborted();
     if (sessionExpiry <= Date.now()) throw new GuestOrderUpstreamError(401);
-    const response = await fetch(`${baseUrl}/orders/${orderId}${suffix}`, {
+    const response = await fetchFromGateway(`${baseUrl}/orders/${orderId}${suffix}`, {
       method: body ? "POST" : "GET", body: body && JSON.stringify(body),
       headers: { Accept: "application/json", ...authorization, ...(body && { "Content-Type": "application/json" }) },
       credentials: "omit", redirect: "error", cache: "no-store", signal,

@@ -45,7 +45,7 @@ export async function waitForStudioCart() {
 
 export function addStudioCartRings(items: { id: string; selection: AccountCartAddSelection }[],
   onSaved: (id: string, receipt: StudioCartReceipt) => void,
-  onFailure: (message: string, uncertain: boolean) => void,
+  onFailure: (message: string, uncertain: boolean, code?: string) => void,
 ) {
   if (pendingWrite) {
     onFailure("Wait for the previous cart update to finish.", false);
@@ -64,7 +64,7 @@ export function addStudioCartRings(items: { id: string; selection: AccountCartAd
     const uncertain = (cause instanceof AccountCartAddError && cause.inspectCart) ||
       (cause instanceof GuestCartRequestError && ["uncertain", "guest-expired", "cart-expired"].includes(cause.code));
     lastError = cause instanceof Error ? cause.message : "The cart is temporarily unavailable.";
-    onFailure(lastError, uncertain);
+    onFailure(lastError, uncertain, cause instanceof AccountCartAddError ? cause.code : undefined);
   }).finally(() => {
     pendingWrite = undefined;
     window.dispatchEvent(new Event(studioCartSettled));

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { AccountClaims } from "@/components/account/account-claims";

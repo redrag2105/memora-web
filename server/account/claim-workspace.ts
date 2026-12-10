@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { claimHandbackHeader, readAccountClaimHandback } from "../../lib/account-claim-handback.ts";
@@ -79,7 +80,7 @@ function claimsUpstream(request: Request, baseUrl: string, credentials: HeadersI
     const headers = new Headers(credentials);
     headers.set("Accept", "application/json");
     if (body) headers.set("Content-Type", "application/json");
-    const response = await fetch(`${baseUrl}${path}`, {
+    const response = await fetchFromGateway(`${baseUrl}${path}`, {
       method: write ? "POST" : "GET",
       headers,
       body: body ? JSON.stringify(body) : undefined,

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { MemoryRecipient } from "@/components/account/memory-recipient";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 

@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { readAccountOrderDetail, readOrderPayments, readOrderRings } from "../../lib/account-orders.ts";
@@ -49,7 +50,7 @@ export async function preProductionCancellation(request: Request, config: Accoun
     return async (suffix = "", write = false) => {
       signal.throwIfAborted();
       if (expiresAt <= Date.now()) throw new OrderReadError(401);
-      const response = await fetch(`${baseUrl}${path}${suffix}`, {
+      const response = await fetchFromGateway(`${baseUrl}${path}${suffix}`, {
         headers: { Accept: "application/json", ...headers, ...(write && { "Content-Type": "application/json" }) },
         ...(write && { method: "POST", body: "{}" }),
         cache: "no-store", credentials: "omit", redirect: "error", signal,

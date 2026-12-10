@@ -10,3 +10,6 @@ export const memoryTemplate = z.object({
 });
 export const memoryTemplateList = z.array(memoryTemplate);
 export type MemoryTemplate = z.infer<typeof memoryTemplate>;
+export const memoryArTarget = z.object({
+  imageUrl: z.url({ protocol: /^https$/ }), manifestUrl: z.url({ protocol: /^https$/ }), expiresAt: z.iso.datetime({ offset: true }),
+});

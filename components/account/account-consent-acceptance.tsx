@@ -1,8 +1,7 @@
 "use client";
 
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
-
-import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { acceptanceReview } from "@/lib/account-consent-acceptance";

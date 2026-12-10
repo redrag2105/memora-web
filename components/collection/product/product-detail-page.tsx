@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Suspense, use, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -142,7 +142,7 @@ export function ProductDetailPage({
         <aside
           data-pdp-stage
           data-lenis-prevent-wheel
-          className="relative z-20 h-[65svh] min-h-[23rem] touch-none contain-[layout_paint] lg:sticky lg:top-16 lg:h-[calc(100svh-4rem)] lg:min-h-[28rem]"
+          className="relative z-20 h-[65svh] min-h-[23rem] touch-none contain-[layout_paint] lg:sticky lg:top-0 lg:h-svh lg:min-h-[28rem]"
         >
           <div
             className={cn(
@@ -181,7 +181,7 @@ export function ProductDetailPage({
         </aside>
 
         <div
-          className="relative border-t border-ring-primary/10 px-[clamp(1.5rem,5vw,3.75rem)] pt-4 pb-20 lg:border-t-0 lg:border-l lg:border-ring-primary/10 lg:pt-12 lg:pb-28"
+          className="relative border-t border-ring-primary/10 px-[clamp(1.5rem,5vw,3.75rem)] pt-4 pb-20 lg:border-t-0 lg:border-l lg:border-ring-primary/10 lg:pt-28 lg:pb-28"
           aria-label="Product information"
         >
           <Link href={collectionHref}

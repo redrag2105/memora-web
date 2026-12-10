@@ -3,7 +3,7 @@ import { z } from "zod";
 import { gatewayGoogleErrorCode, googleAttemptIdPattern, googleCallbackPath, googleErrorPath } from "../../lib/account-google.ts";
 import { accountDestination } from "../../lib/account-destination.ts";
 import { getAccountConfig } from "./config.ts";
-import { accountSessionCookie } from "./session.ts";
+import { accountProfileCookie, accountSessionCookie } from "./session.ts";
 import { AccountUpstreamError, createAccountUpstream } from "./upstream.ts";
 
 const cookieName = "memora_account_google_pkce";
@@ -103,9 +103,10 @@ export async function finishAccountGoogle(request: Request, { params }: { params
   }
 
   try {
-    const { session } = await createAccountUpstream(config).exchangeGoogle(attemptId, codes[0], flow.codeVerifier);
+    const { session, user } = await createAccountUpstream(config).exchangeGoogle(attemptId, codes[0], flow.codeVerifier);
     const response = complete(destination ?? "/profile");
     response.headers.append("Set-Cookie", accountSessionCookie(origin, secret, session));
+    response.headers.append("Set-Cookie", accountProfileCookie(origin, secret, config.baseUrl, session, user));
     return response;
   } catch (cause) {
     const status = cause instanceof AccountUpstreamError ? cause.status : 502;

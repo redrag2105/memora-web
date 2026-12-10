@@ -1,5 +1,6 @@
 "use client";
 
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { CustomerAccess } from "@/components/ui/customer-access";
 import { CustomerState } from "@/components/ui/customer-feedback";
 import { customerUi } from "@/lib/ui/memora-tw";
@@ -7,16 +8,21 @@ import { ArrowLeft } from "lucide-react";
 import { z } from "zod";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccountOrderOverview } from "./orders/account-order-overview";
+import { OrderDeliveryAppointment } from "./order-delivery-appointment";
 import { AccountOrderSubview } from "./orders/account-order-subview";
 import { OrderDetailSkeleton } from "./orders/order-detail-layout";
 import { AccountOrderTask, useOrderTask } from "./orders/order-task";
 import { actionClass } from "./orders/account-order-records";
-import { OrderGallery, OrderGalleryLoading } from "@/components/account/orders/order-gallery";
+import { OrderGallery } from "@/components/account/orders/order-gallery";
+import { OrderGalleryLoading } from "@/components/account/orders/order-gallery-loading";
 import { fetchOrderView } from "@/components/account/orders/order-gallery-client";
 import { OrdersHeading } from "@/components/account/orders/order-gallery-controls";
 import { backToOrderGallery, navigateAccountOrderSubview, writeGalleryQuery } from "@/components/account/orders/order-gallery-navigation";
 import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { guestOrderSyncHref, guestOrderSyncRequired } from "@/lib/guest-order-sync";
+import { GuestOrderSyncLink } from "./guest-order-sync";
 import { accountSignInHref } from "@/lib/account-destination";
+import { deliveryNoticeOrderHref } from "@/lib/delivery-appointment";
 import {
   accountOrderStatusHref, accountOrdersPageSchema, accountOrderViewSchema, accountPaymentViewSchema, accountRingHistorySchema, customerIdentityRequired, receiptSchema,
   type AccountOrdersPage, type AccountOrderView, type AccountOrderReceipt, type AccountPaymentView, type AccountRingHistory,
@@ -25,7 +31,7 @@ import {
 import { defaultGalleryQuery } from "@/lib/orders/order-gallery-query";
 import { OrderWriteBoundary } from "./orders/order-write-scope";
 
-type View = { state: "loading" | "signed-out" | "identity-required" } | { state: "error"; message: string; status?: number } |
+type View = { state: "loading" | "signed-out" | "identity-required" } | { state: "error"; message: string; status?: number; code?: string } |
   { state: "list"; result: AccountOrdersPage } | { state: "order"; result: AccountOrderView } |
   { state: "receipt"; result: AccountOrderReceipt } | { state: "ring"; result: AccountRingHistory } |
   { state: "payment"; result: AccountPaymentView };
@@ -48,7 +54,7 @@ async function requestOrders(target: Selection, signal: AbortSignal): Promise<Vi
     if (!target.orderId && response.status === 403 && error.data?.code === customerIdentityRequired) {
       return { state: "identity-required" };
     }
-    return { state: "error", message: error.success ? error.data.error : unavailable, status: response.status };
+    return { state: "error", message: error.success ? error.data.error : unavailable, status: response.status, code: error.data?.code };
   }
   if (target.transactionId) return { state: "receipt", result: receiptResponseSchema.parse(payload).receipt };
   if (target.paymentId) {
@@ -71,9 +77,9 @@ async function requestOrders(target: Selection, signal: AbortSignal): Promise<Vi
   return { state: "list", result };
 }
 
-export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = false, initialSelection }: {
+export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = false, initialSelection, deliveryNoticeId }: {
   soundwaveEnabled?: boolean; guestOrdersEnabled?: boolean;
-  initialSelection: Selection;
+  initialSelection: Selection; deliveryNoticeId?: string;
 }) {
   const [selection, setSelection] = useState(initialSelection);
   const task = useOrderTask();
@@ -198,6 +204,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   );
 
   if (view.state === "list") return <>
+    <GuestOrderSyncLink returnTo="/order-status" />
     {refreshFailed && <CustomerState title="Could not refresh orders" description={unavailable} error>
       <button type="button" className={actionClass} onClick={() => load(selection, true)}>Check orders again</button>
     </CustomerState>}
@@ -213,19 +220,22 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
       {view.state === "signed-out" && (
         <CustomerAccess titleRef={heading} title={selection.orderId ? "Open your order" : "Sign in to view your orders"}
           description="Sign in to view your order details, payments and delivery updates."
-          href={accountSignInHref(accountOrderStatusHref(selection))} />
+          href={accountSignInHref(selection.orderId && deliveryNoticeId
+            ? deliveryNoticeOrderHref(selection.orderId, deliveryNoticeId) : accountOrderStatusHref(selection))} />
       )}
       {view.state === "identity-required" && (
         <div className={panelClass}>
           <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Account orders unavailable</h2>
           <p className="mt-2 text-sm">This account needs a customer identity to show its orders.</p>
           {guestOrdersEnabled && <p className="mt-2 text-sm">To track a guest order, verify the email you used at checkout.</p>}
+          <GuestOrderSyncLink returnTo="/order-status" />
           <button type="button" className={`${actionClass} mt-4`} onClick={() => select({ ...listSelection, page: 1 })}>Try again</button>
         </div>
       )}
       {view.state === "error" && (
         <CustomerState titleRef={heading} title={selection.orderId ? "Could not load this page" : "Could not load your orders"} description={view.message} error>
-            <button type="button" className={actionClass} onClick={() => select({ ...selection })}>Retry</button>
+            {view.code === guestOrderSyncRequired ? <Link className={actionClass} href={guestOrderSyncHref(accountOrderStatusHref(selection))}>Sync guest orders</Link>
+              : <button type="button" className={actionClass} onClick={() => select({ ...selection })}>Retry</button>}
             {selection.orderId && backButton()}
         </CustomerState>
       )}
@@ -234,7 +244,11 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
         <button type="button" className={actionClass} onClick={() => load(selection, true)}>Refresh order</button>
       </div>}
       <OrderWriteBoundary stale={refreshFailed}>
-      {view.state === "order" && (task ? <AccountOrderTask result={view.result} task={task} refresh={() => load(selection, true)} /> :
+      {view.state === "order" && (deliveryNoticeId ? <div className="space-y-4">
+        <Link className={actionClass} href={deliveryNoticeOrderHref(view.result.order.id)}>Back to order</Link>
+        <OrderDeliveryAppointment scope="account" orderId={view.result.order.id} noticeId={deliveryNoticeId}
+          panelClass={panelClass} buttonClass={actionClass} />
+      </div> : task ? <AccountOrderTask result={view.result} task={task} refresh={() => load(selection, true)} /> :
       <AccountOrderOverview result={view.result} back={backButton()} heading={heading}
         refresh={() => load(selection, true)} openRing={(ringId, claim) => select({ ...selection, ringId, claim })}
         openPayment={(paymentId) => select({ ...selection, paymentId })} openReceipt={(transactionId) => select({ ...selection, transactionId })}

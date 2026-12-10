@@ -45,7 +45,7 @@ export function FingerprintArtwork({ order, ring, version, buttonClass, onAccept
         ...(command && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...target, ...command }) }),
       });
       let response = await request();
-      if (!command && response.status === 401 && (await accountClient.session()).state === "signed-in") response = await request();
+      if (!command && response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") response = await request();
       const data: unknown = await response.json();
       controller.signal.throwIfAborted();
       if (!response.ok) {

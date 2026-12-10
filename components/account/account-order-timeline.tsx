@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useRef, useState } from "react";
 import { accountClient } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
@@ -40,7 +40,7 @@ export function AccountOrderTimelinePanel({ orderId, buttonClass, panelClass }: 
 
     try {
       let response = await request();
-      if (response.status === 401 && (await accountClient.session()).state === "signed-in") {
+      if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") {
         signal.throwIfAborted();
         response = await request();
       }
@@ -71,9 +71,11 @@ export function AccountOrderTimelinePanel({ orderId, buttonClass, panelClass }: 
           href={accountSignInHref(accountOrderStatusHref({ orderId, page: 1 }))}>Sign in</Link>}
         {view.state === "ready" && (
           <ol className="divide-y divide-ring-primary/12" aria-label="Recorded order events" aria-live="polite">
-            {view.result.events.map(({ code, occurredAt }) => (
+            {[...view.result.events, ...(view.result.fulfillmentModeChange ? [{ code: "STORE_PICKUP" as const,
+              occurredAt: view.result.fulfillmentModeChange.changedAt }] : [])]
+              .sort((left, right) => Date.parse(left.occurredAt) - Date.parse(right.occurredAt)).map(({ code, occurredAt }) => (
               <li key={code} className="py-2">
-                <p className="font-semibold">{labels[code]}</p>
+                <p className="font-semibold">{code === "STORE_PICKUP" ? "Changed to Store pickup" : labels[code]}</p>
                 <p className="mt-1 text-ring-primary/75">
                   <time dateTime={occurredAt}>{formatTime.format(new Date(occurredAt))}</time> (Vietnam time)
                 </p>

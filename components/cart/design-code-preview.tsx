@@ -48,7 +48,7 @@ export function DesignCodePreview({ scope, disabled, onSaved }: { scope: "guest"
     try {
       if (scope === "guest") await ensureGuestSession(signal);
       let response = await request();
-      if (scope === "account" && response.status === 401 && (await accountClient.session()).state === "signed-in") {
+      if (scope === "account" && response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") {
         signal.throwIfAborted();
         response = await request();
       }

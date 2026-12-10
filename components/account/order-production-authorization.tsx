@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useRef, useState } from "react";
 import { accountClient } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
@@ -40,7 +40,7 @@ export function OrderProductionAuthorization({ orderId, scope, panelClass, butto
           onGuestAccessExpired?.();
           return;
         }
-        if ((await accountClient.session()).state === "signed-in") {
+        if ((await accountClient.recoverSession()).state === "signed-in") {
           signal.throwIfAborted();
           response = await request();
         }

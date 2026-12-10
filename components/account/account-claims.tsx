@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { CustomerAccess } from "@/components/ui/customer-access";
 import { buttonVariants } from "@/components/ui/button";
 import { CustomerLoading, CustomerNotice, CustomerState, CustomerStatus } from "@/components/ui/customer-feedback";
@@ -40,7 +40,7 @@ async function requestClaims(selection: Selection, audience: ClaimAudience, sign
   });
   let response = await request();
   if (audience === "account" && response.status === 401) {
-    const session = await accountClient.session();
+    const session = await accountClient.recoverSession();
     signal.throwIfAborted();
     if (session.state === "signed-out") return { state: "signed-out" };
     response = await request();

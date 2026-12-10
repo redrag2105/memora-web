@@ -2,13 +2,41 @@
 
 Updated 2026-12-10. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
-## Editorial actions, Studio and Orders · 2026-12-10
+## Editorial integration · `99d8e71`
 
-- Shared Sculpted Ivory and Soft Midnight variants apply to the existing editorial collection actions. [CTA handoff](CONTEXTUAL_ACTION_SYSTEM_REPORT.md)
-- Studio retries malformed package prices and reports asset audit coverage accurately. Strict audit checked five published GLBs. The supplied portrait clip plays in Personalization → SoundWave → Watch the WebAR demo. [Studio handoff](RING_STUDIO_REFINEMENT_REPORT.md)
-- Orders keeps read navigation available during transient failures, scopes blocked mutations, revalidates engraving and payment, and preserves gallery and guest Claims return context. Protected production records and payment settlement remain open for acceptance. [Orders handoff](ORDER_STABILITY_REPORT.md)
-- Focused lint, TypeScript, 497 tests, Webpack and targeted Chromium scenarios passed. CTA screenshots and the Studio render and live-order verification limits are recorded in the reports.
+- Integrated KhanhnhuPham's CTA, Studio Review, gemstone and engraving previews, remove-ring dialog and WebAR demo. A saved ring kept in Studio resolves Same collection through published template membership. [Studio QA](RING_STUDIO_REFINEMENT_REPORT.md) · [Gemstone QA](GEMSTONE_3D_REFINEMENT_REPORT.md) · [CTA QA](CONTEXTUAL_ACTION_SYSTEM_REPORT.md)
+- Combined the Orders refresh and quote safeguards with D-1 delivery notices, guest-order sync and storefront navigation. Guest Claims returns after an authorized read. Fingerprint returns to the correct Ring Folio after any required discard confirmation. [Orders QA](ORDER_STABILITY_REPORT.md)
+- The integrated tree passed 508 tests, TypeScript, affected-file ESLint and a production Webpack build. Edge verified the new Product Details CTA and navbar overlay at 1440 and 390 px, and confirmed that a saved ring retains its Same collection option after removing the original ring at 390 px using controlled Cart and Catalog responses.
+- Local Next on `http://localhost:5176` returned `303` with its PKCE cookie against the live Gateway. The Gateway reached Google and kept its own HTTPS OAuth callback. The local exchange and exact Checkout return passed with a controlled response. Completing the Google consent screen with a real customer account remains open.
 
+## Customer session and navigation
+
+- Profile, Cart and the storefront navigation can show the current account from an encrypted HttpOnly cookie scoped to `/api/account`. The profile is bound to the same Gateway and access token. Sign-in, email confirmation, Google sign-in, token renewal and verified profile changes update it. Existing sessions populate the cookie when a page first needs the profile.
+- Customer resource calls still go to Gateway with the current bearer. A rejected read can renew the session in the background and retry once. Concurrent requests share recovery, and a permission denial stays on the affected view. Account settings and Studio actions that depend on a current account still verify it before changing data.
+- Guest sessions, guest checkout and personalized checkout keep their existing entry points and authorization rules.
+- Registration shares the same validation between the form and the Next route. Field errors focus the input before submission, and the form displays the Gateway password rules. Edge at 390 px verified invalid email, mismatched passwords and valid submission to OTP with a controlled response. TypeScript, affected-file ESLint and all 508 tests passed.
+- Production Webpack build, affected-file lint and all 493 tests passed. Edge with an isolated HTTPS Gateway observed zero `GET /me` calls while opening Profile, Cart and Orders after sign-in. The browser run also checked an existing session without a profile cookie, Orders recovery after a rejected bearer, Cart denial without renewal, logout and the guest session state. Google sign-in is covered by the Gateway PKCE contract tests.
+
+## Shared Memory WebAR
+
+- `/memory/invitation` can open a SoundWave camera scanner from an authorized Memory view. The same-origin route verifies the live Access Grant and PIN, checks the signed target PNG against its worker manifest, and sends a private raster. Camera frames are matched in a local Web Worker with OpenCV and are never uploaded.
+- WebAR starts on demand. Missing targets, denied camera access and recognition failures let recipients return to the shared content and any audio the Memory owner made available. Production acceptance needs a card with a published worker 1.1.0 target and a physical SoundWave ring on mobile.
+- Production Webpack build, affected-file lint, and 11 focused tests passed. Edge exercised delayed setup, denied permission, successful matching with a simulated camera, camera shutdown, and the Fingerprint variant. OpenCV loads in the worker when the scanner starts.
+
+## Gateway follow-up 10/12/2026 · main bc72cb4c
+
+- Signed-in and verified-guest order details explain a recorded switch from delivery to Store pickup. The account order activity uses the recorded timestamp from `GET /orders/{orderId}/timeline`.
+- Signed-in and verified-guest order details handle the holiday rejection on `PUT /orders/{orderId}/pickup-appointment` and let customers refresh the available dates.
+- TypeScript, affected-file ESLint and all 490 Customer Web tests passed.
+
+## Gateway release 10/12/2026 · main fcaeb2c
+
+- Customer Checkout sends the reviewed `expectedTotal` for All-NONE, FP/SW and mixed orders. On price drift the web checks the exact drafts again and requires a new confirmation. A stale saved estimate is updated through Edit Design. Guest cart writes and transfers handle the new conflicts and coordinate the transfer across tabs. For pre-Lock cancellation, the selected eligible refund account is sent to Gateway.
+- My Memora previews pending guest orders by page and syncs only after explicit confirmation. Checkout and cart conflicts link back to this flow, which uses `GET /identities/me` and `GET/POST` on the BE guest orders and sync routes. Existing guest OTP access remains available.
+- Orders opens the current D-1 delivery window through the notification link. It sends the reviewed appointment and notice IDs, rereads on conflict and covers the first free rebooking and second-decline switch to Store pickup.
+- The signed-in navbar connects the notification inbox and SSE, including unread count, cursor pagination and read/unread/remove actions. The Memory recipient view uses the saved template colors and reports AR readiness independently of the content.
+- Both Next servers sign IP for request-bound Gateway calls when `TRUSTED_CLIENT_IP_SECRET` and the verified Cloudflare ingress header are present. Keep the key server-side and prevent direct public ingress. Shared public catalog cache fills have no per-customer IP context.
+- Verification for this release covers all 489 unit and contract tests, TypeScript, affected-file ESLint and a production Webpack build. Edge against an isolated Gateway covered the notification badge while the inbox was closed, the D-1 link, mark read and the empty Unread filter. Live protected orders and PayOS acceptance remain open.
 ## Studio Review · Phase 03A
 
 - One ring displays its estimated price in the footer. Two rings display current or saved estimates beside their ring numbers and a combined total in the footer. Each breakdown opens independently and shows the base ring, positive fees and included benefits. The breakdown uses the matching Commerce estimate. Saved rings use their receipts.
@@ -35,7 +63,11 @@ Updated 2026-12-10. Scope `bioring-web`. Use [Portal main flows](../../bioring-w
 
 The [Immediate UI feedback rule](../AGENTS.md#immediate-ui-feedback) applies to every interaction in the customer web.
 
-Ordinary navigation uses Next Link and route-scoped loaders. Both animated Browse Rings buttons use the original 1.15-second exponential expansion and blend from ivory into Aurelia cream. When the cover fills the screen, the router opens Collection. The fade starts after Collection or its skeleton is in the DOM. With reduced motion, these buttons navigate immediately. Home has no loading skeleton.
+Storefront links start the Next navigation immediately. The shared frame renders the destination skeleton while the router waits for its first response, including cold development compilation, and hands off to the destination's own loading state or ready content. Home retains the current page with a progress line until it opens.
+
+Both animated Browse Rings buttons use the original 1.15-second exponential expansion and blend from ivory into Aurelia cream. When the cover fills the screen, the router opens Collection. The fade starts after Collection or its skeleton is in the DOM. With reduced motion, these buttons navigate immediately.
+
+Edge checks with held route responses covered Cart, the Browse Rings cover into Collection, and keyboard navigation to Home at mobile width.
 
 Storefront route, panel, list and chat skeletons use the shared silver palette and a soft white shimmer. The inverse tone is used on dark surfaces. Cart thumbnails use the skeleton tint while loading.
 
@@ -49,6 +81,8 @@ Storefront route, panel, list and chat skeletons use the shared silver palette a
 - `HungND` is at `1177b72` with the reconciled changes staged. Original staged backup `c41b49c`.
 
 ## Storefront navbar
+
+Collection detail, Product Details, Shared Design and Sizing now extend their page surfaces behind the fixed navbar. Product Details aligns the model panel with the top of the viewport and keeps the details controls below the header. Utility pages keep their content inset on the same background surface. The catalog skeleton follows the same layout. Edge verified Product Details at 1536 and 390 px and checked the Collection, Sizing, Shared Design and Cart surfaces. TypeScript, scoped ESLint and 14 focused navigation and Google tests passed.
 
 The storefront navbar adapts OrchidPal's reversible GSAP sequence for widening, expanding downward and staggering the links. Width and corner radius share the same easing when scrolling between full-width and compact. Menu corners follow the width on desktop and the height when the compact navbar already takes the available width. The fixed-size menu content avoids relayout as the frame expands, and the featured card uses a static glow without backdrop blur. Guests see Sign in. Signed-in customers can open Profile from their avatar, which updates with the existing account session events. The production build passed. Chromium checked interrupted transitions, account changes, keyboard and route navigation, short mobile menus and reduced motion. Focused lint and all 458 tests passed.
 
@@ -96,7 +130,7 @@ Production build, affected-file lint and all 458 tests passed. Chromium fixtures
 - Public Swagger now publishes 351 Gateway operations across clients. Reviewed `origin/dev@f0f8896` and `origin/main@d489e4e`, which have the same application source. Add Customer Orders refund-destination selection where required, update FP/SW pre-lock cancellation, and present the revised delivery date and hold rules using the Gateway's dates and expiry. PayOS payout creation is still disabled according to BE. [Release response](../../bioring-web-portal/docs/implementation/BE_HANDOFF_OPEN_F1FFB81_2026-12-09_RESPONSE.md)
 - In the previous public catalog check, all five Aurelia templates returned no compatible gemstone option groups. The Bar / Yellow Gold 18K / NONE estimate returned 7,200,000 VND without the plan and 404 with `maintenancePlan: POLISHING_3Y`. Commerce returns 404 when the plan has no effective price version.
 - IAM now provisions a primary identity at sign-in for eligible Customers. For self-registered verified accounts, it can attach a prior guest identity with the same verified email. MF01 AF01/BR07/BR31 keeps guest Orders independent without an explicit linking step. Confirm that rule before removing the existing guest recovery UI. Refreshing an existing session does not provision an identity. The new dev plan also confirms that `ORDER-009` can lose `memoryEnabled: false` across the current gRPC contract and schedules the fix in M3.
-- On 10/12, `memora.style` returned 404 for the Google start and callback routes while Account session and health returned 200. The current FE source includes both routes. The local production build returned 303 for a callback without state. The Gateway accepted the production callback, and Google reached its sign-in page. The Gateway rejected `http://localhost:5176` as a redirect target. All 15 focused OAuth/deployment tests passed. Confirm the deployed image and proxy routing before live session acceptance. [Google sign-in handoff](BE_GOOGLE_SIGN_IN_HANDOFF.md)
+- Gateway now temporarily accepts the existing HTTP callback at `localhost:5176`. The production HTTPS callback continues to use the same Next routes. Google account acceptance requires a live consent and code exchange. [Google sign-in handoff](BE_GOOGLE_SIGN_IN_HANDOFF.md)
 - Source review found two unresolved checkout guards. `POST /orders` checks the reviewed draft timestamps but binds `expectedTotal` only for the All-NONE Final Quote path. A current catalog price change can create a personalized order at a different provisional total before the web notices. `POST /cart/claim-guest` receives the guest session but no reviewed cart or revision to bind the move.
 - `POST /orders/{orderId}/delivery-appointment/window-response` binds the appointment ID but no D-1 notice or version. The web checks the interval around the write, so a changed interval on the same appointment can still result in a saved reply. The Store pickup reissue transaction now protects a verified session. The `ORDER-009` gemstone revision fix and `GET /claims/{claimId}/payments` were integrated in the batch above.
 - Portal MF02 still specifies a Manager exception when V2 fails. BE's 09/12 reply and the current contract allow further Manager-requested revisions. The customer UI follows that contract. Confirm which rule applies. The optional controlled SoundWave WebAR target and approved audio fallback also need alignment.
@@ -121,7 +155,7 @@ Production build, affected-file lint and all 458 tests passed. Chromium fixtures
 
 - Catalog membership comes from the live collections and configuration endpoints. Aurelia and Roseraie each returned five shapes. Nocturne has no published pieces and the Lavender chapter lacks a confirmed mapping. Product Detail and Studio share the exact template and material. The former catalog URL redirects to the current collection or identified piece.
 - At the public audit of 09/12, all Aurelia configurations had empty assigned gemstone options and `POLISHING_3Y` returned 404 for Bar Yellow Gold 18K NONE. The Bar estimate was 7,200,000 VND for sizes 12 and 13 with zero resize fee. Published slot options and care-plan price remain Product data dependencies.
-- Studio keeps the last estimate during a different review, debounces inputs, and reuses exact recent prices. Public catalog descriptors use a 90-second cache. Certified inventory and checkout use current reads. Fingerprint presents the available Digital Memory example and SoundWave presents the WebAR demo. Authoritative AR recognition and the SoundWave fallback are still open.
+- Studio keeps the last estimate during a different review, debounces inputs, and reuses exact recent prices. Public catalog descriptors use a 90-second cache. Certified inventory and checkout use current reads. Studio presents the Digital Memory and WebAR examples before purchase. The recipient scanner uses the published ring target in Shared Memory.
 - ORDER-008/009 retain exact version ID, revision, size range, locked certificates, size and Memory. The public Swagger once advertised `versionId` and `versionNumber` while live payloads used `id` and `versionNo`. The Gemstone draft write implementation and linked BE review are the current references for concurrent edits. [Customer BE review](../../bioring-web-portal/docs/implementation/BE_REVIEW_OPEN_7054628_2026-12-09.md#customer-web)
 - When a new revision is confirmed, the current design changes and the previous/dismissed versions remain visible in history. The one customer revision is counted after a valid submission. Manager-requested updates do not consume it. PERSO-016 stores the exact placement. The SVG preview binds its hash, and PERSO-018/019 bind the subsequent design review. Fingerprint artwork uses published frames and PERSO-037/038/039. [Engraving review](../../bioring-web-portal/docs/implementation/BE_REVIEW_SERVICE_QUOTES_FINGERPRINT.md)
 - SoundWave upload checks Payment 1, current versions and active consent for the exact ring scope. One shared recording and separate recordings are supported for orders with two SoundWave rings. The published storage URL needs an approved origin and working browser CORS.

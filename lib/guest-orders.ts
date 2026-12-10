@@ -2,7 +2,7 @@ import { z } from "zod";
 import { canStartOrderClaim } from "./account-claim-submission.ts";
 import { accountQuoteSummarySchema, readOrderQuotes } from "./account-order-quote.ts";
 import {
-  accountOrdersPageSchema, orderCancellationStatusSchema, orderListLimit, orderListStatusSchema, orderProductionWaitSchema,
+  accountOrdersPageSchema, fulfillmentModeChangeSchema, orderCancellationStatusSchema, orderListLimit, orderListStatusSchema, orderProductionWaitSchema,
   readAccountOrderDetail, readOrderRings, type OrderListStatus,
 } from "./account-orders.ts";
 
@@ -61,7 +61,7 @@ export const guestInvoiceViewSchema = z.object({
 });
 export const guestOrderViewSchema = z.object({
   order: z.object({ id, orderNo: label, status: label, createdAt: date, updatedAt: date, fulfillmentMode: label.nullish(),
-    productionWait: orderProductionWaitSchema.optional(),
+    productionWait: orderProductionWaitSchema.optional(), fulfillmentModeChange: fulfillmentModeChangeSchema.optional(),
   }),
   cancellation: orderCancellationStatusSchema.optional(),
   rings: z.array(guestRing).min(1).max(2),

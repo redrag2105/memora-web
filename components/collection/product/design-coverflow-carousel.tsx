@@ -14,7 +14,7 @@
  */
 
 import Image from "next/image";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useRef, useState } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";

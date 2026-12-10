@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { z } from "zod";
 import { getAccountConfig } from "../account/config";
 import { readAccountSessionCookie } from "../account/session";
@@ -7,6 +8,7 @@ import { readGuestSession } from "../guest/session";
 import { loadStudioRing } from "../catalog/published-ring";
 import { readActiveCart, readAccountCartAddReceipt, matchesAccountCartAdd } from "@/lib/catalog/account-cart";
 import { cartDesignEditor, cartDesignUpdate, type DesignStone } from "@/lib/catalog/cart-design";
+import { guestCartClaimConflict } from "@/lib/catalog/cart-claim-conflict";
 import { gemstoneLimit } from "@/lib/catalog/gemstone-selection";
 import { listPublicRingTemplates } from "@/lib/catalog/public-catalog";
 import { readPublicCertifiedStones } from "@/lib/catalog/public-certified-stones";
@@ -39,7 +41,7 @@ export async function editCartDesign(request: Request, scope: "guest" | "account
 
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(22_000)]);
   const readCart = async () => {
-    const response = await fetch(`${config.baseUrl}/cart`, { headers: credentials, cache: "no-store", redirect: "error", signal });
+    const response = await fetchFromGateway(`${config.baseUrl}/cart`, { headers: credentials, cache: "no-store", redirect: "error", signal });
     if (response.status !== 200) throw new Error("Cart unavailable");
     return readActiveCart(await response.json());
   };
@@ -63,13 +65,15 @@ export async function editCartDesign(request: Request, scope: "guest" | "account
       }
       credentials.set("Content-Type", "application/json");
       sent = true;
-      const response = await fetch(`${config.baseUrl}/cart/items/${draftId}`, {
+      const response = await fetchFromGateway(`${config.baseUrl}/cart/items/${draftId}`, {
         method: "PATCH", headers: credentials,
         body: JSON.stringify(templateVariantId === current.templateVariantId ? body : { ...body, templateVariantId }),
         cache: "no-store", redirect: "error", signal,
       });
       if (response.status === 409) {
         const message = await readCartConflictMessage(response);
+        const difference = scope === "guest" && guestCartClaimConflict(message);
+        if (difference) return json(difference, 409);
         if (message === "OUT_OF_STOCK" || message.startsWith("OUT_OF_STOCK:")) return failure(outOfStockMessage, 409);
         if (message.startsWith("VARIANT_CHANGE_CONFLICT")) return failure("The selected size or gemstone cannot be used with this material. Review your selections.", 409);
       }

@@ -1,15 +1,16 @@
 "use client";
 
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from "react";
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
-
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
+import { CustomerLoading } from "@/components/ui/customer-feedback";
 import {
-  deliveryAppointmentResult, deliveryAppointmentView, deliveryWindowResult,
+  deliveryAppointmentResult, deliveryAppointmentView, deliveryNoticeOrderHref, deliveryWindowResult,
   type DeliveryAppointmentInput, type DeliveryAppointmentView, type DeliveryWindowInput,
 } from "@/lib/delivery-appointment";
 
-const failure = z.object({ error: z.string().min(1).max(250) });
+const failure = z.object({ error: z.string().min(1).max(250), code: z.string().optional() });
 const unavailable = "Delivery dates are temporarily unavailable.";
 const uncertain = "We could not confirm the delivery date. Check and retry the same date to verify the booking.";
 const formatDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
@@ -18,8 +19,9 @@ const formatDeadline = new Intl.DateTimeFormat("en-GB", {
 });
 type Command = DeliveryAppointmentInput | DeliveryWindowInput;
 
-export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonClass }: {
+export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonClass, noticeId, onOrderUpdated, onGuestAccessExpired }: {
   orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
+  noticeId?: string; onOrderUpdated?: () => void; onGuestAccessExpired?: () => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const title = useId();
@@ -27,9 +29,17 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
   const active = useRef<AbortController | null>(null);
   const [view, setView] = useState<DeliveryAppointmentView | null>(null);
   const [retry, setRetry] = useState<Command | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(Boolean(noticeId));
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  const [homeDeliveryClosed, setHomeDeliveryClosed] = useState(false);
+  const firstRead = useEffectEvent(() => void load());
+  useEffect(() => {
+    if (noticeId) firstRead();
+    return () => {
+      active.current?.abort();
+      active.current = null;
+    };
+  }, [noticeId, orderId, scope]);
 
   async function load(command?: Command) {
     if (active.current || (command && writesBlocked)) return;
@@ -39,6 +49,15 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
     setNotice(null);
     const path = `/api/${scope}/orders/delivery-appointment`;
     const windowCommand = command && "response" in command ? command : undefined;
+    const readLatest = async () => {
+      const latest = await fetch(`${path}?order=${orderId}`, {
+        signal: controller.signal, credentials: "same-origin", cache: "no-store", redirect: "error",
+      });
+      if (!latest.ok) return;
+      const result = deliveryAppointmentView.safeParse(await latest.json());
+      controller.signal.throwIfAborted();
+      if (result.success) setView(result.data);
+    };
     try {
       const response = await fetch(command ? path : `${path}?order=${orderId}`, {
         ...(command && { method: windowCommand ? "PATCH" : "POST",
@@ -48,19 +67,30 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
       const payload: unknown = await response.json();
       controller.signal.throwIfAborted();
       if (!response.ok) {
+        const error = failure.safeParse(payload).data;
         setRetry(command && (response.status === 429 || response.status >= 500) ? command : null);
         setView(null);
-        setNotice({ error: true, text: failure.safeParse(payload).data?.error ?? unavailable });
+        setNotice({ error: true, text: error?.error ?? unavailable });
+        if (response.status === 401) onGuestAccessExpired?.();
+        if (error?.code === "DELIVERY_DECLINE_LIMIT_REACHED") setHomeDeliveryClosed(true);
+        if (error?.code === "WINDOW_NOTICE_CHANGED") await readLatest().catch(() => undefined);
       } else if (windowCommand) {
         const reply = deliveryWindowResult.parse(payload);
-        if (reply.response !== windowCommand.response) throw new Error("Unexpected delivery window response");
-        setView((current) => current?.window ? {
-          ...current, window: { timeWindow: current.window.timeWindow, respondBy: current.window.respondBy },
+        if (reply.response !== windowCommand.response || reply.windowNoticeId !== windowCommand.expectedNoticeId) {
+          throw new Error("Unexpected delivery window response");
+        }
+        setView((current) => reply.deliveryUnscheduled ? null : current?.window ? {
+          ...current, window: { ...current.window, review: undefined },
         } : current);
         setRetry(null);
-        setNotice({ error: false, text: reply.response === "OK"
+        setHomeDeliveryClosed(Boolean(reply.homeDeliveryClosed));
+        const text = reply.response === "OK"
           ? "Reply recorded. Someone will be available to receive your order."
-          : "Reply recorded. Memora has been notified that this window does not work for you." });
+          : reply.homeDeliveryClosed ? "This was your second decline. Your order will switch to Store pickup, and we’ll let you know when it’s ready."
+          : reply.deliveryUnscheduled ? "Your delivery slot was released. Choose a new date at no charge. You can decline one more proposed window before the order switches to Store pickup."
+          : "Reply recorded. Your currently scheduled delivery has been kept.";
+        setNotice({ error: false, text });
+        if (reply.deliveryUnscheduled && !reply.homeDeliveryClosed) await readLatest().catch(() => undefined);
       } else if (command && "date" in command) {
         const { date, payBy } = deliveryAppointmentResult.parse(payload);
         if (date !== command.date) throw new Error("Unexpected booking date");
@@ -79,7 +109,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
           : command ? uncertain : unavailable });
       }
     } finally {
-      active.current = null;
+      if (active.current === controller) active.current = null;
       if (!controller.signal.aborted) setPending(false);
     }
   }
@@ -94,16 +124,20 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
   }
 
   function respondToWindow(response: DeliveryWindowInput["response"]) {
-    const review = view?.window?.review;
-    if (review) void load({ orderId, response, requestId: crypto.randomUUID(), expectedAppointmentId: review.appointmentId, snapshot: review.snapshot });
+    const window = view?.window;
+    const review = window?.review;
+    if (window && review) void load({ orderId, response, requestId: crypto.randomUUID(), expectedAppointmentId: review.appointmentId,
+      expectedNoticeId: window.noticeId, snapshot: review.snapshot });
   }
 
   return (
-    <section className={panelClass} aria-labelledby={title}>
-      <h3 id={title} className="text-lg font-semibold">Delivery date</h3>
+    <section className={panelClass} aria-labelledby={title} aria-busy={pending}>
+      <h3 id={title} className="text-lg font-semibold">{noticeId ? "Confirm your delivery window" : "Delivery date"}</h3>
+      {noticeId && pending && !view && !notice && <CustomerLoading>Checking your delivery schedule…</CustomerLoading>}
       {view?.date && <p className="mt-2 text-sm">Scheduled for <time dateTime={view.date}>{formatDate.format(new Date(view.date))}</time> (Vietnam time).</p>}
       {view?.payBy && <p className="mt-2 text-sm">Complete final payment by <time dateTime={view.payBy}>{formatDeadline.format(new Date(view.payBy))}</time> (Vietnam time) to keep this date.</p>}
       {view?.window && <div className="mt-3 space-y-2 rounded-xl border border-ring-primary/12 px-3 py-3 text-sm">
+        {noticeId && noticeId !== view.window.noticeId && <p>The window in your message changed. Review the latest window below.</p>}
         <p>Expected delivery window <strong className="wrap-anywhere">{view.window.timeWindow}</strong> (Vietnam time)</p>
         {view.window.review && <>
           <p>Can someone receive your order? Reply by <time dateTime={view.window.respondBy}>{formatDeadline.format(new Date(view.window.respondBy))}</time>.</p>
@@ -111,10 +145,15 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
             <button type="button" className={buttonClass} disabled={pending || writesBlocked} onClick={() => respondToWindow("OK")}>Someone can receive it</button>
             <button type="button" className={buttonClass} disabled={pending || writesBlocked} onClick={() => respondToWindow("NOT_AVAILABLE")}>No one can receive it</button>
           </div>
+          <p>If nobody is available, we’ll release the date at no charge. After two declines, your order switches to Store pickup.</p>
         </>}
       </div>}
+      {noticeId && view && !view.window && !notice && <p className="mt-2 text-sm">No delivery window is awaiting your reply.</p>}
       {notice && <p role={notice.error ? "alert" : "status"} className={`mt-2 text-sm${notice.error ? " text-red-800" : ""}`}>{notice.text}</p>}
-      {retry ? (
+      {homeDeliveryClosed ? (
+        onOrderUpdated ? <button type="button" className={`${buttonClass} mt-3`} onClick={onOrderUpdated}>Check Store pickup</button> :
+          <Link className={`${buttonClass} mt-3`} href={deliveryNoticeOrderHref(orderId, undefined, scope === "guest")}>View order</Link>
+      ) : retry ? (
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className={buttonClass} disabled={pending || writesBlocked} onClick={() => void load(retry)}>
             {pending ? "Checking…" : "response" in retry ? "Retry the same reply" : "Check and retry the same date"}

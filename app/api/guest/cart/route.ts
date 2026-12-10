@@ -1,9 +1,11 @@
+import { fetchFromGateway } from "../../../../server/trusted-client-ip.ts";
 import {
   canEditPlainGuestDraft, guestCartDraftDetailQuerySchema, guestCartPostSchema, guestCartRemoveSchema, guestCartTemplateCode, guestCartUpdateSchema,
   isSameGuestCartItem, plainRingCartRequest, readCartRemoveReceipt, readGuestCart, readGuestCartAbandonReceipt, readGuestCartDuplicateReceipt,
   readGuestCartReview, readGuestCartWriteReceipt, sameGuestConfiguration, type GuestCart,
 } from "../../../../lib/catalog/guest-cart.ts";
 import { matchesAccountCartAdd, readAccountCartAddReceipt, readActiveCart } from "../../../../lib/catalog/account-cart.ts";
+import { guestCartClaimConflict } from "../../../../lib/catalog/cart-claim-conflict.ts";
 import { estimatePublicRing, PublicRingEstimateError } from "../../../../lib/catalog/public-ring-estimate.ts";
 import { retailCarePlanCode } from "../../../../lib/catalog/retail-care-plan.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
@@ -22,11 +24,14 @@ class CartUpstreamError extends Error {
   readonly status: number;
   readonly guest: boolean;
   readonly outOfStock: boolean;
-  constructor(status: number, guest: boolean, outOfStock = false) {
+  readonly conflict?: string;
+
+  constructor(status: number, guest: boolean, outOfStock = false, conflict?: string) {
     super(unavailable);
     this.status = status;
     this.guest = guest;
     this.outOfStock = outOfStock;
+    this.conflict = conflict;
   }
 }
 
@@ -73,6 +78,10 @@ function replyToFailure(error: unknown, attemptedWrite: boolean) {
   if (error instanceof CartPriceChanged) return issue(409, "price-changed", error.message);
   if (error instanceof CartExpiredError && !attemptedWrite) return issue(409, "cart-expired", error.message);
   if (error instanceof CartUpstreamError || error instanceof PublicRingEstimateError) {
+    if (error instanceof CartUpstreamError && error.conflict) {
+      const transfer = guestCartClaimConflict(error.conflict);
+      if (transfer) return respond(transfer, 409);
+    }
     if (error instanceof CartUpstreamError && error.outOfStock) return issue(409, "out-of-stock", outOfStockMessage);
     if (error instanceof CartUpstreamError && error.status === 401 && error.guest) {
       return issue(401, "guest-expired", "This guest session has expired.");
@@ -105,7 +114,7 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
   const fetchApi = async (path: string, verb: string, body?: object, guest = false) => {
     signal.throwIfAborted();
     if (session.expiresAt <= Date.now()) throw new CartUpstreamError(401, true);
-    const response = await fetch(config.baseUrl + path, {
+    const response = await fetchFromGateway(config.baseUrl + path, {
       method: verb,
       headers: {
         Accept: "application/json",
@@ -121,7 +130,7 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
     if (!response.ok) {
       if (path.startsWith("/cart/items") && response.status === 409) {
         const message = await readCartConflictMessage(response);
-        throw new CartUpstreamError(response.status, guest, message === "OUT_OF_STOCK" || message.startsWith("OUT_OF_STOCK:"));
+        throw new CartUpstreamError(response.status, guest, message === "OUT_OF_STOCK" || message.startsWith("OUT_OF_STOCK:"), message);
       }
       void response.body?.cancel().catch(() => undefined);
       throw new CartUpstreamError(response.status, guest);
@@ -223,7 +232,7 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
         attemptedWrite = true;
         const result = await duplicateDraft(config.baseUrl, source.draftId, command.requestId,
           { "X-Guest-Session": session.token }, signal).catch((error: unknown) => {
-          if (error instanceof DuplicateDraftUpstreamError) throw new CartUpstreamError(error.status, true);
+          if (error instanceof DuplicateDraftUpstreamError) throw new CartUpstreamError(error.status, true, false, error.conflict);
           throw error;
         });
         const duplicated = readGuestCartDuplicateReceipt(result, source);

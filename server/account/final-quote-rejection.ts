@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { finalQuoteAwaitingConfirmation } from "../../lib/account-final-confirmation.ts";
@@ -83,7 +84,7 @@ export async function rejectAccountFinalQuote(request: Request) {
     return async (path: string, body?: { quoteId: string; reason: string }): Promise<unknown> => {
       signal.throwIfAborted();
       if (accessExpiresAt <= Date.now()) throw new QuoteRejectionUpstreamError(401);
-      const response = await fetch(baseUrl + path, {
+      const response = await fetchFromGateway(baseUrl + path, {
         method: body ? "POST" : "GET", ...(body && { body: JSON.stringify(body) }),
         headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}`, ...(body && { "Content-Type": "application/json" }) },
         cache: "no-store", credentials: "omit", redirect: "error", signal,

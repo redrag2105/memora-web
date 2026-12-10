@@ -21,6 +21,8 @@ Open **My Memora** at the address in `MEMORA_ACCOUNT_ORIGIN`. Point `MEMORA_ACCO
 
 The Google callback stays at `https://api.memora.style/api/v1/auth/google/callback`. Next starts and exchanges the attempt using the Gateway's shared PKCE endpoints `/auth/google/mobile/start` and `/auth/google/mobile/exchange`. The browser opens the returned Gateway authorization URL. The Gateway sends the one-time code to `/api/account/google/callback/{attemptId}` on the web origin. Next exchanges it, establishes the HttpOnly session and restores the intended page. Live acceptance requires the exact web callback base in the running Gateway allowlist. [Google sign-in handoff](docs/BE_GOOGLE_SIGN_IN_HANDOFF.md)
 
+For local Google testing, run `npm run dev`, keep `MEMORA_ACCOUNT_ORIGIN=http://localhost:5176` and open that exact address. The Gateway temporarily allows `http://localhost:5176/api/account/google/callback`. When BE removes the test allowance, Google sign-in must use a deployed HTTPS origin with an approved callback. The production build serves both the start and callback routes.
+
 ## Production deployment
 
 For deployment, place the ignored `.env` beside `compose.yaml`, using [.env.example](.env.example) as its template. Set `IMAGE_TAG` to the reviewed image in your registry. For Account, set `MEMORA_ACCOUNT_ORIGIN` to the real browser-facing HTTPS origin. Use the target environment's private session key. For deployments without Compose, inject the same settings at runtime from the platform's secret store.

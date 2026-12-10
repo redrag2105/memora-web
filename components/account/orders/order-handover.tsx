@@ -11,9 +11,9 @@ export function orderHasHandover(order: { status: string; fulfillmentMode?: stri
     ["READY_FOR_HANDOVER", "COMPLETED"].includes(order.status)));
 }
 
-export function OrderHandover({ order, scope, pickupAvailable, buttonClass, onGuestAccessExpired }: {
+export function OrderHandover({ order, scope, pickupAvailable, buttonClass, onGuestAccessExpired, onOrderUpdated }: {
   order: { id: string; status: string; fulfillmentMode?: string | null };
-  scope: "account" | "guest"; pickupAvailable?: boolean; buttonClass: string; onGuestAccessExpired?: () => void;
+  scope: "account" | "guest"; pickupAvailable?: boolean; buttonClass: string; onGuestAccessExpired?: () => void; onOrderUpdated?: () => void;
 }) {
   const ready = order.status === "READY_FOR_HANDOVER";
   const delivery = order.fulfillmentMode === "DELIVERY" && (ready || order.status === "COMPLETED");
@@ -21,7 +21,7 @@ export function OrderHandover({ order, scope, pickupAvailable, buttonClass, onGu
   return <OrderSection id="order-handover" title={delivery ? "Home delivery" : "Store pickup"}>
     {pickupAvailable && <AccountPickupStatus {...props} pickupReady={ready} onGuestAccessExpired={onGuestAccessExpired} />}
     {delivery && <>
-      {ready && <OrderDeliveryAppointment {...props} scope={scope} />}
+      {ready && <OrderDeliveryAppointment {...props} {...{ scope, onGuestAccessExpired, onOrderUpdated }} />}
       <OrderDeliveryQr {...props} scope={scope} onGuestAccessExpired={onGuestAccessExpired} />
       {ready && <OrderRedeliveryPayment {...props} scope={scope} />}
       <OrderDeliveryRecipient {...props} scope={scope} />

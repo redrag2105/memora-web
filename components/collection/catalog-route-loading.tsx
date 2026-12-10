@@ -53,14 +53,16 @@ export function CatalogRouteLoading({ page }: { page: "collection" | "piece" | "
           </div>
           <Skeleton className="mt-auto h-11 w-full" />
         </div>
-      </div> : <section aria-hidden className={cn("mx-auto grid w-full max-w-[100rem] grid-cols-1 lg:grid-cols-[minmax(0,1.08fr)_minmax(26rem,0.92fr)]", shared && "pt-16")}>
-        <div className="relative grid h-[65svh] min-h-[23rem] place-items-center bg-linear-to-br from-ring-background via-ring-background-warm to-ring-accent/25 lg:h-[calc(100svh-4rem)] lg:min-h-[28rem]">
+      </div> : <section aria-hidden className={cn("mx-auto grid w-full max-w-[100rem] grid-cols-1",
+        shared ? "lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]" : "lg:grid-cols-[minmax(0,1.08fr)_minmax(26rem,0.92fr)]")}>
+        <div className={cn("relative grid min-h-[23rem] place-items-center bg-linear-to-br from-ring-background via-ring-background-warm to-ring-accent/25",
+          shared ? "sm:min-h-[28rem] lg:min-h-[34rem]" : "h-[65svh] lg:h-svh lg:min-h-[28rem]")}>
           <div className="aspect-square w-[min(45%,16rem)] rounded-full border-[clamp(1rem,3vw,2.5rem)] border-ring-primary/8 motion-safe:animate-pulse" />
           <div className="absolute inset-x-4 bottom-5 flex flex-wrap justify-center gap-2 sm:bottom-8">
             {[1, 2, 3, 4, 5].map((slot) => <Skeleton key={slot} className="h-9 w-24 rounded-full" />)}
           </div>
         </div>
-        <div className="border-t border-ring-primary/10 px-[clamp(1.5rem,5vw,3.75rem)] pt-10 pb-20 lg:border-t-0 lg:border-l lg:pt-16">
+        <div className="border-t border-ring-primary/10 px-[clamp(1.5rem,5vw,3.75rem)] pt-10 pb-20 lg:border-t-0 lg:border-l lg:pt-28">
           <Skeleton className="mb-7 h-3 w-36" />
           <Skeleton className="h-[clamp(2.6rem,5.4vw,4.5rem)] w-11/12" />
           <Skeleton className="mt-3 h-[clamp(2.6rem,5.4vw,4.5rem)] w-3/4" />

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Sparkles } from "lucide-react";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { RingDesigner } from "@/components/shop/ring-designer";

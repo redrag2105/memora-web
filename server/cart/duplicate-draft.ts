@@ -1,9 +1,15 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
+import { readCartConflictMessage } from "./stock-conflict.ts";
+
 export class DuplicateDraftUpstreamError extends Error {
   readonly status: number;
 
-  constructor(status: number) {
+  readonly conflict?: string;
+
+  constructor(status: number, conflict?: string) {
     super("The cart copy could not be confirmed.");
     this.status = status;
+    this.conflict = conflict;
   }
 }
 
@@ -16,11 +22,12 @@ export async function duplicateDraft(
   headers.set("Idempotency-Key", requestId);
 
   async function send() {
-    const response = await fetch(url, {
+    const response = await fetchFromGateway(url, {
       method: "POST", headers, cache: "no-store", credentials: "omit", redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(7_000)]),
     });
     if (response.status !== 201) {
+      if (response.status === 409) throw new DuplicateDraftUpstreamError(409, await readCartConflictMessage(response));
       void response.body?.cancel().catch(() => undefined);
       throw new DuplicateDraftUpstreamError(response.status);
     }

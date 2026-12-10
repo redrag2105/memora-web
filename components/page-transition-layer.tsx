@@ -8,7 +8,7 @@ import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 
 const collectionPath = "/collection";
 type NavigationOptions = { replace?: boolean; scroll?: boolean; source?: HTMLAnchorElement | null };
-const PendingNavigationContext = createContext(false);
+const PendingNavigationContext = createContext<string | null>(null);
 const NavigateContext = createContext<((href: string, options?: NavigationOptions) => void) | null>(null);
 
 export function useStorefrontNavigation() {
@@ -82,11 +82,11 @@ function expandFromLink(anchor: HTMLAnchorElement, onCovered: () => void) {
 export function NavigationFeedbackProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [pending, setPending] = useState(false);
+  const [destination, setDestination] = useState<{ from: string; to: string } | null>(null);
   const [isPending, startTransition] = useTransition();
   const circle = useRef<ReturnType<typeof expandFromLink>>(undefined);
-  const showCollectionLoading = isPending && pending && pathname === "/";
-  const collectionVisible = pathname === collectionPath || showCollectionLoading;
+  const pendingPath = isPending && destination?.from === pathname ? destination.to : null;
+  const collectionVisible = pathname === collectionPath || pendingPath === collectionPath;
 
   // The layout effect runs after the destination or its skeleton replaces Home in the DOM.
   useLayoutEffect(() => {
@@ -99,9 +99,13 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
       circle.current?.cancel();
       circle.current = undefined;
     };
-    window.addEventListener("popstate", stop);
+    const restoreHistory = () => {
+      stop();
+      setDestination(null);
+    };
+    window.addEventListener("popstate", restoreHistory);
     return () => {
-      window.removeEventListener("popstate", stop);
+      window.removeEventListener("popstate", restoreHistory);
       stop();
     };
   }, []);
@@ -109,7 +113,8 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
   const navigate = useCallback((href: string, { replace, scroll, source }: NavigationOptions = {}) => {
     circle.current?.cancel();
     const openDestination = () => {
-      setPending(true);
+      const to = new URL(href, window.location.href).pathname;
+      setDestination(to === pathname ? null : { from: pathname, to });
       startTransition(() => {
         if (replace) router.replace(href, { scroll });
         else router.push(href, { scroll });
@@ -117,11 +122,11 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
     };
     circle.current = source && !prefersReducedMotion() ? expandFromLink(source, openDestination) : undefined;
     if (!circle.current) openDestination();
-  }, [router]);
+  }, [pathname, router]);
 
   return (
     <NavigateContext.Provider value={navigate}>
-      <PendingNavigationContext.Provider value={showCollectionLoading}>{children}</PendingNavigationContext.Provider>
+      <PendingNavigationContext.Provider value={pendingPath}>{children}</PendingNavigationContext.Provider>
     </NavigateContext.Provider>
   );
 }

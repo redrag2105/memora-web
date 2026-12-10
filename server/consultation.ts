@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "./trusted-client-ip.ts";
 import { z } from "zod";
 import {
   consultationAnswer, consultationConversationLimit, consultationConversations, consultationCreated,
@@ -105,7 +106,7 @@ export async function handleConsultation(request: Request, writing: boolean, { a
     if (audience === "guest") headers.set("X-Guest-Session", actor.token);
     else headers.set("Authorization", `Bearer ${actor.token}`);
     if (writing) headers.set("Content-Type", "application/json");
-    const response = await fetch(config.baseUrl + upstreamPath, {
+    const response = await fetchFromGateway(config.baseUrl + upstreamPath, {
       method: writing ? "POST" : "GET",
       headers,
       body: writing ? JSON.stringify(body) : undefined,

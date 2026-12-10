@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { checkoutDeliveryPlace, deliveryAddressInput, readDeliveryAddressLookup, readReviewedDeliveryPlace } from "../../lib/delivery-address-lookup.ts";
 import { isGuestCartEnabled } from "../guest/config.ts";
 import { guestOrdersJson as json, guestOrdersRequest, readGuestOrdersBody } from "../guest/orders-http.ts";
@@ -57,7 +58,7 @@ export async function deliveryAddressLookup(request: Request, scope: "account" |
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8000)]);
     signal.throwIfAborted();
     if (expiresAt <= Date.now()) return json({ error: accessError }, 401);
-    const response = await fetch(config.baseUrl + path, { headers, credentials: "omit", redirect: "error", cache: "no-store", signal });
+    const response = await fetchFromGateway(config.baseUrl + path, { headers, credentials: "omit", redirect: "error", cache: "no-store", signal });
     if (response.status !== 200) {
       void response.body?.cancel().catch(() => undefined);
       if (response.status === 401 || response.status === 403) return json({ error: accessError }, response.status);

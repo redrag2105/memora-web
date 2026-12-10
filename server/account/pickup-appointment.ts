@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   accountPickupProgressSchema, pickupAppointmentInput, pickupAppointmentResponse,
@@ -33,10 +34,12 @@ export function pickupBookingFields(progress: Progress, orderId: string, secret:
 
 class PickupUpstreamError extends Error {
   readonly status: number;
+  readonly holiday: boolean;
 
-  constructor(status: number) {
+  constructor(status: number, holiday = false) {
     super(unavailable);
     this.status = status;
+    this.holiday = holiday;
   }
 }
 
@@ -64,14 +67,15 @@ export async function pickupAppointmentRoute(request: Request, config: AccountCo
     return async (record: string, body?: { date: string; expectedAppointmentId: string | null }) => {
       signal.throwIfAborted();
       if (expiresAt <= Date.now()) throw new PickupUpstreamError(401);
-      const response = await fetch(baseUrl + record, {
+      const response = await fetchFromGateway(baseUrl + record, {
         cache: "no-store", credentials: "omit", redirect: "error", signal,
         headers: { ...credentials, Accept: "application/json", ...(body && { "Content-Type": "application/json" }) },
         ...(body && { method: "PUT", body: JSON.stringify(body) }),
       });
       if (response.status !== 200) {
-        void response.body?.cancel().catch(() => undefined);
-        throw new PickupUpstreamError(response.status);
+        const rejectedDate = body && response.status === 400 ? await response.json().catch(() => null) : null;
+        if (!response.bodyUsed) void response.body?.cancel().catch(() => undefined);
+        throw new PickupUpstreamError(response.status, rejectedDate?.message === "PICKUP_DATE_NOT_AVAILABLE");
       }
       return response.json();
     };
@@ -118,6 +122,8 @@ export async function pickupAppointmentRoute(request: Request, config: AccountCo
     receipt = pickupAppointmentResponse.safeParse(result).data?.data;
   } catch (error) {
     if (error instanceof PickupUpstreamError) {
+      if (error.holiday) return json({ code: "PICKUP_DATE_NOT_AVAILABLE",
+        error: "The Store is closed on that holiday. Refresh the available dates to choose another day." }, 409);
       if ([400, 409, 422].includes(error.status)) return json({ error: stale }, 409);
       if ([401, 403, 404, 429].includes(error.status)) return readError(error);
     }

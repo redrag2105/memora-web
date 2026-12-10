@@ -80,7 +80,10 @@ export async function loadStudioCollections(chapter?: StudioChapter) {
     }
     const collection: StudioCollection = {
       id, name: getCollectionChapterById(id)?.title ?? result.material.name, material: result.material.materialCode,
-      pieces: result.matches.map((ring) => ({ id: ring.id, name: ring.name, image: publicRingGallery(ring)[0] })),
+      pieces: result.matches.map((ring) => ({
+        id: ring.id, name: ring.name, templateCode: storefrontTemplateCodeSchema.safeParse(ring.templateCode).data,
+        image: publicRingGallery(ring)[0],
+      })),
     };
     return { collection, incomplete: result.uncheckedCount > 0 };
   }));

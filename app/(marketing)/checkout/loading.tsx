@@ -1,4 +1,4 @@
-import { CheckoutLoading } from "@/components/cart/checkout-page";
+import { CheckoutLoading } from "@/components/cart/checkout-loading";
 
 export default function Loading() {
   return <CheckoutLoading />;

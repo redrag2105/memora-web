@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readAccountOrderDetail, readOrderRings } from "../../../../../lib/account-orders.ts";
 import {
@@ -49,7 +50,7 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
   async function read(path: string, body?: object, method = body ? "POST" : "GET"): Promise<unknown> {
     signal.throwIfAborted();
     if (accessExpiresAt <= Date.now()) throw new AccountUpstreamError(401);
-    const response = await fetch(baseUrl + path, {
+    const response = await fetchFromGateway(baseUrl + path, {
       method,
       headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}`,
         ...(body && { "Content-Type": "application/json" }) },

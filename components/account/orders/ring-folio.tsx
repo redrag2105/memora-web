@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import { useRef, useState, type Ref } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
@@ -82,9 +82,9 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
   const [dirtyDraftVersion, setDirtyDraftVersion] = useState<string>();
   const [dirtyRecordingVersion, setDirtyRecordingVersion] = useState<string>();
   const [leave, setLeave] = useState<{ run: () => void }>();
+  const navigate = useStorefrontNavigation();
   const [writing, setWriting] = useState(false);
   const [editorReset, setEditorReset] = useState(0);
-  const router = useRouter();
   const panel = useRef<HTMLDivElement>(null);
   const { order, ring, designEdit } = result;
   const current = currentRingVersion(result, order.id, ring.id);
@@ -172,7 +172,7 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
             <AccountSourceProcessing key={current.id} orderId={order.id} ringId={ring.id} versionId={current.id} buttonClass={actionClass} />
             {current.personalizationPackage === "FINGERPRINT" && <>
               <AccountRingConstraints orderId={order.id} ringId={ring.id} versionId={current.id} buttonClass={actionClass} />
-              <button type="button" className={`${actionClass} mt-3`} onClick={() => go(() => router.push(
+              <button type="button" className={`${actionClass} mt-3`} onClick={() => go(() => navigate?.(
                 `/orders/${order.id}/personalize?${new URLSearchParams({ ring: ring.id, version: current.id, return: location.pathname + location.search })}`))}>
                 Check Fingerprint placement
               </button>

@@ -34,7 +34,7 @@ async function submit(body: object, signal: AbortSignal): Promise<unknown> {
     cache: "no-store", credentials: "same-origin", signal,
   });
   let response = await request();
-  if (response.status === 401 && (await accountClient.session()).state === "signed-in") response = await request();
+  if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") response = await request();
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     const value = payload as { error?: unknown; code?: unknown } | null | undefined;

@@ -18,8 +18,12 @@ function isPhotoKey(assetKey: unknown, cardId: string): assetKey is string {
 }
 
 export function signedMemoryAssetUrl(value: unknown, assetKey: string) {
+  return signedMemoraStorageAssetUrl(value, `/${storageBucket}/${assetKey}`);
+}
+
+export function signedMemoraStorageAssetUrl(value: unknown, pathname: string) {
   const url = typeof value === "string" && value.length <= 2048 ? URL.parse(value) : null;
-  if (!url || url.origin !== origin || url.pathname !== `/${storageBucket}/${assetKey}` ||
+  if (!url || url.origin !== origin || url.pathname !== pathname ||
       url.hash || url.username || url.password) return;
   const query = url.searchParams;
   const fields = ["X-Amz-Algorithm", "X-Amz-Signature", "X-Amz-Date", "X-Amz-Expires"];

@@ -8,14 +8,15 @@ import { RouteReveal } from "./route-reveal";
 import { storefrontPolicy } from "@/lib/ui/storefront-navigation";
 import { cn } from "@/lib/utils";
 import { usePendingStorefrontRoute } from "@/components/page-transition-layer";
-import { CollectionSplitLoading } from "@/components/collection/collection-split-loading";
+import { StorefrontRouteLoading } from "./storefront-route-loading";
 
 export function StorefrontFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const skeleton = usePendingStorefrontRoute();
+  const pendingPath = usePendingStorefrontRoute();
+  const skeleton = pendingPath === "/" ? null : pendingPath;
   const policy = storefrontPolicy(pathname);
   const { navbar, footer } = policy;
-  const visiblePath = skeleton ? "/collection" : pathname;
+  const visiblePath = skeleton ?? pathname;
   const visibleNavbar = storefrontPolicy(visiblePath).navbar;
   return <>
     {visibleNavbar !== "none" && <>
@@ -25,7 +26,7 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
       <Navbar pathname={visiblePath} />
     </>}
     <div id="storefront-content" tabIndex={-1} inert={Boolean(skeleton)} className={cn(
-      navbar === "reserved" && "scroll-mt-16 bg-ring-background pt-16",
+      navbar === "reserved" && "scroll-mt-16 bg-customer-page pt-16",
       navbar === "reserved" && footer !== "frame" && "[--customer-page-min-height:calc(100dvh-4rem)]",
       footer === "frame" && "flex min-h-dvh flex-col bg-customer-page [--customer-page-min-height:0px]",
     )}>
@@ -34,11 +35,14 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
       </RouteReveal>
       {policy.footer === "frame" && <SiteFooter animate={false} curveFill={policy.footerCurveFill} />}
     </div>
-    {skeleton && <div id="storefront-loading" tabIndex={-1} data-route-pending="/collection" className={cn(
-      "fixed inset-0 z-[45] overflow-y-auto overscroll-contain bg-ring-background",
-      visibleNavbar === "reserved" && "pt-16",
+    {pendingPath === "/" && <div className="pointer-events-none fixed inset-x-0 top-0 z-[51] h-0.5 bg-ring-accent" role="status">
+      <span className="sr-only">Opening home…</span>
+    </div>}
+    {skeleton && <div id="storefront-loading" tabIndex={-1} data-route-pending={skeleton} className={cn(
+      "fixed inset-0 z-[45] overflow-y-auto overscroll-contain",
+      visibleNavbar === "reserved" ? "bg-customer-page pt-16" : "bg-ring-background",
     )}>
-      <CollectionSplitLoading />
+      <StorefrontRouteLoading pathname={skeleton} />
     </div>}
   </>;
 }

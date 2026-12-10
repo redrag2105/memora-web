@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   deliveryChallengeReceipt, deliveryProgress, deliveryQrInput, deliveryReplacementReceipt, deliverySession, orderForDeliveryQr,
@@ -67,7 +68,7 @@ export async function deliveryQrRoute(request: Request, scope: "account" | "gues
   const authorization: Record<string, string> = scope === "guest" ? { "X-Guest-Access": credential } : { Authorization: `Bearer ${credential}` };
   async function call(relativePath: string, body?: object, status = 200) {
     if (sessionExpiry <= Date.now()) throw new UpstreamError(401);
-    const response = await fetch(baseUrl + relativePath, {
+    const response = await fetchFromGateway(baseUrl + relativePath, {
       method: body ? "POST" : "GET",
       headers: { Accept: "application/json", ...(body && { "Content-Type": "application/json" }),
         ...authorization },

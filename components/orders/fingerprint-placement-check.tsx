@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { buttonVariants } from "@/components/ui/button";
-import { useRouter } from "next/navigation";
+import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { accountSignInHref } from "@/lib/account-destination";
 import { CustomerAccess } from "@/components/ui/customer-access";
@@ -50,14 +50,14 @@ function readNumeric(fields: FormData, name: string) {
 export function FingerprintPlacementCheck({ orderId, ringId, versionId, designHref }: {
   orderId: string; ringId: string; versionId: string; designHref: string;
 }) {
-  const router = useRouter();
+  const navigate = useStorefrontNavigation();
   const [context, setContext] = useState<Context>({ state: "loading" });
   const [check, setCheck] = useState<Check>({ state: "idle" });
   const [dirty, setDirty] = useState(false);
   const [leave, setLeave] = useState<{ run: () => void }>();
   const activeRequest = useRef<AbortController | null>(null);
   const allowNavigation = useDirtyOrderNavigation(dirty, (run) => setLeave({ run }));
-  const backToDesign = () => backToRingFolio(designHref, () => router.push(designHref));
+  const backToDesign = () => backToRingFolio(designHref, () => navigate?.(designHref));
 
   const load = useCallback(async () => {
     activeRequest.current?.abort();
@@ -73,7 +73,7 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId, designHr
     });
     try {
       let response = await request();
-      if (response.status === 401 && (await accountClient.session()).state === "signed-in") {
+      if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") {
         signal.throwIfAborted();
         response = await request();
       }

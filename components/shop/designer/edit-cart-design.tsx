@@ -22,7 +22,7 @@ export function EditCartDesign({ draftId, scope }: { draftId: string; scope: "gu
           cache: "no-store", credentials: "same-origin", redirect: "error", signal,
         });
         let response = await read();
-        if (scope === "account" && response.status === 401 && (await accountClient.session()).state === "signed-in") {
+        if (scope === "account" && response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") {
           response = await read();
         }
         const payload = await response.json();

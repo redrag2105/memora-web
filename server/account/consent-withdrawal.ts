@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { readAccountOrderDetail, readOrderConsentRecords, readOrderRings, type OrderConsentRecord } from "../../lib/account-orders.ts";
@@ -54,7 +55,7 @@ export async function withdrawAccountOrderConsent(request: Request) {
   const consentPath = `${orderPath}/consents`;
   const send = (path: string, method: "GET" | "POST") => {
     if (accessExpiresAt <= Date.now()) throw new ConsentReadError(401);
-    return fetch(config.baseUrl + path, {
+    return fetchFromGateway(config.baseUrl + path, {
       method, cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.any([request.signal, AbortSignal.timeout(6000)]),
       headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}` },
     });

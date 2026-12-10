@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { accountClient } from "@/lib/account-client";
@@ -39,7 +39,7 @@ export function AccountDocumentDownload({ orderId, transactionId, className, gue
       });
       let response = await request();
       if (!guest && response.status === 401) {
-        const session = await accountClient.session();
+        const session = await accountClient.recoverSession();
         signal.throwIfAborted();
         if (session.state === "signed-out") {
           setError(signIn);

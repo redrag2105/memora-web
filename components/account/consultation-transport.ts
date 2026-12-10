@@ -23,7 +23,7 @@ export async function requestConsultation<T>(
   });
   let response = await request();
   if (response.status === 401 && audience === "account") {
-    const session = await accountClient.session();
+    const session = await accountClient.recoverSession();
     signal.throwIfAborted();
     if (session.state === "signed-out") throw new ConsultationError(401);
     // A renewed browser session may belong to a different account. Retry reads only.

@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { z } from "zod";
 import { checkoutTicket } from "../../../../../lib/catalog/cart-order.ts";
 import { guestCheckoutBinding, readCheckoutReview } from "../../../../../server/cart/checkout-review.ts";
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
     ? { contactEmail: command.email }
     : { challengeId: session?.credential, otp: command.otp };
   try {
-    const response = await fetch(`${config.baseUrl}/identities/guest/verify/${command.action}`, {
+    const response = await fetchFromGateway(`${config.baseUrl}/identities/guest/verify/${command.action}`, {
       method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json",
         ...(savedBinding && guestCart && { "X-Guest-Session": guestCart.token }) },
       body: JSON.stringify(body), credentials: "omit", redirect: "error", cache: "no-store",

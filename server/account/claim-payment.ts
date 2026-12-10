@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   canReadSettledServicePayment, canReviewClaimQuote, claimPageHref, matchesClaimSelection, readClaimQuoteReview, readClaimQuotes, readOwnedClaim,
@@ -38,7 +39,7 @@ export async function claimPaymentRoute(request: Request, audience: ClaimAudienc
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(body ? 12_000 : 5_000)]);
     signal.throwIfAborted();
     if (expiresAt <= Date.now()) throw new GuestOrderUpstreamError(401);
-    const response = await fetch(baseUrl + path + suffix, {
+    const response = await fetchFromGateway(baseUrl + path + suffix, {
       method: body ? "POST" : "GET", body: body && JSON.stringify(body), signal,
       headers: body ? new Headers([...credentials, ["Content-Type", "application/json"]]) : credentials,
       credentials: "omit", redirect: "error", cache: "no-store",

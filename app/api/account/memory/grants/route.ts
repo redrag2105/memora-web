@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { z } from "zod";
 import { readOwnedMemoryCard } from "../../../../../lib/memory-cards.ts";
 import {
@@ -42,7 +43,7 @@ function upstream(request: Request, baseUrl: string, accessToken: string, access
   return async function send(path: string, method: "GET" | "DELETE" | "POST" = "GET", invitation?: { granteeEmail: string; ttlDays: number }) {
     signal.throwIfAborted();
     if (accessExpiresAt <= Date.now()) throw new MemoryGrantError(401);
-    const response = await fetch(baseUrl + path, {
+    const response = await fetchFromGateway(baseUrl + path, {
       method,
       headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}`, ...(invitation && { "Content-Type": "application/json" }) },
       ...(invitation && { body: JSON.stringify(invitation) }),

@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../server/trusted-client-ip.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
 import { isGuestCartEnabled, isGuestConsultationEnabled } from "../../../../server/guest/config.ts";
 import { guestSessionCookie, readGuestSession, readGuestSessionOffer } from "../../../../server/guest/session.ts";
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
   if (!restart && readGuestSession(request.headers.get("Cookie"), config.secret)) return json({ ready: true });
 
   try {
-    const response = await fetch(config.baseUrl + "/identities/guest/sessions", {
+    const response = await fetchFromGateway(config.baseUrl + "/identities/guest/sessions", {
       method: "POST", headers: { Accept: "application/json" },
       credentials: "omit", cache: "no-store", redirect: "error",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),

@@ -1,19 +1,22 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useRouter } from "next/navigation";
+import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import { ArrowRight, Check } from "lucide-react";
 import { z } from "zod";
 import { OrderDeliveryAddress } from "@/components/account/order-delivery-address";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
-import { cartOrderReceipt, checkoutEmail, checkoutRecipient, type CheckoutNotice } from "@/lib/catalog/cart-order";
+import { cartOrderReceipt, checkoutEmail, checkoutPriceReview, checkoutRecipient, type CheckoutNotice, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
+import { formatVND } from "@/lib/formatters";
+import { guestOrderSyncHref, guestOrderSyncRequired } from "@/lib/guest-order-sync";
 import type { checkoutDeliveryReview } from "@/lib/delivery-address-lookup";
 import { cn } from "@/lib/utils";
 import { customerUi } from "@/lib/ui/memora-tw";
 
-const errorSchema = z.object({ code: z.string().optional(), error: z.string().max(250) });
+const errorSchema = z.object({ code: z.string().optional(), error: z.string().max(250), priceReview: checkoutPriceReview.optional() });
 const verified = z.object({ ok: z.literal(true) });
 const field = customerUi.control;
 const secondary = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
@@ -30,21 +33,25 @@ const recipientFields = [
 async function post(path: string, body: unknown) {
   const response = await fetch(path, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-    credentials: "same-origin", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(25_000),
+    credentials: "same-origin", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(35_000),
   });
   const payload: unknown = await response.json().catch(() => null);
   return { response, payload, error: errorSchema.safeParse(payload).data };
 }
 
-export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, signInHref }: {
+export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sharedPackage, signInHref, priceReview, onPriceReview }: {
   scope: "account" | "guest"; ticket: string;
   preP1Notice?: CheckoutNotice;
   sharedPackage?: "FINGERPRINT" | "SOUNDWAVE";
   signInHref?: string;
+  priceReview?: CheckoutPriceReview;
+  onPriceReview: (review: CheckoutPriceReview) => void;
 }) {
   const router = useRouter();
+  const navigate = useStorefrontNavigation();
   const guest = scope === "guest";
   const ordersHref = guest ? "/order-status?view=guest" : "/order-status";
+  const ticket = priceReview && "checkoutTicket" in priceReview ? priceReview.checkoutTicket : originalTicket;
   const [recipient, setRecipient] = useState({ recipientName: "", recipientPhone: "", recipientEmail: "" });
   const [touched, setTouched] = useState<Partial<Record<keyof Recipient, boolean>>>({});
   const [otp, setOtp] = useState("");
@@ -61,6 +68,7 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
   const [retry, setRetry] = useState<Recipient>();
   const [stale, setStale] = useState(false);
   const [signIn, setSignIn] = useState(false);
+  const [needsGuestSync, setNeedsGuestSync] = useState(false);
   const [placed, setPlaced] = useState<{ href: string; number: string }>();
   const busy = useRef(false);
   const success = useRef(false);
@@ -111,6 +119,7 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
 
   async function placeOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (stale) return;
     const details = retry ?? checkoutRecipient.safeParse(recipient).data;
     if (!details) {
       setTouched({ recipientName: true, recipientPhone: true, recipientEmail: true });
@@ -147,9 +156,18 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
           const params = new URLSearchParams({ order: order.orderId, ...(guest && { view: "guest" }) });
           const href = `/order-status?${params}`;
           setPlaced({ href, number: order.orderNo });
-          router.replace(href);
+          if (navigate) navigate(href, { replace: true });
+          else router.replace(href);
           return;
         }
+        if (response.status === 409 && error?.code === "price-changed" && error.priceReview) {
+          setRetry(undefined);
+          onPriceReview(error.priceReview);
+          if ("updateDraftIds" in error.priceReview) setStale(true);
+          setError(error.error);
+          return;
+        }
+        if (error?.code === guestOrderSyncRequired) { setStale(true); setNeedsGuestSync(true); }
         if (error?.code && ["cart-changed", "out-of-stock", "review-expired", "account-session", "notice-changed"].includes(error.code)) setStale(true);
         if (!guest && response.status === 401) {
           setStale(true);
@@ -170,7 +188,8 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
   }
 
   const emailVerified = guest && verifiedEmail === checkoutEmail.safeParse(recipient.recipientEmail).data;
-  const blocked = stale ? "Review your order status or return to Cart before trying again."
+  const updates = priceReview && "updateDraftIds" in priceReview ? priceReview : undefined;
+  const blocked = stale ? updates ? "Save the updated ring estimates to continue." : "Review your order status or return to Cart before trying again."
     : guest && !emailVerified ? "Verify your email to place the order."
       : !fulfillmentMode ? "Choose how you’d like to receive the order."
         : fulfillmentMode === "DELIVERY" && !delivery ? "Choose a delivery address to continue."
@@ -270,13 +289,20 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
           </fieldset>}
           {notice && <CustomerNotice tone="success">{notice}</CustomerNotice>}
           {error && <CustomerNotice tone="error">{error}</CustomerNotice>}
+          {needsGuestSync && <Link href={guestOrderSyncHref("/cart")} className={secondary}>Sync guest orders</Link>}
+          {priceReview && <p role="status" className="text-sm font-medium">
+            Updated total {formatVND("checkoutQuote" in priceReview ? priceReview.checkoutQuote.finalTotal : priceReview.currentTotal)}
+          </p>}
+          {updates?.updateDraftIds.map((draftId, index) => <Link key={draftId} className={recovery} href={`/design/edit/${draftId}?scope=${scope}`}>
+            {updates.updateDraftIds.length === 1 ? "Edit ring" : `Edit affected ring ${index + 1}`}
+          </Link>)}
           {signIn && signInHref && <Link href={signInHref} className={recovery}>Sign in again</Link>}
           {(retry || stale) && <Link href={ordersHref} className={recovery}>Check Orders</Link>}
           <div className="grid gap-2 border-t border-customer-border/35 pt-4">
             <Button type="submit" variant="customer-primary" size="customer-lg" className="w-full sm:w-fit sm:min-w-52"
               disabled={pending || Boolean(blocked)} pending={pending && !blocked} pendingLabel="Placing order…"
               aria-describedby={blocked ? `${formId}-requirements` : undefined}>
-              {retry ? "Retry this order" : "Place order"}
+              {retry ? "Retry this order" : priceReview && !updates ? "Confirm new price and place order" : "Place order"}
             </Button>
             {blocked && <p id={`${formId}-requirements`} className="text-sm leading-relaxed text-customer-muted">{blocked}</p>}
           </div>

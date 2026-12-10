@@ -40,7 +40,7 @@ Mở [Collection](http://localhost:5176/collection), [Cart](http://localhost:517
 | --- | --- |
 | Collection, Studio và xem giá | Dùng Gateway công khai như đoạn trên. Nếu đội có Gateway test riêng, điền URL kết thúc bằng `/api/v1` vào hai biến API để cùng đọc một bộ dữ liệu. |
 | Đăng nhập bằng email và mật khẩu | Dùng tài khoản khách test tại Gateway đang cấu hình. Mở My Memora để đăng nhập. |
-| Đăng nhập bằng Google | Dùng bản web HTTPS và Gateway đã cho phép đúng callback `<MEMORA_ACCOUNT_ORIGIN>/api/account/google/callback`. Thử từ Checkout hoặc Order Status để đối chiếu trang quay lại. Xem [luồng bàn giao phiên Web](BE_GOOGLE_SIGN_IN_HANDOFF.md) để kiểm tra allowlist trước. |
+| Đăng nhập bằng Google | Dùng đúng `http://localhost:5176` khi Gateway còn mở callback local để test. Trên bản deploy, dùng origin HTTPS đã đăng ký. Thử từ Checkout hoặc Order Status để đối chiếu trang quay lại. Xem [luồng bàn giao phiên Web](BE_GOOGLE_SIGN_IN_HANDOFF.md). |
 | Tạo đơn, email OTP hoặc PayOS | Dùng Gateway test và dữ liệu do đội cung cấp. Chọn đúng tài khoản hoặc email test trước khi chạy luồng ghi đơn và thanh toán. |
 | Tải audio SoundWave | Điền `MEMORA_ACCOUNT_SOUNDWAVE_STORAGE_ORIGIN` bằng origin HTTPS của `uploadUrl` do Gateway test trả về, ví dụ `https://storage.memora.style` nếu đúng host được cấp. Storage cần cho phép browser gửi `PUT` từ origin của web test. Khi chỉ kiểm thử các luồng khác, có thể để biến này trống. |
 

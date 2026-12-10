@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowRight, Bookmark, Pencil } from "lucide-react";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { canSelectAccountRing, cartCheckoutBlock, displayedCartEstimate, selectAllState, selectedCartEstimate } from "@/lib/catalog/cart-selection";
@@ -14,6 +14,7 @@ import { DesignCodeTicket } from "@/components/cart/design-code-ticket";
 import { useAccountCart } from "@/components/cart/use-account-cart";
 import { useCartPrices, type CartPrice } from "@/components/cart/use-cart-prices";
 import { exactCheckoutDraftIds, studioCartHref } from "@/lib/catalog/studio-retail";
+import { guestOrderSyncHref } from "@/lib/guest-order-sync";
 import { accountSignInHref } from "@/lib/account-destination";
 import { guestCartPendingLabels, useGuestCart } from "@/components/cart/use-guest-cart";
 import {
@@ -77,7 +78,8 @@ export default function CartPage() {
           <StudioCartFeedback />
           {feedback && <p ref={feedbackRef} tabIndex={feedback.focus ? -1 : undefined}
             role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-customer-error")}>{feedback.message}</p>}
-          {feedback?.error && <button type="button" className={cartAction} disabled={cartLocked}
+          {feedback?.needsGuestSync && <Link href={guestOrderSyncHref("/cart")} className={cartAction}>Sync guest orders</Link>}
+          {feedback?.error && !feedback.needsGuestSync && <button type="button" className={cartAction} disabled={cartLocked}
             onClick={() => void refresh()}>Refresh cart</button>}
           {refreshing && <p role="status" className="text-sm text-customer-muted">Refreshing your cart…</p>}
           {changing && <p role="status" className="text-sm text-customer-muted">

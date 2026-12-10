@@ -41,7 +41,7 @@ export function AccountSoundwaveSource({ orderId, ringId, versionId, buttonClass
     });
     try {
       let response = await request();
-      if (response.status === 401 && (await accountClient.session()).state === "signed-in") {
+      if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") {
         signal.throwIfAborted();
         response = await request();
       }

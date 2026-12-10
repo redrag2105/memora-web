@@ -1,19 +1,21 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { AccountField as Field, accountPrimaryButton as primaryButton, accountTextButton as textButton } from "@/components/account/account-form";
 import { buttonVariants } from "@/components/ui/button";
 import { CustomerLoading, CustomerNotice } from "@/components/ui/customer-feedback";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { accountClient, accountSessionChanged, getAccountSessionChannel, type SettledAccountSession } from "@/lib/account-client";
+import { accountRegistrationSchema } from "@/lib/account-registration";
+import { GuestOrderSyncLink } from "./guest-order-sync";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { AccountAuthForm, screens, type Mode } from "./account-auth-form";
 
 
 type Action = Mode | "resend" | "logout" | "profile" | "phone" | "password" | "disconnect-google" | "logout-all";
-type Feedback = { kind: "error" | "status"; message: string };
+type Feedback = { kind: "error"; message: string; field?: string } | { kind: "status"; message: string };
 
 const destructiveButton = buttonVariants({ variant: "customer-destructive", size: "customer" });
 const secondaryButton = buttonVariants({ variant: "customer-secondary", size: "customer" });
@@ -36,6 +38,8 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
   const [pending, setPending] = useState<Action | null>(null);
   const [openingGoogle, setOpeningGoogle] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const feedbackId = useId();
+  const invalidField = mode === "register" && feedback?.kind === "error" ? feedback.field : undefined;
   const heading = useRef<HTMLHeadingElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const requests = useRef({ revision: 0, mutating: false, receivedChange: false });
@@ -158,15 +162,20 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
       });
       return;
     }
-    const fullName = String(fields.get("fullName") ?? "").trim();
-    const confirmPassword = String(fields.get("confirmPassword") ?? "");
-    if (!fullName || password !== confirmPassword) {
-      setFeedback({ kind: "error", message: !fullName ? "Enter your full name." : "Your passwords do not match." });
-      form.querySelector<HTMLInputElement>(!fullName ? '[name="fullName"]' : '[name="confirmPassword"]')?.focus();
+    const registration = accountRegistrationSchema.safeParse({
+      email: contactEmail, fullName: String(fields.get("fullName") ?? ""), password,
+      confirmPassword: String(fields.get("confirmPassword") ?? ""),
+    });
+    if (!registration.success) {
+      const { path, message } = registration.error.issues[0];
+      const field = String(path[0] ?? "");
+      setFeedback({ kind: "error", message, field });
+      const input = form.elements.namedItem(field);
+      if (input instanceof HTMLInputElement) input.focus();
       return;
     }
     await perform(mode, async () => {
-      const result = await accountClient.register({ email: contactEmail, fullName, password, confirmPassword });
+      const result = await accountClient.register(registration.data);
       chooseMode("verify");
       setEmail(contactEmail);
       setFeedback({ kind: "status", message: codeNotice(result.expiresInSeconds) });
@@ -269,7 +278,7 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
           {title}
         </CustomerPageHeading>
 
-        {feedback && <CustomerNotice tone={feedback.kind === "error" ? "error" : "neutral"} className="mt-3">{feedback.message}</CustomerNotice>}
+        {feedback && <CustomerNotice id={feedbackId} tone={feedback.kind === "error" ? "error" : "neutral"} className="mt-3">{feedback.message}</CustomerNotice>}
         {sessionError && !checking && <CustomerNotice tone="error" className="mt-3">{sessionError}</CustomerNotice>}
 
         {!session ? (
@@ -304,6 +313,7 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
               </fieldset>
             </form>
             <div className="mt-6 grid gap-2 border-t border-customer-border/25 pt-4">
+              <GuestOrderSyncLink />
               <Link href="/order-status" className={textButton}>Orders</Link>
               <Link href="/account/claims" className={textButton}>Claims</Link>
               <Link href="/account/memory" className={textButton}>My Memories</Link>
@@ -359,6 +369,7 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
           </>
         ) : (
           <AccountAuthForm mode={mode} pending={pending} hasFeedback={Boolean(feedback)} openingGoogle={openingGoogle}
+            feedbackId={feedbackId} invalidField={invalidField} clearFieldError={() => setFeedback(null)}
             setOpeningGoogle={setOpeningGoogle} email={email} emailInput={emailInput} setEmail={setEmail} submit={submit}
             resendCode={resendCode} chooseMode={chooseMode} googleAvailable={googleAvailable} destination={destination} />
         )}

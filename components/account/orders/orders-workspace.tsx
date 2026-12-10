@@ -1,11 +1,13 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useRef } from "react";
+import { z } from "zod";
 import { AccountOrders } from "@/components/account/account-orders";
 import { GuestOrders } from "@/components/account/guest-orders";
 import { buttonVariants } from "@/components/ui/button";
 import { readOrderStatusSelection } from "@/lib/account-orders";
+import { deliveryNoticeOrderHref } from "@/lib/delivery-appointment";
 import { upstreamOrderStatus } from "@/lib/orders/order-customer-status";
 import { needsOrderHistory, readGalleryQuery } from "@/lib/orders/order-gallery-query";
 import { guestClaimsReturn } from "@/lib/orders/order-return";
@@ -22,10 +24,13 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
     Array.from(params).filter(([key]) => params.getAll(key).length === 1),
   ));
   const { orderId, ringId, paymentId, transactionId, claim } = parsed;
+  const notice = params.getAll("notice");
+  const deliveryNoticeId = orderId && notice.length === 1 && !ringId && !paymentId && !transactionId && !claim
+    ? z.uuid().safeParse(notice[0]).data?.toLowerCase() : undefined;
   const gallery = readGalleryQuery(params);
   const status = needsOrderHistory(gallery) ? undefined : upstreamOrderStatus(gallery.tab);
   const detail = useRef<HTMLDivElement>(null);
-  const key = [orderId, ringId, paymentId, transactionId, claim].join("/");
+  const key = [orderId, ringId, paymentId, transactionId, claim, deliveryNoticeId].join("/");
   const taskKey = params.has("task") ? [params.get("task"), params.get("quote"), params.get("quoteVersion")].join("/") : "";
   const previousTask = useRef(taskKey);
   const returnTo = guest && !orderId && params.getAll("return").length === 1 ? guestClaimsReturn(params.get("return") ?? undefined) : undefined;
@@ -59,7 +64,8 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
           </nav>
           {guestEnabled && (
             <nav aria-label="Orders access" className="flex flex-wrap gap-x-2">
-              <Link href={guest ? "/order-status" : "/order-status?view=guest"} prefetch={false} className={accessLink}>
+              <Link href={orderId && deliveryNoticeId ? deliveryNoticeOrderHref(orderId, deliveryNoticeId, !guest) :
+                guest ? "/order-status" : "/order-status?view=guest"} prefetch={false} className={accessLink}>
                 {guest ? "View account orders" : "Track a guest order"}
               </Link>
               {guest && <Link href="/account/claims?view=guest" prefetch={false} className={accessLink}>View guest claims</Link>}
@@ -67,9 +73,10 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
           )}
         </div>
         <div ref={detail}>
-          {guest ? <GuestOrders key={`guest-${orderId ?? "list"}`} initialOrderId={orderId} initialStatus={status} returnTo={returnTo} /> :
+          {guest ? <GuestOrders key={`guest-${orderId ?? "list"}-${deliveryNoticeId ?? ""}`} initialOrderId={orderId}
+            initialStatus={status} deliveryNoticeId={deliveryNoticeId} returnTo={returnTo} /> :
             <AccountOrders key={`account-${key}`} initialSelection={orderId ? parsed : { page: 1, status }}
-              guestOrdersEnabled={guestEnabled} soundwaveEnabled={soundwaveEnabled} />}
+              guestOrdersEnabled={guestEnabled} soundwaveEnabled={soundwaveEnabled} deliveryNoticeId={deliveryNoticeId} />}
         </div>
       </div>
     </main>

@@ -1,9 +1,10 @@
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import Image from "next/image";
-import type { FormEvent, Ref } from "react";
+import { useId, type FormEvent, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { AccountField as Field, accountTextButton as textButton } from "./account-form";
 import { googleStartPath } from "@/lib/account-google";
+import { registrationPasswordHint } from "@/lib/account-registration";
 import { accountFlowHref } from "@/lib/account-destination";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
@@ -17,18 +18,29 @@ export const screens: Record<Mode, { title: string; submit: string; pending: str
 };
 
 export function AccountAuthForm({ mode, pending, hasFeedback, openingGoogle, setOpeningGoogle, email, emailInput, setEmail,
-  submit, resendCode, chooseMode, googleAvailable, destination }: {
+  submit, resendCode, chooseMode, googleAvailable, destination, feedbackId, invalidField, clearFieldError }: {
   mode: Mode; pending: string | null; hasFeedback: boolean; openingGoogle: boolean; setOpeningGoogle: (opening: boolean) => void;
   email: string; emailInput: Ref<HTMLInputElement>; setEmail: (value: string) => void;
   submit: (event: FormEvent<HTMLFormElement>) => void; resendCode: () => Promise<void>; chooseMode: (mode: Mode) => void;
   googleAvailable: boolean; destination?: string;
+  feedbackId: string; invalidField?: string; clearFieldError: () => void;
 }) {
+  const passwordHintId = useId();
+  function fieldError(name: string, hint?: string) {
+    const invalid = invalidField === name;
+    return { "aria-invalid": invalid || undefined, "aria-describedby": invalid ? [feedbackId, hint].filter(Boolean).join(" ") : hint };
+  }
+
   return (
   <>
     {mode === "verify" && !hasFeedback && <p className="mt-3 text-sm">Enter the six-digit verification code from your email.</p>}
-    <form key={mode} method="post" onSubmit={submit} aria-busy={Boolean(pending)} className="mt-6">
+    <form key={mode} method="post" noValidate={mode === "register"} onSubmit={submit} aria-busy={Boolean(pending)} className="mt-6"
+      onChange={({ target }) => {
+        if (invalidField && target instanceof HTMLInputElement &&
+            (target.name === invalidField || (invalidField === "confirmPassword" && target.name === "password"))) clearFieldError();
+      }}>
       <fieldset className="grid min-w-0 gap-4" disabled={Boolean(pending) || openingGoogle}>
-        {mode === "register" && <Field label="Full name" name="fullName" autoComplete="name" maxLength={150} required />}
+        {mode === "register" && <Field label="Full name" name="fullName" autoComplete="name" maxLength={150} required {...fieldError("fullName")} />}
         <Field
           label="Email address"
           ref={emailInput}
@@ -39,14 +51,20 @@ export function AccountAuthForm({ mode, pending, hasFeedback, openingGoogle, set
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           required
+          {...fieldError("email")}
         />
         {mode === "verify" ? (
           <Field label="Verification code" name="otp" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required />
         ) : (
-          <Field label="Password" name="password" type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={128} required />
+          <Field label="Password" name="password" type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={128} required
+            {...fieldError("password", mode === "register" ? passwordHintId : undefined)} />
         )}
         {mode === "register" && (
-          <Field label="Confirm password" name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
+          <>
+            <p id={passwordHintId} className="-mt-2 text-sm text-customer-muted">{registrationPasswordHint}</p>
+            <Field label="Confirm password" name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} required
+              {...fieldError("confirmPassword")} />
+          </>
         )}
         <Button type="submit" variant="customer-primary" size="customer" pending={pending === mode} pendingLabel={screens[mode].pending}>
           {screens[mode].submit}

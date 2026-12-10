@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from "react";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowUpRight, Minus, Plus, Ruler } from "lucide-react";
 import { studioSelection } from "@/components/shop/designer/editorial/studio-controls";
 import { buttonVariants } from "@/components/ui/button";

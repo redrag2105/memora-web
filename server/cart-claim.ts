@@ -6,9 +6,12 @@ import {
   readAccountCartReview, readActiveCart, summarizeCartItem, type ActiveCart,
 } from "../lib/catalog/account-cart.ts";
 import { readCartRemoveReceipt } from "../lib/catalog/guest-cart.ts";
+import { guestCartClaimConflict } from "../lib/catalog/cart-claim-conflict.ts";
 import { PublicRingEstimateError } from "../lib/catalog/public-ring-estimate.ts";
 import { CartPriceChanged, quotedRingCartBody } from "./cart/quoted-ring.ts";
 import { outOfStockMessage, readCartConflictMessage } from "./cart/stock-conflict.ts";
+import { guestOrderSyncRequired, guestOrderSyncRequiredMessage } from "../lib/guest-order-sync.ts";
+import { trustedGatewayHeaders } from "./trusted-client-ip.ts";
 import { getAccountConfig, type AccountConfig } from "./account/config.ts";
 import { readAccountSessionCookie, type AccountSession } from "./account/session.ts";
 import { duplicateDraft, DuplicateDraftUpstreamError } from "./cart/duplicate-draft.ts";
@@ -90,13 +93,14 @@ function upstream(request: Request, config: AccountConfig) {
     const path = action === "claim" ? "/cart/claim-guest" : review ? "/cart/validate-checkout" : "/cart";
     const response = await fetch(config.baseUrl + path, {
       method: action ? "POST" : "GET",
-      headers: { Accept: "application/json", ...(credentials.bearer && { Authorization: `Bearer ${credentials.bearer}` }),
+      headers: { Accept: "application/json", ...await trustedGatewayHeaders(request.headers), ...(credentials.bearer && { Authorization: `Bearer ${credentials.bearer}` }),
         ...(credentials.guest && { "X-Guest-Session": credentials.guest }), ...(review && { "Content-Type": "application/json" }) },
       body: review ? JSON.stringify(action) : undefined,
       cache: "no-store", credentials: "omit", redirect: "error",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(action === "claim" ? 24_000 : 10_000)]),
     });
     if (response.status !== 200) {
+      if (response.status === 409) throw new CartUpstreamError(409, false, await readCartConflictMessage(response));
       void response.body?.cancel().catch(() => undefined);
       throw new CartUpstreamError(response.status);
     }
@@ -107,10 +111,12 @@ function upstream(request: Request, config: AccountConfig) {
 class CartUpstreamError extends Error {
   readonly status: number;
   readonly outOfStock: boolean;
-  constructor(status: number, outOfStock = false) {
+  readonly conflict?: string;
+  constructor(status: number, outOfStock = false, conflict?: string) {
     super("Cart unavailable");
     this.status = status;
     this.outOfStock = outOfStock;
+    this.conflict = conflict;
   }
 }
 
@@ -185,7 +191,7 @@ export async function addAccountCartItem(request: Request) {
   const fetchApi = async (path: string, status: number, bearer?: string, body?: Record<string, unknown>) => {
     const response = await fetch(config.baseUrl + path, {
       method: body ? "POST" : "GET", signal, cache: "no-store", credentials: "omit", redirect: "error",
-      headers: { Accept: "application/json", ...(bearer && { Authorization: `Bearer ${bearer}` }),
+      headers: { Accept: "application/json", ...await trustedGatewayHeaders(request.headers), ...(bearer && { Authorization: `Bearer ${bearer}` }),
         ...(body && { "Content-Type": "application/json" }) },
       body: body && JSON.stringify(body),
     });
@@ -193,7 +199,7 @@ export async function addAccountCartItem(request: Request) {
     if (response.status !== status && !(path === "/catalog/configurations/validate" && response.status === 201)) {
       if (path === "/cart/items" && response.status === 409) {
         const message = await readCartConflictMessage(response);
-        throw new CartUpstreamError(response.status, message === "OUT_OF_STOCK" || message.startsWith("OUT_OF_STOCK:"));
+        throw new CartUpstreamError(response.status, message === "OUT_OF_STOCK" || message.startsWith("OUT_OF_STOCK:"), message);
       }
       void response.body?.cancel().catch(() => undefined);
       throw new CartUpstreamError(response.status);
@@ -220,6 +226,7 @@ export async function addAccountCartItem(request: Request) {
     return json({ draftId: receipt.draftId, estimatedPrice: item.estimatedPrice }, 201);
   } catch (cause) {
     if (phase === "readback") return error(502, "uncertain", uncertainAdd);
+    if (cause instanceof CartUpstreamError && cause.conflict === guestOrderSyncRequired) return error(409, guestOrderSyncRequired, guestOrderSyncRequiredMessage);
     if (cause instanceof CartPriceChanged) return error(409, "price-changed", cause.message);
     if (cause instanceof CartUpstreamError && cause.outOfStock) return error(409, "out-of-stock", outOfStockMessage);
     if (cause instanceof CartUpstreamError && cause.status === 429) {
@@ -264,7 +271,7 @@ export async function removeAccountCartItem(request: Request) {
 
   const response = await fetch(`${config.baseUrl}/cart/items/${draftId}`, {
     method: "DELETE", cache: "no-store", credentials: "omit", redirect: "error",
-    headers: { Accept: "application/json", Authorization: `Bearer ${session.accessToken}` },
+    headers: { Accept: "application/json", Authorization: `Bearer ${session.accessToken}`, ...await trustedGatewayHeaders(request.headers) },
     signal: AbortSignal.any([request.signal, AbortSignal.timeout(8_000)]),
   }).catch(() => null);
   const status = response?.status;
@@ -337,6 +344,7 @@ export async function reviewAccountCart(request: Request, readNotice = readCheck
     return json(checkoutTicket ? { ...result, checkoutTicket, preP1Notice } : result);
   } catch (cause) {
     if (cause instanceof CartUpstreamError) {
+      if (cause.conflict === guestOrderSyncRequired) return error(409, guestOrderSyncRequired, guestOrderSyncRequiredMessage);
       if (cause.status === 401) return error(401, "account-session", sessionMessage);
       if ([400, 404, 409].includes(cause.status)) return changed();
       if (cause.status === 429) return error(429, "rate-limit", "Wait a moment before checking estimates again.");
@@ -461,7 +469,18 @@ export async function claimGuestCart(request: Request) {
     }
 
     attemptedWrite = true;
-    const receipt = await send({ bearer, guest }, "claim").then((body) => claimReceipt.safeParse(body)).catch(() => null);
+    let receipt: ReturnType<typeof claimReceipt.safeParse> | undefined;
+    try {
+      receipt = claimReceipt.safeParse(await send({ bearer, guest }, "claim"));
+    } catch (cause) {
+      if (cause instanceof CartUpstreamError && cause.status < 500) {
+        const conflict = guestCartClaimConflict(cause.conflict ?? "");
+        if (conflict) return json(conflict, 409, clear);
+        if (cause.conflict === guestOrderSyncRequired) return error(409, guestOrderSyncRequired, guestOrderSyncRequiredMessage, clear);
+        if (cause.status === 401) return error(401, "account-session", "Refresh your account session before moving the rings.", clear);
+        if (cause.status === 429) return error(429, "rate-limit", "Wait a moment before trying to move the rings again.", clear);
+      }
+    }
     const [account, remaining] = await Promise.all([getAccount(), getGuest()]);
     if (account.id !== target.id) return error(502, "uncertain", uncertain, clear);
     const moved = reconcileClaim(from, account, remaining);

@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { z } from "zod";
 import { dataRightsReceipt, dataRightsRequest } from "../../lib/data-rights.ts";
 import { guestOrdersJson as json, readGuestOrdersBody } from "../guest/orders-http.ts";
@@ -17,7 +18,7 @@ export async function submitDataRightsRequest(request: Request, audience: ClaimA
   if (!access || access.expiresAt <= Date.now()) return json({ error: signIn }, 401);
 
   try {
-    const response = await fetch(`${config.baseUrl}/data-rights/requests`, {
+    const response = await fetchFromGateway(`${config.baseUrl}/data-rights/requests`, {
       method: "POST", headers: { ...access.headers, Accept: "application/json", "Content-Type": "application/json" },
       credentials: "omit", redirect: "error", cache: "no-store", body: JSON.stringify(input),
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),

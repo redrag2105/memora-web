@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { readAccountOrderDetail, readOrderRings, readRingHistory } from "../../../../../lib/account-orders.ts";
 import { ringDraftQuery } from "../../../../../lib/account-ring-draft.ts";
 import { readActivePersonalizationEvidence } from "../../../../../lib/account-ring-constraints.ts";
@@ -31,7 +32,7 @@ async function artworkRoute(request: Request) {
   const orderPath = `/orders/${order}`;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(22_000)]);
   async function call(path: string, body?: object, authenticated = true) {
-    const response = await fetch(baseUrl + path, { method: body ? "POST" : "GET", signal, cache: "no-store", redirect: "error",
+    const response = await fetchFromGateway(baseUrl + path, { method: body ? "POST" : "GET", signal, cache: "no-store", redirect: "error",
       headers: { Accept: "application/json", ...(authenticated && { Authorization: `Bearer ${accessToken}` }),
         ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body),
     });

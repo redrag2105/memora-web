@@ -2,6 +2,12 @@ import { customerUi, tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { CustomerMasthead, CustomerPageHeading } from "./customer-page";
 import { Skeleton } from "./skeleton";
+import { CatalogRouteLoading } from "@/components/collection/catalog-route-loading";
+import { CollectionSplitLoading } from "@/components/collection/collection-split-loading";
+import { CartSkeleton } from "@/components/cart/cart-layout";
+import { CheckoutLoading } from "@/components/cart/checkout-loading";
+import { OrdersRouteLoading } from "@/components/account/orders/order-gallery-loading";
+import { CustomerRouteLoading } from "./customer-route-loading";
 
 type AccountLoadingLayout = "profile" | "list" | "conversation" | "form";
 const accountPages = new Map<string, { title: string; layout: AccountLoadingLayout }>([
@@ -95,6 +101,16 @@ function EditorialRouteLoading({ pathname }: { pathname: string }) {
 
 export function StorefrontRouteLoading({ pathname }: { pathname: string }) {
   if (pathname === "/") return null;
+  if (pathname === "/collection") return <CollectionSplitLoading />;
+  if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <CatalogRouteLoading page="piece" />;
+  if (pathname.startsWith("/collection/")) return <CatalogRouteLoading page="collection" />;
+  if (pathname === "/design/shared") return <CatalogRouteLoading page="shared" />;
+  if (pathname.startsWith("/design/")) return <CatalogRouteLoading page="studio" />;
+  if (pathname === "/cart") return <CartSkeleton />;
+  if (pathname === "/checkout") return <CheckoutLoading />;
+  if (pathname === "/order-status") return <OrdersRouteLoading />;
+  if (pathname === "/profile/guest-orders") return <CustomerRouteLoading label="Guest orders" />;
+  if (pathname.startsWith("/orders/")) return <CustomerRouteLoading label={pathname.endsWith("/personalize") ? "Personalization" : "Order details"} />;
   const account = accountPages.get(pathname);
   if (account) return <AccountRouteLoading {...account} />;
   const focused = focusedTitles.get(pathname);

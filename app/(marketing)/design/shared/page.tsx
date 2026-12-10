@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowRight } from "lucide-react";
 import { PublicRingPreview } from "@/components/collection/public-ring-preview";
 import { buttonVariants } from "@/components/ui/button";
@@ -57,7 +57,7 @@ export default async function SharedDesignPage({ searchParams }: { searchParams:
             <DesignStage preview={preview} />
           </Suspense> : <PreviewFallback />}
         </section>
-        <section aria-labelledby="shared-design-title" className="flex min-w-0 flex-col justify-center px-[clamp(1.25rem,5vw,5rem)] py-10 sm:py-14">
+        <section aria-labelledby="shared-design-title" className="flex min-w-0 flex-col justify-center px-[clamp(1.25rem,5vw,5rem)] py-10 sm:py-14 lg:pt-28">
           <h1 id="shared-design-title" className="max-w-[16ch] font-serif text-[clamp(2.85rem,4.6vw,5.5rem)] leading-[0.98] font-medium tracking-[-0.026em] text-balance wrap-anywhere">
             {preview?.templateName ?? (unavailable ? "This design is temporarily unavailable" : "This link is no longer available")}
           </h1>

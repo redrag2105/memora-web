@@ -54,7 +54,7 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
     quote: Boolean(currentQuote), payment: Boolean(showPayment), handover: handover && order.status === "READY_FOR_HANDOVER",
   });
   const receiving = handover && <OrderHandover order={order} scope="guest" pickupAvailable={result.storeHandoverStatusAvailable}
-    buttonClass={buttonClass} onGuestAccessExpired={() => load(selection, false)} />;
+    buttonClass={buttonClass} onGuestAccessExpired={() => load(selection, false)} onOrderUpdated={() => load(selection, false)} />;
   const productionProof = authorization && <OrderProductionAuthorization key={`production-${order.id}`} orderId={order.id} scope="guest"
     buttonClass={buttonClass} panelClass={panelClass} onGuestAccessExpired={() => load(selection, false)} />;
   const productionWait = !activeCancellation && order.productionWait;

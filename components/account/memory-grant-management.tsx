@@ -70,7 +70,7 @@ export function MemoryGrantManagement({ cardId }: { cardId: string }) {
           })
         : await get();
       if (!isWrite && response.status === 401) {
-        const session = await accountClient.session();
+        const session = await accountClient.recoverSession();
         signal.throwIfAborted();
         if (session.state === "signed-in") response = await get();
       }

@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { acceptanceConsentType, acceptanceProof } from "../../lib/account-consent-acceptance.ts";
@@ -66,7 +67,7 @@ export function createConsentAcceptance(findText = findConsentText) {
 
     const send = (target: string, body?: unknown) => {
       if (session.accessExpiresAt <= Date.now()) throw new UpstreamConsentError(401);
-      return fetch(config.baseUrl + target, {
+      return fetchFromGateway(config.baseUrl + target, {
         method: body === undefined ? "GET" : "POST", cache: "no-store", credentials: "omit", redirect: "error",
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(6000)]),
         headers: { Accept: "application/json", Authorization: `Bearer ${session.accessToken}`,

@@ -2,7 +2,7 @@
 
 import React, { useRef, useState, useEffect, useCallback } from "react";
 import { usePathname } from "next/navigation";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { Menu, X, ArrowUpRight } from "lucide-react";
 

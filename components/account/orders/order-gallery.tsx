@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CustomerState } from "@/components/ui/customer-feedback";
-import { Skeleton } from "@/components/ui/skeleton";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { orderListLimit, type AccountOrdersPage, type OrderListStatus } from "@/lib/account-orders";
@@ -32,15 +31,6 @@ function EmptyOrders({ query, clear }: { query: GalleryQuery; clear: () => void 
   return <CustomerState title="Your orders will appear here" description="Explore the collection to find a ring to make your own.">
     <Button asChild variant="customer-secondary" size="customer"><Link href="/collection">Explore collection</Link></Button>
   </CustomerState>;
-}
-
-export function OrderGalleryLoading({ guest = false }: { guest?: boolean } = {}) {
-  return <>
-    <OrdersHeading guest={guest} search={<Skeleton className="h-11 w-full rounded-full sm:w-78" />} />
-    <div aria-hidden className="h-[94px] border-y border-customer-border/25 sm:h-[50px]" />
-    <span role="status" className="sr-only">Loading orders…</span>
-    <div aria-busy="true"><OrderJournalSkeleton /></div>
-  </>;
 }
 
 export function OrderGallery({ guest = false, initial, initialStatus, onAccessLost }: {

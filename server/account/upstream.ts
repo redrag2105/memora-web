@@ -1,4 +1,5 @@
 import type { AccountConfig } from "./config.ts";
+import { trustedGatewayHeaders } from "../trusted-client-ip.ts";
 import { googleAttemptIdPattern } from "../../lib/account-google.ts";
 import {
   cookieMatchesPath, isAccountSessionCurrent, isCookieName, isCookiePath, isCookieValue,
@@ -126,7 +127,7 @@ export function createAccountUpstream(config: AccountConfig, fetcher: typeof fet
   } = {}) {
     const { body, cookies, csrf, bearer, method = body !== undefined || csrf ? "POST" : "GET" } = init;
     const requestUrl = url(path);
-    const headers = new Headers({ Accept: "application/json" });
+    const headers = new Headers({ Accept: "application/json", ...await trustedGatewayHeaders() });
     if (body !== undefined) headers.set("Content-Type", "application/json");
     if (cookies) {
       const scoped = cookiesForPath(cookies, requestUrl, clock());

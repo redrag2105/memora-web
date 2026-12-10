@@ -1,5 +1,6 @@
 import "server-only";
 
+import { fetchFromGateway } from "../server/trusted-client-ip";
 import { getPublicApiBaseUrl } from "./deployment-config";
 
 export class MemoraPublicApiError extends Error {
@@ -11,7 +12,8 @@ export class MemoraPublicApiError extends Error {
 async function requestMemoraPublicApi(path: string, body?: Record<string, unknown>, revalidate?: number): Promise<unknown> {
   const base = getPublicApiBaseUrl();
   if (!base) throw new MemoraPublicApiError(503);
-  const response = await fetch(`${base}${path}`, {
+  const send = revalidate ? fetch : fetchFromGateway;
+  const response = await send(`${base}${path}`, {
     method: body === undefined ? "GET" : "POST",
     headers: { Accept: "application/json", ...(body !== undefined && { "Content-Type": "application/json" }) },
     body: body === undefined ? undefined : JSON.stringify(body),

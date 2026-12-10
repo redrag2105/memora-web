@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { readOwnedMemoryCard } from "../../../../../lib/memory-cards.ts";
@@ -63,7 +64,7 @@ async function handle(request: Request, action: "read" | "photo" | "media" | "un
   async function send(suffix = "", params?: { pin: string } | { unlockToken: string } | { expectedRevision: string; items: object[] }) {
     signal.throwIfAborted();
     const write = params && !("unlockToken" in params);
-    return fetch(path + suffix, {
+    return fetchFromGateway(path + suffix, {
       headers: { Accept: "application/json", Authorization: authorization,
         ...(write && { "Content-Type": "application/json" }),
         ...(params && "unlockToken" in params && { "X-Memory-Unlock": params.unlockToken }),

@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "./trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { consultationConversationLimit, consultationConversations } from "../lib/account-consultation.ts";
@@ -66,7 +67,7 @@ class ConsultationUpstreamError extends Error {
 
 function upstream(config: AccountConfig, signal: AbortSignal) {
   return async (path: string, auth: { bearer?: string; guest?: string }, method: "GET" | "POST" = "GET") => {
-    const response = await fetch(`${config.baseUrl}/ai/conversations${path}`, {
+    const response = await fetchFromGateway(`${config.baseUrl}/ai/conversations${path}`, {
       method, signal, credentials: "omit", redirect: "error", cache: "no-store",
       headers: { Accept: "application/json", ...(auth.bearer && { Authorization: `Bearer ${auth.bearer}` }),
         ...(auth.guest && { "X-Guest-Session": auth.guest }) },

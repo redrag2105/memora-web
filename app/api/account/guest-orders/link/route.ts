@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { guestLinkRequest } from "../../../../../lib/guest-order-link.ts";
@@ -41,7 +42,7 @@ async function linkGuestOrderIdentity(request: Request, write: boolean) {
   const upstream = async (path: string, body?: { guestProof: string }) => {
     if (session.accessExpiresAt <= Date.now()) throw new GuestOrderUpstreamError(401);
     if (body && proof.expiresAt <= Date.now()) throw new GuestOrderUpstreamError(409);
-    const response = await fetch(config.baseUrl + path, {
+    const response = await fetchFromGateway(config.baseUrl + path, {
       method: body ? "POST" : "GET",
       headers: { Accept: "application/json", Authorization: `Bearer ${session.accessToken}`,
         ...(body && { "Content-Type": "application/json" }) },

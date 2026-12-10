@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useStorefrontNavigation } from "@/components/page-transition-layer";
 
 type HistoryNavigation = EventTarget & {
   traverseTo(key: string): { finished: Promise<unknown> };
@@ -20,7 +20,7 @@ export function backToRingFolio(href: string, fallback: () => void) {
 }
 
 export function useDirtyOrderNavigation(dirty: boolean, requestLeave: (continueTo: () => void) => void) {
-  const router = useRouter();
+  const navigate = useStorefrontNavigation();
   const allowed = useRef(false);
   const ask = useEffectEvent(requestLeave);
 
@@ -34,13 +34,13 @@ export function useDirtyOrderNavigation(dirty: boolean, requestLeave: (continueT
     };
     const click = (event: MouseEvent) => {
       const link = event.target instanceof Element && event.target.closest("a[href]");
-      if (allowed.current || !(link instanceof HTMLAnchorElement) || event.defaultPrevented || event.button !== 0 ||
+      if (!navigate || allowed.current || !(link instanceof HTMLAnchorElement) || event.defaultPrevented || event.button !== 0 ||
           event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (link.target && link.target !== "_self") ||
           link.hasAttribute("download") || link.hasAttribute("data-order-navigation")) return;
       const url = new URL(link.href);
       if (url.origin !== window.location.origin || (url.pathname === location.pathname && url.search === location.search)) return;
       event.preventDefault();
-      ask(() => router.push(url.pathname + url.search + url.hash));
+      ask(() => navigate(url.pathname + url.search + url.hash));
     };
     const traverse = (event: Event) => {
       const { navigationType, destination } = event as HistoryTraverse;
@@ -57,7 +57,7 @@ export function useDirtyOrderNavigation(dirty: boolean, requestLeave: (continueT
       document.removeEventListener("click", click, true);
       navigation?.removeEventListener("navigate", traverse);
     };
-  }, [dirty, router]);
+  }, [dirty, navigate]);
 
   return (continueTo: () => void) => {
     allowed.current = true;

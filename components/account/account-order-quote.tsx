@@ -77,7 +77,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
       signal, credentials: "same-origin", cache: "no-store", redirect: "error",
     });
     let response = await request();
-    if (response.status === 401 && (await accountClient.session()).state === "signed-in") {
+    if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") {
       signal.throwIfAborted();
       response = await request();
     }

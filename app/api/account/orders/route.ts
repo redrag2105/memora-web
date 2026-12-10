@@ -16,6 +16,8 @@ import { hasPaidSoundwaveDeposit, soundwaveUploadOrderStatus } from "../../../..
 import { readRingSourceProcessing, selectRingProcessingSource } from "../../../../lib/account-source-processing.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
 import { orderHistoryIncomplete, readCompleteOrderHistory } from "../../../../lib/orders/order-history.ts";
+import { guestOrderSyncRequired, guestOrderSyncRequiredMessage } from "../../../../lib/guest-order-sync.ts";
+import { trustedGatewayHeaders } from "../../../../server/trusted-client-ip.ts";
 import {
   readFinalQuoteAudit, readFinalQuoteWrite, reviewAccountFinalQuote,
 } from "../../../../server/account/final-confirmation.ts";
@@ -72,10 +74,12 @@ const noPrimaryIdentity = z.object({ statusCode: z.literal(200), data: z.object(
 
 class OrderReadError extends Error {
   readonly status: number;
+  readonly code?: string;
 
-  constructor(status: number) {
+  constructor(status: number, code?: string) {
     super(unavailable);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -92,7 +96,7 @@ function ordersUpstream(baseUrl: string, { accessToken, accessExpiresAt }: Accou
     signal.throwIfAborted();
     if (accessExpiresAt <= Date.now()) throw new OrderReadError(401);
     const response = await fetch(baseUrl + path, {
-      headers: { Accept: accept, Authorization: `Bearer ${accessToken}`, ...(write && { "Content-Type": "application/json" }) },
+      headers: { Accept: accept, Authorization: `Bearer ${accessToken}`, ...await trustedGatewayHeaders(), ...(write && { "Content-Type": "application/json" }) },
       ...(write && { method: "POST", body: JSON.stringify(write) }),
       credentials: "omit",
       cache: "no-store",
@@ -100,6 +104,10 @@ function ordersUpstream(baseUrl: string, { accessToken, accessExpiresAt }: Accou
       signal,
     });
     if (!response.ok || (write && response.status !== 200)) {
+      if (response.status === 409) {
+        const payload = await response.json().catch(() => null);
+        throw new OrderReadError(409, payload?.message === guestOrderSyncRequired ? guestOrderSyncRequired : undefined);
+      }
       void response.body?.cancel().catch(() => undefined);
       throw new OrderReadError(response.ok ? 502 : response.status);
     }
@@ -398,6 +406,7 @@ export async function GET(request: Request) {
       ...(soundwaveUploadScopes.length > 0 && { soundwaveUploadScopes }) });
   } catch (cause) {
     if (cause instanceof OrderReadError) {
+      if (cause.code === guestOrderSyncRequired) return respond({ code: guestOrderSyncRequired, error: guestOrderSyncRequiredMessage }, 409);
       if (cause.status === 401) return respond({ error: "Sign in to view your orders." }, 401);
       if (orderId && ([403, 404].includes(cause.status) || ((transactionId || download) && cause.status === 400))) {
         return respond({ error: missing }, 404);

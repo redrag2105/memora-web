@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useSearchParams } from "next/navigation";
 import type { Blog } from "@/types/blog-types";
 import { BlogCard } from "./blog-card";

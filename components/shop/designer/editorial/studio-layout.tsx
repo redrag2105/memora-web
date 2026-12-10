@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useRef, type ReactNode, type Ref } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";

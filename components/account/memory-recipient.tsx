@@ -5,6 +5,7 @@ import { z } from "zod";
 import { AccountField, accountPrimaryButton, accountTextButton } from "@/components/account/account-form";
 import { MemoryPhotos } from "@/components/account/memory-photos";
 import { MemoryMedia } from "@/components/account/memory-media";
+import { MemoryArScanner } from "@/components/account/memory-ar-scanner";
 import { memoryRecipientView } from "@/lib/memory-recipient";
 
 type Recipient = z.output<typeof memoryRecipientView>;
@@ -210,9 +211,14 @@ export function MemoryRecipient() {
         </button>
       </>}
       {screen.state === "ready" && (
-        <section ref={notes} className="mt-5 min-w-0" aria-label="Shared memory contents">
+        <section ref={notes} className="mt-5 min-w-0 rounded-2xl p-4" aria-label="Shared memory contents"
+          style={screen.template ? { backgroundColor: screen.template.theme.backgroundColor,
+            color: screen.template.theme.textColor, border: `1px solid ${screen.template.theme.primaryColor}` } : undefined}>
+          {screen.arScan && screen.arScan.expiresAt > clock
+            ? <MemoryArScanner key={screen.arScan.view} scan={screen.arScan} />
+            : <p className="mb-3 text-sm">AR is not ready for this memory.</p>}
           {screen.notes.length > 0 && <ul className="grid gap-3">
-            {screen.notes.map(({ id, title, text }) => <li key={id} className="min-w-0 rounded-2xl border border-ring-primary/12 bg-white p-4">
+            {screen.notes.map(({ id, title, text }) => <li key={id} className="min-w-0 rounded-2xl border border-current/15 p-4">
               {title && <h2 className="font-serif text-2xl wrap-anywhere">{title}</h2>}
               <p className={`${title ? "mt-2 " : ""}text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere`}>{text}</p>
             </li>)}

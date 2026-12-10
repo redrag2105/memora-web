@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { z } from "zod";
 import { ringDraftPatch, ringDraftQuery } from "../../lib/account-ring-draft.ts";
 import { readAccountOrderDetail, readOrderRings, readRingVersions } from "../../lib/account-orders.ts";
@@ -49,7 +50,7 @@ export async function accountRingDraft(request: Request) {
   const { accessToken, accessExpiresAt } = session;
   async function send(path: string, body?: object, authenticated = true) {
     if (accessExpiresAt <= Date.now()) throw new RequestError(401);
-    const response = await fetch(baseUrl + path, {
+    const response = await fetchFromGateway(baseUrl + path, {
       method: body ? "PATCH" : "GET", signal, cache: "no-store", credentials: "omit", redirect: "error",
       headers: { Accept: "application/json", ...(authenticated && { Authorization: `Bearer ${accessToken}` }),
         ...(body && { "Content-Type": "application/json" }) },

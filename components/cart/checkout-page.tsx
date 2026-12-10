@@ -1,17 +1,21 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useRef, type ReactNode } from "react";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { CustomerAccess } from "@/components/ui/customer-access";
-import { Skeleton } from "@/components/ui/skeleton";
 import { CartPlaceOrder } from "./cart-place-order";
 import { CheckoutFrame, checkoutLink as link } from "./checkout-frame";
+import { CheckoutLoading } from "./checkout-loading";
 import { useAccountCart } from "./use-account-cart";
 import { useGuestCart } from "./use-guest-cart";
 import { readStudioCheckout } from "@/components/shop/designer/studio-cart-add";
-import { sharedCheckoutPackage } from "@/lib/catalog/cart-order";
+import { sharedCheckoutPackage, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
+import type { CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import type { CheckoutItem } from "./checkout-summary";
 import { cartCheckoutHref } from "@/lib/catalog/studio-retail";
 import { accountSignInHref } from "@/lib/account-destination";
+import { guestOrderSyncHref } from "@/lib/guest-order-sync";
+import { GuestOrderSyncLink } from "@/components/account/guest-order-sync";
 import { rememberGuestCheckout } from "@/lib/catalog/guest-checkout-return";
 
 const stockIssue = "A selected material or gemstone is out of stock. Return to your cart to update the selection.";
@@ -19,23 +23,6 @@ const stockIssue = "A selected material or gemstone is out of stock. Return to y
 function checkoutIssue(review: { isValid: boolean; issues?: { code: string }[] }) {
   if (review.issues?.some(({ code }) => code === "OUT_OF_STOCK")) return stockIssue;
   return review.isValid ? "Checkout is unavailable for this selection." : "The selected rings or prices changed. Return to your cart to review them.";
-}
-
-export function CheckoutLoading() {
-  return <CheckoutFrame loading>
-    <p role="status" className="sr-only">Preparing checkout…</p>
-    <div aria-hidden className="grid gap-4 border-t border-customer-border/35 pt-4">
-      <Skeleton className="h-6 w-35" />
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Skeleton className="h-11" />
-        <Skeleton className="h-11" />
-      </div>
-      <div className="grid gap-3 border-t border-customer-border/25 pt-4">
-        <Skeleton className="h-5 w-30" />
-        <Skeleton className="h-12 rounded-(--radius-action)" />
-      </div>
-    </div>
-  </CheckoutFrame>;
 }
 
 function selectionIssue(selected: string[], ringIds: string[], purchase: string | undefined) {
@@ -65,6 +52,20 @@ function CheckoutNotice({ children, error = false }: { children: ReactNode; erro
   </div>;
 }
 
+function ReviewedCheckout({ items, quote, origin, ...order }: Omit<ComponentProps<typeof CartPlaceOrder>, "priceReview" | "onPriceReview"> & {
+  items: CheckoutItem[]; quote: CartCheckoutQuote; origin?: "studio";
+}) {
+  const [priceReview, setPriceReview] = useState<CheckoutPriceReview>();
+  const currentQuote = priceReview ? ("checkoutQuote" in priceReview ? priceReview.checkoutQuote : undefined) : quote;
+  const currentItems = currentQuote ? items.map((item) => {
+    const ring = currentQuote.rings.find(({ draftId }) => draftId === item.draftId);
+    return ring ? { ...item, estimatedPrice: ring.lines.reduce((total, line) => total + line.amount, 0) } : item;
+  }) : items;
+  return <CheckoutFrame items={currentItems} quote={currentQuote} origin={origin} scope={order.scope} stage="details">
+    <CartPlaceOrder {...order} priceReview={priceReview} onPriceReview={setPriceReview} />
+  </CheckoutFrame>;
+}
+
 export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
   ringIds: string[]; purchase?: string; resumeGuest: boolean; origin?: "studio";
 }) {
@@ -73,25 +74,27 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
   useAutoReview(state.phase === "ready" && !issue && selected.length > 0, selected.join(":"), checkEstimates);
   if (state.phase === "loading" || state.phase === "error") return state.phase === "loading" ? <CheckoutLoading />
     : <CheckoutFrame><CheckoutNotice error>{state.message}
-      <button type="button" className={`${link} cursor-pointer`} onClick={() => void refresh()}>Retry checkout</button>
+      {state.needsGuestSync ? <Link className={link} href={guestOrderSyncHref("/cart")}>Sync guest orders</Link>
+        : <button type="button" className={link + " cursor-pointer"} onClick={() => void refresh()}>Retry checkout</button>}
     </CheckoutNotice></CheckoutFrame>;
   if (state.phase === "signed-out") return <GuestCheckout ringIds={ringIds} purchase={purchase} origin={origin} />;
   const items = state.account.cart.items.filter(({ draftId }) => selected.includes(draftId));
   const quote = !reviewing && !reviewError && review?.isValid ? review.checkoutQuote : undefined;
-  const ready = Boolean(review?.isValid && review.checkoutTicket && quote);
-  return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="account" stage={ready && !issue ? "details" : "notice"}>
+  if (!issue && review?.isValid && review.checkoutTicket && quote) return <ReviewedCheckout key={review.checkoutTicket}
+    items={items} quote={quote} origin={origin} scope="account" ticket={review.checkoutTicket} preP1Notice={review.preP1Notice}
+    signInHref={accountSignInHref(cartCheckoutHref(selected, false, origin))}
+    sharedPackage={sharedCheckoutPackage(items.map(({ personalizationPackage }) => personalizationPackage))} />;
+  return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="account">
     {issue ? <CheckoutNotice error>{issue}
+      <GuestOrderSyncLink returnTo="/cart" />
       {resumeGuest && state.account.claimKey && <button type="button" className={`${link} cursor-pointer`}
         onClick={() => void refresh(undefined, true)}>Move your guest rings and continue</button>}
     </CheckoutNotice>
       : reviewError ? <CheckoutNotice error>{reviewError.message}
+        {reviewError.needsGuestSync && <Link className={link} href={guestOrderSyncHref("/cart")}>Sync guest orders</Link>}
         {!reviewError.refreshCart && <button type="button" className={`${link} cursor-pointer`} onClick={() => void checkEstimates()}>Retry estimate</button>}
       </CheckoutNotice>
       : reviewing || !review ? <CheckoutNotice>Checking the current price of your rings…</CheckoutNotice>
-      : review.isValid && review.checkoutTicket && quote ? <CartPlaceOrder key={review.checkoutTicket} scope="account"
-        ticket={review.checkoutTicket} preP1Notice={review.preP1Notice}
-        signInHref={accountSignInHref(cartCheckoutHref(selected, false, origin))}
-        sharedPackage={sharedCheckoutPackage(items.map(({ personalizationPackage }) => personalizationPackage))} />
       : <CheckoutNotice error>{checkoutIssue(review)}</CheckoutNotice>}
   </CheckoutFrame>;
 }
@@ -111,9 +114,10 @@ function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purch
   if (state.phase === "loading" || state.phase === "error") return state.phase === "loading" ? <CheckoutLoading />
     : <CheckoutFrame><CheckoutNotice error>{state.message}{reauthenticate}</CheckoutNotice></CheckoutFrame>;
   const quote = !pending && !feedback?.error && review?.isValid ? review.checkoutQuote : undefined;
-  const ready = Boolean(review?.isValid && review.checkoutTicket && quote);
+  if (!issue && !needsAccount && review?.isValid && review.checkoutTicket && quote) return <ReviewedCheckout key={review.checkoutTicket}
+    items={items} quote={quote} origin={origin} scope="guest" ticket={review.checkoutTicket} />;
   return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="guest"
-    stage={issue ? "notice" : needsAccount ? "account" : ready ? "details" : "notice"}>
+    stage={issue ? "notice" : needsAccount ? "account" : "notice"}>
     {issue ? <CheckoutNotice error>{issue}{reauthenticate}</CheckoutNotice>
       : needsAccount ? <CustomerAccess title="Sign in to continue" actionLabel="Sign in to Memora"
         description="Personalized rings require a Memora account. Your selected rings will be here when you return."
@@ -122,7 +126,6 @@ function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purch
         <button type="button" className={`${link} cursor-pointer`} onClick={() => void checkEstimates()}>Retry estimate</button>
       </CheckoutNotice>
       : pending || !review ? <CheckoutNotice>Checking the current price of your rings…</CheckoutNotice>
-      : review.isValid && review.checkoutTicket && quote ? <CartPlaceOrder key={review.checkoutTicket} scope="guest" ticket={review.checkoutTicket} />
       : <CheckoutNotice error>{checkoutIssue(review)}</CheckoutNotice>}
   </CheckoutFrame>;
 }

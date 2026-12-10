@@ -1,8 +1,14 @@
 import { z } from "zod";
 import { checkoutDeliveryReview } from "../delivery-address-lookup.ts";
+import { cartCheckoutQuote } from "./cart-checkout-quote.ts";
 import type { PublicRingPackage } from "./public-catalog.ts";
 
 export const checkoutTicket = z.string().regex(/^[A-Za-z0-9_-]{1,1536}\.[0-9a-f]{64}$/);
+export const checkoutPriceReview = z.union([
+  z.object({ checkoutTicket, checkoutQuote: cartCheckoutQuote }),
+  z.object({ currentTotal: z.int().positive(), updateDraftIds: z.array(z.uuid()).min(1).max(2) }),
+]);
+export type CheckoutPriceReview = z.output<typeof checkoutPriceReview>;
 const noticeVersion = z.string().trim().min(1).max(50);
 export const checkoutSourcePlan = z.enum(["SHARED", "SEPARATE"]);
 export const preP1Acknowledgement = z.strictObject({

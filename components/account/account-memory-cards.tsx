@@ -44,7 +44,7 @@ async function requestMemory(selection: Selection, signal: AbortSignal): Promise
   const request = () => fetch(path, { credentials: "same-origin", cache: "no-store", signal });
   let response = await request();
   if (response.status === 401) {
-    const session = await accountClient.session();
+    const session = await accountClient.recoverSession();
     if (session.state === "signed-out") return { state: "signed-out" };
     response = await request();
   }

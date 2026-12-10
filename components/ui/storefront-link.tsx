@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useCallback, useRef, type ComponentProps } from "react";
 import { useStorefrontNavigation } from "@/components/page-transition-layer";
-import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 
 export function StorefrontLink({ href, replace, scroll, onNavigate, ref, ...props }: ComponentProps<typeof Link>) {
   const navigation = useStorefrontNavigation();
@@ -19,11 +18,14 @@ export function StorefrontLink({ href, replace, scroll, onNavigate, ref, ...prop
       onNavigate={(event) => {
         let cancelled = false;
         onNavigate?.({ preventDefault: () => { cancelled = true; event.preventDefault(); } });
-        if (cancelled || !navigation || anchor.current?.dataset.pageTransition !== "collection" || prefersReducedMotion()) return;
-        const url = new URL(anchor.current.href);
-        if (url.origin !== window.location.origin || url.pathname !== "/collection" || window.location.pathname !== "/") return;
+        const link = anchor.current;
+        if (cancelled || !navigation || !link) return;
+        const url = new URL(link.href);
+        if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
+        const animateCollection = link.dataset.pageTransition === "collection" &&
+          url.pathname === "/collection" && window.location.pathname === "/";
         event.preventDefault();
-        navigation(url.pathname + url.search + url.hash, { replace, scroll, source: anchor.current });
+        navigation(url.pathname + url.search + url.hash, { replace, scroll, source: animateCollection ? link : undefined });
       }}
     />
   );

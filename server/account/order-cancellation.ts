@@ -75,8 +75,6 @@ async function review(read: Read, orderId: string, secret: Buffer, credentials: 
   const refundChoices = { selectionRequired: refund.selectionRequired, destinations: refund.destinations };
   let proof;
   if (preLock) {
-    // Commerce's pre-lock branch does not persist a selected destination yet.
-    if (refundChoices.selectionRequired) return null;
     const payments = readOrderPayments(await read(`${path}/payments`), orderId);
     const paid = payments.filter((payment) => payment.transactionType === "PAYMENT" && payment.status === "SUCCEEDED" && payment.paymentStage === "DEPOSIT_P1");
     if (!paid.length) return null;
@@ -157,8 +155,8 @@ export async function cancellationRoute(request: Request, config: AccountConfig 
   }
   if (!current || !timingSafeEqual(Buffer.from(snapshot), Buffer.from(current.snapshot))) return json({ error: stale }, 409);
   if ((current.refundChoices.selectionRequired && !refundDestinationTransactionId) ||
-      (refundDestinationTransactionId && (current.preLock || !current.refundChoices.destinations.some((item) =>
-        item.sourceTransactionId === refundDestinationTransactionId)))) return json({ error: stale }, 409);
+      (refundDestinationTransactionId && !current.refundChoices.destinations.some((item) =>
+        item.sourceTransactionId === refundDestinationTransactionId))) return json({ error: stale }, 409);
 
   let receiptId: string | undefined;
   let writeStatus: number | undefined;

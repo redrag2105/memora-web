@@ -3,6 +3,15 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   devIndicators: false,
   output: "standalone",
+  // OpenCV's universal build includes a Node branch that the browser worker never uses.
+  turbopack: { resolveAlias: {
+    fs: { browser: "./lib/browser-empty.ts" },
+    crypto: { browser: "./lib/browser-empty.ts" },
+  } },
+  webpack(config, { isServer }) {
+    if (!isServer) config.resolve.fallback = { ...config.resolve.fallback, fs: false, crypto: false };
+    return config;
+  },
   logging: { incomingRequests: { ignore: [
     /^\/reset-password\/?\?/, /^\/design\/shared\/?\?/, /^\/memory\/redeem(?:\/|\?|$)/, /^\/api\/account\/google\/callback(?:\/|\?|$)/,
   ] } },

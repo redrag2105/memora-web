@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../server/trusted-client-ip.ts";
 import { z } from "zod";
 import { readMemoryPage, readOwnedMemoryCard } from "../../../../lib/memory-cards.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
@@ -33,7 +34,7 @@ export async function GET(request: Request) {
   const { card, page = 1 } = selection.data;
   const path = card ? `/memory/cards/${card}` : `/memory/cards?page=${page}&limit=12`;
   try {
-    const response = await fetch(`${config.baseUrl}${path}`, {
+    const response = await fetchFromGateway(`${config.baseUrl}${path}`, {
       headers: { Accept: "application/json", Authorization: `Bearer ${session.accessToken}` },
       credentials: "omit",
       cache: "no-store",
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
   const { cardId, ringItemId } = input.data;
   const path = `${config.baseUrl}/memory/cards/${cardId}`;
   const headers = { Accept: "application/json", Authorization: `Bearer ${session.accessToken}` };
-  const send = (method: "GET" | "POST") => fetch(method === "GET" ? path : `${path}/activate`, {
+  const send = (method: "GET" | "POST") => fetchFromGateway(method === "GET" ? path : `${path}/activate`, {
     method, cache: "no-store", redirect: "error", credentials: "omit",
     signal: AbortSignal.any([request.signal, AbortSignal.timeout(6000)]),
     headers: method === "GET" ? headers : { ...headers, "Content-Type": "application/json" },
