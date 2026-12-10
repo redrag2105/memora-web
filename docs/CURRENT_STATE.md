@@ -1,5 +1,8 @@
 # Memora web handoff
 
+- Verified local QA screenshots in `coverage/`, including Cart, Orders Gallery, Studio, Profile and Personalization Atelier. Git ignores `coverage/`. The check is complete and has no blockers.
+- Report 6 P01 ran on `HungND` at `aa83dfa`. The separate Playwright harness captured and verified five PNGs from the running website, completing three figures. Six figures require an approved QA Gateway, authorized owner records or a separate recipient verification session. The external ZIP includes a 15-row manifest and targeted rerun instructions. The capture's Yellow Gold 18K Bar, size 12, NONE estimate was 7,200 VND on both the BFF and Gateway, compared with 7,200,000 VND in the 09/12 audit below.
+
 Updated 2026-12-10. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
 - Phase 03.3B applies PBR relief on the authored engraving surface. Strict audit and WebGL exercised five GLBs and 18 official samples. All 527 tests and the production build passed. Chromium verified retained Sapphire, delayed style changes and two-ring isolation. Physical GPU and manufacturing checks remain open. [A/B report](STUDIO_ENGRAVING_REALISM_REPORT.md)
