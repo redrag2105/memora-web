@@ -2,8 +2,9 @@
 
 import { accountSignInHref } from "@/lib/account-destination";
 import { CustomerAccess } from "@/components/ui/customer-access";
-import { CustomerLoading } from "@/components/ui/customer-feedback";
-import { buttonVariants } from "@/components/ui/button";
+import { CustomerState } from "@/components/ui/customer-feedback";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { StorefrontLink } from "@/components/ui/storefront-link";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -15,13 +16,19 @@ import { MemoryTemplatePicker } from "@/components/account/memory-template-picke
 import { MemoryPinSettings } from "@/components/account/memory-pin-settings";
 import { MemorySavedNotes } from "@/components/account/memory-saved-notes";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
-import { memoryCardSchema, memoryPageSchema, type MemoryCard, type MemoryPage } from "@/lib/memory-cards";
+import { memoryCardSchema, memoryPageSchema, validateMemoryPage, type MemoryCard, type MemoryPage } from "@/lib/memory-cards";
 import { isEligibleForSavedNotes } from "@/lib/memory-notes";
+import { isCollectionAccessIssue, readCollectionIssue, type CollectionIssue } from "@/lib/customer-collection";
+import { AccountCollectionState } from "./account-collection-state";
+import { MemoryCardsLoading } from "./account-list-loading";
+import { gsap, useGSAP } from "@/lib/gsap-setup";
+import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 
 type Selection = { page: number; cardId?: string };
 type View =
   | { state: "loading" | "signed-out" }
-  | { state: "error"; message: string }
+  | { state: "list-issue"; issue: CollectionIssue }
+  | { state: "error"; unavailable?: boolean }
   | { state: "list"; result: MemoryPage }
   | { state: "detail"; card: MemoryCard };
 
@@ -41,23 +48,28 @@ async function requestMemory(selection: Selection, signal: AbortSignal): Promise
     ? new URLSearchParams({ card: selection.cardId })
     : new URLSearchParams({ page: String(selection.page) });
   const path = `/api/account/memory?${query}`;
+  signal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
   const request = () => fetch(path, { credentials: "same-origin", cache: "no-store", signal });
   let response = await request();
   if (response.status === 401) {
-    const session = await accountClient.recoverSession();
-    if (session.state === "signed-out") return { state: "signed-out" };
-    response = await request();
+    const session = await accountClient.recoverSession().catch(() => undefined);
+    if (session?.state === "signed-in") response = await request().catch(() => response);
   }
-  const payload: unknown = await response.json();
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!selection.cardId) {
+    if (!response.ok) return { state: "list-issue", issue: readCollectionIssue(response.status, payload) };
+    try {
+      return { state: "list", result: validateMemoryPage(memoryPageSchema.parse(payload), selection.page) };
+    } catch {
+      return { state: "list-issue", issue: "invalid" };
+    }
+  }
+  if (response.status === 401) return { state: "signed-out" };
   if (!response.ok) {
-    const error = z.object({ error: z.string() }).safeParse(payload);
-    return { state: "error", message: error.success ? error.data.error : unavailable };
+    return { state: "error", unavailable: response.status === 403 || response.status === 404 };
   }
-  if (selection.cardId) {
-    const { card } = z.object({ card: memoryCardSchema }).parse(payload);
-    return { state: "detail", card };
-  }
-  return { state: "list", result: memoryPageSchema.parse(payload) };
+  const { card } = z.object({ card: memoryCardSchema }).parse(payload);
+  return card.id === selection.cardId ? { state: "detail", card } : { state: "error", unavailable: true };
 }
 
 function CardStatus({ card }: { card: MemoryCard }) {
@@ -133,29 +145,34 @@ function MemoryActivation({ card, onActivated, onRefresh }: {
 export function AccountMemoryCards({ initialSelection }: { initialSelection: Selection }) {
   const [selection, setSelection] = useState(initialSelection);
   const [view, setView] = useState<View>({ state: "loading" });
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [resetCardId, setResetCardId] = useState<string | null>(null);
   const [pinChangeCount, setPinChangeCount] = useState(0);
-  const selectedCard = useRef<string | undefined>(undefined);
+  const selectedCard = useRef(initialSelection.cardId);
   const activeRequest = useRef<AbortController | null>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
+  const resultList = useRef<HTMLUListElement>(null);
   const moveFocus = useRef(false);
 
-  const load = useCallback((target: Selection) => {
+  const load = useCallback(async (target: Selection, background = false) => {
     activeRequest.current?.abort();
     const controller = new AbortController();
     activeRequest.current = controller;
-    requestMemory(target, controller.signal).then(
-      (next) => {
-        if (controller.signal.aborted) return;
-        setView(next);
-        setResetCardId(next.state === "detail" && next.card.status === "ACTIVE" && next.card.hasPin ? next.card.id : null);
-      },
-      () => {
-        if (controller.signal.aborted) return;
-        setView({ state: "error", message: unavailable });
-        setResetCardId(null);
-      },
-    );
+    try {
+      const next = await requestMemory(target, controller.signal).catch((): View => target.cardId
+        ? { state: "error" } : { state: "list-issue", issue: "network" });
+      if (controller.signal.aborted) return;
+      const retain = background && (next.state === "list-issue" ? !isCollectionAccessIssue(next.issue) :
+        next.state === "error" && !next.unavailable);
+      setRefreshFailed(retain);
+      if (retain) return;
+      if (target.cardId) selectedCard.current = next.state === "detail" ? next.card.id : undefined;
+      setView(next);
+      setResetCardId(next.state === "detail" && next.card.status === "ACTIVE" && next.card.hasPin ? next.card.id : null);
+    } finally {
+      if (activeRequest.current === controller) activeRequest.current = null;
+    }
   }, []);
 
   useEffect(() => {
@@ -165,18 +182,25 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
 
   useEffect(() => {
     function recheck() {
-      load(selection);
+      if (activeRequest.current) return;
+      if (view.state === "list") void load(selection, view.result.cards.length > 0);
+      else if (view.state === "detail") void load(selection, true);
     }
     function onMessage(event: MessageEvent<unknown>) {
       if (event.data !== accountSessionChanged) return;
       activeRequest.current?.abort();
       setView({ state: "loading" });
+      setRefreshFailed(false);
+      setRetrying(false);
       setResetCardId(null);
       selectedCard.current = undefined;
       setSelection({ page: 1 });
     }
     function onPageShow(event: PageTransitionEvent) {
-      if (event.persisted) recheck();
+      if (!event.persisted) return;
+      setView({ state: "loading" });
+      setResetCardId(null);
+      void load(selection);
     }
     const channel = getAccountSessionChannel();
     channel?.addEventListener("message", onMessage);
@@ -187,7 +211,15 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
       window.removeEventListener("focus", recheck);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [load, selection]);
+  }, [load, selection, view]);
+
+  const hasCards = view.state === "list" && view.result.cards.length > 0;
+  useGSAP(() => {
+    const list = resultList.current;
+    if (!hasCards || !list || prefersReducedMotion() ||
+      list.closest("[data-route-content]")?.getAnimations().some(({ playState }) => playState === "running")) return;
+    gsap.from(list, { opacity: 0.82, y: 5, duration: 0.2, ease: "power2.out", clearProps: "opacity,transform" });
+  }, { scope: resultList, dependencies: [hasCards], revertOnUpdate: true });
 
   useEffect(() => {
     if (view.state !== "loading" && moveFocus.current) {
@@ -200,14 +232,24 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
     activeRequest.current?.abort();
     moveFocus.current = true;
     setView({ state: "loading" });
+    setRefreshFailed(false);
     setResetCardId(null);
     selectedCard.current = target.cardId;
     setSelection(target);
   }
 
+  async function retry() {
+    if (activeRequest.current) return;
+    setRetrying(true);
+    try { await load(selection, view.state === "list" || view.state === "detail"); }
+    finally { setRetrying(false); }
+  }
+
+  const listReturn = selection.page === 1 ? "/account/memory" : `/account/memory?page=${selection.page}`;
+
   return (
-    <section className="mt-6" aria-busy={view.state === "loading"}>
-      {view.state === "loading" && <CustomerLoading>Loading Memory cards…</CustomerLoading>}
+    <section className={selection.cardId ? "mx-auto mt-4 max-w-4xl" : "mt-4"} aria-busy={view.state === "loading" || retrying}>
+      {view.state === "loading" && <MemoryCardsLoading detail={Boolean(selection.cardId)} />}
       {view.state === "signed-out" && (
         <CustomerAccess titleRef={panelHeading} title="Open your Digital Memories"
           description="Sign in to view your Memory cards and manage who can access them."
@@ -215,21 +257,37 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
             page: String(selection.page), ...(selection.cardId && { card: selection.cardId }),
           })}`)} />
       )}
+      {view.state === "list-issue" && <AccountCollectionState key={view.issue} titleRef={panelHeading}
+        collection="Memory cards" issue={view.issue} returnTo={listReturn} retrying={retrying} onRetry={retry} />}
       {view.state === "error" && (
-        <div className={panelClass}>
-          <h2 ref={panelHeading} tabIndex={-1} className="text-lg font-semibold">Could not load Memory cards</h2>
-          <p role="alert" className="mt-2 text-sm">{view.message}</p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button type="button" className={actionClass} onClick={() => select({ ...selection })}>Try again</button>
-            {selection.cardId && <button type="button" className={actionClass} onClick={() => select({ page: selection.page })}>Back to cards</button>}
-          </div>
-        </div>
+        <CustomerState titleRef={panelHeading} title={view.unavailable ? "This Memory card is unavailable." : "We couldn't load this Memory card."}
+          description={view.unavailable ? undefined : unavailable} error>
+          {!view.unavailable && <Button variant="customer-secondary" size="customer" pending={retrying}
+            pendingLabel="Checking…" type="button" onClick={retry}>Try again</Button>}
+          <Button variant="customer-tertiary" size="customer" type="button" onClick={() => select({ page: selection.page })}>Back to cards</Button>
+        </CustomerState>
       )}
-      {view.state === "list" && (
+      {refreshFailed && <CustomerState title={selection.cardId ? "Could not refresh this Memory card" : "Could not refresh Memory cards"}
+        description={selection.cardId ? "Showing the last details we could verify." : "Showing the last cards we could verify."} error>
+        <Button variant="customer-secondary" size="customer" pending={retrying} pendingLabel="Checking…"
+          type="button" onClick={retry}>Try again</Button>
+      </CustomerState>}
+      {view.state === "list" && view.result.cards.length === 0 && (view.result.page === 1 ?
+        <CustomerState appearance="story" artwork="memory" titleRef={panelHeading} title="Make room for memories."
+          description="You don't have any Memory cards yet. Choose Digital Memory when personalizing a ring with Fingerprint or SoundWave. Your card activates after you receive the ring.">
+          <Button asChild variant="editorial-ivory" size="customer">
+            <StorefrontLink href="/collection">Explore personalized rings <ArrowRight aria-hidden data-editorial-arrow /></StorefrontLink>
+          </Button>
+          <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href="/order-status">View my orders</StorefrontLink></Button>
+        </CustomerState> :
+        <CustomerState appearance="compact" titleRef={panelHeading} title="This page has no Memory cards."
+          description="Go back to the first page to see your latest cards.">
+          <Button type="button" variant="customer-secondary" size="customer" onClick={() => select({ page: 1 })}>Go to first page</Button>
+        </CustomerState>)}
+      {view.state === "list" && view.result.cards.length > 0 && (
         <>
           <h2 ref={panelHeading} tabIndex={-1} className="mb-3 text-lg font-semibold">Your cards</h2>
-          {view.result.cards.length ? (
-            <ul className="grid gap-3 sm:grid-cols-2">
+          <ul ref={resultList} className="grid gap-3 sm:grid-cols-2">
               {view.result.cards.map((card) => (
                 <li key={card.id} className={panelClass}>
                   <CardStatus card={card} />
@@ -245,8 +303,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
                   </button>
                 </li>
               ))}
-            </ul>
-          ) : <p className={panelClass}>{view.result.page === 1 ? "You have no Memory cards yet." : "There are no cards on this page."}</p>}
+          </ul>
           {(view.result.totalPages > 1 || view.result.page > 1) && (
             <nav aria-label="Memory card pages" className="mt-5 flex flex-wrap items-center gap-3">
               {view.result.page > 1 && (
@@ -293,6 +350,8 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
               hasPin={view.card.hasPin}
               onRefresh={() => select({ ...selection })}
               onSaved={() => {
+                if (selectedCard.current !== view.card.id) return;
+                activeRequest.current?.abort();
                 setPinChangeCount((count) => count + 1);
                 setView((current) => current.state === "detail" && current.card.id === view.card.id
                   ? { state: "detail", card: { ...current.card, hasPin: true } }

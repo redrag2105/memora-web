@@ -239,7 +239,7 @@ export function NotificationInbox({ renew, onOpen, className }: {
             </li>;
           })}
         </ul>}
-        {rows?.length === 0 && !loading && !error && <p role="status">{unreadOnly ? "No unread notifications." : "No notifications yet."}</p>}
+        {rows?.length === 0 && !loading && !error && <p role="status">You&apos;re all caught up.</p>}
       </div>
       {cursor && <Button variant="outline" type="button" size="sm" className="justify-self-start" disabled={loading} onClick={() => void load(cursor)}>
         {loading ? "Loading…" : "Load older notifications"}

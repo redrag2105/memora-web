@@ -1,7 +1,7 @@
 const sharedFooterPages = new Set([
-  "/cart", "/order-status", "/profile", "/account/claims", "/account/memory",
-  "/consultation", "/design/shared", "/privacy/biometrics", "/privacy/requests",
+  "/cart", "/consultation", "/design/shared", "/privacy/biometrics", "/privacy/requests",
 ]);
+const accountFooterPages = new Set(["/order-status", "/profile", "/profile/guest-orders", "/account/claims", "/account/memory"]);
 const overlayPages = new Set(["/", "/collection", "/about", "/blog", "/sizing", "/design/shared"]);
 const focusedPages = new Set([
   "/checkout", "/forgot-password", "/account/reset-password", "/auth/error", "/memory/invitation",
@@ -23,6 +23,7 @@ export function storefrontPolicy(pathname: string) {
     return { navbar: "none", footer: "none" } as const;
   }
   const navbar = overlayPages.has(path) || collectionPiece ? "overlay" : "reserved";
+  if (accountFooterPages.has(path)) return { navbar, footer: "utility" } as const;
   if (sharedFooterPages.has(path)) {
     return { navbar, footer: "frame", footerCurveFill: "var(--color-customer-page)" } as const;
   }

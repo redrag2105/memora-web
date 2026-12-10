@@ -9,11 +9,10 @@ import { CheckoutLoading } from "@/components/cart/checkout-loading";
 import { OrdersRouteLoading } from "@/components/account/orders/order-gallery-loading";
 import { AccountWorkspaceLoading } from "@/components/account/profile/account-workspace-loading";
 import { CustomerRouteLoading } from "./customer-route-loading";
+import { ClaimsRouteLoading, MemoryRouteLoading } from "@/components/account/account-list-loading";
 
-type AccountLoadingLayout = "list" | "conversation" | "form";
+type AccountLoadingLayout = "conversation" | "form";
 const accountPages = new Map<string, { title: string; layout: AccountLoadingLayout }>([
-  ["/account/claims", { title: "Claims", layout: "list" }],
-  ["/account/memory", { title: "Memory Cards", layout: "list" }],
   ["/consultation", { title: "Ring consultation", layout: "conversation" }],
   ["/privacy/requests", { title: "Privacy requests", layout: "form" }],
   ["/privacy/biometrics", { title: "Biometric privacy", layout: "form" }],
@@ -45,7 +44,6 @@ function AccountRouteLoading({ title, layout }: { title: string; layout: Account
         <span className="sr-only" role="status">Loading {title.toLowerCase()}…</span>
         <div className="mt-6 grid gap-4">
           <PlaceholderPanel className={cn(layout === "conversation" && "min-h-72", layout === "form" && "min-h-48")} />
-          {layout === "list" && <PlaceholderPanel className="min-h-36" />}
           {layout === "conversation" && <Skeleton className="h-14 rounded-full" />}
         </div>
       </div>
@@ -85,7 +83,7 @@ function EditorialRouteLoading({ pathname }: { pathname: string }) {
   );
 }
 
-export function StorefrontRouteLoading({ pathname }: { pathname: string }) {
+export function StorefrontRouteLoading({ pathname, search }: { pathname: string; search?: Pick<URLSearchParams, "get"> }) {
   if (pathname === "/") return null;
   if (pathname === "/collection") return <CollectionSplitLoading />;
   if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <CatalogRouteLoading page="piece" />;
@@ -94,7 +92,9 @@ export function StorefrontRouteLoading({ pathname }: { pathname: string }) {
   if (pathname.startsWith("/design/")) return <CatalogRouteLoading page="studio" />;
   if (pathname === "/cart") return <CartSkeleton />;
   if (pathname === "/checkout") return <CheckoutLoading />;
-  if (pathname === "/order-status") return <OrdersRouteLoading />;
+  if (pathname === "/order-status") return <OrdersRouteLoading guest={search?.get("view") === "guest"} />;
+  if (pathname === "/account/memory") return <MemoryRouteLoading detail={Boolean(search?.get("card"))} />;
+  if (pathname === "/account/claims") return <ClaimsRouteLoading detail={Boolean(search?.get("claim"))} guest={search?.get("view") === "guest"} />;
   if (pathname === "/profile") return <AccountWorkspaceLoading />;
   if (pathname === "/profile/guest-orders") return <CustomerRouteLoading label="Guest orders" />;
   if (pathname.startsWith("/orders/")) return <CustomerRouteLoading label={pathname.endsWith("/personalize") ? "Personalization" : "Order details"} />;

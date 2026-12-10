@@ -82,10 +82,11 @@ function expandFromLink(anchor: HTMLAnchorElement, onCovered: () => void) {
 export function NavigationFeedbackProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [destination, setDestination] = useState<{ from: string; to: string } | null>(null);
+  const [destination, setDestination] = useState<{ from: string; to: string; search: string } | null>(null);
   const [isPending, startTransition] = useTransition();
   const circle = useRef<ReturnType<typeof expandFromLink>>(undefined);
-  const pendingPath = isPending && destination?.from === pathname ? destination.to : null;
+  const pending = isPending && destination?.from === pathname ? destination : null;
+  const pendingPath = pending?.to ?? null;
   const collectionVisible = pathname === collectionPath || pendingPath === collectionPath;
 
   // The layout effect runs after the destination or its skeleton replaces Home in the DOM.
@@ -113,8 +114,8 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
   const navigate = useCallback((href: string, { replace, scroll, source }: NavigationOptions = {}) => {
     circle.current?.cancel();
     const openDestination = () => {
-      const to = new URL(href, window.location.href).pathname;
-      setDestination(to === pathname ? null : { from: pathname, to });
+      const { pathname: to, search } = new URL(href, window.location.href);
+      setDestination(to === pathname ? null : { from: pathname, to, search });
       startTransition(() => {
         if (replace) router.replace(href, { scroll });
         else router.push(href, { scroll });
@@ -126,7 +127,7 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
 
   return (
     <NavigateContext.Provider value={navigate}>
-      <PendingNavigationContext.Provider value={pendingPath}>{children}</PendingNavigationContext.Provider>
+      <PendingNavigationContext.Provider value={pending ? pending.to + pending.search : null}>{children}</PendingNavigationContext.Provider>
     </NavigateContext.Provider>
   );
 }

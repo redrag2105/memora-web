@@ -2,12 +2,13 @@
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CustomerState } from "@/components/ui/customer-feedback";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { orderListLimit, type AccountOrdersPage, type OrderListStatus } from "@/lib/account-orders";
-import { orderTabs } from "@/lib/orders/order-customer-status";
+import type { CollectionIssue } from "@/lib/customer-collection";
 import { defaultGalleryQuery, galleryHref, needsOrderHistory, readGalleryQuery, type GalleryQuery } from "@/lib/orders/order-gallery-query";
 import { orderHistoryPageLimit, orderPageTotal } from "@/lib/orders/order-history";
 import { OrderJournalRow, OrderJournalSkeleton } from "./order-journal-row";
@@ -16,28 +17,35 @@ import { OrderStatusTabs } from "./order-status-tabs";
 import { useOrderGalleryData } from "./order-gallery-client";
 import { currentGalleryQuery, openGalleryOrder, useOrdersLocation, writeGalleryQuery } from "./order-gallery-navigation";
 
-function EmptyOrders({ query, clear }: { query: GalleryQuery; clear: () => void }) {
-  if (query.q || query.dates !== "all") {
-    return <CustomerState title="No matching orders" description="Try another order number or adjust your filters.">
-      <Button type="button" variant="customer-secondary" size="customer" onClick={clear}>Clear filters</Button>
+function EmptyOrders({ query, clear, firstTime, guest, guestOrdersEnabled }: {
+  query: GalleryQuery; clear: () => void; firstTime: boolean; guest: boolean; guestOrdersEnabled: boolean;
+}) {
+  if (!firstTime) {
+    return <CustomerState appearance="compact" title="No matching orders." description="Try another order number or adjust your filters.">
+      <Button type="button" variant="customer-secondary" size="customer" onClick={clear}>
+        {query.tab !== "all" && !needsOrderHistory({ ...query, tab: "all" }) ? "View all orders" : "Clear filters"}
+      </Button>
     </CustomerState>;
   }
-  if (query.tab !== "all") {
-    const tab = orderTabs.find(([value]) => value === query.tab)?.[1].toLowerCase() ?? "";
-    return <CustomerState title={query.tab === "progress" ? "No orders in progress yet" : `No ${tab} orders yet`}>
-      <Button type="button" variant="customer-tertiary" size="customer" onClick={clear}>View all orders</Button>
-    </CustomerState>;
-  }
-  return <CustomerState title="Your orders will appear here" description="Explore the collection to find a ring to make your own.">
-    <Button asChild variant="customer-secondary" size="customer"><Link href="/collection">Explore collection</Link></Button>
+  return <CustomerState appearance="story" artwork="ring" title={guest ? "No guest orders yet." : "Your story starts here."}
+    description={guest ? "There are no orders for the email you verified."
+      : "You haven't placed any orders yet. Discover a ring to make uniquely yours."}>
+    <Button asChild variant="editorial-midnight" size="customer">
+      <Link href="/collection">Explore collection <ArrowRight aria-hidden data-editorial-arrow /></Link>
+    </Button>
+    {!guest && guestOrdersEnabled && <Button asChild variant="customer-tertiary" size="customer">
+      <Link href="/order-status?view=guest" prefetch={false}>Track a guest order</Link>
+    </Button>}
   </CustomerState>;
 }
 
-export function OrderGallery({ guest = false, initial, initialStatus, onAccessLost }: {
-  guest?: boolean; initial: AccountOrdersPage; initialStatus?: OrderListStatus; onAccessLost: () => void;
+export function OrderGallery({ guest = false, guestOrdersEnabled = false, initial, initialStatus, onAccessLost }: {
+  guest?: boolean; guestOrdersEnabled?: boolean; initial: AccountOrdersPage; initialStatus?: OrderListStatus;
+  onAccessLost: (issue: CollectionIssue) => void;
 }) {
   const query = readGalleryQuery(new URLSearchParams(useOrdersLocation()));
-  const { page, state, knownPages, pendingCount, retry } = useOrderGalleryData(guest, initial, initialStatus, query, onAccessLost);
+  const { page, state, issue, knownPages, pendingCount, retry, retrying, stale } =
+    useOrderGalleryData(guest, initial, initialStatus, query, onAccessLost);
   const results = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const animated = useRef<string | undefined>(undefined);
@@ -53,6 +61,7 @@ export function OrderGallery({ guest = false, initial, initialStatus, onAccessLo
   const key = galleryHref(query, guest);
   const ready = Boolean(page && maximumPage === query.page);
   const busy = state === "loading" || Boolean(page && !ready);
+  const firstTime = ready && !count && query.page === 1 && query.tab === "all" && !needsOrderHistory(query);
 
   useEffect(() => {
     if (maximumPage !== undefined && maximumPage !== query.page && galleryHref(currentGalleryQuery(), guest) === key) {
@@ -76,12 +85,13 @@ export function OrderGallery({ guest = false, initial, initialStatus, onAccessLo
 
   useGSAP(() => {
     const content = results.current;
-    if (!ready || !content || animated.current === key || prefersReducedMotion()) return;
+    if (!ready || !count || !content || animated.current === key || prefersReducedMotion()) return;
     animated.current = key;
+    if (content.closest("[data-route-content]")?.getAnimations().some(({ playState }) => playState === "running")) return;
     gsap.fromTo(content, { opacity: 0.82, y: 5 }, {
       opacity: 1, y: 0, duration: 0.2, ease: "power2.out", overwrite: true, clearProps: "opacity,transform",
     });
-  }, { scope: results, dependencies: [key, ready], revertOnUpdate: true });
+  }, { scope: results, dependencies: [key, ready, count], revertOnUpdate: true });
 
   function change(update: Partial<GalleryQuery>, replace = false) {
     const current = currentGalleryQuery();
@@ -100,30 +110,37 @@ export function OrderGallery({ guest = false, initial, initialStatus, onAccessLo
 
   return (
     <>
-      <OrdersHeading guest={guest} search={<OrderSearch value={query.q} reset={searchReset} onSearch={(q) => change({ q }, true)} />} />
-      <div className="grid min-w-0 border-y border-customer-border/25 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
+      <OrdersHeading guest={guest} search={!firstTime && <OrderSearch value={query.q} reset={searchReset} onSearch={(q) => change({ q }, true)} />} />
+      {!firstTime && <div className="grid min-w-0 border-y border-customer-border/25 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
         <OrderStatusTabs value={query.tab} onChange={(tab) => change({ tab })} />
         <OrderFilterPopover query={query} apply={(filters) => change(filters)} />
-      </div>
+      </div>}
       <span role="status" className="sr-only">{busy ? "Loading orders…" : ""}</span>
-      <div aria-busy={busy} className="scroll-mt-24">
-        <div ref={results}>
+      <div aria-busy={busy || retrying} className="scroll-mt-24">
+        {stale && <CustomerState title="Could not refresh orders" description="Showing the last orders we could verify." error>
+          <Button type="button" variant="customer-secondary" size="customer" pending={retrying}
+            pendingLabel="Checking…" onClick={retry}>Try again</Button>
+        </CustomerState>}
+        <div ref={results} data-empty-account-orders={firstTime && !guest ? "" : undefined}>
           {busy && <OrderJournalSkeleton count={pendingCount || 6} />}
           {state === "limited" && <CustomerState title="Could not search the full order history"
             description={`We can search up to ${orderHistoryPageLimit * orderListLimit} orders when the history is available. Retry or clear filters to browse by page.`}>
-            <Button type="button" variant="customer-secondary" size="customer" onClick={retry}>Retry</Button>
+            <Button type="button" variant="customer-secondary" size="customer" pending={retrying}
+              pendingLabel="Checking…" onClick={retry}>Retry</Button>
             <Button type="button" variant="customer-tertiary" size="customer" onClick={clear}>Clear filters</Button>
           </CustomerState>}
-          {state === "error" && <CustomerState title="Could not load your orders"
-            description={needsOrderHistory(query) ? "We could not check your full order history. Try again to refresh the results." : "Please try again."} error>
-            <Button type="button" variant="customer-secondary" size="customer" onClick={retry}>Retry</Button>
+          {state === "error" && <CustomerState appearance="compact" title="We couldn't load your orders."
+            description={issue === "network" ? "Check your connection and try again."
+              : needsOrderHistory(query) ? "We couldn't check your full order history. Please try again." : "Please try again in a moment."} error>
+            <Button type="button" variant="customer-secondary" size="customer" pending={retrying}
+              pendingLabel="Checking…" onClick={retry}>Try again</Button>
           </CustomerState>}
           {ready && page && (count ? (
             <ul aria-label={guest ? "Guest orders" : "Account orders"}>
               {page.orders.map((order) => <OrderJournalRow key={order.id} order={order} href={galleryHref(query, guest, order.id)}
                 open={() => openGalleryOrder(query, guest, order.id)} />)}
             </ul>
-          ) : <EmptyOrders query={query} clear={clear} />)}
+          ) : <EmptyOrders query={query} clear={clear} firstTime={firstTime} guest={guest} guestOrdersEnabled={guestOrdersEnabled} />)}
         </div>
         {(Boolean(countText) || (knownPages ?? 0) > 1 || (busy && pendingCount > 0)) && (
           <div className="mt-4 flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1">

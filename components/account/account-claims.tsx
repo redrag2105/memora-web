@@ -2,8 +2,8 @@
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { CustomerAccess } from "@/components/ui/customer-access";
-import { buttonVariants } from "@/components/ui/button";
-import { CustomerLoading, CustomerNotice, CustomerState, CustomerStatus } from "@/components/ui/customer-feedback";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { CustomerNotice, CustomerState, CustomerStatus } from "@/components/ui/customer-feedback";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -20,6 +20,7 @@ import {
 import { guestOrderAccessChanged, openGuestOrderChannel } from "@/lib/guest-orders";
 import { guestClaimsHref } from "@/lib/orders/order-return";
 import { OrderWriteBoundary } from "./orders/order-write-scope";
+import { ClaimsLoading } from "./account-list-loading";
 
 type Selection = { page: number; claimId?: string; status?: ClaimStatus };
 type View =
@@ -146,7 +147,7 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
   if (selection.claimId) returnQuery.set("claim", selection.claimId);
   if (selection.status) returnQuery.set("status", selection.status);
   return (
-    <section className="mt-6" aria-busy={view.state === "loading"}>
+    <section className={selection.claimId ? "mx-auto mt-4 max-w-4xl" : "mt-4"} aria-busy={view.state === "loading"}>
       {cancellationNotice && (view.state === "list" || view.state === "detail") && (
         "receipt" in cancellationNotice ? (
           <CustomerNotice className="mb-4">
@@ -164,7 +165,7 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
           </select>
         </label>
       )}
-      {view.state === "loading" && <CustomerLoading>Loading claims…</CustomerLoading>}
+      {view.state === "loading" && <ClaimsLoading detail={Boolean(selection.claimId)} />}
       {view.state === "signed-out" && (
         audience === "guest" ? <CustomerState titleRef={heading} title="View your guest claims"
           description="Verify the email you used at checkout to access claims for that order.">
@@ -204,8 +205,13 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
                 ))}
               </ul>
             </>
-          ) : <CustomerState titleRef={heading} title={view.result.page > 1 ? "There are no claims on this page."
-            : selection.status ? "No claims match the selected status." : "You have no claims yet."} />}
+          ) : view.result.page === 1 && !selection.status && audience === "account" ?
+            <CustomerState titleRef={heading} appearance="compact" title="You have no claims yet."
+              description="Open an order to see the service options available for your ring.">
+              <Button asChild variant="customer-secondary" size="customer"><Link href="/order-status">View my orders</Link></Button>
+            </CustomerState> :
+            <CustomerState titleRef={heading} title={view.result.page > 1 ? "There are no claims on this page."
+              : selection.status ? "No claims match the selected status." : "You have no claims yet."} />}
           {(view.result.totalPages > 1 || view.result.page > 1) && (
             <nav aria-label="Claim pages" className={cn(customerUi.actionArea, "mt-5")}>
               {view.result.page > 1 && (

@@ -2,6 +2,12 @@
 
 Updated 2026-12-10. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
+## Customer collections · Phase 05A.1
+
+- Orders and My Memories distinguish confirmed empty, filtered, identity, guest sync, access and transient failure states. Orders, My Memories and Claims share a list shell, route skeletons and the account utility footer.
+- Scoped lint, TypeScript, all 519 tests and the production Webpack build passed. Chromium covered 320–1920 px, delayed retry, guest-sync return and Profile regression. [Phase report and screenshots](CUSTOMER_EMPTY_STATES_REPORT.md)
+- Live Gateway returned `401 UNAUTHORIZED` on the three unauthenticated probes. The affected account and IAM deployment require authenticated BE verification. [BE handoff](BE_CUSTOMER_IDENTITY_HANDOFF.md)
+
 ## Atelier Account Workspace · Phase 05A
 
 - Signed-in `/profile` uses the approved desktop sidebar and mobile account overview. Personal details default to read-only. One save updates changed name and phone fields and publishes the existing session event for Navbar.

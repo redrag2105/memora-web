@@ -24,14 +24,19 @@ import { GuestOrderSyncLink } from "./guest-order-sync";
 import { accountSignInHref } from "@/lib/account-destination";
 import { deliveryNoticeOrderHref } from "@/lib/delivery-appointment";
 import {
-  accountOrderStatusHref, accountOrdersPageSchema, accountOrderViewSchema, accountPaymentViewSchema, accountRingHistorySchema, customerIdentityRequired, receiptSchema,
+  accountOrderStatusHref, accountOrdersPageSchema, accountOrderViewSchema, accountPaymentViewSchema, accountRingHistorySchema, receiptSchema,
   type AccountOrdersPage, type AccountOrderView, type AccountOrderReceipt, type AccountPaymentView, type AccountRingHistory,
   type OrderStatusSelection as Selection,
 } from "@/lib/account-orders";
 import { defaultGalleryQuery } from "@/lib/orders/order-gallery-query";
+import { validateAccountOrderPage } from "@/lib/orders/account-order-list-page";
 import { OrderWriteBoundary } from "./orders/order-write-scope";
+import { isCollectionAccessIssue, readCollectionIssue, type CollectionIssue } from "@/lib/customer-collection";
+import { AccountCollectionState } from "./account-collection-state";
+import { Button } from "@/components/ui/button";
 
-type View = { state: "loading" | "signed-out" | "identity-required" } | { state: "error"; message: string; status?: number; code?: string } |
+type View = { state: "loading" | "signed-out" } | { state: "list-issue"; issue: CollectionIssue } |
+  { state: "error"; message: string; status?: number; code?: string } |
   { state: "list"; result: AccountOrdersPage } | { state: "order"; result: AccountOrderView } |
   { state: "receipt"; result: AccountOrderReceipt } | { state: "ring"; result: AccountRingHistory } |
   { state: "payment"; result: AccountPaymentView };
@@ -46,14 +51,16 @@ async function requestOrders(target: Selection, signal: AbortSignal): Promise<Vi
   if (target.transactionId) query.set("receipt", target.transactionId);
   if (target.paymentId) query.set("payment", target.paymentId);
   if (target.ringId) query.set("ring", target.ringId);
-  const response = await fetchOrderView(false, query, signal);
-  if (response.status === 401) return { state: "signed-out" };
+  const response = await fetchOrderView(false, query, signal).catch((cause: unknown) => {
+    if (target.orderId) throw cause;
+    return undefined;
+  });
+  if (!response) return { state: "list-issue", issue: "network" };
+  if (response.status === 401 && target.orderId) return { state: "signed-out" };
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     const error = errorSchema.safeParse(payload);
-    if (!target.orderId && response.status === 403 && error.data?.code === customerIdentityRequired) {
-      return { state: "identity-required" };
-    }
+    if (!target.orderId) return { state: "list-issue", issue: readCollectionIssue(response.status, payload) };
     return { state: "error", message: error.success ? error.data.error : unavailable, status: response.status, code: error.data?.code };
   }
   if (target.transactionId) return { state: "receipt", result: receiptResponseSchema.parse(payload).receipt };
@@ -72,9 +79,11 @@ async function requestOrders(target: Selection, signal: AbortSignal): Promise<Vi
     if (result.order.id !== target.orderId) throw new Error(unavailable);
     return { state: "order", result };
   }
-  const result = accountOrdersPageSchema.parse(payload);
-  if (result.page !== target.page) throw new Error(unavailable);
-  return { state: "list", result };
+  try {
+    return { state: "list", result: validateAccountOrderPage(accountOrdersPageSchema.parse(payload), target.page, target.status) };
+  } catch {
+    return { state: "list-issue", issue: "invalid" };
+  }
 }
 
 export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = false, initialSelection, deliveryNoticeId }: {
@@ -85,6 +94,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   const task = useOrderTask();
   const [view, setView] = useState<View>({ state: "loading" });
   const [refreshFailed, setRefreshFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [uploadRing, setUploadRing] = useState<string>();
   const activeRequest = useRef<AbortController | null>(null);
   const watchedPayment = useRef<Selection | null>(null);
@@ -97,10 +107,12 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     activeRequest.current = controller;
     return requestOrders(target, controller.signal).then(
       (next) => {
-        const retain = background && next.state === "error" && ![401, 403, 404, 409, 410].includes(next.status ?? 0);
+        const retain = background && (next.state === "list-issue" ? !isCollectionAccessIssue(next.issue) :
+          next.state === "error" && ![401, 403, 404, 409, 410].includes(next.status ?? 0));
         if (controller.signal.aborted) return;
         setRefreshFailed(retain);
-        if (!retain) setView(next);
+        if (!retain) setView((previous) => previous.state === "list" && next.state === "list" &&
+          JSON.stringify(previous.result) === JSON.stringify(next.result) ? previous : next);
         return retain ? undefined : next;
       },
       () => {
@@ -137,13 +149,16 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
 
   useEffect(() => {
     function recheck() {
-      if (!activeRequest.current && ["list", "order", "ring", "payment", "receipt"].includes(view.state)) load(selection, true);
+      if (activeRequest.current) return;
+      if (view.state === "list") void load(selection, view.result.orders.length > 0);
+      else if (["order", "ring", "payment", "receipt"].includes(view.state)) void load(selection, true);
     }
     function onMessage(event: MessageEvent<unknown>) {
       if (event.data !== accountSessionChanged) return;
       activeRequest.current?.abort();
       setUploadRing(undefined);
       setRefreshFailed(false);
+      setRetrying(false);
       setView({ state: "loading" });
       setSelection({ page: 1 });
       writeGalleryQuery(defaultGalleryQuery, false, true);
@@ -165,7 +180,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
       window.removeEventListener("focus", recheck);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [load, selection, view.state]);
+  }, [load, selection, view]);
 
   useEffect(() => {
     if (view.state !== "loading" && moveFocus.current) {
@@ -190,6 +205,13 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     setSelection(target);
   }
 
+  async function retryList() {
+    if (activeRequest.current) return;
+    setRetrying(true);
+    try { await load(selection, view.state === "list"); }
+    finally { setRetrying(false); }
+  }
+
   const listSelection = { page: selection.page, status: selection.status };
   const back: { text: string; target: Selection } = selection.transactionId || selection.paymentId || selection.ringId
     ? { text: "Back to order", target: { ...listSelection, orderId: selection.orderId } }
@@ -206,9 +228,16 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   if (view.state === "list") return <>
     <GuestOrderSyncLink returnTo="/order-status" />
     {refreshFailed && <CustomerState title="Could not refresh orders" description={unavailable} error>
-      <button type="button" className={actionClass} onClick={() => load(selection, true)}>Check orders again</button>
+      <Button type="button" variant="customer-secondary" size="customer" pending={retrying}
+        pendingLabel="Checking…" onClick={retryList}>Check orders again</Button>
     </CustomerState>}
-    <OrderGallery initial={view.result} initialStatus={selection.status} onAccessLost={() => select({ ...selection })} />
+    <OrderGallery initial={view.result} initialStatus={selection.status} guestOrdersEnabled={guestOrdersEnabled}
+      onAccessLost={(issue) => {
+        activeRequest.current?.abort();
+        moveFocus.current = true;
+        setRefreshFailed(false);
+        setView({ state: "list-issue", issue });
+      }} />
   </>;
   if (view.state === "loading" && !selection.orderId) return <OrderGalleryLoading />;
 
@@ -223,14 +252,9 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
           href={accountSignInHref(selection.orderId && deliveryNoticeId
             ? deliveryNoticeOrderHref(selection.orderId, deliveryNoticeId) : accountOrderStatusHref(selection))} />
       )}
-      {view.state === "identity-required" && (
-        <div className={panelClass}>
-          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Account orders unavailable</h2>
-          <p className="mt-2 text-sm">This account needs a customer identity to show its orders.</p>
-          {guestOrdersEnabled && <p className="mt-2 text-sm">To track a guest order, verify the email you used at checkout.</p>}
-          <GuestOrderSyncLink returnTo="/order-status" />
-          <button type="button" className={`${actionClass} mt-4`} onClick={() => select({ ...listSelection, page: 1 })}>Try again</button>
-        </div>
+      {view.state === "list-issue" && (
+        <AccountCollectionState key={view.issue} titleRef={heading} collection="orders" issue={view.issue}
+          returnTo="/order-status" retrying={retrying} onRetry={retryList} />
       )}
       {view.state === "error" && (
         <CustomerState titleRef={heading} title={selection.orderId ? "Could not load this page" : "Could not load your orders"} description={view.message} error>

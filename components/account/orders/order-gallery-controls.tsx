@@ -13,11 +13,12 @@ import {
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { currentGalleryQuery } from "./order-gallery-navigation";
+import { accountListHeader, accountListTitle } from "../account-page-shell";
 
 export function OrdersHeading({ search, guest = false }: { search?: React.ReactNode; guest?: boolean }) {
   return (
-    <header className="flex min-w-0 flex-col gap-4 pt-3 pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:pt-5 sm:pb-5">
-      <CustomerPageHeading className="text-4xl sm:text-5xl" description={search && "Follow your rings from design to delivery."}>
+    <header className={accountListHeader}>
+      <CustomerPageHeading className={accountListTitle} description={search && "Follow your rings from design to delivery."}>
         {guest ? "Guest orders" : "My orders"}
       </CustomerPageHeading>
       {search}

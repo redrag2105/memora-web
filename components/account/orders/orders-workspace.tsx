@@ -12,10 +12,9 @@ import { upstreamOrderStatus } from "@/lib/orders/order-customer-status";
 import { needsOrderHistory, readGalleryQuery } from "@/lib/orders/order-gallery-query";
 import { guestClaimsReturn } from "@/lib/orders/order-return";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
-import { customerUi } from "@/lib/ui/memora-tw";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
-import { cn } from "@/lib/utils";
 import { useOrdersLocation } from "./order-gallery-navigation";
+import { AccountBreadcrumb, AccountPageShell } from "../account-page-shell";
 
 export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabled: boolean; soundwaveEnabled: boolean }) {
   const params = new URLSearchParams(useOrdersLocation());
@@ -52,18 +51,11 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
   }, { scope: detail, dependencies: [guest, key, orderId, taskKey], revertOnUpdate: true });
 
   return (
-    <main className={cn(customerUi.page, "pb-16")}>
-      <div className={cn(customerUi.container, "max-w-[1160px] pt-3 sm:pt-5")}>
+    <AccountPageShell className={orderId ? "max-w-[1160px]" : "group/orders"}>
         <div className="flex flex-wrap items-center justify-between gap-x-4">
-          <nav aria-label="Breadcrumb" className="flex min-h-11 items-center gap-2.5 text-sm text-customer-muted">
-            {!guest && !orderId && <>
-              <Link href="/profile" className={cn(customerUi.focus, "rounded-sm hover:text-customer-ink")}>Account</Link>
-              <span aria-hidden>/</span>
-            </>}
-            <span className={orderId || guest ? "sr-only" : "font-medium text-customer-ink"}>Orders</span>
-          </nav>
+          {!guest && !orderId ? <AccountBreadcrumb current="My orders" /> : <span aria-hidden className="min-h-11" />}
           {guestEnabled && (
-            <nav aria-label="Orders access" className="flex flex-wrap gap-x-2">
+            <nav aria-label="Orders access" className="flex flex-wrap gap-x-2 group-has-[[data-empty-account-orders]]/orders:hidden">
               <Link href={orderId && deliveryNoticeId ? deliveryNoticeOrderHref(orderId, deliveryNoticeId, !guest) :
                 guest ? "/order-status" : "/order-status?view=guest"} prefetch={false} className={accessLink}>
                 {guest ? "View account orders" : "Track a guest order"}
@@ -78,7 +70,6 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
             <AccountOrders key={`account-${key}`} initialSelection={orderId ? parsed : { page: 1, status }}
               guestOrdersEnabled={guestEnabled} soundwaveEnabled={soundwaveEnabled} deliveryNoticeId={deliveryNoticeId} />}
         </div>
-      </div>
-    </main>
+    </AccountPageShell>
   );
 }

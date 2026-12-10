@@ -1,5 +1,5 @@
 import { Skeleton } from "@/components/ui/skeleton";
-import { customerUi } from "@/lib/ui/memora-tw";
+import { AccountBreadcrumb, AccountPageShell } from "../account-page-shell";
 import { OrdersHeading } from "./order-gallery-controls";
 import { OrderJournalSkeleton } from "./order-journal-row";
 
@@ -12,8 +12,9 @@ export function OrderGalleryLoading({ guest = false }: { guest?: boolean } = {})
   </>;
 }
 
-export function OrdersRouteLoading() {
-  return <main className={customerUi.page} data-route-loading="Orders">
-    <div className={`${customerUi.container} max-w-[1160px] pt-12 pb-16`}><OrderGalleryLoading /></div>
-  </main>;
+export function OrdersRouteLoading({ guest = false }: { guest?: boolean } = {}) {
+  return <AccountPageShell loading="Orders">
+    {guest ? <div aria-hidden className="min-h-11" /> : <AccountBreadcrumb current="My orders" />}
+    <OrderGalleryLoading guest={guest} />
+  </AccountPageShell>;
 }

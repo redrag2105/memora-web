@@ -5,7 +5,7 @@ import { readOrderTimeline } from "../../../../lib/account-order-timeline.ts";
 import { productionAuthorizationStatus, productionAuthorizationUnavailable, readOrderProductionView } from "../../../../lib/order-production-lock.ts";
 import { canResumePayOs } from "../../../../lib/pay-os-resume.ts";
 import {
-  accountPickupProgressSchema, customerIdentityRequired, orderListPath, orderListStatusSchema, readAccountOrderDetail,
+  accountPickupProgressSchema, orderListPath, orderListStatusSchema, readAccountOrderDetail,
   readOrderConfirmations, readOrderConsents, readOrderInvoice, readOrderPage, readOrderPayment,
   readOrderPayments, readOrderPersonalizationSources, readOrderPickupProgress, readOrderPickupSession, readOrderQuotes, readOrderReceipt,
   readOrderRings, readRingReplacementCertificates, readRingHistory,
@@ -16,6 +16,9 @@ import { hasPaidSoundwaveDeposit, soundwaveUploadOrderStatus } from "../../../..
 import { readRingSourceProcessing, selectRingProcessingSource } from "../../../../lib/account-source-processing.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
 import { orderHistoryIncomplete, readCompleteOrderHistory } from "../../../../lib/orders/order-history.ts";
+import { validateAccountOrderPage } from "../../../../lib/orders/account-order-list-page.ts";
+import { collectionFailure } from "../../../../lib/customer-collection.ts";
+import { collectionAccessFailure, readCollectionGatewayReason } from "../../../../server/account/customer-collection-access.ts";
 import { guestOrderSyncRequired, guestOrderSyncRequiredMessage } from "../../../../lib/guest-order-sync.ts";
 import { trustedGatewayHeaders } from "../../../../server/trusted-client-ip.ts";
 import {
@@ -70,8 +73,6 @@ const processingUnavailable = "Source processing status is temporarily unavailab
 const confirmationStale = "This quote can no longer be confirmed. Refresh the order and review its current quote.";
 const confirmationUncertain = "We could not verify whether the quote was confirmed. Check its status before continuing.";
 const confirmationSignIn = "Sign in again to confirm the final quote.";
-const noPrimaryIdentity = z.object({ statusCode: z.literal(200), data: z.object({ primary: z.null() }) });
-
 class OrderReadError extends Error {
   readonly status: number;
   readonly code?: string;
@@ -104,9 +105,9 @@ function ordersUpstream(baseUrl: string, { accessToken, accessExpiresAt }: Accou
       signal,
     });
     if (!response.ok || (write && response.status !== 200)) {
-      if (response.status === 409) {
+      if (response.status === 409 || (response.status === 400 && path.startsWith("/orders?"))) {
         const payload = await response.json().catch(() => null);
-        throw new OrderReadError(409, payload?.message === guestOrderSyncRequired ? guestOrderSyncRequired : undefined);
+        throw new OrderReadError(response.status, readCollectionGatewayReason(response.status, payload));
       }
       void response.body?.cancel().catch(() => undefined);
       throw new OrderReadError(response.ok ? 502 : response.status);
@@ -161,20 +162,23 @@ export async function GET(request: Request) {
     // The BE scopes both Order reads to the bearer account and omits customer identity fields.
     if (!orderId) {
       try {
+        const readPage = async (current: number) => readOrderPage(await read(orderListPath(current, status)), current, status);
         if (history) {
-          const result = await readCompleteOrderHistory(async (p) => readOrderPage(await read(orderListPath(p)), p), signal);
+          const result = await readCompleteOrderHistory(readPage, signal);
           return result ? respond(result) : respond({ code: orderHistoryIncomplete, error: "The full order history could not be searched." }, 409);
         }
-        return respond(readOrderPage(await read(orderListPath(page, status)), page, status));
+        return respond(validateAccountOrderPage(await readPage(page), page, status));
       } catch (cause) {
-        if (cause instanceof OrderReadError && cause.status === 400) {
-          // Commerce rejects signed-in list requests that lack a primary customer identity.
-          const identity = await readSection(() => read("/identities/me"));
-          if (identity.state === "ready" && noPrimaryIdentity.safeParse(identity.value).success) {
-            return respond({ code: customerIdentityRequired, error: "Account orders require a customer identity." }, 403);
-          }
+        if (cause instanceof OrderReadError) {
+          const failure = await collectionAccessFailure(cause.status, cause.code, async () => {
+            const identity = await readSection(() => read("/identities/me"));
+            return identity.state === "ready" ? identity.value : undefined;
+          });
+          return respond({ code: failure.code, error: unavailable }, failure.status);
         }
-        throw cause;
+        const invalid = cause instanceof z.ZodError || cause instanceof SyntaxError ||
+          (cause instanceof Error && cause.message === "Unexpected order page");
+        return respond({ code: invalid ? collectionFailure.invalid : collectionFailure.network, error: unavailable }, 502);
       }
     }
 
