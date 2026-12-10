@@ -1,5 +1,5 @@
 import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
-import { designAction, readDesignPlacement, readDesignTransition } from "../../../../../lib/account-design-review.ts";
+import { designAction, designSoundwaveSettings, readDesignPlacement, readDesignTransition } from "../../../../../lib/account-design-review.ts";
 import { readAccountOrderDetail, readOrderRings, readRingHistory } from "../../../../../lib/account-orders.ts";
 import { ringDraftQuery } from "../../../../../lib/account-ring-draft.ts";
 import { readActivePersonalizationEvidence } from "../../../../../lib/account-ring-constraints.ts";
@@ -7,6 +7,8 @@ import { readSoundwaveSourceSummary, soundwaveSourceScope } from "../../../../..
 import { readGuestOrdersBody } from "../../../../../server/guest/orders-http.ts";
 import { getAccountConfig } from "../../../../../server/account/config.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
+import { readPrivateRecording } from "../../../../../lib/personalization-audio.ts";
+import { getSoundwaveStorageOrigin } from "../../../../../server/account/soundwave.ts";
 
 const respond = (data: unknown, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 const unavailable = "The design review is temporarily unavailable.";
@@ -32,8 +34,11 @@ async function designReview(request: Request) {
   const session = readAccountSessionCookie(request.headers.get("Cookie"), config.secret);
   if (!session || session.accessExpiresAt <= Date.now()) return respond({ error: renew }, 401);
   const action = writing ? designAction.safeParse(await readGuestOrdersBody(request, 1024)).data : undefined;
-  const target = writing ? action : ringDraftQuery.safeParse(Object.fromEntries(url.searchParams)).data;
-  if (!target || (!writing && url.searchParams.size !== 3)) return respond({ error: "Choose a valid ring version." }, 400);
+  const query = new URLSearchParams(url.searchParams);
+  const includeAudio = !writing && query.get("audio") === "1" && query.getAll("audio").length === 1;
+  if (includeAudio) query.delete("audio");
+  const target = writing ? action : ringDraftQuery.safeParse(Object.fromEntries(query)).data;
+  if (!target || (!writing && query.size !== 3)) return respond({ error: "Choose a valid ring version." }, 400);
 
   const { order, ring, version } = target;
   const { baseUrl } = config;
@@ -65,8 +70,18 @@ async function designReview(request: Request) {
     if (!detail || !item?.personalizationPackage || item.personalizationPackage === "NONE") return respond({ error: unavailable }, 404);
     if (item.currentVersionId !== version) return respond({ error: changed }, 409);
     if (!action) {
-      const { preview } = readDesignPlacement(await call(`${ringPath}/placement`), ring, version);
-      return respond({ preview });
+      const { preview, placement, sourceId } = readDesignPlacement(await call(`${ringPath}/placement`), ring, version);
+      const soundwave = preview && item.personalizationPackage === "SOUNDWAVE" ? designSoundwaveSettings.safeParse(placement).data : undefined;
+      const fingerprint = preview && item.personalizationPackage === "FINGERPRINT" && placement?.sizeMm
+        ? { sizeMm: placement.sizeMm, rotationDeg: placement.rotationDeg } : undefined;
+      if (!includeAudio || !soundwave || !sourceId) return respond({ preview, soundwave, fingerprint });
+      const evidence = await readActivePersonalizationEvidence(order, ring, call, "SOUNDWAVE");
+      if (!evidence || evidence.sourceId !== sourceId || !soundwaveSourceScope(evidence, items)) return respond({ error: changed }, 409);
+      const waveform = await call(`/personalization-sources/${evidence.sourceId}/wavecode`);
+      const source = readSoundwaveSourceSummary(waveform);
+      if (source.state !== "ready" || soundwave.segmentStartMs + 3000 > source.durationMs) return respond({ error: changed }, 409);
+      return respond({ preview, soundwave, durationMs: source.durationMs,
+        recording: readPrivateRecording(waveform, order, evidence.sourceId, getSoundwaveStorageOrigin()) });
     }
     const { versions, designEdit: edit } = readRingHistory(await call(`${ringPath}/versions`), order, item);
     const current = versions.find(({ isCurrent }) => isCurrent);

@@ -5,9 +5,12 @@ export const soundwaveUploadOrderStatus = "DESIGN_IN_PROGRESS";
 export const soundwaveContentType = z.enum(["audio/wav", "audio/mpeg", "audio/mp4", "audio/aac"]);
 export const soundwaveAccept = "audio/wav,audio/mpeg,audio/mp4,audio/aac,.wav,.mp3,.m4a,.aac";
 export const soundwaveDuration = z.number().int().min(3000).max(30_000);
+export const soundwaveUploadOrigin = z.enum(["UPLOAD", "IN_APP_RECORDING"]);
 export const soundwaveOfferSchema = z.object({
   url: z.url(), headers: z.record(z.string(), z.string()), expiresAt: z.number().int(), ticket: z.string().min(1),
 });
+export const soundwaveAcceptedStatus = z.enum(["ACCEPTED", "PROCESSING", "READY"]);
+export const soundwaveUploadReceipt = z.object({ status: soundwaveAcceptedStatus });
 export const soundwaveUploadScopeSchema = z.object({
   rings: z.array(z.object({ id: z.uuid(), itemNo: z.int().min(1).max(2) })).min(1).max(2),
 });

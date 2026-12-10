@@ -405,7 +405,8 @@ export async function GET(request: Request) {
       ? readSoundwaveUploadScopes(payload, orderId, await consentPayload, await sourcePayload)
         .map((scope) => ({ rings: scope.rings.map(({ id, itemNo }) => ({ id, itemNo })) }))
       : [];
-    return respond({ order, cancellation, rings: rings.map(({ id, itemNo, templateName }) => ({ id, itemNo, templateName })),
+    return respond({ order, cancellation, rings: rings.map(({ id, itemNo, templateName, personalizationPackage }) =>
+      ({ id, itemNo, templateName, personalizationPackage })),
       storeHandoverStatusAvailable, quotes, confirmations, nextPayment, payments, invoice, consents, personalizationSources,
       ...(soundwaveUploadScopes.length > 0 && { soundwaveUploadScopes }) });
   } catch (cause) {

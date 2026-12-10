@@ -40,3 +40,12 @@ export function ringFolioReturn(value: string | undefined, orderId: string, ring
   const clean = matching && query ? readGalleryQuery(query) : readGalleryQuery(new URLSearchParams());
   return `${galleryHref(clean, false, orderId)}&ring=${encodeURIComponent(ringId)}`;
 }
+
+export function personalizationReturn(value: string | undefined, orderId: string, ringId: string) {
+  const query = localQuery(value, "/order-status");
+  const parsed = query && readOrderStatusSelection(Object.fromEntries(query));
+  if (parsed?.orderId !== orderId || parsed.ringId || query?.has("view") || query?.has("task") || parsed.claim || parsed.paymentId || parsed.transactionId) {
+    return ringFolioReturn(value, orderId, ringId);
+  }
+  return galleryHref(readGalleryQuery(query ?? new URLSearchParams()), false, orderId);
+}

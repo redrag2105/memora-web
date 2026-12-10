@@ -1,284 +1,197 @@
 "use client";
 
-import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { buttonVariants } from "@/components/ui/button";
-import { useStorefrontNavigation } from "@/components/page-transition-layer";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { accountSignInHref } from "@/lib/account-destination";
-import { CustomerAccess } from "@/components/ui/customer-access";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StorefrontLink } from "@/components/ui/storefront-link";
+import { accountSignInHref } from "@/lib/account-destination";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
-import { placementCheckResultSchema, placementCheckViewSchema } from "@/lib/account-placement-check";
+import { placementCheckInput, placementCheckResultSchema, placementCheckViewSchema } from "@/lib/account-placement-check";
 import { FingerprintArtwork } from "./fingerprint-artwork";
-import { backToRingFolio, useDirtyOrderNavigation } from "@/components/account/orders/use-dirty-order-navigation";
+import { PersonalizationWorkspace } from "./personalization-workspace";
+import { SavedEngravingPreview } from "./saved-engraving-preview";
+import { EngravingArAdvice } from "./engraving-ar-advice";
 
 type PlacementView = z.output<typeof placementCheckViewSchema>;
-type Result = z.output<typeof placementCheckResultSchema>;
-type Context =
-  | { state: "loading" }
-  | { state: "ready"; view: PlacementView }
-  | { state: "error"; message: string; signIn?: true };
-type Check =
-  | { state: "idle" }
-  | { state: "checking" | "saving" | "saved" }
-  | { state: "done"; result: Result }
-  | { state: "error"; message: string };
-
+type Field = keyof PlacementView["initial"];
+const fields = ["center", "heightMm", "sizeMm", "rotationDeg"] as const;
 const endpoint = "/api/account/orders/placement-check";
-const unavailable = "Placement information is temporarily unavailable. Please try again.";
-const signInMessage = "Sign in to check placement for this ring.";
+const unavailable = "Placement is unavailable. Make sure your fingerprint artwork is confirmed first.";
 const errorSchema = z.object({ error: z.string().min(1).max(300) });
-const buttonClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
-const primaryAction = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit" });
-const inputClass = "mt-1 block w-full rounded-lg border border-ring-primary/20 bg-white px-3 py-2 text-base text-ring-primary focus-visible:outline-2 focus-visible:outline-ring-primary";
-const numberFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 20 });
+const secondary = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
+const inputClass = "block min-h-11 w-full rounded-(--radius-action) border border-customer-border/55 bg-customer-surface px-3 text-base tabular-nums focus-visible:outline-2";
 
-function rangeLabel({ min, max }: { min: number; max: number }, unit: string) {
-  return `${numberFormat.format(min)}–${numberFormat.format(max)} ${unit}`;
-}
-
-function errorMessage(payload: unknown) {
-  return errorSchema.safeParse(payload).data?.error ?? unavailable;
-}
-
-function readNumeric(fields: FormData, name: string) {
-  const raw = fields.get(name);
-  return typeof raw === "string" && raw.trim() ? Number(raw) : NaN;
+function fromView(view: PlacementView) {
+  return Object.fromEntries(fields.map((name) => [name, String(view.initial[name])])) as Record<Field, string>;
 }
 
 export function FingerprintPlacementCheck({ orderId, ringId, versionId, designHref }: {
   orderId: string; ringId: string; versionId: string; designHref: string;
 }) {
-  const navigate = useStorefrontNavigation();
-  const [context, setContext] = useState<Context>({ state: "loading" });
-  const [check, setCheck] = useState<Check>({ state: "idle" });
-  const [dirty, setDirty] = useState(false);
-  const [leave, setLeave] = useState<{ run: () => void }>();
-  const activeRequest = useRef<AbortController | null>(null);
-  const allowNavigation = useDirtyOrderNavigation(dirty, (run) => setLeave({ run }));
-  const backToDesign = () => backToRingFolio(designHref, () => navigate?.(designHref));
+  const [view, setView] = useState<PlacementView>();
+  const [values, setValues] = useState<Record<Field, string>>();
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean; signIn?: boolean }>();
+  const [pending, setPending] = useState<"load" | "save" | undefined>("load");
+  const [locked, setLocked] = useState(false);
+  const [artworkDirty, setArtworkDirty] = useState(false);
+  const [artworkWriting, setArtworkWriting] = useState(false);
+  const [sessionGeneration, setSessionGeneration] = useState(0);
+  const active = useRef<AbortController>(null);
+  const dirty = Boolean(view && values && fields.some((field) => !values[field].trim() || Number(values[field]) !== view.initial[field]));
+  const candidate = view && values ? placementCheckInput.safeParse({ orderId, ringId, versionId, surfaceId: view.surface.id, revision: view.revision,
+    ...Object.fromEntries(fields.map((field) => [field, values[field].trim() ? Number(values[field]) : NaN])) }).data : undefined;
+  const valid = Boolean(view && candidate && candidate.sizeMm >= view.sizeMm.min && candidate.sizeMm <= view.sizeMm.max &&
+    (!view.rotationDeg || (candidate.rotationDeg >= view.rotationDeg.min && candidate.rotationDeg <= view.rotationDeg.max)));
 
   const load = useCallback(async () => {
-    activeRequest.current?.abort();
+    active.current?.abort();
     const controller = new AbortController();
-    const { signal } = controller;
-    activeRequest.current = controller;
-    setContext({ state: "loading" });
-    setCheck({ state: "idle" });
-    setDirty(false);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(18_000)]);
+    active.current = controller;
+    setPending("load");
+    setFeedback(undefined);
     const query = new URLSearchParams({ order: orderId, ring: ringId, version: versionId });
-    const request = () => fetch(`${endpoint}?${query}`, {
-      signal, cache: "no-store", credentials: "same-origin", redirect: "error",
-    });
+    const request = () => fetch(`${endpoint}?${query}`, { signal, cache: "no-store", credentials: "same-origin", redirect: "error" });
     try {
       let response = await request();
-      if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") {
-        signal.throwIfAborted();
-        response = await request();
-      }
-      const payload: unknown = await response.json().catch(() => undefined);
+      if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") response = await request();
+      const body: unknown = await response.json().catch(() => undefined);
       signal.throwIfAborted();
-      if (response.status === 401) setContext({ state: "error", message: signInMessage, signIn: true });
-      else if (!response.ok) setContext({ state: "error", message: errorMessage(payload) });
-      else setContext({ state: "ready", view: placementCheckViewSchema.parse(payload) });
+      if (!response.ok) {
+        setView(undefined);
+        setFeedback({ text: response.status === 401 ? "Sign in to adjust your engraving." : errorSchema.safeParse(body).data?.error ?? unavailable,
+          error: true, signIn: response.status === 401 });
+        return;
+      }
+      const next = placementCheckViewSchema.parse(body);
+      setView(next);
+      setValues(fromView(next));
+      setLocked(false);
     } catch {
-      if (!signal.aborted) setContext({ state: "error", message: unavailable });
+      if (!controller.signal.aborted) { setView(undefined); setFeedback({ text: unavailable, error: true }); }
     } finally {
-      if (activeRequest.current === controller) activeRequest.current = null;
+      if (active.current === controller) { active.current = null; setPending(undefined); }
     }
   }, [orderId, ringId, versionId]);
 
   useEffect(() => {
     const scheduled = new AbortController();
-    void Promise.resolve().then(() => {
-      if (!scheduled.signal.aborted) void load();
-    });
+    queueMicrotask(() => { if (!scheduled.signal.aborted) void load(); });
+    const reset = () => {
+      setView(undefined);
+      setValues(undefined);
+      setArtworkDirty(false);
+      setArtworkWriting(false);
+      setSessionGeneration((current) => current + 1);
+      void load();
+    };
+    const sessionChanged = (event: MessageEvent<unknown>) => { if (event.data === accountSessionChanged) reset(); };
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) reset(); };
     const channel = getAccountSessionChannel();
-    const sessionChanged = (event: MessageEvent<unknown>) => {
-      if (event.data === accountSessionChanged) void load();
-    };
-    const pageRestored = (event: PageTransitionEvent) => {
-      if (event.persisted) void load();
-    };
+    window.addEventListener(accountSessionChanged, reset);
+    window.addEventListener("pageshow", restored);
     channel?.addEventListener("message", sessionChanged);
-    window.addEventListener("pageshow", pageRestored);
     return () => {
       scheduled.abort();
-      activeRequest.current?.abort();
+      active.current?.abort();
+      window.removeEventListener(accountSessionChanged, reset);
+      window.removeEventListener("pageshow", restored);
       channel?.removeEventListener("message", sessionChanged);
-      window.removeEventListener("pageshow", pageRestored);
     };
   }, [load]);
 
-  async function checkPlacement(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (context.state !== "ready" || activeRequest.current) return;
-    const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    const save = submitter instanceof HTMLButtonElement && submitter.value === "save";
-    const fields = new FormData(event.currentTarget);
-    const center = readNumeric(fields, "center");
-    const heightMm = readNumeric(fields, "heightMm");
-    const sizeMm = readNumeric(fields, "sizeMm");
-    const rotationDeg = readNumeric(fields, "rotationDeg");
-    if (![center, heightMm, sizeMm, rotationDeg].every(Number.isFinite) || sizeMm <= 0) {
-      setCheck({ state: "error", message: "Enter a valid number in each field and a positive engraving size." });
+  async function save(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (!view?.canSave || !values || locked || active.current || artworkWriting) return;
+    if (!candidate || !valid) {
+      setFeedback({ text: "Choose a position, size and rotation within the available ranges.", error: true });
       return;
     }
-
     const controller = new AbortController();
-    const { signal } = controller;
-    activeRequest.current = controller;
-    setCheck({ state: save ? "saving" : "checking" });
+    active.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(36_000)]);
+    const request = (method: "POST" | "PUT") => fetch(endpoint, { method, signal, cache: "no-store", credentials: "same-origin", redirect: "error",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(candidate) });
+    setPending("save");
+    setFeedback(undefined);
+    let sent = false;
+    function failure(response: Response, body: unknown) {
+      if (response.status === 409) { setLocked(true); setView((current) => current && { ...current, preview: undefined }); }
+      else if ([401, 403, 404, 410].includes(response.status)) { setView(undefined); setLocked(true); setSessionGeneration((current) => current + 1); }
+      else if (sent) setLocked(true);
+      setFeedback({ text: errorSchema.safeParse(body).data?.error ?? unavailable, error: true });
+    }
     try {
-      const response = await fetch(endpoint, {
-        method: save ? "PUT" : "POST",
-        signal,
-        cache: "no-store",
-        credentials: "same-origin",
-        redirect: "error",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderId, ringId, versionId, revision: context.view.revision, surfaceId: context.view.surface.id,
-          center, heightMm, sizeMm, rotationDeg,
-        }),
-      });
-      const payload: unknown = await response.json().catch(() => undefined);
+      const validated = await request("POST");
+      const checked: unknown = await validated.json().catch(() => undefined);
       signal.throwIfAborted();
-      if ([401, 403, 404, 409, 410].includes(response.status) || (save && response.status >= 500)) {
-        setContext(response.status === 401
-          ? { state: "error", message: signInMessage, signIn: true }
-          : { state: "error", message: errorMessage(payload) });
-        setCheck({ state: "idle" });
-      } else if (!response.ok) setCheck({ state: "error", message: errorMessage(payload) });
-      else if (save) {
-        setContext({ state: "ready", view: placementCheckViewSchema.parse(payload) });
-        setDirty(false);
-        setCheck({ state: "saved" });
-      } else setCheck({ state: "done", result: placementCheckResultSchema.parse(payload) });
+      if (!validated.ok) { failure(validated, checked); return; }
+      const result = placementCheckResultSchema.parse(checked);
+      if (!result.valid) { setFeedback({ text: result.violations.join(" "), error: true }); return; }
+      sent = true;
+      const response = await request("PUT");
+      const body: unknown = await response.json().catch(() => undefined);
+      signal.throwIfAborted();
+      if (!response.ok) { failure(response, body); return; }
+      const next = placementCheckViewSchema.parse(body);
+      if (!next.hasPlacement || next.surface.id !== candidate.surfaceId || fields.some((field) => next.initial[field] !== candidate[field])) {
+        throw new Error("Unconfirmed placement");
+      }
+      setView(next);
+      setValues(fromView(next));
+      setFeedback({ text: "Placement saved." });
+      return true;
     } catch {
-      if (!signal.aborted) {
-        if (save) {
-          setContext({ state: "error", message: "The save could not be confirmed. Reload the ring settings." });
-          setCheck({ state: "idle" });
-        } else setCheck({ state: "error", message: unavailable });
+      if (!controller.signal.aborted) {
+        if (sent) setLocked(true);
+        setFeedback({ text: sent ? "We couldn’t verify the save. Check the current placement before trying again." : unavailable, error: true });
       }
     } finally {
-      if (activeRequest.current === controller) activeRequest.current = null;
+      if (active.current === controller) { active.current = null; setPending(undefined); }
     }
   }
 
-  return (
-    <main className="min-h-svh bg-ring-background px-5 py-8 text-ring-primary sm:px-8 sm:py-12">
-      <div className="mx-auto max-w-[1160px]">
-        <Link href={designHref} data-order-navigation className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 aria-disabled:pointer-events-none aria-disabled:opacity-60"
-          aria-disabled={check.state === "saving"} onNavigate={(event) => {
-            event.preventDefault();
-            if (check.state === "saving") return;
-            if (dirty) setLeave({ run: backToDesign });
-            else backToDesign();
-          }}>Back to your design</Link>
-        <h1 className="mt-5 font-serif text-4xl leading-tight sm:text-5xl">Fingerprint placement</h1>
-        <p className="mt-3 text-sm text-ring-primary/75">Check the position, size and rotation of your fingerprint engraving.</p>
-        <div className="mt-5 grid items-start gap-5 lg:grid-cols-[1fr_1.1fr]">
-          <FingerprintArtwork order={orderId} ring={ringId} version={versionId} buttonClass={buttonClass} onAccepted={() => void load()} />
-        <section
-          className="min-w-0 border-t border-ring-primary/15 pt-4 sm:pt-6"
-          aria-label="Engraving placement"
-          aria-busy={context.state === "loading" || check.state === "checking" || check.state === "saving"}
-        >
-          {context.state === "loading" && <p role="status">Loading engraving placement…</p>}
-          {context.state === "error" && (context.signIn
-            ? <CustomerAccess title="Continue editing this ring" description={context.message}
-              href={accountSignInHref(`/orders/${orderId}/personalize?${new URLSearchParams({ ring: ringId, version: versionId, return: designHref })}`)} />
-            : <>
-              <p role="alert" className="wrap-anywhere text-sm">{context.message}</p>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <button type="button" className={buttonClass} onClick={() => void load()}>Reload placement</button>
-              </div>
-            </>
-          )}
-          {context.state === "ready" && (
-            <form key={context.view.revision} onSubmit={(event) => void checkPlacement(event)} onChange={(event) => {
-              const fields = new FormData(event.currentTarget);
-              const initial = context.view.initial;
-              setDirty((["center", "heightMm", "sizeMm", "rotationDeg"] as const).some((name) => readNumeric(fields, name) !== initial[name]));
-              setCheck({ state: "idle" });
-            }}>
-              <fieldset disabled={check.state === "checking" || check.state === "saving"} className="min-w-0">
-                <legend className="text-base font-semibold">
-                  {context.view.surface.type === "CYLINDER" ? "Curved engraving surface" : "Flat engraving surface"}
-                </legend>
-                <div className="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">
-                  <label className="min-w-0 text-sm font-medium">
-                    {context.view.surface.type === "CYLINDER" ? "Centre angle (°)" : "Horizontal centre (mm)"}
-                    <input required name="center" type="number" step="any" defaultValue={context.view.initial.center} className={inputClass} />
-                  </label>
-                  <label className="min-w-0 text-sm font-medium">
-                    Vertical centre (mm)
-                    <input required name="heightMm" type="number" step="any" defaultValue={context.view.initial.heightMm} className={inputClass} />
-                  </label>
-                  <label className="min-w-0 text-sm font-medium">
-                    Engraving size (mm)
-                    <input required name="sizeMm" type="number" step="any" defaultValue={context.view.initial.sizeMm} className={inputClass}
-                      aria-describedby="engraving-size-range" />
-                    <span id="engraving-size-range" className="mt-1 block text-xs font-normal text-ring-primary/75">
-                      Allowed range {rangeLabel(context.view.sizeMm, "mm")}
-                    </span>
-                  </label>
-                  <label className="min-w-0 text-sm font-medium">
-                    Rotation (°)
-                    <input required name="rotationDeg" type="number" step="any" defaultValue={context.view.initial.rotationDeg} className={inputClass}
-                      aria-describedby={context.view.rotationDeg ? "engraving-rotation-range" : undefined} />
-                    {context.view.rotationDeg && (
-                      <span id="engraving-rotation-range" className="mt-1 block text-xs font-normal text-ring-primary/75">
-                        Allowed range {rangeLabel(context.view.rotationDeg, "°")}
-                      </span>
-                    )}
-                  </label>
-                </div>
-                <div className="mt-5 flex flex-wrap gap-2">
-                  <button type="submit" className={buttonClass}>
-                    {check.state === "checking" ? "Checking placement…" : "Check placement"}
-                  </button>
-                  {context.view.canSave && <button type="submit" value="save" className={primaryAction}>
-                    {check.state === "saving" ? "Saving placement…" : "Save to this ring"}
-                  </button>}
-                </div>
-              </fieldset>
-              {check.state === "saved" && <div role="status" className="mt-4 text-sm">
-                <p>Placement saved to this ring’s draft.</p>
-                <Link className={`${buttonClass} mt-3`} href={designHref}
-                  onNavigate={(event) => { event.preventDefault(); backToDesign(); }}>Review saved engraving</Link>
-              </div>}
-              {check.state === "error" && <p role="alert" className="mt-4 wrap-anywhere text-sm">{check.message}</p>}
-              {check.state === "done" && (
-                <div role="status" className="mt-4 wrap-anywhere text-sm">
-                  {check.result.valid ? <p>These settings passed the placement check.</p> : (
-                    <>
-                      <p className="font-semibold">Adjust these values and check again.</p>
-                      <ul className="mt-2 list-disc space-y-1 pl-5">
-                        {check.result.violations.map((message) => <li key={message}>{message}</li>)}
-                      </ul>
-                    </>
-                  )}
-                </div>
-              )}
-            </form>
-          )}
-        </section>
-        </div>
-        <AlertDialog open={Boolean(leave)} onOpenChange={(open) => { if (!open) setLeave(undefined); }}>
-          <AlertDialogContent appearance="customer">
-            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
-            <AlertDialogDescription>Your changes to this placement haven’t been saved.</AlertDialogDescription>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Keep editing</AlertDialogCancel>
-              <AlertDialogAction onClick={() => { if (leave) allowNavigation(leave.run); setLeave(undefined); }}>Leave placement</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </div>
-    </main>
-  );
+  const titles = { center: view?.surface.type === "CYLINDER" ? "Around the ring (°)" : "Horizontal position (mm)",
+    heightMm: "Vertical position (mm)", sizeMm: "Engraving size (mm)", rotationDeg: "Rotation (°)" };
+  const signInHref = accountSignInHref(`/orders/${orderId}/personalize?${new URLSearchParams({ ring: ringId, version: versionId, return: designHref })}`);
+  return <PersonalizationWorkspace backHref={designHref} title="Fingerprint engraving" ring={view?.ring}
+    description="Review your fingerprint, then adjust how it sits on the ring." dirty={dirty || artworkDirty || artworkWriting || pending === "save"}
+    onSave={dirty && valid && view?.canSave && !pending && !locked && !artworkDirty && !artworkWriting ? async () => Boolean(await save()) : undefined}>
+    {feedback?.signIn ? <StorefrontLink className={`${secondary} mt-5`} href={signInHref}>Sign in to continue</StorefrontLink> :
+      <FingerprintArtwork key={sessionGeneration} order={orderId} ring={ringId} version={versionId} buttonClass={secondary}
+        onAccepted={() => void load()} onDirty={setArtworkDirty} onWriting={setArtworkWriting} />}
+    <section className="mt-6 min-w-0 border-t border-customer-border/45 pt-5" aria-label="Engraving placement">
+      <h2 className="font-serif text-3xl">Placement</h2>
+      {pending === "load" && <Skeleton className="mt-3 h-40 w-full" />}
+      {view && values && <div className="mt-3 grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <SavedEngravingPreview asset={view.preview?.ringItemVersionId === versionId ? view.preview : undefined} dirty={dirty || locked} pending={pending === "save"} />
+        <form onSubmit={(event) => void save(event)} className="min-w-0 space-y-3">
+          <fieldset disabled={Boolean(pending || locked || !view.canSave || artworkWriting)} className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <legend className="mb-3 text-sm text-customer-muted">{view.surface.type === "CYLINDER" ? "Curved engraving surface" : "Flat engraving surface"}</legend>
+            {fields.map((field) => {
+              const range = field === "sizeMm" ? view.sizeMm : field === "rotationDeg" ? view.rotationDeg : undefined;
+              const update = (value: string) => setValues({ ...values, [field]: value });
+              return <div key={field} className="grid content-start gap-1 text-sm">
+                <label className="grid gap-1">{titles[field]}<input required className={inputClass} type="number" step="any"
+                  min={range?.min} max={range?.max} value={values[field]} onChange={(event) => update(event.currentTarget.value)} /></label>
+                {range && range.max > range.min && <input type="range" className="h-9 w-full accent-ring-primary" aria-label={`${titles[field]} slider`}
+                  min={range.min} max={range.max} step="any" value={values[field] || range.min} onChange={(event) => update(event.currentTarget.value)} />}
+              </div>;
+            })}
+          </fieldset>
+          {!dirty && !locked && !pending && <EngravingArAdvice suggestion={view.arAdvice} />}
+          <div className="flex flex-wrap gap-2">
+            {view.canSave && <Button type="submit" size="customer" variant="customer-primary" pending={pending === "save"}
+              pendingLabel="Saving placement…" disabled={!valid || locked || artworkWriting || (!dirty && view.hasPlacement)}>Save placement</Button>}
+            {dirty && !locked && <Button type="button" variant="customer-tertiary" size="customer" disabled={Boolean(pending)} onClick={() => setValues(fromView(view))}>Reset placement</Button>}
+            {locked && <Button type="button" variant="customer-secondary" size="customer" onClick={() => void load()}>Check saved placement</Button>}
+            {view.hasPlacement && !dirty && !locked && <StorefrontLink href={`${designHref}#engraving-review`} className={secondary}>Review saved engraving</StorefrontLink>}
+          </div>
+        </form>
+      </div>}
+      {feedback && <p role={feedback.error ? "alert" : "status"} className="mt-3 text-sm">{feedback.text}</p>}
+      {!view && !pending && !feedback?.signIn && <Button type="button" variant="customer-secondary" size="customer" className="mt-3" onClick={() => void load()}>Check placement again</Button>}
+    </section>
+  </PersonalizationWorkspace>;
 }

@@ -1,6 +1,6 @@
 # Memora product decisions
 
-Last updated 2026-12-09. Use the [Portal main flows](../../bioring-web-portal/docs/new-flow/) as the current product baseline. This file records customer web behavior and decisions. The customer web's `new-flows/` copy is historical.
+Last updated 2026-12-10. Use the [Portal main flows](../../bioring-web-portal/docs/new-flow/) as the current product baseline. This file records customer web behavior and decisions. The customer web's `new-flows/` copy is historical.
 
 ## Current rules
 
@@ -9,7 +9,7 @@ Last updated 2026-12-09. Use the [Portal main flows](../../bioring-web-portal/do
 - Keep a valid guest cart selection through sign-in or email verification. Existing guest All-NONE orders remain separately owned. A matching account email cannot automatically link those orders. Live tracking and recovery require verified guest order access.
 - Studio supports 1–2 rings, including different collections. Each ring chooses No personalization (NONE), Fingerprint or SoundWave.
 - For certified stones, Studio selects an exact compatible unit and checkout records its certificate and price. Add to Cart only checks availability. Placement checks and holds all requested units together for up to 15 minutes. FP/SW moves those units to RESERVED on successful P1. All-NONE rechecks and reserves the exact selected units at Final Confirmation, including after an expired hold. Final Quote and Production Lock bind those units per ring. Authorization protects them from normal expiry, and the workflow never silently substitutes a stone.
-- The optional customer-web care plan uses the current price for `POLISHING_3Y`. A ring can checkout without the plan when the service has no effective price. Digital Memory is included for Fingerprint or SoundWave. Per the 09/12 Studio UI decision, it starts selected for new configurations and customers can uncheck it. Existing drafts keep their saved choice. NONE always sends Memory disabled. WebAR is previewed as part of the Memory experience.
+- The optional customer-web care plan uses the current price for `POLISHING_3Y`. A ring can checkout without the plan when the service has no effective price. Digital Memory is available for Fingerprint and SoundWave. Customers opt in for new Studio configurations. Existing drafts keep their saved choice. NONE always sends Memory disabled. WebAR depends on the ring's available, verified target.
 - Checkout confirms the benefits by ring, saves their options and pricing terms and includes the plan amount in the provisional total. P1 on personalized orders uses that total. All-NONE uses its accepted Final Quote for P1 and skips P2. Final Quotes retain the checkout selections until a controlled commercial change is recorded.
 - Add to cart stores two configured rings as two independent cookie items. Never store shared/separate personalization decisions on cart items.
 - Cart may select multiple items for a single QR. Checkout selection is limited to 1–2 items. QR capacity is checked and oversized selections ask the customer to select fewer items.

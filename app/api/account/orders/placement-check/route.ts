@@ -2,11 +2,14 @@ import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readAccountOrderDetail, readOrderRings } from "../../../../../lib/account-orders.ts";
 import {
-  isSavedFingerprintPlacement, isSavedSoundwavePlacement, placementCheckInput, placementCheckQuery, readPlacementCheckContext, readPlacementCheckResult,
+  isSavedFingerprintPlacement, isSavedSoundwavePlacement, placementCheckInput, placementCheckQuery, readPlacementArAdvice, readPlacementCheckContext, readPlacementCheckResult,
   readSoundwavePlacementCheckContext, soundwavePlacementCheckInput, soundwavePlacementCheckQuery, soundwavePlacementCheckViewSchema,
 } from "../../../../../lib/account-placement-check.ts";
 import { readActiveFingerprintEvidence, readActivePersonalizationEvidence } from "../../../../../lib/account-ring-constraints.ts";
 import { readSoundwaveSourceSummary, soundwaveSourceScope } from "../../../../../lib/account-soundwave-source.ts";
+import { readPrivateRecording } from "../../../../../lib/personalization-audio.ts";
+import { readDesignPlacement } from "../../../../../lib/account-design-review.ts";
+import { getSoundwaveStorageOrigin } from "../../../../../server/account/soundwave.ts";
 import { getAccountConfig } from "../../../../../server/account/config.ts";
 import { readFingerprintArtworkBinding } from "../../../../../server/account/fingerprint-artwork.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
@@ -18,6 +21,13 @@ const changed = "This engraving setup is unavailable or has changed. Reload the 
 
 function respond(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+function savedPreview(payload: unknown, binding: { ringId: string; versionId: string; sourceId: string }) {
+  try {
+    const result = readDesignPlacement(payload, binding.ringId, binding.versionId);
+    return result.sourceId === binding.sourceId ? result.preview : undefined;
+  } catch { return undefined; }
 }
 
 async function handle(request: Request, operation: "read" | "validate" | "save") {
@@ -73,15 +83,18 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
     const evidence = await readActiveFingerprintEvidence(orderId, ringId, read);
     if (!evidence) return null;
     const binding = { ringId, versionId, sourceId: evidence.sourceId };
-    const placement = readPlacementCheckContext(await read(placementPath), binding);
+    const savedPayload = await read(placementPath);
+    const placement = readPlacementCheckContext(savedPayload, binding);
     if (!placement) return null;
     const artwork = readFingerprintArtworkBinding(await read(`/personalization-sources/${evidence.sourceId}/artwork`));
     if (!artwork) return null;
     const revision = createHmac("sha256", secret).update(JSON.stringify({
       action: "fingerprint-placement-check-v2", orderId, ringId, versionId, evidence, placement, artwork,
     })).digest("hex");
-    return { view: { ...placement.view, revision,
-      ...(placement.versionStatus === "DRAFT" && detail.order.status === "DESIGN_IN_PROGRESS" && { canSave: true }) },
+    return { view: { ...placement.view, ring: { itemNo: ring.itemNo, templateName: ring.templateName }, revision,
+      ...(placement.saved && { hasPlacement: true as const, arAdvice: readPlacementArAdvice(savedPayload, "FINGERPRINT") }),
+      preview: placement.saved && artwork.accepted ? savedPreview(savedPayload, binding) : undefined,
+      ...(artwork.accepted && placement.versionStatus === "DRAFT" && detail.order.status === "DESIGN_IN_PROGRESS" && { canSave: true as const }) },
       binding, placement, artwork };
   }
 
@@ -94,19 +107,23 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
     const evidence = await readActivePersonalizationEvidence(orderId, ringId, read, "SOUNDWAVE");
     if (!evidence || !soundwaveSourceScope(evidence, rings)) return null;
     const binding = { ringId, versionId, sourceId: evidence.sourceId };
-    const [placement, source] = await Promise.all([
-      read(placementPath).then((payload) => readSoundwavePlacementCheckContext(payload, binding)),
-      read(`/personalization-sources/${evidence.sourceId}/wavecode`).then(readSoundwaveSourceSummary),
+    const [savedPayload, sourcePayload] = await Promise.all([
+      read(placementPath), read(`/personalization-sources/${evidence.sourceId}/wavecode`),
     ]);
+    const placement = readSoundwavePlacementCheckContext(savedPayload, binding);
+    const source = readSoundwaveSourceSummary(sourcePayload);
     if (!placement || source.state !== "ready") return null;
     const revision = createHmac("sha256", secret).update(JSON.stringify({
       action: "soundwave-placement-check", orderId, ringId, versionId, evidence, placement, source,
     })).digest("hex");
     const stored = placement.placement;
+    const preview = stored ? savedPreview(savedPayload, binding) : undefined;
+    const recording = readPrivateRecording(sourcePayload, orderId, evidence.sourceId, getSoundwaveStorageOrigin());
     const view = soundwavePlacementCheckViewSchema.safeParse({
-      durationMs: source.durationMs, revision,
+      durationMs: source.durationMs, ring: { itemNo: ring.itemNo, templateName: ring.templateName }, revision,
       segmentStartMs: stored?.segmentStartMs ?? source.segmentStartMs, waveStyle: stored?.waveStyle ?? source.style,
       ...(placement.versionStatus === "DRAFT" && { canSave: true }),
+      ...(stored && { hasPlacement: true, arAdvice: readPlacementArAdvice(savedPayload, "SOUNDWAVE") }), recording, preview,
     }).data;
     return view ? { view, binding, placement } : null;
   }

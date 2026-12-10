@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { accountRingConstraintsSchema, editablePlacementStatus, fingerprintPlacementReferenceSchema } from "./account-ring-constraints.ts";
 import { soundwaveDuration } from "./account-soundwave.ts";
+import { privateRecording } from "./personalization-audio.ts";
+import { designPreview } from "./account-design-review.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const revision = z.string().regex(/^[0-9a-f]{64}$/);
@@ -10,6 +12,23 @@ const coordinates = z.object({
   center: measurement, heightMm: measurement, sizeMm: measurement.positive(), rotationDeg: measurement,
 });
 const supportedSurface = z.enum(["PLANE", "CYLINDER"]);
+const ringLabel = z.object({ itemNo: z.int().min(1).max(2), templateName: z.string().min(1).max(500) }).optional();
+const arSuggestions = {
+  SOUNDWAVE: z.enum(["CHANGE_STYLE", "CHOOSE_ANOTHER_SEGMENT"]),
+  FINGERPRINT: z.enum(["ENLARGE", "CHOOSE_ANOTHER_VERSION"]),
+};
+const arSuggestion = z.union([arSuggestions.SOUNDWAVE, arSuggestions.FINGERPRINT]);
+const weakVerdict = z.enum(["YEU", "KHONG_QUET_DUOC"]);
+const storedArWarning = z.object({ data: z.object({ placement: z.object({
+  arCheck: z.object({ verdict: weakVerdict }),
+  arWarning: z.object({ verdict: weakVerdict, suggestion: arSuggestion }),
+}) }) });
+
+export function readPlacementArAdvice(payload: unknown, kind: keyof typeof arSuggestions) {
+  const placement = storedArWarning.safeParse(payload).data?.data.placement;
+  if (placement?.arWarning.verdict !== placement?.arCheck.verdict) return;
+  return arSuggestions[kind].safeParse(placement?.arWarning.suggestion).data;
+}
 export const placementCheckQuery = z.strictObject({ order: id, ring: id, version: id });
 export const placementCheckInput = z.strictObject({
   orderId: id, ringId: id, versionId: id, surfaceId, revision, ...coordinates.shape,
@@ -22,12 +41,19 @@ export const soundwavePlacementCheckInput = z.strictObject({
 });
 export const soundwavePlacementCheckViewSchema = z.object({
   revision, durationMs: soundwaveDuration,
+  ring: ringLabel,
   segmentStartMs: soundwavePlacementCheckInput.shape.segmentStartMs,
   waveStyle: soundwavePlacementCheckInput.shape.waveStyle,
   canSave: z.literal(true).optional(),
+  hasPlacement: z.literal(true).optional(),
+  arAdvice: arSuggestions.SOUNDWAVE.optional(),
+  recording: privateRecording.optional(),
+  preview: designPreview.optional(),
 }).refine(({ segmentStartMs, durationMs }) => segmentStartMs + 3000 <= durationMs);
 export const placementCheckViewSchema = accountRingConstraintsSchema.extend({
   surface: z.object({ id: surfaceId, type: supportedSurface }), initial: coordinates, revision, canSave: z.literal(true).optional(),
+  ring: ringLabel, arAdvice: arSuggestions.FINGERPRINT.optional(),
+  hasPlacement: z.literal(true).optional(), preview: designPreview.optional(),
 });
 export const placementCheckResultSchema = z.discriminatedUnion("valid", [
   z.object({ valid: z.literal(true) }),
@@ -67,7 +93,7 @@ export function readPlacementCheckContext(payload: unknown, binding: { ringId: s
   const stored = data.placement;
   const surface = stored
     ? surfaces.find((candidate) => candidate.surfaceId === stored.surfaceId && candidate.surfaceType === stored.surfaceType)
-    : surfaces.length === 1 && surfaces[0].surfaceType === "PLANE" ? surfaces[0] : undefined;
+    : surfaces.length === 1 && surfaces[0].surfaceType !== "UNROLLED_ARC" ? surfaces[0] : undefined;
   const settings = stored ?? defaultPlacement;
   if (!surface || surface.surfaceType === "UNROLLED_ARC" || !settings) return null;
   const { centerUMm, centerAngleDeg, centerVMm, sizeMm, rotationDeg } = settings;

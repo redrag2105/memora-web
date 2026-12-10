@@ -61,7 +61,8 @@ async function artworkRoute(request: Request) {
     const shared = evidence.ringItemIds.length > 1;
     const canCrop = writable && !current.acceptedVersionId && Boolean(current.baseImageUrl) && current.versions.length < 10;
     const view = (data: typeof current, frames?: ReturnType<typeof readFingerprintFrames>) => respond(customerFingerprintArtwork.parse({
-      ...data, shared, writable, canCrop: canCrop && !data.acceptedVersionId && data.versions.length < 10, frames,
+      ...data, shared, writable, baseImageUrl: canCrop && !data.acceptedVersionId ? data.baseImageUrl : undefined,
+      canCrop: canCrop && !data.acceptedVersionId && data.versions.length < 10, frames,
     }));
     if (!command) {
       const frames = canCrop ? await call("/personalization/fingerprint/frames", undefined, false).then(readFingerprintFrames).catch(() => undefined) : undefined;

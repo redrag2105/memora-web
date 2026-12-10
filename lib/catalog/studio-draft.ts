@@ -110,7 +110,7 @@ export function initialStudioConfiguration(ring: StudioRing, seed?: CartDesignSe
     variantId: seed?.variantId ?? variant?.id ?? "", size: String(seed?.targetSize ?? variant?.standardSize ?? ""),
     package: seed?.personalizationPackage ?? (ring.packages.includes("NONE") ? "NONE" : ring.packages[0]),
     stones: studioStoneChoices(seedStudioStones(seed)),
-    includeMemory: seed?.memoryEnabled ?? true, includeCare: seed?.carePlan ?? false, styles: {},
+    includeMemory: seed?.memoryEnabled ?? false, includeCare: seed?.carePlan ?? false, styles: {},
   };
 }
 

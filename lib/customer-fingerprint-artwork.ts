@@ -15,7 +15,7 @@ const artwork = z.object({
 export const fingerprintFrames = z.array(z.object({
   code: shape, name: z.string().trim().min(1).max(100),
 })).min(1).max(4);
-export const customerFingerprintArtwork = artwork.omit({ baseImageUrl: true, status: true }).extend({
+export const customerFingerprintArtwork = artwork.omit({ status: true }).extend({
   frames: fingerprintFrames.optional(), canCrop: z.boolean(), writable: z.boolean(), shared: z.boolean(),
 });
 export const customerFingerprintAction = z.discriminatedUnion("action", [

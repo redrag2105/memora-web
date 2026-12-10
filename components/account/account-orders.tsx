@@ -95,7 +95,6 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   const [view, setView] = useState<View>({ state: "loading" });
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [retrying, setRetrying] = useState(false);
-  const [uploadRing, setUploadRing] = useState<string>();
   const activeRequest = useRef<AbortController | null>(null);
   const watchedPayment = useRef<Selection | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -156,7 +155,6 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     function onMessage(event: MessageEvent<unknown>) {
       if (event.data !== accountSessionChanged) return;
       activeRequest.current?.abort();
-      setUploadRing(undefined);
       setRefreshFailed(false);
       setRetrying(false);
       setView({ state: "loading" });
@@ -165,7 +163,6 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     }
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) {
-        setUploadRing(undefined);
         setRefreshFailed(false);
         setView({ state: "loading" });
         load(selection);
@@ -199,7 +196,6 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     }
     activeRequest.current?.abort();
     moveFocus.current = true;
-    setUploadRing(undefined);
     setRefreshFailed(false);
     setView({ state: "loading" });
     setSelection(target);
@@ -276,7 +272,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
       <AccountOrderOverview result={view.result} back={backButton()} heading={heading}
         refresh={() => load(selection, true)} openRing={(ringId, claim) => select({ ...selection, ringId, claim })}
         openPayment={(paymentId) => select({ ...selection, paymentId })} openReceipt={(transactionId) => select({ ...selection, transactionId })}
-        {...{ soundwaveEnabled, uploadRing, setUploadRing }} />)}
+        soundwaveEnabled={soundwaveEnabled} />)}
       {(view.state === "receipt" || view.state === "payment" || view.state === "ring") &&
         <AccountOrderSubview view={view} selection={selection} select={select} back={backButton()} heading={heading}
           refresh={async () => {

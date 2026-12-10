@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import type { memoryArReadiness } from "../../lib/memory-recipient.ts";
 import type { memoryArTarget } from "../../lib/memory-templates.ts";
 import { signedMemoraStorageAssetUrl } from "../account/memory-photo-storage.ts";
 import { readRasterImage } from "../account/raster-image.ts";
@@ -12,7 +13,7 @@ const manifestSchema = z.object({
   orderId: z.uuid(), ringItemId: z.uuid(),
   reference: z.object({ key: z.string(), sha256: z.string().regex(/^[a-f0-9]{64}$/),
     widthPx: z.int().min(16).max(2048), heightPx: z.int().min(16).max(2048) }),
-  arCheck: z.object({ verdict: z.enum(["TOT", "DAT", "YEU", "KHONG_QUET_DUOC"]) }).optional(),
+  arCheck: z.object({ verdict: z.enum(["TOT", "DAT", "YEU", "KHONG_QUET_DUOC", "PENDING"]) }).optional(),
 });
 
 export function memoryArStoragePair(target: z.infer<typeof memoryArTarget> | null | undefined) {
@@ -44,7 +45,8 @@ async function readManifest(response: Response) {
       if (length > 64 * 1024) return;
       chunks.push(chunk.value);
     }
-    return manifestSchema.safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8"))).data;
+    try { return manifestSchema.safeParse(JSON.parse(Buffer.concat(chunks).toString("utf8"))).data; }
+    catch { return; }
   } finally {
     void reader.cancel().catch(() => undefined);
     reader.releaseLock();
@@ -53,30 +55,42 @@ async function readManifest(response: Response) {
 
 type Target = NonNullable<ReturnType<typeof memoryArStoragePair>>;
 const privateRead = { cache: "no-store", credentials: "omit", redirect: "error" } as const;
+type Manifest = z.output<typeof manifestSchema>;
+type Readiness = z.output<typeof memoryArReadiness>;
 
-async function readTargetManifest(target: Target, signal: AbortSignal) {
-  const manifest = await readManifest(await fetch(target.manifest.href, { ...privateRead, signal }));
-  if (manifest?.reference.key === target.key && manifest.orderId === target.orderId && manifest.ringItemId === target.ringItemId) return manifest;
+async function readTargetManifest(target: Target, signal: AbortSignal): Promise<{ status: Readiness; manifest?: Manifest }> {
+  if (target.expiresAt <= Date.now()) return { status: "expired" };
+  const response = await fetch(target.manifest.href, { ...privateRead, signal });
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined);
+    return { status: response.status === 404 ? "missing" : response.status === 429 || response.status >= 500 ? "pending" : "invalid" };
+  }
+  const manifest = await readManifest(response);
+  if (!manifest || manifest.reference.key !== target.key || manifest.orderId !== target.orderId || manifest.ringItemId !== target.ringItemId) {
+    return { status: "invalid" };
+  }
+  return { status: target.expiresAt <= Date.now() ? "expired" : manifestReadiness(manifest), manifest };
 }
 
-function supportsSoundWave(manifest: z.infer<typeof manifestSchema> | undefined) {
-  return manifest?.kind === "SOUNDWAVE" && manifest.arCheck?.verdict !== "YEU" && manifest.arCheck?.verdict !== "KHONG_QUET_DUOC";
+function manifestReadiness(manifest: Manifest): Readiness {
+  // The schema allowlists both customer engraving packages.
+  const verdict = manifest.arCheck?.verdict;
+  if (verdict === "YEU" || verdict === "KHONG_QUET_DUOC") return "quality";
+  return verdict === "PENDING" ? "pending" : "ready";
 }
 
 export async function memoryArTargetStatus(target: Target, signal: AbortSignal) {
-  const manifest = await readTargetManifest(target, signal);
-  if (manifest?.kind === "FINGERPRINT") return "unsupported";
-  return supportsSoundWave(manifest) ? "ready" : "pending";
+  return (await readTargetManifest(target, signal)).status;
 }
 
 export async function readMemoryArImage(target: Target, signal: AbortSignal) {
-  const manifest = await readTargetManifest(target, signal);
-  if (!manifest || !supportsSoundWave(manifest)) return;
+  const { status, manifest } = await readTargetManifest(target, signal);
+  if (status !== "ready" || !manifest) return;
   const response = await fetch(target.image.href, { ...privateRead, signal });
   const image = response.status === 200 && !response.headers.has("Content-Encoding")
     ? await readRasterImage(response, 2 * 1024 * 1024) : undefined;
   if (!response.bodyUsed) void response.body?.cancel().catch(() => undefined);
-  if (image?.contentType !== "image/png" || image.bytes.readUInt32BE(16) !== manifest.reference.widthPx ||
+  if (target.expiresAt <= Date.now() || image?.contentType !== "image/png" || image.bytes.readUInt32BE(16) !== manifest.reference.widthPx ||
       image.bytes.readUInt32BE(20) !== manifest.reference.heightPx ||
       createHash("sha256").update(image.bytes).digest("hex") !== manifest.reference.sha256) return;
   return image;

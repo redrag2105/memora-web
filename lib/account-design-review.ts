@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { ringDraftQuery } from "./account-ring-draft.ts";
+import { privateRecording } from "./personalization-audio.ts";
+import { soundwaveDuration } from "./account-soundwave.ts";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const version = z.uuid();
@@ -26,10 +28,16 @@ export const designPreview = z.object({
 const placementResponse = z.object({ statusCode: z.literal(200), data: z.object({
   ringItemId: version, ringItemVersionId: version, versionStatus: z.string(),
   sourceId: version.optional(),
-  placement: z.object({ placementHash: hash, segmentStartMs: z.int().nonnegative().optional(), waveStyle: z.string().optional() }).nullish(),
+  placement: z.object({ placementHash: hash, segmentStartMs: z.int().nonnegative().optional(), waveStyle: z.string().optional(),
+    sizeMm: z.number().positive().optional(), rotationDeg: z.number().optional(), surfaceType: z.string().optional(),
+  }).nullish(),
   preview: designPreview.optional().catch(undefined),
 }) });
-export const designPreviewView = z.object({ preview: designPreview.optional() });
+export const designSoundwaveSettings = z.object({ segmentStartMs: z.int().min(0).max(27000), waveStyle: z.enum(["CLASSIC", "HAIRLINE", "OSCILLOSCOPE"]) });
+export const designPreviewView = z.object({ preview: designPreview.optional(), soundwave: designSoundwaveSettings.optional(),
+  fingerprint: z.object({ sizeMm: z.number().positive(), rotationDeg: z.number().optional() }).optional(),
+  durationMs: soundwaveDuration.optional(), recording: privateRecording.optional(),
+});
 export const designActionResult = z.object({ version: version });
 
 export function readDesignPlacement(payload: unknown, ring: string, expectedVersion: string, status?: string) {

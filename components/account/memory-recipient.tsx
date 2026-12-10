@@ -216,7 +216,9 @@ export function MemoryRecipient() {
             color: screen.template.theme.textColor, border: `1px solid ${screen.template.theme.primaryColor}` } : undefined}>
           {screen.arScan && screen.arScan.expiresAt > clock
             ? <MemoryArScanner key={screen.arScan.view} scan={screen.arScan} />
-            : <p className="mb-3 text-sm">AR is not ready for this memory.</p>}
+            : <p className="mb-3 text-sm">{screen.arScan
+              ? "The AR link expired. Reopen the memory for a fresh link."
+              : "An AR target is not available for this memory yet."}</p>}
           {screen.notes.length > 0 && <ul className="grid gap-3">
             {screen.notes.map(({ id, title, text }) => <li key={id} className="min-w-0 rounded-2xl border border-current/15 p-4">
               {title && <h2 className="font-serif text-2xl wrap-anywhere">{title}</h2>}

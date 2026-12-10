@@ -41,10 +41,10 @@ const upstreamCancellationStatus = orderCancellationStatusSchema.extend({
 const packageType = z.enum(["NONE", "FINGERPRINT", "SOUNDWAVE"]);
 const ringSchema = z.object({
   id: z.uuid(), itemNo: z.int().min(1).max(2), templateName: label,
+  personalizationPackage: packageType.optional().catch(undefined),
 });
 const ringVersionReferenceSchema = ringSchema.extend({
   currentVersionId: z.uuid(), versionNo: z.int().positive(),
-  personalizationPackage: packageType.optional().catch(undefined),
 });
 const ringVersionSchema = z.object({
   id: z.uuid(), versionNo: z.int().positive(), templateName: label, materialName: label,

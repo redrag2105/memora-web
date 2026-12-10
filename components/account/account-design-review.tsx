@@ -12,11 +12,14 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { destructiveAction, primaryAction } from "./orders/order-actions";
 import { Button } from "@/components/ui/button";
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
+import { PrivateSoundwaveTimeline } from "@/components/orders/private-soundwave-timeline";
+import { recordingTime } from "@/components/orders/soundwave-timeline";
 
 const endpoint = "/api/account/orders/design-review";
 const failure = z.object({ error: z.string().max(300) });
 type Preview = z.infer<typeof designPreviewView>["preview"];
 type Action = DesignAction["action"];
+type PreviewDetails = z.output<typeof designPreviewView>;
 
 export function AccountDesignReview({ order, ring, version, history, design, buttonClass, onRefresh, workspace, onWriting }: {
   order: string; ring: string; version: AccountRingHistory["versions"][number];
@@ -26,11 +29,11 @@ export function AccountDesignReview({ order, ring, version, history, design, but
   const writesBlocked = useOrderWritesBlocked();
   const active = useRef<AbortController | null>(null);
   const autoPreviewed = useRef<AccountRingHistory | undefined>(undefined);
-  const [previewRead, setPreviewRead] = useState<{ asset: Preview; history: AccountRingHistory }>();
+  const [previewRead, setPreviewRead] = useState<{ asset: Preview; history: AccountRingHistory; details: PreviewDetails }>();
   const asset = previewRead?.history === history ? previewRead.asset : undefined;
   const [loadedAsset, setLoadedAsset] = useState<Preview>();
   const loaded = Boolean(asset && loadedAsset === asset);
-  const [busy, setBusy] = useState<Action | "preview">();
+  const [busy, setBusy] = useState<Action | "preview" | "audio">();
   const [confirmation, setConfirmation] = useState<{ action: "discard" | "confirm"; history: AccountRingHistory; asset?: Preview }>();
   const pending = confirmation?.history === history && (confirmation.action === "discard" || confirmation.asset === asset)
     ? confirmation.action : undefined;
@@ -38,7 +41,7 @@ export function AccountDesignReview({ order, ring, version, history, design, but
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const canSubmit = !design.locked && (version.status === "DRAFT" || version.status === "READY_FOR_REVIEW");
-  const canPreview = canSubmit || ["SUBMITTED", "IN_REVIEW", "MANAGER_APPROVED", "CHANGES_REQUESTED"].includes(version.status ?? "");
+  const canPreview = canSubmit || Boolean(design.confirmedAt) || ["SUBMITTED", "IN_REVIEW", "MANAGER_APPROVED", "CHANGES_REQUESTED"].includes(version.status ?? "");
   const canOpen = !design.locked && (design.canOpenCustomerEdit || design.canOpenRequestedRevision);
   const canConfirm = !design.locked && design.canConfirm;
   const initialize = useEffectEvent(() => {
@@ -74,12 +77,13 @@ export function AccountDesignReview({ order, ring, version, history, design, but
     setRecovering(false);
   }
 
-  async function run(action: Action | "preview") {
+  async function run(action: Action | "preview" | "audio") {
     if (active.current || refreshRequired) return;
     if ((action === "submit" && !canSubmit) || (action === "confirm" && !canConfirm) ||
       (action === "open" && !canOpen) || (action === "discard" && (design.locked || !design.canDiscardDraft))) return;
-    const selection = { order, ring, version: version.id };
-    const writes = action !== "preview";
+    const selection = { order, ring, version: version.id, ...(action === "audio" && { audio: "1" }) };
+    const writes = action !== "preview" && action !== "audio";
+    if (action === "audio" && !asset) return;
     if (writes && writesBlocked) return;
     const placementHash = asset?.placementHash;
     if ((action === "submit" || action === "confirm") && (!placementHash || !loaded)) return;
@@ -89,7 +93,7 @@ export function AccountDesignReview({ order, ring, version, history, design, but
     setBusy(action);
     if (writes) onWriting?.(true);
     setMessage("");
-    if (!writes) {
+    if (action === "preview") {
       autoPreviewed.current = history;
       setPreviewRead(undefined);
     }
@@ -128,12 +132,18 @@ export function AccountDesignReview({ order, ring, version, history, design, but
         }
         return;
       }
-      const { preview } = designPreviewView.parse(data);
+      const details = designPreviewView.parse(data);
+      const { preview } = details;
       if (!preview || preview.ringItemVersionId !== version.id) {
         setMessage("The engraving preview is unavailable. Save a placement and try again.");
         return;
       }
-      setPreviewRead({ asset: preview, history });
+      if (action === "audio") {
+        if (preview.placementHash !== asset?.placementHash) {
+          setPreviewRead(undefined);
+          setMessage("The engraving changed. Open the current design to review it again.");
+        } else setPreviewRead({ asset, history, details });
+      } else setPreviewRead({ asset: preview, history, details });
     } catch {
       if (controller.signal.aborted) return;
       setRefreshRequired(writes);
@@ -147,6 +157,7 @@ export function AccountDesignReview({ order, ring, version, history, design, but
     }
   }
 
+  const details = asset ? previewRead?.details : undefined;
   if (!canPreview && !canOpen && !design.canDiscardDraft && !design.confirmedAt) return workspace
     ? <p className="my-4 text-sm text-customer-muted">No engraving is available to review for this version.</p> : null;
   return <section aria-label="Design review" aria-busy={Boolean(busy)}
@@ -181,6 +192,15 @@ export function AccountDesignReview({ order, ring, version, history, design, but
           setMessage("The engraving image couldn’t be loaded. Open it again to try a fresh link.");
         }} />
       <figcaption className="text-ring-primary/75">Saved engraving · Version {version.versionNo}</figcaption>
+      {details?.soundwave && <div className="space-y-2 text-sm text-customer-muted">
+        <p>{details.soundwave.waveStyle.toLowerCase().replace(/^./, (value) => value.toUpperCase())} · {recordingTime(details.soundwave.segmentStartMs)} – {recordingTime(details.soundwave.segmentStartMs + 3000)}</p>
+        {details.recording && details.durationMs ? <PrivateSoundwaveTimeline recording={details.recording} durationMs={details.durationMs}
+          startMs={details.soundwave.segmentStartMs} disabled={Boolean(busy)} /> :
+          <Button type="button" variant="customer-secondary" size="customer" disabled={Boolean(busy)} onClick={() => void run("audio")}>
+            {busy === "audio" ? "Opening recording…" : "Open recording preview"}
+          </Button>}
+      </div>}
+      {details?.fingerprint && <p className="text-sm text-customer-muted">{details.fingerprint.sizeMm} mm{details.fingerprint.rotationDeg !== undefined && ` · ${details.fingerprint.rotationDeg}° rotation`}</p>}
       {!loaded && <p role="status" className="text-sm">Loading saved engraving…</p>}
       {canSubmit && version.personalizationPackage === "SOUNDWAVE" && <p className="text-ring-primary/75">
         Submitting the original waveform also confirms its style for the recording. You can still use a different segment or style on each ring.
@@ -204,7 +224,7 @@ export function AccountDesignReview({ order, ring, version, history, design, but
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-    {busy && busy !== "preview" && <span role="status" className="flex items-center gap-2"><LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden /> Updating design…</span>}
+    {busy && busy !== "preview" && busy !== "audio" && <span role="status" className="flex items-center gap-2"><LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden /> Updating design…</span>}
     {message && <p role="status" className="wrap-anywhere text-ring-primary/80">{message}</p>}
     {refreshRequired && <button type="button" className={cn(buttonClass, "justify-self-start")} disabled={recovering}
       onClick={() => void recover()}>{recovering ? "Checking ring…" : "Refresh ring"}</button>}

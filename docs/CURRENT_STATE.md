@@ -4,6 +4,11 @@ Updated 2026-12-10. Scope `bioring-web`. Use [Portal main flows](../../bioring-w
 
 - Phase 03.3B applies PBR relief on the authored engraving surface. Strict audit and WebGL exercised five GLBs and 18 official samples. All 527 tests and the production build passed. Chromium verified retained Sapphire, delayed style changes and two-ring isolation. Physical GPU and manufacturing checks remain open. [A/B report](STUDIO_ENGRAVING_REALISM_REPORT.md)
 
+## Personalization Atelier · Phase 07A
+
+- Audio Studio handles file upload, microphone recording, three-second preview and processing. SoundWave and Fingerprint have ring/version-specific editors, validated saves and a return to Ring Folio review. Fingerprint capture remains store-only.
+- The Atelier uses signed saved artwork verified against the current placement. Try on ring needs the BE candidate endpoint. Production 3D needs an immutable ring model and surface mapping. Live protected mutations and physical capture need acceptance. [Phase 07A report](PHASE_07A_PERSONALIZATION_ATELIER_REPORT.md) · [BE handoff](BE_PERSONALIZATION_ATELIER_HANDOFF.md)
+
 ## Studio save and recovery · Phase 03.3
 
 - Phase 03.4 manual Save stays in Studio and advances the baseline and revision from Cart read-back. Cart, Checkout and eligible design previews use verified variants and gemstone options. Scoped lint, TypeScript, 533 tests, Webpack, strict asset audit and controlled Chromium QA passed. BE atomic revisions and persistent thumbnails remain open. [Phase 03.4 report](STUDIO_SAVE_THUMBNAIL_AND_UX_REPORT.md) · [BE handoff](BE_DESIGN_THUMBNAIL_HANDOFF.md)

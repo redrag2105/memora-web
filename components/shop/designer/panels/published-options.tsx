@@ -76,10 +76,10 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
         <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
           <input type="checkbox" className="size-4 shrink-0 accent-ring-primary" checked={memory}
             onChange={(event) => onMemory(event.currentTarget.checked)} />
-          <span className="min-w-0 flex-1 font-medium">{value === "soundwave" ? "Digital Memory with WebAR" : "Digital Memory"}</span>
+          <span className="min-w-0 flex-1 font-medium">Digital Memory</span>
           <span className={priceRail}>Included</span>
         </label>
-        <div className="pl-7"><StudioBenefitPreview kind={value === "soundwave" ? "ar" : "memory"} /></div>
+        <div className="flex flex-wrap gap-x-3 pl-7"><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
       </section>
     </>}
     <section aria-label="Optional care" className="px-2">

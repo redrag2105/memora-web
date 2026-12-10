@@ -5,19 +5,23 @@ import { Check, ScanLine } from "lucide-react";
 import { accountPrimaryButton, accountTextButton } from "@/components/account/account-form";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { MemoryArScan } from "@/lib/memory-recipient";
+import { memoryArReadiness, type MemoryArScan } from "@/lib/memory-recipient";
+import type { z } from "zod";
 
 type Point = { x: number; y: number };
 type WorkerResponse = { kind: "ready" | "unavailable" } | { kind: "frame"; corners?: Point[] };
-type Status = "preparing" | "permission" | "scanning" | "matched" | "complete" | "unavailable" | "camera" | "unrecognized";
+type Status = "preparing" | "permission" | "scanning" | "matched" | "complete" | "unavailable" | "camera" | "unsupported" | "expired" | "access" | "unrecognized";
 const messages: Record<Status, string> = {
   preparing: "Preparing the reference image…",
   permission: "Allow camera access in your browser to scan the ring.",
   scanning: "Hold the engraving close and steady. Tilt the ring slightly to reduce glare.",
-  matched: "SoundWave recognized. Your shared memory is ready to view.",
-  complete: "SoundWave recognized. Your shared memory is ready to view.",
+  matched: "Engraving recognized.",
+  complete: "Engraving recognized.",
   unavailable: "AR is not ready for this memory. You can still open the shared content.",
   camera: "Camera access is unavailable. Check your browser permissions or return to the memory.",
+  unsupported: "This browser cannot open the AR scanner. You can still view the memory.",
+  expired: "The AR link expired. Reopen the memory for a fresh link.",
+  access: "AR access changed. Reopen the shared memory to check access.",
   unrecognized: "The engraving could not be recognized. Try again in softer light or return to the memory.",
 };
 
@@ -94,17 +98,20 @@ function CameraScan({ scan }: { scan: MemoryArScan }) {
     }
     async function prepare() {
       if (!navigator.mediaDevices?.getUserMedia || !context || typeof Worker === "undefined" || typeof createImageBitmap !== "function") {
-        fail("camera");
+        fail("unsupported");
         return;
       }
-      expiry = window.setTimeout(() => fail("unavailable"), Math.max(0, scan.expiresAt - Date.now()));
+      expiry = window.setTimeout(() => fail("expired"), Math.max(0, scan.expiresAt - Date.now()));
       timeout = window.setTimeout(() => fail("unavailable"), 25_000);
       try {
         const response = await fetch("/api/memory/invitation?view=ar-target", {
           cache: "no-store", credentials: "same-origin", redirect: "error", signal,
           headers: { "X-Memory-AR-View": scan.view },
         });
-        if (!response.ok || response.headers.get("Content-Type") !== "image/png") { fail("unavailable"); return; }
+        if (!response.ok || response.headers.get("Content-Type") !== "image/png") {
+          fail(response.status === 401 || response.status === 403 ? "access" : "unavailable");
+          return;
+        }
         const reference = await createImageBitmap(await response.blob());
         try {
           signal.throwIfAborted();
@@ -177,7 +184,7 @@ function CameraScan({ scan }: { scan: MemoryArScan }) {
 export function MemoryArScanner({ scan }: { scan: MemoryArScan }) {
   const [open, setOpen] = useState(false);
   const [expired, setExpired] = useState(false);
-  const [availability, setAvailability] = useState<"checking" | "ready" | "unsupported" | "pending">("checking");
+  const [availability, setAvailability] = useState<"checking" | "access" | z.output<typeof memoryArReadiness>>("checking");
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => setExpired(true), Math.max(0, scan.expiresAt - Date.now()));
@@ -185,14 +192,25 @@ export function MemoryArScanner({ scan }: { scan: MemoryArScan }) {
       cache: "no-store", credentials: "same-origin", redirect: "error", signal: controller.signal,
       headers: { "X-Memory-AR-View": scan.view },
     }).then(async (response) => {
-      const status = response.ok ? (await response.json()).status : undefined;
-      if (!controller.signal.aborted) setAvailability(status === "ready" || status === "unsupported" ? status : "pending");
+      const status = response.ok ? memoryArReadiness.safeParse((await response.json()).status).data : undefined;
+      if (!controller.signal.aborted) setAvailability(status ?? ([401, 403, 404].includes(response.status) ? "access" : "pending"));
     }).catch(() => { if (!controller.signal.aborted) setAvailability("pending"); });
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [scan]);
-  if (availability === "unsupported") return null;
   if (availability === "checking" && !expired) return <Skeleton className="mb-4 h-11 w-36" />;
-  if ((availability === "pending" || expired) && !open) return <p className="mb-3 text-sm">AR is not ready for this memory.</p>;
+  if (!open && (expired || availability !== "ready")) {
+    const text = {
+      missing: "An AR target is not available for this memory yet.",
+      pending: "AR is still getting ready. You can view the memory below.",
+      quality: "This engraving cannot be scanned reliably. You can view the memory below.",
+      invalid: "The AR target could not be verified. You can view the memory below.",
+      expired: messages.expired,
+      access: messages.access,
+      checking: messages.preparing,
+      ready: messages.unavailable,
+    };
+    return <p className="mb-3 text-sm" role="status">{text[expired ? "expired" : availability]}</p>;
+  }
   return <Dialog open={open} onOpenChange={setOpen}>
     <DialogTrigger asChild>
       <button type="button" className={`${accountPrimaryButton} mb-4 inline-flex items-center gap-2`}>
@@ -200,7 +218,7 @@ export function MemoryArScanner({ scan }: { scan: MemoryArScan }) {
       </button>
     </DialogTrigger>
     {open && <DialogContent appearance="customer" className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
-      <DialogTitle className="pr-10 font-serif text-2xl">Scan your SoundWave ring</DialogTitle>
+      <DialogTitle className="pr-10 font-serif text-2xl">Scan your ring</DialogTitle>
       <DialogDescription>Camera images stay on this device.</DialogDescription>
       <CameraScan scan={scan} />
     </DialogContent>}

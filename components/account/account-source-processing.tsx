@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
 import { accountClient } from "@/lib/account-client";
 import { accountSourceProcessingViewSchema } from "@/lib/account-source-processing";
+import { StorefrontLink } from "@/components/ui/storefront-link";
 
 type Processing = z.output<typeof accountSourceProcessingViewSchema>["processing"];
 type View = { state: "idle" | "loading" } | { state: "error"; message: string } |
@@ -11,9 +12,9 @@ type View = { state: "idle" | "loading" } | { state: "error"; message: string } 
 
 const statusLabels = {
   PENDING: "Waiting for upload",
-  ACCEPTED: "Queued for processing",
-  PROCESSING: "Processing",
-  READY: "Processing complete",
+  ACCEPTED: "Creating your engraving…",
+  PROCESSING: "Creating your engraving…",
+  READY: "Ready to personalize",
   PROCESSING_FAILED: "Processing failed",
 };
 const formatTime = new Intl.DateTimeFormat("en-GB", {
@@ -22,19 +23,33 @@ const formatTime = new Intl.DateTimeFormat("en-GB", {
 const errorSchema = z.object({ error: z.string() });
 const unavailable = "Source processing status is temporarily unavailable. Please try again.";
 
-export function AccountSourceProcessing({ orderId, ringId, versionId, buttonClass }: {
-  orderId: string; ringId: string; versionId: string; buttonClass: string;
+export function AccountSourceProcessing({ orderId, ringId, versionId, buttonClass, automatic, readyHref, readyLabel, waiting }: {
+  orderId: string; ringId: string; versionId: string; buttonClass: string; automatic?: boolean; readyHref?: string;
+  readyLabel?: string; waiting?: string;
 }) {
   const [view, setView] = useState<View>({ state: "idle" });
   const activeRequest = useRef<AbortController | null>(null);
+  const attempts = useRef(0);
   useEffect(() => () => activeRequest.current?.abort(), []);
+  const processing = view.state === "ready" && view.processing.state === "ready" ? view.processing.value : null;
+  const shouldPoll = automatic && (view.state === "idle" || processing?.status === "ACCEPTED" || processing?.status === "PROCESSING");
+  const poll = useEffectEvent(() => {
+    if (document.visibilityState === "visible") void readProcessing(attempts.current++ > 0);
+  });
+  useEffect(() => {
+    if (!shouldPoll || attempts.current >= 16) return;
+    const onVisible = () => poll();
+    const timer = window.setTimeout(onVisible, view.state === "idle" ? 0 : Math.min(10_000, 1800 * (attempts.current + 1)));
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { window.clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
+  }, [shouldPoll, view]);
 
-  async function readProcessing() {
+  async function readProcessing(background = false) {
     if (activeRequest.current) return;
     const controller = new AbortController();
-    const { signal } = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]);
     activeRequest.current = controller;
-    setView({ state: "loading" });
+    if (!background) setView({ state: "loading" });
     const query = new URLSearchParams({ order: orderId, processing: ringId, processingVersion: versionId });
     const request = () => fetch(`/api/account/orders?${query}`, {
       signal, credentials: "same-origin", cache: "no-store", redirect: "error",
@@ -55,13 +70,12 @@ export function AccountSourceProcessing({ orderId, ringId, versionId, buttonClas
       if (result.orderId !== orderId || result.ringId !== ringId || result.versionId !== versionId) throw new Error(unavailable);
       setView({ state: "ready", processing: result.processing });
     } catch {
-      if (!signal.aborted) setView({ state: "error", message: unavailable });
+      if (!controller.signal.aborted) setView({ state: "error", message: unavailable });
     } finally {
       if (activeRequest.current === controller) activeRequest.current = null;
     }
   }
 
-  const processing = view.state === "ready" && view.processing.state === "ready" ? view.processing.value : null;
   const timestamps = processing ? [
     { label: "Started", time: processing.startedAt },
     { label: "Finished", time: processing.finishedAt },
@@ -73,7 +87,7 @@ export function AccountSourceProcessing({ orderId, ringId, versionId, buttonClas
       <div className="mt-2 min-w-0 text-sm" aria-busy={view.state === "loading"}>
         {view.state === "loading" && <p role="status">Checking processing status…</p>}
         {view.state === "error" && <p role="alert" className="wrap-anywhere">{view.message}</p>}
-        {view.state === "ready" && !processing && <p role="status">Processing status is unavailable for this ring.</p>}
+        {view.state === "ready" && !processing && <p role="status">{waiting ?? "Processing status is unavailable for this ring."}</p>}
         {processing && (
           <div role="status">
             <p className="font-medium">{statusLabels[processing.status]}</p>
@@ -85,10 +99,11 @@ export function AccountSourceProcessing({ orderId, ringId, versionId, buttonClas
           </div>
         )}
       </div>
-      <button type="button" className={`${buttonClass} mt-3 disabled:cursor-default disabled:opacity-60`}
-        disabled={view.state === "loading"} onClick={() => void readProcessing()}>
+      {processing?.status === "READY" && readyHref ? <StorefrontLink href={readyHref} className={`${buttonClass} mt-3`}>{readyLabel ?? "Personalize engraving"}</StorefrontLink>
+        : <button type="button" className={`${buttonClass} mt-3 disabled:cursor-default disabled:opacity-60`}
+        disabled={view.state === "loading"} onClick={() => { attempts.current = 0; void readProcessing(); }}>
         {view.state === "ready" || view.state === "error" ? "Refresh processing status" : "View processing status"}
-      </button>
+      </button>}
     </section>
   );
 }

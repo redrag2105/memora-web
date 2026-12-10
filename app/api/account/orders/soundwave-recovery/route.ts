@@ -8,6 +8,20 @@ import {
 import { getAccountConfig } from "../../../../../server/account/config.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
 import { AccountUpstreamError } from "../../../../../server/account/upstream.ts";
+import { readPrivateRecording } from "../../../../../lib/personalization-audio.ts";
+import { getSoundwaveStorageOrigin } from "../../../../../server/account/soundwave.ts";
+import { z } from "zod";
+
+const recoveryMessages: Readonly<Record<string, string>> = {
+  SOURCE_BUSY: "This recording is already processing. Check the progress shortly.",
+  SOURCE_NOT_READY: "Check the recording’s current status before processing another segment.",
+  WAVECODE_STYLE_LOCKED: "The waveform style has been confirmed. This recording can no longer be reprocessed here.",
+  RESEGMENT_LIMIT_REACHED: "This recording has reached its reprocessing limit.",
+  SEGMENT_OUT_OF_RANGE: "Choose a three-second segment within the recording.",
+  CONSENT_NOT_ACCEPTED: "Review consent for this recording in your order.",
+  SOURCE_LOCKED_BY_RING: "A linked ring design has progressed and now locks this recording.",
+};
+class RecoveryRejection extends Error {}
 import { readGuestOrdersBody as readBoundedJson } from "../../../../../server/guest/orders-http.ts";
 
 const unavailable = "Audio recovery is temporarily unavailable.";
@@ -43,6 +57,10 @@ async function handle(request: Request, submitting: boolean) {
       ...(body && { body: JSON.stringify(body) }),
     });
     if (response.status !== 200) {
+      if (body && [400, 409, 422].includes(response.status)) {
+        const reason = z.object({ message: z.string().max(80) }).safeParse(await response.json().catch(() => undefined)).data?.message;
+        if (reason && Object.hasOwn(recoveryMessages, reason)) throw new RecoveryRejection(recoveryMessages[reason]);
+      }
       void response.body?.cancel().catch(() => undefined);
       throw new AccountUpstreamError(response.status);
     }
@@ -61,12 +79,14 @@ async function handle(request: Request, submitting: boolean) {
     if (!versions.some(({ id, canRecoverSoundwave }) => id === versionId && canRecoverSoundwave) ||
         !evidence || evidence.bindingMode === "SHARED" || evidence.ringItemIds.length !== 1) return json({ error: changed }, 409);
     const sourcePath = `/personalization-sources/${evidence.sourceId}`;
-    const source = readSoundwaveRecoverySource(await read(`${sourcePath}/wavecode`));
+    const wavecode = await read(`${sourcePath}/wavecode`);
+    const source = readSoundwaveRecoverySource(wavecode);
     if (source?.status !== "PROCESSING_FAILED") return json({ error: changed }, 409);
     const revision = createHmac("sha256", config.secret).update(JSON.stringify(
       ["soundwave-recovery", orderId, ringId, versionId, evidence, source],
     )).digest("hex");
-    if (!input) return json({ durationMs: source.durationMs, segmentStartMs: source.segmentStartMs, revision });
+    if (!input) return json({ durationMs: source.durationMs, segmentStartMs: source.segmentStartMs, revision,
+      recording: readPrivateRecording(wavecode, orderId, evidence.sourceId, getSoundwaveStorageOrigin()) });
     if (!timingSafeEqual(Buffer.from(input.revision, "hex"), Buffer.from(revision, "hex"))) return json({ error: changed }, 409);
     if (input.segmentStartMs === source.segmentStartMs || input.segmentStartMs + 3000 > source.durationMs) {
       return json({ error: "Choose a different three-second segment within the recording." }, 422);
@@ -75,6 +95,7 @@ async function handle(request: Request, submitting: boolean) {
     try {
       receipt = readSoundwaveRecoverySource(await read(`${sourcePath}/segment`, { segmentStartMs: input.segmentStartMs }));
     } catch (error) {
+      if (error instanceof RecoveryRejection) throw error;
       if (error instanceof AccountUpstreamError && [400, 401, 403, 404, 409, 422, 429].includes(error.status)) throw error;
     }
     const latest = await read(`${sourcePath}/wavecode`).then(readSoundwaveRecoverySource).catch(() => undefined);
@@ -89,6 +110,7 @@ async function handle(request: Request, submitting: boolean) {
     }
     return json({ status: observed.status });
   } catch (error) {
+    if (error instanceof RecoveryRejection) return json({ error: error.message }, 409);
     if (error instanceof AccountUpstreamError) {
       if (error.status === 401) return json({ error: "Sign in to recover this recording." }, 401);
       if ([403, 404, 409].includes(error.status)) return json({ error: changed }, 409);

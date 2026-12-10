@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { AccountOrderTimelinePanel } from "@/components/account/account-order-timeline";
-import { AccountSoundwaveUpload } from "@/components/account/account-soundwave-upload";
+import { StorefrontLink } from "@/components/ui/storefront-link";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
 import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
 import { PreProductionCancellation } from "@/components/account/pre-production-cancellation";
@@ -14,18 +14,24 @@ import { orderQuoteToReview } from "@/lib/orders/order-customer-status";
 import { OrderDetailLayout, OrderRingRow, OrderSection, detailSection } from "./order-detail-layout";
 import { actionClass, primaryAction, NextPayment, OrderRecords } from "./account-order-records";
 import { OrderHandover, orderHasHandover } from "./order-handover";
-import { openOrderTask } from "./order-gallery-navigation";
+import { openOrderTask, useOrdersLocation } from "./order-gallery-navigation";
 import { orderActionPresentation } from "@/lib/orders/order-action-presentation";
 import { OrderProductionWaitNotice } from "./order-production-wait";
 
-export function AccountOrderOverview({ result, back, heading, refresh, openRing, openPayment, openReceipt, soundwaveEnabled, uploadRing, setUploadRing }: {
+export function AccountOrderOverview({ result, back, heading, refresh, openRing, openPayment, openReceipt, soundwaveEnabled }: {
   result: AccountOrderView; back: ReactNode; heading: Ref<HTMLHeadingElement>; refresh: () => void;
   openRing: (ringId: string, claim?: true) => void; openPayment: (paymentId: string) => void; openReceipt: (transactionId: string) => void;
-  soundwaveEnabled: boolean; uploadRing?: string; setUploadRing: (ringId?: string) => void;
+  soundwaveEnabled: boolean;
 }) {
   const { order } = result;
+  const search = useOrdersLocation();
   const uploadScopes = soundwaveEnabled ? result.soundwaveUploadScopes ?? [] : [];
   const design = order.status === "DESIGN_IN_PROGRESS";
+  const needsFingerprintCapture = result.rings.some(({ personalizationPackage }) => personalizationPackage === "FINGERPRINT") &&
+    result.consents.state === "ready" && result.consents.value.some(({ consentType, status, revokedAt }) =>
+      consentType === "FINGERPRINT_PROCESSING" && status === "ACCEPTED" && !revokedAt) &&
+    (result.personalizationSources.state === "absent" || (result.personalizationSources.state === "ready" &&
+      !result.personalizationSources.value.some(({ sourceType }) => sourceType === "FINGERPRINT")));
   const activeCancellation = result.cancellation &&
     ["REQUESTED", "PROCESSING", "REFUND_PENDING"].includes(result.cancellation.status);
   const support = Boolean(result.cancellation) || canReviewDirectCancellation(order.status, "account") ||
@@ -59,20 +65,20 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
     <NextPayment record={result.nextPayment} refresh={refresh} emphasized={paymentPrimary} />
     {design && <OrderSection id="order-personalization" title="Personalization">
       <AccountConsentAcceptance key={order.id} orderId={order.id} buttonClass={actionClass} panelClass={detailSection} refresh={refresh} />
+      {needsFingerprintCapture && <section className="mt-4 border-t border-customer-border/40 pt-4">
+        <h3 className="font-serif text-2xl">Capture your fingerprint</h3>
+        <p className="mt-1 text-sm text-customer-muted">Visit our store to capture your fingerprint with the help of our team.</p>
+      </section>}
           {uploadScopes.length > 0 && (
             <section className={detailSection} aria-label="SoundWave audio upload">
               <h3 className="text-lg font-semibold">SoundWave recordings</h3>
               <ul className="mt-3 grid min-w-0 gap-3">
                 {uploadScopes.map((scope) => {
                   const [anchor, sibling] = scope.rings;
-                  const open = uploadRing === anchor.id;
-                  const label = sibling ? `Shared recording for Rings ${anchor.itemNo} and ${sibling.itemNo}` : `Recording for Ring ${anchor.itemNo}`;
+                  const label = sibling ? `Add shared recording for Rings ${anchor.itemNo} and ${sibling.itemNo}` : `Add recording for Ring ${anchor.itemNo}`;
+                  const href = `/orders/${order.id}/personalize?${new URLSearchParams({ upload: anchor.id, return: `/order-status?${search}` })}`;
                   return <li key={anchor.id} className="min-w-0">
-                    <button type="button" className={actionClass} aria-expanded={open}
-                      onClick={() => setUploadRing(open ? undefined : anchor.id)}>
-                      {open ? `Close ${label.toLowerCase()}` : `Add ${label.toLowerCase()}`}
-                    </button>
-                    {open && <AccountSoundwaveUpload orderId={order.id} scope={scope} refresh={() => refresh()} />}
+                    <StorefrontLink className={primaryAction} href={href}>{label}</StorefrontLink>
                   </li>;
                 })}
               </ul>

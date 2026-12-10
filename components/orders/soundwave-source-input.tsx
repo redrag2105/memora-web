@@ -1,165 +1,118 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Play, Square, Upload } from "lucide-react";
-import { SOUNDWAVE_SEGMENT_MS, type SoundWaveSelection } from "@/lib/soundwave-selection";
-import { buttonVariants } from "@/components/ui/button";
+import { useEffect, useRef, useState } from "react";
+import { Mic, Upload } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { getSoundwaveContentType, maxSoundwaveBytes, soundwaveAccept, type soundwaveUploadOrigin } from "@/lib/account-soundwave";
+import { encodeRecordingWav, identifyAudioContainer } from "@/lib/soundwave-audio";
+import { SOUNDWAVE_SEGMENT_MS } from "@/lib/soundwave-selection";
+import { SoundwaveTimeline, decodeRecording, recordingTime } from "./soundwave-timeline";
+import { useSoundwaveRecorder } from "./use-soundwave-recorder";
+import type { z } from "zod";
 
-const audioButton = buttonVariants({ variant: "customer-secondary", size: "customer", className: "focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-customer-ink" });
+type Origin = z.infer<typeof soundwaveUploadOrigin>;
+type Recording = { file: File; audio: AudioBuffer; origin: Origin; durationMs: number };
 
-function seconds(ms: number) {
-  return (ms / 1000).toFixed(3).replace(/\.?0+$/, "") + " s";
-}
-
-export function SoundWaveSourceInput({ rings, onConfirm, upload }: {
-  rings: { id: string; number: number }[];
-  onConfirm: (selection: SoundWaveSelection, file: File) => void;
-  upload?: { accept: string; maxDurationMs: number; validateFile: (file: File) => string | undefined; pending: boolean };
+export function SoundWaveSourceInput({ pending, onConfirm, onDirty }: {
+  pending: boolean;
+  onConfirm: (recording: { file: File; durationMs: number; startMs: number; origin: Origin }) => void;
+  onDirty: (dirty: boolean) => void;
 }) {
-  const context = useRef<AudioContext | null>(null);
-  const playback = useRef<AudioBufferSourceNode | null>(null);
-  const request = useRef(0);
-  const [audio, setAudio] = useState<{ file: File; buffer: AudioBuffer }>();
-  const [starts, setStarts] = useState<Record<string, number>>({});
-  const [playing, setPlaying] = useState<string>();
+  const latest = useRef(0);
+  const [choice, setChoice] = useState<"upload" | "record">("upload");
+  const [recording, setRecording] = useState<Recording>();
+  const [startMs, setStartMs] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState("");
+  const recorder = useSoundwaveRecorder((blob) => { void prepare(blob, "IN_APP_RECORDING"); });
+  const capturing = recorder.status !== "idle";
+  const busy = pending || capturing || loading;
 
-  function stopPlayback() {
-    const node = playback.current;
-    if (!node) return;
-    playback.current = null;
-    node.onended = null;
-    node.stop();
-    node.disconnect();
-  }
+  useEffect(() => () => { latest.current++; }, []);
+  useEffect(() => { onDirty(Boolean(recording || capturing || loading)); }, [recording, capturing, loading, onDirty]);
 
-  useEffect(() => () => {
-    request.current++;
-    stopPlayback();
-    void context.current?.close();
-    context.current = null;
-  }, []);
-
-  const openAudio = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    const token = ++request.current;
-    stopPlayback();
-    setPlaying(undefined);
-    setError(undefined);
-    setAudio(undefined);
+  async function prepare(blob: Blob, origin: Origin) {
+    const token = ++latest.current;
+    setError("");
+    setRecording(undefined);
     setLoading(true);
     try {
-      if (!file.size) throw new Error("Choose a non-empty audio file.");
-      const invalid = upload?.validateFile(file);
-      if (invalid) { setError(invalid); return; }
-      if (!context.current) context.current = new AudioContext();
-      const buffer = await context.current.decodeAudioData(await file.arrayBuffer());
-      if (request.current !== token) return;
-      if (buffer.duration * 1000 < SOUNDWAVE_SEGMENT_MS) {
-        setError("Choose a recording that’s at least 3 seconds long.");
-        return;
+      if (!blob.size || blob.size > maxSoundwaveBytes) throw new Error("Choose audio smaller than 10 MiB.");
+      if (origin === "UPLOAD" && (!(blob instanceof File) || !getSoundwaveContentType(blob))) {
+        throw new Error("Choose a WAV, MP3, M4A or AAC file.");
       }
-      if (upload && buffer.duration * 1000 > upload.maxDurationMs) {
-        setError("Choose audio that is 30 seconds or shorter.");
-        return;
+      const bytes = await blob.arrayBuffer();
+      if (origin === "UPLOAD" && identifyAudioContainer(bytes) !== getSoundwaveContentType(blob as File)) {
+        throw new Error("The file format doesn’t match its audio type. Choose a WAV, MP3, M4A or AAC recording.");
       }
-      setStarts(Object.fromEntries(rings.map(({ id }) => [id, 0])));
-      setAudio({ file, buffer });
-    } catch (failure) {
-      if (request.current === token) {
-        setError(!file.size && failure instanceof Error ? failure.message : "This file couldn’t be read as audio. Try an MP3 or WAV.");
+      let audio = await decodeRecording(bytes).catch(() => {
+        throw new Error("The recording could not be read. Try another audio file.");
+      });
+      if (token !== latest.current) return;
+      let file = blob as File;
+      if (origin === "IN_APP_RECORDING") {
+        file = encodeRecordingWav(audio);
+        audio = await decodeRecording(await file.arrayBuffer());
       }
-    } finally {
-      if (request.current === token) setLoading(false);
-    }
-  };
+      if (token !== latest.current) return;
+      const durationMs = Math.floor(audio.duration * 1000);
+      if (durationMs < SOUNDWAVE_SEGMENT_MS) throw new Error("Choose a recording that’s at least 3 seconds long.");
+      if (durationMs > 30_000) throw new Error("Choose a recording that’s 30 seconds or shorter.");
+      if (file.size > maxSoundwaveBytes) throw new Error("Choose audio no larger than 10 MiB.");
+      setStartMs(0);
+      setRecording({ file, audio, origin, durationMs });
+    } catch (cause) {
+      if (token === latest.current) setError(cause instanceof Error ? cause.message : "This recording could not be read.");
+    } finally { if (token === latest.current) setLoading(false); }
+  }
 
-  const preview = async (id: string) => {
-    const player = context.current;
-    if (!player || !audio) return;
-    stopPlayback();
-    if (playing === id) {
-      setPlaying(undefined);
-      return;
-    }
-    const node = player.createBufferSource();
-    node.buffer = audio.buffer;
-    node.connect(player.destination);
-    node.start(0, starts[id] / 1000, SOUNDWAVE_SEGMENT_MS / 1000);
-    playback.current = node;
-    setPlaying(id);
-    node.onended = () => {
-      if (playback.current !== node) return;
-      node.disconnect();
-      playback.current = null;
-      setPlaying(undefined);
-    };
-    try {
-      await player.resume();
-    } catch {
-      if (playback.current === node) {
-        stopPlayback();
-        setPlaying(undefined);
-        setError("This recording couldn’t be played. Try another file.");
-      }
-    }
-  };
-
-  const durationMs = audio ? Math.floor(audio.buffer.duration * 1000) : 0;
-  const lastStart = durationMs - SOUNDWAVE_SEGMENT_MS;
-  const ringNames = rings.map(({ number }) => `ring ${number}`).join(" and ");
-  return (
-    <div className="mt-4 space-y-3">
-      <label className={audioButton}>
-        <Upload size={14} className="shrink-0" /> {audio ? "Choose another recording" : "Choose audio"}
-        <input type="file" accept={upload?.accept ?? "audio/*"} className="sr-only" disabled={upload?.pending}
-          aria-label={`Choose audio for ${ringNames}`} onChange={openAudio} />
-      </label>
-      {loading && <p role="status" className="text-xs text-shop-muted">Reading audio…</p>}
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {audio && (
-        <>
-          <p className="text-xs leading-relaxed text-shop-muted wrap-anywhere">{audio.file.name} · {seconds(durationMs)}</p>
-          <p className="text-xs leading-relaxed text-shop-muted">{upload ? "Choose and preview a three-second segment." :
-            "Choose one 3-second segment per ring. Only the selected times are saved in this browser preview."}</p>
-          {rings.map(({ id, number }) => {
-            const start = starts[id];
-            return (
-              <div key={id} className="space-y-2 rounded-xl bg-ring-background/85 p-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">Ring {number}</span>
-                  <span className="tabular-nums text-shop-muted">{seconds(start)} – {seconds(start + SOUNDWAVE_SEGMENT_MS)}</span>
-                </div>
-                {lastStart > 0 && (
-                  <input type="range" aria-label={`Segment start for ring ${number}`} aria-valuetext={seconds(start)}
-                    className="w-full accent-ring-primary" min={0} max={lastStart} value={start} disabled={upload?.pending}
-                    onChange={(event) => {
-                      stopPlayback();
-                      setPlaying(undefined);
-                      const value = Number(event.currentTarget.value);
-                      setStarts((current) => ({ ...current, [id]: value }));
-                    }} />
-                )}
-                <button type="button" onClick={() => void preview(id)} className={audioButton} disabled={upload?.pending}>
-                  {playing === id ? <Square size={12} /> : <Play size={12} />}
-                  {playing === id ? "Stop preview" : `Preview ring ${number} segment`}
-                </button>
-              </div>
-            );
-          })}
-          <button type="button" className={buttonVariants({ variant: "customer-primary", size: "customer" })}
-            disabled={upload?.pending}
-            onClick={() => {
-              if (upload) { stopPlayback(); setPlaying(undefined); }
-              onConfirm({ durationMs, startMsByRing: starts }, audio.file);
-            }}>
-            {upload ? "Upload audio" : rings.length > 1 ? "Confirm segments" : "Confirm segment"}
-          </button>
-        </>
-      )}
+  return <div className="min-w-0 space-y-5">
+    <div role="group" aria-label="Audio source" className={recording ? "flex flex-wrap gap-2" : "grid gap-2 sm:grid-cols-2"}>
+      {([{ id: "upload", label: "Upload audio", Icon: Upload }, { id: "record", label: "Record audio", Icon: Mic }] as const)
+        .map(({ id, label, Icon }) => <Button key={id} type="button" variant="customer-secondary" size="customer"
+          aria-pressed={id === choice} disabled={busy} onClick={() => { setChoice(id); setError(""); }}
+          className="justify-start bg-customer-surface/80 aria-pressed:border-ring-primary aria-pressed:bg-ring-accent/12">
+          <Icon aria-hidden />{label}
+        </Button>)}
     </div>
-  );
+    {choice === "upload" ? <div className="grid justify-items-start gap-2"
+      onDragOver={(event) => { event.preventDefault(); }} onDrop={(event) => {
+        event.preventDefault();
+        if (!busy && event.dataTransfer.files[0]) void prepare(event.dataTransfer.files[0], "UPLOAD");
+      }}>
+      <label className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "cursor-pointer focus-within:outline-2" })}>
+        {recording ? "Replace with an audio file" : "Choose an audio file"}
+        <input type="file" disabled={busy} aria-label="Choose audio file" accept={soundwaveAccept} className="sr-only"
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void prepare(file, "UPLOAD");
+          }} />
+      </label>
+      {!recording && <p className="text-sm text-customer-muted">WAV, MP3, M4A or AAC · 3–30 seconds · 10 MiB max</p>}
+    </div> : <div className="flex flex-wrap items-center gap-2">
+      {recorder.status === "recording" || recorder.status === "paused" ? <>
+        <output aria-label="Elapsed recording time" className="me-2 tabular-nums">{recordingTime(recorder.elapsed)}</output>
+        <Button type="button" variant="customer-secondary" size="customer" onClick={recorder.togglePause}>
+          {recorder.status === "paused" ? "Resume recording" : "Pause recording"}
+        </Button>
+        <Button type="button" variant="customer-primary" size="customer" onClick={recorder.stop}>Stop recording</Button>
+      </> : <Button type="button" variant="customer-secondary" size="customer" disabled={busy} onClick={() => void recorder.start()}>
+        {recorder.status === "requesting" ? "Requesting microphone…" : recorder.status === "stopping" ? "Finishing recording…" : recording ? "Record again" : "Start recording"}
+      </Button>}
+      {recorder.error && <p role="alert" className="basis-full text-sm text-customer-error">{recorder.error}</p>}
+    </div>}
+    {loading && <p role="status" className="text-sm text-customer-muted">Preparing audio…</p>}
+    {error && <p role="alert" className="text-sm text-customer-error">{error}</p>}
+    {recording && !capturing && <div className="space-y-4">
+      <p className="truncate text-sm font-medium" title={recording.file.name}>{recording.file.name}</p>
+      <SoundwaveTimeline audio={recording.audio} durationMs={recording.durationMs} startMs={startMs} onChange={setStartMs} disabled={pending} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="customer-primary" size="customer" disabled={pending}
+          onClick={() => onConfirm({ file: recording.file, origin: recording.origin, startMs, durationMs: recording.durationMs })}>Upload recording</Button>
+        <Button type="button" variant="customer-tertiary" size="customer" disabled={pending}
+          onClick={() => { setRecording(undefined); setError(""); }}>Discard recording</Button>
+      </div>
+    </div>}
+  </div>;
 }
