@@ -1,5 +1,7 @@
 # Memora · Báo cáo regression Phase 03.3A
 
+Phase 03.4 áp dụng Save tại chỗ với revision mới nhất. Ảnh và tên action dưới đây ghi lại giao diện Phase 03.3A. [Hành vi hiện hành](STUDIO_SAVE_THUMBNAIL_AND_UX_REPORT.md)
+
 Đối chiếu working tree với `4977bb9d7ba1d35c33e7f5d44d074a42d88c8f92` trên `HungND`. Các ảnh trước và sau được chụp trên Chromium với cùng tình huống Cart được kiểm soát để tái hiện lỗi. Ảnh và log kiểm chứng nằm trong `coverage/phase033a-regression/` tại máy làm việc.
 
 | Triệu chứng | Nguyên nhân trong source | Sau khi sửa |

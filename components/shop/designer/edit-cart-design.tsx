@@ -16,7 +16,7 @@ export function EditCartDesign({ draftId, scope }: { draftId: string; scope: "gu
   const { owner, generation, checking } = useStudioOwner();
   return <>{checking && <CatalogRouteLoading page="studio" />}
     {owner !== undefined && <div className={checking ? "hidden" : "contents"} inert={checking}>
-      <LoadCartDesign key={`${owner?.key}:${generation}`} draftId={draftId} scope={scope} owner={owner} suspended={checking} />
+      <LoadCartDesign key={`${scope}:${draftId}:${owner?.key}:${generation}`} draftId={draftId} scope={scope} owner={owner} suspended={checking} />
     </div>}</>;
 }
 

@@ -1,5 +1,7 @@
 # Memora · Phase 03.3 Studio save and recovery
 
+Phase 03.4 keeps manual Save in Studio and takes each subsequent revision from the confirmed Cart read-back. Explicit Save & leave replays the selected destination after confirmation. [Current Save lifecycle](STUDIO_SAVE_THUMBNAIL_AND_UX_REPORT.md)
+
 ## Source and contract
 
 The FE baseline is `4977bb9d7ba1d35c33e7f5d44d074a42d88c8f92` on `HungND`. The local BE checkout was older. The referenced BE files were read at `3e606e3162c194b098861ee5fe140ce7016da96d` through GitHub. BM04 WF-01 governs configuration, Cart and checkout.

@@ -1,5 +1,7 @@
 # Memora · Phase 03.3B recessed engraving
 
+Phase 03.4 reuses Studio model and gemstone rendering for configured thumbnails. The Studio retains the recessed PBR sample preview. Cart package data does not provide the saved sample style, so thumbnails show the verified ring and gemstones. [Thumbnail lifecycle](STUDIO_SAVE_THUMBNAIL_AND_UX_REPORT.md)
+
 Baseline `4977bb9d7ba1d35c33e7f5d44d074a42d88c8f92` on `HungND`. The rendering patch is scoped to the Published Studio engraving path. The existing Save and Draft Recovery working-tree changes remain separate.
 
 ## Implementation

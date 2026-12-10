@@ -6,6 +6,7 @@ Updated 2026-12-10. Scope `bioring-web`. Use [Portal main flows](../../bioring-w
 
 ## Studio save and recovery · Phase 03.3
 
+- Phase 03.4 manual Save stays in Studio and advances the baseline and revision from Cart read-back. Cart, Checkout and eligible design previews use verified variants and gemstone options. Scoped lint, TypeScript, 533 tests, Webpack, strict asset audit and controlled Chromium QA passed. BE atomic revisions and persistent thumbnails remain open. [Phase 03.4 report](STUDIO_SAVE_THUMBNAIL_AND_UX_REPORT.md) · [BE handoff](BE_DESIGN_THUMBNAIL_HANDOFF.md)
 - Studio saves device drafts and confirmed Cart designs through separate actions. The owner-scoped workspace preserves partial configuration, ring order, style, and progress. The leave dialog protects edits and replays the intended destination.
 - Exact Cart receipts clear the corresponding unsaved ring. Partial or uncertain writes keep the outstanding workspace. Draft updates still depend on the BFF revision checks. BE atomic revision comparison and authenticated production acceptance remain open. [Studio save report](STUDIO_SAVE_AND_RECOVERY_REPORT.md)
 - Phase 03.3A keeps ring management visible in New Design and scopes Edit to its Cart draft. Snapshot-based dirty state enables local recovery while gemstone or quote verification blocks the Cart write. SoundWave style and sample retries are separate. Scoped lint, TypeScript, 530 tests, Webpack build and desktop/mobile Chromium checks passed. [Regression report and screenshots](STUDIO_SAVE_REGRESSION_REPORT.md)
