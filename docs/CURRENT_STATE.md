@@ -2,6 +2,17 @@
 
 Updated 2026-12-10. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
+## Studio Review · Phase 03A
+
+- One ring displays its estimated price in the footer. Two rings display current or saved estimates beside their ring numbers and a combined total in the footer. Each breakdown opens independently and shows the base ring, positive fees and included benefits. The breakdown uses the matching Commerce estimate. Saved rings use their receipts.
+- Scoped ESLint, TypeScript and 489 automated tests passed. Chromium checked one- and two-ring Review, independent disclosures, contextual Edit and no horizontal overflow at 320, 390 and 430 px. A delayed 503 showed Updating estimate, then Price unavailable with checkout disabled, and Retry restored the quote. A controlled Cart receipt confirmed the saved price appears only in the footer for a single ring. [Two-ring Review](../coverage/phase03-review/two-rings-1440.png)
+
+## Studio engraving samples
+
+- The package endpoints supply the default and available codes. Published Studio loads one official CDN SVG at a time through the same-origin sample endpoint. SoundWave has Classic, Hairline and Continuous wave. Fingerprint has Natural, Circle, Heart and Rounded square. All seven published CDN files returned HTTP 200. The Fingerprint files contain traced artwork, while the list endpoint includes frame outlines.
+- The existing Canvas applies a removable texture to the exact authored GLB surface, using the asset's UV placement. Preview style belongs to the configured ring and stays outside the estimate, Cart and Design Code. These are public samples for the Studio preview.
+- Checked the engraving surface on all five published GLBs. Chromium on the production build displayed all seven styles on Bar and Signet Classic using the live Catalog and CDN. Changing styles kept the Sapphire visible and sent no additional estimate or GLB requests. NONE cleared the overlay. The desktop and 320/390 px layouts fit their viewports. Scoped ESLint, TypeScript, 491 tests and the production Webpack build passed. [SoundWave](../coverage/phase03/official-oscilloscope-1440.png) · [Fingerprint](../coverage/phase03/official-heart-1440.png)
+
 ## Gemstone preview · Phase 02
 
 - Bypass and Signet 001 publish an original-only seat. Signet Classic publishes `2.4-3.5`. The former renderer skipped those three seats. Studio now fits the exact mesh using the published fixed diameter, range or discrete sizes, with slot-level diagnostics and model retry. Commerce selection and price use the Catalog contract. The model API retains `gemstoneAnchors` and publishes metadata state separately.

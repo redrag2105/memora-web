@@ -58,6 +58,7 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
       memory: saved?.memory ?? config?.memory,
       care: saved?.care ?? config?.care,
       estimate: receipt?.price ?? config?.selection?.estimatedPrice,
+      breakdown: receipt ? undefined : config?.breakdown,
       estimating: !receipt && config?.estimating,
       issue: saved?.issue ?? (!receipt ? config?.issue : undefined),
       locked: Boolean(receipt),
@@ -224,9 +225,10 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
     <div className={`flex-1 ${studioGrid} ${studioWorkspace}`}>
       <StudioNavigation current={current} values={values} locked={activeReview.locked} busy={saving} onSelect={(step) => goTo(step)} />
       <StudioProductStage ringId={active.id} ring={active.ring} saved={Boolean(active.saved)}
-        name={activeReview.name} material={activeReview.material} gemstones={activeProgress?.gemstonePreviews} />
+        name={activeReview.name} material={activeReview.material} gemstones={activeProgress?.gemstonePreviews} engraving={activeProgress?.engraving} />
       <StudioConfiguration step={current} ringId={active.id} actions={
         <StudioActions step={current} price={activeEstimate} total={total} showTotal={current === "ready" && items.length === 2}
+          updatingTotal={reviewItems.some(({ estimating }) => estimating)}
           progress={!activeReview.locked ? activeProgress : undefined} busy={saving} blocker={blocker} cartStatus={cartStatus}
           checkCart={checkCart} actionLabel={actionLabel} previous={stepIndex > 0}
           onNext={() => goTo(studioSteps[Math.min(stepIndex + 1, studioSteps.length - 1)].id, active.id, true)}

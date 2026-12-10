@@ -7,8 +7,10 @@ import { Box3, Color, Group, Mesh, MeshStandardMaterial, Sphere, Spherical, Vect
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { normalizeRingObject } from "@/components/3d/prepare-ring-model";
 import { bindStudioGemstoneSlots, isGemstoneSetting, showStudioGemstone } from "@/components/3d/studio-gemstone-model";
+import { bindStudioEngraving, makeStudioEngraving } from "@/components/3d/studio-engraving";
 import { classifySurfaceMesh } from "@/components/shop-3d/biometric-default-textures";
 import type { GemstoneAnchorMetadata, GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
+import type { StudioEngravingArtwork } from "@/lib/catalog/studio-engraving";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
@@ -35,14 +37,17 @@ const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, stu
 });
 
 type DesignLook = { modelUrl: string; metalColor: string; showGemstones: boolean };
-type StudioGemstoneLook = {
+type StudioModelLook = {
   gemstoneAnchorMetadata?: GemstoneAnchorMetadata;
   gemstones?: readonly GemstonePreview[];
   onGemstoneStatus?: (status: GemstonePreviewResult[]) => void;
+  artwork?: StudioEngravingArtwork;
+  templateCode?: string;
+  onEngravingStatus?: (shown: boolean) => void;
 };
 
 function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, onBounds,
-  gemstoneAnchorMetadata, gemstones, onGemstoneStatus }: DesignLook & StudioGemstoneLook & {
+  gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, templateCode, onEngravingStatus }: DesignLook & StudioModelLook & {
   rotation: number;
   onReady: () => void;
   studio?: boolean;
@@ -57,7 +62,7 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
     group.add(scene.clone(true));
     group.traverse((node) => {
       if (!(node instanceof Mesh)) return;
-      if (studio && classifySurfaceMesh(node.name)) {
+      if (studio && node.userData.memora_role !== "engrave_surface" && classifySurfaceMesh(node.name)) {
         node.visible = false;
         return;
       }
@@ -99,6 +104,26 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
     return () => { previews.forEach(({ clear }) => clear?.()); invalidate(); };
   }, [slots, gemstones, onGemstoneStatus, invalidate]);
 
+  const kind = artwork?.kind;
+  const engraving = useMemo(() => studio && templateCode && kind ? bindStudioEngraving(group, templateCode, kind) : undefined,
+    [group, studio, templateCode, kind]);
+  useLayoutEffect(() => {
+    if (!artwork) return;
+    if (!engraving) { onEngravingStatus?.(false); return; }
+    const controller = new AbortController();
+    let dispose: (() => void) | undefined;
+    void makeStudioEngraving(artwork.sampleSvg, engraving, controller.signal).then((preview) => {
+      if (controller.signal.aborted) { preview.dispose(); return; }
+      preview.apply();
+      dispose = preview.dispose;
+      invalidate();
+      onEngravingStatus?.(true);
+    }, () => {
+      if (!controller.signal.aborted) onEngravingStatus?.(false);
+    });
+    return () => { controller.abort(); dispose?.(); invalidate(); };
+  }, [artwork, engraving, invalidate, onEngravingStatus]);
+
   useEffect(() => () => materials.forEach((material) => material.dispose()), [materials]);
 
   const painted = useRef<typeof materials | null>(null);
@@ -136,7 +161,7 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
 export type StudioViewCommand = { action: "in" | "out" | "reset" | "left" | "right" | "up" | "down" };
 const viewDirection = new Vector3(1.45, 1, 1.8).normalize();
 
-function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, ...gemstoneLook }: StudioGemstoneLook & {
+function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
@@ -188,7 +213,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, ...gem
   return <>
     <OrbitControls ref={controls} enablePan={false} enableZoom={false} makeDefault
       autoRotate={autoRotate} autoRotateSpeed={0.85} enableDamping={false} />
-    <BaseRing modelUrl={modelUrl} showGemstones={false} metalColor={metalColor} rotation={0} studio onBounds={fitRing} onReady={onReady} {...gemstoneLook} />
+    <BaseRing modelUrl={modelUrl} showGemstones={false} metalColor={metalColor} rotation={0} studio onBounds={fitRing} onReady={onReady} {...look} />
   </>;
 }
 
@@ -196,7 +221,7 @@ export function clearStudioModelLoad(modelUrl: string) {
   useLoader.clear(GLTFLoader, modelUrl);
 }
 
-export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, ...gemstoneLook }: StudioGemstoneLook & {
+export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
@@ -209,7 +234,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
     className="touch-pan-y! [&_canvas]:touch-pan-y!">
     <PreviewEnvironment studio onUnavailable={onUnavailable} />
     <Suspense fallback={null}>
-      <StudioView key={modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady} {...gemstoneLook} />
+      <StudioView key={modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady} {...look} />
     </Suspense>
   </Canvas>;
 }

@@ -16,6 +16,9 @@ import { publicRingPackageNames, type PublicRingPackage } from "@/lib/catalog/pu
 import { retailCarePlanCode, retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { studioEstimateSchema, studioRingSchema, type StudioRing } from "@/lib/catalog/studio-retail";
 import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
+import { studioPriceBreakdown, type PriceLine } from "@/lib/catalog/studio-pricing";
+import { parseStudioEngravingStyles, studioEngravingStyle, studioSampleResponse, type StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
+import type { EngravingExampleKind } from "@/lib/engraving-examples";
 import { formatVND } from "@/lib/formatters";
 import { useCatalogRequest } from "./use-catalog-request";
 
@@ -43,6 +46,8 @@ export type StudioRingProgress = {
   adjustmentNote: string;
   memory?: string;
   care?: string;
+  breakdown?: PriceLine[];
+  engraving?: StudioEngravingPreview;
 };
 
 export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfiguration, onChangeMaterial }: {
@@ -67,6 +72,19 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
   const [includeCarePlan, setIncludeCarePlan] = useState(seed?.carePlan ?? false);
 
   const [includeMemory, setIncludeMemory] = useState(seed?.memoryEnabled ?? true);
+  const [engravingCodes, setEngravingCodes] = useState<Partial<Record<EngravingExampleKind, string>>>({});
+  const engravingKind = personalizationPackage === "SOUNDWAVE" ? "soundwave" : personalizationPackage === "FINGERPRINT" ? "fingerprint" : undefined;
+  const engravingEndpoint = engravingKind ? `/api/engraving-examples/${engravingKind}` : undefined;
+  const styles = useCatalogRequest(engravingEndpoint);
+  const styleSet = useMemo(() => engravingKind ? parseStudioEngravingStyles(engravingKind, styles.data) : undefined, [engravingKind, styles.data]);
+  const chosenStyle = studioEngravingStyle(styleSet, engravingKind ? engravingCodes[engravingKind] : undefined);
+  const sample = useCatalogRequest(engravingEndpoint && chosenStyle ? `${engravingEndpoint}?sample=${encodeURIComponent(chosenStyle.code)}` : undefined,
+    undefined, 0, 15 * 60_000);
+  const sampleSvg = studioSampleResponse.safeParse(sample.data).data?.sampleSvg;
+  const engraving = useMemo<StudioEngravingPreview | undefined>(() => engravingKind ? (chosenStyle && sampleSvg
+    ? { kind: engravingKind, status: "ready", artwork: { ...chosenStyle, kind: engravingKind, sampleSvg } }
+    : { kind: engravingKind, status: styles.loading || sample.loading ? "loading" : "unavailable" }) : undefined,
+  [engravingKind, chosenStyle, sampleSvg, styles.loading, sample.loading]);
   const variant = variants.find(({ id }) => id === variantId);
   const size = Number(targetSize);
   const sizeValid = isStudioSize(targetSize, variant);
@@ -158,10 +176,11 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
     } : undefined;
     onConfiguration(ringId, { material: materialName, size: targetSize, packageLabel, gemstone: gemstoneName, gemstoneSummary, gemstonePreviews,
       selection, estimating: estimate.loading, issue, estimateError, retryEstimate, sizeValid,
-      stockIssue, stoneIssue: selectionNeedsReview, adjustmentNote, memory, care });
+      stockIssue, stoneIssue: selectionNeedsReview, adjustmentNote, memory, care, engraving,
+      breakdown: selection && quote ? studioPriceBreakdown(quote, packageLabel, memory) : undefined });
   }, [ringId, onConfiguration, materialName, targetSize, packageLabel, gemstoneName, gemstoneSummary, gemstonePreviews, variantId,
     quoteMatches, quote, personalizationPackage, templateCode, templateId, size, includeMemory, quotedStones, estimate.loading,
-    issue, estimateError, retryEstimate, sizeValid, stockIssue, selectionNeedsReview, adjustmentNote, memory, care]);
+    issue, estimateError, retryEstimate, sizeValid, stockIssue, selectionNeedsReview, adjustmentNote, memory, care, engraving]);
 
   function chooseVariant(id: string) {
     const next = variants.find((item) => item.id === id);
@@ -225,6 +244,11 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
       return <PublishedPersonalizationPanel value={personalizationPackage ? bioByPackage[personalizationPackage] : undefined}
         allowed={packages.map((item) => bioByPackage[item])}
         prices={{ none: "Included", fingerprint: packageFee(fingerprintQuote, "FINGERPRINT"), soundwave: packageFee(soundWaveQuote, "SOUNDWAVE") }}
+        engraving={engraving && engravingKind ? {
+          preview: engraving, styles: styleSet?.options, selected: chosenStyle?.code,
+          select: (code) => setEngravingCodes((current) => ({ ...current, [engravingKind]: code })),
+          retry: chosenStyle ? sample.refresh : styles.refresh,
+        } : undefined}
         onPackage={(bio) => {
           const selected = packages.find((item) => bioByPackage[item] === bio);
           if (selected) setPackage(selected);
