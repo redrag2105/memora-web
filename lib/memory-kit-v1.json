@@ -1,0 +1,1642 @@
+[
+  {
+    "id": "sweet-ribbon",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          148,
+          113,
+          905,
+          796
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 0
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "photo_main-frame.webp"
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          124.22,
+          967.22,
+          1022.28,
+          113.07
+        ],
+        "fontSize": 100.73,
+        "minFontSize": 85.62,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#895451",
+        "textAlign": "center",
+        "lineHeight": 112.82,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "recipientName",
+        "box": [
+          414.07,
+          1135.25,
+          371.85,
+          74.7
+        ],
+        "fontSize": 65.17,
+        "minFontSize": 55.39,
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "color": "#BB7777",
+        "textAlign": "center",
+        "lineHeight": 72.99,
+        "maxLength": 40,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          107.82,
+          1305.34,
+          1038.67,
+          223.2
+        ],
+        "fontSize": 39.99,
+        "minFontSize": 33.99,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#6B5442",
+        "textAlign": "center",
+        "lineHeight": 56.3,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        346,
+        1067,
+        507,
+        80
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "sobre-mi",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          240,
+          368,
+          717,
+          732
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": -2.6
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          362.07,
+          1227.63,
+          480,
+          57.87
+        ],
+        "fontSize": 54.81,
+        "minFontSize": 46.59,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#680000",
+        "textAlign": "center",
+        "lineHeight": 61.39,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "patrick-hand",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          293.09,
+          1316.62,
+          613.81,
+          191.23
+        ],
+        "fontSize": 27.55,
+        "minFontSize": 23.42,
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "color": "#680000",
+        "textAlign": "center",
+        "lineHeight": 28,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "mono",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        344,
+        1115,
+        508,
+        81
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "pocket-sunshine",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          121,
+          307,
+          970,
+          694
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 0
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          84.21,
+          171.13,
+          1037.06,
+          112.45
+        ],
+        "fontSize": 100.73,
+        "minFontSize": 85.62,
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "color": "#6B734D",
+        "textAlign": "center",
+        "lineHeight": 112.82,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "recipientName",
+        "box": [
+          461.88,
+          1024.43,
+          246.31,
+          74.7
+        ],
+        "fontSize": 65.17,
+        "minFontSize": 55.39,
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "color": "#6B734D",
+        "textAlign": "center",
+        "lineHeight": 72.99,
+        "maxLength": 40,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          251.72,
+          1193.71,
+          717.34,
+          247.18
+        ],
+        "fontSize": 35.55,
+        "minFontSize": 30.22,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#6B734D",
+        "textAlign": "center",
+        "lineHeight": 50,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        410,
+        1124,
+        380,
+        44
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "maison-des-souvenirs",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          628,
+          284,
+          498,
+          855
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 0
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "photo_main-frame.webp"
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          55.24,
+          283.22,
+          541.4,
+          346.58
+        ],
+        "fontSize": 128.32,
+        "minFontSize": 109.07,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#AB8956",
+        "textAlign": "left",
+        "lineHeight": 112.5,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "barlow-condensed",
+        "rotation": 0
+      },
+      {
+        "id": "recipientName",
+        "box": [
+          133.72,
+          924.47,
+          338.83,
+          89.55
+        ],
+        "fontSize": 70.89,
+        "minFontSize": 60.26,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#373737",
+        "textAlign": "left",
+        "lineHeight": 77.1,
+        "maxLength": 40,
+        "letterSpacing": 0,
+        "family": "lora",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          83.76,
+          1132.31,
+          506.62,
+          339.63
+        ],
+        "fontSize": 34.36,
+        "minFontSize": 29.21,
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "color": "#493720",
+        "textAlign": "center",
+        "lineHeight": 48.9,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        134,
+        1048,
+        351,
+        38
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "forever-always",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          288,
+          288,
+          590,
+          761
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 0
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "photo_main-frame.webp"
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          353.78,
+          87.03,
+          506.8,
+          101.86
+        ],
+        "fontSize": 76.95,
+        "minFontSize": 65.41,
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "color": "#664D26",
+        "textAlign": "center",
+        "lineHeight": 86.18,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          120,
+          1143.44,
+          964.47,
+          245.44
+        ],
+        "fontSize": 42.21,
+        "minFontSize": 35.88,
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "color": "#766A57",
+        "textAlign": "center",
+        "lineHeight": 61.1,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        407,
+        1431,
+        401,
+        39
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "eternal-vow",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          359,
+          395,
+          481,
+          615
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 0
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "photo_main-frame.webp"
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          252.68,
+          169.78,
+          677.36,
+          99.49
+        ],
+        "fontSize": 95.89,
+        "minFontSize": 81.51,
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "color": "#996F2C",
+        "textAlign": "center",
+        "lineHeight": 107.4,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "lora",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          152.22,
+          1246.64,
+          909.66,
+          225.15
+        ],
+        "fontSize": 39.4,
+        "minFontSize": 33.49,
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "color": "#493720",
+        "textAlign": "center",
+        "lineHeight": 58,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        383,
+        1139,
+        434,
+        47
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "letters-of-a-lifetime",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          202,
+          322,
+          695,
+          567
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": -5.1
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          733,
+          1197,
+          298,
+          340
+        ],
+        "id": "photo_2",
+        "maskPng": "photo_2-mask.png",
+        "rotation": 2.1
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-03.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          246.59,
+          138.06,
+          621.91,
+          128.61
+        ],
+        "fontSize": 92.57,
+        "minFontSize": 78.68,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#5F432C",
+        "textAlign": "center",
+        "lineHeight": 103.68,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": -5.1
+      },
+      {
+        "id": "message",
+        "box": [
+          156.87,
+          947.44,
+          522.69,
+          416.26
+        ],
+        "fontSize": 40.73,
+        "minFontSize": 34.62,
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "color": "#766A57",
+        "textAlign": "center",
+        "lineHeight": 60,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        209,
+        1399,
+        368,
+        37
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "to-my-dearest",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          612,
+          410,
+          588,
+          736
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 7.5
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "photo_main-frame.webp"
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          127.96,
+          297.52,
+          528.69,
+          146.49
+        ],
+        "fontSize": 97.25,
+        "minFontSize": 82.66,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#440F1A",
+        "textAlign": "left",
+        "lineHeight": 108.92,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "great-vibes",
+        "rotation": 0
+      },
+      {
+        "id": "recipientName",
+        "box": [
+          190.5,
+          531.01,
+          362.62,
+          72.17
+        ],
+        "fontSize": 54.13,
+        "minFontSize": 46.01,
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "color": "#440F1A",
+        "textAlign": "center",
+        "lineHeight": 60.63,
+        "maxLength": 40,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          112.54,
+          733.61,
+          455.56,
+          361.65
+        ],
+        "fontSize": 31.4,
+        "minFontSize": 26.69,
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "color": "#493720",
+        "textAlign": "center",
+        "lineHeight": 45.3,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        175,
+        647,
+        438,
+        85
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "somewhere-with-you",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          205,
+          500,
+          831,
+          520
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 0
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          728,
+          979,
+          331,
+          399
+        ],
+        "id": "photo_2",
+        "maskPng": "photo_2-mask.png",
+        "rotation": 8.3
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-03.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          291.98,
+          126.4,
+          644.08,
+          213.71
+        ],
+        "fontSize": 102.15,
+        "minFontSize": 86.83,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#503F2B",
+        "textAlign": "center",
+        "lineHeight": 104.7,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "recipientName",
+        "box": [
+          283.99,
+          1126.34,
+          252.87,
+          46.46
+        ],
+        "fontSize": 44.65,
+        "minFontSize": 37.95,
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "color": "#6C897D",
+        "textAlign": "left",
+        "lineHeight": 50.01,
+        "maxLength": 40,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          151.82,
+          1225.82,
+          462.2,
+          243.52
+        ],
+        "fontSize": 28.89,
+        "minFontSize": 24.56,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#503F2B",
+        "textAlign": "left",
+        "lineHeight": 40.6,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "sans",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        276,
+        379,
+        670,
+        62
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "unsent-letters",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          617,
+          110,
+          524,
+          667
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 7
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          192.88,
+          400.78,
+          399.3,
+          199.98
+        ],
+        "fontSize": 84.56,
+        "minFontSize": 71.88,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#49371B",
+        "textAlign": "left",
+        "lineHeight": 100,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "recipientName",
+        "box": [
+          204.21,
+          734.59,
+          321.19,
+          64.61
+        ],
+        "fontSize": 55.49,
+        "minFontSize": 47.17,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#8F4D39",
+        "textAlign": "left",
+        "lineHeight": 62.15,
+        "maxLength": 40,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          203.56,
+          846.8,
+          562.41,
+          334.3
+        ],
+        "fontSize": 35.55,
+        "minFontSize": 30.22,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#49371B",
+        "textAlign": "left",
+        "lineHeight": 56.3,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        276,
+        1260,
+        554,
+        81
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "wildflower-wishes",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          468,
+          251,
+          618,
+          782
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 0
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "photo_main-frame.webp"
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          73.98,
+          67.94,
+          512.07,
+          195.73
+        ],
+        "fontSize": 89.44,
+        "minFontSize": 76.02,
+        "fontWeight": 700,
+        "fontStyle": "italic",
+        "color": "#4D5A43",
+        "textAlign": "left",
+        "lineHeight": 96.9,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "recipientName",
+        "box": [
+          584.71,
+          1085.49,
+          340.09,
+          73.43
+        ],
+        "fontSize": 61.87,
+        "minFontSize": 52.59,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#4D5A43",
+        "textAlign": "center",
+        "lineHeight": 69.29,
+        "maxLength": 40,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          437.55,
+          1271.47,
+          588.03,
+          245.23
+        ],
+        "fontSize": 27.96,
+        "minFontSize": 23.77,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#4D4D4D",
+        "textAlign": "center",
+        "lineHeight": 50,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        438,
+        1177,
+        601,
+        81
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "in-full-bloom",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          605,
+          337,
+          478,
+          932
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 0
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "photo_main-frame.webp"
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          37.35,
+          401.87,
+          480,
+          310.94
+        ],
+        "fontSize": 101.27,
+        "minFontSize": 86.08,
+        "fontWeight": 400,
+        "fontStyle": "italic",
+        "color": "#402834",
+        "textAlign": "center",
+        "lineHeight": 102.25,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          68.51,
+          838.03,
+          484.52,
+          393.39
+        ],
+        "fontSize": 35.72,
+        "minFontSize": 30.36,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#402834",
+        "textAlign": "left",
+        "lineHeight": 56.7,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        69,
+        1260,
+        439,
+        101
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "little-things",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          429,
+          99,
+          734,
+          950
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 4.1
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "photo_main-frame.webp"
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          0,
+          631,
+          409,
+          399
+        ],
+        "id": "photo_2",
+        "maskPng": "photo_2-mask.png",
+        "rotation": -10.6
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "photo_2-frame.webp"
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-03.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          54.73,
+          156.47,
+          372.69,
+          309.33
+        ],
+        "fontSize": 93.33,
+        "minFontSize": 79.33,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#4D4436",
+        "textAlign": "center",
+        "lineHeight": 101.65,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": -4.04
+      },
+      {
+        "id": "message",
+        "box": [
+          277.45,
+          1081.1,
+          709.7,
+          335.7
+        ],
+        "fontSize": 40,
+        "minFontSize": 34,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#4D4436",
+        "textAlign": "left",
+        "lineHeight": 56.2,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": -1.41
+      }
+    ],
+    "signature": {
+      "box": [
+        478,
+        1435,
+        380,
+        44
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  },
+  {
+    "id": "silent-moments",
+    "version": 1,
+    "canvas": {
+      "width": 1200,
+      "height": 1600
+    },
+    "layers": [
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-01.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          54,
+          488,
+          813,
+          591
+        ],
+        "id": "photo_main",
+        "maskPng": "photo_main-mask.png",
+        "rotation": 0
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-02.webp"
+      },
+      {
+        "type": "photo",
+        "box": [
+          881,
+          648,
+          257,
+          432
+        ],
+        "id": "photo_2",
+        "maskPng": "photo_2-mask.png",
+        "rotation": 0
+      },
+      {
+        "type": "static",
+        "box": [
+          0,
+          0,
+          1200,
+          1600
+        ],
+        "asset": "static-03.webp"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "box": [
+          103.47,
+          172.48,
+          726.89,
+          275.67
+        ],
+        "fontSize": 134.57,
+        "minFontSize": 114.38,
+        "fontWeight": 700,
+        "fontStyle": "normal",
+        "color": "#272727",
+        "textAlign": "left",
+        "lineHeight": 134.3,
+        "maxLength": 50,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "recipientName",
+        "box": [
+          133.3,
+          1219.07,
+          197.56,
+          52.55
+        ],
+        "fontSize": 37.12,
+        "minFontSize": 31.55,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#272727",
+        "textAlign": "left",
+        "lineHeight": 41.57,
+        "maxLength": 40,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      },
+      {
+        "id": "message",
+        "box": [
+          103.76,
+          1294.74,
+          683.05,
+          160.15
+        ],
+        "fontSize": 27.84,
+        "minFontSize": 23.66,
+        "fontWeight": 400,
+        "fontStyle": "normal",
+        "color": "#272727",
+        "textAlign": "left",
+        "lineHeight": 40.6,
+        "maxLength": 200,
+        "letterSpacing": 0,
+        "family": "serif",
+        "rotation": 0
+      }
+    ],
+    "signature": {
+      "box": [
+        369,
+        1119,
+        461,
+        61
+      ],
+      "asset": "signature-fallback.webp"
+    }
+  }
+]

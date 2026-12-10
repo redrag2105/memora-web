@@ -76,7 +76,7 @@ export async function handleConsultation(request: Request, writing: boolean, { a
   if (!selection.success || (writing && url.searchParams.size !== 0)) return fail(400);
   const { conversation, cursor } = selection.data;
   let upstreamPath = path;
-  let body: { question?: string } | undefined;
+  let body: { question?: string; templateId?: string } | undefined;
   let responseSchema: z.ZodType;
   if (writing) {
     const input = consultationWrite.safeParse(await readInput(request));
@@ -84,7 +84,7 @@ export async function handleConsultation(request: Request, writing: boolean, { a
     const action = input.data;
     if (action.action === "send") {
       upstreamPath = `${path}/${action.conversationId}/messages`;
-      body = { question: action.question };
+      body = { question: action.question, ...(action.templateId && { templateId: action.templateId }) };
       responseSchema = consultationAnswer;
     } else {
       body = {};

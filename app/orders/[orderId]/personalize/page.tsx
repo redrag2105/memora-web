@@ -3,7 +3,6 @@ import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { FingerprintPlacementCheck } from "@/components/orders/fingerprint-placement-check";
 import { SoundwaveUploadWorkspace } from "@/components/orders/soundwave-upload-workspace";
-import { AccountSoundwaveCheck } from "@/components/account/account-soundwave-check";
 import { getAccountConfig } from "@/server/account/config";
 import { personalizationReturn, ringFolioReturn } from "@/lib/orders/order-return";
 
@@ -35,7 +34,7 @@ export default async function PersonalizationPage({
     if (!selection.success || !getAccountConfig()) notFound();
     const { orderId: id, ring: ringId, version: versionId } = selection.data;
     const designHref = ringFolioReturn(safeReturn, id.toLowerCase(), ringId.toLowerCase());
-    if (editor === "soundwave") return <AccountSoundwaveCheck key={`${id}/${ringId}/${versionId}`} orderId={id} ringId={ringId} versionId={versionId} backHref={designHref} />;
+    if (editor === "soundwave") return <SoundwaveUploadWorkspace key={`${id}/${ringId}/${versionId}`} orderId={id} ringId={ringId} versionId={versionId} backHref={designHref} />;
     if (editor !== undefined) notFound();
     return <FingerprintPlacementCheck key={`${id}/${ringId}/${versionId}`} orderId={id} ringId={ringId} versionId={versionId} designHref={designHref} />;
   }

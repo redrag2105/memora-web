@@ -13,13 +13,15 @@ type Audience = "account" | "guest";
 const accessLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className:
   "px-3 no-underline aria-[current=page]:border-ring-accent/55 aria-[current=page]:bg-customer-elevated" });
 
-export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onViewChange, onReady, loadingInParent = false }: {
+export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onViewChange, onReady, loadingInParent = false, templateId, onNavigate }: {
   view?: Audience;
   accountEnabled: boolean;
   guestEnabled: boolean;
   onViewChange?: (audience: Audience) => void;
   onReady?: () => void;
   loadingInParent?: boolean;
+  templateId?: string;
+  onNavigate?: () => void;
 }) {
   const bothEnabled = accountEnabled && guestEnabled;
   const [pageAudience, setPageAudience] = useState(view);
@@ -100,7 +102,7 @@ export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onVi
         return (
           <div key={mode} ref={visible ? activePane : undefined} hidden={!visible}
             className={visible ? "flex min-h-0 min-w-0 flex-1 flex-col" : undefined}>
-            <AccountConsultation audience={mode} visible={visible} onReady={markReady}
+            <AccountConsultation audience={mode} visible={visible} onReady={markReady} templateId={templateId} onNavigate={onNavigate}
               canMoveGuest={mode === "account" && guestEnabled} />
           </div>
         );

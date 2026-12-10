@@ -5,10 +5,10 @@ import { readOrderTimeline } from "../../../../lib/account-order-timeline.ts";
 import { productionAuthorizationStatus, productionAuthorizationUnavailable, readOrderProductionView } from "../../../../lib/order-production-lock.ts";
 import { canResumePayOs } from "../../../../lib/pay-os-resume.ts";
 import {
-  accountPickupProgressSchema, orderListPath, orderListStatusSchema, readAccountOrderDetail,
+  accountPickupProgressSchema, orderDesignPhase, orderListLimit, orderListPath, orderListStatusSchema, readAccountOrderDetail, readCurrentRingReview,
   readOrderConfirmations, readOrderConsentRecords, readOrderConsents, readOrderInvoice, readOrderPage, readOrderPayment,
   readOrderPayments, readOrderPersonalizationSources, readOrderPickupProgress, readOrderPickupSession, readOrderQuotes, readOrderReceipt,
-  readOrderRings, readOrderSourceRecords, readRingMemoryCard, readRingReplacementCertificates, readRingHistory,
+  readOrderRings, readOrderSourceRecords, readRingMemoryCard, readRingReplacementCertificates, readRingHistory, type OrderDesignSnapshot,
 } from "../../../../lib/account-orders.ts";
 import { readActivePersonalizationEvidence, readFingerprintConstraints } from "../../../../lib/account-ring-constraints.ts";
 import { readSoundwaveSourceSummary, soundwaveSourceScope } from "../../../../lib/account-soundwave-source.ts";
@@ -36,6 +36,8 @@ import { getSoundwaveStorageOrigin, readSoundwaveUploadScopes } from "../../../.
 const id = z.uuid().transform((value) => value.toLowerCase());
 const querySchema = z.strictObject({
   history: z.literal("complete").optional(),
+  designOrders: z.string().max(orderListLimit * 37).transform((value) => value.split(","))
+    .pipe(z.array(id).min(1).max(orderListLimit).refine((ids) => new Set(ids).size === ids.length)).optional(),
   page: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive()).optional(),
   status: orderListStatusSchema.optional(),
   order: id.optional(),
@@ -131,6 +133,35 @@ async function readSection<T>(read: () => Promise<T>, allowMissing = false) {
   }
 }
 
+async function readRingReviews(read: ReadOrderRecord, orderId: string, rings: ReturnType<typeof readOrderRings>) {
+  return Promise.all(rings.map(async (ring) => {
+    if (!ring.personalizationPackage || ring.personalizationPackage === "NONE") return;
+    const review = await readSection(async () => readCurrentRingReview(await read(`/orders/${orderId}/items/${ring.id}/versions`), orderId, ring));
+    if (review.state === "ready") return review.value;
+  }));
+}
+
+async function readDesignSnapshots(read: ReadOrderRecord, orderIds: string[]) {
+  const snapshots: OrderDesignSnapshot[] = [];
+  for (let start = 0; start < orderIds.length; start += 3) {
+    const batch = await Promise.all(orderIds.slice(start, start + 3).map(async (orderId) => {
+      const record = await readSection(async () => {
+        const payload = await read(`/orders/${orderId}`);
+        const detail = readAccountOrderDetail(payload, orderId);
+        if (!detail) return;
+        const { status } = detail.order;
+        const rings = status === orderDesignPhase ? readOrderRings(payload) : [];
+        const reviews = await readRingReviews(read, orderId, rings);
+        return { id: orderId, status, rings: rings.map(({ id, personalizationPackage }, index) =>
+          ({ id, personalizationPackage, review: reviews[index] })) };
+      });
+      return record.state === "ready" ? record.value : undefined;
+    }));
+    for (const snapshot of batch) if (snapshot) snapshots.push(snapshot);
+  }
+  return snapshots;
+}
+
 export async function GET(request: Request) {
   const config = getAccountConfig();
   if (!config) return respond({ error: unavailable }, 503);
@@ -141,7 +172,7 @@ export async function GET(request: Request) {
 
   const query = new URL(request.url).searchParams;
   const selection = querySchema.safeParse(Object.fromEntries(query));
-  if (!selection.success || query.size !== new Set(query.keys()).size) {
+  if (!selection.success || query.size !== new Set(query.keys()).size || (selection.data.designOrders && query.size !== 1)) {
     return respond({ error: "Choose a valid order, document or page." }, 400);
   }
 
@@ -150,7 +181,7 @@ export async function GET(request: Request) {
   const read = async (path: string): Promise<unknown> => (await fetchRecord(path, "application/json")).json();
 
   const {
-    order: orderId, page = 1, status, history, receipt: transactionId, payment: paymentId, paymentUpdate, ring: ringId, pickup, timeline, production,
+    order: orderId, page = 1, status, history, designOrders, receipt: transactionId, payment: paymentId, paymentUpdate, ring: ringId, pickup, timeline, production,
     quote: quoteId, quoteVersion, placement: placementRingId, placementVersion, wavecode: wavecodeRingId, wavecodeVersion,
     processing: processingRingId, processingVersion, download,
   } = selection.data;
@@ -161,6 +192,7 @@ export async function GET(request: Request) {
   }
   try {
     // The BE scopes both Order reads to the bearer account and omits customer identity fields.
+    if (designOrders) return respond(await readDesignSnapshots(read, designOrders));
     if (!orderId) {
       try {
         const readPage = async (current: number) => readOrderPage(await read(orderListPath(current, status)), current, status);
@@ -397,7 +429,8 @@ export async function GET(request: Request) {
 
     const consentPayload = read(`${path}/consents`);
     const sourcePayload = read(`${path}/personalization-sources`);
-    const [quotes, confirmations, payments, invoice, consents, personalizationSources] = await Promise.all([
+    const ringReviews = order.status === orderDesignPhase ? readRingReviews(read, orderId, rings) : undefined;
+    const [quotes, confirmations, payments, invoice, consents, personalizationSources, reviews] = await Promise.all([
       readSection(async () => readOrderQuotes(await read(`${path}/quotes`), orderId)),
       readSection(async () => readOrderConfirmations(await read(`${path}/final-confirmations`), orderId)),
       readSection(async () => readOrderPayments(await read(`${path}/payments`), orderId)),
@@ -406,6 +439,7 @@ export async function GET(request: Request) {
         consent.status === "ACCEPTED" && consent.revokedAt === null
           ? reviewConsentWithdrawal(consent, rings, config.secret, session.accessToken) : undefined)),
       readSection(async () => readOrderPersonalizationSources(await sourcePayload)),
+      ringReviews,
     ]);
     const personalizing = order.status === soundwaveUploadOrderStatus &&
       rings.some(({ personalizationPackage }) => personalizationPackage && personalizationPackage !== "NONE");
@@ -425,8 +459,8 @@ export async function GET(request: Request) {
       ? readSoundwaveUploadScopes(payload, orderId, await consentPayload, await sourcePayload)
         .map((scope) => ({ rings: scope.rings.map(({ id, itemNo }) => ({ id, itemNo })) }))
       : [];
-    return respond({ order, cancellation, rings: rings.map(({ id, itemNo, templateName, personalizationPackage, memoryEnabled }) =>
-      ({ id, itemNo, templateName, personalizationPackage, memoryEnabled })),
+    return respond({ order, cancellation, rings: rings.map(({ id, itemNo, templateName, personalizationPackage, memoryEnabled }, index) =>
+      ({ id, itemNo, templateName, personalizationPackage, memoryEnabled, review: reviews?.[index] })),
       storeHandoverStatusAvailable, quotes, confirmations, nextPayment, payments, invoice, consents, personalizationSources,
       personalizationConsent, ...(recordedSoundwaveRings.length > 0 && { recordedSoundwaveRings }),
       ...(soundwaveUploadScopes.length > 0 && { soundwaveUploadScopes }) });

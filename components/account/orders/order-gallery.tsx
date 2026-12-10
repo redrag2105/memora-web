@@ -14,7 +14,7 @@ import { orderHistoryPageLimit, orderPageTotal } from "@/lib/orders/order-histor
 import { OrderJournalRow, OrderJournalSkeleton } from "./order-journal-row";
 import { OrderFilterPopover, OrderPagination, OrdersHeading, OrderSearch } from "./order-gallery-controls";
 import { OrderStatusTabs } from "./order-status-tabs";
-import { useOrderGalleryData } from "./order-gallery-client";
+import { useOrderGalleryData, useOrderJournalDesigns } from "./order-gallery-client";
 import { currentGalleryQuery, openGalleryOrder, useOrdersLocation, writeGalleryQuery } from "./order-gallery-navigation";
 
 function EmptyOrders({ query, clear, firstTime, guest, guestOrdersEnabled }: {
@@ -61,6 +61,7 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
   const key = galleryHref(query, guest);
   const ready = Boolean(page && maximumPage === query.page);
   const busy = state === "loading" || Boolean(page && !ready);
+  const designs = useOrderJournalDesigns(!guest && ready ? page : undefined);
   const firstTime = ready && !count && query.page === 1 && query.tab === "all" && !needsOrderHistory(query);
 
   useEffect(() => {
@@ -137,7 +138,7 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
           </CustomerState>}
           {ready && page && (count ? (
             <ul aria-label={guest ? "Guest orders" : "Account orders"}>
-              {page.orders.map((order) => <OrderJournalRow key={order.id} order={order} href={galleryHref(query, guest, order.id)}
+              {page.orders.map((order) => <OrderJournalRow key={order.id} order={order} design={designs?.get(order.id.toLowerCase())} href={galleryHref(query, guest, order.id)}
                 open={() => openGalleryOrder(query, guest, order.id)} />)}
             </ul>
           ) : <EmptyOrders query={query} clear={clear} firstTime={firstTime} guest={guest} guestOrdersEnabled={guestOrdersEnabled} />)}

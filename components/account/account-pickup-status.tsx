@@ -2,7 +2,7 @@
 
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
 import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
 import { accountClient } from "@/lib/account-client";
@@ -36,7 +36,11 @@ export function AccountPickupStatus({ orderId, pickupReady, buttonClass, panelCl
   const [view, setView] = useState<PickupView>({ state: "idle" });
   const [selectedDate, setSelectedDate] = useState("");
   const activeRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => activeRequest.current?.abort(), []);
+  const initialStatus = useEffectEvent(() => { void updateStatus(); });
+  useEffect(() => {
+    const timer = window.setTimeout(initialStatus, 0);
+    return () => { window.clearTimeout(timer); activeRequest.current?.abort(); activeRequest.current = null; };
+  }, [orderId, pickupReady]);
 
   async function updateStatus(input?: z.infer<typeof pickupAppointmentInput>) {
     if (activeRequest.current || (input && writesBlocked)) return;
@@ -167,11 +171,8 @@ export function AccountPickupStatus({ orderId, pickupReady, buttonClass, panelCl
           </button>
         </form>
       )}
-      <button type="button" className={`${buttonClass} mt-3 disabled:cursor-default disabled:opacity-60`}
-        disabled={pending} onClick={() => void updateStatus()}>
-        {view.state === "idle" ? (pickupReady ? "View pickup dates and handover status" : "View store handover status")
-          : "Refresh store handover status"}
-      </button>
+      {view.state === "error" && !pending && <button type="button" className={`${buttonClass} mt-3`}
+        onClick={() => void updateStatus()}>Try loading store handover again</button>}
     </section>
   );
 }

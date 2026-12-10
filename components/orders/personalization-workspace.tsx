@@ -10,11 +10,13 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useDirtyOrderNavigation } from "@/components/account/orders/use-dirty-order-navigation";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { studioViewport } from "@/components/shop/designer/editorial/studio-layout";
 
-export function PersonalizationWorkspace({ backHref, title, description, dirty, children, ringLabel, ring, onSave }: {
+export function PersonalizationWorkspace({ backHref, title, description, dirty, children, ringLabel, ring, onSave, studio }: {
   backHref: string; title: string; description?: string; dirty?: boolean; children: ReactNode; ringLabel?: string;
   ring?: { itemNo: number; templateName: string };
   onSave?: () => Promise<boolean>;
+  studio?: boolean;
 }) {
   const [leave, setLeave] = useState<{ proceed: () => void }>();
   const [saving, setSaving] = useState(false);
@@ -37,8 +39,8 @@ export function PersonalizationWorkspace({ backHref, title, description, dirty, 
     finally { setSaving(false); }
   }
 
-  return <main className="min-h-dvh bg-customer-page text-customer-ink">
-    <header className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-customer-border/45 px-3 sm:px-8">
+  return <main className={studio ? `flex flex-col bg-customer-page text-customer-ink ${studioViewport}` : "min-h-dvh bg-customer-page text-customer-ink"}>
+    <header className={`grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-customer-border/45 px-3 sm:px-8 ${studio ? "min-h-[4.75rem]" : "min-h-16"}`}>
       <StorefrontLink href={backHref} aria-label="Back to your order" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" })}>
         <ArrowLeft aria-hidden /><span className="hidden min-[390px]:inline">Back</span>
       </StorefrontLink>
@@ -47,8 +49,8 @@ export function PersonalizationWorkspace({ backHref, title, description, dirty, 
         {ringLabel ?? `Ring ${String(ring?.itemNo).padStart(2, "0")}`}
       </span>}
     </header>
-    <div ref={content} className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-9">
-      <h1 className="font-serif text-4xl leading-none sm:text-5xl">{title}</h1>
+    <div ref={content} className={studio ? "flex min-h-0 flex-1 flex-col" : "mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-9"}>
+      <h1 className={studio ? "sr-only" : "font-serif text-4xl leading-none sm:text-5xl"}>{title}</h1>
       {ring && <p className="mt-2 wrap-anywhere text-sm font-medium text-customer-muted">{ring.templateName}</p>}
       {description && <p className="mt-3 max-w-xl text-sm leading-relaxed text-customer-muted sm:text-base">{description}</p>}
       {children}

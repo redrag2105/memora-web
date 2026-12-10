@@ -87,8 +87,7 @@
   padding: 1rem;
 }
 
-.loading,
-.replyStatus {
+.loading {
   animation: chat-status-in 180ms ease-out 180ms both;
 }
 
@@ -98,10 +97,42 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .loading,
-  .replyStatus {
-    animation-duration: 0s;
+  .loading {
+    animation: none;
   }
+}
+
+.disclosure summary::-webkit-details-marker { display: none; }
+.disclosure summary:focus-visible { outline: 2px solid var(--color-ring-primary); outline-offset: 2px; }
+.disclosure[open] summary svg:last-child { transform: rotate(180deg); }
+
+.typing {
+  display: inline-flex;
+  flex: none;
+  gap: 0.22rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 2rem;
+  background: var(--color-customer-elevated);
+  color: var(--color-ring-primary);
+}
+
+.typing i {
+  width: 0.25rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .disclosure summary svg:last-child { transition: transform 180ms var(--memora-ease-out); }
+  .typing i { animation: chat-typing 900ms ease-in-out infinite alternate; }
+  .typing i:nth-child(2) { animation-delay: 120ms; }
+  .typing i:nth-child(3) { animation-delay: 240ms; }
+}
+
+@keyframes chat-typing {
+  from { opacity: 0.4; transform: translateY(0); }
+  to { opacity: 1; transform: translateY(-2px); }
 }
 
 .answer > * + * {

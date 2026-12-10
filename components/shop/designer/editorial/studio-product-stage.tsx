@@ -28,7 +28,7 @@ function PreviewMessage({ children }: { children: string }) {
   return <p role="status" className="absolute inset-0 grid place-items-center px-5 text-center text-sm text-shop-muted">{children}</p>;
 }
 
-export function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving }: {
+export function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading }: {
   ringId: string;
   ring?: StudioRing;
   saved: boolean;
@@ -37,6 +37,10 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
   material?: string;
   gemstones?: readonly GemstonePreview[];
   engraving?: StudioEngravingPreview;
+  loading?: boolean;
+  engravingLabel?: string;
+  clearMissingArtwork?: boolean;
+  sectionHeading?: boolean;
 }) {
   const endpoint = ring ? `/api/catalog/studio?ring=${ring.templateId}&part=model` : undefined;
   const model = useCatalogRequest(ring && needsStudioAsset(ring, Boolean(engraving)) ? endpoint : undefined);
@@ -72,7 +76,7 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
   const engravingStatus = engravingResult?.key === engravingKey ? engravingResult.result : undefined;
   const results = ready && gemstoneResult?.key === gemstoneKey ? gemstoneResult.results : [];
   const missing = results.some(({ status }) => status === "unavailable");
-  const hint = !ready ? "" : engravingStatus?.status === "shown" ? "Illustrative engraving · Drag to rotate"
+  const hint = !ready ? "" : engravingStatus?.status === "shown" ? `${engravingLabel ?? "Illustrative engraving"} · Drag to rotate`
     : engravingStatus?.status === "unavailable" ? (engravingStatus.retained
     ? "Showing the previous engraving preview." : "This engraving preview is unavailable.")
     : missing ? "Some selected gemstones cannot be shown in 3D."
@@ -121,7 +125,7 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
     data-engraving-diagnostic={process.env.NODE_ENV === "development" && engravingStatus?.status === "unavailable" ? engravingStatus.reason : undefined}
     className={studioStage}>
     <div className={studioCanvas}>
-      {retrying || (!modelUrl && model.loading) ? <ModelPreviewSkeleton /> : modelFailed ?
+      {loading || retrying || (!modelUrl && model.loading) ? <ModelPreviewSkeleton /> : modelFailed ?
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-5 text-center">
           <p role="status" className="text-sm text-shop-muted">The 3D preview could not load.</p>
           <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer" })}
@@ -144,15 +148,15 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
             <StudioRingCanvas modelUrl={modelUrl} metalColor={metalPreviewColor(material ?? "")} command={command}
               autoRotate={autoRotate} onReady={onReady} onUnavailable={onUnavailable}
               gemstoneAnchorMetadata={gemstoneAnchorMetadata} gemstones={gemstones} onGemstoneStatus={onGemstoneStatus}
-              artwork={artwork} engravingAnchor={engravingAnchor} engravingKind={engraving?.kind} engravingRingId={ringId}
+              artwork={artwork} engravingAnchor={engravingAnchor} engravingKind={engraving?.kind} engravingRingId={ringId} clearMissingArtwork={clearMissingArtwork}
               templateCode={ring?.templateCode} onEngravingStatus={onEngravingStatus} />
           </div>
           {!ready && <ModelPreviewSkeleton />}
         </RingCanvasErrorBoundary>}
     </div>
     <StudioPreviewCaption title={name} ready={ready} autoRotate={autoRotate}
-      onView={(action) => setCommand({ action })} onOrbit={() => setAutoRotate((value) => !value)}>
-      <p role="status" className="min-h-4 text-xs leading-4 text-shop-muted">{engravingAnchor === null ? "Base ring preview" : hint}</p>
+      onView={(action) => setCommand({ action })} onOrbit={() => setAutoRotate((value) => !value)} sectionHeading={sectionHeading}>
+      {engravingAnchor === null ? "Base ring preview" : hint}
     </StudioPreviewCaption>
   </figure>;
 }

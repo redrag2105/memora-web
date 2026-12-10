@@ -3,7 +3,7 @@ const routes = new Map<string, readonly string[]>([
   ["/checkout", ["ring", "purchase", "resume", "from"]],
   ["/order-status", ["order", "view", "page", "status", "ring", "claim", "transaction", "payment", "notice"]],
   ["/account/claims", ["claim", "view", "page", "status"]],
-  ["/account/memory", ["card", "page"]],
+  ["/account/memory", ["card", "page", "order"]],
   ["/consultation", ["view"]],
   ["/privacy/requests", []],
 ]);

@@ -10,13 +10,15 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Dialog, DialogClose, DialogDescription, DialogPortal, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { ConsultationLoading } from "./consultation-loading";
+import { consultationId } from "@/lib/account-consultation";
 import styles from "./consultation-chat.module.css";
 
 const ConsultationWorkspace = dynamic(() => import("./consultation-workspace").then((module) => module.ConsultationWorkspace));
 
-function DockWorkspace({ accountEnabled, guestEnabled, view, onViewChange }: {
+function DockWorkspace({ accountEnabled, guestEnabled, view, onViewChange, templateId, onNavigate }: {
   accountEnabled: boolean; guestEnabled: boolean; view?: "account" | "guest";
   onViewChange: (view: "account" | "guest") => void;
+  templateId?: string; onNavigate: () => void;
 }) {
   const [ready, setReady] = useState(false);
   const finishLoading = useCallback(() => setReady(true), []);
@@ -26,7 +28,7 @@ function DockWorkspace({ accountEnabled, guestEnabled, view, onViewChange }: {
         <ConsultationLoading />
       </div>
       <ConsultationWorkspace view={view} accountEnabled={accountEnabled} guestEnabled={guestEnabled}
-        onViewChange={onViewChange} onReady={finishLoading} loadingInParent={!ready} />
+        onViewChange={onViewChange} onReady={finishLoading} loadingInParent={!ready} templateId={templateId} onNavigate={onNavigate} />
     </div>
   );
 }
@@ -36,13 +38,16 @@ export function ConsultationLauncher({ accountEnabled, guestEnabled }: { account
   const [view, setView] = useState<"account" | "guest">();
   const browsingCollections = pathname === "/collection" || pathname.startsWith("/collection/");
   if (pathname !== "/" && !browsingCollections) return null;
-
-  return <ConsultationDock key={pathname} accountEnabled={accountEnabled} guestEnabled={guestEnabled} view={view} setView={setView} />;
+  const product = /^\/collection\/[^/]+\/([^/]+)$/.exec(pathname)?.[1];
+  const templateId = consultationId.safeParse(product).data;
+  return <ConsultationDock key={pathname} accountEnabled={accountEnabled} guestEnabled={guestEnabled} view={view} setView={setView} templateId={templateId} />;
 }
 
-function ConsultationDock({ accountEnabled, guestEnabled, view, setView }: {
+function ConsultationDock({ accountEnabled, guestEnabled, view, setView, templateId }: {
   accountEnabled: boolean; guestEnabled: boolean; view?: "account" | "guest"; setView: (view: "account" | "guest") => void;
+  templateId?: string;
 }) {
+  const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const previous = useRef<DOMRect>(undefined);
@@ -62,7 +67,7 @@ function ConsultationDock({ accountEnabled, guestEnabled, view, setView }: {
     }
   }, [expanded]);
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <button type="button" aria-label="Chat with AI" data-ai-chat-root=""
           className="fixed top-1/2 right-0 z-40 flex w-10 -translate-y-1/2 cursor-pointer flex-col items-center gap-2.5 rounded-l-lg border border-r-0 border-ring-accent/30 bg-ring-background px-2 py-3.5 text-ring-primary shadow-[-6px_4px_20px_rgb(10_21_25/0.14)] transition-colors hover:bg-white active:bg-ring-background-warm focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring-primary motion-reduce:transition-none sm:w-11">
@@ -98,7 +103,8 @@ function ConsultationDock({ accountEnabled, guestEnabled, view, setView }: {
               </DialogClose>
             </div>
           </header>
-          <DockWorkspace view={view} accountEnabled={accountEnabled} guestEnabled={guestEnabled} onViewChange={setView} />
+          <DockWorkspace view={view} accountEnabled={accountEnabled} guestEnabled={guestEnabled} onViewChange={setView}
+            templateId={templateId} onNavigate={() => setOpen(false)} />
         </DialogPrimitive.Content>
       </DialogPortal>
     </Dialog>

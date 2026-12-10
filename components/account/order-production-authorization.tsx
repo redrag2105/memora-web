@@ -6,6 +6,7 @@ import { accountClient } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { accountOrderStatusHref } from "@/lib/account-orders";
 import { orderProductionView, productionAuthorizationUnavailable, type OrderProductionView } from "@/lib/order-production-lock";
+import { useVisibleStatusCheck } from "./use-visible-status-check";
 
 type View = { state: "idle" | "loading" } | { state: "error"; message: string; signIn?: boolean } |
   { state: "ready"; record: OrderProductionView };
@@ -20,13 +21,17 @@ export function OrderProductionAuthorization({ orderId, scope, panelClass, butto
   const [view, setView] = useState<View>({ state: "idle" });
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
+  const record = view.state === "ready" ? view.record : undefined;
+  const waiting = view.state === "idle" || view.state === "loading" ||
+    (record && "status" in record && (record.status === "NO_LOCK_RECORDED" || record.blockedReason === "RETRYING"));
+  useVisibleStatusCheck(`${scope}/${orderId}`, Boolean(waiting), () => load(), { interval: 8000, maximum: 30_000 });
 
   async function load() {
     if (active.current) return;
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;
-    setView({ state: "loading" });
+    if (view.state !== "ready") setView({ state: "loading" });
     const query = new URLSearchParams({ order: orderId, production: "authorization" });
     const request = () => fetch(`/api/${scope}/orders?${query}`, {
       signal, credentials: "same-origin", cache: "no-store", redirect: "error",
@@ -89,10 +94,8 @@ export function OrderProductionAuthorization({ orderId, scope, panelClass, butto
               : "Your confirmation is saved. The atelier needs to review an issue before authorizing production."}
         </p>)}
       </div>
-      <button type="button" disabled={view.state === "loading"} onClick={() => void load()}
-        className={`${buttonClass} mt-3 disabled:cursor-default disabled:opacity-60`}>
-        {view.state === "ready" ? "Refresh production authorization" : "View production authorization"}
-      </button>
+      {view.state === "error" && !view.signIn && <button type="button" onClick={() => void load()}
+        className={`${buttonClass} mt-3`}>Try loading production authorization again</button>}
     </section>
   );
 }

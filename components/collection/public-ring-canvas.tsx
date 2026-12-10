@@ -46,6 +46,7 @@ type StudioModelLook = {
   gemstones?: readonly GemstonePreview[];
   onGemstoneStatus?: (status: GemstonePreviewResult[]) => void;
   artwork?: StudioEngravingArtwork;
+  clearMissingArtwork?: boolean;
   engravingAnchor?: EngravingAnchor | null;
   engravingKind?: EngravingExampleKind;
   engravingRingId?: string;
@@ -55,7 +56,7 @@ type StudioModelLook = {
 
 function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, onBounds,
   gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, engravingAnchor, engravingKind, engravingRingId,
-  templateCode, onEngravingStatus }: DesignLook & StudioModelLook & {
+  templateCode, onEngravingStatus, clearMissingArtwork }: DesignLook & StudioModelLook & {
   rotation: number;
   onReady: () => void;
   studio?: boolean;
@@ -121,7 +122,10 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
     [engraving, invalidate]);
   useLayoutEffect(() => () => engravingPreview?.clear(), [engravingPreview]);
   useLayoutEffect(() => {
-    if (!artwork || engravingAnchor === null) return;
+    if (!artwork || engravingAnchor === null) {
+      if (clearMissingArtwork) engravingPreview?.clear();
+      return;
+    }
     const surface = engraving?.surface;
     if (!surface || !engravingPreview) {
       onEngravingStatus?.({ status: "unavailable", reason: engraving?.reason ?? "MISSING_ENGRAVING_SURFACE" });
@@ -130,7 +134,7 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
     void engravingPreview.update((signal) => makeStudioEngraving(artwork.sampleSvg, surface, signal),
       (result) => onEngravingStatus?.(result));
     return () => engravingPreview.cancel();
-  }, [artwork, engraving, engravingAnchor, engravingPreview, onEngravingStatus]);
+  }, [artwork, engraving, engravingAnchor, engravingPreview, onEngravingStatus, clearMissingArtwork]);
 
   useEffect(() => () => materials.forEach((material) => material.dispose()), [materials]);
 
@@ -225,7 +229,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   }, [camera, command, invalidate]);
 
   return <>
-    <RingPointerControls fit={fit} dragging={dragging} />
+    <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} />
     <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} rotation={0} studio onBounds={fitRing} onReady={onReady} {...look} />
   </>;
 }

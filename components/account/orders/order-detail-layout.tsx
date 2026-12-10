@@ -55,9 +55,9 @@ export function quoteFinance(quote: AccountQuoteSummary): OrderFinance {
     amount: totalAmount, currency, breakdown };
 }
 
-export function OrderDetailLayout({ order, back, heading, priority, rings, children, links, finance, ringCount }: {
+export function OrderDetailLayout({ order, back, heading, priority, rings, children, links, finance, ringCount, statusTitle }: {
   order: OrderHeading; back: ReactNode; heading: Ref<HTMLHeadingElement>; priority?: ReactNode; rings?: ReactNode; children: ReactNode;
-  links: { id: string; label: string }[]; finance?: OrderFinance; ringCount: number;
+  links: { id: string; label: string }[]; finance?: OrderFinance; ringCount: number; statusTitle?: string;
 }) {
   const status = orderCustomerStatus(order.status);
   const note = orderStageNote(order.status);
@@ -66,7 +66,7 @@ export function OrderDetailLayout({ order, back, heading, priority, rings, child
     <header className="border-b border-customer-border/35 pb-4">
       {back}
       <p className="mt-3 text-sm font-semibold tracking-wider wrap-anywhere text-customer-secondary">Order {order.orderNo}</p>
-      <h1 ref={heading} tabIndex={-1} className="mt-1 font-serif text-3xl leading-tight font-medium wrap-anywhere sm:text-4xl">{status.label}</h1>
+      <h1 ref={heading} tabIndex={-1} className="mt-1 font-serif text-3xl leading-tight font-medium wrap-anywhere sm:text-4xl">{statusTitle ?? status.label}</h1>
       <p className="mt-1.5 text-sm text-customer-muted">
         Placed <time dateTime={order.createdAt}>{galleryOrderDate.format(new Date(order.createdAt))}</time>{method && <> · {method}</>}
       </p>

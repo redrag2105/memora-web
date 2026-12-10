@@ -1,8 +1,8 @@
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { AccountOrdersPage } from "@/lib/account-orders";
-import { orderCustomerStatus, orderJournalAction, orderStageNote } from "@/lib/orders/order-customer-status";
+import { orderDesignPhase, type AccountOrdersPage, type OrderDesignSnapshot } from "@/lib/account-orders";
+import { orderCustomerStatus, orderDesignProgress, orderJournalAction, orderStageNote } from "@/lib/orders/order-customer-status";
 import { galleryOrderDate } from "@/lib/orders/order-gallery-query";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
@@ -29,24 +29,27 @@ export function OrderRingArtwork({ count = 1, className }: { count?: number; cla
   </div>;
 }
 
-export function OrderJournalRow({ order, href, open }: {
-  order: AccountOrdersPage["orders"][number]; href: string; open: () => void;
+export function OrderJournalRow({ order, design, href, open }: {
+  order: AccountOrdersPage["orders"][number]; design?: OrderDesignSnapshot; href: string; open: () => void;
 }) {
-  const status = orderCustomerStatus(order.status);
-  const action = orderJournalAction(order.status);
-  const note = order.status === "PENDING_FINAL_QUOTE" ? orderStageNote(order.status) : undefined;
+  const stage = design?.status ?? order.status;
+  const status = orderCustomerStatus(stage);
+  const progress = stage === orderDesignPhase && design ? orderDesignProgress(design.rings) : undefined;
+  const title = progress?.title ?? status.label;
+  const action = progress?.action ?? orderJournalAction(stage);
+  const note = stage === "PENDING_FINAL_QUOTE" ? orderStageNote(stage) : undefined;
   const amount = order.totalAmount === null ? "Amount unavailable"
     : new Intl.NumberFormat(order.currency === "VND" ? "vi-VN" : "en-GB", { style: "currency", currency: order.currency }).format(order.totalAmount);
   return <li className="min-w-0">
     <Link href={href} prefetch={false} scroll={false} data-order-id={order.id}
-      aria-label={`${action} · ${order.orderNo} · ${status.label}`}
+      aria-label={`${action} · ${order.orderNo} · ${title}`}
       onNavigate={(event) => { event.preventDefault(); open(); }}
       className={cn(row, customerUi.focus, "group -outline-offset-2 hover:bg-ring-accent/7 motion-safe:transition-colors motion-safe:duration-150")}>
       <OrderRingArtwork count={order.itemsCount} className="row-span-2 sm:row-span-1" />
       <div className="flex min-w-0 flex-col gap-0.5">
         <time dateTime={order.createdAt} className="order-3 text-xs leading-5 text-customer-muted sm:order-none">{galleryOrderDate.format(new Date(order.createdAt))}</time>
         <h2 className={cn("font-serif text-xl leading-tight font-semibold wrap-anywhere sm:text-[1.65rem]",
-          status.tone === "error" && "text-customer-error", status.tone === "success" && "text-customer-success")}>{status.label}</h2>
+          status.tone === "error" && "text-customer-error", status.tone === "success" && "text-customer-success")}>{title}</h2>
         {note && <p className="text-sm leading-relaxed text-customer-muted">{note}</p>}
         <p className="text-xs leading-5 wrap-anywhere text-customer-muted sm:text-sm">
           <span className="font-semibold text-customer-ink tabular-nums">{order.orderNo}</span> · {order.itemsCount} {order.itemsCount === 1 ? "ring" : "rings"}

@@ -2,7 +2,8 @@
 
 import { useEffect, useEffectEvent, useState } from "react";
 import { accountClient } from "@/lib/account-client";
-import { accountOrdersPageSchema, orderListLimit, type AccountOrdersPage, type OrderListStatus } from "@/lib/account-orders";
+import { accountOrdersPageSchema, orderDesignPhase, orderDesignSnapshotsSchema, orderListLimit,
+  type AccountOrdersPage, type OrderDesignSnapshot, type OrderListStatus } from "@/lib/account-orders";
 import { validateAccountOrderPage } from "@/lib/orders/account-order-list-page";
 import { guestOrdersPageSchema } from "@/lib/guest-orders";
 import { upstreamOrderStatus } from "@/lib/orders/order-customer-status";
@@ -21,6 +22,51 @@ export async function fetchOrderView(guest: boolean, query: URLSearchParams, sig
   if (!session) return Response.json({ error: "Your connection to the account service was interrupted. Try again." }, { status: 503 });
   // A failed recovery cannot re-establish access after the resource rejects the session.
   return session?.state === "signed-in" ? request().catch(() => response) : response;
+}
+
+export function useOrderJournalDesigns(page: AccountOrdersPage | undefined) {
+  const key = page?.orders.filter(({ status }) => status === orderDesignPhase).map(({ id }) => id.toLowerCase()).sort().join(",");
+  const [data, setData] = useState<{ key: string; orders: Map<string, OrderDesignSnapshot> }>();
+
+  useEffect(() => {
+    if (!key) return;
+    const requestKey = key;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ designOrders: requestKey });
+    const requested = new Set(requestKey.split(","));
+    let pending = false;
+    let lastCheck = 0;
+
+    async function read() {
+      if (pending || controller.signal.aborted) return;
+      pending = true;
+      lastCheck = Date.now();
+      try {
+        const response = await fetchOrderView(false, query, controller.signal);
+        if (!response.ok) return;
+        const snapshots = orderDesignSnapshotsSchema.parse(await response.json());
+        if (!controller.signal.aborted) {
+          const orders = new Map(snapshots.filter(({ id }) => requested.has(id)).map((order) => [order.id, order]));
+          setData({ key: requestKey, orders });
+        }
+      } catch { /* A failed enrichment should leave the verified order page usable. */ }
+      finally { pending = false; }
+    }
+
+    function onFocus() {
+      if (lastCheck && Date.now() - lastCheck >= 15_000) void read();
+    }
+
+    const initialCheck = window.setTimeout(read, 0);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearTimeout(initialCheck);
+      controller.abort();
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [key]);
+
+  return data?.key === key ? data?.orders : undefined;
 }
 
 type PageSource = { page: number; status?: OrderListStatus };

@@ -1,6 +1,7 @@
 "use client";
 
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
+import { useVisibleStatusCheck } from "./use-visible-status-check";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { z } from "zod";
@@ -10,8 +11,9 @@ const failure = z.object({ error: z.string().min(1).max(250) });
 const unavailable = "Redelivery fee details are temporarily unavailable.";
 const amountFormat = new Intl.NumberFormat("en-VN", { style: "currency", currency: "VND" });
 
-export function OrderRedeliveryPayment({ orderId, scope, panelClass, buttonClass }: {
+export function OrderRedeliveryPayment({ orderId, scope, panelClass, buttonClass, onSettled }: {
   orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
+  onSettled?: () => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const title = useId();
@@ -19,7 +21,11 @@ export function OrderRedeliveryPayment({ orderId, scope, panelClass, buttonClass
   const [view, setView] = useState<RedeliveryPaymentView | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const settlementSeen = useRef(false);
   useEffect(() => () => active.current?.abort(), []);
+  useVisibleStatusCheck(`${scope}/${orderId}`, !loaded || view?.state === "pending",
+    () => load(), { interval: 6000, maximum: 20_000 });
 
   async function load(snapshot?: string) {
     if (active.current || (snapshot && writesBlocked)) return;
@@ -36,7 +42,7 @@ export function OrderRedeliveryPayment({ orderId, scope, panelClass, buttonClass
       const payload: unknown = await response.json();
       controller.signal.throwIfAborted();
       if (!response.ok) {
-        setView(null);
+        if (snapshot || (response.status < 500 && response.status !== 429)) setView(null);
         setError(failure.safeParse(payload).data?.error ?? unavailable);
         return;
       }
@@ -47,15 +53,19 @@ export function OrderRedeliveryPayment({ orderId, scope, panelClass, buttonClass
         window.location.assign(next.checkoutUrl);
       } else {
         setView(next);
+        if (next.state === "paid" && !settlementSeen.current) {
+          settlementSeen.current = true;
+          onSettled?.();
+        }
       }
     } catch {
       if (!controller.signal.aborted) {
-        setView(null);
+        if (snapshot) setView(null);
         setError(snapshot ? "We could not confirm the PayOS link. Check the fee status before continuing." : unavailable);
       }
     } finally {
       active.current = null;
-      if (!controller.signal.aborted) setPending(false);
+      if (!controller.signal.aborted) { setPending(false); setLoaded(true); }
     }
   }
 
@@ -74,9 +84,8 @@ export function OrderRedeliveryPayment({ orderId, scope, panelClass, buttonClass
           </button>
         </div>
       )}
-      <button type="button" className={`${buttonClass} mt-3`} disabled={pending} onClick={() => void load()}>
-        {pending && !view ? "Checking…" : view ? "Refresh redelivery fee status" : "Check redelivery fee"}
-      </button>
+      {pending && !view && <p role="status" className="mt-2 text-sm">Checking the redelivery fee…</p>}
+      {error && !pending && !view && <button type="button" className={`${buttonClass} mt-3`} onClick={() => void load()}>Try checking the fee again</button>}
     </section>
   );
 }

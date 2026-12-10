@@ -1,6 +1,8 @@
 import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { z } from "zod";
-import { soundwaveUploadErrorCode, type SoundwaveUploadErrorCode } from "../../../../../lib/account-soundwave.ts";
+import { soundwaveStudioRing, soundwaveUploadErrorCode, type SoundwaveUploadErrorCode } from "../../../../../lib/account-soundwave.ts";
+import { readAccountOrderDetail, readOrderRings, readSoundwaveRingVersion } from "../../../../../lib/account-orders.ts";
+import { listPublicRingTemplates } from "../../../../../lib/catalog/public-catalog.ts";
 import { getAccountConfig } from "../../../../../server/account/config.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
 import {
@@ -73,9 +75,11 @@ async function handle(request: Request, viewing: boolean) {
   const session = readAccountSessionCookie(request.headers.get("Cookie"), config.secret);
   if (!session || session.accessExpiresAt <= Date.now()) return json({ error: "Sign in to upload audio." }, 401);
   const query = new URL(request.url).searchParams;
-  const selection = viewing && query.size === 2 ? z.object({ order: z.uuid(), ring: z.uuid() }).safeParse(Object.fromEntries(query)).data : undefined;
+  const selection = viewing ? z.strictObject({ order: z.uuid(), ring: z.uuid(), part: z.literal("ring").optional(),
+    version: z.uuid().optional() }).safeParse(Object.fromEntries(query)).data : undefined;
   const parsed = uploadRequestSchema.safeParse(viewing ? null : await readBody(request));
-  if (!selection && !parsed.success) return json({ error: "Choose an eligible ring and a valid recording." }, 400);
+  if ((!selection && !parsed.success) || (selection && (new Set(query.keys()).size !== query.size ||
+      (selection.version && !selection.part)))) return json({ error: "Choose an eligible ring and a valid recording." }, 400);
 
   const input = parsed.data;
   const orderId = selection?.order ?? input?.orderId;
@@ -84,12 +88,12 @@ async function handle(request: Request, viewing: boolean) {
   const { baseUrl, secret } = config;
   const path = `/orders/${orderId}/soundwave/uploads`;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
-  async function upstream(apiPath: string, body?: object) {
+  async function upstream(apiPath: string, body?: object, authenticated = true) {
     if (accessExpiresAt <= Date.now()) throw new RequestError(401);
     const response = await fetchFromGateway(baseUrl + apiPath, {
       method: body ? "POST" : "GET",
       headers: {
-        Accept: "application/json", Authorization: `Bearer ${accessToken}`,
+        Accept: "application/json", ...(authenticated && { Authorization: `Bearer ${accessToken}` }),
         ...(body && { "Content-Type": "application/json" }),
       },
       body: body ? JSON.stringify(body) : undefined,
@@ -103,6 +107,27 @@ async function handle(request: Request, viewing: boolean) {
   }
 
   try {
+    if (selection?.part === "ring") {
+      const orderPath = `/orders/${orderId}`;
+      const order = await upstream(orderPath);
+      const ring = readOrderRings(order).find(({ id }) => id === selection.ring);
+      if (!readAccountOrderDetail(order, orderId) || ring?.personalizationPackage !== "SOUNDWAVE" ||
+          (selection.version && selection.version !== ring.currentVersionId)) throw new SoundwaveNotEligible();
+      const [versions, templates] = await Promise.all([
+        upstream(`${orderPath}/items/${ring.id}/versions`),
+        listPublicRingTemplates((path) => upstream(path, undefined, false)),
+      ]);
+      const version = readSoundwaveRingVersion(versions, orderId, ring);
+      const template = templates.find(({ templateCode }) => templateCode === version?.templateCode);
+      if (!version || !template) return json({ error: "The 3D catalog model for this ring is unavailable." }, 404);
+      return json(soundwaveStudioRing.parse({
+        itemNo: ring.itemNo, versionId: ring.currentVersionId, templateId: template.id,
+        templateCode: version.templateCode, variantId: version.templateVariantId, name: ring.templateName, material: version.materialName,
+        gemstones: version.gemstones.map(({ slotNumber, gemstoneOptionId, optionName, certifiedGemstoneId, certificateNumber }) => ({
+          slotNumber, optionId: gemstoneOptionId, name: optionName, certified: Boolean(certifiedGemstoneId || certificateNumber),
+        })),
+      }));
+    }
     if (selection) {
       const { scope, confirmed } = await verifySoundwaveUpload(upstream, orderId, selection.ring, undefined, true);
       return json({ ...scope, ...(confirmed && { hasSource: true }) });

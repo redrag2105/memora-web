@@ -1,26 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { AccountSoundwaveUpload } from "@/components/account/account-soundwave-upload";
+import { AccountSoundwaveCheck } from "@/components/account/account-soundwave-check";
 import { AccountSourceProcessing } from "@/components/account/account-source-processing";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { soundwaveUploadScopeSchema } from "@/lib/account-soundwave";
-import { PersonalizationWorkspace } from "./personalization-workspace";
+import { ringFolioReturn } from "@/lib/orders/order-return";
+import { SoundwaveStudioControlsLoading, SoundwaveStudioLayout } from "./soundwave-studio-layout";
+import type { SoundwaveStageArtwork } from "./use-soundwave-studio-artwork";
 
 const ringSchema = soundwaveUploadScopeSchema.shape.rings.element.extend({ versionId: z.uuid() });
 const scopeSchema = soundwaveUploadScopeSchema.extend({ rings: z.array(ringSchema).min(1).max(2), hasSource: z.literal(true).optional() });
 
-export function SoundwaveUploadWorkspace({ orderId, ringId, backHref }: { orderId: string; ringId: string; backHref: string }) {
+export function SoundwaveUploadWorkspace({ orderId, ringId, backHref, versionId }: {
+  orderId: string; ringId: string; backHref: string; versionId?: string;
+}) {
   const [scope, setScope] = useState<z.output<typeof scopeSchema>>();
   const [problem, setProblem] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [uploaded, setUploaded] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [artwork, setArtwork] = useState<SoundwaveStageArtwork>();
+  const [canSave, setCanSave] = useState(false);
+  const editor = useRef<{ save: () => Promise<boolean> }>(null);
 
   useEffect(() => {
+    if (versionId) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]);
     const query = new URLSearchParams({ order: orderId, ring: ringId });
@@ -43,13 +52,16 @@ export function SoundwaveUploadWorkspace({ orderId, ringId, backHref }: { orderI
       } catch { if (!controller.signal.aborted) setProblem("Audio Studio is temporarily unavailable."); }
     })();
     return () => controller.abort();
-  }, [attempt, orderId, ringId]);
+  }, [attempt, orderId, ringId, versionId]);
 
   const reload = useCallback(() => {
     setProblem("");
     setScope(undefined);
     setDirty(false);
     setUploaded(false);
+    setEditing(false);
+    setArtwork(undefined);
+    setCanSave(false);
     setAttempt((current) => current + 1);
   }, []);
 
@@ -69,17 +81,21 @@ export function SoundwaveUploadWorkspace({ orderId, ringId, backHref }: { orderI
 
   const ringLabel = scope?.rings.map(({ itemNo }) => `Ring ${String(itemNo).padStart(2, "0")}`).join(" · ");
   const ring = scope?.rings.find(({ id }) => id === ringId);
-  const readyHref = ring && `/orders/${orderId}/personalize?${new URLSearchParams({ ring: ring.id, version: ring.versionId, editor: "soundwave", return: backHref })}`;
-  return <PersonalizationWorkspace backHref={backHref} title="A sound to remember."
-    description="Upload or record your full audio. Once it’s ready, choose the three seconds you want to engrave." ringLabel={ringLabel} dirty={dirty}>
-    <div className="mt-6 max-w-2xl border-t border-customer-border/45 pt-5">
-      {problem ? <div className="space-y-3 text-sm"><p role="alert">{problem}</p>
-        <Button type="button" variant="customer-secondary" size="customer" onClick={reload}>Check again</Button>
-      </div> : !scope ? <div role="status" className="grid gap-3"><span className="sr-only">Opening Audio Studio…</span>
-        <Skeleton className="h-12 w-full" /><Skeleton className="h-10 w-40" />
-      </div> : (uploaded || scope.hasSource) && ring ? <AccountSourceProcessing orderId={orderId} ringId={ring.id} versionId={ring.versionId} automatic
-        readyHref={readyHref} buttonClass={buttonVariants({ variant: "customer-primary", size: "customer" })} />
-        : <AccountSoundwaveUpload orderId={orderId} scope={scope} refresh={reload} onDirty={setDirty} onAccepted={() => setUploaded(true)} />}
-    </div>
-  </PersonalizationWorkspace>;
+  const engravingVersion = versionId ?? (editing ? ring?.versionId : undefined);
+  const hasRecording = Boolean(uploaded || scope?.hasSource);
+  const folio = ringFolioReturn(backHref, orderId, ringId);
+  return <SoundwaveStudioLayout orderId={orderId} ringId={ringId} version={versionId} revision={attempt} backHref={backHref}
+    onSave={canSave ? async () => Boolean(await editor.current?.save()) : undefined}
+    expectedVersion={ring?.versionId}
+    ringLabel={ringLabel} dirty={dirty} artwork={artwork} step={engravingVersion ? "engraving" : hasRecording ? "processing" : "recording"}>
+    {engravingVersion ? <AccountSoundwaveCheck key={`${ringId}/${engravingVersion}/${attempt}`} orderId={orderId} ringId={ringId}
+      versionId={engravingVersion} backHref={folio} onStudioDirty={setDirty} onArtwork={setArtwork} saveRef={editor} onCanSave={setCanSave} />
+      : problem ? <div className="space-y-3 text-sm"><p role="alert" className="text-customer-error">{problem}</p>
+        <Button type="button" variant="customer-secondary" size="customer" onClick={reload}>Try again</Button>
+      </div> : !scope ? <SoundwaveStudioControlsLoading />
+      : hasRecording && ring ? <AccountSourceProcessing orderId={orderId} ringId={ring.id} versionId={ring.versionId} automatic
+        recoveryHref={`${folio}#ring-personalization`}
+        onOpenStudio={() => setEditing(true)} buttonClass={buttonVariants({ variant: "customer-primary", size: "customer" })} />
+      : <AccountSoundwaveUpload orderId={orderId} scope={scope} refresh={reload} onDirty={setDirty} onAccepted={() => setUploaded(true)} />}
+  </SoundwaveStudioLayout>;
 }

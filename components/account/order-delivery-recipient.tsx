@@ -1,6 +1,7 @@
 "use client";
 
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
+import { useVisibleStatusCheck } from "./use-visible-status-check";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
@@ -28,7 +29,10 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
   const [pending, setPending] = useState(false);
   const [retry, setRetry] = useState<DeliveryRecipientChangeInput | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => () => active.current?.abort(), []);
+  useVisibleStatusCheck(`${scope}/${orderId}`, (!loaded || view?.change?.status === "PENDING") && !retry,
+    () => perform(), { interval: 6000, maximum: 25_000 });
 
   async function perform(command?: DeliveryRecipientChangeInput) {
     if (active.current || (command && writesBlocked)) return;
@@ -47,7 +51,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
       if (!response.ok) {
         const detail = failure.safeParse(data).data;
         if (command && (detail?.uncertain || response.status >= 500)) setRetry(command);
-        else if (response.status !== 429) {
+        else if (response.status < 500 && response.status !== 429) {
           setRetry(null);
           setView(null);
         }
@@ -66,7 +70,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
       }
     } finally {
       active.current = null;
-      if (!controller.signal.aborted) setPending(false);
+      if (!controller.signal.aborted) { setPending(false); setLoaded(true); }
     }
   }
 
@@ -112,9 +116,9 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
       ) : (
         <>
           {view && !view.change && <p className="mt-2 text-sm">A recipient change is unavailable for the current delivery.</p>}
-          <button type="button" className={`${buttonClass} mt-3`} disabled={pending} onClick={() => void perform()}>
-            {pending ? "Checking…" : view ? "Refresh change status" : "Check recipient change"}
-          </button>
+          {!view && !pending && loaded && <button type="button" className={`${buttonClass} mt-3`} onClick={() => void perform()}>
+            {error ? "Try loading the recipient again" : "Check recipient change"}
+          </button>}
         </>
       )}
     </section>

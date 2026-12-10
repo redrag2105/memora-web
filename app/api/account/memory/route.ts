@@ -3,6 +3,7 @@ import { z } from "zod";
 import { readMemoryPage, readOwnedMemoryCard } from "../../../../lib/memory-cards.ts";
 import { collectionFailure } from "../../../../lib/customer-collection.ts";
 import { collectionAccessFailure, readCollectionGatewayReason } from "../../../../server/account/customer-collection-access.ts";
+import { findMemoryOrder, reviewMemoryEditAccess } from "../../../../server/account/memory-edit-access.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
 import { readAccountSessionCookie } from "../../../../server/account/session.ts";
 import { readGuestOrdersBody } from "../../../../server/guest/orders-http.ts";
@@ -10,7 +11,8 @@ import { readGuestOrdersBody } from "../../../../server/guest/orders-http.ts";
 const querySchema = z.strictObject({
   page: z.coerce.number().int().positive().optional(),
   card: z.uuid().optional(),
-}).refine(({ page, card }) => !card || page === undefined);
+  order: z.uuid().optional(),
+}).refine(({ page, card, order }) => card ? page === undefined : order === undefined);
 
 const unavailable = "Memory cards are temporarily unavailable. Please try again.";
 const notFound = { error: "This Memory card is unavailable." };
@@ -33,9 +35,9 @@ export async function GET(request: Request) {
   if (!selection.success || query.size !== new Set(query.keys()).size) {
     return respond({ error: "Choose a valid page or Memory card." }, 400);
   }
-  const { card, page = 1 } = selection.data;
+  const { card, order, page = 1 } = selection.data;
   const path = card ? `/memory/cards/${card}` : `/memory/cards?page=${page}&limit=12`;
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8000)]);
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(card && !order ? 10_000 : 8_000)]);
   const read = (endpoint: string) => fetchFromGateway(`${config.baseUrl}${endpoint}`, {
     headers: { Accept: "application/json", Authorization: `Bearer ${session.accessToken}` },
     credentials: "omit", cache: "no-store", redirect: "error", signal,
@@ -72,7 +74,14 @@ export async function GET(request: Request) {
       }
     }
     const detail = readOwnedMemoryCard(payload, card);
-    return detail ? respond({ card: detail }) : respond(notFound, 404);
+    if (!detail) return respond(notFound, 404);
+    const related = !order && detail.status === "PENDING" && !detail.isLocked
+      ? await findMemoryOrder(detail.ringItemId, read, signal) : undefined;
+    const orderId = order ?? (related?.state === "found" ? related.orderId : undefined);
+    const editAccess = related?.state === "unavailable" || related?.state === "session-expired" ? related.state
+      : await reviewMemoryEditAccess(detail, orderId, read, related?.state === "found" ? related.payload : undefined);
+    if (editAccess === "session-expired") return respond({ error: "Sign in to see your Memory cards." }, 401);
+    return respond({ card: detail, editAccess, orderId });
   } catch {
     return respond({ ...(card ? {} : { code: collectionFailure.network }), error: unavailable }, 502);
   }

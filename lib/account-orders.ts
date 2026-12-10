@@ -59,6 +59,7 @@ const ringVersionSchema = z.object({
   gemstones: z.array(z.object({ slotNumber: z.int().nonnegative(), gemstoneOptionId: z.uuid(), optionName: label,
     certifiedGemstoneId: z.uuid().optional(), certificateNumber: label.optional() })).max(50).optional().catch(undefined),
 });
+const ringReviewSchema = ringVersionSchema.pick({ status: true, customerConfirmedAt: true }).required({ status: true });
 const designEditSchema = z.object({
   customerEditQuota: z.int().nonnegative(), customerEditUsed: z.int().nonnegative(),
   canOpenCustomerEdit: z.boolean(), canOpenRequestedRevision: z.boolean(), canDiscardDraft: z.boolean(), canConfirm: z.boolean(),
@@ -71,6 +72,13 @@ const ringDraftFields = z.object({
   memoryEnabled: z.boolean().default(false),
 });
 export const orderListLimit = 12;
+export const orderDesignPhase = "DESIGN_IN_PROGRESS";
+export const orderDesignSnapshotSchema = z.object({
+  id: z.uuid(), status: reference,
+  rings: z.array(ringSchema.pick({ id: true, personalizationPackage: true }).extend({ review: ringReviewSchema.optional() })).max(2),
+});
+export const orderDesignSnapshotsSchema = z.array(orderDesignSnapshotSchema).max(orderListLimit);
+export type OrderDesignSnapshot = z.infer<typeof orderDesignSnapshotSchema>;
 const paginationSchema = z.object({
   page: z.int().positive(), totalPages: z.int().nonnegative(),
   limit: z.int().positive().optional().catch(undefined), total: z.int().nonnegative().optional().catch(undefined),
@@ -206,7 +214,7 @@ export const accountOrderViewSchema = z.object({
   order: orderDetailSchema,
   cancellation: orderCancellationStatusSchema.optional(),
   rings: z.array(ringSchema.extend({
-    personalizationPackage: packageType.optional(), memoryEnabled: z.boolean().optional(),
+    personalizationPackage: packageType.optional(), memoryEnabled: z.boolean().optional(), review: ringReviewSchema.optional(),
   })).max(2),
   storeHandoverStatusAvailable: z.boolean(),
   quotes: section(z.array(accountQuoteSummarySchema)),
@@ -384,7 +392,7 @@ export function readRingVersions(
   return readRingHistory(payload, orderId, ring).versions;
 }
 
-export function readRingHistory(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
+function verifiedRingHistory(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
   const { data } = ringVersionsResponse.parse(payload);
   const current = data.versions.find(({ id, versionNo }) => id === ring.currentVersionId && versionNo === ring.versionNo);
   if (data.orderId !== orderId || data.ringItemId !== ring.id ||
@@ -394,6 +402,23 @@ export function readRingHistory(payload: unknown, orderId: string, ring: z.infer
       data.versions.some(({ versionNo, status }) => versionNo > ring.versionNo && status !== "DISCARDED")) {
     throw new Error("Unexpected ring version history");
   }
+  return { data, current };
+}
+
+export function readCurrentRingReview(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
+  const { current } = verifiedRingHistory(payload, orderId, ring);
+  if (current.personalizationPackage === ring.personalizationPackage) return ringReviewSchema.safeParse(current).data;
+}
+
+export function readSoundwaveRingVersion(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
+  const { current } = verifiedRingHistory(payload, orderId, ring);
+  const catalog = ringDraftFields.pick({ templateCode: true, templateVariantId: true }).safeParse(current).data;
+  if (!catalog || current.personalizationPackage !== "SOUNDWAVE") return;
+  return { ...catalog, materialName: current.materialName, gemstones: current.gemstones ?? [] };
+}
+
+export function readRingHistory(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
+  const { data, current } = verifiedRingHistory(payload, orderId, ring);
   const versions = data.versions.toSorted((a, b) => b.versionNo - a.versionNo).map(({ status, revision, templateCode, templateVariantId, memoryEnabled, ...version }) => {
     const isCurrent = version.id === ring.currentVersionId;
     const currentSoundwave = isCurrent && version.personalizationPackage === "SOUNDWAVE";

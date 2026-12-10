@@ -17,8 +17,16 @@ export function StudioNavigation({ current, values, locked, busy, onSelect }: {
   busy: boolean;
   onSelect?: (id: PublicRingStudioStep) => void;
 }) {
+  return <StudioProgress current={current} steps={studioSteps} values={values}
+    disabled={(id) => busy || (locked && id !== "ready")} onSelect={onSelect} />;
+}
+
+export function StudioProgress<Step extends string>({ current, steps, values, onSelect, disabled }: {
+  current: Step; steps: readonly { id: Step; label: string }[]; values?: Partial<Record<Step, string>>;
+  onSelect?: (id: Step) => void; disabled?: (id: Step) => boolean;
+}) {
   const nav = useRef<HTMLElement>(null);
-  const previous = useRef<PublicRingStudioStep>(null);
+  const previous = useRef<Step>(null);
 
   useGSAP(() => {
     const rail = nav.current;
@@ -56,19 +64,20 @@ export function StudioNavigation({ current, values, locked, busy, onSelect }: {
     }
   }, { scope: nav, dependencies: [current] });
 
+  const StudioProgressRow = onSelect ? "button" : "div";
   return <nav ref={nav} aria-label="Configuration steps" data-lenis-prevent
     className="relative col-span-full min-w-0 overflow-x-auto border-b border-ring-primary/12 min-[1120px]:col-span-1 min-[1120px]:overflow-y-auto min-[1120px]:border-0 min-[1120px]:pt-[clamp(1rem,3.3dvh,3rem)]">
     <ol className="flex w-max min-w-full min-[1120px]:w-full min-[1120px]:flex-col">
-      {studioSteps.map(({ id, label }, index) => <li key={id} data-ruler-step={id}
+      {steps.map(({ id, label }, index) => <li key={id} data-ruler-step={id}
         className="relative min-w-max flex-[1_0_auto] min-[1120px]:h-[clamp(5.1rem,13.3dvh,7.5rem)] min-[1120px]:min-w-0 min-[1120px]:flex-none">
-        {index < studioSteps.length - 1 && <span aria-hidden="true" className="pointer-events-none hidden min-[1120px]:block">
+        {index < steps.length - 1 && <span aria-hidden="true" className="pointer-events-none hidden min-[1120px]:block">
           <span className="absolute top-3/4 left-0 h-px w-2 bg-ring-primary/25" />
           <span className="absolute top-full left-0 h-px w-4 bg-ring-primary/25" />
           <span className="absolute top-[125%] left-0 h-px w-2 bg-ring-primary/25" />
         </span>}
-        <button type="button" aria-current={id === current ? "step" : undefined}
-          disabled={busy || (locked && id !== "ready")} onClick={() => onSelect?.(id)}
-          className="group/ruler relative grid h-full w-full cursor-pointer grid-cols-[auto_1fr] items-center gap-x-2 border-b-2 border-transparent px-3 py-3 text-left text-shop-muted transition-colors duration-200 enabled:hover:text-ring-primary focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring-primary aria-[current=step]:border-ring-primary aria-[current=step]:text-ring-primary disabled:cursor-default disabled:text-shop-muted motion-reduce:transition-none min-[1120px]:block min-[1120px]:border-0 min-[1120px]:py-0 min-[1120px]:pr-7 min-[1120px]:pl-[3.375rem] min-[1120px]:focus-visible:outline-none xl:pl-[3.75rem]">
+        <StudioProgressRow aria-current={id === current ? "step" : undefined}
+          {...(onSelect && { type: "button", disabled: disabled?.(id), onClick: () => onSelect(id) })}
+          className={`group/ruler relative grid h-full w-full select-none grid-cols-[auto_1fr] items-center gap-x-2 border-b-2 border-transparent px-3 py-3 text-left text-shop-muted transition-colors duration-200 enabled:hover:text-ring-primary focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring-primary aria-[current=step]:border-ring-primary aria-[current=step]:text-ring-primary disabled:cursor-default disabled:text-shop-muted motion-reduce:transition-none min-[1120px]:border-0 min-[1120px]:py-0 min-[1120px]:pr-7 min-[1120px]:pl-[3.375rem] min-[1120px]:focus-visible:outline-none xl:pl-[3.75rem] ${onSelect ? "cursor-pointer min-[1120px]:block" : "cursor-default min-[1120px]:flex"}`}>
           <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-0 hidden h-px w-9 -translate-y-1/2 bg-ring-primary/55 opacity-0 transition-opacity duration-150 group-hover/ruler:opacity-100 group-disabled/ruler:opacity-0 group-aria-[current=step]/ruler:opacity-0 motion-reduce:transition-none min-[1120px]:block xl:w-10" />
           <span data-ruler-tick aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-0 hidden h-0.5 w-15 origin-left -translate-y-1/2 transform-[scaleX(.46)] group-aria-[current=step]/ruler:transform-[scaleX(1)] min-[1120px]:block xl:w-17">
@@ -82,11 +91,11 @@ export function StudioNavigation({ current, values, locked, busy, onSelect }: {
             </span>
             <span className="block text-sm font-semibold min-[1120px]:font-serif min-[1120px]:text-[clamp(1.45rem,1.64vw,1.85rem)] min-[1120px]:leading-none min-[1120px]:font-normal">{label}</span>
             <span title={values?.[id]} className="sr-only min-[1120px]:not-sr-only min-[1120px]:mt-1.5 min-[1120px]:block min-[1120px]:h-8 min-[1120px]:overflow-hidden min-[1120px]:text-xs min-[1120px]:leading-4">
-              {values || id === "ready" ? <span className="min-[1120px]:line-clamp-2 min-[1120px]:wrap-anywhere">{values?.[id] ?? "Check your design"}</span>
+              {values || id === "ready" ? <span className="min-[1120px]:line-clamp-2 min-[1120px]:wrap-anywhere">{values?.[id] ?? (id === "ready" ? "Check your design" : "")}</span>
                 : <Skeleton className="mt-1 h-2.5 w-20 rounded-full" />}
             </span>
           </span>
-        </button>
+        </StudioProgressRow>
       </li>)}
     </ol>
   </nav>;

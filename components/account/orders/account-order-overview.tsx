@@ -9,7 +9,7 @@ import { canStartOrderClaim } from "@/lib/account-claim-submission";
 import { productionAuthorizationStatus } from "@/lib/order-production-lock";
 import { canReviewDirectCancellation } from "@/lib/pre-production-cancellation";
 import { paidPreLockCancellationStatus, postLockCancellationOrderStatus } from "@/lib/order-cancellation";
-import { orderQuoteToReview } from "@/lib/orders/order-customer-status";
+import { orderDesignProgress, orderQuoteToReview, orderRingReviewLabel } from "@/lib/orders/order-customer-status";
 import { OrderDetailLayout, OrderRingRow, OrderSection, OrderSupportActions, detailSection, quoteFinance } from "./order-detail-layout";
 import { actionClass, primaryAction, NextPayment, OrderRecords, label } from "./account-order-records";
 import { OrderHandover, orderHasHandover } from "./order-handover";
@@ -26,6 +26,8 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   const { order } = result;
   const [confirmation, setConfirmation] = useState<PaymentConfirmation>();
   const design = order.status === "DESIGN_IN_PROGRESS";
+  const progress = design ? orderDesignProgress(result.rings) : undefined;
+  const designRing = progress?.ringId ?? result.rings[0]?.id;
   const activeCancellation = result.cancellation &&
     ["REQUESTED", "PROCESSING", "REFUND_PENDING"].includes(result.cancellation.status);
   const support = !activeCancellation && (Boolean(result.cancellation) || canReviewDirectCancellation(order.status, "account") ||
@@ -75,7 +77,10 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
       onPaymentConfirmed={setConfirmation} />}
     {design && <OrderSection id="order-personalization" title="Personalization" borderless>
       <div className="grid min-w-0 gap-5">
-        <OrderPersonalization key={order.id} {...{ result, refresh, openRing, soundwaveEnabled }} />
+        <OrderPersonalization key={order.id} {...{ result, refresh, soundwaveEnabled }} />
+        {designRing && <button type="button" className={`${primaryAction} w-fit`} onClick={() => openRing(designRing)}>
+          {result.rings.length > 1 ? "View ring designs" : "View ring design"}
+        </button>}
         <OrderRecords group="personalization" {...{ result, openPayment, openReceipt, refresh }} />
       </div>
     </OrderSection>}
@@ -83,7 +88,7 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
     {priorityHandover && receiving}
   </> : undefined;
 
-  return <OrderDetailLayout order={order} back={back} heading={heading} priority={priority} finance={finance} ringCount={result.rings.length}
+  return <OrderDetailLayout order={order} back={back} heading={heading} priority={priority} finance={finance} ringCount={result.rings.length} statusTitle={progress?.title}
     links={[
       ...(result.rings.length ? [{ id: "order-rings", label: "Your rings" }] : []),
       ...(showHistory ? [{ id: "order-payments", label: "Payments & quotes" }] : []),
@@ -94,12 +99,14 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
     rings={result.rings.length > 0 && <OrderSection id="order-rings" title="Your rings">
       <ul className="divide-y divide-customer-border/35">
         {result.rings.map((ring) => <OrderRingRow key={ring.id} itemNo={ring.itemNo} name={ring.templateName} multiple={result.rings.length > 1}>
-          <button type="button" className={actionClass} aria-label={`View ring ${ring.itemNo}`}
-            onClick={() => openRing(ring.id)}>View ring</button>
+          {ring.review && <span className="text-sm font-medium text-customer-muted">{orderRingReviewLabel(ring.review)}</span>}
           {canStartOrderClaim(order) && <button type="button" className={actionClass} aria-label={`Start a claim for ring ${ring.itemNo}`}
             onClick={() => openRing(ring.id, true)}>Start a claim</button>}
         </OrderRingRow>)}
       </ul>
+      {!design && designRing && <button type="button" className={`${actionClass} mt-3`} onClick={() => openRing(designRing)}>
+        {result.rings.length > 1 ? "View ring designs" : "View ring design"}
+      </button>}
     </OrderSection>}>
     {!priorityHandover && receiving}
     {showHistory && <OrderSection id="order-payments" title="Payments & quotes">

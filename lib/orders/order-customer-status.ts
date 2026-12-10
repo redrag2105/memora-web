@@ -1,4 +1,4 @@
-import type { OrderListStatus } from "../account-orders.ts";
+import type { AccountOrderView, OrderDesignSnapshot, OrderListStatus } from "../account-orders.ts";
 import type { AccountQuoteSummary } from "../account-order-quote.ts";
 
 export const orderTabs = [
@@ -25,6 +25,42 @@ const statuses = new Map<string, Status>(Object.entries({
 
 export function orderCustomerStatus(code: string) {
   return statuses.get(code) ?? { label: "Status unavailable", tone: "neutral" as const, tab: undefined };
+}
+
+type DesignProgress = { ringId?: string; title?: string; action?: string };
+
+export function orderDesignProgress(rings: OrderDesignSnapshot["rings"]): DesignProgress {
+  const personalized = rings.filter(({ personalizationPackage }) => personalizationPackage !== "NONE");
+  const requested = personalized.find(({ review }) => review?.status === "CHANGES_REQUESTED");
+  if (requested) return { title: "Design changes requested", ringId: requested.id, action: "View requested changes" };
+  const submitted = personalized.filter(({ review }) => review && ["SUBMITTED", "IN_REVIEW", "MANAGER_APPROVED"].includes(review.status));
+  const unfinished = personalized.find(({ review }) => !review || ["DRAFT", "READY_FOR_REVIEW"].includes(review.status));
+  if (unfinished) {
+    const title = submitted.length > 0 && (personalized.every(({ review }) => review)
+      ? `${submitted.length} of ${personalized.length} designs submitted` : "Design review started");
+    return { ...(title && { title }), ringId: unfinished.id };
+  }
+  const confirmation = personalized.find(({ review }) => review?.status === "MANAGER_APPROVED" && !review.customerConfirmedAt);
+  if (confirmation) return { title: "Confirm your design", ringId: confirmation.id, action: "Review design" };
+  if (personalized.length > 0 && personalized.every(({ review }) => review?.status === "MANAGER_APPROVED" && review.customerConfirmedAt)) {
+    return { title: "Design confirmed", ringId: personalized[0].id, action: "View order" };
+  }
+  const inReview = personalized.find(({ review }) => review?.status === "SUBMITTED" || review?.status === "IN_REVIEW");
+  if (inReview && submitted.length === personalized.length) {
+    return { title: "Design under review", ringId: inReview.id };
+  }
+  return {};
+}
+
+export function orderRingReviewLabel(review: AccountOrderView["rings"][number]["review"]) {
+  switch (review?.status) {
+    case "DRAFT": return "In design";
+    case "READY_FOR_REVIEW": return "Ready to submit";
+    case "SUBMITTED":
+    case "IN_REVIEW": return "Under review";
+    case "CHANGES_REQUESTED": return "Changes requested";
+    case "MANAGER_APPROVED": return review.customerConfirmedAt ? "Design confirmed" : "Ready for your confirmation";
+  }
 }
 
 export function orderJournalAction(code: string) {

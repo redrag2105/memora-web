@@ -18,6 +18,24 @@ import { readGuestOrdersBody as readBoundedJson } from "../../../../../server/gu
 
 const unavailable = "Engraving placement checking is temporarily unavailable.";
 const changed = "This engraving setup is unavailable or has changed. Reload the setup to check the current ring.";
+const soundwaveProblems = {
+  RING_WAVECODE_RENDER_LIMIT_REACHED: "You’ve used all 20 tries for this ring version. You can review the saved engraving or try the recording’s original segment and style.",
+  CONSENT_NOT_ACCEPTED: "Review your personalization consent in the order before trying again.",
+  SOURCE_LOCKED_BY_RING: "This engraving is locked for review and can no longer be changed.",
+  SOURCE_NOT_READY: "The recording is still being prepared. Check again in a moment.",
+  VERSION_NOT_CURRENT: "Open the current ring version before trying again.",
+  PLACEMENT_INVALID: "Choose another segment or style and try again.",
+  ENGRAVING_SPEC_MISSING: "Engraving settings are missing for this ring. Contact Memora from your order.",
+  COMMERCE_UNAVAILABLE: "Memora couldn’t load the engraving settings for this ring. Try again shortly.",
+  PROCESSING_WORKER_UNAVAILABLE: "Engraving is temporarily busy. Your selection is still here. Try again shortly.",
+} as const;
+type SoundwaveProblem = keyof typeof soundwaveProblems;
+
+function soundwaveReason(value: unknown): SoundwaveProblem | undefined {
+  if (typeof value !== "string") return;
+  const code = value.split(":", 1)[0];
+  if (Object.hasOwn(soundwaveProblems, code)) return code as SoundwaveProblem;
+}
 
 function respond(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -56,8 +74,8 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
   const { order: orderId, ring: ringId, version: versionId } = selection;
   const orderPath = `/orders/${orderId}`;
   const placementPath = `${orderPath}/items/${ringId}/placement`;
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(operation === "save" ? 22_000 : 12_000)]);
-  let soundwaveTryError: string | undefined;
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(operation === "save" ? 22_000 : soundwave ? 17_000 : 12_000)]);
+  let placementProblem: SoundwaveProblem | undefined;
   async function read(path: string, body?: object, method = body ? "POST" : "GET"): Promise<unknown> {
     signal.throwIfAborted();
     if (accessExpiresAt <= Date.now()) throw new AccountUpstreamError(401);
@@ -69,13 +87,11 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
       credentials: "omit", redirect: "error", cache: "no-store", signal,
     });
     if (response.status !== 200) {
-      if (soundwave && path === placementPath && method === "PUT" && [409, 422, 503].includes(response.status)) {
-        const problem = await response.json().catch(() => undefined) as { code?: string; reason?: string; message?: string } | undefined;
-        const reported = [problem?.code, problem?.reason, problem?.message];
-        soundwaveTryError = ["RING_WAVECODE_RENDER_LIMIT_REACHED", "CONSENT_NOT_ACCEPTED", "SOURCE_LOCKED_BY_RING",
-          "VERSION_NOT_CURRENT", "PLACEMENT_INVALID", "PROCESSING_WORKER_UNAVAILABLE"].find((code) => reported.includes(code));
-        if (response.status === 503) soundwaveTryError ??= "PROCESSING_WORKER_UNAVAILABLE";
-        if (response.status === 422) soundwaveTryError ??= "PLACEMENT_INVALID";
+      if (soundwave && (path === placementPath || path === `${placementPath}/validate`) && [409, 422, 503].includes(response.status)) {
+        const problem = await response.json().catch(() => undefined) as { code?: unknown; reason?: unknown; message?: unknown } | undefined;
+        placementProblem = soundwaveReason(problem?.code) ?? soundwaveReason(problem?.reason) ?? soundwaveReason(problem?.message);
+        if (method === "PUT" && response.status === 503) placementProblem ??= "PROCESSING_WORKER_UNAVAILABLE";
+        if (method === "PUT" && response.status === 422) placementProblem ??= "PLACEMENT_INVALID";
       } else void response.body?.cancel().catch(() => undefined);
       throw new AccountUpstreamError(response.status);
     }
@@ -159,17 +175,7 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
             throw new Error("Unexpected save receipt");
           }
         } catch (error) {
-          if (soundwaveTryError && error instanceof AccountUpstreamError) {
-            const messages: Record<string, string> = {
-              RING_WAVECODE_RENDER_LIMIT_REACHED: "You’ve used all 20 tries for this ring version. You can review the saved engraving or try the recording’s original segment and style.",
-              CONSENT_NOT_ACCEPTED: "Review your personalization consent in the order before trying again.",
-              SOURCE_LOCKED_BY_RING: "This engraving is locked for review and can no longer be changed.",
-              VERSION_NOT_CURRENT: "Open the current ring version before trying again.",
-              PLACEMENT_INVALID: "Choose another segment or style and try again.",
-              PROCESSING_WORKER_UNAVAILABLE: "Engraving is temporarily busy. Your selection is still here. Try again shortly.",
-            };
-            return respond({ code: soundwaveTryError, error: messages[soundwaveTryError] }, error.status);
-          }
+          if (placementProblem && error instanceof AccountUpstreamError) throw error;
           if (error instanceof AccountUpstreamError && [401, 403, 404, 409, 429].includes(error.status)) throw error;
         }
         const current = await loadSoundwaveContext().catch(() => null);
@@ -221,10 +227,12 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
     return current?.view.revision === context.view.revision ? respond(result) : respond({ error: changed }, 409);
   } catch (error) {
     if (error instanceof AccountUpstreamError) {
+      if (placementProblem) return respond({ code: placementProblem, error: soundwaveProblems[placementProblem] }, error.status);
       if (error.status === 401) return respond({ error: "Sign in to check engraving placement." }, 401);
       if ([403, 404, 409].includes(error.status)) return respond({ error: changed }, 409);
       if (error.status === 429) return respond({ error: "Too many requests. Try again shortly." }, 429);
     }
+    if (soundwave) return respond({ error: "SoundWave Studio couldn’t load the current engraving settings. Check again shortly." }, 502);
     return respond({ error: unavailable }, 502);
   }
 }

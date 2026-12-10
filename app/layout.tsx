@@ -3,10 +3,10 @@ import { connection } from "next/server";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import {
   Cormorant_Garamond,
-  Lato,
   Plus_Jakarta_Sans,
   Geist_Mono,
 } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { ConsultationLauncher } from "@/components/account/consultation-launcher";
 import { Toaster } from "@/components/ui/sonner";
@@ -15,9 +15,12 @@ import { NavigationFeedbackProvider } from "@/components/page-transition-layer";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 import { isGuestConsultationEnabled } from "@/server/guest/config";
 
-const lato = Lato({
-  subsets: ["latin"],
-  weight: ["400", "700"],
+// The Lato files served by Google Fonts omit several Vietnamese letters.
+const sans = localFont({
+  src: [
+    { path: "./fonts/memora-sans-regular.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/memora-sans-bold.woff2", weight: "700", style: "normal" },
+  ],
   variable: "--font-lato",
   display: "swap",
 });
@@ -58,7 +61,7 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={`${lato.variable} ${gretha.variable} ${articulat.variable} ${geistMono.variable}`}
+      className={`${sans.variable} ${gretha.variable} ${articulat.variable} ${geistMono.variable}`}
     >
       <body suppressHydrationWarning className="antialiased">
         <NavigationFeedbackProvider>

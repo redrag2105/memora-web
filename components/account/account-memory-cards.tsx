@@ -14,22 +14,29 @@ import { MemoryGrantManagement } from "@/components/account/memory-grant-managem
 import { MemoryPinReset } from "@/components/account/memory-pin-reset";
 import { MemoryPinSettings } from "@/components/account/memory-pin-settings";
 import { MemorySavedNotes } from "@/components/account/memory-saved-notes";
+import { MemoryTemplatePicker } from "@/components/account/memory-template-picker";
+import { MemoryPosterEditor, type MemoryPosterEditorHandle } from "@/components/account/memory-poster-editor";
+import { memoryLayout } from "@/lib/memory-kit";
+import type { PosterDraft } from "@/lib/memory-poster-draft";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
-import { memoryCardSchema, memoryPageSchema, validateMemoryPage, type MemoryCard, type MemoryPage } from "@/lib/memory-cards";
+import { memoryCardSchema, memoryEditAccess, memoryPageSchema, validateMemoryPage, type MemoryCard, type MemoryEditAccess, type MemoryPage } from "@/lib/memory-cards";
 import { isEligibleForSavedNotes } from "@/lib/memory-notes";
 import { isCollectionAccessIssue, readCollectionIssue, type CollectionIssue } from "@/lib/customer-collection";
 import { AccountCollectionState } from "./account-collection-state";
 import { MemoryCardsLoading } from "./account-list-loading";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { useDirtyNavigation } from "@/components/ui/use-dirty-navigation";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
-type Selection = { page: number; cardId?: string };
+type Selection = { page: number; cardId?: string; orderId?: string };
 type View =
   | { state: "loading" | "signed-out" }
   | { state: "list-issue"; issue: CollectionIssue }
   | { state: "error"; unavailable?: boolean }
   | { state: "list"; result: MemoryPage }
-  | { state: "detail"; card: MemoryCard };
+  | { state: "detail"; card: MemoryCard; editAccess: MemoryEditAccess; orderId?: string };
 
 const actionClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit min-w-0" });
 const panelClass = customerUi.panel;
@@ -44,7 +51,7 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", {
 
 async function requestMemory(selection: Selection, signal: AbortSignal): Promise<View> {
   const query = selection.cardId
-    ? new URLSearchParams({ card: selection.cardId })
+    ? new URLSearchParams({ card: selection.cardId, ...(selection.orderId && { order: selection.orderId }) })
     : new URLSearchParams({ page: String(selection.page) });
   const path = `/api/account/memory?${query}`;
   signal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
@@ -67,8 +74,8 @@ async function requestMemory(selection: Selection, signal: AbortSignal): Promise
   if (!response.ok) {
     return { state: "error", unavailable: response.status === 403 || response.status === 404 };
   }
-  const { card } = z.object({ card: memoryCardSchema }).parse(payload);
-  return card.id === selection.cardId ? { state: "detail", card } : { state: "error", unavailable: true };
+  const { card, editAccess, orderId } = z.object({ card: memoryCardSchema, editAccess: memoryEditAccess, orderId: z.uuid().optional() }).parse(payload);
+  return card.id === selection.cardId ? { state: "detail", card, editAccess, orderId: orderId ?? selection.orderId } : { state: "error", unavailable: true };
 }
 
 function CardStatus({ card }: { card: MemoryCard }) {
@@ -149,6 +156,15 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
   const [retrying, setRetrying] = useState(false);
   const [resetCardId, setResetCardId] = useState<string | null>(null);
   const [pinChangeCount, setPinChangeCount] = useState(0);
+  const [posterDirty, setPosterDirty] = useState(false);
+  const [posterBusy, setPosterBusy] = useState(false);
+  const [transferredDraft, setTransferredDraft] = useState<PosterDraft>();
+  const [leavePoster, setLeavePoster] = useState<{ proceed: () => void | Promise<unknown> }>();
+  const hasUnsavedPoster = posterDirty || Boolean(transferredDraft &&
+    (Object.keys(transferredDraft.text).length || Object.keys(transferredDraft.photos).length));
+  useDirtyNavigation({ dirty: hasUnsavedPoster, unload: false, storefront: true, onLeave: setLeavePoster });
+  const editor = useRef<MemoryPosterEditorHandle>(null);
+  const clearTransfer = useCallback(() => setTransferredDraft(undefined), []);
   const selectedCard = useRef(initialSelection.cardId);
   const activeRequest = useRef<AbortController | null>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
@@ -185,20 +201,18 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
   }, [load, selection]);
 
   useEffect(() => {
-    function recheck() {
-      if (activeRequest.current) return;
-      if (view.state === "list") void load(selection, view.result.cards.length > 0);
-      else if (view.state === "detail") void load(selection, true);
-    }
-    function onMessage(event: MessageEvent<unknown>) {
-      if (event.data !== accountSessionChanged) return;
+    function resetSessionView() {
       activeRequest.current?.abort();
       setView({ state: "loading" });
       setRefreshFailed(false);
       setRetrying(false);
       setResetCardId(null);
       selectedCard.current = undefined;
+      setTransferredDraft(undefined);
       setSelection({ page: 1 });
+    }
+    function onMessage(event: MessageEvent<unknown>) {
+      if (event.data === accountSessionChanged) resetSessionView();
     }
     function onPageShow(event: PageTransitionEvent) {
       if (!event.persisted) return;
@@ -208,14 +222,14 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
     }
     const channel = getAccountSessionChannel();
     channel?.addEventListener("message", onMessage);
-    window.addEventListener("focus", recheck);
+    window.addEventListener(accountSessionChanged, resetSessionView);
     window.addEventListener("pageshow", onPageShow);
     return () => {
       channel?.removeEventListener("message", onMessage);
-      window.removeEventListener("focus", recheck);
+      window.removeEventListener(accountSessionChanged, resetSessionView);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [load, selection, view]);
+  }, [load, selection]);
 
   const hasCards = view.state === "list" && view.result.cards.length > 0;
   useGSAP(() => {
@@ -238,6 +252,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
     setView({ state: "loading" });
     setRefreshFailed(false);
     setResetCardId(null);
+    setTransferredDraft(undefined);
     selectedCard.current = target.cardId;
     setSelection(target);
   }
@@ -251,19 +266,34 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
 
   const listReturn = selection.page === 1 ? "/account/memory" : `/account/memory?page=${selection.page}`;
   const lockDetailWrites = checkingDetail || refreshFailed;
+  const canEditPoster = view.state === "detail" && view.editAccess === "ready";
+  const selectedLayout = view.state === "detail" && canEditPoster && memoryLayout(view.card.template);
+  const orderId = view.state === "detail" ? view.orderId : selection.orderId;
+  const orderHref = orderId ? `/order-status?${new URLSearchParams({ order: orderId })}` : undefined;
+  const templates = view.state === "detail" && canEditPoster ? (
+    <MemoryTemplatePicker key={`template-${view.card.id}`} cardId={view.card.id} orderId={orderId} current={view.card.template ?? null}
+      getDraft={() => editor.current?.getDraft() ?? transferredDraft} locked={lockDetailWrites || posterBusy} onSaved={(template, draft) => {
+        if (selectedCard.current !== view.card.id) return;
+        activeRequest.current?.abort();
+        setTransferredDraft(memoryLayout(template) ? draft : undefined);
+        setView((current) => current.state === "detail" && current.card.id === view.card.id
+          ? { ...current, card: { ...current.card, template } } : current);
+      }} />
+  ) : null;
 
   return (
-    <section className={selection.cardId ? "mx-auto mt-4 max-w-4xl" : "mt-4"} aria-busy={view.state === "loading" || retrying}>
+    <section className="mt-4" aria-busy={view.state === "loading" || retrying}>
       {view.state === "loading" && <MemoryCardsLoading detail={Boolean(selection.cardId)} back={
-        <button type="button" className={actionClass} onClick={() => select({ page: selection.page })}>
-          <ArrowLeft size={16} aria-hidden /> Back to cards
-        </button>
+        selection.orderId && orderHref ? <StorefrontLink href={orderHref} className={actionClass}><ArrowLeft size={16} aria-hidden /> Back to order</StorefrontLink>
+          : <StorefrontLink className={actionClass} href={listReturn}>
+            <ArrowLeft size={16} aria-hidden /> Back to cards
+          </StorefrontLink>
       } />}
       {view.state === "signed-out" && (
         <CustomerAccess titleRef={panelHeading} title="Open your Digital Memories"
           description="Sign in to view your Memory cards and manage who can access them."
           href={accountSignInHref(`/account/memory?${new URLSearchParams({
-            page: String(selection.page), ...(selection.cardId && { card: selection.cardId }),
+            page: String(selection.page), ...(selection.cardId && { card: selection.cardId }), ...(selection.orderId && { order: selection.orderId }),
           })}`)} />
       )}
       {view.state === "list-issue" && <AccountCollectionState key={view.issue} titleRef={panelHeading}
@@ -273,7 +303,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           description={view.unavailable ? undefined : unavailable} error>
           {!view.unavailable && <Button variant="customer-secondary" size="customer" pending={retrying}
             pendingLabel="Checking…" type="button" onClick={retry}>Try again</Button>}
-          <Button variant="customer-tertiary" size="customer" type="button" onClick={() => select({ page: selection.page })}>Back to cards</Button>
+          <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href={listReturn}>Back to cards</StorefrontLink></Button>
         </CustomerState>
       )}
       {refreshFailed && <CustomerState title={selection.cardId ? "Could not refresh this Memory card" : "Could not refresh Memory cards"}
@@ -302,14 +332,13 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
                   <CardStatus card={card} />
                   <p className="mt-2 text-sm">Created {dateFormat.format(new Date(card.createdAt))}</p>
                   <p className="mt-1 wrap-anywhere text-xs text-ring-primary/75">Ring reference {card.ringItemId}</p>
-                  <button
-                    type="button"
+                  <StorefrontLink
                     className={`${actionClass} mt-4`}
-                    onClick={() => select({ page: view.result.page, cardId: card.id })}
+                    href={`/account/memory?${new URLSearchParams({ card: card.id, ...(view.result.page > 1 && { page: String(view.result.page) }) })}`}
                     aria-label={`View Memory card for ring ${card.ringItemId}`}
                   >
                     View card <ArrowRight size={16} aria-hidden />
-                  </button>
+                  </StorefrontLink>
                 </li>
               ))}
           </ul>
@@ -326,12 +355,28 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           )}
         </>
       )}
-      {view.state === "detail" && (
-        <div className={panelClass}>
-          <button type="button" className={actionClass} onClick={() => select({ page: selection.page })}>
+      {view.state === "detail" && <>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          {selection.orderId && orderHref ? <StorefrontLink href={orderHref} className={actionClass}>
+            <ArrowLeft size={16} aria-hidden /> Back to order
+          </StorefrontLink> : <StorefrontLink className={actionClass} href={listReturn}>
             <ArrowLeft size={16} aria-hidden /> Back to cards
-          </button>
-          <h2 ref={panelHeading} tabIndex={-1} className="mt-4 text-lg font-semibold">Card details</h2>
+          </StorefrontLink>}
+          {checkingDetail && <p role="status" className="text-sm text-customer-muted">Checking card access…</p>}
+        </div>
+        {selectedLayout && <MemoryPosterEditor key={`poster-${view.card.id}-${view.card.template?.id}-${selectedLayout.version}-${pinChangeCount}`}
+          cardId={view.card.id} orderId={orderId} orderHref={orderHref} layout={selectedLayout} templateName={view.card.template?.name ?? "Your template"}
+          templates={templates} locked={lockDetailWrites} onDirtyChange={setPosterDirty}
+          editorRef={editor} transferredDraft={transferredDraft} onDraftRestored={clearTransfer} onBusyChange={setPosterBusy} />}
+        {canEditPoster && !selectedLayout && <section className="mb-6 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-ring-primary/15 bg-ring-background-warm p-5 sm:p-8">
+          <div>
+            <h2 className="font-serif text-4xl leading-tight">Design your <em className="font-normal text-[#80613d]">Memory.</em></h2>
+            <p className="mt-2 text-sm text-customer-muted">Choose a template for your photos and words.</p>
+          </div>
+          {templates}
+        </section>}
+        <div className={`${panelClass} mt-6`}>
+          <h2 ref={panelHeading} tabIndex={-1} className="font-serif text-2xl">Card details</h2>
           <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
             <div><dt className="font-medium">Status</dt><dd className="mt-1" aria-live="polite"><CardStatus card={view.card} /></dd></div>
             <div><dt className="font-medium">PIN protection</dt><dd className="mt-1">{view.card.hasPin ? "PIN set" : "No PIN set"}</dd></div>
@@ -340,9 +385,20 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
             {view.card.isLocked && view.card.lockedUntil && <div><dt className="font-medium">Locked until (Vietnam time)</dt><dd className="mt-1">{timeFormat.format(new Date(view.card.lockedUntil))}</dd></div>}
             <div className="min-w-0"><dt className="font-medium">Ring reference</dt><dd className="mt-1 wrap-anywhere">{view.card.ringItemId}</dd></div>
           </dl>
-          {checkingDetail && <p role="status" className="mt-3 text-sm text-customer-muted">Checking card access…</p>}
           <fieldset className="contents" disabled={lockDetailWrites}
             onSubmitCapture={(event) => { if (lockDetailWrites) event.preventDefault(); }}>
+          {view.card.status === "PENDING" && !view.card.isLocked && !canEditPoster && <div className="mt-5 border-t border-current/15 pt-4">
+            <h3 className="font-serif text-2xl">Your poster</h3>
+            <p className="mt-1 text-sm text-customer-muted">{view.editAccess === "awaiting-payment" ? "You can design this Memory after your initial payment is confirmed."
+              : view.editAccess === "unavailable" ? "We couldn’t check whether this card is ready to edit."
+                : view.editAccess === "restricted" ? "This Memory is unavailable for editing in its current order."
+                  : "Open this ring from My Orders to check its initial payment and edit its poster."}</p>
+            {view.editAccess === "unavailable"
+              ? <Button type="button" className="mt-3" variant="customer-secondary" size="customer" pending={retrying} pendingLabel="Checking…" onClick={retry}>Check again</Button>
+              : <Button asChild className="mt-3" variant="customer-secondary" size="customer"><StorefrontLink href={orderHref ?? "/order-status"}>
+                {orderId ? "View order" : "Open My Orders"}
+              </StorefrontLink></Button>}
+          </div>}
           {view.card.status === "PENDING" && (
             <MemoryActivation key={view.card.id} card={view.card} onRefresh={() => select({ ...selection })}
               onActivated={(card) => {
@@ -350,7 +406,8 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
                 activeRequest.current?.abort();
                 moveFocus.current = true;
                 setResetCardId(card.hasPin ? card.id : null);
-                setView((current) => current.state === "detail" && current.card.id === card.id ? { state: "detail", card } : current);
+                setView((current) => current.state === "detail" && current.card.id === card.id
+                  ? { ...current, card, editAccess: card.isLocked ? "restricted" : "ready" } : current);
               }} />
           )}
           {view.card.status === "ACTIVE" && !view.card.isLocked && (
@@ -364,7 +421,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
                 activeRequest.current?.abort();
                 setPinChangeCount((count) => count + 1);
                 setView((current) => current.state === "detail" && current.card.id === view.card.id
-                  ? { state: "detail", card: { ...current.card, hasPin: true } }
+                  ? { ...current, card: { ...current.card, hasPin: true } }
                   : current);
               }}
             />
@@ -376,11 +433,23 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
             <MemorySavedNotes key={`${view.card.id}-${view.card.hasPin}-${pinChangeCount}`} cardId={view.card.id} hasPin={view.card.hasPin}
               onRefresh={() => select({ ...selection })} />
           )}
-          {view.card.status === "ACTIVE" && !view.card.hasPin && !view.card.isLocked &&
+          {view.card.status === "ACTIVE" && !view.card.hasPin && !view.card.isLocked && !selectedLayout &&
             <MemoryFirstPhoto key={`photo-${view.card.id}`} cardId={view.card.id} />}
           </fieldset>
         </div>
-      )}
+      </>}
+      <AlertDialog open={Boolean(leavePoster)} onOpenChange={(open) => { if (!open) setLeavePoster(undefined); }}>
+        <AlertDialogContent appearance="customer" className="max-w-[calc(100%-2rem)]">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-serif text-2xl">Leave your poster?</AlertDialogTitle>
+            <AlertDialogDescription>Your unsaved changes will be discarded.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction variant="customer-destructive" onClick={() => void leavePoster?.proceed()}>Discard and leave</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {resetCardId && (
         <div className={`${panelClass} mt-4`} hidden={view.state !== "detail" || view.card.id !== resetCardId}>
           <fieldset className="contents" disabled={lockDetailWrites}>

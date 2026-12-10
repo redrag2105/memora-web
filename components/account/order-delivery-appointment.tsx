@@ -29,13 +29,14 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
   const active = useRef<AbortController | null>(null);
   const [view, setView] = useState<DeliveryAppointmentView | null>(null);
   const [retry, setRetry] = useState<Command | null>(null);
-  const [pending, setPending] = useState(Boolean(noticeId));
+  const [pending, setPending] = useState(true);
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
   const [homeDeliveryClosed, setHomeDeliveryClosed] = useState(false);
   const firstRead = useEffectEvent(() => void load());
   useEffect(() => {
-    if (noticeId) firstRead();
+    const task = window.setTimeout(firstRead, 0);
     return () => {
+      window.clearTimeout(task);
       active.current?.abort();
       active.current = null;
     };
@@ -90,6 +91,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
           : reply.deliveryUnscheduled ? "Your delivery slot was released. Choose a new date at no charge. You can decline one more proposed window before the order switches to Store pickup."
           : "Reply recorded. Your currently scheduled delivery has been kept.";
         setNotice({ error: false, text });
+        if (reply.homeDeliveryClosed) onOrderUpdated?.();
         if (reply.deliveryUnscheduled && !reply.homeDeliveryClosed) await readLatest().catch(() => undefined);
       } else if (command && "date" in command) {
         const { date, payBy } = deliveryAppointmentResult.parse(payload);
@@ -133,7 +135,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
   return (
     <section className={panelClass} aria-labelledby={title} aria-busy={pending}>
       <h3 id={title} className="text-lg font-semibold">{noticeId ? "Confirm your delivery window" : "Delivery date"}</h3>
-      {noticeId && pending && !view && !notice && <CustomerLoading>Checking your delivery schedule…</CustomerLoading>}
+      {pending && !view && !notice && <CustomerLoading>Checking your delivery schedule…</CustomerLoading>}
       {view?.date && <p className="mt-2 text-sm">Scheduled for <time dateTime={view.date}>{formatDate.format(new Date(view.date))}</time> (Vietnam time).</p>}
       {view?.payBy && <p className="mt-2 text-sm">Complete final payment by <time dateTime={view.payBy}>{formatDeadline.format(new Date(view.payBy))}</time> (Vietnam time) to keep this date.</p>}
       {view?.window && <div className="mt-3 space-y-2 rounded-xl border border-ring-primary/12 px-3 py-3 text-sm">
@@ -151,7 +153,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
       {noticeId && view && !view.window && !notice && <p className="mt-2 text-sm">No delivery window is awaiting your reply.</p>}
       {notice && <p role={notice.error ? "alert" : "status"} className={`mt-2 text-sm${notice.error ? " text-red-800" : ""}`}>{notice.text}</p>}
       {homeDeliveryClosed ? (
-        onOrderUpdated ? <button type="button" className={`${buttonClass} mt-3`} onClick={onOrderUpdated}>Check Store pickup</button> :
+        onOrderUpdated ? null :
           <Link className={`${buttonClass} mt-3`} href={deliveryNoticeOrderHref(orderId, undefined, scope === "guest")}>View order</Link>
       ) : retry ? (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -183,9 +185,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
               </button>
             </form>
           ) : view && !notice && <p className="mt-2 text-sm">No delivery dates are available to book here right now.</p>}
-          <button type="button" className={`${buttonClass} mt-3`} disabled={pending} onClick={() => void load()}>
-            {pending && !view?.booking ? "Checking…" : view ? "Refresh delivery schedule" : "Check delivery schedule"}
-          </button>
+          {notice?.error && !pending && <button type="button" className={`${buttonClass} mt-3`} onClick={() => void load()}>Try loading the schedule again</button>}
         </>
       )}
     </section>

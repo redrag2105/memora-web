@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { z } from "zod";
 import { AccountField, accountPrimaryButton, accountTextButton } from "@/components/account/account-form";
 import { MemoryPhotos } from "@/components/account/memory-photos";
+import { MemoryPoster } from "@/components/account/memory-poster";
+import { memoryLayout } from "@/lib/memory-kit";
 import { MemoryMedia } from "@/components/account/memory-media";
 import { MemoryArScanner } from "@/components/account/memory-ar-scanner";
 import { memoryRecipientView } from "@/lib/memory-recipient";
@@ -214,6 +216,11 @@ export function MemoryRecipient() {
         <section ref={notes} className="mt-5 min-w-0 rounded-2xl p-4" aria-label="Shared memory contents"
           style={screen.template ? { backgroundColor: screen.template.theme.backgroundColor,
             color: screen.template.theme.textColor, border: `1px solid ${screen.template.theme.primaryColor}` } : undefined}>
+          {screen.poster && memoryLayout(screen.template) && <div className="mx-auto mb-5 max-w-lg overflow-hidden rounded-md border border-current/15">
+            <MemoryPoster layout={memoryLayout(screen.template)!} data={screen.poster} access={screen.photos && {
+              endpoint, header: "X-Memory-Photo-View", view: screen.photos.view, expiresAt: screen.expiresAt,
+            }} />
+          </div>}
           {screen.arScan && screen.arScan.expiresAt > clock
             ? <MemoryArScanner key={screen.arScan.view} scan={screen.arScan} />
             : <p className="mb-3 text-sm">{screen.arScan

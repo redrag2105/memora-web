@@ -3,6 +3,8 @@ import { memoryTemplate } from "./memory-templates.ts";
 
 const time = z.iso.datetime({ offset: true });
 const activationState = z.enum(["WAITING_HANDOVER", "ACTIVATING", "FAILED", "ACTIVE"]);
+export const memoryEditAccess = z.enum(["ready", "open-order", "awaiting-payment", "unavailable", "restricted"]);
+export type MemoryEditAccess = z.infer<typeof memoryEditAccess>;
 export const memoryCardSchema = z.object({
   id: z.uuid(),
   ringItemId: z.uuid(),

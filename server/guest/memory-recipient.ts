@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { readMemoryContents } from "../../lib/memory-notes.ts";
+import { projectMemoryPoster } from "../../lib/memory-kit-contents.ts";
 import { memoryInvitationToken, memoryRecipientCommand } from "../../lib/memory-recipient.ts";
 import { getAccountConfig } from "../account/config.ts";
 import { memoryPhotoItems, privateMemoryPhotoResponse, readPrivateMemoryPhoto, sharedMemoryPhoto } from "../account/memory-photo-storage.ts";
@@ -234,8 +235,10 @@ export async function memoryRecipient(request: Request) {
       expiresAt: arExpiresAt, view: sealMemoryView({ cardId: access.cardId, accessSessionId: access.accessSessionId,
         expiresAt: arExpiresAt, unlockToken, key: visible.arTarget.key }, secret, arViewScope),
     };
+    const poster = projectMemoryPoster(visible, new Set(photos.map(({ id }) => id)));
     const presentation = respond({ state: "ready", notes: visible.view.notes, expiresAt: viewExpiresAt,
       ...(visible.template && { template: visible.template }), ...(arScan && { arScan }),
+      ...(poster && { poster }),
       ...(photos.length > 0 && { photos: {
         items: photos, view: viewToken(),
       } }),

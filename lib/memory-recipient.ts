@@ -4,6 +4,7 @@ import { memoryPhotoGallery } from "./memory-photo.ts";
 import { memoryMediaItemsSchema } from "./memory-media.ts";
 import { memoryPin, memoryPinOtp } from "./memory-pin-reset.ts";
 import { memoryTemplate } from "./memory-templates.ts";
+import { memoryPoster } from "./memory-kit.ts";
 
 export const memoryInvitationToken = z.string().regex(/^[a-f0-9]{64}$/);
 export const memoryArScan = z.object({ expiresAt: z.int().positive(), view: z.string().min(40).max(2048) });
@@ -17,6 +18,7 @@ export const memoryRecipientView = z.discriminatedUnion("state", [
     photos: memoryPhotoGallery.optional(),
     media: memoryMediaItemsSchema.optional(),
     template: memoryTemplate.optional(),
+    poster: memoryPoster.optional(),
     arScan: memoryArScan.optional(),
   }),
 ]);

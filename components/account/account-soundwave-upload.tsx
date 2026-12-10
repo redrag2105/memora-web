@@ -3,13 +3,13 @@
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
 
 import { useEffect, useRef, useState } from "react";
-import type { z } from "zod";
+import { z } from "zod";
 import { buttonVariants } from "@/components/ui/button";
 import { SoundWaveSourceInput } from "@/components/orders/soundwave-source-input";
 import { accountClient } from "@/lib/account-client";
 import {
   getSoundwaveContentType, soundwaveOfferSchema, type soundwaveUploadOrigin, soundwaveUploadReceipt,
-  soundwaveUploadErrorCode, type SoundwaveUploadErrorCode, type SoundwaveUploadScope,
+  soundwaveUploadErrorCode, soundwaveUploadScopeSchema, type SoundwaveUploadErrorCode, type SoundwaveUploadScope,
 } from "@/lib/account-soundwave";
 
 type PendingUpload = {
@@ -32,7 +32,7 @@ class UploadRequestFailure extends Error {
 async function submit(body: object, signal: AbortSignal): Promise<unknown> {
   const request = () => fetch("/api/account/orders/soundwave", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-    cache: "no-store", credentials: "same-origin", signal,
+    cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([signal, AbortSignal.timeout(24_000)]),
   });
   let response = await request();
   if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") response = await request();
@@ -45,6 +45,16 @@ async function submit(body: object, signal: AbortSignal): Promise<unknown> {
   return payload;
 }
 
+async function readAcceptedUpload(orderId: string, ringId: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ order: orderId, ring: ringId });
+  const response = await fetch(`/api/account/orders/soundwave?${query}`, {
+    credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+  });
+  if (!response.ok) return false;
+  const context = soundwaveUploadScopeSchema.extend({ hasSource: z.literal(true).optional() }).parse(await response.json());
+  return context.hasSource && context.rings.some(({ id }) => id === ringId);
+}
+
 export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAccepted }: {
   orderId: string; scope: SoundwaveUploadScope; refresh: () => void; onDirty: (value: boolean) => void; onAccepted: () => void;
 }) {
@@ -55,7 +65,6 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
   const [status, setStatus] = useState<"idle" | "preparing" | "uploading" | "finishing" | "accepted">("idle");
   const [error, setError] = useState("");
   const [canRetry, setCanRetry] = useState(false);
-  const [needsRefresh, setNeedsRefresh] = useState(false);
 
   useEffect(() => () => { active.current?.abort(); attempt.current = null; }, []);
 
@@ -71,6 +80,14 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
     let initiated = false;
     setError("");
     setStatus("preparing");
+    const accept = () => {
+      if (signal.aborted) return;
+      attempt.current = null;
+      setCanRetry(false);
+      setStatus("accepted");
+      onDirty(false);
+      onAccepted();
+    };
     try {
       await navigator.locks.request(`memora-soundwave-upload-${orderId}`, { ifAvailable: true }, async (lock) => {
         if (!lock) throw new UploadRequestFailure(409, "This order already has an upload running in another tab.");
@@ -97,15 +114,24 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
             method: "PUT", body: pending.file, headers: pending.offer.headers, signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)]),
             credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
           }).catch(() => null);
-          if (!stored?.ok) throw new UploadRequestFailure(502, "The audio did not reach storage. Retry this upload before the link expires.");
+          if (!stored?.ok) throw new UploadRequestFailure(502, stored
+            ? `Storage refused the recording (HTTP ${stored.status}). Try the upload again.`
+            : "The browser couldn’t reach audio storage. Try the upload again.");
           pending.stored = true;
         }
         signal.throwIfAborted();
         setStatus("finishing");
-        soundwaveUploadReceipt.parse(await submit({ action: "complete", orderId, ticket: pending.offer.ticket }, signal));
-        attempt.current = null;
+        const complete = async () => soundwaveUploadReceipt.parse(await submit({ action: "complete", orderId, ticket: pending.offer.ticket }, signal));
+        try { await complete(); }
+        catch (cause) {
+          if (cause instanceof UploadRequestFailure && cause.status < 500) throw cause;
+          signal.throwIfAborted();
+          // Completing the same upload ticket is idempotent. A dropped receipt
+          // can be recovered without creating a new upload or sending bytes again.
+          await complete();
+        }
       });
-      if (!signal.aborted) { setCanRetry(false); setStatus("accepted"); onDirty(false); onAccepted(); }
+      accept();
     } catch (cause) {
       if (signal.aborted) return;
       const pending = attempt.current;
@@ -115,10 +141,13 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
       const unknownInitiation = initiated && !pending && (!failure || failure.status >= 500);
       const refreshOrder = unknownInitiation || failure?.code === "SOURCE_LOCKED_BY_RING" || Boolean(pending && !chooseNewFile &&
         (pending.offer.expiresAt <= Date.now() || (failure && [400, 401, 409].includes(failure.status))));
+      if (refreshOrder || pending?.stored) {
+        if (await readAcceptedUpload(orderId, anchor.id, signal).catch(() => false)) { accept(); return; }
+        if (signal.aborted) return;
+      }
       if (chooseNewFile || refreshOrder) attempt.current = null;
-      setNeedsRefresh(refreshOrder);
       setCanRetry(Boolean(attempt.current));
-      setError(unknownInitiation ? "We couldn’t verify the upload request. Check the order before starting again."
+      setError(unknownInitiation ? "We couldn’t open an upload. Your recording is still here. Try uploading again."
         : failure?.message ?? "The upload could not be completed. Please try again.");
       setStatus("idle");
     } finally {
@@ -128,8 +157,8 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
 
   const pending = status !== "idle" && status !== "accepted";
   return (
-    <div className="mt-4">
-      {status !== "accepted" && !needsRefresh && (
+    <div>
+      {status !== "accepted" && (
         <>
           {sibling && <p className="mb-4 text-sm text-customer-muted">Rings {anchor.itemNo} and {sibling.itemNo} share this recording. You’ll choose each engraving separately after processing.</p>}
           <SoundWaveSourceInput pending={pending || canRetry || writesBlocked} onDirty={onDirty}
@@ -139,12 +168,10 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
       {pending && <p role="status" className="mt-3 text-sm">{status === "preparing" ? "Preparing audio…" : status === "uploading" ? "Uploading recording…" : "Confirming upload…"}</p>}
       {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
       {status === "accepted" && <p role="status" className="mt-3 text-sm">SoundWave audio uploaded. Processing may take a moment.</p>}
-      {(canRetry || status === "accepted" || needsRefresh) && (
+      {canRetry && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {canRetry && <button type="button" className={button} disabled={pending || writesBlocked} onClick={() => void upload()}>
-            {attempt.current?.stored ? "Check upload" : "Retry upload"}
-          </button>}
-          <button type="button" className={button} disabled={pending} onClick={refresh}>Refresh order</button>
+          <button type="button" className={button} disabled={pending || writesBlocked} onClick={() => void upload()}>Retry upload</button>
+          <button type="button" className={button} disabled={pending} onClick={refresh}>Start over</button>
         </div>
       )}
     </div>

@@ -8,6 +8,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescripti
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { buttonVariants } from "@/components/ui/button";
+import { StorefrontLink } from "@/components/ui/storefront-link";
 import { secondaryAction } from "./order-actions";
 import { AccountRingDraft } from "@/components/account/account-ring-draft";
 import { AccountDesignReview } from "@/components/account/account-design-review";
@@ -17,6 +18,7 @@ import { AccountSoundwaveSource } from "@/components/account/account-soundwave-s
 import { AccountSoundwaveRecovery } from "@/components/account/account-soundwave-recovery";
 import type { AccountRingHistory } from "@/lib/account-orders";
 import { currentRingVersion } from "@/lib/orders/ring-review-context";
+import { isMemoryOrderAfterDeposit } from "@/lib/orders/memory-design-context";
 import { actionClass, primaryAction, Info, label, orderTime, personalizationLabels } from "./account-order-records";
 import { OrderDisclosure } from "./order-detail-layout";
 import { useDirtyOrderNavigation } from "./use-dirty-order-navigation";
@@ -107,13 +109,16 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh, pen
 
   const allowNavigation = useDirtyOrderNavigation(dirty, (run) => setLeave({ run }));
   useEffect(() => {
-    if (window.location.hash !== "#engraving-review" || !designEdit) return;
+    const review = window.location.hash === "#engraving-review" && designEdit;
+    const personalization = window.location.hash === "#ring-personalization" && personalized;
+    if (!review && !personalization) return;
     const task = window.setTimeout(() => {
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-      setReviewing(true);
+      if (personalization) setTab("personalization");
+      else setReviewing(true);
     }, 0);
     return () => window.clearTimeout(task);
-  }, [designEdit]);
+  }, [designEdit, personalized]);
   useGSAP(() => {
     if (!panel.current || prefersReducedMotion()) return;
     gsap.from(panel.current, { opacity: 0.85, y: 5, duration: 0.22, ease: "power2.out", overwrite: "auto", clearProps: "opacity,transform" });
@@ -134,6 +139,9 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh, pen
       ...(soundwave && { editor: "soundwave" }) })}` : undefined;
   const pendingRing = siblings?.find(({ id }) => id === pendingRingId);
   const visibleRing = pendingRing ?? ring;
+  const memory = result.memorySelected && personalized && isMemoryOrderAfterDeposit(order.status) ? result.memoryCard : undefined;
+  const memoryHref = memory && (memory.status === "PENDING" || memory.status === "ACTIVE")
+    ? `/account/memory?${new URLSearchParams({ card: memory.id, order: order.id })}` : undefined;
   return <div className="mx-auto max-w-4xl min-w-0" aria-busy={Boolean(pendingRingId)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <button type="button" className={actionClass} disabled={writing} onClick={() => go(backToOrder)}><ArrowLeft aria-hidden size={16} /> Back to order</button>
@@ -183,6 +191,11 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh, pen
             readyHref={readyHref} readyLabel={fingerprint ? "Open Fingerprint Atelier" : undefined}
             waiting={fingerprint ? "Your fingerprint is captured in store by our team. Review consent in your order before your visit." : "Open your order to add your recording when it’s ready."} />
         </div>}
+        {memoryHref && !writing && <section className="mb-5 border-b border-customer-border/35 pb-4">
+          <h2 className="font-serif text-2xl">Digital Memory</h2>
+          <p className="mt-1 text-sm text-customer-muted">Choose the photos and words for this ring’s poster.</p>
+          <StorefrontLink href={memoryHref} className={`${secondaryAction} mt-3`}>Open Digital Memory</StorefrontLink>
+        </section>}
         <Tabs value={tab === "personalization" && !personalized ? "design" : tab} activationMode="manual"
           onValueChange={(next) => { if (next !== tab) go(() => { setDirtyDraftVersion(undefined); setRecoveryDirty(false); setTab(next as Tab); }); }}>
           <TabsList variant="line" aria-label="Your design" className="w-full justify-start border-b border-customer-border/35">

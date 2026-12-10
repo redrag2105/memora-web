@@ -44,9 +44,10 @@ export function PublishedRingDesigner(props: { initialRing: StudioRing; collecti
     </div>}</>;
 }
 
-export function StudioWorkspace({ initialRing, collectionHref, owner, edit, suspended = false }: {
+export function StudioWorkspace({ initialRing, collectionHref, owner, edit, suspended = false, onReloadSavedDesign }: {
   initialRing: StudioRing; collectionHref: string; owner: StudioOwner | null; suspended?: boolean;
   edit?: { scope: "guest" | "account"; seed: CartDesignSeed };
+  onReloadSavedDesign?: () => void;
 }) {
   const [items, setItems] = useState<StudioRingItem[]>([{ id: initialId, ring: initialRing }]);
   const liveIds = useRef(new Set([initialId]));
@@ -360,9 +361,9 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
         {isDirty && recovery.storageFailed && <p role="status" className="mb-3 text-sm text-shop-muted">
           This device cannot currently store the draft. Keep Studio open to retain your changes.
         </p>}
-        {revisionConflict && <Button type="button" variant="customer-secondary" size="customer" className="mb-3"
+        {revisionConflict && onReloadSavedDesign && <Button type="button" variant="customer-secondary" size="customer" className="mb-3"
           onClick={() => {
-            if (recovery.persist(workspace)) allowNavigation(() => window.location.reload());
+            if (recovery.persist(workspace)) { recovery.suspendAutosave(); onReloadSavedDesign(); }
             else setLocalFeedback({ text: "This device could not store the draft. Keep Studio open to retain your changes.", error: true });
           }}>Reload saved design</Button>}
         {items.map((item) => item.ring && <fieldset key={`${item.id}:${item.freshness ?? "initial"}`}

@@ -24,6 +24,11 @@ function LoadCartDesign({ draftId, scope, owner, suspended }: {
   draftId: string; scope: "guest" | "account"; owner: StudioOwner | null; suspended: boolean;
 }) {
   const [result, setResult] = useState<{ data?: ReturnType<typeof cartDesignEditor.parse>; error?: string; signIn?: boolean }>();
+  const [attempt, setAttempt] = useState(0);
+  function reloadSavedDesign() {
+    setResult(undefined);
+    setAttempt((current) => current + 1);
+  }
   useEffect(() => {
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]);
@@ -50,9 +55,9 @@ function LoadCartDesign({ draftId, scope, owner, suspended }: {
       }
     })();
     return () => controller.abort();
-  }, [draftId, scope]);
+  }, [attempt, draftId, scope]);
   if (result?.data) return <StudioWorkspace initialRing={result.data.ring} collectionHref="/cart" owner={owner}
-    suspended={suspended} edit={{ scope, seed: result.data.seed }} />;
+    suspended={suspended} edit={{ scope, seed: result.data.seed }} onReloadSavedDesign={reloadSavedDesign} />;
   if (!result) return <CatalogRouteLoading page="studio" />;
   return <main className={customerUi.page}>
     <CustomerMasthead back={{ href: "/cart", label: "Back to cart" }} />

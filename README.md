@@ -1,6 +1,6 @@
 # Memora Customer Web
 
-For current implementation, open [CURRENT_STATE](docs/CURRENT_STATE.md). The [Portal main flows](../bioring-web-portal/docs/new-flow/) define product rules. [DECISIONS](docs/DECISIONS.md) records customer-web implementation decisions.
+For current implementation, open [CURRENT_STATE](docs/CURRENT_STATE.md). The [Portal main flows](../memora-portal/docs/new-flow/) define product rules. [DECISIONS](docs/DECISIONS.md) records customer-web implementation decisions.
 
 Customer Web uses the Memora API through the Collection, Studio, Cart, Account and Orders pages in every environment.
 
@@ -53,7 +53,7 @@ The Account page uses the v1 Memora API for email registration, OTP verification
 
 Generate a secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Store it in the environment's secret configuration. Do not commit it.
 
-Open `/profile` to sign in and view Account. The session is held in an encrypted HttpOnly cookie scoped to `/api/account`. `/order-status` opens the configured Orders view. `/cart` uses the Guest or signed-in Account Cart and Orders APIs. Verify OTP delivery, sign-in, refresh and logout with staging accounts. [BE review guide](../bioring-web-portal/docs/implementation/WEB_REVIEW.md)
+Open `/profile` to sign in and view Account. The session is held in an encrypted HttpOnly cookie scoped to `/api/account`. `/order-status` opens the configured Orders view. `/cart` uses the Guest or signed-in Account Cart and Orders APIs. Verify OTP delivery, sign-in, refresh and logout with staging accounts. [BE review guide](../memora-portal/docs/implementation/WEB_REVIEW.md)
 
 Use a staging account with both a local password and Google sign-in to test **Disconnect Google sign-in**. Confirm with its current password, verify the account now reports password sign-in, and check that the active session and the password still work.
 

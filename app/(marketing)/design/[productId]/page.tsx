@@ -10,7 +10,7 @@ type DesignProductPageProps = {
   params: Promise<{
     productId: string;
   }>;
-  searchParams: Promise<{ collection?: string; material?: string }>;
+  searchParams: Promise<{ collection?: string; material?: string; variant?: string }>;
 };
 
 export default async function DesignProductPage({
@@ -21,6 +21,7 @@ export default async function DesignProductPage({
   if (!publicRingTemplateIdSchema.safeParse(productId).success) notFound();
   const query = await searchParams;
   const material = publicCatalogMaterialCodeSchema.safeParse(query.material).data;
+  const variant = publicRingTemplateIdSchema.safeParse(query.variant).data?.toLowerCase();
   const chapter = studioChapterSchema.safeParse(query.collection).data;
   const ring = await loadPublishedRing(productId);
   if (!ring) notFound();
@@ -29,7 +30,8 @@ export default async function DesignProductPage({
   if (collection && collection.state !== "ready") notFound();
   const selectedMaterial = material ?? collection?.material.materialCode;
   const studioRing = await loadStudioRing(ring, chapter, selectedMaterial, { skipModel: true });
-  return <PublishedRingDesigner key={`${ring.id}:${material ?? ""}:${chapter ?? ""}`}
+  if (!selectedMaterial && variant && studioRing.variants.some(({ id }) => id === variant)) studioRing.defaultVariantId = variant;
+  return <PublishedRingDesigner key={`${ring.id}:${material ?? ""}:${chapter ?? ""}:${variant ?? ""}`}
     collectionHref={chapter ? `/collection/${chapter}#pieces` : "/collection"}
     initialRing={studioRing}
   />;

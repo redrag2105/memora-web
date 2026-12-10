@@ -16,7 +16,7 @@ function matchesType(bytes: Buffer, type: ContentType) {
   }
 }
 
-export async function readRasterImage(source: Pick<Request, "headers" | "body">, maxBytes: number) {
+export async function readRasterImage(source: Pick<Request, "headers" | "body">, maxBytes: number, allowJpegTrailer = false) {
   const contentType = rasterImageTypes.safeParse(source.headers.get("Content-Type")?.toLowerCase());
   const length = Number(source.headers.get("Content-Length"));
   if (!contentType.success || !source.body || !Number.isInteger(length) || length < 0 || length > maxBytes) return null;
@@ -37,6 +37,11 @@ export async function readRasterImage(source: Pick<Request, "headers" | "body">,
     void reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
-  const bytes = Buffer.concat(chunks, size);
-  return (!length || length === size) && matchesType(bytes, contentType.data) ? { bytes, contentType: contentType.data } : null;
+  if (length && length !== size) return null;
+  let bytes = Buffer.concat(chunks, size);
+  if (allowJpegTrailer && contentType.data === "image/jpeg" && !matchesType(bytes, "image/jpeg")) {
+    const end = bytes.lastIndexOf(Buffer.from([0xff, 0xd9]));
+    if (end >= 0) bytes = bytes.subarray(0, end + 2);
+  }
+  return matchesType(bytes, contentType.data) ? { bytes, contentType: contentType.data } : null;
 }

@@ -6,18 +6,20 @@ import { claimWorkspacePath, type ClaimAudience, type ClaimStatus } from "@/lib/
 import { claimPaymentCheckout, claimPaymentReview } from "@/lib/claim-payment";
 import { formatVND } from "@/lib/formatters";
 import { Button } from "@/components/ui/button";
-import { actionClass, secondaryAction } from "./orders/order-actions";
+import { secondaryAction } from "./orders/order-actions";
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
+import { useVisibleStatusCheck } from "./use-visible-status-check";
 
 const issue = z.object({ error: z.string().min(1).max(250) });
 const fallback = "This service payment is temporarily unavailable.";
 
-export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
+export function ClaimPayment({ audience, claimId, quoteId, page, listStatus, onSettled }: {
   audience: ClaimAudience;
   claimId: string;
   quoteId: string;
   page: number;
   listStatus?: ClaimStatus;
+  onSettled: () => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const [review, setReview] = useState<z.infer<typeof claimPaymentReview>>();
@@ -25,6 +27,7 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
   const [pending, setPending] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const active = useRef<AbortController | null>(null);
+  const announcedSettlement = useRef<string>(undefined);
 
   async function requestPayment(previous?: z.infer<typeof claimPaymentReview>) {
     if (active.current || (previous && writesBlocked)) return;
@@ -47,8 +50,10 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
       const payload: unknown = await response.json().catch(() => null);
       if (request.signal.aborted) return;
       if (!response.ok) {
-        setReview(undefined);
-        setConfirmed(false);
+        if (confirm || review?.attempt?.status !== "PENDING" || (response.status < 500 && response.status !== 429)) {
+          setReview(undefined);
+          setConfirmed(false);
+        }
         setMessage(issue.safeParse(payload).data?.error ?? fallback);
         return;
       }
@@ -61,11 +66,17 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
         if (next.quoteId !== quoteId) throw new Error(fallback);
         if (next.snapshot !== review?.snapshot) setConfirmed(false);
         setReview(next);
+        if (next.attempt?.status === "SUCCEEDED" && announcedSettlement.current !== quoteId) {
+          announcedSettlement.current = quoteId;
+          onSettled();
+        }
       }
     } catch {
       if (!request.signal.aborted) {
-        setReview(undefined);
-        setConfirmed(false);
+        if (confirm || review?.attempt?.status !== "PENDING") {
+          setReview(undefined);
+          setConfirmed(false);
+        }
         setMessage(confirm ? "The PayOS link could not be confirmed. Review the payment again before continuing." : fallback);
       }
     } finally {
@@ -93,6 +104,8 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
 
   const resumable = review?.attempt?.checkout;
   const settled = review?.amount === 0 || review?.attempt?.status === "SUCCEEDED";
+  useVisibleStatusCheck(`${audience}/${claimId}/${quoteId}`, review?.attempt?.status === "PENDING" && !confirmed,
+    () => requestPayment(), { delay: 6000, interval: 6000, maximum: 20_000 });
 
   function resume() {
     if (writesBlocked) return;
@@ -108,8 +121,8 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
     <div className="mt-3 grid min-w-0 gap-2" aria-busy={pending}>
       {review && confirmed && !settled && <p role="status">Amount to pay through PayOS <strong>{formatVND(review.amount)}</strong></p>}
       {settled && <p role="status">{review?.amount === 0 ? "No balance is due for this quote."
-        : "PayOS recorded the payment. Refresh the claim to see the latest balance."}</p>}
-      {review?.attempt?.status === "PENDING" && !resumable && <p role="status">The previous payment is pending. You can check its status or try again through PayOS.</p>}
+        : "PayOS recorded the payment."}</p>}
+      {review?.attempt?.status === "PENDING" && !resumable && <p role="status">The previous payment is pending. We’ll update its status here.</p>}
       {review?.attempt?.status === "EXPIRED" && <p role="status">The previous PayOS link expired.</p>}
       {(review?.attempt?.status === "FAILED" || review?.attempt?.status === "CANCELLED") && <p role="status">The previous payment did not complete.</p>}
       <div className="flex min-w-0 flex-wrap gap-2">
@@ -124,8 +137,6 @@ export function ClaimPayment({ audience, claimId, quoteId, page, listStatus }: {
           {resumable ? "Resume PayOS payment" : confirmed ? "Continue to PayOS"
             : review ? "Review service payment" : "Check payment status"}
         </Button>}
-        {review && !settled && !confirmed && <button type="button" className={actionClass} disabled={pending}
-          onClick={() => void requestPayment()}>Refresh payment status</button>}
         {confirmed && <button type="button" className={secondaryAction} disabled={pending} onClick={() => setConfirmed(false)}>Cancel</button>}
       </div>
       {message && <p role="alert" className="wrap-anywhere text-red-800">{message}</p>}

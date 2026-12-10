@@ -1,10 +1,10 @@
 # Memora product decisions
 
-Last updated 2026-12-10. Use the [Portal main flows](../../bioring-web-portal/docs/new-flow/) as the current product baseline. This file records customer web behavior and decisions. The customer web's `new-flows/` copy is historical.
+Last updated 2026-12-10. Use the [Portal main flows](../../memora-portal/docs/new-flow/) as the current product baseline. This file records customer web behavior and decisions. The customer web's `new-flows/` copy is historical.
 
 ## Current rules
 
-- Guests can browse, use Studio and manage Cart. Per [Portal MF01](../../bioring-web-portal/docs/new-flow/MF01.md), any Fingerprint or SoundWave item requires Login/Register before Create Order. All-NONE can check out as a guest after verifying email in the dedicated checkout page.
+- Guests can browse, use Studio and manage Cart. Per [Portal MF01](../../memora-portal/docs/new-flow/MF01.md), any Fingerprint or SoundWave item requires Login/Register before Create Order. All-NONE can check out as a guest after verifying email in the dedicated checkout page.
 - Checkout requires name, phone, and email. Contact details belong to the order. Browser-saved details only prefill future checkouts. They do not authenticate ownership.
 - Keep a valid guest cart selection through sign-in or email verification. Existing guest All-NONE orders remain separately owned. A matching account email cannot automatically link those orders. Live tracking and recovery require verified guest order access.
 - Studio supports 1–2 rings, including different collections. Each ring chooses No personalization (NONE), Fingerprint or SoundWave.

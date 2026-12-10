@@ -1,19 +1,53 @@
 "use client";
 
-import { useEffect, type RefObject } from "react";
-import { useThree } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import { Quaternion, Vector3, type PerspectiveCamera } from "three";
 import { projectRingDrag } from "@/lib/ui/ring-arcball";
+import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 
 export type RingViewFit = { radius: number; distance: number };
 
-export function RingPointerControls({ fit, dragging }: {
+function clampDistance(distance: number, fitted: number) {
+  return Math.min(fitted ? fitted * 1.65 : 5, Math.max(fitted ? fitted * 0.67 : 1.1, distance));
+}
+
+export function RingPointerControls({ fit, dragging, viewCommand }: {
   fit: RefObject<RingViewFit>;
   dragging?: RefObject<boolean>;
+  viewCommand?: { action: string };
 }) {
   const canvas = useThree(({ gl }) => gl.domElement);
   const camera = useThree(({ camera }) => camera) as PerspectiveCamera;
   const invalidate = useThree(({ invalidate }) => invalidate);
+  const target = useRef<number>(null);
+  const wheelStarted = useRef(false);
+
+  useLayoutEffect(() => {
+    if (viewCommand && (viewCommand.action === "reset" || viewCommand.action === "in" || viewCommand.action === "out")) {
+      target.current = null;
+    }
+  }, [viewCommand]);
+
+  useFrame((_, elapsed) => {
+    if (target.current === null) return;
+    const fitted = fit.current.distance;
+    const current = camera.position.length();
+    const desired = clampDistance(target.current * (fitted || 1), fitted);
+    const remaining = desired - current;
+    if (Math.abs(remaining) < desired * 0.001) {
+      camera.position.setLength(desired);
+      target.current = null;
+      return;
+    }
+    // Cap the first delta after an idle canvas, then damp at the same rate at
+    // different refresh rates. Only the active move keeps the canvas rendering.
+    const delta = Math.min(elapsed, wheelStarted.current ? 0.1 : 1 / 60);
+    wheelStarted.current = true;
+    const progress = 1 - Math.exp(-delta / 0.09);
+    camera.position.setLength(current + remaining * progress);
+    invalidate();
+  });
 
   useEffect(() => {
     const contacts = new Map<number, { x: number; y: number }>();
@@ -33,9 +67,8 @@ export function RingPointerControls({ fit, dragging }: {
       return Math.hypot(a.x - b.x, a.y - b.y);
     };
     function zoom(scale: number) {
-      const fitted = fit.current.distance;
       const distance = camera.position.length();
-      const next = Math.min(fitted ? fitted * 1.65 : 5, Math.max(fitted ? fitted * 0.67 : 1.1, distance * scale));
+      const next = clampDistance(distance * scale, fit.current.distance);
       if (next !== distance) { camera.position.setLength(next); invalidate(); }
     }
     function anchor() {
@@ -50,6 +83,7 @@ export function RingPointerControls({ fit, dragging }: {
     function start(event: PointerEvent) {
       if (event.button !== 0 || contacts.size >= 2 || (contacts.size && event.pointerType !== "touch")) return;
       contacts.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (contacts.size === 2) target.current = null;
       canvas.setPointerCapture(event.pointerId);
       anchor();
     }
@@ -76,9 +110,24 @@ export function RingPointerControls({ fit, dragging }: {
       if (contacts.delete(event.pointerId)) anchor();
     }
     function wheel(event: WheelEvent) {
+      if (event.deltaY === 0 || (event.deltaX && Math.abs(event.deltaX) > Math.abs(event.deltaY))) return;
       event.preventDefault();
       const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1);
-      zoom(Math.exp(Math.max(-120, Math.min(120, pixels)) * 0.0018));
+      const scale = Math.exp(Math.max(-120, Math.min(120, pixels)) * 0.00125);
+      if (prefersReducedMotion()) {
+        target.current = null;
+        zoom(scale);
+        return;
+      }
+      const fitted = fit.current.distance;
+      const reference = fitted || 1;
+      const current = camera.position.length() / reference;
+      const previous = target.current ?? current;
+      const continuing = (previous - current) * pixels >= 0;
+      const desired = (continuing ? previous : current) * scale;
+      if (target.current === null || !continuing) wheelStarted.current = false;
+      target.current = clampDistance(desired * reference, fitted) / reference;
+      invalidate();
     }
 
     canvas.addEventListener("pointerdown", start);

@@ -2,10 +2,10 @@
 
 import { accountSignInHref } from "@/lib/account-destination";
 import { CustomerAccess } from "@/components/ui/customer-access";
-import { ChevronLeft, History, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, Gem, History, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { buttonVariants } from "@/components/ui/button";
-import { ChatBubble, ChatComposer, ConversationList } from "./consultation-controls";
+import { ChatBubble, ChatComposer, ConversationList, type ReplyDetails } from "./consultation-controls";
 import { ConsultationError, consultationUnavailable as unavailable, requestConsultation, type ConsultationAudience as Audience } from "./consultation-transport";
 import { z } from "zod";
 import { GuestConsultationTransfer } from "@/components/account/guest-consultation-transfer";
@@ -17,6 +17,7 @@ import {
   consultationAnswer, consultationConversations, consultationCreated, consultationMessages, consultationQuestionMax,
 } from "@/lib/account-consultation";
 import { cn } from "@/lib/utils";
+import { consultationQuickReplies } from "@/lib/consultation-presentation";
 import styles from "./consultation-chat.module.css";
 
 type Conversations = z.infer<typeof consultationConversations>;
@@ -27,14 +28,16 @@ type Selection = Pick<Thread, "id" | "title" | "status">;
 type AccessIssue = "sign-in" | "start" | "ended";
 type ConsultationMutation = { question: string; phase?: "create" | "send" };
 type OutgoingQuestion = { text: string; knownMessageIds: ReadonlySet<string> };
+type DisplayMessage = { id: string; user: boolean; text: string; clarification: string | null; details?: ReplyDetails };
 
 const button = buttonVariants({ variant: "customer-secondary", size: "customer-sm", className: "w-fit min-h-11 sm:min-h-9" });
 const refreshAction = buttonVariants({ variant: "customer-icon", size: "customer-icon" });
 const panel = "min-w-0 rounded-2xl border border-ring-accent/20 bg-white/60 p-4";
 const starters = [
-  "What’s the difference between Fingerprint and SoundWave?",
-  "Which ring materials can I choose from?",
-  "How do I find my ring size?",
+  ["Find a ring", "Can you recommend a ring for me?"],
+  ["Compare personalization", "What’s the difference between Fingerprint and SoundWave?"],
+  ["Explore materials", "Which ring materials can I choose from?"],
+  ["Find my size", "How do I find my ring size?"],
 ];
 
 function mergePage<T extends { id: string }>(previous: T[], current: T[]) {
@@ -43,13 +46,15 @@ function mergePage<T extends { id: string }>(previous: T[], current: T[]) {
   return [...entries.values()];
 }
 
-export function AccountConsultation({ audience, canMoveGuest = false, visible, onReady }: {
+export function AccountConsultation({ audience, canMoveGuest = false, templateId, visible, onReady, onNavigate }: {
   audience: Audience; canMoveGuest?: boolean; visible: boolean; onReady: (audience: Audience) => void;
+  templateId?: string; onNavigate?: () => void;
 }) {
   const [threads, setThreads] = useState<Conversations>();
   const [current, setCurrent] = useState<Selection>();
   const [history, setHistory] = useState<Messages>();
   const [reply, setReply] = useState<Reply>();
+  const [replyDetails, setReplyDetails] = useState<ReadonlyMap<string, ReplyDetails>>(() => new Map());
   const [outgoing, setOutgoing] = useState<OutgoingQuestion>();
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(true);
@@ -62,13 +67,18 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
   const moveFocus = useRef(false);
   const transcript = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
+  const positionedReply = useRef<string | undefined>(undefined);
+  const incomingReplyId = useRef<string | undefined>(undefined);
   const questionId = useId();
 
   const reset = useCallback(() => {
+    positionedReply.current = undefined;
+    incomingReplyId.current = undefined;
     setThreads(undefined);
     setCurrent(undefined);
     setHistory(undefined);
     setReply(undefined);
+    setReplyDetails(new Map());
     setOutgoing(undefined);
     setDraft("");
     setNeedsCheck(undefined);
@@ -182,16 +192,25 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
 
   useLayoutEffect(() => {
     const area = transcript.current;
-    if (!area) return;
-    followLatest.current = true;
-    area.scrollTop = current && !showHistory ? area.scrollHeight : 0;
-  }, [current, history, outgoing, reply, showHistory]);
+    if (!area || !visible) return;
+    if (!current || showHistory) area.scrollTop = 0;
+    else if (followLatest.current) {
+      const id = incomingReplyId.current;
+      if (id && positionedReply.current !== id) {
+        const answer = area.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
+        if (answer) {
+          positionedReply.current = id;
+          area.scrollTop = area.scrollTop + answer.getBoundingClientRect().top - area.getBoundingClientRect().top - 12;
+        }
+      } else if (!id) area.scrollTop = area.scrollHeight;
+    }
+  }, [current, history, outgoing, reply, showHistory, visible]);
 
   useEffect(() => {
     const area = transcript.current;
     if (!area || !current || showHistory || !visible) return;
     const resize = new ResizeObserver(() => {
-      if (followLatest.current) area.scrollTop = area.scrollHeight;
+      if (followLatest.current && !positionedReply.current) area.scrollTop = area.scrollHeight;
     });
     resize.observe(area);
     return () => resize.disconnect();
@@ -215,6 +234,11 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
       });
       signal.throwIfAborted();
       if (!cursor && (showHistory || changingThread)) moveFocus.current = true;
+      if (!cursor && (showHistory || changingThread)) {
+        positionedReply.current = undefined;
+        incomingReplyId.current = undefined;
+        followLatest.current = true;
+      }
       if (changingThread) {
         setReply(undefined);
         setOutgoing(undefined);
@@ -237,6 +261,8 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
 
   function newChat() {
     if (pending || needsCheck) return;
+    positionedReply.current = undefined;
+    incomingReplyId.current = undefined;
     setCurrent(undefined);
     setHistory(undefined);
     setReply(undefined);
@@ -249,9 +275,12 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
   const canWrite = !showHistory && !pending && !needsCheck && !outgoing &&
     (Boolean(threads) && !accessIssue || accessIssue === "start") && (!current || current.status === "ACTIVE" && Boolean(history));
 
-  function sendQuestion(value: string) {
+  function sendQuestion(value: string, aboutTemplate?: string) {
     const question = value.trim();
     if (!canWrite || active.current || !question || question.length > consultationQuestionMax) return;
+    followLatest.current = true;
+    positionedReply.current = undefined;
+    incomingReplyId.current = undefined;
     setDraft("");
     setOutgoing({ text: question, knownMessageIds: new Set(history?.items.map(({ id }) => id)) });
     setReply(undefined);
@@ -279,10 +308,15 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
       }
       mutation.phase = "send";
       const answer = await requestConsultation(audience, consultationAnswer, signal, {}, {
-        action: "send", conversationId: thread.id, question,
+        action: "send", conversationId: thread.id, question, ...(aboutTemplate && { templateId: aboutTemplate }),
       });
       signal.throwIfAborted();
       setDraft("");
+      const { intent, actions, references, productCandidates } = answer;
+      incomingReplyId.current = answer.messageId;
+      setReplyDetails((previous) => new Map([...Array.from(previous).slice(-59), [answer.messageId, {
+        intent, actions, references, productCandidates,
+      }]]));
       setReply(answer);
       // A reply is already confirmed. Refresh its history independently and keep the current reply on failure.
       try {
@@ -315,6 +349,20 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
     role === "USER" && content === outgoing.text && !outgoing.knownMessageIds.has(id));
   const canCompose = !showHistory && (!accessIssue || accessIssue === "start") &&
     (Boolean(threads) || accessIssue === "start") && (!current || current.status === "ACTIVE");
+  const messages: DisplayMessage[] = (history?.items ?? []).map(({ id, role, content, clarifyingQuestion, ...extra }) => ({
+    id, user: role === "USER", text: content, clarification: clarifyingQuestion,
+    details: role === "ASSISTANT" ? replyDetails.get(id) ?? extra : undefined,
+  }));
+  if (outgoing && displayOutgoing) messages.push({ id: "pending-question", user: true, text: outgoing.text, clarification: null });
+  if (reply && !messages.some(({ id }) => id === reply.messageId)) messages.push({
+    id: reply.messageId, user: false, text: reply.answer || (reply.clarifyingQuestion ? "" : "No answer was found."),
+    clarification: reply.clarifyingQuestion, details: reply,
+  });
+  const latest = messages.at(-1);
+  const questions = latest && !latest.user && canWrite ? consultationQuickReplies({
+    clarification: latest.clarification, answer: latest.text, intent: latest.details?.intent,
+    hasRings: Boolean(latest.details?.productCandidates?.length),
+  }) : [];
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col text-ring-primary">
@@ -343,7 +391,7 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
         {loading ? <ConsultationLoading /> : accessIssue === "sign-in" ? (
           <div className="my-auto"><CustomerAccess title="Your consultations"
             description="Sign in to start a conversation or pick up one you’ve already saved."
-            href={accountSignInHref("/consultation?view=account")} /></div>
+            href={accountSignInHref("/consultation?view=account")} onNavigate={onNavigate} /></div>
         ) : accessIssue === "ended" ? (
           <div className={cn(panel, "my-auto")}>
             <h2 className="font-serif text-2xl">This guest session has ended</h2>
@@ -362,32 +410,33 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
         ) : displayingMessages ? (
           <>
             <h2 ref={heading} tabIndex={-1} className={cn(current?.title ? "font-serif text-xl wrap-anywhere" : "sr-only")}>{current?.title || "Current conversation"}</h2>
-            <ol role="log" aria-label="Conversation messages" className="grid gap-3">
-              {history?.items.map((message) => (
-                <li key={message.id} className="min-w-0">
-                  <ChatBubble user={message.role === "USER"} text={message.content} clarification={message.clarifyingQuestion} />
+            <ol role="log" aria-label="Conversation messages" className="mx-auto grid w-full max-w-[48rem] gap-4">
+              {messages.map(({ id, ...message }) => (
+                <li key={id} data-message-id={id} className="min-w-0">
+                  <ChatBubble {...message} audience={audience} questions={id === latest?.id ? questions : undefined}
+                    onSelect={sendQuestion} onNavigate={onNavigate} />
                 </li>
               ))}
-              {outgoing && displayOutgoing && (
-                <li className="min-w-0"><ChatBubble user text={outgoing.text} clarification={null} /></li>
-              )}
-              {reply && !history?.items.some(({ id }) => id === reply.messageId) && (
-                <li className="min-w-0"><ChatBubble text={reply.answer || (reply.answered ? "" : "No answer was found.")} clarification={reply.clarifyingQuestion} /></li>
-              )}
             </ol>
             {pending && outgoing && !reply && (
-              <p className={cn(styles.replyStatus, "px-1 text-sm text-ring-primary/75")} role="status">Memora AI is replying…</p>
+              <div className="mx-auto flex w-full max-w-[48rem] items-center gap-2 px-1 text-sm text-ring-primary/75" role="status">
+                <span className={styles.typing} aria-hidden><i /><i /><i /></span> Memora AI is replying…
+              </div>
             )}
             {current && newerMessages && <button type="button" className={button} disabled={pending} onClick={() => void open(current, newerMessages)}>Load newer messages</button>}
             {current?.status === "CLOSED" && <p className="mt-1 text-sm text-ring-primary/75">This conversation is closed. Start a new chat to keep asking questions.</p>}
           </>
         ) : (
-          <div className="mx-auto my-auto w-full max-w-lg py-4 text-center">
-            <Sparkles className="mx-auto mb-2 text-[#795d37]" size={21} strokeWidth={1.5} aria-hidden />
-            <h2 ref={heading} tabIndex={-1} className="font-serif text-3xl leading-tight">What would you like to know?</h2>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {starters.map((question) => <button key={question} type="button" disabled={!canWrite}
-                className={cn(button, "max-w-full px-3.5 py-2 text-left leading-relaxed wrap-anywhere")} onClick={() => void sendQuestion(question)}>{question}</button>)}
+          <div className="mx-auto my-auto w-full max-w-md py-4">
+            <h2 ref={heading} tabIndex={-1} className="font-serif text-3xl leading-tight">How can I help you find your ring?</h2>
+            {templateId && <button type="button" disabled={!canWrite} className={cn(button, "mt-4")}
+              onClick={() => void sendQuestion("Tell me about this ring.", templateId)}>
+              <Gem size={16} aria-hidden /> Ask about this ring <ArrowUpRight size={15} aria-hidden />
+            </button>}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              {starters.map(([label, question]) => <button key={label} type="button" disabled={!canWrite}
+                className={cn(button, "h-auto min-h-11 w-full justify-between rounded-lg px-3 py-2 text-left leading-snug whitespace-normal")}
+                onClick={() => void sendQuestion(question)}>{label}<ArrowUpRight className="shrink-0" size={15} aria-hidden /></button>)}
             </div>
           </div>
         )}

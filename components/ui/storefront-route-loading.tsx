@@ -13,6 +13,8 @@ import { ClaimsRouteLoading, MemoryRouteLoading } from "@/components/account/acc
 import { StorefrontLink } from "./storefront-link";
 import { ArrowLeft } from "lucide-react";
 import { BlogHeader } from "@/components/blog/blog-header";
+import { SoundwaveStudioLoading } from "@/components/orders/soundwave-studio-layout";
+import { personalizationReturn, ringFolioReturn } from "@/lib/orders/order-return";
 
 type AccountLoadingLayout = "conversation" | "form";
 const accountPages = new Map<string, { title: string; layout: AccountLoadingLayout }>([
@@ -107,6 +109,16 @@ export function StorefrontRouteLoading({ pathname, search }: { pathname: string;
   if (pathname === "/account/claims") return <ClaimsRouteLoading detail={Boolean(search?.get("claim"))} guest={search?.get("view") === "guest"} />;
   if (pathname === "/profile") return <AccountWorkspaceLoading />;
   if (pathname === "/profile/guest-orders") return <CustomerRouteLoading label="Guest orders" />;
+  const personalization = /^\/orders\/([0-9a-f-]{36})\/personalize$/i.exec(pathname);
+  if (personalization) {
+    const orderId = personalization[1];
+    const engraving = search?.get("editor") === "soundwave";
+    const ringId = search?.get(engraving ? "ring" : "upload");
+    if (ringId && /^[0-9a-f-]{36}$/i.test(ringId)) {
+      const backHref = (engraving ? ringFolioReturn : personalizationReturn)(search?.get("return") ?? undefined, orderId, ringId);
+      return <SoundwaveStudioLoading backHref={backHref} ringId={ringId} engraving={engraving} />;
+    }
+  }
   if (pathname.startsWith("/orders/")) return <CustomerRouteLoading label={pathname.endsWith("/personalize") ? "Personalization" : "Order details"} />;
   const account = accountPages.get(pathname);
   if (account) return <AccountRouteLoading {...account} />;

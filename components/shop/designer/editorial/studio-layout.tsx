@@ -39,12 +39,14 @@ const viewControls = [
 ] as const;
 const viewControlClass = buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "border-customer-border/45 bg-customer-surface/65" });
 
-export function StudioPreviewCaption({ title, children, ready, autoRotate = false, onView, onOrbit }: {
+export function StudioPreviewCaption({ title, children, ready, autoRotate = false, onView, onOrbit, sectionHeading }: {
   title: ReactNode; children: ReactNode; ready?: boolean; autoRotate?: boolean;
   onView?: (action: (typeof viewControls)[number]["action"]) => void; onOrbit?: () => void;
+  sectionHeading?: boolean;
 }) {
+  const Heading = sectionHeading ? "h2" : "h1";
   return <figcaption className="shrink-0 px-4 pt-2 pb-4 text-center sm:px-6 min-[768px]:pb-7">
-    <h1 className="mx-auto max-w-[20ch] wrap-anywhere font-serif text-[clamp(1.6rem,2.55vw,3.35rem)] leading-[1.02]">{title}</h1>
+    <Heading className="mx-auto max-w-[20ch] wrap-anywhere font-serif text-[clamp(1.6rem,2.55vw,3.35rem)] leading-[1.02]">{title}</Heading>
     <div role="group" aria-label="3D view controls" className="mt-3 flex justify-center gap-1.5 sm:mt-4">
       {viewControls.map(({ label, Icon, action }) => <button key={action} type="button" className={viewControlClass} disabled={!ready}
         title={label} aria-label={label} onClick={() => onView?.(action)}><Icon size={17} aria-hidden /></button>)}
@@ -121,28 +123,29 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
 }
 
 export function StudioConfiguration({ step, ringId, children, actions, loading = false }: {
-  step: PublicRingStudioStep;
+  step: PublicRingStudioStep | { index: number; total: number; label: string; guide: string };
   ringId: string;
   children: ReactNode;
-  actions: ReactNode;
+  actions?: ReactNode;
   loading?: boolean;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const loadingTitle = useId();
   const titleId = loading ? loadingTitle : "studio-step-title";
-  const index = studioSteps.findIndex(({ id }) => id === step);
-  const current = studioSteps[index];
+  const index = typeof step === "string" ? studioSteps.findIndex(({ id }) => id === step) : step.index;
+  const current = typeof step === "string" ? studioSteps[index] : step;
+  const total = typeof step === "string" ? studioSteps.length : step.total;
   useGSAP(() => {
     if (body.current) body.current.scrollTop = 0;
     if (!loading && !prefersReducedMotion()) {
       gsap.fromTo(content.current, { opacity: 0.55, y: 6 }, { opacity: 1, y: 0, duration: 0.2, ease: "power2.out", clearProps: "transform,opacity" });
     }
-  }, { scope: body, dependencies: [step, ringId, loading], revertOnUpdate: true });
+  }, { scope: body, dependencies: [current.label, ringId, loading], revertOnUpdate: true });
 
   return <section aria-labelledby={titleId} className="flex min-h-0 min-w-0 flex-col border-t border-ring-primary/15 bg-white/50 min-[768px]:border-t-0 min-[768px]:border-l min-[768px]:border-ring-primary/8">
     <div className="shrink-0 px-5 pt-6 pb-4 sm:px-7 xl:px-9">
-      <p className="mb-1 text-xs font-medium tracking-[.16em] text-shop-muted">STEP {String(index + 1).padStart(2, "0")} / 05</p>
+      <p className="mb-1 text-xs font-medium tracking-[.16em] text-shop-muted">STEP {String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}</p>
       <h2 id={titleId} tabIndex={-1} className="scroll-mt-4 font-serif text-3xl leading-tight xl:text-4xl">{current.label}</h2>
       <p className="mt-2 text-sm leading-relaxed text-shop-muted">{current.guide}</p>
     </div>
