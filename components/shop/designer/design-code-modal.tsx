@@ -17,7 +17,7 @@ import { RingBenefitSummary } from "@/components/shop/ring-benefit-summary";
 import { tw } from "@/lib/ui/memora-tw";
 import { useDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
 import { cn } from "@/lib/utils";
-import { pressable } from "./constants";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 const SUMMARY_IDS: ComponentId[] = ["material", "gemstone", "size", "package"];
 
@@ -60,10 +60,7 @@ export function DesignCodeModal({
           aria-label="Close"
           onClick={onClose}
           disabled={confirming}
-          className={cn(
-            pressable,
-            "absolute top-4 right-4 z-10 flex size-8 items-center justify-center rounded-full border border-ring-accent/20 text-shop-muted hover:border-ring-accent/45 hover:text-ring-primary disabled:cursor-not-allowed disabled:opacity-50",
-          )}
+          className={buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "absolute top-3 right-3 z-10" })}
         >
           <X size={16} />
         </button>
@@ -163,25 +160,18 @@ export function DesignCodeModal({
         </div>
 
         <div className="relative z-20 shrink-0 border-t border-ring-accent/12 bg-ring-background/94 px-8 py-5 backdrop-blur-xl">
-          <button
+          <Button
             type="button"
             onClick={onConfirm}
-            disabled={confirming}
-            className={cn(
-              tw.btnPrimary,
-              pressable,
-              "inline-flex w-full items-center justify-center gap-2 px-6 py-3.5 disabled:cursor-not-allowed disabled:opacity-60",
-            )}
+            variant="customer-primary"
+            size="customer-lg"
+            pending={confirming}
+            pendingLabel={action === "cart" ? "Adding…" : "Continuing…"}
+            className="w-full"
           >
             {action === "cart" ? <Check size={14} /> : <ArrowRight size={14} />}
-            {confirming
-              ? action === "cart"
-                ? "Adding…"
-                : "Continuing…"
-              : action === "cart"
-                ? "Add to cart"
-                : "Continue to order"}
-          </button>
+            {action === "cart" ? "Add to cart" : "Continue to order"}
+          </Button>
         </div>
       </div>
     </div>

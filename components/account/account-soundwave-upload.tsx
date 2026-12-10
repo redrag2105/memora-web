@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { buttonVariants } from "@/components/ui/button";
 import { SoundWaveSourceInput } from "@/components/orders/soundwave-source-input";
 import { accountClient } from "@/lib/account-client";
 import {
@@ -13,7 +14,7 @@ type PendingUpload = {
   offer: ReturnType<typeof soundwaveOfferSchema.parse>;
   stored: boolean;
 };
-const button = "rounded-full border border-ring-primary/20 px-4 py-2 text-sm font-semibold hover:border-ring-primary/50 disabled:opacity-60";
+const button = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
 
 class UploadRequestFailure extends Error {
   readonly status: number;

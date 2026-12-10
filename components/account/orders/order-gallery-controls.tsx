@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -63,7 +63,7 @@ export function OrderSearch({ value, reset, onSearch }: { value: string; reset: 
         onChange={(event) => update(event.target.value)} className="rounded-full border-customer-border/45 bg-customer-surface pr-12 pl-11 text-sm" />
       {draft.value && (
         <button type="button" aria-label="Clear search" onClick={() => { update("", true); input.current?.focus(); }}
-          className={cn(customerUi.focus, "absolute top-0 right-0 grid size-11 place-items-center rounded-full text-customer-muted hover:text-customer-ink")}>
+          className={buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "absolute top-0 right-0 text-customer-muted" })}>
           <X size={16} aria-hidden />
         </button>
       )}
@@ -88,7 +88,7 @@ export function OrderFilterPopover({ query, apply }: { query: GalleryQuery; appl
     }}>
       <PopoverTrigger asChild>
         <button type="button" aria-label={active ? `Filter & sort, ${active} active` : undefined}
-          className={cn(customerUi.focus, "inline-flex min-h-11 shrink-0 items-center gap-2 justify-self-end rounded-sm px-1 text-sm font-medium hover:text-customer-muted")}>
+          className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "justify-self-end px-2 no-underline" })}>
           <SlidersHorizontal size={16} aria-hidden /> Filter &amp; sort
           {active > 0 && <span aria-hidden className="size-1.5 rounded-full bg-customer-accent" />}
         </button>

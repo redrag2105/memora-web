@@ -32,7 +32,7 @@ export function CheckoutLoading() {
       </div>
       <div className="grid gap-3 border-t border-customer-border/25 pt-4">
         <Skeleton className="h-5 w-30" />
-        <Skeleton className="h-11 rounded-lg" />
+        <Skeleton className="h-12 rounded-(--radius-action)" />
       </div>
     </div>
   </CheckoutFrame>;

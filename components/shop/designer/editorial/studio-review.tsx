@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { MouseEvent } from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { PublicRingStudioStep, StudioRingProgress } from "@/components/collection/public-ring-estimate";
 import { formatVND } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
@@ -46,7 +47,7 @@ export function StudioReview({ rings, busy, onEdit }: {
               {!ring.locked && <dd>
                 <button type="button" disabled={busy} onClick={() => onEdit(ring.id, step)}
                   aria-label={`Edit ${label.toLowerCase()} for Ring 0${index + 1}`}
-                  className="min-h-10 rounded-full px-2.5 text-xs font-semibold underline decoration-ring-primary/30 underline-offset-4 hover:bg-ring-primary/5 hover:decoration-ring-primary focus-visible:outline-2 disabled:opacity-55">Edit</button>
+                  className={buttonVariants({ variant: "customer-tertiary", size: "customer-sm", className: "min-h-11 px-2" })}>Edit</button>
               </dd>}
             </div>)}
         </dl>
@@ -79,8 +80,6 @@ export function StudioActions({ step, price, total, showTotal, progress, busy, b
   onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const review = step === "ready";
-  const primary = "min-h-11 w-full bg-ring-primary px-3 py-2 text-sm font-semibold text-ring-background enabled:hover:bg-ring-secondary disabled:opacity-50";
-  const secondary = "min-h-11 border border-ring-primary/25 px-3 py-2 text-sm font-semibold enabled:hover:bg-ring-primary/5 disabled:opacity-50";
   return <div className="sticky bottom-0 z-10 shrink-0 border-t border-ring-primary/15 bg-ring-background px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-7 min-[768px]:[@media(min-height:560px)]:static min-[768px]:[@media(min-height:560px)]:bg-transparent xl:px-9">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
       <span className="text-sm text-shop-muted">{showTotal ? "Estimated total · both rings" : "Estimated price"}</span>
@@ -91,17 +90,18 @@ export function StudioActions({ step, price, total, showTotal, progress, busy, b
     {progress?.estimating && !showTotal && price !== undefined && <p role="status" className="text-xs text-shop-muted">Updating estimate…</p>}
     {progress?.estimateError && !(review && blocker === progress.estimateError) && <p className="mt-1 text-xs text-red-800">{progress.estimateError}</p>}
     {progress?.estimateError && progress.retryEstimate && <button type="button" disabled={busy || checkCart}
-      onClick={progress.retryEstimate} className="min-h-8 text-xs font-semibold underline underline-offset-4">Retry estimate</button>}
+      onClick={progress.retryEstimate} className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })}>Retry estimate</button>}
     {review && blocker && !checkCart && <p id="studio-action-reason" role="status" className="mt-1 text-xs leading-snug text-shop-muted">{blocker}</p>}
     {cartStatus && <p role={cartStatus.error ? "alert" : "status"} className={cn("mt-1 text-xs leading-snug", cartStatus.error && "text-red-800")}>{cartStatus.text}</p>}
     {checkCart && <p id="studio-action-reason" className="mt-1 text-xs">Check your <Link href="/cart" className="font-semibold underline">cart</Link> before trying again.</p>}
     <div className="mt-2.5 flex gap-2">
-      {!review && previous && <button type="button" className={secondary} disabled={busy} onClick={onBack}>Back</button>}
-      {review && onAdd && <button type="button" className={cn(secondary, "shrink-0")} disabled={busy || Boolean(blocker) || checkCart}
-        aria-describedby={blocker || checkCart ? "studio-action-reason" : undefined} onClick={onAdd}>Add to cart</button>}
-      <button type="button" className={primary} disabled={busy || (review && (Boolean(blocker) || checkCart))}
+      {!review && previous && <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onBack}>Back</Button>}
+      {review && onAdd && <Button type="button" variant="customer-secondary" size="customer" className="px-3" disabled={busy || Boolean(blocker) || checkCart}
+        aria-describedby={blocker || checkCart ? "studio-action-reason" : undefined} onClick={onAdd}>Add to cart</Button>}
+      <Button type="button" variant="customer-primary" size={review ? "customer-lg" : "customer"} className="min-w-0 flex-1 px-3"
+        disabled={busy || (review && (Boolean(blocker) || checkCart))}
         aria-describedby={review && (blocker || checkCart) ? "studio-action-reason" : undefined}
-        onClick={review ? onPrimary : onNext}>{review ? actionLabel : "Continue"}</button>
+        onClick={review ? onPrimary : onNext}>{review ? actionLabel : "Continue"}</Button>
     </div>
   </div>;
 }

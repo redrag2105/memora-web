@@ -4,6 +4,8 @@ import Image from "next/image";
 import { ArrowLeft, ChevronRight, Layers3, LayoutGrid, ShoppingBag } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { withCurrentAccountSession } from "@/lib/account-client";
 import { accountCartViewSchema } from "@/lib/catalog/account-cart";
 import { loadGuestCart } from "@/lib/catalog/guest-cart-client";
@@ -30,7 +32,8 @@ export type StudioSavedRing = {
 type PickerMode = "collection" | "browse" | "cart";
 type Result = { mode: "collection" | "browse"; collections: StudioCollection[]; partial: boolean } |
   { mode: "cart"; rings: StudioSavedRing[] };
-const rowClass = cn(pressable, "group flex min-h-14 w-full items-center gap-4 border-b border-ring-primary/15 px-2 py-3 text-left hover:bg-ring-primary/5");
+const rowClass = cn(pressable, "group flex min-h-14 w-full items-center gap-4 rounded-(--radius-action) border-b border-ring-primary/15 px-2 py-3 text-left transition-colors duration-150 hover:bg-ring-primary/5 motion-reduce:transition-none");
+const pickerLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
 const stoneSummary = (count: number) => count === 0 ? "Without gemstone" : count === 1 ? "1 gemstone" : `${count} gemstones`;
 const stockIssue = (inStock?: boolean) => inStock === false ? "This saved ring is out of stock. Check your cart." : undefined;
 const collectionMetal: Record<StudioCollection["material"], string> = {
@@ -161,7 +164,7 @@ export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, 
     <DialogContent className="max-h-[min(90dvh,46rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-none border border-ring-primary/20 bg-ring-background p-0 sm:max-w-2xl"
       onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}>
       <header className="border-b border-ring-primary/10 px-6 py-5 pr-12">
-        {mode && <button type="button" onClick={() => goTo()} className={cn(pressable, "mb-2 inline-flex items-center gap-2 text-sm text-shop-muted")}>
+        {mode && <button type="button" onClick={() => goTo()} className={cn(pickerLink, "mb-2")}>
           <ArrowLeft size={15} aria-hidden /> Back
         </button>}
         <DialogTitle ref={title} tabIndex={-1} className="font-serif text-3xl text-ring-primary">
@@ -179,14 +182,14 @@ export function PublishedRingPicker({ chapter, excludeDraftId, onClose, onPick, 
         </button>)}
         {mode && failedMode === mode ? <p role="alert" className="text-sm text-red-800">
           {mode === "cart" ? "Your cart" : "The collection"} is temporarily unavailable.{" "}
-          <button type="button" className="cursor-pointer underline" onClick={() => { setFailedMode(undefined); setAttempt(attempt + 1); }}>Try again</button>
+          <button type="button" className={pickerLink} onClick={() => { setFailedMode(undefined); setAttempt(attempt + 1); }}>Try again</button>
         </p> : mode && !result && <div role="status" className="grid gap-3">
           <span className="sr-only">Loading {mode === "cart" ? "your rings" : "pieces"}…</span>
-          {[1, 2, 3].map((row) => <span key={row} aria-hidden className="h-14 bg-ring-primary/8 motion-safe:animate-pulse" />)}
+          {[1, 2, 3].map((row) => <Skeleton key={row} className="h-14 rounded-(--radius-action)" />)}
         </div>}
         {result && result.mode !== "cart" && result.partial && <p role="status" className="text-sm text-shop-muted">
           Some pieces could not be checked.{" "}
-          <button type="button" className="cursor-pointer underline" onClick={() => { setResult(undefined); setAttempt(attempt + 1); }}>Try again</button>
+          <button type="button" className={pickerLink} onClick={() => { setResult(undefined); setAttempt(attempt + 1); }}>Try again</button>
         </p>}
         {result?.mode === "cart" && (savedRings.length ? savedRings.map((ring) =>
           <button key={ring.draftId} type="button" className={rowClass} onClick={() => onPickSaved(ring)}>

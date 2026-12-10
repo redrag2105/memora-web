@@ -26,7 +26,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { studioCartError } from "@/components/shop/designer/studio-cart-add";
 
-const cartButton = buttonVariants({ variant: "customer-secondary", size: "customer", className: "rounded-full" });
+const cartButton = buttonVariants({ variant: "customer-secondary", size: "customer" });
 const editButton = cartAction;
 
 const cartDialogMotion = "wrap-anywhere duration-180 data-open:zoom-in-100 data-closed:zoom-out-100 data-open:slide-in-from-top-1 data-closed:slide-out-to-top-1";

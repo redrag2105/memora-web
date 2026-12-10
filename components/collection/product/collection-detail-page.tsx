@@ -12,6 +12,7 @@ import { SiteFooter } from "@/components/ui/site-footer";
 import type { PublishedCollectionPieces } from "@/lib/catalog/published-collection";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 
 type CollectionDetailPageProps = {
   slide: CollectionChapter;
@@ -92,10 +93,7 @@ export function CollectionDetailPage({ slide, published }: CollectionDetailPageP
             >
               <a
                 href="#pieces"
-                className={cn(
-                  tw.btnPrimary,
-                  "inline-flex items-center justify-center gap-2.5 px-7 py-3.5 motion-safe:active:scale-[0.97]",
-                )}
+                className={buttonVariants({ variant: "customer-primary", size: "customer-lg" })}
               >
                 View pieces
                 <ArrowUpRight

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { buttonVariants } from "@/components/ui/button";
 import { z } from "zod";
 import { PinField } from "@/components/account/memory-pin-settings";
 import { withAccountSessionLock } from "@/lib/account-client";
 import { memoryPinResetChallenge, memoryPinResetInput, memoryPinResetResult, type MemoryPinResetAction } from "@/lib/memory-pin-reset";
 
 const errorResponse = z.object({ error: z.string().min(1).max(250), code: z.string().optional() });
-const button = "w-fit cursor-pointer rounded-full border border-ring-primary/25 px-4 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring-primary disabled:opacity-60";
+const button = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
 const unknownDelivery = "We could not confirm delivery of a reset code. Wait before requesting another email.";
 const unknownReset = "We could not confirm whether the PIN changed. Check the new PIN before starting another reset.";
 type Challenge = { id: string; maskedEmail: string; expiresAt: number };

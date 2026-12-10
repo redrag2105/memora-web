@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
 import { ChevronLeft, Sparkles, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
@@ -56,9 +58,9 @@ export function ConsultationLauncher({ accountEnabled, guestEnabled }: { account
               <DialogDescription className="sr-only">Ask about ring designs, materials or personalization.</DialogDescription>
             </div>
             <DialogClose asChild>
-              <button type="button" aria-label="Close chat" className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full border border-ring-primary/15 bg-white/50 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary">
+              <Button type="button" aria-label="Close chat" variant="customer-icon" size="customer-icon">
                 <X size={17} strokeWidth={1.6} aria-hidden />
-              </button>
+              </Button>
             </DialogClose>
           </header>
           <DockWorkspace view={view} accountEnabled={accountEnabled} guestEnabled={guestEnabled} onViewChange={setView} />

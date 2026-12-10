@@ -71,7 +71,7 @@ export default async function SharedDesignPage({ searchParams }: { searchParams:
             <dt className="text-shop-muted">Ring size</dt><dd className="text-right font-semibold tabular-nums">{preview.ringSize}</dd>
             <dt className="text-shop-muted">Gemstones</dt><dd className="text-right font-semibold tabular-nums">{preview.gemstoneCount || "None"}</dd>
           </dl>}
-          <Link href="/collection" className={buttonVariants({ variant: "customer-primary", size: "customer", className: "mt-8 w-fit rounded-full px-5" })}>
+          <Link href="/collection" className={buttonVariants({ variant: "customer-primary", size: "customer", className: "mt-8 w-fit px-5" })}>
             Browse the collection <ArrowRight aria-hidden />
           </Link>
         </section>

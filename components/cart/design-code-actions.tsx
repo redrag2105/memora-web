@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { buttonVariants } from "@/components/ui/button";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { issuedDesignCode, issuedPreviewLink, revokedDesignCode, sharedRingPreviewPath, type DraftSharePurpose } from "@/lib/design-code-actions";
 
-const shortButton = "inline-flex min-h-10 items-center rounded-lg border border-ring-primary/20 bg-white px-3 py-2 text-left text-sm font-semibold transition-colors hover:bg-ring-background focus-visible:outline-2 focus-visible:outline-offset-2 enabled:cursor-pointer disabled:opacity-60";
+const shortButton = buttonVariants({ variant: "customer-secondary", size: "customer" });
 const gatewayError = z.object({ error: z.string().min(1).max(250) });
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 
@@ -112,7 +113,7 @@ export function DesignCodeActions({ action }: { action: ReturnType<typeof useDes
               </AlertDialogHeader>
               <AlertDialogFooter>
                   <AlertDialogCancel>{preview ? "Keep link" : "Keep code"}</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => void changeCode("revoke")}>{preview ? "Revoke link" : "Revoke code"}</AlertDialogAction>
+                  <AlertDialogAction variant="customer-destructive" onClick={() => void changeCode("revoke")}>{preview ? "Revoke link" : "Revoke code"}</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>

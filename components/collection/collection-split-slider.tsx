@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 import { collectionSlides } from "@/components/collection/collection-data";
 import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
 import { useCollectionSlider } from "@/components/collection/use-collection-slider";
@@ -158,10 +159,7 @@ export function CollectionSplitSlider() {
                   <Link
                     href={`/collection/${slide.id}`}
                     tabIndex={index === activeIndex ? undefined : -1}
-                    className={cn(
-                      tw.btnOutline,
-                      "relative mt-7 inline-flex items-center justify-center px-7 py-3 motion-safe:active:scale-[0.97]",
-                    )}
+                    className={buttonVariants({ variant: "customer-secondary", size: "customer-lg", className: "relative mt-7" })}
                   >
                     Explore now
                     <CollectionLinkProgress className="absolute right-2" />

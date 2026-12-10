@@ -2,19 +2,19 @@
 
 import { accountSignInHref } from "@/lib/account-destination";
 import { CustomerAccess } from "@/components/ui/customer-access";
-import { ArrowUp, ChevronLeft, History, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { ChevronLeft, History, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { buttonVariants } from "@/components/ui/button";
+import { ChatBubble, ChatComposer, ConversationList } from "./consultation-controls";
+import { ConsultationError, consultationUnavailable as unavailable, requestConsultation, type ConsultationAudience as Audience } from "./consultation-transport";
 import { z } from "zod";
 import { GuestConsultationTransfer } from "@/components/account/guest-consultation-transfer";
 import { ConsultationLoading } from "@/components/account/consultation-loading";
-import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { ensureGuestSession, getGuestSessionChannel, guestSessionChanged, restartGuestSession } from "@/lib/guest-session-client";
 import { consultationOwnerChanged } from "@/lib/consultation-claim";
 import {
   consultationAnswer, consultationConversations, consultationCreated, consultationMessages, consultationQuestionMax,
-  type consultationWrite,
 } from "@/lib/account-consultation";
 import { cn } from "@/lib/utils";
 import styles from "./consultation-chat.module.css";
@@ -22,51 +22,20 @@ import styles from "./consultation-chat.module.css";
 type Conversations = z.infer<typeof consultationConversations>;
 type Thread = Conversations["items"][number];
 type Messages = z.infer<typeof consultationMessages>;
-type Write = z.infer<typeof consultationWrite>;
 type Reply = z.infer<typeof consultationAnswer>;
 type Selection = Pick<Thread, "id" | "title" | "status">;
-type Audience = "account" | "guest";
 type AccessIssue = "sign-in" | "start" | "ended";
 type ConsultationMutation = { question: string; phase?: "create" | "send" };
 type OutgoingQuestion = { text: string; knownMessageIds: ReadonlySet<string> };
 
-const button = "inline-flex min-h-9 w-fit cursor-pointer items-center gap-1.5 rounded-full border border-ring-primary/15 bg-white/55 px-3 text-xs font-semibold transition-colors hover:border-ring-accent/60 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:cursor-default disabled:opacity-55 motion-reduce:transition-none";
+const button = buttonVariants({ variant: "customer-secondary", size: "customer-sm", className: "w-fit min-h-11 sm:min-h-9" });
+const refreshAction = buttonVariants({ variant: "customer-icon", size: "customer-icon" });
 const panel = "min-w-0 rounded-2xl border border-ring-accent/20 bg-white/60 p-4";
-const unavailable = "Consultation is temporarily unavailable. Please try again.";
-const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const starters = [
   "What’s the difference between Fingerprint and SoundWave?",
   "Which ring materials can I choose from?",
   "How do I find my ring size?",
 ];
-
-class ConsultationError extends Error {
-  constructor(readonly status: number) { super(unavailable); }
-}
-
-async function requestConsultation<T>(
-  audience: Audience, schema: z.ZodType<T>, signal: AbortSignal, query: Record<string, string> = {}, write?: Write,
-) {
-  const params = new URLSearchParams(query);
-  const url = `/api/${audience}/consultation${params.size ? `?${params}` : ""}`;
-  const request = () => fetch(url, {
-    method: write ? "POST" : "GET",
-    credentials: "same-origin", redirect: "error", cache: "no-store", signal,
-    headers: write ? { "Content-Type": "application/json" } : undefined,
-    body: write ? JSON.stringify(write) : undefined,
-  });
-  let response = await request();
-  if (response.status === 401 && audience === "account") {
-    const session = await accountClient.session();
-    signal.throwIfAborted();
-    if (session.state === "signed-out") throw new ConsultationError(401);
-    // A renewed browser session may belong to a different account. Retry reads only.
-    if (write) throw new ConsultationError(412);
-    response = await request();
-  }
-  if (!response.ok) throw new ConsultationError(response.status);
-  return schema.parse(await response.json());
-}
 
 function mergePage<T extends { id: string }>(previous: T[], current: T[]) {
   const entries = new Map(previous.map((item) => [item.id, item]));
@@ -361,7 +330,7 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
               <Plus size={14} aria-hidden /> New chat
             </button>
           )}
-          <button type="button" className={cn(button, "px-2.5")} aria-label="Refresh" title="Refresh"
+          <button type="button" className={refreshAction} aria-label="Refresh" title="Refresh"
             disabled={pending} onClick={() => void (current && !showHistory ? open(current) : list())}>
             <RefreshCw size={14} aria-hidden />
           </button>
@@ -386,19 +355,7 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
         ) : showHistory && threads ? (
           <div className="space-y-3">
             <h2 ref={heading} tabIndex={-1} className="font-serif text-2xl">Your conversations</h2>
-            {threads.items.length > 0 ? (
-              <ul className="grid gap-2">
-                {threads.items.map((thread) => (
-                  <li key={thread.id} className="min-w-0">
-                    <button type="button" className="w-full cursor-pointer rounded-2xl border border-ring-accent/24 bg-white/55 px-4 py-3 text-left hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:opacity-55"
-                      disabled={pending} onClick={() => void open(thread)}>
-                      <span className="block text-sm font-semibold wrap-anywhere">{thread.title || "Ring consultation"}</span>
-                      <span className="mt-1 block text-xs text-ring-primary/75">{date.format(new Date(thread.lastMessageAt ?? thread.startedAt))}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="text-sm text-ring-primary/75">New conversations will appear here.</p>}
+            <ConversationList threads={threads.items} pending={pending} onOpen={(thread) => void open(thread)} />
             {moreThreads && <button type="button" className={button} disabled={pending} onClick={() => void list(moreThreads)}>More conversations</button>}
             {canMoveGuest && <GuestConsultationTransfer refresh={list} className={panel} buttonClass={button} />}
           </div>
@@ -436,44 +393,7 @@ export function AccountConsultation({ audience, canMoveGuest = false, visible, o
         )}
         {feedback && <p className={cn(panel, "text-sm wrap-anywhere")} role="alert">{feedback}</p>}
       </div>
-      {canCompose && (
-        <form className="shrink-0 px-4 py-3 sm:px-5" onSubmit={send}>
-          <label className="sr-only" htmlFor={questionId}>Your question</label>
-          <div className="flex min-w-0 items-end gap-2 rounded-[1.5rem] border border-ring-accent/40 bg-white/75 py-1 pl-4 pr-1 focus-within:border-ring-primary/50">
-            <textarea id={questionId} className="min-h-10 max-h-24 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-5 placeholder:text-ring-primary/60 focus:outline-none [field-sizing:content] sm:text-sm"
-              rows={1} required maxLength={consultationQuestionMax} disabled={!canWrite}
-              placeholder="Ask about rings, materials or personalization…"
-              value={draft} onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  event.currentTarget.form?.requestSubmit();
-                }
-              }} />
-            <button className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-ring-primary text-txt-inverse transition-colors hover:bg-ring-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:cursor-default disabled:opacity-50 motion-reduce:transition-none"
-              type="submit" aria-label="Send question" disabled={!canWrite || !draft.trim()}><ArrowUp size={18} strokeWidth={1.7} aria-hidden /></button>
-          </div>
-          <p className="mt-1.5 px-1 text-[11px] text-ring-primary/70">Leave out contact details and verification codes.</p>
-        </form>
-      )}
+      {canCompose && <ChatComposer {...{ questionId, draft, setDraft, send, canWrite }} />}
     </section>
-  );
-}
-
-function ChatBubble({ user = false, text, clarification }: { user?: boolean; text: string; clarification: string | null }) {
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-1", user ? "items-end" : "items-start")}>
-      <span className="px-1 text-xs font-semibold text-ring-primary/80">{user ? "You" : "Memora AI"}</span>
-      <div className={cn("max-w-[min(94%,42rem)] min-w-0 rounded-[1.25rem] border px-3.5 py-2.5 text-sm leading-relaxed wrap-anywhere", user
-        ? "rounded-br-md border-ring-primary bg-ring-primary text-txt-inverse"
-        : "rounded-bl-md border-ring-accent/20 bg-white/80 text-ring-primary")}>
-        {user ? <p className="whitespace-pre-wrap">{text}</p> : (
-          <div className={styles.answer}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={["a", "img"]} unwrapDisallowed>{text}</ReactMarkdown>
-          </div>
-        )}
-        {clarification && <p className="mt-2 whitespace-pre-wrap">{clarification}</p>}
-      </div>
-    </div>
   );
 }

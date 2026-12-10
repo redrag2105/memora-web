@@ -99,7 +99,7 @@ export function AccountClaimCancellation({ summary, cancellation, page, listStat
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Keep claim</AlertDialogCancel>
-                <AlertDialogAction variant="destructive" onClick={() => void cancel()}>Confirm cancellation</AlertDialogAction>
+                <AlertDialogAction variant="customer-destructive" onClick={() => void cancel()}>Confirm cancellation</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>

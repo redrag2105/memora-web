@@ -7,7 +7,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
-import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
+import { secondaryAction } from "./order-actions";
 import { AccountRingDraft } from "@/components/account/account-ring-draft";
 import { AccountDesignReview } from "@/components/account/account-design-review";
 import { AccountRingConstraints } from "@/components/account/account-ring-constraints";
@@ -124,7 +125,8 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
         Version {current.versionNo} · Current{current.status && ` · ${label(current.status)}`}
       </p>}
       {siblings && <nav className="mt-3 flex flex-wrap gap-2" aria-label="Rings in this order">
-        {siblings.map(({ id, itemNo }) => <button type="button" key={id} className={cn(actionClass, id === ring.id && "bg-ring-accent/15")}
+        {siblings.map(({ id, itemNo }) => <button type="button" key={id} className={buttonVariants({ variant: "customer-secondary", size: "customer", className:
+          "px-3 aria-[current=true]:border-customer-ink/65 aria-[current=true]:bg-customer-disabled aria-[current=true]:opacity-100" })}
           aria-current={id === ring.id ? "true" : undefined} disabled={id === ring.id} onClick={() => go(() => openRing(id))}>
           Ring {String(itemNo).padStart(2, "0")}
         </button>)}
@@ -141,7 +143,7 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
         <button type="button" className={actionClass} onClick={() => go(() => { setDirtyRecordingVersion(undefined); setWork(undefined); }, recordingDirty)}>Back to your design</button>
         <h2 className="font-serif text-3xl font-semibold">SoundWave engraving</h2>
         <AccountSoundwaveCheck key={current.id} orderId={order.id} ringId={ring.id} versionId={current.id}
-          buttonClass={actionClass} workspace onDirtyChange={(changed) => setDirtyRecordingVersion(changed ? current.id : undefined)} />
+          buttonClass={secondaryAction} workspace onDirtyChange={(changed) => setDirtyRecordingVersion(changed ? current.id : undefined)} />
       </> : <>
         {(awaiting || requested) && <section className="mb-5 border-t border-ring-accent/65 bg-ring-background-warm p-4">
           <h2 className="font-serif text-2xl font-semibold">{requested ? "Update your design" : "Your engraving is ready to review"}</h2>
@@ -160,7 +162,7 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
             <RingConfiguration version={current} />
             {current.draft && personalized && order.status === "DESIGN_IN_PROGRESS" &&
               <AccountRingDraft key={current.id} order={order.id} ring={ring.id} version={current.id} revision={current.draft.revision}
-                buttonClass={actionClass} onSaved={() => { setDirtyDraftVersion(undefined); refresh(); }}
+                buttonClass={secondaryAction} onSaved={() => { setDirtyDraftVersion(undefined); refresh(); }}
                 onDirtyChange={(changed) => setDirtyDraftVersion(changed ? current.id : undefined)} />}
           </TabsContent>
           {personalized && <TabsContent value="personalization" className="pt-3">

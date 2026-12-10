@@ -15,7 +15,7 @@ export function CustomerAccess({ title, description, href, onNavigate, titleRef,
 }) {
   return <CustomerState title={title} titleRef={titleRef} description={description}>
     <Link href={href} onNavigate={onNavigate}
-      className={buttonVariants({ variant: "customer-primary", size: "customer", className: "rounded-full px-5" })}>
+      className={buttonVariants({ variant: "customer-primary", size: "customer", className: "px-5" })}>
       {actionLabel} <ArrowRight aria-hidden />
     </Link>
     {children}

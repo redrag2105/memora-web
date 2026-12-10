@@ -25,7 +25,7 @@ type View =
   | { state: "list"; result: MemoryPage }
   | { state: "detail"; card: MemoryCard };
 
-const actionClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit min-w-0 rounded-full" });
+const actionClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit min-w-0" });
 const panelClass = customerUi.panel;
 const unavailable = "Memory cards are temporarily unavailable. Please try again.";
 const statuses = { ACTIVE: "Active", PENDING: "Pending activation", DISABLED: "Disabled", DELETED: "Deleted", ERASED: "Erased" };

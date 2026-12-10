@@ -9,6 +9,7 @@ import { z } from "zod";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
 import { StudioModelLoading } from "@/components/shop-3d/studio-model-loading";
+import { buttonVariants } from "@/components/ui/button";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
 import { gemstoneAnchorSchema, type GemstonePreview, type GemstonePreviewStatus } from "@/lib/catalog/gemstone-preview";
@@ -69,7 +70,7 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
     { label: "Zoom out", Icon: ZoomOut, action: "out" },
     { label: "Reset view", Icon: RotateCcw, action: "reset" },
   ] as const;
-  const controlClass = "grid size-11 shrink-0 place-items-center border border-ring-primary/20 bg-ring-background/65 transition-colors enabled:hover:bg-ring-background disabled:opacity-40 aria-pressed:bg-ring-primary aria-pressed:text-ring-background motion-reduce:transition-none";
+  const controlClass = buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "border-customer-border/45 bg-customer-surface/65" });
   return <figure aria-label={`3D product stage for ${name}`} className="m-0 flex min-h-0 min-w-0 flex-col">
     <div className="relative h-[clamp(10.5rem,27dvh,23rem)] min-h-0 min-w-0 min-[768px]:[@media(min-height:560px)]:h-auto min-[768px]:[@media(min-height:560px)]:flex-1">
       {!modelUrl && model.loading ? <StudioModelLoading forceShow /> : !modelUrl ? <PreviewMessage>

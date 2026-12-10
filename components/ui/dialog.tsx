@@ -74,9 +74,9 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button
-              variant={customer ? "customer-icon" : "ghost"}
+              variant="customer-icon"
               className="absolute top-2 right-2"
-              size={customer ? "customer-icon" : "icon-sm"}
+              size="customer-icon"
             >
               <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
               <span className="sr-only">Close</span>
@@ -118,7 +118,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
+          <Button variant="customer-secondary" size="customer">Close</Button>
         </DialogPrimitive.Close>
       )}
     </div>

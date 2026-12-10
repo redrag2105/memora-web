@@ -1,5 +1,6 @@
 import { CertifiedStonePicker } from "@/components/collection/certified-stone-picker";
-import { StudioOption, studioPill } from "@/components/shop/designer/editorial/studio-controls";
+import { StudioOption, studioSelection } from "@/components/shop/designer/editorial/studio-controls";
+import { buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { StandardStoneOption } from "@/lib/catalog/public-catalog";
 import type { DesignStone } from "@/lib/catalog/cart-design";
@@ -69,7 +70,7 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
     {position && <div>
       <p className="mb-2 text-sm font-medium">Gemstone position</p>
       {positions.length > 1 ? <div role="group" aria-label="Gemstone position" className="flex flex-wrap gap-2">
-        {positions.map(({ slotNumber, required }) => <button key={slotNumber} type="button" className={studioPill}
+        {positions.map(({ slotNumber, required }) => <button key={slotNumber} type="button" className={studioSelection}
           aria-pressed={slotNumber === position.slotNumber} onClick={() => onSlot(slotNumber)}>
           Position {slotNumber}{required && " · Required"}
         </button>)}
@@ -86,7 +87,7 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
         </span>
         {(!valid || !positions.some((slot) => slot.slotNumber === stone.slotNumber && slot.required)) &&
           <button type="button" aria-label={`Remove gemstone from Position ${stone.slotNumber}`} onClick={() => onRemove(stone.slotNumber)}
-            className="min-h-11 shrink-0 px-1 font-semibold underline underline-offset-4">Remove</button>}
+            className={buttonVariants({ variant: "customer-danger-link", size: "customer", className: "px-2" })}>Remove</button>}
       </li>)}
     </ul>}
     {unavailable ? (pending ? <div role="status" className="space-y-2">
@@ -94,10 +95,10 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
       <div aria-hidden className="h-12 bg-ring-primary/8 motion-safe:animate-pulse" />
     </div> : <div className="text-sm">
       <p role="alert">Gemstone options are temporarily unavailable.</p>
-      <button type="button" className="min-h-10 font-semibold underline underline-offset-4" onClick={retry}>Try again</button>
+      <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })} onClick={retry}>Try again</button>
     </div>) : !position ? <div className="text-sm text-shop-muted">
       <p>Gemstones are currently unavailable for this material.</p>
-      <button type="button" className="min-h-11 font-semibold text-ring-primary underline underline-offset-4" onClick={changeMaterial}>Change material</button>
+      <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })} onClick={changeMaterial}>Change material</button>
     </div> : hasStandard && hasCertified ? <Tabs value={browsing}
       onValueChange={(value) => { if (value === "standard" || value === "certified") onCategory(value); }}>
       <TabsList aria-label="Gemstone category" variant="line"

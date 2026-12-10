@@ -49,7 +49,7 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
   const finance = summary && { label: summary.status === "ACCEPTED" ? "Confirmed quote total" : "Quoted total",
     amount: summary.totalAmount, currency: summary.currency };
   const cancellation = <OrderCancellationRequest key={`request-${order.id}`} actor="guest" orderId={order.id}
-    orderStatus={order.status} current={result.cancellation} buttonClass={buttonClass} panelClass={panelClass} />;
+    orderStatus={order.status} current={result.cancellation} panelClass={panelClass} />;
   const { paymentPrimary, handoverFirst: priorityHandover } = orderActionPresentation({
     quote: Boolean(currentQuote), payment: Boolean(showPayment), handover: handover && order.status === "READY_FOR_HANDOVER",
   });

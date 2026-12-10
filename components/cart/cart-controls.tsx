@@ -70,7 +70,7 @@ function CartOptions({ label, disabled, duplicate, share, destructive, refresh, 
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={disabled || destructiveDisabled} onClick={destructive.run}>{destructive.label}</AlertDialogAction>
+          <AlertDialogAction variant="customer-destructive" disabled={disabled || destructiveDisabled} onClick={destructive.run}>{destructive.label}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>}
@@ -118,9 +118,9 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
       <div className="w-18 sm:w-25">
       <AlertDialog onOpenChange={(open) => { if (open) setConfirmation([...selected]); }}>
         <AlertDialogTrigger asChild>
-          <Button type="button" variant="customer-tertiary" size="customer"
+          <Button type="button" variant="customer-danger-link" size="customer"
             aria-label={`Remove ${count} selected ${count === 1 ? "ring" : "rings"}`} disabled={locked || stale || count === 0 || count !== removableCount}
-            className={cn("w-full gap-1 px-1 text-xs whitespace-nowrap text-customer-error motion-safe:transition-opacity motion-safe:duration-150 sm:text-sm",
+            className={cn("w-full gap-1 px-1 text-xs sm:text-sm",
               !count && !removing && "invisible opacity-0")}>
             <Trash2 aria-hidden className="size-3.5" /> {removing ? "Removing…" : "Remove"}
           </Button>
@@ -135,7 +135,7 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep {confirmedCount === 1 ? "ring" : "rings"}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={locked || stale || selectionChanged || count !== removableCount}
+            <AlertDialogAction variant="customer-destructive" disabled={locked || stale || selectionChanged || count !== removableCount}
               onClick={() => remove(confirmation)}>
               Remove {confirmedCount} {confirmedCount === 1 ? "ring" : "rings"}
             </AlertDialogAction>

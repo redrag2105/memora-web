@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Minus, Plus, Ruler } from "lucide-react";
-import { studioPill } from "@/components/shop/designer/editorial/studio-controls";
+import { studioSelection } from "@/components/shop/designer/editorial/studio-controls";
+import { buttonVariants } from "@/components/ui/button";
 import { isStudioSize, studioSizeShortcuts } from "@/lib/catalog/studio-size";
 import { formatVND } from "@/lib/formatters";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 
-const control = `${studioPill} size-11 shrink-0 p-0`;
+const control = buttonVariants({ variant: "customer-secondary", size: "customer-icon" });
 
 export function PublishedSizePanel({ value, onChange, variant, resizeFee, updating, note }: {
   value: string;
@@ -58,7 +59,7 @@ export function PublishedSizePanel({ value, onChange, variant, resizeFee, updati
     {(!fixed || !valid) && <div ref={rail} role="group" aria-label="Suggested sizes" className="relative mx-auto mt-5 flex w-fit max-w-full gap-2 overflow-x-auto px-1 py-1">
       {sizes.map((candidate) => <button key={candidate} type="button" ref={valid && size === candidate ? selected : undefined}
         aria-pressed={valid && size === candidate} onClick={() => onChange(String(candidate))}
-        className={`${studioPill} min-w-11 shrink-0 tabular-nums`}>{candidate}</button>)}
+        className={`${studioSelection} min-w-11 shrink-0 tabular-nums`}>{candidate}</button>)}
     </div>}
     <p id={`${id}-range`} className="mt-3 text-center text-sm text-shop-muted">
       {fixed ? `Fixed size ${minSize}` : `Available sizes ${minSize}–${maxSize}`}

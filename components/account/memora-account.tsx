@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AccountField as Field, accountPrimaryButton as primaryButton, accountTextButton as textButton } from "@/components/account/account-form";
 import { buttonVariants } from "@/components/ui/button";
@@ -10,19 +9,12 @@ import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { accountClient, accountSessionChanged, getAccountSessionChannel, type SettledAccountSession } from "@/lib/account-client";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
-import { googleStartPath } from "@/lib/account-google";
-import { accountFlowHref } from "@/lib/account-destination";
-import googleMark from "./google-mark.png";
+import { AccountAuthForm, screens, type Mode } from "./account-auth-form";
 
-type Mode = "login" | "register" | "verify";
+
 type Action = Mode | "resend" | "logout" | "profile" | "phone" | "password" | "disconnect-google" | "logout-all";
 type Feedback = { kind: "error" | "status"; message: string };
 
-const screens: Record<Mode, { title: string; submit: string; pending: string }> = {
-  login: { title: "Sign in", submit: "Sign in", pending: "Signing in…" },
-  register: { title: "Create an account", submit: "Create account", pending: "Creating account…" },
-  verify: { title: "Verify your email", submit: "Verify email", pending: "Verifying…" },
-};
 const destructiveButton = buttonVariants({ variant: "customer-destructive", size: "customer" });
 const secondaryButton = buttonVariants({ variant: "customer-secondary", size: "customer" });
 
@@ -366,65 +358,9 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
             </div>
           </>
         ) : (
-          <>
-            {mode === "verify" && !feedback && <p className="mt-3 text-sm">Enter the six-digit verification code from your email.</p>}
-            <form key={mode} method="post" onSubmit={submit} aria-busy={Boolean(pending)} className="mt-6">
-              <fieldset className="grid min-w-0 gap-4" disabled={Boolean(pending) || openingGoogle}>
-                {mode === "register" && <Field label="Full name" name="fullName" autoComplete="name" maxLength={150} required />}
-                <Field
-                  label="Email address"
-                  ref={emailInput}
-                  name="email"
-                  type="email"
-                  autoComplete={mode === "verify" ? "email" : "username"}
-                  maxLength={254}
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  required
-                />
-                {mode === "verify" ? (
-                  <Field label="Verification code" name="otp" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required />
-                ) : (
-                  <Field label="Password" name="password" type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} minLength={8} maxLength={128} required />
-                )}
-                {mode === "register" && (
-                  <Field label="Confirm password" name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={128} required />
-                )}
-                <button type="submit" className={primaryButton}>
-                  {pending === mode ? screens[mode].pending : screens[mode].submit}
-                </button>
-                {mode === "verify" && (
-                  <button type="button" className={textButton} onClick={() => void resendCode()}>
-                    {pending === "resend" ? "Sending code…" : "Send another code"}
-                  </button>
-                )}
-              </fieldset>
-            </form>
-            {googleAvailable && mode !== "verify" && (
-              <form action={accountFlowHref(googleStartPath, destination)} method="post" className="mt-4" aria-busy={openingGoogle}
-                onSubmit={(event) => {
-                  if (openingGoogle || pending) { event.preventDefault(); return; }
-                  setOpeningGoogle(true);
-                }}>
-                <button type="submit" disabled={Boolean(pending) || openingGoogle}
-                  className={buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-full gap-2.5" })}>
-                  <Image src={googleMark} width={18} height={18} alt="" unoptimized />
-                  {openingGoogle ? "Opening Google…" : "Continue with Google"}
-                </button>
-              </form>
-            )}
-            <div className={cn(customerUi.actionArea, "mt-6 gap-y-1 border-t border-customer-border/25 pt-4")}>
-              {mode === "login" ? (
-                <>
-                  <Link href={accountFlowHref("/forgot-password", destination)} className={textButton}>Forgot password?</Link>
-                  <button type="button" disabled={Boolean(pending) || openingGoogle} className={textButton} onClick={() => chooseMode("register")}>Create an account</button>
-                  <button type="button" disabled={Boolean(pending) || openingGoogle} className={textButton} onClick={() => chooseMode("verify")}>Enter a verification code</button>
-                </>
-              ) : (
-                <button type="button" disabled={Boolean(pending) || openingGoogle} className={textButton} onClick={() => chooseMode("login")}>Back to sign in</button>
-              )}
-            </div>
-          </>
+          <AccountAuthForm mode={mode} pending={pending} hasFeedback={Boolean(feedback)} openingGoogle={openingGoogle}
+            setOpeningGoogle={setOpeningGoogle} email={email} emailInput={emailInput} setEmail={setEmail} submit={submit}
+            resendCode={resendCode} chooseMode={chooseMode} googleAvailable={googleAvailable} destination={destination} />
         )}
       </section>
     </main>

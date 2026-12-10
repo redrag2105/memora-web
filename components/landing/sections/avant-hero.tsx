@@ -17,6 +17,7 @@ import {
 } from "@/components/landing/landing-scroll-config";
 import { useLenis } from "@/components/landing/lenis-context";
 import { DesignCodeLookup } from "@/components/landing/design-code-lookup";
+import { buttonVariants } from "@/components/ui/button";
 import { MEMORA_DURATION, MEMORA_EASE_OUT } from "@/components/landing/memora-motion";
 
 export function AvantHero() {
@@ -225,10 +226,7 @@ export function AvantHero() {
                   data-page-transition="collection"
                   data-page-transition-color="#fffaf6"
                   href="/collection"
-                  className={cn(
-                    tw.btnPrimary,
-                    "inline-flex min-w-[220px] items-center justify-center gap-2.5 px-7 py-3.5 transition-[color,background-color,border-color,translate] motion-reduce:transition-none",
-                  )}
+                  className={buttonVariants({ variant: "customer-inverse", size: "customer-lg", className: "min-w-[220px]" })}
                 >
                   <span>Browse rings</span>
                   <ArrowUpRight

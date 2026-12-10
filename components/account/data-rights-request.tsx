@@ -9,8 +9,8 @@ import { accountSignInHref } from "@/lib/account-destination";
 import { CustomerAccess } from "@/components/ui/customer-access";
 import { buttonVariants } from "@/components/ui/button";
 
-const button = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit rounded-full" });
-const secondary = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit rounded-full" });
+const button = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit" });
+const secondary = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
 const field = "w-full min-w-0 rounded-xl border border-ring-primary/20 bg-white px-3 py-2.5 focus-visible:outline-2";
 const feedback = z.object({ error: z.string().max(300).optional(), ok: z.literal(true).optional(), requestNo: z.string().min(1).max(100).optional() });
 type RequestInput = z.infer<typeof dataRightsRequest>;

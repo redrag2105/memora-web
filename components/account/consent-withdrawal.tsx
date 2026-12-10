@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { buttonVariants } from "@/components/ui/button";
 import { z } from "zod";
 import type { consentWithdrawalReviewSchema } from "@/lib/account-orders";
 
-const action = "inline-flex w-fit rounded-full border border-ring-primary/20 px-4 py-2 text-sm font-semibold cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:cursor-default disabled:opacity-60";
+const action = buttonVariants({ variant: "customer-danger-link", size: "customer", className: "w-fit" });
 const fallback = "Withdrawal could not be confirmed. Refresh the order to check the latest consent status.";
 
 export function ConsentWithdrawal({ orderId, review, refresh }: {

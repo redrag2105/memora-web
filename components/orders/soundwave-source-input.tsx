@@ -3,10 +3,9 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Play, Square, Upload } from "lucide-react";
 import { SOUNDWAVE_SEGMENT_MS, type SoundWaveSelection } from "@/lib/soundwave-selection";
-import { tw } from "@/lib/ui/memora-tw";
-import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 
-const audioButton = "inline-flex max-w-full cursor-pointer items-center gap-2 rounded-full border border-ring-accent/45 px-4 py-2.5 text-xs hover:bg-ring-accent/10 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring-primary";
+const audioButton = buttonVariants({ variant: "customer-secondary", size: "customer", className: "focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-customer-ink" });
 
 function seconds(ms: number) {
   return (ms / 1000).toFixed(3).replace(/\.?0+$/, "") + " s";
@@ -151,7 +150,7 @@ export function SoundWaveSourceInput({ rings, onConfirm, upload }: {
               </div>
             );
           })}
-          <button type="button" className={cn(tw.btnPrimary, "inline-flex max-w-full px-4 py-2.5")}
+          <button type="button" className={buttonVariants({ variant: "customer-primary", size: "customer" })}
             disabled={upload?.pending}
             onClick={() => {
               if (upload) { stopPlayback(); setPlaying(undefined); }

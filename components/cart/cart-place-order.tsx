@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Check } from "lucide-react";
 import { z } from "zod";
 import { OrderDeliveryAddress } from "@/components/account/order-delivery-address";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { cartOrderReceipt, checkoutEmail, checkoutRecipient, type CheckoutNotice } from "@/lib/catalog/cart-order";
 import type { checkoutDeliveryReview } from "@/lib/delivery-address-lookup";
@@ -16,8 +16,7 @@ import { customerUi } from "@/lib/ui/memora-tw";
 const errorSchema = z.object({ code: z.string().optional(), error: z.string().max(250) });
 const verified = z.object({ ok: z.literal(true) });
 const field = customerUi.control;
-const action = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit rounded-full px-5" });
-const secondary = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit rounded-full" });
+const secondary = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
 const recovery = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" });
 const uncertain = "We could not confirm whether your order was placed. Retry this same order or check Orders.";
 type Recipient = z.output<typeof checkoutRecipient>;
@@ -181,7 +180,9 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
       <h2 id="checkout-details-title" className={customerUi.sectionTitle}>Order details</h2>
       {placed ? <div className="grid gap-3">
         <p role="status" className="wrap-anywhere">Order {placed.number} was placed.</p>
-        <Link href={placed.href} className={action}>View order <ArrowRight size={14} aria-hidden /></Link>
+        <Button asChild variant="customer-primary" size="customer" className="w-fit">
+          <Link href={placed.href}>View order <ArrowRight size={14} aria-hidden /></Link>
+        </Button>
       </div> : <>
         <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2" disabled={pending || stale || Boolean(retry)}>
           <legend className="pb-3 font-serif text-xl font-medium">Delivery</legend>
@@ -272,10 +273,11 @@ export function CartPlaceOrder({ scope, ticket, preP1Notice, sharedPackage, sign
           {signIn && signInHref && <Link href={signInHref} className={recovery}>Sign in again</Link>}
           {(retry || stale) && <Link href={ordersHref} className={recovery}>Check Orders</Link>}
           <div className="grid gap-2 border-t border-customer-border/35 pt-4">
-            <button type="submit" className={cn(action, "w-full sm:w-fit sm:min-w-52")} disabled={pending || Boolean(blocked)}
+            <Button type="submit" variant="customer-primary" size="customer-lg" className="w-full sm:w-fit sm:min-w-52"
+              disabled={pending || Boolean(blocked)} pending={pending && !blocked} pendingLabel="Placing order…"
               aria-describedby={blocked ? `${formId}-requirements` : undefined}>
-              {pending && !blocked ? "Placing order…" : retry ? "Retry this order" : "Place order"}
-            </button>
+              {retry ? "Retry this order" : "Place order"}
+            </Button>
             {blocked && <p id={`${formId}-requirements`} className="text-sm leading-relaxed text-customer-muted">{blocked}</p>}
           </div>
         </form>

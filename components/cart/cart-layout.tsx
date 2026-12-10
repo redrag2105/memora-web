@@ -73,7 +73,7 @@ export function CartSkeleton({ guest = false }: { guest?: boolean } = {}) {
           <Skeleton className="h-4 w-24" />
           <Skeleton className="h-6 w-20" />
         </div>
-        <Skeleton className="h-11 w-full rounded-lg" />
+        <Skeleton className="h-12 w-full rounded-(--radius-action)" />
         <Skeleton className="mx-auto h-3 w-2/3" />
       </div>
       <div aria-hidden className="h-12 border-y border-customer-border/30 bg-ring-background-warm" />
@@ -119,10 +119,10 @@ export function CartSummary({ selected, total, disabled, checking, blocker }: {
       <span className="min-w-0 text-xl font-semibold wrap-anywhere tabular-nums">{total === null || checking || disabled ? "—" : formatVND(total)}</span>
     </div>
     {href && href !== "/cart" ?
-      <Button asChild variant="customer-primary" size="customer" className="w-full">
+      <Button asChild variant="customer-primary" size="customer-lg" className="w-full">
         <Link href={href}>{label}</Link>
       </Button> :
-      <Button type="button" disabled variant="customer-primary" size="customer" className="w-full">{label}</Button>}
+      <Button type="button" disabled variant="customer-primary" size="customer-lg" className="w-full">{label}</Button>}
     <p className={cn("mt-2.5 text-center text-sm", mode === "BULK_ONLY" ? "text-customer-warning" : "text-customer-muted")}
       role="status">{helper}</p>
   </div>;

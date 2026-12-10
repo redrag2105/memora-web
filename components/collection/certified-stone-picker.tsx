@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { StudioOption, studioPill } from "@/components/shop/designer/editorial/studio-controls";
+import { StudioOption } from "@/components/shop/designer/editorial/studio-controls";
+import { buttonVariants } from "@/components/ui/button";
 import { certifiedStonePage, type CertifiedStoneView } from "@/lib/catalog/public-certified-stones";
 import type { StudioGemstonePosition } from "@/lib/catalog/studio-gemstones";
 import { formatVND } from "@/lib/formatters";
 import { useCatalogRequest } from "./use-catalog-request";
+
+const action = buttonVariants({ variant: "customer-secondary", size: "customer" });
 
 export function CertifiedStonePicker({ templateId, variantId, slotNumber, options, selected, usedCertificates, onSelect }: {
   templateId: string;
@@ -31,7 +34,7 @@ export function CertifiedStonePicker({ templateId, variantId, slotNumber, option
   </div>;
   if (failure) return <div className="space-y-2 py-2">
     <p role="alert" className="text-sm text-red-800">Certified gemstones are temporarily unavailable.</p>
-    <button type="button" className={studioPill} onClick={refresh}>Try again</button>
+    <button type="button" className={action} onClick={refresh}>Try again</button>
   </div>;
   if (!result) return null;
 
@@ -63,7 +66,7 @@ export function CertifiedStonePicker({ templateId, variantId, slotNumber, option
     </ul> : <p role="status" className="py-3 text-sm text-shop-muted">{result.withheld
       ? "Some certificates could not be verified." : result.unpriced ? "These certificates do not have a verified price yet."
         : result.total ? "No selectable certificates on this page." : "No certified gemstones available at this position."}</p>}
-    {result.nextOffset !== null && <button type="button" className={studioPill}
+    {result.nextOffset !== null && <button type="button" className={action}
       onClick={() => setOffset(result.nextOffset ?? 0)}>Next stones</button>}
   </div>;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { accountSignInHref } from "@/lib/account-destination";
@@ -28,7 +29,8 @@ const endpoint = "/api/account/orders/placement-check";
 const unavailable = "Placement information is temporarily unavailable. Please try again.";
 const signInMessage = "Sign in to check placement for this ring.";
 const errorSchema = z.object({ error: z.string().min(1).max(300) });
-const buttonClass = "inline-flex w-fit cursor-pointer items-center rounded-full border border-ring-primary/20 bg-white px-4 py-2.5 text-sm font-semibold transition-colors hover:border-ring-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:cursor-default disabled:opacity-60";
+const buttonClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
+const primaryAction = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit" });
 const inputClass = "mt-1 block w-full rounded-lg border border-ring-primary/20 bg-white px-3 py-2 text-base text-ring-primary focus-visible:outline-2 focus-visible:outline-ring-primary";
 const numberFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 20 });
 
@@ -240,7 +242,7 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId }: {
                   <button type="submit" className={buttonClass}>
                     {check.state === "checking" ? "Checking placement…" : "Check placement"}
                   </button>
-                  {context.view.canSave && <button type="submit" value="save" className={buttonClass}>
+                  {context.view.canSave && <button type="submit" value="save" className={primaryAction}>
                     {check.state === "saving" ? "Saving placement…" : "Save to this ring"}
                   </button>}
                 </div>

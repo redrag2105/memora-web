@@ -6,7 +6,8 @@ import { accountClient } from "@/lib/account-client";
 import {
   placementCheckResultSchema, soundwavePlacementCheckInput, soundwavePlacementCheckViewSchema,
 } from "@/lib/account-placement-check";
-import { primaryAction } from "./orders/order-actions";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Context = z.output<typeof soundwavePlacementCheckViewSchema>;
 type Result = z.output<typeof placementCheckResultSchema>;
@@ -116,7 +117,12 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass,
 
   return (
     <section className="mt-4 border-t border-ring-primary/12 pt-4" aria-label="SoundWave engraving settings">
-      {!context ? (
+      {!context && pending === "load" ? <div className="grid gap-3" role="status">
+        <span className="sr-only">Loading SoundWave settings…</span>
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-11 w-40" />
+      </div> : !context ? (
         <button type="button" disabled={pending !== null} className={buttonClass} onClick={() => void run()}>
           {pending === "load" ? "Loading SoundWave settings…" : "Open SoundWave settings"}
         </button>
@@ -152,10 +158,9 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, buttonClass,
               </fieldset>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="submit" className={buttonClass}>{pending === "check" ? "Checking settings…" : "Check settings"}</button>
-              {context.canSave && <button type="submit" value="save" className={primaryAction} disabled={!checked}>
-                {pending === "save" ? "Saving settings…" : "Save settings"}
-              </button>}
+              <Button type="submit" variant="customer-secondary" size="customer" pending={pending === "check"} pendingLabel="Checking settings…">Check settings</Button>
+              {context.canSave && <Button type="submit" value="save" variant="customer-primary" size="customer" disabled={!checked}
+                pending={pending === "save"} pendingLabel="Saving settings…">Save settings</Button>}
             </div>
           </fieldset>
         </form>

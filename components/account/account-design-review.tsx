@@ -8,7 +8,7 @@ import type { AccountRingHistory } from "@/lib/account-orders";
 import { accountClient } from "@/lib/account-client";
 import { cn } from "@/lib/utils";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { primaryAction } from "./orders/order-actions";
+import { destructiveAction, primaryAction } from "./orders/order-actions";
 
 const endpoint = "/api/account/orders/design-review";
 const failure = z.object({ error: z.string().max(300) });
@@ -129,7 +129,7 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
         onClick={() => void run("preview")}><Eye size={16} aria-hidden /> {busy === "preview" ? "Loading preview…" : "View engraving"}</button>}
       {canOpen && <button type="button" className={buttonClass} disabled={Boolean(busy || refreshRequired)}
         onClick={() => void run("open")}>{busy === "open" ? "Opening draft…" : design.canOpenRequestedRevision ? "Make requested changes" : "Revise design"}</button>}
-      {design.canDiscardDraft && !design.locked && !pending && <button type="button" className={buttonClass} disabled={Boolean(busy || refreshRequired)}
+      {design.canDiscardDraft && !design.locked && !pending && <button type="button" className={destructiveAction} disabled={Boolean(busy || refreshRequired)}
         onClick={() => setPending("discard")}>Discard draft</button>}
     </div>
     {asset && <figure className="grid gap-3 border-y border-ring-primary/12 bg-ring-background-warm p-4 sm:p-6">
@@ -158,7 +158,8 @@ export function AccountDesignReview({ order, ring, version, design, buttonClass,
           : `Memora will use version ${version.versionNo} for the final quote.`}</AlertDialogDescription>
         <AlertDialogFooter>
           <AlertDialogCancel>Back to design</AlertDialogCancel>
-          <AlertDialogAction disabled={Boolean(busy || refreshRequired) || (pending === "confirm" && !loaded)}
+          <AlertDialogAction variant={pending === "discard" ? "customer-destructive" : "customer-primary"}
+            disabled={Boolean(busy || refreshRequired) || (pending === "confirm" && !loaded)}
             onClick={() => { if (pending) void run(pending); }}>{pending === "discard" ? "Discard draft" : "Confirm this version"}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

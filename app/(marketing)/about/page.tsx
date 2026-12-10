@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import { SiteFooter } from "@/components/ui/site-footer";
 import {
   AboutHero,
@@ -36,13 +37,13 @@ export default function AboutPage() {
             <div className="mt-10 flex flex-col justify-center gap-4 sm:flex-row">
               <Link
                 href="/collection"
-                className={cn(tw.btnPrimary, "inline-flex px-10 py-4")}
+                className={buttonVariants({ variant: "customer-inverse", size: "customer-lg" })}
               >
                 View Collection
               </Link>
               <Link
                 href="/#atelier"
-                className={cn(tw.btnOutline, "inline-flex px-10 py-4")}
+                className={buttonVariants({ variant: "customer-inverse-secondary", size: "customer-lg" })}
               >
                 Find an atelier
               </Link>

@@ -2,8 +2,10 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { orderPaymentView, type OrderPaymentView } from "@/lib/order-payment";
-import { actionClass, primaryAction, orderTime, label } from "./orders/account-order-records";
+import { actionClass, orderTime, label } from "./orders/account-order-records";
 import { orderMoney } from "./orders/order-detail-layout";
 
 const failure = z.object({ error: z.string().min(1).max(250) });
@@ -94,7 +96,8 @@ export function OrderPayOsPayment({ orderId, scope, buttonClass, dedicated, dead
   return <div className={dedicated ? "grid gap-3" : "mt-3 grid w-fit max-w-full gap-2"} aria-busy={pending}>
     {dedicated && pending && !view && <div role="status" className="grid gap-3 border-b border-customer-border/35 pb-5">
       <span className="text-sm text-customer-muted">Checking the current payment…</span>
-      <span aria-hidden className="h-10 w-40 bg-customer-disabled motion-safe:animate-pulse" />
+      <Skeleton className="h-10 w-40" />
+      <Skeleton className="mt-2 h-11 w-48 rounded-(--radius-action)" />
     </div>}
     {view?.state === "review" && <>
       {dedicated ? <div className="grid gap-2 border-b border-customer-border/35 pb-5" aria-live="polite">
@@ -103,9 +106,10 @@ export function OrderPayOsPayment({ orderId, scope, buttonClass, dedicated, dead
         <p className="text-sm text-customer-muted">Amount due · PayOS</p>
         {expiresAt && <p className="text-sm">Due <time dateTime={expiresAt}>{orderTime.format(new Date(expiresAt))}</time> (Vietnam time)</p>}
       </div> : <p role="status" className="text-sm">{label(view.stage)} · {orderMoney(view.amount, "VND")}</p>}
-      <button type="button" className={dedicated ? primaryAction : buttonClass} disabled={pending} onClick={() => void load(view.snapshot)}>
-        {pending ? "Checking PayOS…" : view.pending ? "Resume PayOS payment" : "Continue to PayOS"}
-      </button>
+      <Button type="button" variant="customer-primary" size="customer" className="w-fit" pending={pending}
+        pendingLabel="Checking PayOS…" onClick={() => void load(view.snapshot)}>
+        {view.pending ? "Resume PayOS payment" : "Continue to PayOS"}
+      </Button>
     </>}
     {view?.state === "unavailable" && <p role="status" className="text-sm">There is no online payment available for this order right now.</p>}
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}

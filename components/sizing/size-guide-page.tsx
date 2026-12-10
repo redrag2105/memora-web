@@ -12,6 +12,7 @@ import { MemoraLogo } from "@/components/ui/memora-logo";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 
 type MeasureMode = "diameter" | "circumference";
 
@@ -340,20 +341,14 @@ export function SizeGuidePage() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/collection"
-              className={cn(
-                tw.btnPrimary,
-                "inline-flex items-center gap-2 px-7 py-3.5 text-[11px] tracking-[0.32em] md:text-xs",
-              )}
+              className={buttonVariants({ variant: "customer-primary", size: "customer-lg" })}
             >
               Collection
               <ArrowUpRight className="size-4" strokeWidth={1.7} aria-hidden />
             </Link>
             <Link
               href="/#atelier"
-              className={cn(
-                tw.btnOutline,
-                "inline-flex px-7 py-3.5 text-[11px] tracking-[0.32em] md:text-xs",
-              )}
+              className={buttonVariants({ variant: "customer-secondary", size: "customer-lg" })}
             >
               Find an atelier
             </Link>

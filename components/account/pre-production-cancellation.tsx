@@ -86,7 +86,7 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep order</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => void cancelOrder()}>Cancel order</AlertDialogAction>
+            <AlertDialogAction variant="customer-destructive" onClick={() => void cancelOrder()}>Cancel order</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>}

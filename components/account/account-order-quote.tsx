@@ -10,6 +10,8 @@ import {
 import type { AccountQuoteSummary } from "@/lib/account-order-quote";
 import { finalQuoteRejectionInput, finalQuoteRejectionReceipt } from "@/lib/final-quote-rejection";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { actionClass } from "./orders/order-actions";
 import { QuoteBreakdown, ReviewConfiguration } from "./orders/quote-document";
 import { openOrderTask } from "./orders/order-gallery-navigation";
@@ -214,7 +216,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
             {quote.issuedAt ? "Issued" : "Created"} <time dateTime={recordedAt}>{formatTime.format(new Date(recordedAt))}</time> (Vietnam time)
           </p>
         </div>
-        <button type="button" className={`${dedicated ? actionClass : buttonClass} disabled:cursor-default disabled:opacity-60`}
+        <button type="button" className={dedicated ? actionClass : buttonClass}
           disabled={view.state === "loading" || waiting || requiresStatusCheck} onClick={() => void readQuote()}
           aria-label={`${actionLabel} for ${quote.quoteNo}, version ${quote.versionNo}`}>
           {actionLabel}
@@ -222,7 +224,12 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
       </div>
       <div aria-busy={view.state === "loading"}>
         {stale && <p role="alert" className="text-sm text-customer-error">Refresh this quote before making changes.</p>}
-        {view.state === "loading" && <p className="mt-2 text-sm" role="status">Loading quote details…</p>}
+        {view.state === "loading" && <div className="mt-3 grid gap-3 border-y border-customer-border/35 py-4" role="status">
+          <span className="sr-only">Loading quote details…</span>
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-5 w-1/2" />
+          <Skeleton className="h-8 w-36 justify-self-end" />
+        </div>}
         {view.state === "error" && <p className="mt-2 text-sm text-red-800" role="alert">{view.message}</p>}
         {detail && <QuoteBreakdown detail={detail} />}
       </div>
@@ -234,7 +241,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
               onChange={(event) => setAcknowledged(event.target.checked)} />
             I approve this final quote and ring configuration
           </label>
-          <button type="button" className={`${buttonClass} justify-self-start disabled:cursor-default disabled:opacity-60`}
+          <button type="button" className={`${buttonClass} justify-self-start`}
             disabled={stale || !acknowledged || waiting} onClick={() => void confirmQuote(review.snapshot)}>
             Confirm final quote
           </button>
@@ -270,9 +277,8 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
           <p className="text-xs text-customer-muted">{reason.length}/1000</p>
           {stale && <p role="alert">Refresh the quote to continue.</p>}
           <div className="flex flex-wrap gap-2">
-            <button className={`${buttonClass} disabled:opacity-60`} type="submit" disabled={stale || waiting || !reason.trim()}>
-              {waiting ? "Sending…" : "Send feedback"}
-            </button>
+            <Button type="submit" variant="customer-primary" size="customer" disabled={stale || !reason.trim()}
+              pending={waiting} pendingLabel="Sending…">Send feedback</Button>
             <button className={actionClass} type="button" disabled={waiting} onClick={() => {
               setReason("");
               setDecline({ state: "closed" });
@@ -294,7 +300,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
       {requiresStatusCheck && (
         <div className="mt-3 grid justify-items-start gap-2 text-sm">
           <p role="status">{waiting ? "Checking confirmation status…" : uncertain}</p>
-          <button type="button" className={`${buttonClass} disabled:opacity-60`} disabled={waiting}
+          <button type="button" className={actionClass} disabled={waiting}
             onClick={() => void readQuote(confirmation.snapshot)}>Check confirmation status</button>
         </div>
       )}

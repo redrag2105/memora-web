@@ -3,7 +3,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { actionClass } from "./order-actions";
 
-const primaryButton = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit rounded-full" });
+const primaryButton = buttonVariants({ variant: "customer-primary", size: "customer", className: "w-fit" });
 
 export function GuestOrderVerification({ step, heading, pending, submit, reset }: {
   step: "email" | "otp"; heading: Ref<HTMLHeadingElement>; pending: boolean;

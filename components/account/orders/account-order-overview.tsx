@@ -43,7 +43,7 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   const finance = invoice ? { label: "Invoice total", amount: invoice.totalAmount, currency: invoice.currency }
     : result.nextPayment.state === "ready" ? { label: "Quoted total", amount: result.nextPayment.value.orderTotal, currency: result.nextPayment.value.currency } : undefined;
   const cancellation = <OrderCancellationRequest key={`request-${order.id}`} actor="account" orderId={order.id}
-    orderStatus={order.status} current={result.cancellation} buttonClass={actionClass} panelClass={detailSection} />;
+    orderStatus={order.status} current={result.cancellation} panelClass={detailSection} />;
   const receiving = handover && <OrderHandover order={order} scope="account" pickupAvailable={result.storeHandoverStatusAvailable} buttonClass={actionClass} />;
   const productionProof = authorization && <OrderProductionAuthorization key={`production-${order.id}`} orderId={order.id} scope="account"
     buttonClass={actionClass} panelClass={detailSection} />;

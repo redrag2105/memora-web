@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Info, Ticket } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
@@ -71,7 +72,8 @@ function DesignCodeInfo() {
     }}>
       <PopoverTrigger asChild>
         <button type="button" aria-label="How to use a Design Code"
-          className={cn(customerUi.focus, "relative z-10 col-start-3 row-start-1 grid size-11 cursor-pointer items-center justify-start rounded-full pl-1 text-customer-secondary hover:text-customer-ink")}
+          className={buttonVariants({ variant: "customer-icon", size: "customer-icon",
+            className: "relative z-10 col-start-3 row-start-1 justify-start pl-1 text-customer-secondary" })}
           onPointerEnter={(event) => { if (event.pointerType === "mouse") reveal(); }}
           onPointerLeave={(event) => {
             if (event.pointerType === "mouse" && !event.currentTarget.matches(":focus-visible")) leave();

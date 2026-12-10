@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { ringDraftView, type ringDraftPatch } from "@/lib/account-ring-draft";
+import { Button } from "@/components/ui/button";
+import { actionClass } from "./orders/order-actions";
 
 const endpoint = "/api/account/orders/ring-draft";
 const failure = z.object({ error: z.string().max(300), code: z.literal("VERSION_CONTENT_CHANGED").optional() });
@@ -126,8 +128,8 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
         Include Digital Memory
       </label>
       <div className="flex flex-wrap gap-2">
-        {!stale && <button type="submit" className={buttonClass} disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>}
-        <button type="button" className={buttonClass} disabled={pending} onClick={() => {
+        {!stale && <Button type="submit" variant="customer-primary" size="customer" pending={pending} pendingLabel="Saving…">Save changes</Button>}
+        <button type="button" className={actionClass} disabled={pending} onClick={() => {
           if (reloadDraft || revisionChanged) {
             void run();
             return;

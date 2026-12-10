@@ -6,6 +6,7 @@ import { SiteFooter } from "@/components/ui/site-footer";
 import { RingDesigner } from "@/components/shop/ring-designer";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 import type { CatalogGemstone, CatalogMaterial } from "@/types/catalog";
 
 type RingStudioPageProps = {
@@ -40,7 +41,7 @@ export function RingStudioPage({
           </p>
           <Link
             href="/collection"
-            className={cn(tw.btnPrimary, "inline-flex px-8 py-3")}
+            className={buttonVariants({ variant: "customer-primary", size: "customer-lg" })}
           >
             Browse collections
           </Link>
@@ -64,7 +65,7 @@ export function RingStudioPage({
           </p>
           <Link
             href="/collection"
-            className={cn(tw.btnPrimary, "inline-flex px-8 py-3")}
+            className={buttonVariants({ variant: "customer-primary", size: "customer-lg" })}
           >
             Browse collections
           </Link>

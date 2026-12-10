@@ -1,6 +1,6 @@
 "use client";
 
-import { tw } from "@/lib/ui/memora-tw";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { useRef } from "react";
@@ -31,35 +31,28 @@ export function MagneticButton({
   const buttonRef = useRef<HTMLButtonElement>(null);
   useMagneticEffect(buttonRef, 0.4);
 
-  const baseStyles =
-    "magnetic-btn relative inline-flex items-center justify-center gap-3 font-medium transition-all duration-300 rounded-sm overflow-hidden group cursor-pointer";
-
   const variants = {
-    primary: tw.btnPrimary,
-    secondary: "bg-ring-accent text-ring-secondary hover:opacity-90",
-    outline: tw.btnOutline,
-    ghost: "text-ring-primary hover:bg-ring-primary/5",
-  };
+    primary: "customer-primary",
+    secondary: "customer-secondary",
+    outline: "customer-secondary",
+    ghost: "customer-tertiary",
+  } as const;
 
   const sizes = {
-    sm: "px-6 py-3 text-sm",
-    md: "px-8 py-4 text-base",
-    lg: "px-10 py-4 text-base md:px-12 md:py-5",
-  };
+    sm: "customer-sm",
+    md: "customer",
+    lg: "customer-lg",
+  } as const;
 
   return (
-    <button
+    <Button
       ref={buttonRef}
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
       style={style}
-      className={cn(
-        baseStyles,
-        variants[variant],
-        sizes[size],
-        className,
-        disabled && "cursor-not-allowed opacity-70",
-      )}
+      variant={variants[variant]}
+      size={sizes[size]}
+      className={cn("magnetic-btn group relative overflow-hidden", className)}
     >
       {showIcon ? (
         <>
@@ -76,6 +69,6 @@ export function MagneticButton({
           {children}
         </span>
       )}
-    </button>
+    </Button>
   );
 }

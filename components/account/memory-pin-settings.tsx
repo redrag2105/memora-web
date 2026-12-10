@@ -1,5 +1,7 @@
 "use client";
 
+import { Button, buttonVariants } from "@/components/ui/button";
+
 import { useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { withAccountSessionLock } from "@/lib/account-client";
@@ -90,19 +92,23 @@ export function MemoryPinSettings({
           {hasPin && <PinField label="Current PIN" name="currentPin" />}
           <PinField label="New PIN" name="pin" />
           <PinField label="Confirm new PIN" name="confirmPin" />
-          <button
+          <Button
             type="submit"
-            className="w-fit cursor-pointer rounded-full bg-ring-primary px-4 py-2.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ring-primary disabled:opacity-60"
+            variant="customer-primary"
+            size="customer"
+            pending={pending}
+            pendingLabel="Saving PIN…"
+            className="w-fit"
           >
-            {pending ? "Saving PIN…" : "Save PIN"}
-          </button>
+            Save PIN
+          </Button>
         </fieldset>
       </form>
       {feedback?.kind === "success" && <p role="status" className="mt-3 text-sm">{feedback.message}</p>}
       {feedback?.kind === "error" && (
         <div className="mt-3 text-sm">
           <p role="alert" className="text-red-800">{feedback.message}</p>
-          <button type="button" onClick={onRefresh} className="mt-2 cursor-pointer font-semibold underline underline-offset-4">Refresh card</button>
+          <button type="button" onClick={onRefresh} className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "mt-2 px-2" })}>Refresh card</button>
         </div>
       )}
     </details>

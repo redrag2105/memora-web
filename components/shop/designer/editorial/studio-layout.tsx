@@ -6,10 +6,12 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ArrowLeft, Ellipsis, Plus, ShoppingBag } from "lucide-react";
 import { MemoraLogo } from "@/components/ui/memora-logo";
+import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { cn } from "@/lib/utils";
 import type { PublicRingStudioStep } from "@/components/collection/public-ring-estimate";
+import { studioSelection } from "./studio-controls";
 
 gsap.registerPlugin(useGSAP);
 
@@ -24,8 +26,9 @@ export const studioSteps = [
 export const studioGrid = "grid min-h-0 min-w-0 grid-cols-1 min-[768px]:grid-cols-[minmax(0,1fr)_minmax(21rem,42%)] min-[768px]:max-[1119px]:[@media(min-height:560px)]:grid-rows-[auto_minmax(0,1fr)] min-[1120px]:grid-cols-[clamp(15.25rem,18vw,18rem)_minmax(0,1fr)_clamp(22rem,32vw,29rem)]";
 export const studioWorkspace = "bg-[radial-gradient(ellipse_at_43%_34%,var(--color-ring-background)_8%,var(--color-ring-background-warm)_65%,#e6dace_100%)]";
 export const studioViewport = "min-h-dvh min-[768px]:[@media(min-height:560px)]:h-dvh";
-const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary";
-const headerButton = cn(focus, "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 px-2.5 text-xs font-medium sm:px-3 sm:text-sm");
+const headerLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "shrink-0 gap-1.5 px-2.5 text-[13px] no-underline sm:px-3 sm:text-sm" });
+const addRing = buttonVariants({ variant: "customer-secondary", size: "customer", className: "shrink-0 px-2.5" });
+const ringOptions = buttonVariants({ variant: "customer-icon", size: "customer-icon" });
 
 export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy, showRings, onSelect, onAdd, onRemove }: {
   back: { href: string; label: string };
@@ -41,7 +44,7 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
   onRemove?: () => void;
 }) {
   return <header data-studio-header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-ring-primary/15 px-3 sm:px-6 min-[1120px]:min-h-18">
-    <Link href={back.href} aria-label={back.label} className={cn(headerButton, "justify-self-start px-0")}>
+    <Link href={back.href} aria-label={back.label} className={cn(headerLink, "justify-self-start px-2")}>
       <ArrowLeft size={17} aria-hidden /><span className="hidden min-[375px]:inline">{back.label}</span>
     </Link>
     <MemoraLogo showMark={false} className="py-4 [&_.font-serif]:text-2xl [&_.font-serif]:text-ring-primary" />
@@ -51,21 +54,21 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
         className="col-span-3 row-start-2 flex flex-wrap items-center justify-center gap-1 border-t border-ring-primary/10 py-1 min-[768px]:flex-nowrap min-[768px]:justify-end min-[768px]:border-0 min-[768px]:py-0">
         {rings.map(({ id, name, status }, index) => <button key={id} type="button" disabled={busy}
           aria-label={`Ring 0${index + 1}, ${name}, ${status}`} title={`${name} · ${status}`} aria-pressed={id === activeId}
-          onClick={() => onSelect(id)} className={cn(headerButton, "border-b border-transparent whitespace-nowrap aria-pressed:border-ring-primary aria-pressed:font-semibold enabled:hover:bg-ring-primary/5 disabled:opacity-60")}>
+          onClick={() => onSelect(id)} className={cn(studioSelection, "border-transparent whitespace-nowrap aria-pressed:border-ring-primary/50 aria-pressed:bg-customer-disabled aria-pressed:font-semibold aria-pressed:text-customer-ink aria-pressed:enabled:hover:bg-customer-disabled")}>
           Ring 0{index + 1}
         </button>)}
-        {onAdd && <button type="button" onClick={onAdd} className={cn(headerButton, "border border-ring-primary/25 whitespace-nowrap hover:bg-ring-primary/5")}>
+        {onAdd && <button type="button" onClick={onAdd} className={addRing}>
           <Plus size={15} aria-hidden /> Add second ring
         </button>}
         {onRemove && <DropdownMenu>
-          <DropdownMenuTrigger type="button" aria-label="Ring options" title="Ring options" className={cn(headerButton, "hover:bg-ring-primary/5")}><Ellipsis size={19} /></DropdownMenuTrigger>
+          <DropdownMenuTrigger type="button" aria-label="Ring options" title="Ring options" className={ringOptions}><Ellipsis size={19} /></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onRemove}>Remove Ring 02 from Studio</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>}
       </div>}
       <Link ref={cartRef} href={cart} aria-label={count ? `Cart, ${count} selected rings` : "Open cart"}
-        className={cn(headerButton, "relative col-start-3 row-start-1 justify-self-end whitespace-nowrap hover:bg-ring-primary/5")}>
+        className={cn(headerLink, "relative col-start-3 row-start-1 justify-self-end whitespace-nowrap")}>
         <ShoppingBag size={17} aria-hidden /><span className="hidden min-[900px]:inline">Cart</span>{count > 0 && <span aria-hidden>{count}</span>}
       </Link>
     </div>

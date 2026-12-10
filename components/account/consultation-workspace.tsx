@@ -1,5 +1,7 @@
 "use client";
 
+import { buttonVariants } from "@/components/ui/button";
+
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccountConsultation } from "@/components/account/account-consultation";
 import { accountClient } from "@/lib/account-client";
@@ -8,7 +10,8 @@ import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 
 type Audience = "account" | "guest";
 
-const accessLink = "inline-flex min-h-9 items-center rounded-full border border-transparent px-3 text-xs font-semibold no-underline transition-colors hover:bg-white/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary aria-[current=page]:border-ring-accent/35 aria-[current=page]:bg-white/75 motion-reduce:transition-none";
+const accessLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className:
+  "px-3 no-underline aria-[current=page]:border-ring-accent/55 aria-[current=page]:bg-customer-elevated" });
 
 export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onViewChange, onReady, loadingInParent = false }: {
   view?: Audience;
@@ -87,7 +90,7 @@ export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onVi
             const label = mode === "guest" ? "As a guest" : "With your account";
             const current = audience === mode ? "page" : undefined;
             return <button key={mode} type="button" onClick={() => switchAudience(mode)}
-              aria-current={current} className={`cursor-pointer ${accessLink}`}>{label}</button>;
+              aria-current={current} className={accessLink}>{label}</button>;
           })}
         </nav>
       )}

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { OrderCancellationStatus } from "@/components/account/order-cancellation-status";
+import { destructiveAction, primaryAction, secondaryAction } from "./orders/order-actions";
 import type { AccountOrderView } from "@/lib/account-orders";
 import {
   cancellationCommandResponse, cancellationReason, cancellationReviewResponse, paidPreLockCancellationStatus, postLockCancellationOrderStatus,
@@ -9,12 +10,11 @@ import {
 
 type Cancellation = NonNullable<AccountOrderView["cancellation"]>;
 
-export function OrderCancellationRequest({ actor, orderId, orderStatus, current, buttonClass, panelClass }: {
+export function OrderCancellationRequest({ actor, orderId, orderStatus, current, panelClass }: {
   actor: "account" | "guest";
   orderId: string;
   orderStatus: string;
   current?: Cancellation;
-  buttonClass: string;
   panelClass: string;
 }) {
   const reasonId = useId();
@@ -117,11 +117,11 @@ export function OrderCancellationRequest({ actor, orderId, orderStatus, current,
                 </label>)}
               </fieldset>}
               <div className="mt-3 flex flex-wrap gap-2">
-                <button type="submit" className={buttonClass} disabled={busy || !reason.trim() || (refundChoices?.selectionRequired && !refundDestination)}>{busy ? "Sending request…" : "Send request"}</button>
-                <button type="button" className={buttonClass} disabled={busy} onClick={() => setOpened(false)}>Keep order</button>
+                <button type="submit" className={primaryAction} disabled={busy || !reason.trim() || (refundChoices?.selectionRequired && !refundDestination)}>{busy ? "Sending request…" : "Send request"}</button>
+                <button type="button" className={secondaryAction} disabled={busy} onClick={() => setOpened(false)}>Keep order</button>
               </div>
             </form>
-          ) : <button type="button" className={buttonClass} onClick={() => setOpened(true)}>Request cancellation</button>}
+          ) : <button type="button" className={destructiveAction} onClick={() => setOpened(true)}>Request cancellation</button>}
         </section>
       )}
     </>

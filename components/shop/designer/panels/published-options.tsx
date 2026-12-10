@@ -1,4 +1,5 @@
 import { StudioOption } from "@/components/shop/designer/editorial/studio-controls";
+import { buttonVariants } from "@/components/ui/button";
 import { BIO_OPTIONS, type BioOption } from "@/components/shop-3d/ring-studio-config";
 import { formatVND } from "@/lib/formatters";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
@@ -56,7 +57,7 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
             : planUnpriced ? "Price not published yet" : "Price unavailable"}</span>}
           <span className="mt-1 block text-shop-muted">Up to two services per 12 months, starting after handover.</span></span>
       </label>
-      {retryPlan && <button type="button" onClick={retryPlan} className="min-h-10 text-sm font-semibold underline underline-offset-4">Retry plan price</button>}
+      {retryPlan && <button type="button" onClick={retryPlan} className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })}>Retry plan price</button>}
     </section>
   </div>;
 }
