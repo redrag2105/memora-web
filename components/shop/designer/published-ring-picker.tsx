@@ -15,6 +15,9 @@ import { ensureGuestSession } from "@/lib/guest-session-client";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { cn } from "@/lib/utils";
 import { pressable } from "./constants";
+import { sameStudioOwner, type StudioOwner } from "./use-studio-owner";
+import { cartDesignEditor } from "@/lib/catalog/cart-design";
+import { seedStudioStones } from "@/lib/catalog/studio-draft";
 
 export type StudioSavedRing = {
   draftId: string;
@@ -41,7 +44,7 @@ const collectionMetal: Record<StudioCollection["material"], string> = {
   WG14K: "White Gold 14K", WG18K: "White Gold 18K", YG18K: "Yellow Gold 18K", RG18K: "Rose Gold 18K", PT950: "Platinum 950",
 };
 
-async function loadSavedRings(signal: AbortSignal): Promise<StudioSavedRing[]> {
+export async function loadSavedRings(signal: AbortSignal, owner?: StudioOwner): Promise<StudioSavedRing[]> {
   async function guest() {
     await ensureGuestSession(signal);
     const cart = await loadGuestCart(signal);
@@ -58,6 +61,7 @@ async function loadSavedRings(signal: AbortSignal): Promise<StudioSavedRing[]> {
     }));
   }
   return withCurrentAccountSession(async (session) => {
+    if (owner && !sameStudioOwner(owner, session)) throw new Error("The account changed. Reopen Studio to continue.");
     if (session.state === "signed-out") return guest();
     const response = await fetch("/api/account/cart", { signal, cache: "no-store" });
     if (!response.ok) throw new Error("Cart unavailable");
@@ -74,10 +78,30 @@ async function loadSavedRings(signal: AbortSignal): Promise<StudioSavedRing[]> {
   });
 }
 
-export function PublishedRingPicker({ chapter, templateCode, excludeDraftId, onClose, onPick, onPickSaved, restoreFocus }: {
+export function verifySavedRingCertificates(ring: StudioSavedRing, signal: AbortSignal, owner?: StudioOwner) {
+  if (ring.certificateIds || ring.issue) return Promise.resolve(ring);
+  return withCurrentAccountSession(async (session) => {
+    const scope = session.state === "signed-in" ? "account" : "guest";
+    if (owner && !sameStudioOwner(owner, session)) throw new Error("The account changed. Reopen Studio to continue.");
+    const response = await fetch(`/api/${scope}/cart/design?draft=${ring.draftId}`, {
+      credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+    });
+    if (!response.ok) throw new Error("This saved ring could not be verified. Check your cart.");
+    const { ring: catalog, seed } = cartDesignEditor.parse(await response.json());
+    if (seed.draftId !== ring.draftId || (ring.templateCode && catalog.templateCode !== ring.templateCode) ||
+        seed.targetSize !== Number(ring.size) || publicRingPackageNames[seed.personalizationPackage] !== ring.packageLabel) {
+      throw new Error("This saved ring has changed. Reopen it from your cart.");
+    }
+    return { ...ring, templateCode: catalog.templateCode,
+      certificateIds: seedStudioStones(seed).flatMap((stone) => stone.kind === "certified" ? [stone.id] : []) };
+  });
+}
+
+export function PublishedRingPicker({ chapter, templateCode, excludeDraftId, owner, onClose, onPick, onPickSaved, restoreFocus }: {
   chapter?: StudioChapter;
   templateCode?: string;
   excludeDraftId?: string;
+  owner?: StudioOwner;
   onClose: () => void;
   onPick: (ring: StudioRing) => void;
   onPickSaved: (ring: StudioSavedRing) => void;
@@ -99,7 +123,7 @@ export function PublishedRingPicker({ chapter, templateCode, excludeDraftId, onC
     async function load() {
       try {
         if (mode === "cart") {
-          const rings = await loadSavedRings(signal);
+          const rings = await loadSavedRings(signal, owner);
           if (!signal.aborted) setResult({ mode, rings });
         } else if (mode) {
           const query = mode === "collection" && chapter ? `?chapter=${chapter}` : "";
@@ -116,7 +140,7 @@ export function PublishedRingPicker({ chapter, templateCode, excludeDraftId, onC
     }
     void load();
     return () => controller.abort();
-  }, [mode, chapter, templateCode, attempt]);
+  }, [mode, chapter, templateCode, attempt, owner]);
 
   useEffect(() => () => read.current?.abort(), []);
 
@@ -148,6 +172,25 @@ export function PublishedRingPicker({ chapter, templateCode, excludeDraftId, onC
       } else if (!controller.signal.aborted) {
         setPickError(true);
       }
+    } catch {
+      if (!controller.signal.aborted) setPickError(true);
+    } finally {
+      if (read.current === controller && !controller.signal.aborted) {
+        read.current = null;
+        setPicking(undefined);
+      }
+    }
+  }
+
+  async function chooseSaved(ring: StudioSavedRing) {
+    if (read.current) return;
+    const controller = new AbortController();
+    read.current = controller;
+    setPicking(ring.draftId);
+    setPickError(false);
+    try {
+      const saved = await verifySavedRingCertificates(ring, AbortSignal.any([controller.signal, AbortSignal.timeout(18_000)]), owner);
+      if (!controller.signal.aborted) onPickSaved(saved);
     } catch {
       if (!controller.signal.aborted) setPickError(true);
     } finally {
@@ -197,7 +240,8 @@ export function PublishedRingPicker({ chapter, templateCode, excludeDraftId, onC
           <button type="button" className={pickerLink} onClick={() => { setResult(undefined); setAttempt(attempt + 1); }}>Try again</button>
         </p>}
         {result?.mode === "cart" && (savedRings.length ? savedRings.map((ring) =>
-          <button key={ring.draftId} type="button" className={rowClass} onClick={() => onPickSaved(ring)}>
+          <button key={ring.draftId} type="button" className={rowClass} onClick={() => void chooseSaved(ring)}
+            disabled={Boolean(picking)} aria-busy={picking === ring.draftId}>
             <span className="min-w-0 flex-1"><span className="block wrap-anywhere font-serif text-xl">{ring.name}</span>
               <span className="text-sm text-shop-muted">{ring.material} · Size {ring.size} · {ring.packageLabel}</span></span>
             <ChevronRight size={18} className="shrink-0 text-ring-accent" aria-hidden />

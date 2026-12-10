@@ -2,6 +2,15 @@
 
 Updated 2026-12-10. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
+- Phase 03.3B applies PBR relief on the authored engraving surface. Strict audit and WebGL exercised five GLBs and 18 official samples. All 527 tests and the production build passed. Chromium verified retained Sapphire, delayed style changes and two-ring isolation. Physical GPU and manufacturing checks remain open. [A/B report](STUDIO_ENGRAVING_REALISM_REPORT.md)
+
+## Studio save and recovery · Phase 03.3
+
+- Studio saves device drafts and confirmed Cart designs through separate actions. The owner-scoped workspace preserves partial configuration, ring order, style, and progress. The leave dialog protects edits and replays the intended destination.
+- Exact Cart receipts clear the corresponding unsaved ring. Partial or uncertain writes keep the outstanding workspace. Draft updates still depend on the BFF revision checks. BE atomic revision comparison and authenticated production acceptance remain open. [Studio save report](STUDIO_SAVE_AND_RECOVERY_REPORT.md)
+- Phase 03.3A keeps ring management visible in New Design and scopes Edit to its Cart draft. Snapshot-based dirty state enables local recovery while gemstone or quote verification blocks the Cart write. SoundWave style and sample retries are separate. Scoped lint, TypeScript, 530 tests, Webpack build and desktop/mobile Chromium checks passed. [Regression report and screenshots](STUDIO_SAVE_REGRESSION_REPORT.md)
+- The Phase 05A.1 follow-up refines recovery actions and keeps Memory detail mutations disabled during authorization revalidation while preserving editable inputs.
+
 ## Customer collections · Phase 05A.1
 
 - Orders and My Memories distinguish confirmed empty, filtered, identity, guest sync, access and transient failure states. Orders, My Memories and Claims share a list shell, route skeletons and the account utility footer.

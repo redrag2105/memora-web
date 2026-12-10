@@ -82,7 +82,7 @@ function Button({
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
     pending?: boolean;
-    pendingLabel?: string;
+    pendingLabel?: React.ReactNode;
   }) {
   const Comp = asChild ? Slot.Root : "button";
   const showPending = !asChild && pending !== undefined;

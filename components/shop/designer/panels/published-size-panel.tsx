@@ -3,7 +3,7 @@ import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowUpRight, Minus, Plus, Ruler } from "lucide-react";
 import { studioSelection } from "@/components/shop/designer/editorial/studio-controls";
 import { buttonVariants } from "@/components/ui/button";
-import { isStudioSize, studioSizeShortcuts } from "@/lib/catalog/studio-size";
+import { isStudioSize, studioSizeInputPattern, studioSizeNumber, studioSizeShortcuts } from "@/lib/catalog/studio-size";
 import { formatVND } from "@/lib/formatters";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 
@@ -31,7 +31,7 @@ export function PublishedSizePanel({ value, onChange, variant, resizeFee, updati
 
   if (!variant) return <p className="text-sm text-shop-muted">Choose a material to see its available sizes.</p>;
   const { minSize, maxSize } = variant;
-  const size = Number(value);
+  const size = studioSizeNumber(value);
   const valid = isStudioSize(value, variant);
   const fixed = minSize === maxSize;
   const sizes = studioSizeShortcuts(variant);
@@ -47,10 +47,13 @@ export function PublishedSizePanel({ value, onChange, variant, resizeFee, updati
         disabled={smaller === undefined} onClick={() => onChange(String(smaller))}><Minus size={18} aria-hidden /></button>
       <div className="min-w-0 text-center">
         <label htmlFor={id} className="sr-only">Memora size</label>
-        <input id={id} type="number" inputMode="decimal" step="any" min={minSize} max={maxSize}
-          value={value} onChange={(event) => onChange(event.currentTarget.value)} readOnly={fixed && valid}
+        <input id={id} type="text" inputMode="decimal" maxLength={32} autoComplete="off"
+          value={value} onChange={(event) => {
+            const raw = event.currentTarget.value;
+            if (studioSizeInputPattern.test(raw)) onChange(raw);
+          }} readOnly={fixed && valid}
           aria-invalid={!valid} aria-describedby={`${id}-range ${id}-validation`}
-          className="w-full appearance-none rounded-lg bg-transparent px-1 py-1 text-center font-sans text-[2.5rem] leading-none font-medium tracking-normal tabular-nums invalid:text-red-800 focus-visible:outline-2 focus-visible:outline-ring-primary [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
+          className="w-full rounded-lg bg-transparent px-1 py-1 text-center font-sans text-[2.5rem] leading-none font-medium tracking-normal tabular-nums aria-invalid:text-red-800 focus-visible:outline-2 focus-visible:outline-ring-primary" />
         <span aria-hidden className="mt-2 block text-xs text-shop-muted">Memora size</span>
       </div>
       <button type="button" aria-label="Next suggested size" title="Next suggested size" className={control}

@@ -30,7 +30,7 @@ const headerLink = buttonVariants({ variant: "customer-tertiary", size: "custome
 const addRing = buttonVariants({ variant: "customer-secondary", size: "customer", className: "shrink-0 px-2.5" });
 const ringOptions = buttonVariants({ variant: "customer-icon", size: "customer-icon" });
 
-export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy, showRings, onSelect, onAdd, onRemove }: {
+export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy, showRings, save, managementDisabled, onSelect, onAdd, onRemove }: {
   back: { href: string; label: string };
   cart: string;
   cartRef: Ref<HTMLAnchorElement>;
@@ -39,16 +39,21 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
   activeId: string;
   busy: boolean;
   showRings: boolean;
+  save?: ReactNode;
+  managementDisabled?: boolean;
   onSelect: (id: string) => void;
   onAdd?: () => void;
   onRemove?: (id: string) => void;
 }) {
   const openingRemoval = useRef(false);
-  return <header data-studio-header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-ring-primary/15 px-3 sm:px-6 min-[1120px]:min-h-18">
+  return <header data-studio-header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center border-b border-ring-primary/15 px-3 sm:px-6 min-[1120px]:min-h-18">
     <Link href={back.href} aria-label={back.label} className={cn(headerLink, "justify-self-start px-2")}>
       <ArrowLeft size={17} aria-hidden /><span className="hidden min-[375px]:inline">{back.label}</span>
     </Link>
-    <MemoraLogo showMark={false} className="py-4 [&_.font-serif]:text-2xl [&_.font-serif]:text-ring-primary" />
+    <div className="grid justify-items-center py-2 text-center">
+      <MemoraLogo showMark={false} className="[&_.font-serif]:text-2xl [&_.font-serif]:text-ring-primary" />
+      {!showRings && <p className="text-[10px] leading-tight text-shop-muted sm:text-xs">Editing cart design</p>}
+    </div>
     <div className={cn("flex min-w-0 items-center justify-end gap-1", showRings
       ? "contents min-[768px]:col-start-3 min-[768px]:row-start-1 min-[768px]:flex" : "col-start-3 row-start-1")}>
       {showRings && <div role="group" aria-label="Rings in Studio"
@@ -58,11 +63,11 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
           onClick={() => onSelect(id)} className={cn(studioSelection, "border-transparent whitespace-nowrap aria-pressed:border-ring-primary/50 aria-pressed:bg-customer-disabled aria-pressed:font-semibold aria-pressed:text-customer-ink aria-pressed:enabled:hover:bg-customer-disabled")}>
           Ring 0{index + 1}
         </button>)}
-        {onAdd && <button type="button" onClick={onAdd} className={addRing}>
+        {onAdd && <button type="button" disabled={managementDisabled} onClick={onAdd} className={addRing}>
           <Plus size={15} aria-hidden /> Add second ring
         </button>}
         {onRemove && <DropdownMenu>
-          <DropdownMenuTrigger type="button" aria-label="Manage rings" title="Manage rings" className={ringOptions}><Ellipsis size={19} /></DropdownMenuTrigger>
+          <DropdownMenuTrigger type="button" disabled={managementDisabled} aria-label="Manage rings" title="Manage rings" className={ringOptions}><Ellipsis size={19} /></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-1.5rem))] p-2 motion-reduce:animate-none"
             onCloseAutoFocus={(event) => { if (openingRemoval.current) event.preventDefault(); openingRemoval.current = false; }}>
             <DropdownMenuLabel className="text-xs tracking-wide text-shop-muted uppercase">Manage rings</DropdownMenuLabel>
@@ -77,10 +82,13 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
           </DropdownMenuContent>
         </DropdownMenu>}
       </div>}
-      <Link ref={cartRef} href={cart} aria-label={count ? `Cart, ${count} selected rings` : "Open cart"}
-        className={cn(headerLink, "relative col-start-3 row-start-1 justify-self-end whitespace-nowrap")}>
-        <ShoppingBag size={17} aria-hidden /><span className="hidden min-[900px]:inline">Cart</span>{count > 0 && <span aria-hidden>{count}</span>}
-      </Link>
+      <div className="col-start-3 row-start-1 flex min-w-0 items-center justify-self-end gap-1">
+        {save}
+        <Link ref={cartRef} href={cart} aria-label={count ? `Cart, ${count} selected rings` : "Open cart"}
+          className={cn(headerLink, "relative min-w-11 whitespace-nowrap")}>
+          <ShoppingBag size={17} aria-hidden /><span className="hidden min-[900px]:inline">Cart</span>{count > 0 && <span aria-hidden>{count}</span>}
+        </Link>
+      </div>
     </div>
   </header>;
 }

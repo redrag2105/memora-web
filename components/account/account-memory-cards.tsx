@@ -146,6 +146,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
   const [selection, setSelection] = useState(initialSelection);
   const [view, setView] = useState<View>({ state: "loading" });
   const [refreshFailed, setRefreshFailed] = useState(false);
+  const [checkingDetail, setCheckingDetail] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [resetCardId, setResetCardId] = useState<string | null>(null);
   const [pinChangeCount, setPinChangeCount] = useState(0);
@@ -159,6 +160,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
     activeRequest.current?.abort();
     const controller = new AbortController();
     activeRequest.current = controller;
+    setCheckingDetail(Boolean(background && target.cardId));
     try {
       const next = await requestMemory(target, controller.signal).catch((): View => target.cardId
         ? { state: "error" } : { state: "list-issue", issue: "network" });
@@ -171,7 +173,10 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
       setView(next);
       setResetCardId(next.state === "detail" && next.card.status === "ACTIVE" && next.card.hasPin ? next.card.id : null);
     } finally {
-      if (activeRequest.current === controller) activeRequest.current = null;
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        setCheckingDetail(false);
+      }
     }
   }, []);
 
@@ -246,6 +251,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
   }
 
   const listReturn = selection.page === 1 ? "/account/memory" : `/account/memory?page=${selection.page}`;
+  const lockDetailWrites = checkingDetail || refreshFailed;
 
   return (
     <section className={selection.cardId ? "mx-auto mt-4 max-w-4xl" : "mt-4"} aria-busy={view.state === "loading" || retrying}>
@@ -268,7 +274,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
         </CustomerState>
       )}
       {refreshFailed && <CustomerState title={selection.cardId ? "Could not refresh this Memory card" : "Could not refresh Memory cards"}
-        description={selection.cardId ? "Showing the last details we could verify." : "Showing the last cards we could verify."} error>
+        description={selection.cardId ? "Showing the last details we could verify. Refresh this card to edit it." : "Showing the last cards we could verify."} error>
         <Button variant="customer-secondary" size="customer" pending={retrying} pendingLabel="Checking…"
           type="button" onClick={retry}>Try again</Button>
       </CustomerState>}
@@ -331,6 +337,9 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
             {view.card.isLocked && view.card.lockedUntil && <div><dt className="font-medium">Locked until (Vietnam time)</dt><dd className="mt-1">{timeFormat.format(new Date(view.card.lockedUntil))}</dd></div>}
             <div className="min-w-0"><dt className="font-medium">Ring reference</dt><dd className="mt-1 wrap-anywhere">{view.card.ringItemId}</dd></div>
           </dl>
+          {checkingDetail && <p role="status" className="mt-3 text-sm text-customer-muted">Checking card access…</p>}
+          <fieldset className="contents" disabled={lockDetailWrites}
+            onSubmitCapture={(event) => { if (lockDetailWrites) event.preventDefault(); }}>
           {!view.card.isLocked && (view.card.status === "ACTIVE" || view.card.status === "PENDING") &&
             <MemoryTemplatePicker key={view.card.id} cardId={view.card.id} initial={view.card.template ?? null} />}
           {view.card.status === "PENDING" && (
@@ -368,12 +377,15 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           )}
           {view.card.status === "ACTIVE" && !view.card.hasPin && !view.card.isLocked &&
             <MemoryFirstPhoto key={`photo-${view.card.id}`} cardId={view.card.id} />}
+          </fieldset>
         </div>
       )}
       {resetCardId && (
         <div className={`${panelClass} mt-4`} hidden={view.state !== "detail" || view.card.id !== resetCardId}>
-          <MemoryPinReset key={resetCardId} cardId={resetCardId} onRefresh={() => select({ ...selection })}
-            onSaved={() => { setView({ state: "loading" }); load(selection); }} />
+          <fieldset className="contents" disabled={lockDetailWrites}>
+            <MemoryPinReset key={resetCardId} cardId={resetCardId} onRefresh={() => select({ ...selection })}
+              onSaved={() => { setView({ state: "loading" }); load(selection); }} />
+          </fieldset>
         </div>
       )}
     </section>

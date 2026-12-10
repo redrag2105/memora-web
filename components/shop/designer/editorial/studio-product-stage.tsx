@@ -138,7 +138,8 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
             <StudioRingCanvas modelUrl={modelUrl} metalColor={metalPreviewColor(material ?? "")} command={command}
               autoRotate={autoRotate} onReady={onReady} onUnavailable={onUnavailable}
               gemstoneAnchorMetadata={gemstoneAnchorMetadata} gemstones={gemstones} onGemstoneStatus={onGemstoneStatus}
-              artwork={artwork} templateCode={engraving ? ring?.templateCode : undefined} onEngravingStatus={onEngravingStatus} />
+              artwork={artwork} engravingKind={engraving?.kind} ringId={ringId}
+              templateCode={ring?.templateCode} onEngravingStatus={onEngravingStatus} />
           </div>
           {!ready && <StudioModelLoading forceShow />}
         </RingCanvasErrorBoundary>}
@@ -165,8 +166,9 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
         {ready && missing && !model.loading && <span>{visible.length ? "3D preview unavailable for some selected gemstones."
           : gemstones?.length === 1 ? "3D preview unavailable for this gemstone." : "3D preview unavailable for the selected gemstones."}</span>}
         {ready && engraving && <span>{engravingStatus?.status === "shown" && artwork ? `${artwork.kind === "soundwave" ? "SoundWave" : "Fingerprint"} · ${artwork.name} · Illustrative engraving`
-          : engravingStatus?.status === "unavailable" ? "3D engraving preview unavailable for this design."
-            : engraving.status === "unavailable" ? "Engraving sample unavailable." : "Applying engraving preview…"}</span>}
+          : engravingStatus?.status === "unavailable" ? (engravingStatus.retained ? "Could not update engraving. Showing the previous preview."
+            : "3D engraving preview unavailable for this design.")
+            : engraving.status === "unavailable" ? "Selected engraving sample unavailable." : "Updating engraving preview…"}</span>}
       </p>
     </figcaption>
   </figure>;

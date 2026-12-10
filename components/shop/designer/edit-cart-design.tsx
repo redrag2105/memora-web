@@ -8,10 +8,21 @@ import { CustomerMasthead, CustomerPageHeading } from "@/components/ui/customer-
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cartDesignEditor } from "@/lib/catalog/cart-design";
-import { PublishedRingDesigner } from "./published-ring-designer";
+import { StudioWorkspace } from "./published-ring-designer";
 import { CatalogRouteLoading } from "@/components/collection/catalog-route-loading";
+import { useStudioOwner, type StudioOwner } from "./use-studio-owner";
 
 export function EditCartDesign({ draftId, scope }: { draftId: string; scope: "guest" | "account" }) {
+  const { owner, generation, checking } = useStudioOwner();
+  return <>{checking && <CatalogRouteLoading page="studio" />}
+    {owner !== undefined && <div className={checking ? "hidden" : "contents"} inert={checking}>
+      <LoadCartDesign key={`${owner?.key}:${generation}`} draftId={draftId} scope={scope} owner={owner} suspended={checking} />
+    </div>}</>;
+}
+
+function LoadCartDesign({ draftId, scope, owner, suspended }: {
+  draftId: string; scope: "guest" | "account"; owner: StudioOwner | null; suspended: boolean;
+}) {
   const [result, setResult] = useState<{ data?: ReturnType<typeof cartDesignEditor.parse>; error?: string; signIn?: boolean }>();
   useEffect(() => {
     const controller = new AbortController();
@@ -40,7 +51,8 @@ export function EditCartDesign({ draftId, scope }: { draftId: string; scope: "gu
     })();
     return () => controller.abort();
   }, [draftId, scope]);
-  if (result?.data) return <PublishedRingDesigner initialRing={result.data.ring} collectionHref="/cart" edit={{ scope, seed: result.data.seed }} />;
+  if (result?.data) return <StudioWorkspace initialRing={result.data.ring} collectionHref="/cart" owner={owner}
+    suspended={suspended} edit={{ scope, seed: result.data.seed }} />;
   if (!result) return <CatalogRouteLoading page="studio" />;
   return <main className={customerUi.page}>
     <CustomerMasthead back={{ href: "/cart", label: "Back to cart" }} />

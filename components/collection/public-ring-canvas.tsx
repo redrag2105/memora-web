@@ -11,6 +11,8 @@ import { inspectStudioEngraving, makeStudioEngraving, type EngravingPreviewResul
 import { classifySurfaceMesh } from "@/components/shop-3d/biometric-default-textures";
 import type { GemstoneAnchorMetadata, GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
 import type { StudioEngravingArtwork } from "@/lib/catalog/studio-engraving";
+import type { EngravingExampleKind } from "@/lib/engraving-examples";
+import { createStudioEngravingPreview } from "@/components/3d/studio-engraving-preview";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
@@ -42,12 +44,14 @@ type StudioModelLook = {
   gemstones?: readonly GemstonePreview[];
   onGemstoneStatus?: (status: GemstonePreviewResult[]) => void;
   artwork?: StudioEngravingArtwork;
+  engravingKind?: EngravingExampleKind;
+  ringId?: string;
   templateCode?: string;
   onEngravingStatus?: (result: EngravingPreviewResult) => void;
 };
 
 function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, onBounds,
-  gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, templateCode, onEngravingStatus }: DesignLook & StudioModelLook & {
+  gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, engravingKind, ringId, templateCode, onEngravingStatus }: DesignLook & StudioModelLook & {
   rotation: number;
   onReady: () => void;
   studio?: boolean;
@@ -104,29 +108,24 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
     return () => { previews.forEach(({ clear }) => clear?.()); invalidate(); };
   }, [slots, gemstones, onGemstoneStatus, invalidate]);
 
-  const kind = artwork?.kind;
-  const engraving = useMemo(() => studio && templateCode && kind ? inspectStudioEngraving(group, templateCode, kind) : undefined,
-    [group, studio, templateCode, kind]);
+  const engraving = useMemo(() => {
+    if (!ringId || !studio || !templateCode || !engravingKind) return;
+    return inspectStudioEngraving(group, templateCode, engravingKind);
+  }, [group, ringId, studio, templateCode, engravingKind]);
+  const engravingPreview = useMemo(() => engraving?.surface && createStudioEngravingPreview(engraving.surface.mesh, invalidate),
+    [engraving, invalidate]);
+  useLayoutEffect(() => () => engravingPreview?.clear(), [engravingPreview]);
   useLayoutEffect(() => {
     if (!artwork) return;
-    if (!engraving?.surface) { onEngravingStatus?.({ status: "unavailable", reason: engraving?.reason ?? "MISSING_ENGRAVING_SURFACE" }); return; }
-    const controller = new AbortController();
-    let dispose: (() => void) | undefined;
-    void makeStudioEngraving(artwork.sampleSvg, engraving.surface, controller.signal).then((preview) => {
-      if (preview.reason) {
-        if (!controller.signal.aborted) onEngravingStatus?.({ status: "unavailable", reason: preview.reason });
-        return;
-      }
-      if (controller.signal.aborted) { preview.dispose(); return; }
-      preview.apply();
-      dispose = preview.dispose;
-      invalidate();
-      onEngravingStatus?.({ status: "shown" });
-    }, () => {
-      if (!controller.signal.aborted) onEngravingStatus?.({ status: "unavailable", reason: "TEXTURE_DECODE_FAILED" });
-    });
-    return () => { controller.abort(); dispose?.(); invalidate(); };
-  }, [artwork, engraving, invalidate, onEngravingStatus]);
+    const surface = engraving?.surface;
+    if (!surface || !engravingPreview) {
+      onEngravingStatus?.({ status: "unavailable", reason: engraving?.reason ?? "MISSING_ENGRAVING_SURFACE" });
+      return;
+    }
+    void engravingPreview.update((signal) => makeStudioEngraving(artwork.sampleSvg, surface, signal),
+      (result) => onEngravingStatus?.(result));
+    return () => engravingPreview.cancel();
+  }, [artwork, engraving, engravingPreview, onEngravingStatus]);
 
   useEffect(() => () => materials.forEach((material) => material.dispose()), [materials]);
 

@@ -99,7 +99,7 @@ export function StudioReview({ rings, busy, onEdit }: {
   </div>;
 }
 
-export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, cartStatus, checkCart, actionLabel,
+export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, cartStatus, checkCart, actionLabel, savingEdit,
   previous, onNext, onBack, onPrimary, onAdd }: {
   step: PublicRingStudioStep;
   price?: number;
@@ -112,6 +112,7 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   cartStatus?: { text: string; error?: boolean; needsGuestSync?: boolean };
   checkCart: boolean;
   actionLabel: string;
+  savingEdit?: boolean;
   previous: boolean;
   onNext: () => void;
   onBack: () => void;
@@ -119,17 +120,18 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const review = step === "ready";
-  const updatingReview = showTotal ? updatingTotal : progress?.estimating;
-  const value = showTotal ? total : review && updatingReview ? undefined : price;
+  const estimating = showTotal ? updatingTotal : progress?.estimating;
+  const value = showTotal ? total : price;
+  const status = value !== undefined ? formatVND(value) : estimating ? "Updating estimate…" : progress?.estimateError ? "Price unavailable"
+    : progress?.configurationIssue?.priceLabel ?? "Complete configuration to see price";
   return <div className="sticky bottom-0 z-10 shrink-0 border-t border-ring-primary/15 bg-ring-background px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-7 min-[768px]:[@media(min-height:560px)]:static min-[768px]:[@media(min-height:560px)]:bg-transparent xl:px-9">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
       <span className="text-sm text-shop-muted">{showTotal ? "Estimated total · both rings" : "Estimated price"}</span>
-      <strong aria-live={review ? "polite" : undefined} className={cn("font-serif text-xl tabular-nums xl:text-2xl",
-        review && (value === undefined ? "font-sans text-sm xl:text-base" : "text-2xl xl:text-[1.75rem]"))}>
-        {review ? estimateLabel(value, updatingReview) : value === undefined ? (progress?.estimating ? "Updating…" : "—") : formatVND(value)}
+      <strong aria-live="polite" className={cn("text-right tabular-nums",
+        value === undefined ? "font-sans text-sm xl:text-base" : review ? "font-serif text-2xl xl:text-[1.75rem]" : "font-serif text-xl xl:text-2xl")}>
+        {status}
       </strong>
     </div>
-    {!review && progress?.estimating && price !== undefined && <p role="status" className="text-xs text-shop-muted">Updating estimate…</p>}
     {progress?.estimateError && !(review && blocker === progress.estimateError) && <p className="mt-1 text-xs text-red-800">{progress.estimateError}</p>}
     {progress?.estimateError && progress.retryEstimate && <button type="button" disabled={busy || checkCart}
       onClick={progress.retryEstimate} className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })}>Retry estimate</button>}
@@ -144,7 +146,7 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
       {review && onAdd && <Button type="button" variant="customer-secondary" size="customer" className="px-3" disabled={busy || Boolean(blocker) || checkCart}
         aria-describedby={blocker || checkCart ? "studio-action-reason" : undefined} onClick={onAdd}>Add to cart</Button>}
       <Button type="button" variant="customer-primary" size={review ? "customer-lg" : "customer"} className="min-w-0 flex-1 px-3"
-        disabled={busy || (review && (Boolean(blocker) || checkCart))}
+        disabled={busy || (review && (Boolean(blocker) || checkCart))} pending={review ? savingEdit : undefined} pendingLabel="Saving changes…"
         aria-describedby={review && (blocker || checkCart) ? "studio-action-reason" : undefined}
         onClick={review ? onPrimary : onNext}>{review ? actionLabel : "Continue"}</Button>
     </div>

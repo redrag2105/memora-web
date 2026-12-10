@@ -1,5 +1,7 @@
 # Memora · Phase 05A.1 customer collections
 
+The Phase 03.3 follow-up gives Guest Sync the ivory action and gives identity recovery a return to My Memora. Memory detail keeps its form inputs and read-only context during a transient refresh failure, with mutation controls disabled until a verified refresh. Access revocation still removes the protected content. [Follow-up report](STUDIO_SAVE_AND_RECOVERY_REPORT.md)
+
 ## Identity and runtime
 
 The reported Orders message came from the reviewed FE branch for Commerce HTTP 400 plus `primary: null`. Memory’s BFF returned a generic HTTP 502 for most Gateway failures, which hid the same kind of access diagnosis. In the reviewed BE, Google can issue a session even when primary provisioning fails or is deferred for Guest Order Sync. Token refresh does not invoke that provisioning step.

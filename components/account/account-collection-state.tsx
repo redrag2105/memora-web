@@ -17,7 +17,7 @@ export function AccountCollectionState({ collection, issue, returnTo, titleRef, 
   if (issue === "guest-sync") return (
     <CustomerState titleRef={titleRef} appearance="compact" title="Bring your orders together."
       description="Review and link your previous guest purchases to your Memora account.">
-      <Button asChild variant="editorial-midnight" size="customer">
+      <Button asChild variant="editorial-ivory" size="customer">
         <StorefrontLink href={guestOrderSyncHref(returnTo)}>Review guest orders</StorefrontLink>
       </Button>
     </CustomerState>
@@ -35,11 +35,12 @@ export function AccountCollectionState({ collection, issue, returnTo, titleRef, 
   return (
     <CustomerState titleRef={titleRef} appearance="compact" error={!identity}
       title={identity ? "Let's get your account ready." : forbidden ? `This account can't view these ${collection}.` : `We couldn't load your ${collection}.`}
-      description={identity ? "We couldn't finish setting up your account. Check access again or contact us if the issue continues."
+      description={identity ? "We couldn't finish setting up your account. Check access again to see if it's ready."
         : forbidden ? "If you think you should have access, contact us for help."
           : issue === "network" ? "Check your connection and try again." : "Please try again in a moment."}>
       {!forbidden && <Button type="button" variant="customer-secondary" size="customer" pending={retrying}
         pendingLabel="Checking…" onClick={onRetry}>{identity ? "Retry account access" : "Try again"}</Button>}
+      {identity && <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href="/profile">Back to My Memora</StorefrontLink></Button>}
     </CustomerState>
   );
 }

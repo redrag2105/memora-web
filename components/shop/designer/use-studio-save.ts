@@ -1,0 +1,142 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { z } from "zod";
+import { withCurrentAccountSession } from "@/lib/account-client";
+import { accountCartAddReceiptSchema, type AccountCartAddSelection } from "@/lib/catalog/account-cart";
+import type { CartDesignSeed } from "@/lib/catalog/cart-design";
+import { guestOrderSyncRequired } from "@/lib/guest-order-sync";
+import { addStudioCartRings, prepareStudioCheckout, type StudioCartReceipt } from "./studio-cart-add";
+import { sameStudioOwner, type StudioOwner } from "./use-studio-owner";
+import { changeStudioRing, studioRingChecked, studioRingSaved, type StudioMutationSnapshot } from "./studio-workspace-data";
+
+type Edit = { scope: "guest" | "account"; seed: CartDesignSeed };
+type CartRing = { id: string; selection?: AccountCartAddSelection; receipt?: StudioCartReceipt };
+type Status = { text: string; error?: boolean; needsGuestSync?: boolean };
+const editFailure = z.object({ error: z.string().min(1), code: z.string().optional() });
+
+export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt, selection: AccountCartAddSelection) => void,
+  onPriceChange: () => void) {
+  const busy = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [openingCheckout, setOpeningCheckout] = useState(false);
+  const [status, setStatus] = useState<Status>();
+  const [uncertain, setUncertain] = useState<string[]>([]);
+  const [revisionConflict, setRevisionConflict] = useState(false);
+  const [editCommitted, setEditCommitted] = useState(false);
+
+  function begin(text: string) {
+    if (busy.current || uncertain.length || revisionConflict) return false;
+    busy.current = true;
+    setSaving(true);
+    setStatus({ text });
+    return true;
+  }
+
+  function finish() {
+    busy.current = false;
+    setSaving(false);
+    setOpeningCheckout(false);
+  }
+
+  function tracking(owner: StudioOwner, checkpoint: StudioMutationSnapshot) {
+    checkpoint.persist(checkpoint.current);
+    return {
+      owner,
+      beforeSend: (id: string) => changeStudioRing(checkpoint, id, (ring) => studioRingChecked(ring, true)),
+      saved: (id: string, receipt: StudioCartReceipt) =>
+        changeStudioRing(checkpoint, id, (ring) => studioRingSaved(ring, receipt.draftId)),
+      rejected: (id: string, inspect: boolean) => {
+        if (inspect) setUncertain([id]);
+        else changeStudioRing(checkpoint, id, (ring) => studioRingChecked(ring, false));
+      },
+    };
+  }
+
+  async function saveRings(items: CartRing[], owner: StudioOwner, checkpoint: StudioMutationSnapshot, onBegin?: () => void) {
+    const unsaved = items.flatMap(({ id, selection, receipt }) => !receipt && selection ? [{ id, selection }] : []);
+    if (!unsaved.length || !begin("Saving to cart…")) return false;
+    let failed = false;
+    let priceChanged = false;
+    let count = 0;
+    try {
+      onBegin?.();
+      await addStudioCartRings(unsaved, (id, receipt) => {
+        const entry = unsaved.find((ring) => ring.id === id)!;
+        onReceipt(id, receipt, entry.selection);
+        count++;
+        priceChanged ||= receipt.price !== entry.selection.estimatedPrice;
+      }, (text, inspect, code) => {
+        failed = true;
+        if (code === "price-changed") onPriceChange();
+        const partial = count ? "One ring was saved. " : "";
+        setStatus({ text: partial + (inspect ? "Check your cart to confirm the remaining save." : text),
+          error: true, needsGuestSync: code === guestOrderSyncRequired });
+      }, tracking(owner, checkpoint));
+      if (!failed) setStatus({ text: priceChanged ? "Saved in cart at a new estimate. Review the price before continuing."
+        : count === 1 ? "Ring saved in cart." : "Rings saved in cart." });
+      return !failed && !priceChanged && count === unsaved.length;
+    } finally { finish(); }
+  }
+
+  function checkout(items: CartRing[], owner: StudioOwner, checkpoint: StudioMutationSnapshot) {
+    if (!begin("Opening checkout…")) return;
+    setOpeningCheckout(true);
+    const lifecycle = tracking(owner, checkpoint);
+    return prepareStudioCheckout(items, {
+      ...lifecycle,
+      saved(id, receipt) {
+        lifecycle.saved(id, receipt);
+        const record = items.find((ring) => ring.id === id);
+        if (record?.selection) onReceipt(id, receipt, record.selection);
+      },
+    });
+  }
+
+  async function saveEdit(edit: Edit, ring: CartRing, owner: StudioOwner, checkpoint: StudioMutationSnapshot) {
+    if (!ring.selection || !begin("Saving changes…")) return false;
+    checkpoint.persist(checkpoint.current);
+    let posted = false;
+    try {
+      return await withCurrentAccountSession(async (session) => {
+        if (!sameStudioOwner(owner, session) || (edit.scope === "account" && session.state !== "signed-in")) {
+          throw new Error("The cart session changed. Reopen the saved design to continue.");
+        }
+        changeStudioRing(checkpoint, ring.id, (entry) => studioRingChecked(entry, true));
+        posted = true;
+        const response = await fetch(`/api/${edit.scope}/cart/design`, {
+          method: "PATCH", credentials: "same-origin", cache: "no-store", redirect: "error",
+          signal: AbortSignal.timeout(25_000), headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ draftId: edit.seed.draftId, revision: edit.seed.revision, selection: ring.selection }),
+        });
+        const body: unknown = await response.json();
+        if (!response.ok && response.status < 500) {
+          posted = false;
+          changeStudioRing(checkpoint, ring.id, (entry) => studioRingChecked(entry, false));
+          const error = editFailure.safeParse(body).data;
+          if (error?.code === "price-changed") onPriceChange();
+          if (error?.code === "revision-conflict" || response.status === 401 || response.status === 404) setRevisionConflict(true);
+          throw new Error(error?.error ?? "Review the saved design before trying again.");
+        }
+        const receipt = accountCartAddReceiptSchema.safeParse(body).data;
+        if (!response.ok || receipt?.draftId !== edit.seed.draftId || receipt.estimatedPrice !== ring.selection?.estimatedPrice) {
+          throw new Error("The update could not be confirmed. Check the design in your cart.");
+        }
+        checkpoint.persist();
+        setEditCommitted(true);
+        setStatus({ text: "Changes saved in cart." });
+        return true;
+      });
+    } catch (cause) {
+      if (posted) setUncertain([ring.id]);
+      setStatus({ text: posted ? "The update could not be confirmed. Check the design in your cart."
+        : cause instanceof Error ? cause.message : "The design could not be updated.", error: true });
+      return false;
+    } finally { finish(); }
+  }
+
+  return {
+    busy, saving, openingCheckout, status, setStatus, uncertain, setUncertain, revisionConflict, editCommitted,
+    saveRings, checkout, saveEdit, finish,
+  };
+}

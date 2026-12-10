@@ -51,15 +51,17 @@ function DialogContent({
   children,
   showCloseButton = true,
   appearance = "default",
+  overlayClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   appearance?: "default" | "customer"
+  overlayClassName?: string
 }) {
   const customer = appearance === "customer"
   return (
     <DialogPortal>
-      <DialogOverlay className={customer ? "bg-customer-ink/35 backdrop-blur-none motion-reduce:animate-none" : undefined} />
+      <DialogOverlay className={cn(customer && "bg-customer-ink/35 backdrop-blur-none motion-reduce:animate-none", overlayClassName)} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         data-lenis-prevent={customer ? "" : undefined}

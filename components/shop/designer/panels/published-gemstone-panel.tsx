@@ -3,7 +3,7 @@ import { StudioOption, studioSelection } from "@/components/shop/designer/editor
 import { buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { StandardStoneOption } from "@/lib/catalog/public-catalog";
-import type { DesignStone } from "@/lib/catalog/cart-design";
+import type { StudioDesignStone } from "@/lib/catalog/studio-draft";
 import type { CertifiedStoneView } from "@/lib/catalog/public-certified-stones";
 import type { StudioGemstonePosition } from "@/lib/catalog/studio-gemstones";
 import { formatVND } from "@/lib/formatters";
@@ -20,8 +20,8 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
   positions: StudioGemstonePosition[];
   position?: StudioGemstonePosition;
   category?: StudioGemstoneCategory;
-  selected: { stone: DesignStone; name: string; valid: boolean }[];
-  selectedAtPosition?: DesignStone;
+  selected: { stone: StudioDesignStone; name: string; valid: boolean }[];
+  selectedAtPosition?: StudioDesignStone;
   needsReview: boolean;
   quotePrice?: number;
   changeMaterial: () => void;
@@ -66,7 +66,7 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
   }
 
   return <div className="space-y-4">
-    {needsReview && <p role="alert" className="text-sm text-red-800">Review your gemstone for this material. Choose a compatible stone or continue without one.</p>}
+    {needsReview && <p role="status" className="text-sm text-red-800">Choose a compatible gemstone for this material. You can leave optional positions empty.</p>}
     {position && <div>
       <p className="mb-2 text-sm font-medium">Gemstone position</p>
       {positions.length > 1 ? <div role="group" aria-label="Gemstone position" className="flex flex-wrap gap-2">
@@ -83,9 +83,9 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
       {selected.map(({ stone, name, valid }) => <li key={stone.slotNumber} className="flex items-center justify-between gap-2 text-xs leading-relaxed text-shop-muted">
         <span className="min-w-0 wrap-anywhere"><strong className="font-semibold text-ring-primary">{name}</strong> · Position {stone.slotNumber}
           {stone.kind === "certified" && <> · {[stone.provider, stone.certificate].filter(Boolean).join(" ")}</>}
-          {!valid && <span className="block text-red-800">Review this selection</span>}
+          {!valid && !unavailable && <span className="block text-red-800">Review this selection</span>}
         </span>
-        {(!valid || !positions.some((slot) => slot.slotNumber === stone.slotNumber && slot.required)) &&
+        {!unavailable && !positions.some((slot) => slot.slotNumber === stone.slotNumber && slot.required) &&
           <button type="button" aria-label={`Remove gemstone from Position ${stone.slotNumber}`} onClick={() => onRemove(stone.slotNumber)}
             className={buttonVariants({ variant: "customer-danger-link", size: "customer", className: "px-2" })}>Remove</button>}
       </li>)}

@@ -15,7 +15,7 @@ export function CertifiedStonePicker({ templateId, variantId, slotNumber, option
   variantId: string;
   slotNumber: number;
   options: StudioGemstonePosition["certified"];
-  selected: CertifiedStoneView | undefined;
+  selected: Pick<CertifiedStoneView, "id" | "slotNumber" | "priceVersionId"> | undefined;
   usedCertificates: readonly string[];
   onSelect: (stone: CertifiedStoneView) => void;
 }) {

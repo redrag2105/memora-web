@@ -1,7 +1,8 @@
-import { CanvasTexture, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D } from "three";
+import { Mesh, MeshStandardMaterial, type Object3D } from "three";
 import { z } from "zod";
 import { studioSampleLimit } from "../../lib/catalog/studio-engraving.ts";
 import type { EngravingExampleKind } from "../../lib/engraving-examples.ts";
+import { engravingDepthUv, engravingReliefTexture, engravingTextureSize as textureSize } from "./studio-engraving-relief.ts";
 
 const pair = z.tuple([z.number(), z.number()]);
 const artworkPlacement = z.object({
@@ -21,9 +22,9 @@ export type EngravingPreviewFailure = "MISSING_ENGRAVING_SURFACE" | "AMBIGUOUS_S
   "HIDDEN_SURFACE" | "INVALID_PLACEMENT_METADATA" | "TEMPLATE_MISMATCH" | "MISSING_UV" | "INVALID_UV_PLACEMENT" |
   "ARTWORK_OUT_OF_BOUNDS" | "UNSUPPORTED_SVG" | "TEXTURE_DECODE_FAILED";
 
-export type EngravingPreviewResult = { status: "shown" } | { status: "unavailable"; reason: EngravingPreviewFailure };
+export type EngravingPreviewResult = { status: "shown" } | { status: "unavailable"; reason: EngravingPreviewFailure; retained?: boolean };
 type Surface = { mesh: Mesh; center: readonly [number, number]; size: readonly [number, number]; rotation: number;
-  bounds: readonly [number, number, number, number] };
+  bounds: readonly [number, number, number, number]; mmPerUvUnit: number };
 
 export function inspectStudioEngraving(scene: Object3D, templateCode: string, kind: EngravingExampleKind):
   { surface: Surface; reason?: never } | { surface?: never; reason: EngravingPreviewFailure } {
@@ -62,14 +63,14 @@ export function inspectStudioEngraving(scene: Object3D, templateCode: string, ki
   }
   if (!(minU >= -0.001 && minV >= -0.001 && maxU <= 1.001 && maxV <= 1.001 &&
       center[0] > minU && center[0] < maxU && center[1] > minV && center[1] < maxV && size[0] <= 1 && size[1] <= 1)) return { reason: "INVALID_UV_PLACEMENT" };
-  return { surface: { mesh, center, size, rotation: -design.rotation_deg * Math.PI / 180, bounds: [minU, minV, maxU, maxV] } };
+  return { surface: { mesh, center, size, rotation: -design.rotation_deg * Math.PI / 180, bounds: [minU, minV, maxU, maxV], mmPerUvUnit: unit } };
 }
 
 export function bindStudioEngraving(scene: Object3D, templateCode: string, kind: EngravingExampleKind) {
   return inspectStudioEngraving(scene, templateCode, kind).surface;
 }
 
-export function fitEngravingFootprint({ center, size, rotation, bounds }: Omit<Surface, "mesh">, aspect: number) {
+export function fitEngravingFootprint({ center, size, rotation, bounds }: Pick<Surface, "center" | "size" | "rotation" | "bounds">, aspect: number) {
   if (!Number.isFinite(aspect) || aspect <= 0) return undefined;
   const width = Math.min(size[0], size[1] * aspect), height = width / aspect;
   const halfU = (width * Math.abs(Math.cos(rotation)) + height * Math.abs(Math.sin(rotation))) / 2;
@@ -144,8 +145,7 @@ async function decode(svg: string, signal: AbortSignal) {
 
 // Rasterize the actual UV triangles, including holes and non-rectangular boundaries.
 const islandMasks = new WeakMap<Surface["mesh"]["geometry"], Uint8ClampedArray>();
-const textureSize = 1024;
-function coversArtwork(ctx: CanvasRenderingContext2D, mesh: Mesh) {
+function coversArtwork(artwork: Uint8ClampedArray, mesh: Mesh) {
   const geo = mesh.geometry;
   let mask = islandMasks.get(geo);
   if (!mask) {
@@ -170,7 +170,6 @@ function coversArtwork(ctx: CanvasRenderingContext2D, mesh: Mesh) {
     mask = painter.getImageData(0, 0, textureSize, textureSize).data;
     islandMasks.set(geo, mask);
   }
-  const artwork = ctx.getImageData(0, 0, textureSize, textureSize).data;
   let ink = 0, clipped = 0;
   for (let i = 3; i < artwork.length; i += 4) {
     ink += artwork[i];
@@ -194,20 +193,11 @@ export async function makeStudioEngraving(svg: string, surface: Surface, signal:
   ctx.translate(surface.center[0] * canvas.width, surface.center[1] * canvas.height);
   ctx.rotate(surface.rotation);
   ctx.drawImage(image, -width / 2, -height / 2, width, height);
-  if (!coversArtwork(ctx, surface.mesh)) return { reason: "ARTWORK_OUT_OF_BOUNDS" as const };
-  ctx.globalCompositeOperation = "source-in";
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = "white";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  const texture = new CanvasTexture(canvas);
-  texture.flipY = false;
-  const material = new MeshBasicMaterial({ map: texture, color: "#433933", transparent: true, opacity: 0.83, alphaTest: 0.03,
-    depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false });
-  const overlay = new Mesh(surface.mesh.geometry, material);
-  return {
-    reason: undefined,
-    apply: () => surface.mesh.add(overlay),
-    dispose() { overlay.removeFromParent(); material.dispose(); texture.dispose(); },
-  };
+  const pixels = ctx.getImageData(0, 0, textureSize, textureSize).data;
+  canvas.width = canvas.height = 0;
+  if (!coversArtwork(pixels, surface.mesh)) return { reason: "ARTWORK_OUT_OF_BOUNDS" as const };
+  signal.throwIfAborted();
+  const texture = engravingReliefTexture(pixels, textureSize, textureSize);
+  const depthUv = engravingDepthUv(surface.mmPerUvUnit, Math.min(fit.width, fit.height) * surface.mmPerUvUnit);
+  return { reason: undefined, texture, depthUv, dispose: () => texture.dispose() };
 }

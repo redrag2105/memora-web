@@ -1,0 +1,138 @@
+import { z } from "zod";
+import type { CartDesignSeed, DesignStone } from "./cart-design.ts";
+import { certifiedPricePair, distinctGemstoneChoices, gemstoneChoiceSchema, gemstoneLimit } from "./gemstone-selection.ts";
+import { publicRingPackageSchema, storefrontTemplateCodeSchema } from "./public-catalog.ts";
+import { studioChapterSchema, type StudioRing } from "./studio-retail.ts";
+import { studioSizeInputPattern, studioSizeNumber } from "./studio-size.ts";
+
+export const studioDraftLifetime = 7 * 24 * 60 * 60 * 1000;
+export const studioDraftStep = z.enum(["material", "gemstone", "size", "package", "ready"]);
+const styleCode = z.string().regex(/^[A-Z][A-Z0-9_-]{0,31}$/);
+const exactId = z.uuid();
+export const initialRingId = "initial-ring";
+const ringId = z.union([z.literal(initialRingId), exactId]);
+const ownerKey = z.string().regex(/^(guest|account-[a-f0-9]{64})$/);
+const template = { templateId: exactId, templateCode: storefrontTemplateCodeSchema, chapter: studioChapterSchema.optional() };
+const configuration = z.strictObject({
+  variantId: z.union([exactId, z.literal("")]),
+  size: z.string().max(32).regex(studioSizeInputPattern),
+  package: publicRingPackageSchema.optional(),
+  stones: z.array(gemstoneChoiceSchema.refine(certifiedPricePair)).max(gemstoneLimit).refine(distinctGemstoneChoices),
+  includeMemory: z.boolean(),
+  includeCare: z.boolean(),
+  styles: z.strictObject({ fingerprint: styleCode.optional(), soundwave: styleCode.optional() }),
+});
+const draftRing = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("design"), id: ringId, ...template, configuration,
+    step: studioDraftStep, checkCart: z.boolean().optional() }),
+  z.strictObject({ kind: z.literal("cart"), id: ringId, templateId: exactId.optional(),
+    templateCode: storefrontTemplateCodeSchema.optional(), chapter: studioChapterSchema.optional(), draftId: exactId }),
+]);
+export const studioWorkspace = z.strictObject({
+  templateId: exactId,
+  editing: z.strictObject({ draftId: exactId, revision: z.iso.datetime({ offset: true }) }).optional(),
+  active: ringId,
+  rings: z.array(draftRing).min(1).max(2),
+}).refine(({ active, rings, editing, templateId }) =>
+  rings.some(({ id }) => id === active) && new Set(rings.map(({ id }) => id)).size === rings.length &&
+  (!editing || (rings.length === 1 && rings[0].kind === "design" && rings[0].templateId === templateId)));
+const recordSchema = z.strictObject({
+  version: z.literal(1), owner: ownerKey, updatedAt: z.int().positive(), workspace: studioWorkspace,
+});
+
+export type StudioConfigurationSnapshot = z.infer<typeof configuration>;
+export type StudioDraftRing = z.infer<typeof draftRing>;
+export type StudioDraftWorkspace = z.infer<typeof studioWorkspace>;
+export type StudioDraftRecord = z.infer<typeof recordSchema>;
+export type StudioDraftScope = { owner: string; templateId: string; draftId?: string };
+type RestoredCertifiedStone = { kind: "certified"; id: string; optionId: string; slotNumber: number;
+  priceVersionId: string; price?: undefined; certificate?: undefined; provider?: undefined };
+export type StudioDesignStone = DesignStone | RestoredCertifiedStone;
+type StorageAccess = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function studioDraftKey(scope: StudioDraftScope) {
+  return `memora:studio-draft:${scope.owner}:${scope.templateId}${scope.draftId ? `:${scope.draftId}` : ""}`;
+}
+
+export function readStudioDraft(storage: StorageAccess, scope: StudioDraftScope, now = Date.now()) {
+  const key = studioDraftKey(scope);
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return { state: "ready" as const };
+    let data: unknown;
+    try { data = JSON.parse(raw); } catch { data = null; }
+    const record = recordSchema.safeParse(data).data;
+    if (record && record.owner === scope.owner && record.workspace.templateId === scope.templateId &&
+        record.workspace.editing?.draftId === scope.draftId && record.updatedAt <= now &&
+        now - record.updatedAt < studioDraftLifetime) return { state: "ready" as const, record };
+    return { state: "ready" as const };
+  } catch {
+    return { state: "unavailable" as const };
+  }
+}
+
+export function writeStudioDraft(storage: StorageAccess, scope: StudioDraftScope, workspace: StudioDraftWorkspace | undefined, now = Date.now()) {
+  try {
+    const key = studioDraftKey(scope);
+    if (!workspace || workspace.rings.every(({ kind }) => kind === "cart")) {
+      storage.removeItem(key);
+    } else {
+      const record = recordSchema.parse({ version: 1, owner: scope.owner, workspace, updatedAt: now });
+      if (record.workspace.templateId !== scope.templateId || record.workspace.editing?.draftId !== scope.draftId) return false;
+      storage.setItem(key, JSON.stringify(record));
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function seedStudioStones(seed?: CartDesignSeed): DesignStone[] {
+  return seed?.gemstones ?? (seed?.certified ? [{ kind: "certified", ...seed.certified }] :
+    seed?.standard ? [{ kind: "standard", ...seed.standard }] : []);
+}
+
+export function restoredStudioStones(stones: StudioConfigurationSnapshot["stones"]): StudioDesignStone[] {
+  return stones.map(({ optionId, slotNumber, certifiedGemstoneId, priceVersionId }) => certifiedGemstoneId && priceVersionId
+    ? { kind: "certified", id: certifiedGemstoneId, optionId, slotNumber, priceVersionId } : { kind: "standard", optionId, slotNumber });
+}
+
+export function studioStoneChoices(stones: readonly StudioDesignStone[]) {
+  return stones.map((stone) => ({
+    optionId: stone.optionId, slotNumber: stone.slotNumber,
+    ...(stone.kind === "certified" && { certifiedGemstoneId: stone.id, priceVersionId: stone.priceVersionId }),
+  }));
+}
+
+export function initialStudioConfiguration(ring: StudioRing, seed?: CartDesignSeed): StudioConfigurationSnapshot {
+  const variant = ring.defaultVariantId === undefined ? ring.variants[0] : ring.variants.find(({ id }) => id === ring.defaultVariantId);
+  return {
+    variantId: seed?.variantId ?? variant?.id ?? "", size: String(seed?.targetSize ?? variant?.standardSize ?? ""),
+    package: seed?.personalizationPackage ?? (ring.packages.includes("NONE") ? "NONE" : ring.packages[0]),
+    stones: studioStoneChoices(seedStudioStones(seed)),
+    includeMemory: seed?.memoryEnabled ?? true, includeCare: seed?.carePlan ?? false, styles: {},
+  };
+}
+
+export function studioConfigurationKey(snapshot: StudioConfigurationSnapshot, commerce = false) {
+  const { size, stones, styles, ...choices } = snapshot;
+  const normalized = stones.map(({ slotNumber, optionId, certifiedGemstoneId, priceVersionId }) =>
+    [slotNumber, optionId, certifiedGemstoneId, commerce ? undefined : priceVersionId]).sort(([a], [b]) => Number(a) - Number(b));
+  const memory = commerce && choices.package === "NONE" ? false : choices.includeMemory;
+  const number = studioSizeNumber(size);
+  return JSON.stringify([choices.variantId, commerce && Number.isFinite(number) ? number : size, choices.package, memory,
+    choices.includeCare, normalized, commerce ? undefined : [styles.fingerprint, styles.soundwave]]);
+}
+
+export function studioWorkspaceKey(workspace: StudioDraftWorkspace) {
+  return JSON.stringify([workspace.editing ?? null, workspace.active, workspace.rings.map((ring) => ring.kind === "cart"
+    ? [ring.id, ring.draftId] : [ring.id, ring.templateId, ring.step, Boolean(ring.checkCart), studioConfigurationKey(ring.configuration)])]);
+}
+
+export function hasStudioChanges(workspace: StudioDraftWorkspace, initialRing: StudioRing, seed?: CartDesignSeed, commerce = false) {
+  const [first] = workspace.rings;
+  if (workspace.rings.every(({ kind }) => kind === "cart")) return false;
+  return workspace.rings.length !== 1 || first.id !== initialRingId || first.templateId !== initialRing.templateId ||
+    (first.kind === "design" && studioConfigurationKey(first.configuration, commerce) !==
+      studioConfigurationKey(initialStudioConfiguration(initialRing, seed), commerce));
+}

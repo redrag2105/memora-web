@@ -7,8 +7,15 @@ import { GuestCartRequestError, addGuestCartItem } from "@/lib/catalog/guest-car
 import { ensureGuestSession } from "@/lib/guest-session-client";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { z } from "zod";
+import { sameStudioOwner, type StudioOwner } from "./use-studio-owner";
 
 export type StudioCartReceipt = { draftId: string; price: number };
+type StudioCartLifecycle = {
+  owner?: StudioOwner;
+  beforeSend?: (id: string) => void;
+  saved?: (id: string, receipt: StudioCartReceipt) => void;
+  rejected?: (id: string, uncertain: boolean) => void;
+};
 export const studioCartSettled = "memora:studio-cart-settled";
 let pendingWrite: Promise<void> | undefined;
 const handoffKey = "memora:studio-checkout";
@@ -45,26 +52,36 @@ export async function waitForStudioCart() {
 
 export function addStudioCartRings(items: { id: string; selection: AccountCartAddSelection }[],
   onSaved: (id: string, receipt: StudioCartReceipt) => void,
-  onFailure: (message: string, uncertain: boolean, code?: string) => void,
+  onFailure: (message: string, uncertain: boolean, code?: string) => void, lifecycle?: StudioCartLifecycle,
 ) {
   if (pendingWrite) {
     onFailure("Wait for the previous cart update to finish.", false);
     return Promise.resolve();
   }
   lastError = undefined;
+  let sent: string | undefined;
   pendingWrite = withCurrentAccountSession(async (session) => {
+    if (lifecycle?.owner && !sameStudioOwner(lifecycle.owner, session)) throw new Error("The account changed. Reopen Studio to continue.");
     const signal = AbortSignal.timeout(80_000);
     const guest = session.state === "signed-out";
     if (guest) await ensureGuestSession(signal);
     for (const { id, selection } of items) {
+      signal.throwIfAborted();
+      lifecycle?.beforeSend?.(id);
+      sent = id;
       const receipt = guest ? await addGuestCartItem(selection, signal) : await addAccountCartItem(selection, signal);
-      onSaved(id, { draftId: receipt.draftId, price: receipt.estimatedPrice ?? selection.estimatedPrice });
+      const confirmed = { draftId: receipt.draftId, price: receipt.estimatedPrice ?? selection.estimatedPrice };
+      sent = undefined;
+      lifecycle?.saved?.(id, confirmed);
+      onSaved(id, confirmed);
     }
   }).catch((cause: unknown) => {
-    const uncertain = (cause instanceof AccountCartAddError && cause.inspectCart) ||
-      (cause instanceof GuestCartRequestError && ["uncertain", "guest-expired", "cart-expired"].includes(cause.code));
+    const uncertain = sent !== undefined && ((cause instanceof AccountCartAddError && cause.inspectCart) ||
+      (cause instanceof GuestCartRequestError && ["uncertain", "guest-expired", "cart-expired"].includes(cause.code)) ||
+      !(cause instanceof AccountCartAddError || cause instanceof GuestCartRequestError));
+    if (sent) lifecycle?.rejected?.(sent, uncertain);
     lastError = cause instanceof Error ? cause.message : "The cart is temporarily unavailable.";
-    onFailure(lastError, uncertain, cause instanceof AccountCartAddError ? cause.code : undefined);
+    onFailure(lastError, uncertain, cause instanceof AccountCartAddError || cause instanceof GuestCartRequestError ? cause.code : undefined);
   }).finally(() => {
     pendingWrite = undefined;
     window.dispatchEvent(new Event(studioCartSettled));
@@ -72,7 +89,7 @@ export function addStudioCartRings(items: { id: string; selection: AccountCartAd
   return pendingWrite;
 }
 
-export function prepareStudioCheckout(items: { id: string; selection?: AccountCartAddSelection; receipt?: StudioCartReceipt }[]) {
+export function prepareStudioCheckout(items: { id: string; selection?: AccountCartAddSelection; receipt?: StudioCartReceipt }[], lifecycle?: StudioCartLifecycle) {
   const handoff = {
     id: crypto.randomUUID(), draftIds: items.flatMap(({ receipt }) => receipt ? [receipt.draftId] : []),
     expectedCount: items.length, expires: Date.now() + 15 * 60_000, error: undefined as string | undefined,
@@ -88,7 +105,7 @@ export function prepareStudioCheckout(items: { id: string; selection?: AccountCa
       if (price !== missing.find((item) => item.id === id)?.selection.estimatedPrice) {
         handoff.error = "The price changed while preparing checkout. Review the new estimate in your cart.";
       }
-    }, (message) => { handoff.error = message; }).finally(remember);
+    }, (message) => { handoff.error = message; }, lifecycle).finally(remember);
   } else remember();
   return `/checkout?purchase=${handoff.id}`;
 }

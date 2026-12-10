@@ -1,8 +1,14 @@
 type SizeRange = { minSize: number; maxSize: number };
+export const studioSizeInputPattern = /^[\d.,+\-]*$/;
+
+export function studioSizeNumber(value: string) {
+  const text = value.trim();
+  return /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(text) ? Number(text.replace(",", ".")) : NaN;
+}
 
 export function isStudioSize(value: string, range?: SizeRange) {
-  const number = Number(value);
-  return Boolean(range && value.trim() && Number.isFinite(number) && number > 0 &&
+  const number = studioSizeNumber(value);
+  return Boolean(range && Number.isFinite(number) && number > 0 &&
     number >= range.minSize && number <= range.maxSize);
 }
 

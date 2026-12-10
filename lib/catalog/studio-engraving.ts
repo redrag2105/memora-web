@@ -13,7 +13,8 @@ export const studioSampleResponse = z.object({ sampleSvg: z.string().min(1).max(
 export type StudioEngravingStyle = z.infer<typeof styleOption>;
 export type StudioEngravingArtwork = StudioEngravingStyle & { kind: EngravingExampleKind; sampleSvg: string };
 export type StudioEngravingPreview = { kind: EngravingExampleKind } &
-  ({ status: "loading" | "unavailable" } | { status: "ready"; artwork: StudioEngravingArtwork });
+  ({ status: "loading" } | { status: "unavailable"; reason?: "styles" | "stored-style" | "sample" }
+    | { status: "ready"; artwork: StudioEngravingArtwork });
 
 export function studioSampleUrl(kind: EngravingExampleKind, code: string) {
   if (!Object.hasOwn(labels[kind], code)) return undefined;

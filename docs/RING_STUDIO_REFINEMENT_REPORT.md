@@ -1,5 +1,7 @@
 # Published Ring Studio · Phase 03.2
 
+Phase 03.3 added header Save, per-owner device recovery and protection for unsaved navigation in both new and existing Cart designs. The [Studio save and recovery report](STUDIO_SAVE_AND_RECOVERY_REPORT.md) records the behavior, browser checks and backend revision constraint.
+
 Baseline `3ce6b7f18756719390daf75b1c684b7a918a9c04`. Phase 03.1 introduced stable ring identities, independent removal and the published engraving pipeline. The hardening in this pass targets package-price retries, asset audit reporting and the WebAR demo.
 
 - A failed package estimate and a successful HTTP response missing a valid estimate both show **Price unavailable** with a retry. A verified zero fee shows **Included**. Display-price recovery preserves quote matching and the authoritative total in Review.

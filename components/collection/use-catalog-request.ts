@@ -48,8 +48,8 @@ async function read(url: string, body: string | undefined, key: string, ttl: num
   return request;
 }
 
-export function useCatalogRequest(url: string | undefined, body?: string, delay = 0, ttl = 120_000) {
-  const key = url === undefined ? undefined : JSON.stringify([url, body]);
+export function useCatalogRequest(url: string | undefined, body?: string, delay = 0, ttl = 120_000, freshness?: string) {
+  const key = url === undefined ? undefined : JSON.stringify([url, body, freshness]);
   const [attempt, setAttempt] = useState(0);
   const [settled, setSettled] = useState<{ key: string; attempt: number; data?: unknown; error?: string }>();
   const cached = peek(key);

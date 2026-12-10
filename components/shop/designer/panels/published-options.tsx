@@ -15,9 +15,10 @@ type EngravingSelectorProps = {
   selected?: string;
   select: (code: string) => void;
   retry: () => void;
+  useDefault?: () => void;
 };
 
-function EngravingSelector({ preview, styles, selected, select, retry }: EngravingSelectorProps) {
+function EngravingSelector({ preview, styles, selected, select, retry, useDefault }: EngravingSelectorProps) {
   const utilityAction = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
   return <section className="space-y-2 border-b border-ring-primary/15 px-2 pt-2 pb-3">
     <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-2">
@@ -32,8 +33,11 @@ function EngravingSelector({ preview, styles, selected, select, retry }: Engravi
       <Skeleton className="h-11 w-20" /><Skeleton className="h-11 w-24" />
     </div>}
     {preview.status === "unavailable" && <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
-      <p role="status">Engraving sample unavailable.</p>
-      <button type="button" className={utilityAction} onClick={retry}>Retry samples</button>
+      <p role="status">{preview.reason === "stored-style" ? "The saved preview style is unavailable. Choose another style."
+        : preview.reason === "styles" ? "Engraving options unavailable." : "Engraving sample unavailable."}</p>
+      <button type="button" className={utilityAction} onClick={useDefault ?? retry}>
+        {useDefault ? "Use default preview style" : preview.reason === "styles" ? "Retry styles" : "Retry sample"}
+      </button>
     </div>}
     <p className="text-xs leading-relaxed text-shop-muted">Sample preview only. Personalize after checkout.</p>
   </section>;

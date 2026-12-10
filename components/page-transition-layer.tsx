@@ -10,6 +10,12 @@ const collectionPath = "/collection";
 type NavigationOptions = { replace?: boolean; scroll?: boolean; source?: HTMLAnchorElement | null };
 const PendingNavigationContext = createContext<string | null>(null);
 const NavigateContext = createContext<((href: string, options?: NavigationOptions) => void) | null>(null);
+type LeaveBlocker = (href: string, proceed: () => void) => boolean;
+const RegisterNavigationBlocker = createContext<((blocker: LeaveBlocker) => () => void) | null>(null);
+
+export function useStorefrontNavigationBlocker() {
+  return useContext(RegisterNavigationBlocker);
+}
 
 export function useStorefrontNavigation() {
   return useContext(NavigateContext);
@@ -85,6 +91,11 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
   const [destination, setDestination] = useState<{ from: string; to: string; search: string } | null>(null);
   const [isPending, startTransition] = useTransition();
   const circle = useRef<ReturnType<typeof expandFromLink>>(undefined);
+  const blocker = useRef<LeaveBlocker | null>(null);
+  const register = useCallback((guard: LeaveBlocker) => {
+    blocker.current = guard;
+    return () => { if (blocker.current === guard) blocker.current = null; };
+  }, []);
   const pending = isPending && destination?.from === pathname ? destination : null;
   const pendingPath = pending?.to ?? null;
   const collectionVisible = pathname === collectionPath || pendingPath === collectionPath;
@@ -112,7 +123,6 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
   }, []);
 
   const navigate = useCallback((href: string, { replace, scroll, source }: NavigationOptions = {}) => {
-    circle.current?.cancel();
     const openDestination = () => {
       const { pathname: to, search } = new URL(href, window.location.href);
       setDestination(to === pathname ? null : { from: pathname, to, search });
@@ -121,13 +131,19 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
         else router.push(href, { scroll });
       });
     };
-    circle.current = source && !prefersReducedMotion() ? expandFromLink(source, openDestination) : undefined;
-    if (!circle.current) openDestination();
+    const proceed = () => {
+      circle.current?.cancel();
+      circle.current = source && !prefersReducedMotion() ? expandFromLink(source, openDestination) : undefined;
+      if (!circle.current) openDestination();
+    };
+    if (!blocker.current?.(href, proceed)) proceed();
   }, [pathname, router]);
 
   return (
     <NavigateContext.Provider value={navigate}>
-      <PendingNavigationContext.Provider value={pending ? pending.to + pending.search : null}>{children}</PendingNavigationContext.Provider>
+      <RegisterNavigationBlocker.Provider value={register}>
+        <PendingNavigationContext.Provider value={pending ? pending.to + pending.search : null}>{children}</PendingNavigationContext.Provider>
+      </RegisterNavigationBlocker.Provider>
     </NavigateContext.Provider>
   );
 }
