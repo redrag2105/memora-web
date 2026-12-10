@@ -1,6 +1,6 @@
 import { fetchFromGateway } from "../../../../server/trusted-client-ip.ts";
 import {
-  canEditPlainGuestDraft, guestCartDraftDetailQuerySchema, guestCartPostSchema, guestCartRemoveSchema, guestCartTemplateCode, guestCartUpdateSchema,
+  canEditPlainGuestDraft, guestCartDraftDetailQuerySchema, guestCartDraftDetailSchema, guestCartPostSchema, guestCartRemoveSchema, guestCartTemplateCode, guestCartUpdateSchema,
   isSameGuestCartItem, plainRingCartRequest, readCartRemoveReceipt, readGuestCart, readGuestCartAbandonReceipt, readGuestCartDuplicateReceipt,
   readGuestCartReview, readGuestCartWriteReceipt, sameGuestConfiguration, type GuestCart,
 } from "../../../../lib/catalog/guest-cart.ts";
@@ -161,7 +161,7 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
       const { cartId, draftId } = draftQuery.data;
       const member = current.items.find((item) => item.draftId === draftId);
       if (current.id !== cartId || !member || !canEditPlainGuestDraft(member)) return issue(409, "changed", conflict);
-      return respond({ cartId, item: member });
+      return respond(guestCartDraftDetailSchema.parse({ cartId, item: member }));
     }
     const raw = await readInput(request);
     if (method === "POST") {

@@ -2,6 +2,7 @@ import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { designCodeInput, designCodeMaterialResponse, designCodeReceipt, designCodeReviewSchema, readDesignCodePreview, redeemDesignCodeInput } from "../../lib/design-code-preview.ts";
 import { readActiveCart } from "../../lib/catalog/account-cart.ts";
+import { describeCartDesign } from "../../lib/catalog/design-thumbnail.ts";
 import { guestCartClaimConflict } from "../../lib/catalog/cart-claim-conflict.ts";
 import { getAccountConfig } from "../account/config.ts";
 import { readAccountSessionCookie } from "../account/session.ts";
@@ -87,9 +88,9 @@ export async function previewDesignCode(request: Request, scope: "guest" | "acco
     }
     const result = readDesignCodePreview(await upstream.json());
     if (!result) return respond({ error: missingCode }, 404);
-    const { preview, review: reviewed, templateVariantId } = result;
+    const { preview, review: reviewed, templateVariantId, gemstoneSelections } = result;
     // Read the public catalog on the same Gateway as the shared design, without forwarding session credentials.
-    const materialName = await fetchFromGateway(`${config.baseUrl}/catalog/resize-policies?${new URLSearchParams({ templateVariantId })}`, {
+    const variant = await fetchFromGateway(`${config.baseUrl}/catalog/resize-policies?${new URLSearchParams({ templateVariantId })}`, {
       headers: { Accept: "application/json" }, cache: "no-store", credentials: "omit", redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(2_500)]),
     }).then(async (response) => {
@@ -98,9 +99,11 @@ export async function previewDesignCode(request: Request, scope: "guest" | "acco
         return undefined;
       }
       const variant = designCodeMaterialResponse.safeParse(await response.json()).data?.data[0];
-      return variant?.templateVariantId === templateVariantId ? variant.materialName : undefined;
+      return variant?.templateVariantId === templateVariantId ? variant : undefined;
     }).catch(() => undefined);
-    return respond({ ...preview, ...(materialName && { materialName }), ...(reviewed && { review: designCodeReviewSchema.parse({ ...reviewed,
+    const thumbnail = variant?.templateId && !preview.requiredCertifiedSlots.length
+      ? describeCartDesign({ templateId: variant.templateId }, templateVariantId, gemstoneSelections) : undefined;
+    return respond({ ...preview, materialName: variant?.materialName, thumbnail, ...(reviewed && { review: designCodeReviewSchema.parse({ ...reviewed,
       proof: seal(reviewed.expectedSourceRevision, reviewed.previewEstimatedPrice, reviewed.expiresAt).toString("hex"),
     }) }) });
   } catch {

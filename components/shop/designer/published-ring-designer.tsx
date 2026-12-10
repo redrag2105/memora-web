@@ -6,7 +6,7 @@ import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-navigation";
 import { CatalogRouteLoading } from "@/components/collection/catalog-route-loading";
 import type { CartDesignSeed } from "@/lib/catalog/cart-design";
-import { hasStudioChanges, initialRingId as initialId, initialStudioConfiguration, studioConfigurationKey,
+import { hasStudioChanges, initialRingId as initialId, initialStudioConfiguration, studioConfigurationKey, type StudioConfigurationSnapshot,
   type StudioDraftRing, type StudioDraftWorkspace } from "@/lib/catalog/studio-draft";
 import { gemstoneChoices } from "@/lib/catalog/gemstone-selection";
 import { storefrontTemplateCodeSchema } from "@/lib/catalog/public-catalog";
@@ -19,7 +19,7 @@ import { StudioProductStage } from "./editorial/studio-product-stage";
 import { StudioRemoveRing, type StudioRemoval } from "./editorial/studio-remove-ring";
 import { PublishedRingPicker, type StudioSavedRing } from "./published-ring-picker";
 import { flyToStudioCart, waitForStudioCart, type StudioCartReceipt } from "./studio-cart-add";
-import { StudioFreshDialog, StudioLeaveDialog, StudioResumeNotice, StudioSaveMenu } from "./editorial/studio-save";
+import { StudioFreshDialog, StudioLeaveDialog, StudioMutationNotice, StudioResumeNotice, StudioSaveMenu } from "./editorial/studio-save";
 import { Button } from "@/components/ui/button";
 import { useStudioOwner, type StudioOwner } from "./use-studio-owner";
 import { useStudioRecovery } from "./use-studio-recovery";
@@ -27,17 +27,14 @@ import { useStudioSave } from "./use-studio-save";
 import { restoreStudioWorkspace, studioItemCatalog, type StudioRingItem } from "./studio-workspace-data";
 
 type ConfirmedRing = StudioCartReceipt & { certificateIds: string[] };
-
 function withoutRing<T>(records: Record<string, T>, id: string) {
   const result = { ...records };
   delete result[id];
   return result;
 }
-
 function certificatesFor(selection?: StudioRingProgress["selection"]) {
   return selection ? gemstoneChoices(selection).flatMap(({ certifiedGemstoneId }) => certifiedGemstoneId ? [certifiedGemstoneId] : []) : [];
 }
-
 export function PublishedRingDesigner(props: { initialRing: StudioRing; collectionHref: string }) {
   const { owner, generation, checking } = useStudioOwner();
   return <>{checking && <CatalogRouteLoading page="studio" />}
@@ -56,6 +53,7 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
   const [stepsByRing, setStepsByRing] = useState<Record<string, PublicRingStudioStep>>({});
   const [progress, setProgress] = useState<Record<string, StudioRingProgress>>({});
   const [receipts, setReceipts] = useState<Record<string, ConfirmedRing>>({});
+  const [confirmedEdit, setConfirmedEdit] = useState<{ revision: string; configuration: StudioConfigurationSnapshot }>();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [removal, setRemoval] = useState<StudioRemoval>();
   const [localFeedback, setLocalFeedback] = useState<{ text: string; error?: boolean }>();
@@ -75,7 +73,7 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
   const { busy: savingRef, saving, openingCheckout, uncertain, revisionConflict } = mutation;
   const unknownMutationOutcome = uncertain.length > 0;
   const router = useRouter();
-  const navigate = useStorefrontNavigation();
+  const openRoute = useStorefrontNavigation() ?? ((href: string) => router.push(href));
   useEffect(() => { router.prefetch("/checkout"); }, [router]);
   useEffect(() => () => {
     resumeRequest.current?.abort();
@@ -121,9 +119,10 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
         : items.length === 2 ? "Resolve the configuration issues for both rings to continue." : "Complete this ring’s configuration to continue.");
   const cartHref = studioCartHref(reviewItems.flatMap(({ receipt }) => receipt ? [receipt.draftId] : []));
   const cartCount = reviewItems.filter(({ receipt }) => receipt).length;
+  const editRevision = confirmedEdit?.revision ?? edit?.seed.revision;
   const workspace: StudioDraftWorkspace = {
     templateId: initialRing.templateId,
-    editing: edit && { draftId: edit.seed.draftId, revision: edit.seed.revision },
+    editing: edit && editRevision ? { draftId: edit.seed.draftId, revision: editRevision } : undefined,
     active: active.id,
     rings: items.map((item): StudioDraftRing => {
       const catalog = studioItemCatalog(item);
@@ -136,8 +135,8 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
         step: stepsByRing[item.id] ?? "material", checkCart: uncertain.includes(item.id) || undefined };
     }),
   };
-  const isDirty = !mutation.editCommitted && hasStudioChanges(workspace, initialRing, edit?.seed);
-  const commerceDirty = edit ? !mutation.editCommitted && hasStudioChanges(workspace, initialRing, edit.seed, true) : isDirty;
+  const isDirty = hasStudioChanges(workspace, initialRing, edit?.seed, false, confirmedEdit?.configuration);
+  const commerceDirty = edit ? hasStudioChanges(workspace, initialRing, edit.seed, true, confirmedEdit?.configuration) : isDirty;
   const recovery = useStudioRecovery({ owner, workspace, dirty: isDirty || unknownMutationOutcome, writing: saving });
   const candidate = recovery.recovery.record?.workspace;
   const waitingForDraft = suspended || recovery.recovery.state === "reading" || Boolean(candidate) || recovering;
@@ -148,7 +147,7 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
         : revisionConflict ? "Reload the saved design before another update."
           : edit && !commerceDirty ? "There are no cart changes to save."
             : !edit && allSaved ? "All rings in this Studio are saved in cart." : blocker;
-  const canSaveLocalDraft = Boolean(owner && !waitingForDraft && !saving && !allSaved && !mutation.editCommitted);
+  const canSaveLocalDraft = Boolean(owner && !waitingForDraft && !saving && !allSaved && !recovery.storageFailed);
   const canCommitToCart = !saveBlockReason && !saving;
 
   const allowNavigation = useDirtyNavigation({
@@ -202,12 +201,6 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
     setLocalFeedback(undefined);
   }
 
-  function openRoute(href: string, replace = false) {
-    if (navigate) navigate(href, { replace });
-    else if (replace) router.replace(href);
-    else router.push(href);
-  }
-
   function depart(target: LeaveIntent) {
     recovery.suspendAutosave();
     setIntent(undefined);
@@ -229,14 +222,21 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
     setLocalFeedback(undefined);
     setLeaveError(undefined);
     const checkpoint = { current: workspace, persist: recovery.persist };
-    const saved = edit ? await mutation.saveEdit(edit, activeReview, owner, checkpoint)
-      : await mutation.saveRings(reviewItems, owner, checkpoint, () => {
-        if (button && cartIconRef.current) flyToStudioCart(button, cartIconRef.current);
-      });
-    if (saved && (target || edit)) {
-      const href = edit ? studioCartHref([edit.seed.draftId]) : cartHref;
-      depart(target ?? { href, proceed: () => openRoute(href, true) });
+    if (edit && workspace.editing && workspace.rings[0].kind === "design") {
+      const current = workspace.rings[0];
+      const receipt = await mutation.saveEdit({ scope: edit.scope, ...workspace.editing }, activeReview, owner, checkpoint);
+      if (!receipt) return;
+      const configuration = { ...current.configuration, styles: {} };
+      setConfirmedEdit({ revision: receipt.revision, configuration });
+      recovery.persist(studioConfigurationKey(current.configuration) === studioConfigurationKey(configuration) ? undefined :
+        { ...workspace, editing: { draftId: receipt.draftId, revision: receipt.revision } });
+      if (target) depart(target);
+      return;
     }
+    const saved = await mutation.saveRings(reviewItems, owner, checkpoint, () => {
+      if (button && cartIconRef.current) flyToStudioCart(button, cartIconRef.current);
+    });
+    if (saved && target) depart(target);
   }
 
   function continueToCheckout() {
@@ -265,7 +265,7 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
     try {
       const restored = await restoreStudioWorkspace(candidate, owner, AbortSignal.any([controller.signal, AbortSignal.timeout(18_000)]));
       if (controller.signal.aborted) return;
-      const approvedEdit = edit && candidate.editing?.revision !== edit.seed.revision;
+      const approvedEdit = edit && candidate.editing?.revision !== editRevision;
       const savedEdit = approvedEdit && candidate.rings[0].kind === "design" && candidate.rings[0].checkCart &&
         studioConfigurationKey(candidate.rings[0].configuration, true) === studioConfigurationKey(initialStudioConfiguration(initialRing, edit.seed), true);
       liveIds.current = new Set(restored.items.map(({ id }) => id));
@@ -286,7 +286,9 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
     }
   }
 
-  const cartStatus = mutation.status ?? localFeedback;
+  const issueStatus = mutation.status?.error ? mutation.status : localFeedback?.error ? localFeedback : undefined;
+  const headerStatus = saving ? undefined : localFeedback && !localFeedback.error && recovery.preserved ? localFeedback.text
+    : edit && isDirty ? "Unsaved changes" : mutation.status?.error ? undefined : mutation.status?.text;
   const values: Record<PublicRingStudioStep, string> = {
     material: activeProgress?.stockIssue ? "Out of stock" : activeReview.material || "Choose metal",
     gemstone: activeProgress?.stoneIssue ? "Needs review" : activeProgress?.gemstoneCatalog === "loading" ? "Checking options…"
@@ -296,7 +298,7 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
     ready: activeReview.locked ? "Saved in cart" : "Check your design",
   };
   const canManage = !edit && !saving && !unknownMutationOutcome && !waitingForDraft;
-  const actionLabel = openingCheckout ? "Opening checkout…" : edit ? "Save changes & return to cart" : "Continue to checkout";
+  const actionLabel = openingCheckout ? "Opening checkout…" : edit ? "Save changes" : "Continue to checkout";
   const actionBlocker = edit || !owner || waitingForDraft ? saveBlockReason : blocker;
   const issue = activeProgress?.configurationIssue;
   const repair = issue ? { label: issue.action, run: () => goTo(issue.step, active.id, true), movesFocus: true }
@@ -310,10 +312,11 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
 
   return <main className={`flex flex-col bg-ring-background text-ring-primary ${studioViewport}`}>
     <StudioHeader back={{ href: collectionHref, label: edit ? "Back to cart" : "Collection" }}
-      cart={cartHref} cartRef={cartIconRef} count={cartCount} activeId={active.id} busy={saving} showRings={!edit} managementDisabled={!canManage}
+      cart={cartHref} cartRef={cartIconRef} count={cartCount} activeId={active.id} busy={saving} showRings={!edit} managementDisabled={!canManage} feedback={headerStatus}
       save={<StudioSaveMenu edit={Boolean(edit)} busy={saving} blocked={saveBlockReason} clean={cleanEdit}
         draftBlocked={!canSaveLocalDraft} repair={isDirty && !unknownMutationOutcome && !waitingForDraft && !revisionConflict ? repair : undefined}
-        saved={allSaved || mutation.editCommitted || cleanEdit} onLocal={() => saveDraft()} onCart={() => void saveDesign()} />}
+        saved={allSaved || cleanEdit} keptOnDevice={localFeedback?.text === "Saved on this device." && recovery.preserved}
+        onLocal={() => saveDraft()} onCart={() => void saveDesign()} />}
       rings={reviewItems.map(({ id, name, locked, estimate }) => ({
         id, name, saved: locked, status: locked ? "saved in cart" : estimate === undefined ? "in progress" : "estimate ready",
       }))}
@@ -331,20 +334,23 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
       } : undefined} />
     <div className={`flex-1 ${studioGrid} ${studioWorkspace}`}>
       <StudioNavigation current={current} values={values} locked={activeReview.locked} busy={saving} onSelect={(step) => goTo(step)} />
-      <StudioProductStage ringId={active.id} ring={active.ring} saved={Boolean(active.saved)}
+      <StudioProductStage ringId={active.id} ring={active.ring} saved={Boolean(active.saved)} savedPreview={active.saved?.preview}
         name={activeReview.name} material={activeReview.material} gemstones={activeProgress?.gemstonePreviews} engraving={activeProgress?.engraving} />
       <StudioConfiguration step={current} ringId={active.id} actions={
         <StudioActions step={current} price={activeReview.estimate} total={total} showTotal={current === "ready" && items.length === 2}
           updatingTotal={reviewItems.some(({ estimating }) => estimating)}
-          progress={!activeReview.locked ? activeProgress : undefined} busy={saving} blocker={actionBlocker} cartStatus={cartStatus}
+          progress={!activeReview.locked ? activeProgress : undefined} busy={saving} blocker={actionBlocker}
           checkCart={unknownMutationOutcome} actionLabel={actionLabel} previous={stepIndex > 0} savingEdit={Boolean(edit) ? saving : undefined}
+          quietBlocker={cleanEdit}
           onNext={() => goTo(studioSteps[Math.min(stepIndex + 1, studioSteps.length - 1)].id, active.id, true)}
           onBack={() => goTo(studioSteps[Math.max(stepIndex - 1, 0)].id, active.id, true)}
           onAdd={!edit && !allSaved ? (event) => void saveDesign(undefined, event.currentTarget) : undefined}
           onPrimary={edit ? () => void saveDesign() : continueToCheckout} />
       }>
+        {(issueStatus || unknownMutationOutcome) && <StudioMutationNotice text={issueStatus?.text}
+          checkCart={unknownMutationOutcome} needsGuestSync={mutation.status?.needsGuestSync} />}
         {candidate && <StudioResumeNotice busy={recovering} error={resumeError}
-          changedRevision={Boolean(edit && candidate.editing?.revision !== edit.seed.revision)}
+          changedRevision={Boolean(edit && candidate.editing?.revision !== editRevision)}
           onResume={() => void resumeDraft()} onFresh={() => setConfirmFresh(true)} />}
         {isDirty && recovery.storageFailed && <p role="status" className="mb-3 text-sm text-shop-muted">
           This device cannot currently store the draft. Keep Studio open to retain your changes.
@@ -355,7 +361,7 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
             else setLocalFeedback({ text: "This device could not store the draft. Keep Studio open to retain your changes.", error: true });
           }}>Reload saved design</Button>}
         {items.map((item) => item.ring && <fieldset key={`${item.id}:${item.freshness ?? "initial"}`}
-          disabled={saving || unknownMutationOutcome || waitingForDraft || mutation.editCommitted} className="min-w-0">
+          disabled={saving || unknownMutationOutcome || waitingForDraft} className="min-w-0">
           <PublicRingEstimate ringId={item.id} ring={item.ring}
             step={active.id === item.id ? current : undefined} saved={Boolean(receipts[item.id])} seed={edit?.seed}
             restored={item.restored} freshness={item.freshness}

@@ -1,16 +1,18 @@
-import { listPublicRingTemplates, publicRingGallery } from "@/lib/catalog/public-catalog";
+import { listPublicRingTemplates, publicRingTemplateIdSchema, storefrontTemplateCodeSchema } from "@/lib/catalog/public-catalog";
 import { readCachedMemoraCatalog } from "@/lib/memora-public-api";
-import { loadPublishedRing } from "@/server/catalog/published-ring";
+import { loadPublishedRing, loadStudioRing } from "@/server/catalog/published-ring";
 
-export async function GET() {
+export async function GET(request: Request) {
+  const query = new URL(request.url).searchParams;
+  const code = storefrontTemplateCodeSchema.safeParse(query.get("template")).data;
+  const id = publicRingTemplateIdSchema.safeParse(query.get("ring")).data;
+  if ((!code && !id) || query.size !== 1) return Response.json({}, { status: 400 });
   try {
-    const rings = await listPublicRingTemplates(readCachedMemoraCatalog);
-    const entries = await Promise.all(rings.map(async (ring) => {
-      const image = publicRingGallery(ring)[0] ??
-        await loadPublishedRing(ring.id).then((detail) => detail && publicRingGallery(detail)[0]).catch(() => undefined);
-      return image ? [[ring.templateCode, image]] : [];
-    }));
-    return Response.json(Object.fromEntries(entries.flat()), {
+    const ring = id ? await loadPublishedRing(id) : (await listPublicRingTemplates(readCachedMemoraCatalog)).find(({ templateCode }) => templateCode === code);
+    if (!ring) return Response.json({}, { status: 404 });
+    const catalog = await loadStudioRing(ring);
+    if (!catalog.modelUrl) return Response.json({}, { status: 503 });
+    return Response.json(catalog, {
       headers: { "Cache-Control": "public, max-age=300, stale-while-revalidate=300" },
     });
   } catch {

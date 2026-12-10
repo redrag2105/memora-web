@@ -8,7 +8,8 @@ import { canSelectAccountRing, cartCheckoutBlock, displayedCartEstimate, selectA
 import { CartError, CartLayout, CartSkeleton, CartSummary, EmptyCart, cartAction } from "@/components/cart/cart-layout";
 import { CartItemOptions, CartSelection } from "@/components/cart/cart-controls";
 import { CartItemCard } from "@/components/cart/cart-item-card";
-import { cartImage, ringPhysicalDetails, useCartImages } from "@/components/cart/cart-product";
+import { ringPhysicalDetails } from "@/components/cart/cart-product";
+import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
 import { canEditPlainGuestDraft } from "@/lib/catalog/guest-cart";
 import { DesignCodeTicket } from "@/components/cart/design-code-ticket";
 import { useAccountCart } from "@/components/cart/use-account-cart";
@@ -42,7 +43,6 @@ export default function CartPage() {
   const { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected,
     toggleSelection, selectAll, clearSelection, removeRings, previewPrice } = useAccountCart();
   const items = state.phase === "ready" ? state.account.cart.items : [];
-  const images = useCartImages(items.length > 0);
   const { prices, pending: priceRequests } = useCartPrices(items.filter(({ reviewKey }) => reviewKey).map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -91,9 +91,12 @@ export default function CartPage() {
             <h2 id="guest-rings-title" className="font-serif text-2xl">{guest.items.length} {guest.items.length === 1 ? "ring" : "rings"} saved as a guest</h2>
             <p className="mt-2 text-sm text-shop-muted">Move all eligible rings from this guest cart to your account. Estimates may update.</p>
             <ul className="mt-4 divide-y divide-ring-primary/10">
-              {guest.items.map((item, index) => <li key={index} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 text-sm">
-                <span className="min-w-0 wrap-anywhere">{item.templateName} · {item.materialName} · Size {item.targetSize}</span>
-                <span className="font-semibold">{item.estimatedPrice ? formatVND(item.estimatedPrice) : "Estimate unavailable"}</span>
+              {guest.items.map((item, index) => <li key={index} className="flex items-center gap-3 py-2 text-sm">
+                <ConfiguredDesignThumbnail design={item.preview} className="w-12" />
+                <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <span className="min-w-0 wrap-anywhere">{item.templateName} · {item.materialName} · Size {item.targetSize}</span>
+                  <span className="font-semibold">{item.estimatedPrice ? formatVND(item.estimatedPrice) : "Estimate unavailable"}</span>
+                </div>
               </li>)}
             </ul>
             <AlertDialog>
@@ -115,7 +118,7 @@ export default function CartPage() {
           {items.length ? items.map((item) => {
             const selectedItem = selected.includes(item.draftId);
             const price = prices[item.draftId];
-            return <CartItemCard key={item.draftId} name={item.templateName} image={cartImage(images, item.templateCode)}
+            return <CartItemCard key={item.draftId} name={item.templateName} preview={item.preview}
               price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
               selected={selectedItem} onToggle={canSelectAccountRing(item) ? () => toggleSelection(item.draftId) : undefined}
               disableToggle={cartLocked} checkoutUnavailable={!item.reviewKey}
@@ -150,7 +153,6 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
     previewPrice, toggleSelection, selectAll, clearSelection, removeRings,
   } = useGuestCart(true);
   const items = state.phase === "ready" ? state.cart.items : [];
-  const images = useCartImages(items.length > 0);
   const expiresAt = state.phase === "ready" ? state.cart.expiresAt : undefined;
   const { prices, pending: priceRequests } = useCartPrices(items.map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
@@ -218,7 +220,7 @@ function LiveCart({ canSignIn = false }: { canSignIn?: boolean }) {
             <CartItemCard
               key={item.draftId}
               name={item.templateName}
-              image={cartImage(images, item.templateCode)}
+              preview={item.preview}
               price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
               selected={selectedItem}
               disableToggle={cartLocked}

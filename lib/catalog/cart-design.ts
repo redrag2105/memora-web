@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { accountCartAddSchema } from "./account-cart.ts";
+import { accountCartAddReceiptSchema, accountCartAddSchema } from "./account-cart.ts";
 import { publicRingPackageSchema } from "./public-catalog.ts";
 import { certifiedStoneView } from "./public-certified-stones.ts";
 import { studioRingSchema } from "./studio-retail.ts";
@@ -23,4 +23,10 @@ export const cartDesignEditor = z.object({ ring: studioRingSchema, seed: cartDes
 export const cartDesignUpdate = z.strictObject({
   draftId: z.uuid(), revision: cartDesignSeed.shape.revision, selection: accountCartAddSchema,
 });
+export const cartDesignUpdateReceipt = accountCartAddReceiptSchema.extend({ revision: cartDesignSeed.shape.revision }).strict();
+export function confirmedCartDesignUpdate(input: unknown, draftId: string, revision: string, estimatedPrice: number) {
+  const receipt = cartDesignUpdateReceipt.safeParse(input).data;
+  return receipt?.draftId === draftId && receipt.estimatedPrice === estimatedPrice && Date.parse(receipt.revision) > Date.parse(revision)
+    ? receipt : undefined;
+}
 export type CartDesignSeed = z.infer<typeof cartDesignSeed>;

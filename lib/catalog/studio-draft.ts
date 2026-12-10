@@ -129,10 +129,11 @@ export function studioWorkspaceKey(workspace: StudioDraftWorkspace) {
     ? [ring.id, ring.draftId] : [ring.id, ring.templateId, ring.step, Boolean(ring.checkCart), studioConfigurationKey(ring.configuration)])]);
 }
 
-export function hasStudioChanges(workspace: StudioDraftWorkspace, initialRing: StudioRing, seed?: CartDesignSeed, commerce = false) {
+export function hasStudioChanges(workspace: StudioDraftWorkspace, initialRing: StudioRing, seed?: CartDesignSeed, commerce = false,
+  baseline = initialStudioConfiguration(initialRing, seed)) {
   const [first] = workspace.rings;
   if (workspace.rings.every(({ kind }) => kind === "cart")) return false;
   return workspace.rings.length !== 1 || first.id !== initialRingId || first.templateId !== initialRing.templateId ||
     (first.kind === "design" && studioConfigurationKey(first.configuration, commerce) !==
-      studioConfigurationKey(initialStudioConfiguration(initialRing, seed), commerce));
+      studioConfigurationKey(baseline, commerce));
 }

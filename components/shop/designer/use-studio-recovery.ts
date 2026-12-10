@@ -47,7 +47,9 @@ export function useStudioRecovery({ owner, workspace, dirty, writing }: {
 
   const autosave = useEffectEvent(() => {
     if (departing.current || writing || recovery.state === "reading" || recovery.record) return;
-    if ((dirty || hasLocal) && key !== preserved) persist(workspace);
+    if (workspace.editing && !dirty) {
+      if (hasLocal) persist();
+    } else if ((dirty || hasLocal) && key !== preserved) persist(workspace);
   });
 
   useEffect(() => {

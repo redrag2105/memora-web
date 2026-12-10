@@ -4,6 +4,7 @@ import { checkoutTicket } from "./cart-order.ts";
 import { retailCarePlanCode, retailCarePlanQuote } from "./retail-care-plan.ts";
 import { accountCartAddSchema } from "./account-cart.ts";
 import { publicRingPackageSchema } from "./public-catalog.ts";
+import { describeCartDesign, designPreviewSchema } from "./design-thumbnail.ts";
 
 export const guestCartTemplateCode = "BAR_001_SW";
 
@@ -66,6 +67,7 @@ const guestCartItemSchema = z.object({
   inStock: z.boolean().optional(),
   maintenancePlan: z.enum(["NONE", retailCarePlanCode]).optional().transform((plan) => plan === retailCarePlanCode ? plan : undefined),
   configuration: configuration.optional(),
+  preview: designPreviewSchema.optional().catch(undefined),
 });
 
 const guestCartReviewSelectionSchema = guestCartItemSchema.pick({
@@ -86,7 +88,7 @@ export const guestCartPostSchema = z.union([
   guestCartAddSchema, accountCartAddSchema, guestCartDuplicateSchema, guestCartReviewSchema, guestCartAbandonSchema,
 ]);
 
-const upstreamItem = guestCartItemSchema.omit({ configuration: true }).extend({
+const upstreamItem = guestCartItemSchema.omit({ configuration: true, preview: true }).extend({
   // Proto3 omits empty repeated fields and default scalars from the gateway payload.
   gemstoneSelections: z.array(gemstoneSelection).max(64).default([]),
   memoryEnabled: z.boolean().default(false),
@@ -114,7 +116,7 @@ export const guestCartSchema = z.object({
   currency,
   expiresAt: cartExpiry,
 });
-export const guestCartDraftDetailSchema = z.object({ cartId: z.uuid(), item: guestCartItemSchema });
+export const guestCartDraftDetailSchema = z.object({ cartId: z.uuid(), item: guestCartItemSchema.omit({ preview: true }) });
 
 const cartResponse = z.object({
   statusCode: z.literal(200),
@@ -181,7 +183,8 @@ export function readGuestCart(input: unknown): GuestCart {
   return guestCartSchema.parse({ ...data, items: items.map((item) => {
     const { personalizationPackage, memoryEnabled, gemstoneSelections } = item;
     const custom = personalizationPackage !== "NONE" || memoryEnabled || gemstoneSelections.length > 0;
-    return { ...item, ...(custom && { configuration: { personalizationPackage, memoryEnabled, gemstoneSelections } }) };
+    return { ...item, preview: describeCartDesign(item.templateCode, item.templateVariantId, gemstoneSelections),
+      ...(custom && { configuration: { personalizationPackage, memoryEnabled, gemstoneSelections } }) };
   }) });
 }
 

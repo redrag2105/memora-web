@@ -4,6 +4,7 @@ import { checkoutNotice, checkoutTicket } from "./cart-order.ts";
 import { publicRingPackageSchema, storefrontTemplateCodeSchema } from "./public-catalog.ts";
 import { retailCarePlanCode, retailCarePlanQuote } from "./retail-care-plan.ts";
 import { certifiedPricePair, distinctGemstoneChoices, gemstoneChoiceSchema, gemstoneChoices, gemstoneLimit } from "./gemstone-selection.ts";
+import { describeCartDesign, designPreviewSchema } from "./design-thumbnail.ts";
 
 const money = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const size = z.number().positive();
@@ -31,6 +32,7 @@ const itemSummary = z.object({
   personalizationPackage: publicRingPackageSchema,
   memoryEnabled: z.boolean(), hasMaintenance: z.boolean(), gemstoneCount: z.int().nonnegative(),
   inStock: z.boolean().optional(),
+  preview: designPreviewSchema.optional().catch(undefined),
   maintenancePlan: z.literal(retailCarePlanCode).optional(),
 });
 const itemView = itemSummary.extend({ draftId: z.uuid(), reviewKey: digest.optional(), duplicateKey: digest.optional(), removeKey: digest.optional() });
@@ -73,7 +75,7 @@ export const checkoutValidationResponse = z.object({
   }),
 });
 
-const upstreamItem = itemSummary.omit({ hasMaintenance: true, gemstoneCount: true }).extend({
+const upstreamItem = itemSummary.omit({ hasMaintenance: true, gemstoneCount: true, preview: true }).extend({
   draftId: z.uuid(), templateVariantId: z.uuid(), templateCode: z.string().trim().max(250).default(""),
   templateName: z.string().trim().max(250).default(""), materialName: z.string().trim().max(250).default(""),
   standardSize: z.number().nonnegative().default(0), estimatedPrice: money.default(0),
@@ -149,6 +151,7 @@ export function summarizeCartItem(item: ActiveCartItem) {
     hasMaintenance: item.maintenancePlan !== "NONE",
     maintenancePlan: item.maintenancePlan === retailCarePlanCode ? retailCarePlanCode : undefined,
     gemstoneCount: item.gemstoneSelections.length,
+    preview: describeCartDesign(item.templateCode, item.templateVariantId, item.gemstoneSelections),
   });
 }
 

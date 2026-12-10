@@ -1,34 +1,45 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Bookmark, Check } from "lucide-react";
+import { Bookmark, Check, HardDrive } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { guestOrderSyncPath } from "@/lib/guest-order-sync";
 
 const saveClass = "min-w-11 gap-1.5 px-2.5 shadow-none motion-safe:hover:-translate-y-px motion-safe:transition-transform motion-safe:duration-180";
 
-export function StudioSaveMenu({ edit, busy, blocked, clean, draftBlocked, saved, repair, onLocal, onCart }: {
+export function StudioMutationNotice({ text, checkCart, needsGuestSync }: { text?: string; checkCart: boolean; needsGuestSync?: boolean }) {
+  return <p id={checkCart ? "studio-action-reason" : undefined} role="alert" className="mb-3 text-sm leading-snug text-customer-error">
+    {checkCart ? <>Check your <Link href="/cart" className="font-semibold underline">cart</Link> to confirm the last save.</> : text}
+    {needsGuestSync && <> <Link href={guestOrderSyncPath} target="_blank" rel="noopener"
+      className="font-semibold underline underline-offset-2">Sync guest orders in a new tab</Link></>}
+  </p>;
+}
+
+export function StudioSaveMenu({ edit, busy, blocked, clean, draftBlocked, saved, keptOnDevice, repair, onLocal, onCart }: {
   edit: boolean; busy: boolean; blocked?: string; clean?: boolean; draftBlocked?: boolean; saved: boolean;
+  keptOnDevice?: boolean;
   repair?: { label: string; run: () => void; movesFocus?: boolean };
   onLocal: () => void; onCart: () => void;
 }) {
-  const label = edit ? "Save changes & return to cart" : "Save design";
+  const label = edit ? (clean ? "Saved" : "Save changes") : "Save design";
   const [open, setOpen] = useState(false);
   const movingToField = useRef(false);
   const editRecovery = Boolean(edit && blocked && !clean);
   if (open && !editRecovery) setOpen(false);
-  const trigger = <Button type="button" variant="customer-secondary" size="customer" className={saveClass}
+  const trigger = <Button type="button" variant="customer-secondary" size="customer" className={`${saveClass} ${edit ? "min-[1050px]:min-w-32" : ""}`}
     pending={busy} pendingLabel={<span className="hidden min-[1050px]:inline">Saving…</span>}
     aria-label={busy ? "Saving design" : label} aria-description={clean ? blocked : undefined}
-    title={blocked ?? label} disabled={edit && clean}
+    title={blocked ?? (keptOnDevice ? "Saved on this device" : label)} disabled={edit && clean}
     onClick={edit && !editRecovery ? (event) => { event.preventDefault(); onCart(); } : undefined}>
     {saved ? <Check aria-hidden className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-160" />
-      : <Bookmark aria-hidden />}
-    <span className="hidden min-[1050px]:inline">{edit ? "Save changes" : "Save"}</span>
+      : keptOnDevice ? <HardDrive aria-hidden /> : <Bookmark aria-hidden />}
+    <span className="hidden min-[1050px]:inline">{edit ? label : "Save"}</span>
   </Button>;
   if (edit) return <Popover open={open && editRecovery} onOpenChange={setOpen}>
     <PopoverTrigger asChild>{trigger}</PopoverTrigger>
@@ -56,7 +67,7 @@ export function StudioSaveMenu({ edit, busy, blocked, clean, draftBlocked, saved
     <DropdownMenuContent align="end" className="w-[min(19rem,calc(100vw-1.5rem))] p-2">
       <DropdownMenuItem className="min-h-11" disabled={draftBlocked} onSelect={onLocal}>Save draft on this device</DropdownMenuItem>
       <DropdownMenuItem className="min-h-11" disabled={Boolean(blocked)} onSelect={onCart}>Save to cart</DropdownMenuItem>
-      <p className="px-2 pt-1 pb-2 text-xs leading-relaxed text-shop-muted">{blocked ?? "Saves all unsaved rings in this Studio."}</p>
+      {blocked && <p className="px-2 pt-1 pb-2 text-xs leading-relaxed text-shop-muted">{blocked}</p>}
     </DropdownMenuContent>
   </DropdownMenu>;
 }
@@ -69,15 +80,15 @@ export function StudioResumeNotice({ busy, error, changedRevision, onResume, onF
     if (!prefersReducedMotion()) gsap.from(notice.current, { opacity: 0, y: 4, duration: 0.24,
       ease: "power2.out", clearProps: "opacity,transform" });
   }, { scope: notice });
-  return <div ref={notice} className="mb-4 grid gap-2 border-y border-ring-primary/15 bg-ring-background-warm/50 px-3 py-3">
-    <h3 className="font-serif text-xl">Continue where you left off</h3>
+  return <div ref={notice} className="mb-3 grid gap-1 border-y border-ring-primary/15 bg-ring-background-warm/50 px-3 py-2">
+    <h3 className="font-serif text-xl">Resume your design?</h3>
     <p className="text-sm leading-snug text-shop-muted">{changedRevision
       ? "Your cart design has changed. Review the current version before resuming the draft on this device."
-      : "You have an unfinished ring design saved on this device."}</p>
+      : "You have an unfinished draft on this device."}</p>
     {error && <p role="alert" className="text-sm text-customer-error">{error}</p>}
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" variant="editorial-ivory" size="customer" pending={busy}
-        pendingLabel="Checking…" onClick={onResume}>Resume design</Button>
+        pendingLabel="Checking…" onClick={onResume}>Resume</Button>
       <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onFresh}>Start fresh</Button>
     </div>
   </div>;
@@ -90,9 +101,9 @@ export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDra
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const edit = mode === "edit";
-  const heading = edit ? "Save your changes?" : mode === "unknown" ? "Check your cart" :
+  const heading = edit ? (canSave ? "Save your changes?" : "Keep your unfinished changes?") : mode === "unknown" ? "Check your cart" :
     mode === "complete" ? "Keep your design?" : "Keep your unfinished design?";
-  const description = edit ? "Your changes haven't been saved to the cart."
+  const description = edit ? (canSave ? "Save this design before leaving Studio." : "Review your selections before updating this ring in your cart.")
     : mode === "unknown" ? "A save needs to be checked in your cart. Your work can stay on this device while you check."
       : mode === "complete" ? "You've made changes to your ring. Save your design before leaving so you can return to it later."
         : "Your design isn't ready for the cart yet. Keep a draft on this device and finish it later.";

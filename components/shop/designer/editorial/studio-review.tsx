@@ -1,5 +1,3 @@
-import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { guestOrderSyncPath } from "@/lib/guest-order-sync";
 import { ChevronDown } from "lucide-react";
 import type { MouseEvent } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -99,7 +97,7 @@ export function StudioReview({ rings, busy, onEdit }: {
   </div>;
 }
 
-export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, cartStatus, checkCart, actionLabel, savingEdit,
+export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, savingEdit, quietBlocker,
   previous, onNext, onBack, onPrimary, onAdd }: {
   step: PublicRingStudioStep;
   price?: number;
@@ -109,10 +107,10 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   progress?: StudioRingProgress;
   busy: boolean;
   blocker?: string;
-  cartStatus?: { text: string; error?: boolean; needsGuestSync?: boolean };
   checkCart: boolean;
   actionLabel: string;
   savingEdit?: boolean;
+  quietBlocker?: boolean;
   previous: boolean;
   onNext: () => void;
   onBack: () => void;
@@ -135,12 +133,7 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
     {progress?.estimateError && !(review && blocker === progress.estimateError) && <p className="mt-1 text-xs text-red-800">{progress.estimateError}</p>}
     {progress?.estimateError && progress.retryEstimate && <button type="button" disabled={busy || checkCart}
       onClick={progress.retryEstimate} className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })}>Retry estimate</button>}
-    {review && blocker && !checkCart && <p id="studio-action-reason" role="status" className="mt-1 text-xs leading-snug text-shop-muted">{blocker}</p>}
-    {cartStatus && <p role={cartStatus.error ? "alert" : "status"} className={cn("mt-1 text-xs leading-snug", cartStatus.error && "text-red-800")}>{cartStatus.text}
-      {cartStatus.needsGuestSync && <> <Link href={guestOrderSyncPath} target="_blank" rel="noopener"
-        className="font-semibold underline underline-offset-2">Sync guest orders in a new tab</Link></>}
-    </p>}
-    {checkCart && <p id="studio-action-reason" className="mt-1 text-xs">Check your <Link href="/cart" className="font-semibold underline">cart</Link> before trying again.</p>}
+    {review && blocker && !checkCart && <p id="studio-action-reason" role="status" className={cn("mt-1 text-xs leading-snug text-shop-muted", quietBlocker && "sr-only")}>{blocker}</p>}
     <div className="mt-2.5 flex gap-2">
       {!review && previous && <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onBack}>Back</Button>}
       {review && onAdd && <Button type="button" variant="customer-secondary" size="customer" className="px-3" disabled={busy || Boolean(blocker) || checkCart}

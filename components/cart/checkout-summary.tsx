@@ -9,16 +9,18 @@ import { formatVND } from "@/lib/formatters";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { CartCheckoutQuotePreview } from "./cart-checkout-quote";
-import { CartThumbnail, cartImage, ringPhysicalDetails, RingMetadata, useCartImages } from "./cart-product";
+import { ringPhysicalDetails, RingMetadata } from "./cart-product";
+import { ConfiguredDesignThumbnail } from "./configured-design-thumbnail";
+import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 
 export type CheckoutItem = {
   draftId: string; templateCode?: string; templateName: string; materialName: string; targetSize: number; estimatedPrice: number;
   personalizationPackage: PublicRingPackage; memoryEnabled?: boolean; gemstoneCount?: number; hasMaintenance?: boolean;
   maintenancePlan?: string;
+  preview?: DesignPreviewDescriptor;
 };
 
 export function CheckoutSummary({ items, quote }: { items: CheckoutItem[]; quote?: CartCheckoutQuote }) {
-  const images = useCartImages(items.length > 0);
   const [expanded, setExpanded] = useState(false);
   const title = useId();
   const detailId = useId();
@@ -46,7 +48,7 @@ export function CheckoutSummary({ items, quote }: { items: CheckoutItem[]; quote
             item.hasMaintenance && (item.maintenancePlan ? retailCarePlanLabel : "Care plan included"),
           ].filter((value): value is string => Boolean(value));
           return <li key={item.draftId} className="grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] gap-3 py-3 sm:grid-cols-[4.5rem_minmax(0,1fr)]">
-            <CartThumbnail image={cartImage(images, item.templateCode)} className="w-full self-start bg-customer-surface" />
+            <ConfiguredDesignThumbnail design={item.preview} className="w-full self-start bg-customer-surface" />
             <div className="min-w-0">
               <h3 className="mb-1 font-serif text-xl leading-tight font-medium wrap-anywhere">{item.templateName}</h3>
               <RingMetadata physical={ringPhysicalDetails(item.materialName, item.targetSize, item.gemstoneCount)} services={services} />

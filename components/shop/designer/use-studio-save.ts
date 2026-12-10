@@ -3,14 +3,14 @@
 import { useRef, useState } from "react";
 import { z } from "zod";
 import { withCurrentAccountSession } from "@/lib/account-client";
-import { accountCartAddReceiptSchema, type AccountCartAddSelection } from "@/lib/catalog/account-cart";
-import type { CartDesignSeed } from "@/lib/catalog/cart-design";
+import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
+import { confirmedCartDesignUpdate } from "@/lib/catalog/cart-design";
 import { guestOrderSyncRequired } from "@/lib/guest-order-sync";
 import { addStudioCartRings, prepareStudioCheckout, type StudioCartReceipt } from "./studio-cart-add";
 import { sameStudioOwner, type StudioOwner } from "./use-studio-owner";
 import { changeStudioRing, studioRingChecked, studioRingSaved, type StudioMutationSnapshot } from "./studio-workspace-data";
 
-type Edit = { scope: "guest" | "account"; seed: CartDesignSeed };
+type Edit = { scope: "guest" | "account"; draftId: string; revision: string };
 type CartRing = { id: string; selection?: AccountCartAddSelection; receipt?: StudioCartReceipt };
 type Status = { text: string; error?: boolean; needsGuestSync?: boolean };
 const editFailure = z.object({ error: z.string().min(1), code: z.string().optional() });
@@ -23,7 +23,6 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
   const [status, setStatus] = useState<Status>();
   const [uncertain, setUncertain] = useState<string[]>([]);
   const [revisionConflict, setRevisionConflict] = useState(false);
-  const [editCommitted, setEditCommitted] = useState(false);
 
   function begin(text: string) {
     if (busy.current || uncertain.length || revisionConflict) return false;
@@ -94,7 +93,8 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
   }
 
   async function saveEdit(edit: Edit, ring: CartRing, owner: StudioOwner, checkpoint: StudioMutationSnapshot) {
-    if (!ring.selection || !begin("Saving changes…")) return false;
+    const selection = ring.selection;
+    if (!selection || !begin("Saving changes…")) return false;
     checkpoint.persist(checkpoint.current);
     let posted = false;
     try {
@@ -107,7 +107,7 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
         const response = await fetch(`/api/${edit.scope}/cart/design`, {
           method: "PATCH", credentials: "same-origin", cache: "no-store", redirect: "error",
           signal: AbortSignal.timeout(25_000), headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ draftId: edit.seed.draftId, revision: edit.seed.revision, selection: ring.selection }),
+          body: JSON.stringify({ draftId: edit.draftId, revision: edit.revision, selection }),
         });
         const body: unknown = await response.json();
         if (!response.ok && response.status < 500) {
@@ -118,14 +118,12 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
           if (error?.code === "revision-conflict" || response.status === 401 || response.status === 404) setRevisionConflict(true);
           throw new Error(error?.error ?? "Review the saved design before trying again.");
         }
-        const receipt = accountCartAddReceiptSchema.safeParse(body).data;
-        if (!response.ok || receipt?.draftId !== edit.seed.draftId || receipt.estimatedPrice !== ring.selection?.estimatedPrice) {
+        const receipt = confirmedCartDesignUpdate(body, edit.draftId, edit.revision, selection.estimatedPrice);
+        if (!response.ok || !receipt) {
           throw new Error("The update could not be confirmed. Check the design in your cart.");
         }
-        checkpoint.persist();
-        setEditCommitted(true);
-        setStatus({ text: "Changes saved in cart." });
-        return true;
+        setStatus(undefined);
+        return receipt;
       });
     } catch (cause) {
       if (posted) setUncertain([ring.id]);
@@ -136,7 +134,7 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
   }
 
   return {
-    busy, saving, openingCheckout, status, setStatus, uncertain, setUncertain, revisionConflict, editCommitted,
+    busy, saving, openingCheckout, status, setStatus, uncertain, setUncertain, revisionConflict,
     saveRings, checkout, saveEdit, finish,
   };
 }

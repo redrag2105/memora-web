@@ -7,7 +7,7 @@ import { isGuestCartEnabled } from "../guest/config";
 import { readGuestSession } from "../guest/session";
 import { loadStudioRing } from "../catalog/published-ring";
 import { readActiveCart, readAccountCartAddReceipt, matchesAccountCartAdd } from "@/lib/catalog/account-cart";
-import { cartDesignEditor, cartDesignUpdate, type DesignStone } from "@/lib/catalog/cart-design";
+import { cartDesignEditor, cartDesignUpdate, confirmedCartDesignUpdate, type DesignStone } from "@/lib/catalog/cart-design";
 import { guestCartClaimConflict } from "@/lib/catalog/cart-claim-conflict";
 import { gemstoneLimit } from "@/lib/catalog/gemstone-selection";
 import { listPublicRingTemplates } from "@/lib/catalog/public-catalog";
@@ -84,10 +84,11 @@ export async function editCartDesign(request: Request, scope: "guest" | "account
       const receipt = readAccountCartAddReceipt({ ...responseBody, statusCode: 201 }, selection);
       const after = await readCart();
       const saved = after.items.find((item) => item.draftId === receipt.draftId);
-      if (after.id !== before.id || !saved || receipt.draftId !== draftId ||
-          !matchesAccountCartAdd(saved, selection) || saved.estimatedPrice !== receipt.estimatedPrice ||
-          receipt.estimatedPrice !== selection.estimatedPrice) throw new Error("Update could not be confirmed");
-      return json(receipt);
+      const confirmed = confirmedCartDesignUpdate({ ...receipt, revision: saved?.updatedAt }, draftId, revision, selection.estimatedPrice);
+      if (after.id !== before.id || !saved || !confirmed || !matchesAccountCartAdd(saved, selection) || saved.estimatedPrice !== confirmed.estimatedPrice) {
+        throw new Error("Update could not be confirmed");
+      }
+      return json(confirmed);
     }
     if (current.gemstoneSelections.length > gemstoneLimit) return failure("This design has too many gemstones to edit in Studio.", 409);
     const ring = await loadStudioRing(template, undefined, undefined, { skipModel: true });

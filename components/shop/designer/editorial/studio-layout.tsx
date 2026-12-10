@@ -30,7 +30,7 @@ const headerLink = buttonVariants({ variant: "customer-tertiary", size: "custome
 const addRing = buttonVariants({ variant: "customer-secondary", size: "customer", className: "shrink-0 px-2.5" });
 const ringOptions = buttonVariants({ variant: "customer-icon", size: "customer-icon" });
 
-export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy, showRings, save, managementDisabled, onSelect, onAdd, onRemove }: {
+export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy, showRings, save, feedback, managementDisabled, onSelect, onAdd, onRemove }: {
   back: { href: string; label: string };
   cart: string;
   cartRef: Ref<HTMLAnchorElement>;
@@ -40,6 +40,7 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
   busy: boolean;
   showRings: boolean;
   save?: ReactNode;
+  feedback?: string;
   managementDisabled?: boolean;
   onSelect: (id: string) => void;
   onAdd?: () => void;
@@ -52,7 +53,6 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
     </Link>
     <div className="grid justify-items-center py-2 text-center">
       <MemoraLogo showMark={false} className="[&_.font-serif]:text-2xl [&_.font-serif]:text-ring-primary" />
-      {!showRings && <p className="text-[10px] leading-tight text-shop-muted sm:text-xs">Editing cart design</p>}
     </div>
     <div className={cn("flex min-w-0 items-center justify-end gap-1", showRings
       ? "contents min-[768px]:col-start-3 min-[768px]:row-start-1 min-[768px]:flex" : "col-start-3 row-start-1")}>
@@ -83,6 +83,7 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
         </DropdownMenu>}
       </div>}
       <div className="col-start-3 row-start-1 flex min-w-0 items-center justify-self-end gap-1">
+        <span aria-live="polite" className="sr-only text-right text-xs leading-tight text-shop-muted min-[1050px]:not-sr-only min-[1050px]:max-w-36">{feedback}</span>
         {save}
         <Link ref={cartRef} href={cart} aria-label={count ? `Cart, ${count} selected rings` : "Open cart"}
           className={cn(headerLink, "relative min-w-11 whitespace-nowrap")}>

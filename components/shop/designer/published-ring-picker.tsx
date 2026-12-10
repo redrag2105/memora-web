@@ -18,6 +18,8 @@ import { pressable } from "./constants";
 import { sameStudioOwner, type StudioOwner } from "./use-studio-owner";
 import { cartDesignEditor } from "@/lib/catalog/cart-design";
 import { seedStudioStones } from "@/lib/catalog/studio-draft";
+import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
+import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 
 export type StudioSavedRing = {
   draftId: string;
@@ -32,6 +34,7 @@ export type StudioSavedRing = {
   care?: string;
   issue?: string;
   certificateIds?: string[];
+  preview?: DesignPreviewDescriptor;
 };
 type PickerMode = "collection" | "browse" | "cart";
 type Result = { mode: "collection" | "browse"; collections: StudioCollection[]; partial: boolean } |
@@ -49,7 +52,7 @@ export async function loadSavedRings(signal: AbortSignal, owner?: StudioOwner): 
     await ensureGuestSession(signal);
     const cart = await loadGuestCart(signal);
     return cart.items.map((item) => ({
-      draftId: item.draftId, name: item.templateName, material: item.materialName,
+      draftId: item.draftId, name: item.templateName, material: item.materialName, preview: item.preview,
       templateCode: storefrontTemplateCodeSchema.safeParse(item.templateCode).data,
       size: String(item.targetSize), packageLabel: publicRingPackageNames[item.configuration?.personalizationPackage ?? "NONE"],
       price: item.estimatedPrice,
@@ -67,7 +70,7 @@ export async function loadSavedRings(signal: AbortSignal, owner?: StudioOwner): 
     if (!response.ok) throw new Error("Cart unavailable");
     const view = accountCartViewSchema.parse(await response.json());
     return view.cart.items.map((item) => ({
-      draftId: item.draftId, name: item.templateName, material: item.materialName, templateCode: item.templateCode,
+      draftId: item.draftId, name: item.templateName, material: item.materialName, templateCode: item.templateCode, preview: item.preview,
       size: String(item.targetSize), packageLabel: publicRingPackageNames[item.personalizationPackage],
       price: item.estimatedPrice,
       gemstone: stoneSummary(item.gemstoneCount),
@@ -242,6 +245,7 @@ export function PublishedRingPicker({ chapter, templateCode, excludeDraftId, own
         {result?.mode === "cart" && (savedRings.length ? savedRings.map((ring) =>
           <button key={ring.draftId} type="button" className={rowClass} onClick={() => void chooseSaved(ring)}
             disabled={Boolean(picking)} aria-busy={picking === ring.draftId}>
+            <ConfiguredDesignThumbnail design={ring.preview} className="w-14 rounded-(--radius-action)" />
             <span className="min-w-0 flex-1"><span className="block wrap-anywhere font-serif text-xl">{ring.name}</span>
               <span className="text-sm text-shop-muted">{ring.material} · Size {ring.size} · {ring.packageLabel}</span></span>
             <ChevronRight size={18} className="shrink-0 text-ring-accent" aria-hidden />

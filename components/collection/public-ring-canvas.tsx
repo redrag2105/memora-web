@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ComponentRef } from "react";
-import { Canvas, useLoader, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
 import { Box3, Color, Group, Mesh, MeshStandardMaterial, Sphere, Spherical, Vector3, type Material, type PerspectiveCamera } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -13,6 +13,7 @@ import type { GemstoneAnchorMetadata, GemstonePreview, GemstonePreviewResult } f
 import type { StudioEngravingArtwork } from "@/lib/catalog/studio-engraving";
 import type { EngravingExampleKind } from "@/lib/engraving-examples";
 import { createStudioEngravingPreview } from "@/components/3d/studio-engraving-preview";
+import { captureRingThumbnail } from "@/components/3d/ring-thumbnail-image";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
@@ -224,21 +225,39 @@ export function clearStudioModelLoad(modelUrl: string) {
   useLoader.clear(GLTFLoader, modelUrl);
 }
 
-export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, ...look }: StudioModelLook & {
+type Snapshot = { id: number; ready: boolean; onCapture: (blob: Blob | null) => void };
+
+function StudioSnapshot({ ready, onCapture }: Snapshot) {
+  const taken = useRef(false);
+  useFrame(({ gl, scene, camera, invalidate }) => {
+    if (taken.current || !ready) return;
+    if (!scene.environment) { invalidate(); return; }
+    taken.current = true;
+    try {
+      gl.render(scene, camera);
+      captureRingThumbnail(gl.domElement, onCapture);
+    } catch { onCapture(null); }
+  });
+  return null;
+}
+
+export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
   command?: StudioViewCommand;
   onReady: () => void;
   onUnavailable: () => void;
+  snapshot?: Snapshot;
 }) {
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
-    dpr={[1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
+    dpr={snapshot ? 1 : [1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
     className="touch-pan-y! [&_canvas]:touch-pan-y!">
     <PreviewEnvironment studio onUnavailable={onUnavailable} />
     <Suspense fallback={null}>
-      <StudioView key={modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady} {...look} />
+      <StudioView key={snapshot?.id ?? modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady} {...look} />
     </Suspense>
+    {snapshot && <StudioSnapshot key={snapshot.id} {...snapshot} />}
   </Canvas>;
 }
 

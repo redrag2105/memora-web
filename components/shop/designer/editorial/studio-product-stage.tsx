@@ -17,6 +17,8 @@ import type { StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
 import { studioAssetSchema, type StudioRing } from "@/lib/catalog/studio-retail";
 import { needsStudioAsset, studioModelResource, type StudioModelAsset } from "@/lib/catalog/studio-model-resource";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
+import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
 
 gsap.registerPlugin(useGSAP);
 const StudioRingCanvas = dynamic(() => import("@/components/collection/public-ring-canvas").then(({ StudioRingCanvas }) => StudioRingCanvas), { ssr: false });
@@ -26,10 +28,11 @@ function PreviewMessage({ children }: { children: string }) {
   return <p role="status" className="absolute inset-0 grid place-items-center px-5 text-center text-sm text-shop-muted">{children}</p>;
 }
 
-export function StudioProductStage({ ringId, ring, saved, name, material, gemstones, engraving }: {
+export function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving }: {
   ringId: string;
   ring?: StudioRing;
   saved: boolean;
+  savedPreview?: DesignPreviewDescriptor;
   name: string;
   material?: string;
   gemstones?: readonly GemstonePreview[];
@@ -66,8 +69,12 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
   const onEngravingStatus = useCallback((result: EngravingPreviewResult) => setEngravingResult({ key: engravingKey, result }), [engravingKey]);
   const engravingStatus = engravingResult?.key === engravingKey ? engravingResult.result : undefined;
   const results = ready && gemstoneResult?.key === gemstoneKey ? gemstoneResult.results : [];
-  const visible = gemstones?.filter(({ slotNumber }) => results.some((result) => result.slotNumber === slotNumber && result.status !== "unavailable")) ?? [];
   const missing = results.some(({ status }) => status === "unavailable");
+  const hint = !ready ? "" : engravingStatus?.status === "unavailable" ? (engravingStatus.retained
+    ? "Showing the previous engraving preview." : "This engraving preview is unavailable.")
+    : missing ? "Some selected gemstones cannot be shown in 3D."
+      : engraving?.status === "loading" || (artwork && !engravingStatus) || (gemstones?.length && !results.length)
+        ? "Updating preview…" : "Drag to rotate";
   const debug = process.env.NODE_ENV === "development"
     ? modelFailed ? "MODEL_LOAD_FAILED"
       : results.flatMap((result) => result.status === "unavailable" ? [`${result.slotNumber}:${result.reason}`] : []).join(",") || undefined
@@ -122,6 +129,8 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
           <p role="status" className="text-sm text-shop-muted">The 3D preview could not load.</p>
           <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer" })}
             onClick={() => void retryModel()}>Retry 3D preview</button>
+        </div> : savedPreview ? <div className="absolute inset-0 grid place-items-center">
+          <ConfiguredDesignThumbnail design={savedPreview} className="w-[clamp(9rem,48%,24rem)] bg-transparent" />
         </div> : !modelUrl ? <PreviewMessage>
         {saved ? "This saved ring has no 3D preview in Studio." : "The 3D preview is currently unavailable."}
       </PreviewMessage> :
@@ -144,9 +153,9 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
           {!ready && <StudioModelLoading forceShow />}
         </RingCanvasErrorBoundary>}
     </div>
-    <figcaption className="shrink-0 px-4 pt-2 pb-4 text-center sm:px-6 min-[768px]:pb-7">
-      <h1 className="mx-auto max-w-[20ch] wrap-anywhere font-serif text-[clamp(1.6rem,2.55vw,3.35rem)] leading-[1.02]">{name}</h1>
-      <div role="group" aria-label="3D view controls" className="mt-3 flex justify-center gap-1.5 sm:mt-4">
+    <figcaption className="shrink-0 px-4 pt-2 pb-3 text-center sm:px-6 min-[768px]:pb-5">
+      <h1 className="mx-auto max-w-[24ch] wrap-anywhere font-serif text-[clamp(1.5rem,2.3vw,2.85rem)] leading-[1.02]">{name}</h1>
+      <div role="group" aria-label="3D view controls" className="mt-2.5 flex justify-center gap-1.5">
         {controls.map(({ label, Icon, action }) => <button key={action} type="button" className={controlClass} disabled={!ready}
           title={label} aria-label={label} onClick={() => setCommand({ action })}>
           <Icon size={17} aria-hidden />
@@ -154,22 +163,7 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
         <button type="button" className={controlClass} disabled={!ready} aria-pressed={autoRotate} title="Auto-rotate" aria-label="Auto-rotate"
           onClick={() => setAutoRotate((value) => !value)}><Orbit size={17} aria-hidden /></button>
       </div>
-      <p role="status" className="mt-2 flex min-h-16 flex-col justify-center text-xs leading-4 text-shop-muted">
-        {ready && visible.length > 0 ? <>
-          <span>{visible.length === 1 ? `${visible[0].name} · Position ${visible[0].slotNumber}`
-            : `${visible.length} gemstones · Positions ${visible.map(({ slotNumber }) => slotNumber).join(", ")}`}</span>
-          <span>{results.some(({ status }) => status === "scaled") ? "Preview scaled to fit · Drag to rotate" : "Illustrative gemstone preview · Drag to rotate"}</span>
-        </> : <>
-          <span>Base ring preview{ready ? " · Drag to rotate" : ""}</span>
-        </>}
-        {ready && Boolean(gemstones?.length) && !results.length && <span>Applying gemstone preview…</span>}
-        {ready && missing && !model.loading && <span>{visible.length ? "3D preview unavailable for some selected gemstones."
-          : gemstones?.length === 1 ? "3D preview unavailable for this gemstone." : "3D preview unavailable for the selected gemstones."}</span>}
-        {ready && engraving && <span>{engravingStatus?.status === "shown" && artwork ? `${artwork.kind === "soundwave" ? "SoundWave" : "Fingerprint"} · ${artwork.name} · Illustrative engraving`
-          : engravingStatus?.status === "unavailable" ? (engravingStatus.retained ? "Could not update engraving. Showing the previous preview."
-            : "3D engraving preview unavailable for this design.")
-            : engraving.status === "unavailable" ? "Selected engraving sample unavailable." : "Updating engraving preview…"}</span>}
-      </p>
+      <p role="status" className="mt-2 min-h-4 text-xs leading-4 text-shop-muted">{hint}</p>
     </figcaption>
   </figure>;
 }
