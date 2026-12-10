@@ -1,10 +1,10 @@
 "use client";
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { useRef, type ReactNode, type Ref } from "react";
+import { useId, useRef, type ReactNode, type Ref } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { ArrowLeft, Ellipsis, Plus, ShoppingBag } from "lucide-react";
+import { ArrowLeft, Ellipsis, Orbit, Plus, RotateCcw, ShoppingBag, ZoomIn, ZoomOut } from "lucide-react";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -26,14 +26,39 @@ export const studioSteps = [
 export const studioGrid = "grid min-h-0 min-w-0 grid-cols-1 min-[768px]:grid-cols-[minmax(0,1fr)_minmax(21rem,42%)] min-[768px]:max-[1119px]:[@media(min-height:560px)]:grid-rows-[auto_minmax(0,1fr)] min-[1120px]:grid-cols-[clamp(15.25rem,18vw,18rem)_minmax(0,1fr)_clamp(22rem,32vw,29rem)]";
 export const studioWorkspace = "bg-[radial-gradient(ellipse_at_43%_34%,var(--color-ring-background)_8%,var(--color-ring-background-warm)_65%,#e6dace_100%)]";
 export const studioViewport = "min-h-dvh min-[768px]:[@media(min-height:560px)]:h-dvh";
+export const studioStage = "m-0 flex min-h-0 min-w-0 scroll-mt-3 flex-col";
+export const studioCanvas = "relative h-[clamp(10.5rem,27dvh,23rem)] min-h-0 min-w-0 min-[768px]:[@media(min-height:560px)]:h-auto min-[768px]:[@media(min-height:560px)]:flex-1";
+export const studioActionsFrame = "sticky bottom-0 z-10 shrink-0 border-t border-ring-primary/15 bg-ring-background px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-7 min-[768px]:[@media(min-height:560px)]:static min-[768px]:[@media(min-height:560px)]:bg-transparent xl:px-9";
 const headerLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "shrink-0 gap-1.5 px-2.5 text-[13px] no-underline sm:px-3 sm:text-sm" });
 const addRing = buttonVariants({ variant: "customer-secondary", size: "customer", className: "shrink-0 px-2.5" });
 const ringOptions = buttonVariants({ variant: "customer-icon", size: "customer-icon" });
+const viewControls = [
+  { label: "Zoom in", Icon: ZoomIn, action: "in" },
+  { label: "Zoom out", Icon: ZoomOut, action: "out" },
+  { label: "Reset view", Icon: RotateCcw, action: "reset" },
+] as const;
+const viewControlClass = buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "border-customer-border/45 bg-customer-surface/65" });
 
-export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy, showRings, save, feedback, managementDisabled, onSelect, onAdd, onRemove }: {
+export function StudioPreviewCaption({ title, children, ready, autoRotate = false, onView, onOrbit }: {
+  title: ReactNode; children: ReactNode; ready?: boolean; autoRotate?: boolean;
+  onView?: (action: (typeof viewControls)[number]["action"]) => void; onOrbit?: () => void;
+}) {
+  return <figcaption className="shrink-0 px-4 pt-2 pb-4 text-center sm:px-6 min-[768px]:pb-7">
+    <h1 className="mx-auto max-w-[20ch] wrap-anywhere font-serif text-[clamp(1.6rem,2.55vw,3.35rem)] leading-[1.02]">{title}</h1>
+    <div role="group" aria-label="3D view controls" className="mt-3 flex justify-center gap-1.5 sm:mt-4">
+      {viewControls.map(({ label, Icon, action }) => <button key={action} type="button" className={viewControlClass} disabled={!ready}
+        title={label} aria-label={label} onClick={() => onView?.(action)}><Icon size={17} aria-hidden /></button>)}
+      <button type="button" className={viewControlClass} disabled={!ready} aria-pressed={autoRotate} title="Auto-rotate" aria-label="Auto-rotate"
+        onClick={onOrbit}><Orbit size={17} aria-hidden /></button>
+    </div>
+    <p role="status" className="mt-2 flex min-h-16 flex-col justify-center text-xs leading-4 text-shop-muted">{children}</p>
+  </figcaption>;
+}
+
+export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy, showRings, save, feedback, managementDisabled, onSelect, onAdd, onRemove, loading }: {
   back: { href: string; label: string };
   cart: string;
-  cartRef: Ref<HTMLAnchorElement>;
+  cartRef?: Ref<HTMLAnchorElement>;
   count: number;
   rings: { id: string; name: string; status: string; saved: boolean }[];
   activeId: string;
@@ -42,9 +67,10 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
   save?: ReactNode;
   feedback?: string;
   managementDisabled?: boolean;
-  onSelect: (id: string) => void;
+  onSelect?: (id: string) => void;
   onAdd?: () => void;
   onRemove?: (id: string) => void;
+  loading?: boolean;
 }) {
   const openingRemoval = useRef(false);
   return <header data-studio-header className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center border-b border-ring-primary/15 px-3 sm:px-6 min-[1120px]:min-h-18">
@@ -59,11 +85,11 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
       {showRings && <div role="group" aria-label="Rings in Studio"
         className="col-span-3 row-start-2 flex flex-wrap items-center justify-center gap-1 border-t border-ring-primary/10 py-1 min-[768px]:flex-nowrap min-[768px]:justify-end min-[768px]:border-0 min-[768px]:py-0">
         {rings.map(({ id, name, status }, index) => <button key={id} type="button" disabled={busy}
-          aria-label={`Ring 0${index + 1}, ${name}, ${status}`} title={`${name} · ${status}`} aria-pressed={id === activeId}
-          onClick={() => onSelect(id)} className={cn(studioSelection, "border-transparent whitespace-nowrap aria-pressed:border-ring-primary/50 aria-pressed:bg-customer-disabled aria-pressed:font-semibold aria-pressed:text-customer-ink aria-pressed:enabled:hover:bg-customer-disabled")}>
+          aria-label={loading ? `Ring 0${index + 1}` : `Ring 0${index + 1}, ${name}, ${status}`} title={loading ? undefined : `${name} · ${status}`} aria-pressed={id === activeId}
+          onClick={() => onSelect?.(id)} className={cn(studioSelection, "border-transparent whitespace-nowrap aria-pressed:border-ring-primary/50 aria-pressed:bg-customer-disabled aria-pressed:font-semibold aria-pressed:text-customer-ink aria-pressed:enabled:hover:bg-customer-disabled")}>
           Ring 0{index + 1}
         </button>)}
-        {onAdd && <button type="button" disabled={managementDisabled} onClick={onAdd} className={addRing}>
+        {(onAdd || loading) && <button type="button" disabled={loading || managementDisabled} onClick={onAdd} className={addRing}>
           <Plus size={15} aria-hidden /> Add second ring
         </button>}
         {onRemove && <DropdownMenu>
@@ -94,27 +120,30 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
   </header>;
 }
 
-export function StudioConfiguration({ step, ringId, children, actions }: {
+export function StudioConfiguration({ step, ringId, children, actions, loading = false }: {
   step: PublicRingStudioStep;
   ringId: string;
   children: ReactNode;
   actions: ReactNode;
+  loading?: boolean;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const loadingTitle = useId();
+  const titleId = loading ? loadingTitle : "studio-step-title";
   const index = studioSteps.findIndex(({ id }) => id === step);
   const current = studioSteps[index];
   useGSAP(() => {
     if (body.current) body.current.scrollTop = 0;
-    if (!prefersReducedMotion()) {
+    if (!loading && !prefersReducedMotion()) {
       gsap.fromTo(content.current, { opacity: 0.55, y: 6 }, { opacity: 1, y: 0, duration: 0.2, ease: "power2.out", clearProps: "transform,opacity" });
     }
-  }, { scope: body, dependencies: [step, ringId], revertOnUpdate: true });
+  }, { scope: body, dependencies: [step, ringId, loading], revertOnUpdate: true });
 
-  return <section aria-labelledby="studio-step-title" className="flex min-h-0 min-w-0 flex-col border-t border-ring-primary/15 bg-white/50 min-[768px]:border-t-0 min-[768px]:border-l min-[768px]:border-ring-primary/8">
+  return <section aria-labelledby={titleId} className="flex min-h-0 min-w-0 flex-col border-t border-ring-primary/15 bg-white/50 min-[768px]:border-t-0 min-[768px]:border-l min-[768px]:border-ring-primary/8">
     <div className="shrink-0 px-5 pt-6 pb-4 sm:px-7 xl:px-9">
       <p className="mb-1 text-xs font-medium tracking-[.16em] text-shop-muted">STEP {String(index + 1).padStart(2, "0")} / 05</p>
-      <h2 id="studio-step-title" tabIndex={-1} className="scroll-mt-4 font-serif text-3xl leading-tight xl:text-4xl">{current.label}</h2>
+      <h2 id={titleId} tabIndex={-1} className="scroll-mt-4 font-serif text-3xl leading-tight xl:text-4xl">{current.label}</h2>
       <p className="mt-2 text-sm leading-relaxed text-shop-muted">{current.guide}</p>
     </div>
     <div ref={body} data-lenis-prevent className="min-h-0 flex-1 px-5 pb-6 sm:px-7 min-[768px]:[@media(min-height:560px)]:overflow-y-auto min-[768px]:[@media(min-height:560px)]:overscroll-contain xl:px-9">

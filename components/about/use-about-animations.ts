@@ -18,6 +18,7 @@ export function useHeroAnimation() {
 
   useEffect(() => {
     if (!containerRef.current || !headingRef.current) return;
+    if (containerRef.current.closest("[data-route-covered]") || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const ctx = gsap.context(() => {
       // Split text into lines

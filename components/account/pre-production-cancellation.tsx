@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
 
 import { useEffect, useRef, useState } from "react";
@@ -78,7 +80,8 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
       {feedback?.error && <button type="button" className={`${buttonClass} mt-3`} onClick={onCheckOrder}>Check order status</button>}
       {review && <AlertDialog>
         <AlertDialogTrigger asChild>
-          <button type="button" className={buttonClass}>Cancel order</button>
+          <Button type="button" variant="customer-secondary" size="customer" disabled={writesBlocked}
+            className="border-customer-error/45 text-customer-error hover:bg-customer-error/5 active:bg-customer-error/10">Cancel order</Button>
         </AlertDialogTrigger>
         <AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-sm">
           <AlertDialogHeader>

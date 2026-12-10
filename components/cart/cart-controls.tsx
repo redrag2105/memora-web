@@ -115,14 +115,14 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
     </label>
     <div className="ml-auto flex min-h-11 flex-wrap items-center justify-end gap-x-1">
       <p aria-live="polite" className="text-right text-xs whitespace-nowrap text-customer-muted sm:text-sm">{count} selected</p>
-      <div className="w-18 sm:w-25">
+      <div className="w-24 shrink-0 sm:w-28">
       <AlertDialog onOpenChange={(open) => { if (open) setConfirmation([...selected]); }}>
         <AlertDialogTrigger asChild>
           <Button type="button" variant="customer-danger-link" size="customer"
             aria-label={`Remove ${count} selected ${count === 1 ? "ring" : "rings"}`} disabled={locked || stale || count === 0 || count !== removableCount}
-            className={cn("w-full gap-1 px-1 text-xs sm:text-sm",
+            className={cn("w-full gap-1 px-1 text-xs whitespace-nowrap sm:text-sm",
               !count && !removing && "invisible opacity-0")}>
-            <Trash2 aria-hidden className="size-3.5" /> {removing ? "Removing…" : "Remove"}
+            <Trash2 aria-hidden className="size-3.5 shrink-0" /> <span>{removing ? "Removing…" : "Remove"}</span>
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent appearance="customer">

@@ -1,22 +1,23 @@
 "use client";
 
-import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, type ComponentRef } from "react";
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, OrbitControls } from "@react-three/drei";
-import { Box3, Color, Group, Mesh, MeshStandardMaterial, Sphere, Spherical, Vector3, type Material, type PerspectiveCamera } from "three";
+import { Environment, Lightformer } from "@react-three/drei";
+import { Box3, Color, Group, Mesh, MeshStandardMaterial, Sphere, Vector3, type Material, type PerspectiveCamera } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { normalizeRingObject } from "@/components/3d/prepare-ring-model";
 import { bindStudioGemstoneSlots, isGemstoneSetting, showStudioGemstone } from "@/components/3d/studio-gemstone-model";
-import { inspectStudioEngraving, makeStudioEngraving, type EngravingPreviewResult } from "@/components/3d/studio-engraving";
-import { classifySurfaceMesh } from "@/components/shop-3d/biometric-default-textures";
-import type { GemstoneAnchorMetadata, GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
-import type { StudioEngravingArtwork } from "@/lib/catalog/studio-engraving";
-import type { EngravingExampleKind } from "@/lib/engraving-examples";
+import { engravingNodeMatches, inspectStudioEngraving, makeStudioEngraving, type EngravingPreviewResult } from "@/components/3d/studio-engraving";
 import { createStudioEngravingPreview } from "@/components/3d/studio-engraving-preview";
 import { captureRingThumbnail } from "@/components/3d/ring-thumbnail-image";
+import { classifySurfaceMesh } from "@/components/shop-3d/biometric-default-textures";
+import type { GemstoneAnchorMetadata, GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
+import type { EngravingAnchor, StudioEngravingArtwork } from "@/lib/catalog/studio-engraving";
+import type { EngravingExampleKind } from "@/lib/engraving-examples";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
+import { RingPointerControls, type RingViewFit } from "./ring-pointer-controls";
 
 gsap.registerPlugin(useGSAP);
 
@@ -45,14 +46,16 @@ type StudioModelLook = {
   gemstones?: readonly GemstonePreview[];
   onGemstoneStatus?: (status: GemstonePreviewResult[]) => void;
   artwork?: StudioEngravingArtwork;
+  engravingAnchor?: EngravingAnchor | null;
   engravingKind?: EngravingExampleKind;
-  ringId?: string;
+  engravingRingId?: string;
   templateCode?: string;
   onEngravingStatus?: (result: EngravingPreviewResult) => void;
 };
 
 function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, onBounds,
-  gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, engravingKind, ringId, templateCode, onEngravingStatus }: DesignLook & StudioModelLook & {
+  gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, engravingAnchor, engravingKind, engravingRingId,
+  templateCode, onEngravingStatus }: DesignLook & StudioModelLook & {
   rotation: number;
   onReady: () => void;
   studio?: boolean;
@@ -61,17 +64,19 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   const { scene } = useLoader(GLTFLoader, modelUrl);
   const aspect = useThree(({ size }) => size.width / Math.max(size.height, 1));
   const invalidate = useThree(({ invalidate }) => invalidate);
+  const engravingNodeName = engravingAnchor?.nodeName;
   const { group, materials, radius } = useMemo(() => {
     const group = new Group();
     const materials = new Map<Material, MeshStandardMaterial>();
     group.add(scene.clone(true));
     group.traverse((node) => {
       if (!(node instanceof Mesh)) return;
-      if (studio && node.userData.memora_role !== "engrave_surface" && classifySurfaceMesh(node.name)) {
+      const isEngravingNode = Boolean(engravingNodeName && engravingNodeMatches(node, engravingNodeName));
+      if (studio && !isEngravingNode && classifySurfaceMesh(node.name)) {
         node.visible = false;
         return;
       }
-      if (node.name.toLowerCase().includes("gem")) {
+      if (!isEngravingNode && node.name.toLowerCase().includes("gem")) {
         if (!showGemstones) node.visible = false;
         if (!studio || !isGemstoneSetting(node.name)) return;
       }
@@ -91,9 +96,9 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
       node.material = Array.isArray(node.material) ? node.material.map(withMetalColor) : withMetalColor(node.material);
     });
     normalizeRingObject(group);
-    const radius = studio ? new Box3().setFromObject(group).getBoundingSphere(new Sphere()).radius : 0;
+    const radius = new Box3().setFromObject(group).getBoundingSphere(new Sphere()).radius;
     return { group, materials, radius };
-  }, [scene, showGemstones, studio]);
+  }, [scene, showGemstones, studio, engravingNodeName]);
 
   const slots = useMemo(() => studio ? bindStudioGemstoneSlots(group, gemstoneAnchorMetadata) : undefined, [group, gemstoneAnchorMetadata, studio]);
   useLayoutEffect(() => {
@@ -109,15 +114,14 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
     return () => { previews.forEach(({ clear }) => clear?.()); invalidate(); };
   }, [slots, gemstones, onGemstoneStatus, invalidate]);
 
-  const engraving = useMemo(() => {
-    if (!ringId || !studio || !templateCode || !engravingKind) return;
-    return inspectStudioEngraving(group, templateCode, engravingKind);
-  }, [group, ringId, studio, templateCode, engravingKind]);
+  const engraving = useMemo(() => studio && engravingRingId && templateCode && engravingKind && engravingAnchor !== null
+    ? inspectStudioEngraving(group, templateCode, engravingKind, engravingAnchor) : undefined,
+  [group, studio, engravingRingId, templateCode, engravingKind, engravingAnchor]);
   const engravingPreview = useMemo(() => engraving?.surface && createStudioEngravingPreview(engraving.surface.mesh, invalidate),
     [engraving, invalidate]);
   useLayoutEffect(() => () => engravingPreview?.clear(), [engravingPreview]);
   useLayoutEffect(() => {
-    if (!artwork) return;
+    if (!artwork || engravingAnchor === null) return;
     const surface = engraving?.surface;
     if (!surface || !engravingPreview) {
       onEngravingStatus?.({ status: "unavailable", reason: engraving?.reason ?? "MISSING_ENGRAVING_SURFACE" });
@@ -126,7 +130,7 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
     void engravingPreview.update((signal) => makeStudioEngraving(artwork.sampleSvg, surface, signal),
       (result) => onEngravingStatus?.(result));
     return () => engravingPreview.cancel();
-  }, [artwork, engraving, engravingPreview, onEngravingStatus]);
+  }, [artwork, engraving, engravingAnchor, engravingPreview, onEngravingStatus]);
 
   useEffect(() => () => materials.forEach((material) => material.dispose()), [materials]);
 
@@ -148,8 +152,8 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   }, { dependencies: [materials, metalColor, studio, invalidate], revertOnUpdate: true });
 
   useLayoutEffect(() => {
-    if (radius > 0) onBounds?.(radius);
-  }, [onBounds, radius]);
+    if (radius > 0) onBounds?.(radius * (studio ? 1 : Math.min(1, aspect * 1.15)));
+  }, [aspect, onBounds, radius, studio]);
 
   useEffect(() => {
     onReady();
@@ -164,60 +168,65 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
 
 export type StudioViewCommand = { action: "in" | "out" | "reset" | "left" | "right" | "up" | "down" };
 const viewDirection = new Vector3(1.45, 1, 1.8).normalize();
+const viewCenter = new Vector3();
 
-function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, ...look }: StudioModelLook & {
+function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
   command?: StudioViewCommand;
   onReady: () => void;
+  showGemstones?: boolean;
 }) {
-  const controls = useRef<ComponentRef<typeof OrbitControls>>(null);
+  const dragging = useRef(false);
   const camera = useThree(({ camera }) => camera) as PerspectiveCamera;
   const aspect = useThree(({ size }) => size.width / Math.max(size.height, 1));
   const invalidate = useThree(({ invalidate }) => invalidate);
-  const fit = useRef(0);
+  const fit = useRef<RingViewFit>({ radius: 0, distance: 0 });
   const previousCommand = useRef(command);
+  useFrame((_, elapsed) => {
+    if (autoRotate && !dragging.current) {
+      camera.position.applyAxisAngle(camera.up, Math.min(elapsed, 0.05) * 0.24);
+      camera.lookAt(viewCenter);
+    }
+  }, -2);
 
   const fitRing = useMemo(() => (bounds: number) => {
     const vertical = camera.fov * Math.PI / 360;
     const halfAngle = Math.min(vertical, Math.atan(Math.tan(vertical) * Math.max(0.05, aspect)));
     const distance = 1.08 * bounds / Math.sin(halfAngle);
-    if (!fit.current) camera.position.copy(viewDirection).multiplyScalar(distance);
-    else camera.position.multiplyScalar(distance / fit.current);
-    fit.current = distance;
-    if (controls.current) {
-      controls.current.minDistance = distance * 0.67;
-      controls.current.maxDistance = distance * 1.65;
-      controls.current.update();
-    }
+    if (!fit.current.distance) camera.position.copy(viewDirection).multiplyScalar(distance);
+    else camera.position.multiplyScalar(distance / fit.current.distance);
+    fit.current = { radius: bounds, distance };
+    camera.lookAt(viewCenter);
     invalidate();
   }, [aspect, camera, invalidate]);
 
   useLayoutEffect(() => {
-    if (!command || previousCommand.current === command || !fit.current || !controls.current) return;
+    const distanceFit = fit.current.distance;
+    if (!command || previousCommand.current === command || !distanceFit) return;
     previousCommand.current = command;
-    const controller = controls.current;
     if (command.action === "reset") {
-      camera.position.copy(viewDirection).multiplyScalar(fit.current);
+      camera.position.copy(viewDirection).multiplyScalar(distanceFit);
+      camera.up.set(0, 1, 0);
     } else if (command.action === "in" || command.action === "out") {
       const scale = command.action === "in" ? 0.82 : 1.22;
-      const distance = Math.min(controller.maxDistance, Math.max(controller.minDistance, camera.position.length() * scale));
+      const distance = Math.min(distanceFit * 1.65, Math.max(distanceFit * 0.67, camera.position.length() * scale));
       camera.position.setLength(distance);
     } else {
-      const position = new Spherical().setFromVector3(camera.position);
-      if (command.action === "left" || command.action === "right") position.theta += command.action === "left" ? -0.15 : 0.15;
-      else position.phi += command.action === "up" ? -0.15 : 0.15;
-      camera.position.setFromSpherical(position.makeSafe());
+      const horizontal = command.action === "left" || command.action === "right";
+      const axis = horizontal ? camera.up : camera.getWorldDirection(new Vector3()).cross(camera.up).normalize();
+      const angle = command.action === "left" || command.action === "down" ? -0.15 : 0.15;
+      camera.position.applyAxisAngle(axis, angle);
+      if (!horizontal) camera.up.applyAxisAngle(axis, angle);
     }
-    controller.update();
+    camera.lookAt(viewCenter);
     invalidate();
   }, [camera, command, invalidate]);
 
   return <>
-    <OrbitControls ref={controls} enablePan={false} enableZoom={false} makeDefault
-      autoRotate={autoRotate} autoRotateSpeed={0.85} enableDamping={false} />
-    <BaseRing modelUrl={modelUrl} showGemstones={false} metalColor={metalColor} rotation={0} studio onBounds={fitRing} onReady={onReady} {...look} />
+    <RingPointerControls fit={fit} dragging={dragging} />
+    <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} rotation={0} studio onBounds={fitRing} onReady={onReady} {...look} />
   </>;
 }
 
@@ -245,6 +254,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
+  showGemstones?: boolean;
   command?: StudioViewCommand;
   onReady: () => void;
   onUnavailable: () => void;
@@ -252,7 +262,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
 }) {
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
     dpr={snapshot ? 1 : [1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
-    className="touch-pan-y! [&_canvas]:touch-pan-y!">
+    className="touch-none [&_canvas]:touch-none!">
     <PreviewEnvironment studio onUnavailable={onUnavailable} />
     <Suspense fallback={null}>
       <StudioView key={snapshot?.id ?? modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady} {...look} />
@@ -266,17 +276,21 @@ export function PublicRingCanvas({ modelUrl, metalColor, showGemstones, rotation
   onReady: () => void;
   onUnavailable: () => void;
 }) {
+  const fit = useRef<RingViewFit>({ radius: 0, distance: 0 });
+  const onBounds = useMemo(() => (radius: number) => { fit.current.radius = radius; }, []);
   return (
     <Canvas
       camera={{ position: [1.45, 1.05, 1.8], fov: 41 }}
       dpr={[1, 1.5]}
       frameloop="demand"
+      onCreated={({ camera }) => camera.lookAt(viewCenter)}
+      className="touch-none [&_canvas]:touch-none!"
     >
       <Suspense fallback={null}>
         <PreviewEnvironment onUnavailable={onUnavailable} />
-        <BaseRing modelUrl={modelUrl} metalColor={metalColor} showGemstones={showGemstones} rotation={rotation} onReady={onReady} />
+        <BaseRing modelUrl={modelUrl} metalColor={metalColor} showGemstones={showGemstones} rotation={rotation} onReady={onReady} onBounds={onBounds} />
       </Suspense>
-      <OrbitControls enablePan={false} enableZoom={false} makeDefault />
+      <RingPointerControls fit={fit} />
     </Canvas>
   );
 }

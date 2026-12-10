@@ -19,8 +19,15 @@ type Context = z.output<typeof soundwavePlacementCheckViewSchema>;
 type Selection = Pick<Context, "segmentStartMs" | "waveStyle">;
 const endpoint = "/api/account/orders/placement-check";
 const unavailable = "SoundWave settings could not be loaded. Try again.";
-const errorSchema = z.object({ error: z.string().max(300) });
+const errorSchema = z.object({ error: z.string().max(300), code: z.string().optional() });
 const labels = { CLASSIC: "Classic", HAIRLINE: "Hairline", OSCILLOSCOPE: "Oscilloscope" };
+const arLabels = {
+  TOT: ["Good AR scan quality", "bg-emerald-100 text-emerald-900"],
+  DAT: ["Suitable for AR scanning", "bg-emerald-50 text-emerald-900"],
+  YEU: ["AR may be difficult to scan", "bg-amber-100 text-amber-900"],
+  KHONG_QUET_DUOC: ["Very difficult to scan with AR", "bg-orange-100 text-orange-900"],
+  PENDING: ["Checking AR scan quality…", "bg-ring-background-warm text-customer-muted"],
+};
 
 export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref }: {
   orderId: string; ringId: string; versionId: string; backHref: string;
@@ -31,10 +38,33 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref }: 
   const [message, setMessage] = useState<{ text: string; error?: boolean }>();
   const [pending, setPending] = useState<"load" | "save" | undefined>("load");
   const [locked, setLocked] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [checked, setChecked] = useState<{ key: string; valid: boolean; message?: string }>();
   const active = useRef<AbortController>(null);
   const stylesResponse = useCatalogRequest("/api/engraving-examples/soundwave?view=styles");
   const styles = parseStudioEngravingStyles("soundwave", stylesResponse.data)?.options;
   const dirty = Boolean(context && selection && (selection.segmentStartMs !== context.segmentStartMs || selection.waveStyle !== context.waveStyle));
+  const validationInput = context?.canSave && selection ? JSON.stringify({
+    package: "SOUNDWAVE", orderId, ringId, versionId, revision: context.revision, ...selection,
+  }) : undefined;
+  const validation = checked?.key === validationInput ? checked : undefined;
+  useEffect(() => {
+    if (!validationInput || dragging || locked || writesBlocked || pending || (context?.hasPlacement && !dirty)) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(async () => {
+      let result: z.output<typeof placementCheckResultSchema> | undefined;
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+          body: validationInput, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
+        });
+        if (response.ok) result = placementCheckResultSchema.safeParse(await response.json()).data;
+      } catch { /* The user can refresh current ring settings and retry validation. */ }
+      if (!controller.signal.aborted) setChecked({ key: validationInput, valid: result?.valid === true,
+        message: result?.valid ? undefined : result?.violations.join(" ") || "Couldn’t check this selection. Refresh recording to try again." });
+    }, 400);
+    return () => { window.clearTimeout(timeout); controller.abort(); };
+  }, [validationInput, dragging, locked, writesBlocked, pending, context?.hasPlacement, dirty]);
   const initialize = useEffectEvent(() => { void run(false); });
   useEffect(() => {
     const scheduled = new AbortController();
@@ -62,7 +92,7 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref }: 
   }, []);
 
   async function run(save: boolean) {
-    if (active.current || (save && (writesBlocked || locked || !context?.canSave || !selection))) return;
+    if (active.current || (save && (writesBlocked || locked || !context?.canSave || !selection || !validation?.valid))) return;
     const controller = new AbortController();
     active.current = controller;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(36_000)]);
@@ -76,14 +106,16 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref }: 
     });
     let sent = false;
     function failure(response: Response, payload: unknown) {
-      if (response.status === 409) {
+      const problem = errorSchema.safeParse(payload).data;
+      const retryable = ["RING_WAVECODE_RENDER_LIMIT_REACHED", "PROCESSING_WORKER_UNAVAILABLE", "PLACEMENT_INVALID"].includes(problem?.code ?? "");
+      if (response.status === 409 && !retryable) {
         setContext((previous) => previous && { ...previous, recording: undefined, preview: undefined });
         setLocked(true);
       } else if ([401, 403, 404].includes(response.status)) {
         setContext(undefined);
         setLocked(true);
-      } else if (sent) setLocked(true);
-      setMessage({ text: errorSchema.safeParse(payload).data?.error ?? unavailable, error: true });
+      } else if (sent && !retryable) setLocked(true);
+      setMessage({ text: problem?.error ?? unavailable, error: true });
     }
     try {
       let response: Response;
@@ -93,12 +125,6 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref }: 
           setMessage({ text: "Choose a three-second segment within your recording.", error: true });
           return;
         }
-        response = await request("POST", input.data);
-        const checked: unknown = await response.json().catch(() => undefined);
-        signal.throwIfAborted();
-        if (!response.ok) { failure(response, checked); return; }
-        const result = placementCheckResultSchema.parse(checked);
-        if (!result.valid) { setMessage({ text: result.violations.join(" "), error: true }); return; }
         sent = true;
         response = await request("PUT", input.data);
       } else {
@@ -115,7 +141,7 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref }: 
       setContext(next);
       if (save || !dirty || next.revision !== context?.revision) setSelection({ segmentStartMs: next.segmentStartMs, waveStyle: next.waveStyle });
       setLocked(false);
-      if (save) setMessage({ text: "Engraving saved." });
+      if (save) setMessage({ text: "Preview ready. Review this engraving before sending it for approval." });
       return true;
     } catch {
       if (!controller.signal.aborted) {
@@ -129,8 +155,9 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref }: 
   }
 
   const readonly = !context?.canSave || locked || writesBlocked;
+  const ar = context?.arVerdict && arLabels[context.arVerdict];
   return <PersonalizationWorkspace backHref={backHref} title="SoundWave engraving" ring={context?.ring} dirty={dirty || pending === "save"}
-    onSave={dirty && !readonly && !pending ? async () => Boolean(await run(true)) : undefined}>
+    >
     {!context || !selection ? <section className="mt-6 grid gap-3" aria-label="SoundWave settings">
     {message && <p role="alert" className="text-sm text-customer-error">{message.text}</p>}
     {pending ? <Skeleton className="h-60 w-full" /> : <Button type="button" variant="customer-secondary" size="customer"
@@ -139,6 +166,7 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref }: 
     <SavedEngravingPreview asset={context.preview?.ringItemVersionId === versionId ? context.preview : undefined} dirty={dirty || locked} pending={pending === "save"} />
     <div className="min-w-0 space-y-5 lg:border-l lg:border-customer-border/35 lg:pl-5">
       <PrivateSoundwaveTimeline recording={locked ? undefined : context.recording} durationMs={context.durationMs} startMs={selection.segmentStartMs}
+        onDragging={setDragging} showApproximation={dirty || !context.preview} style={selection.waveStyle}
         disabled={Boolean(pending)} onChange={readonly ? undefined : (segmentStartMs) => setSelection({ ...selection, segmentStartMs })} />
       <fieldset className="flex flex-wrap gap-2" disabled={readonly || Boolean(pending)}>
         <legend className="mb-2 text-sm font-medium">Engraving style</legend>
@@ -148,16 +176,25 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref }: 
           {name}
         </Button>)}
       </fieldset>
-      {!dirty && !locked && !pending && <EngravingArAdvice suggestion={context.arAdvice} />}
+      {!dirty && !locked && !pending && <div className="grid justify-items-start gap-2 empty:hidden">
+        {ar && <p className={`rounded-full px-3 py-1 text-sm ${ar[1]}`} role="status">{ar[0]}</p>}
+        <EngravingArAdvice suggestion={context.arAdvice} />
+      </div>}
       {message && <p role={message.error ? "alert" : "status"} className={message.error ? "text-sm text-customer-error" : "text-sm"}>{message.text}</p>}
+      {validation?.message && !dragging && <p role="alert" className="text-sm text-customer-error">{validation.message}</p>}
       <div className="flex flex-wrap gap-2">
         {context.canSave && <Button type="button" variant="customer-primary" size="customer" pending={pending === "save"}
-          pendingLabel="Saving engraving…" disabled={readonly || pending === "load" || (!dirty && context.hasPlacement)} onClick={() => void run(true)}>Save engraving</Button>}
+          pendingLabel="Generating engraving…" disabled={readonly || dragging || !validation?.valid || pending === "load" || (!dirty && context.hasPlacement)} onClick={() => void run(true)}>Try on ring</Button>}
         <Button type="button" variant="customer-tertiary" size="customer" disabled={Boolean(pending)} onClick={() => void run(false)}>
           {locked ? "Check saved engraving" : "Refresh recording"}
         </Button>
-        {context.hasPlacement && !dirty && !locked && !pending && <StorefrontLink className="inline-flex min-h-11 items-center px-2 text-sm font-medium underline underline-offset-4"
-          href={`${backHref}#engraving-review`}>Review saved engraving</StorefrontLink>}
+        {context.hasPlacement && !locked && !pending && (dirty
+          ? <Button type="button" variant="customer-tertiary" size="customer" onClick={() => {
+            setSelection({ segmentStartMs: context.segmentStartMs, waveStyle: context.waveStyle });
+            setMessage(undefined);
+          }}>Use saved engraving</Button>
+          : <StorefrontLink className="inline-flex min-h-11 items-center px-2 text-sm font-medium underline underline-offset-4"
+            href={`${backHref}#engraving-review`}>Review saved engraving</StorefrontLink>)}
       </div>
     </div>
   </section>}

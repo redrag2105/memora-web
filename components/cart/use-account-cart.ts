@@ -19,7 +19,8 @@ import {
 import { getGuestSessionChannel, guestSessionChanged } from "@/lib/guest-session-client";
 import { guestOrderSyncRequired } from "@/lib/guest-order-sync";
 import { guestCartClaimConflict } from "@/lib/catalog/cart-claim-conflict";
-import { guestCartClaimCompleted, guestCartReloadRequested, isCompletedGuestClaim, rememberCompletedGuestClaim, withGuestCartLock } from "@/lib/catalog/guest-cart-concurrency";
+import { peekCartRead, rememberAccountCartRead, watchStudioCart } from "@/lib/catalog/studio-picker-cart";
+import { cartPickerInvalidated, guestCartClaimCompleted, guestCartReloadRequested, isCompletedGuestClaim, rememberCompletedGuestClaim, withGuestCartLock } from "@/lib/catalog/guest-cart-concurrency";
 
 const failureSchema = z.object({ error: z.string().min(1).max(250), code: z.string().optional() });
 const unavailable = "The account cart is temporarily unavailable.";
@@ -49,6 +50,7 @@ async function cartRequest<T>(
   const claim = command && "claim" in command;
   const method = !command ? "GET" : "removeKey" in command ? "DELETE" : "POST";
   signal.throwIfAborted();
+  if (command && (claim || path.startsWith(`${accountCartPath}/`))) window.dispatchEvent(new Event(cartPickerInvalidated));
   const response = await fetch(path, {
     signal, method, credentials: "same-origin", cache: "no-store", redirect: "error",
     headers: claim ? { "X-Cart-Claim-Review": command.claim } : command ? { "Content-Type": "application/json" } : undefined,
@@ -106,7 +108,9 @@ async function restoreGuestCheckout(account: AccountCartView, signal: AbortSigna
 
 export function useAccountCart(checkoutOnly = false) {
   const current = useRef<AbortController | null>(null);
-  const [state, setState] = useState<State>({ phase: "loading" });
+  const [initial] = useState(() => checkoutOnly ? undefined : peekCartRead());
+  const [state, setState] = useState<State>(initial?.scope === "account" ? { phase: "ready", account: initial.cart, guest: null }
+    : initial?.scope === "guest" ? { phase: "signed-out" } : { phase: "loading" });
   const [claiming, setClaiming] = useState(false);
   const [changing, setChanging] = useState<Change | null>(null);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean; focus?: boolean; needsGuestSync?: boolean } | null>(null);
@@ -115,9 +119,9 @@ export function useAccountCart(checkoutOnly = false) {
   const [review, setReview] = useState<AccountCartReview | null>(null);
   const [reviewError, setReviewError] = useState<{ message: string; refreshCart: boolean; needsGuestSync?: boolean } | null>(null);
   const chooseStudioRings = useRef(true);
-  const owner = useRef<string | undefined>(undefined);
+  const owner = useRef(initial?.scope === "account" ? initial.owner : undefined);
   const lastReady = useRef<Ready | undefined>(undefined);
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshing, setRefreshing] = useState(initial?.scope === "account");
   useEffect(() => { lastReady.current = state.phase === "ready" ? state : undefined; }, [state]);
 
   const refresh = useCallback(async (savedDraftId?: string, confirmGuestCheckout = false, resetSession = false) => {
@@ -161,6 +165,7 @@ export function useAccountCart(checkoutOnly = false) {
         }
       }
       await waitForStudioCart();
+      const cartRevision = watchStudioCart();
       const loadCart = () => cartRequest(accountCartPath, signal, accountCartViewSchema, unavailable);
       const loaded = await loadCart().catch(async (error: unknown) => {
         if (!(error instanceof CartRequestError) || error.status !== 401) throw error;
@@ -170,6 +175,7 @@ export function useAccountCart(checkoutOnly = false) {
         return loadCart();
       });
       const account = checkoutOnly ? await restoreGuestCheckout(loaded, signal, confirmGuestCheckout) : loaded;
+      if (!signal.aborted) rememberAccountCartRead(session.account.id, account, cartRevision);
       const next: Ready = { phase: "ready", account, guest: null };
       if (!checkoutOnly && account.claimKey) {
         try {

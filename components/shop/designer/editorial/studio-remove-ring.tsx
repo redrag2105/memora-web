@@ -11,7 +11,7 @@ export function StudioRemoveRing({ target, disabled, onClose, onConfirm, restore
   restoreFocus: () => void;
 }) {
   return <Dialog open={Boolean(target)} onOpenChange={(open) => { if (!open) onClose(); }}>
-    <DialogContent className="border-ring-primary/20 bg-ring-background p-6 motion-reduce:animate-none"
+    <DialogContent appearance="customer" className="border-ring-primary/20 bg-ring-background p-6"
       onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}>
       <DialogTitle className="font-serif text-2xl">Remove Ring 0{target?.number} from Studio?</DialogTitle>
       <p className="text-sm font-semibold">{target?.name}</p>

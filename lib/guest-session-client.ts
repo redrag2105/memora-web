@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cartPickerInvalidated } from "./catalog/guest-cart-concurrency.ts";
 
 const ready = z.object({ ready: z.literal(true) });
 const failure = z.object({ error: z.string().min(1) });
@@ -37,6 +38,7 @@ export function ensureGuestSession(signal?: AbortSignal) {
 
 export async function restartGuestSession(signal?: AbortSignal) {
   await setGuestSession(true, signal);
+  window.dispatchEvent(new Event(cartPickerInvalidated));
   getGuestSessionChannel()?.postMessage(guestSessionChanged);
   window.dispatchEvent(new Event(guestSessionRestarted));
 }

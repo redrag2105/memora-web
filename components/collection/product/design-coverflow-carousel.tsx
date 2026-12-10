@@ -29,6 +29,7 @@ import {
 import { tw } from "@/lib/ui/memora-tw";
 import { createVerticalWheelIntent } from "@/lib/ui/vertical-wheel-intent";
 import { cn } from "@/lib/utils";
+import { collectionPiecesStage, collectionPieceWidth } from "./collection-pieces-layout";
 
 export type CoverflowPiece = {
   id: string;
@@ -41,8 +42,6 @@ type DesignCoverflowCarouselProps = {
   collectionId: string;
 };
 
-const SLOT_WIDTH =
-  "w-[min(45vw,26rem)] md:w-[min(42vw,28rem)] lg:w-[min(38vw,30rem)]";
 const TRACK_GAP = "gap-[clamp(1.5rem,3.5vw,2.75rem)]";
 const OUTER_OPACITY = 0.4;
 
@@ -434,7 +433,7 @@ export function DesignCoverflowCarousel({
     >
       <div
         ref={stageRef}
-        className="relative flex h-svh w-full flex-col items-center justify-center overflow-hidden"
+        className={cn("relative flex w-full flex-col items-center justify-center overflow-hidden", collectionPiecesStage)}
       >
         {/* Layer 1 — Outer track */}
         <div
@@ -454,7 +453,7 @@ export function DesignCoverflowCarousel({
                 data-slot=""
                 className={cn(
                   "relative flex aspect-3/4 shrink-0 items-center justify-center",
-                  SLOT_WIDTH,
+                  collectionPieceWidth,
                 )}
               >
                 {/* Visual only — no full-size plate; keeps slot for track sync */}
@@ -480,7 +479,7 @@ export function DesignCoverflowCarousel({
           ref={maskRef}
           className={cn(
             "absolute top-1/2 left-1/2 z-10 aspect-3/4 -translate-x-1/2 -translate-y-1/2 overflow-hidden bg-(--cover-tone,transparent)",
-            SLOT_WIDTH,
+            collectionPieceWidth,
           )}
         >
           <div
@@ -500,7 +499,7 @@ export function DesignCoverflowCarousel({
                   data-slot=""
                   className={cn(
                     "group relative h-full shrink-0 overflow-hidden bg-white/20 outline-none transition-[opacity,scale] focus-visible:ring-2 focus-visible:ring-ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent motion-safe:active:scale-[0.985]",
-                    SLOT_WIDTH,
+                    collectionPieceWidth,
                   )}
                   aria-current={isActive ? "true" : undefined}
                   inert={!isActive}

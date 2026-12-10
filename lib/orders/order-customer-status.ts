@@ -32,11 +32,21 @@ export function orderJournalAction(code: string) {
     case "AWAITING_FINAL_CONFIRMATION": return "Review quote";
     case "AWAITING_P1":
     case "AWAITING_P2":
-    case "AWAITING_P3": return "Review payment";
+    case "AWAITING_P3": return "View payment";
     case "DESIGN_IN_PROGRESS": return "View design progress";
     case "READY_FOR_HANDOVER": return "View handover";
     default: return "View order";
   }
+}
+
+const paymentStages = new Map(Object.entries({
+  P1: "Initial payment", DEPOSIT_P1: "Initial payment",
+  P2: "Production payment", MILESTONE_P2: "Production payment",
+  P3: "Final payment", FINAL_P3: "Final payment", FULL_PAYMENT: "Full payment",
+}));
+
+export function orderPaymentStageLabel(stage: string) {
+  return paymentStages.get(stage) ?? "Order payment";
 }
 
 const notes = new Map([

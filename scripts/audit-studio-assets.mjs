@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { fitEngravingFootprint, inspectStudioEngraving } from "../components/3d/studio-engraving.ts";
 import { bindStudioGemstoneSlots, showStudioGemstone } from "../components/3d/studio-gemstone-model.ts";
+import { publicRingAssetKey } from "../lib/catalog/public-catalog.ts";
 
 const { values } = parseArgs({ options: { origin: { type: "string", default: "http://localhost:5176" },
   json: { type: "string" }, "glb-dir": { type: "string" }, fixture: { type: "string" }, strict: { type: "boolean" } } });
@@ -33,7 +34,7 @@ async function audit(ring) {
   let bytes;
   try {
     if (local) bytes = await readFile(local);
-    else if (url?.origin === "https://cdn.memora.style" && url.pathname.startsWith("/models/") && !url.username && !url.password) {
+    else if (url?.origin === "https://cdn.memora.style" && publicRingAssetKey(url.pathname, ring.templateId) && !url.username && !url.password) {
       bytes = Buffer.from(await (await read(url)).arrayBuffer());
     } else return record({ ...identity, asset }, "UNSUPPORTED_MODEL_ORIGIN");
   } catch { rows.push({ ...identity, asset, status: "network failure", reason: "MODEL_UNAVAILABLE" }); return; }
@@ -72,9 +73,10 @@ async function audit(ring) {
       result.clear?.();
     }
   }
+  if (ring.engravingAnchor === null) return;
   for (const code of (ring.packages ?? []).filter((pkg) => pkg === "FINGERPRINT" || pkg === "SOUNDWAVE")) {
     const kind = code.toLowerCase();
-    const { surface, reason } = inspectStudioEngraving(scene, ring.templateCode, kind);
+    const { surface, reason } = inspectStudioEngraving(scene, ring.templateCode, kind, ring.engravingAnchor);
     if (!surface) { record({ ...fields, package: code }, reason); continue; }
     record({ ...fields, package: code, node: surface.mesh.name }, undefined, "metadata compatible");
     try {

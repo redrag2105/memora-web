@@ -17,8 +17,9 @@ export async function decodeRecording(data: ArrayBuffer) {
   finally { void decoder.close().catch(() => undefined); }
 }
 
-export function SoundwaveTimeline({ audio, durationMs, startMs, onChange, disabled, label = "Recording timeline" }: {
+export function SoundwaveTimeline({ audio, durationMs, startMs, onChange, onDragging, disabled, label = "Recording timeline" }: {
   audio?: AudioBuffer; durationMs: number; startMs: number; onChange?: (value: number) => void; disabled?: boolean; label?: string;
+  onDragging?: (value: boolean) => void;
 }) {
   const peaks = useMemo(() => audio ? audioPeaks(audio) : undefined, [audio]);
   const context = useRef<AudioContext>(null);
@@ -100,6 +101,7 @@ export function SoundwaveTimeline({ audio, durationMs, startMs, onChange, disabl
         const ms = (event.clientX - bounds.left) / bounds.width * durationMs;
         const offset = ms >= startMs && ms <= end ? ms - startMs : SOUNDWAVE_SEGMENT_MS / 2;
         drag.current = { id: event.pointerId, offset };
+        onDragging?.(true);
         event.currentTarget.setPointerCapture(event.pointerId);
         slider.current?.focus({ preventScroll: true });
         change(ms - offset);
@@ -109,7 +111,7 @@ export function SoundwaveTimeline({ audio, durationMs, startMs, onChange, disabl
         const bounds = event.currentTarget.getBoundingClientRect();
         change((event.clientX - bounds.left) / bounds.width * durationMs - drag.current.offset);
       }}
-      onLostPointerCapture={() => { drag.current = null; }}>
+      onLostPointerCapture={() => { drag.current = null; onDragging?.(false); }}>
       <span aria-hidden className="pointer-events-none absolute inset-y-0 border-x border-ring-accent bg-ring-accent/25"
         style={{ left: `${startMs / durationMs * 100}%`, width: `${SOUNDWAVE_SEGMENT_MS / durationMs * 100}%` }} />
       {peaks && <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center gap-px py-3 px-px">

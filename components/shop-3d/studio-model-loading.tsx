@@ -1,9 +1,8 @@
 "use client";
 
 import { useProgress } from "@react-three/drei";
-import { useEffect, useRef, useState } from "react";
-import { tw } from "@/lib/ui/memora-tw";
-import { cn } from "@/lib/utils";
+import { useState } from "react";
+import { ModelPreviewSkeleton } from "./model-preview-skeleton";
 
 type StudioModelLoadingProps = {
   /** Cover the whole viewport (collection product detail). */
@@ -13,7 +12,7 @@ type StudioModelLoadingProps = {
 };
 
 /**
- * Minimal loading label for Ring Studio / collection detail.
+ * Shared preview placeholder for Ring Studio and collection details.
  * Dismisses after the first asset batch so Environment/HDR does not flash again.
  */
 export function StudioModelLoading({
@@ -21,30 +20,12 @@ export function StudioModelLoading({
   forceShow = false,
 }: StudioModelLoadingProps) {
   const { active } = useProgress();
-  const startedRef = useRef(false);
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    if (active) {
-      startedRef.current = true;
-      return;
-    }
-    if (startedRef.current) setDismissed(true);
-  }, [active]);
-
-  const show = forceShow || (!dismissed && active);
+  const [initialLoad, setInitialLoad] = useState({ active, done: false });
+  if (initialLoad.active !== active && !initialLoad.done) {
+    setInitialLoad({ active, done: !active });
+  }
+  const show = forceShow || (active && !initialLoad.done);
   if (!show) return null;
 
-  return (
-    <div
-      className={cn(
-        "pointer-events-none flex items-center justify-center",
-        fullscreen ? "fixed inset-0 z-60" : "absolute inset-0 z-30",
-      )}
-      aria-live="polite"
-      aria-busy="true"
-    >
-      <p className={cn(tw.label, "text-shop-muted")}>Loading 3D preview…</p>
-    </div>
-  );
+  return <ModelPreviewSkeleton className={fullscreen ? "fixed! z-60!" : undefined} />;
 }

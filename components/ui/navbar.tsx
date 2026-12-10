@@ -3,6 +3,7 @@
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { NotificationInbox } from "@/components/shared/notification-inbox";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { preloadStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
@@ -49,6 +50,7 @@ export function Navbar({ pathname }: { pathname: string }) {
       void accountClient.session().then((session) => {
         if (requested !== revision) return;
         setProfileInitial(session.state === "signed-in" ? Array.from(session.account.fullName.trim())[0]?.toUpperCase() ?? "" : null);
+        if (session.state === "signed-in") void preloadStudioCart().catch(() => undefined);
       }, () => {
         if (requested === revision) setProfileInitial(null);
       });
@@ -84,6 +86,7 @@ export function Navbar({ pathname }: { pathname: string }) {
         <header className={cn(styles.header, "relative z-10 flex min-w-0 items-center justify-between gap-1.5 px-3 sm:px-5")}>
           <Link
             href="/"
+            data-nav-brand=""
             className="group flex h-full shrink-0 items-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring-accent"
             aria-label="Memora home"
             aria-current={current("/")}
@@ -99,6 +102,7 @@ export function Navbar({ pathname }: { pathname: string }) {
           </Link>
 
           <nav
+            data-nav-primary=""
             className={cn(
               styles.primary,
               "absolute left-1/2 hidden -translate-x-1/2 items-center gap-6 lg:flex xl:gap-8",
@@ -129,7 +133,7 @@ export function Navbar({ pathname }: { pathname: string }) {
             </Link>
           </nav>
 
-          <div className="flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]">
+          <div data-nav-actions="" className="flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]">
             <Link href={ordersPath} aria-current={current(ordersPath)} aria-label="Orders" title="Orders"
               className={cn(navAction, "min-w-9", isFlat && "lg:invisible lg:pointer-events-none")} onNavigate={closeMenu}>
               <PackageSearch size={15} strokeWidth={1.65} aria-hidden />

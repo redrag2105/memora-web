@@ -38,7 +38,10 @@ export function useStorefrontMenu(pathname: string) {
     const shell = shellRef.current;
     const panel = panelRef.current;
     const header = shell?.querySelector("header");
-    if (!contextSafe || !wrapper || !shell || !panel || !header) return;
+    const brand = header?.querySelector<HTMLElement>("[data-nav-brand]");
+    const primary = header?.querySelector<HTMLElement>("[data-nav-primary]");
+    const actions = header?.querySelector<HTMLElement>("[data-nav-actions]");
+    if (!contextSafe || !wrapper || !shell || !panel || !header || !brand || !primary || !actions) return;
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const geometry = { ...flat };
@@ -49,6 +52,9 @@ export function useStorefrontMenu(pathname: string) {
     let gutter = 0;
     let headerHeight = 0;
     let panelHeight = 0;
+    let primaryWidth = 0;
+    let primaryVisible = false;
+    let primaryMinShell = 0;
     let atTop = window.scrollY < 50;
     let wantedOpen = false;
     let menuEngaged = false;
@@ -57,7 +63,13 @@ export function useStorefrontMenu(pathname: string) {
     // Measure only on resize. The menu content keeps its open dimensions throughout the reveal.
     const draw = () => {
       const floatingWidth = viewportWidth - gutter * 2;
-      shell.style.width = `${viewportWidth - gutter * 2 * geometry.inset - Math.max(0, floatingWidth - compactWidth) * geometry.compact}px`;
+      const width = viewportWidth - gutter * 2 * geometry.inset - Math.max(0, floatingWidth - compactWidth) * geometry.compact;
+      shell.style.width = `${width}px`;
+      const fits = primaryWidth > 0 && width >= primaryMinShell && geometry.compact < 0.12;
+      if (primaryVisible !== fits) {
+        primaryVisible = fits;
+        shell.toggleAttribute("data-primary-ready", fits);
+      }
       shell.style.height = `${headerHeight + panelHeight * geometry.reveal}px`;
       shell.style.translate = `0 ${gutter * geometry.drop}px`;
       shell.style.borderRadius = `${geometry.radius}px`;
@@ -68,6 +80,9 @@ export function useStorefrontMenu(pathname: string) {
       gutter = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--nav-gutter"));
       headerHeight = header.offsetHeight + 2;
       panelHeight = panel.offsetHeight;
+      const padding = parseFloat(getComputedStyle(header).paddingInlineStart);
+      primaryWidth = primary.offsetWidth;
+      primaryMinShell = primaryWidth + 2 * (Math.max(brand.offsetWidth, actions.offsetWidth) + padding + 18);
       draw();
     };
     Object.assign(geometry, atTop ? flat : compact);
@@ -77,6 +92,9 @@ export function useStorefrontMenu(pathname: string) {
     const resize = new ResizeObserver(measure);
     resize.observe(wrapper);
     resize.observe(panel);
+    resize.observe(brand);
+    resize.observe(primary);
+    resize.observe(actions);
 
     const moveClosed = contextSafe(() => {
       scrollMotion?.kill();
@@ -158,6 +176,7 @@ export function useStorefrontMenu(pathname: string) {
       reduced.removeEventListener("change", updateMotion);
       driveMenu.current = null;
       panel.style.removeProperty("visibility");
+      shell.removeAttribute("data-primary-ready");
       for (const property of ["width", "height", "translate", "border-radius"]) {
         shell.style.removeProperty(property);
       }

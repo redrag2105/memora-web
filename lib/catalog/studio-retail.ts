@@ -3,6 +3,7 @@ import { publicCatalogMaterialCodeSchema, publicRingPackageSchema, storefrontTem
 import { retailCarePlanQuote } from "./retail-care-plan.ts";
 import { gemstoneAnchorMetadataSchema, gemstoneAnchorSchema, gemstoneAppearanceSchema } from "./gemstone-preview.ts";
 import { gemstoneChoiceSchema, gemstoneLimit } from "./gemstone-selection.ts";
+import { engravingAnchorSchema } from "./studio-engraving.ts";
 
 export const studioChapters = ["aurelia", "rose-memory", "nocturne"] as const;
 export const studioChapterSchema = z.enum(studioChapters);
@@ -32,6 +33,7 @@ export const studioAssetSchema = z.object({
   gemstoneAnchors: z.array(gemstoneAnchorSchema).optional(),
   mappingVersion: z.string().optional(),
   gemstoneAnchorMetadata: gemstoneAnchorMetadataSchema.optional(),
+  engravingAnchor: engravingAnchorSchema.nullable().optional(),
 });
 
 export const studioRingSchema = studioAssetSchema.partial().extend({
@@ -93,11 +95,31 @@ export function exactCheckoutDraftIds(values: readonly string[]) {
   return ids.length === values.length ? ids : [];
 }
 
-export function studioCartHref(ids: readonly string[]) {
+export function studioReturnDestination(input: string | null | undefined) {
+  if (!input || input.length > 256 || !/^\/design\/(?:edit\/)?[\da-f-]{36}(?:\?|$)/i.test(input)) return;
+  const url = new URL(input, "https://memora.invalid");
+  const draft = url.pathname.startsWith("/design/edit/");
+  const id = z.uuid().safeParse(url.pathname.split("/").at(-1)).data;
+  if (!id || url.hash) return;
+  const params = new URLSearchParams();
+  if (draft) {
+    const scope = z.enum(["account", "guest"]).safeParse(url.searchParams.get("scope")).data;
+    if (scope) params.set("scope", scope);
+  } else {
+    const chapter = studioChapterSchema.safeParse(url.searchParams.get("collection")).data;
+    const material = publicCatalogMaterialCodeSchema.safeParse(url.searchParams.get("material")).data;
+    if (chapter) params.set("collection", chapter);
+    if (material) params.set("material", material);
+  }
+  return `${url.pathname}${params.size ? "?" + params : ""}`;
+}
+
+export function studioCartHref(ids: readonly string[], fromStudio?: string) {
   const draftIds = studioCartDraftIds(ids);
-  if (!draftIds.length) return "/cart";
   const query = new URLSearchParams(draftIds.map((id) => ["ring", id]));
-  return `/cart?${query}`;
+  const resume = studioReturnDestination(fromStudio);
+  if (resume) query.set("studio", resume);
+  return query.size ? `/cart?${query}` : "/cart";
 }
 
 export function cartCheckoutHref(ids: readonly string[], resumeGuest = false, origin?: "studio") {

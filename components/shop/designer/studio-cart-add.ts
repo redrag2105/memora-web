@@ -4,6 +4,7 @@ import { withCurrentAccountSession } from "@/lib/account-client";
 import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
 import { AccountCartAddError, addAccountCartItem } from "@/lib/catalog/account-cart-client";
 import { GuestCartRequestError, addGuestCartItem } from "@/lib/catalog/guest-cart-client";
+import { studioCartSettled } from "@/lib/catalog/guest-cart-concurrency";
 import { ensureGuestSession } from "@/lib/guest-session-client";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { z } from "zod";
@@ -16,7 +17,7 @@ type StudioCartLifecycle = {
   saved?: (id: string, receipt: StudioCartReceipt) => void;
   rejected?: (id: string, uncertain: boolean) => void;
 };
-export const studioCartSettled = "memora:studio-cart-settled";
+export { studioCartSettled } from "@/lib/catalog/guest-cart-concurrency";
 let pendingWrite: Promise<void> | undefined;
 const handoffKey = "memora:studio-checkout";
 const checkoutHandoff = z.object({

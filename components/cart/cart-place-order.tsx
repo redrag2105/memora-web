@@ -1,17 +1,18 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useRouter } from "next/navigation";
 import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import { ArrowRight, Check } from "lucide-react";
 import { z } from "zod";
-import { OrderDeliveryAddress } from "@/components/account/order-delivery-address";
+import { CheckoutDeliveryAddress } from "@/components/account/order-delivery-address";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { cartOrderReceipt, checkoutEmail, checkoutPriceReview, checkoutRecipient, type CheckoutNotice, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
 import { formatVND } from "@/lib/formatters";
 import { guestOrderSyncHref, guestOrderSyncRequired } from "@/lib/guest-order-sync";
+import { cartPickerInvalidated } from "@/lib/catalog/guest-cart-concurrency";
 import type { checkoutDeliveryReview } from "@/lib/delivery-address-lookup";
 import { cn } from "@/lib/utils";
 import { customerUi } from "@/lib/ui/memora-tw";
@@ -39,13 +40,14 @@ async function post(path: string, body: unknown) {
   return { response, payload, error: errorSchema.safeParse(payload).data };
 }
 
-export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sharedPackage, signInHref, priceReview, onPriceReview }: {
+export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sharedPackage, signInHref, priceReview, onPriceReview, onReviewAgain }: {
   scope: "account" | "guest"; ticket: string;
   preP1Notice?: CheckoutNotice;
   sharedPackage?: "FINGERPRINT" | "SOUNDWAVE";
   signInHref?: string;
   priceReview?: CheckoutPriceReview;
   onPriceReview: (review: CheckoutPriceReview) => void;
+  onReviewAgain: () => void;
 }) {
   const router = useRouter();
   const navigate = useStorefrontNavigation();
@@ -59,6 +61,8 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
   const [verifiedEmail, setVerifiedEmail] = useState("");
   const [fulfillmentMode, setFulfillmentMode] = useState<"PICKUP" | "DELIVERY">();
   const [delivery, setDelivery] = useState<z.output<typeof checkoutDeliveryReview>>();
+  const selectedDelivery = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (delivery) selectedDelivery.current?.focus({ preventScroll: true }); }, [delivery]);
   const [sourcePlanMode, setSourcePlanMode] = useState<"SHARED" | "SEPARATE">();
   const [readNotice, setReadNotice] = useState(false);
   const [readDepositTerms, setReadDepositTerms] = useState(false);
@@ -69,6 +73,7 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
   const [stale, setStale] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [needsGuestSync, setNeedsGuestSync] = useState(false);
+  const [needsAccountSetup, setNeedsAccountSetup] = useState(false);
   const [placed, setPlaced] = useState<{ href: string; number: string }>();
   const busy = useRef(false);
   const success = useRef(false);
@@ -153,6 +158,7 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
         const order = response.status === 201 ? cartOrderReceipt.safeParse(payload).data : undefined;
         if (order) {
           success.current = true;
+          window.dispatchEvent(new Event(cartPickerInvalidated));
           const params = new URLSearchParams({ order: order.orderId, ...(guest && { view: "guest" }) });
           const href = `/order-status?${params}`;
           setPlaced({ href, number: order.orderNo });
@@ -168,6 +174,7 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
           return;
         }
         if (error?.code === guestOrderSyncRequired) { setStale(true); setNeedsGuestSync(true); }
+        if (error?.code === "CUSTOMER_IDENTITY_REQUIRED") { setStale(true); setNeedsAccountSetup(true); }
         if (error?.code && ["cart-changed", "out-of-stock", "review-expired", "account-session", "notice-changed"].includes(error.code)) setStale(true);
         if (!guest && response.status === 401) {
           setStale(true);
@@ -178,7 +185,8 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
           if (retry) setStale(true);
           else setDelivery(undefined);
         }
-        if (error?.code === "uncertain" || response.status >= 500 || response.status === 429 || response.ok) setRetry(details);
+        if (error?.code === "uncertain" || (response.status >= 500 && error?.code !== "account-access-unavailable") ||
+            response.status === 429 || response.ok) setRetry(details);
         setError(error?.error ?? uncertain);
       } catch {
         setRetry(details);
@@ -189,7 +197,8 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
 
   const emailVerified = guest && verifiedEmail === checkoutEmail.safeParse(recipient.recipientEmail).data;
   const updates = priceReview && "updateDraftIds" in priceReview ? priceReview : undefined;
-  const blocked = stale ? updates ? "Save the updated ring estimates to continue." : "Review your order status or return to Cart before trying again."
+  const blocked = stale ? needsAccountSetup ? "Account access is required to place this order." :
+    updates ? "Save the updated ring estimates to continue." : "Review your order status or the selected rings before trying again."
     : guest && !emailVerified ? "Verify your email to place the order."
       : !fulfillmentMode ? "Choose how you’d like to receive the order."
         : fulfillmentMode === "DELIVERY" && !delivery ? "Choose a delivery address to continue."
@@ -203,7 +212,7 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
           <Link href={placed.href}>View order <ArrowRight size={14} aria-hidden /></Link>
         </Button>
       </div> : <>
-        <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2" disabled={pending || stale || Boolean(retry)}>
+        <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2" disabled={pending || Boolean(retry)}>
           <legend className="pb-3 font-serif text-xl font-medium">Delivery</legend>
           {([["PICKUP", "Pick up at the store"], ["DELIVERY", "Home delivery"]] as const).map(([mode, label]) =>
             <label key={mode} className={radioChoice}>
@@ -213,16 +222,14 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
             </label>)}
         </fieldset>
         {fulfillmentMode === "DELIVERY" && (delivery ?
-          <div className="grid gap-2 rounded-lg border border-ring-primary/15 bg-white p-3 text-sm">
-            <p className="font-medium wrap-anywhere">{delivery.display}</p>
-            <button type="button" disabled={pending || stale || Boolean(retry)}
-              className="w-fit underline underline-offset-4" onClick={() => setDelivery(undefined)}>Choose another address</button>
-          </div> : !stale && <OrderDeliveryAddress scope={guest ? "guest-cart" : "account"}
-            panelClass="border-y border-customer-border/35 py-4" buttonClass={secondary}
-            description="Choose a street address within the delivery area."
+          <div ref={selectedDelivery} tabIndex={-1} className="grid gap-2 rounded-xl border border-ring-primary/15 bg-white p-3 text-sm">
+            <p className="flex items-start gap-2 font-medium wrap-anywhere"><Check className="mt-0.5 size-4 shrink-0" aria-hidden />{delivery.display}</p>
+            <button type="button" disabled={pending || Boolean(retry)}
+              className="w-fit cursor-pointer font-semibold underline underline-offset-4" onClick={() => setDelivery(undefined)}>Choose another address</button>
+          </div> : !stale && <CheckoutDeliveryAddress scope={guest ? "guest-cart" : "account"}
             onChoose={(address) => { setDelivery(address); setError(""); }} />)}
         <form onSubmit={placeOrder} className="grid min-w-0 gap-5 border-t border-customer-border/35 pt-5" aria-busy={pending} noValidate>
-          <fieldset disabled={pending || stale || Boolean(retry)} className="grid min-w-0 gap-4 sm:grid-cols-2">
+          <fieldset disabled={pending || Boolean(retry)} className="grid min-w-0 gap-4 sm:grid-cols-2">
             <legend className="mb-3 font-serif text-xl font-medium">Recipient details</legend>
             {recipientFields.map(({ name, label, message, ...input }) => {
               const invalid = touched[name] && !checkoutRecipient.shape[name].safeParse(recipient[name]).success;
@@ -244,7 +251,7 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
           {guest && emailVerified && <p className="inline-flex items-center gap-2 text-sm font-medium text-ring-primary">
             <Check className="size-4" aria-hidden /> Email verified
           </p>}
-          {sharedPackage && <fieldset disabled={pending || stale || Boolean(retry)} className="grid gap-2">
+          {sharedPackage && <fieldset disabled={pending || Boolean(retry)} className="grid gap-2">
             <legend className="pb-2 text-sm font-medium">How should we personalize the two rings?</legend>
             {(["SHARED", "SEPARATE"] as const).map((mode) => <label key={mode}
               className={radioChoice}>
@@ -255,7 +262,7 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
                 : sharedPackage === "FINGERPRINT" ? "Use a different fingerprint for each ring" : "Use a different recording for each ring"}
             </label>)}
           </fieldset>}
-          {preP1Notice && <fieldset disabled={pending || stale || Boolean(retry)}
+          {preP1Notice && <fieldset disabled={pending || Boolean(retry)}
             className="grid min-w-0 gap-3 border-b border-customer-border/35 bg-ring-background-warm/50 p-3 sm:p-4">
             <legend className="font-serif text-xl wrap-anywhere">{preP1Notice.title}</legend>
             {preP1Notice.paragraphs.map((paragraph, index) =>
@@ -297,14 +304,22 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
             {updates.updateDraftIds.length === 1 ? "Edit ring" : `Edit affected ring ${index + 1}`}
           </Link>)}
           {signIn && signInHref && <Link href={signInHref} className={recovery}>Sign in again</Link>}
-          {(retry || stale) && <Link href={ordersHref} className={recovery}>Check Orders</Link>}
+          {(retry || stale) && <Link href={ordersHref} className={recovery}>{needsAccountSetup ? "Check account access in Orders" : "Check Orders"}</Link>}
+          {stale && !updates && !needsGuestSync && !needsAccountSetup && !signIn &&
+            <Button type="button" variant="customer-secondary" size="customer" className="w-fit" onClick={onReviewAgain}>Review checkout again</Button>}
           <div className="grid gap-2 border-t border-customer-border/35 pt-4">
             <Button type="submit" variant="customer-primary" size="customer-lg" className="w-full sm:w-fit sm:min-w-52"
               disabled={pending || Boolean(blocked)} pending={pending && !blocked} pendingLabel="Placing order…"
               aria-describedby={blocked ? `${formId}-requirements` : undefined}>
               {retry ? "Retry this order" : priceReview && !updates ? "Confirm new price and place order" : "Place order"}
             </Button>
-            {blocked && <p id={`${formId}-requirements`} className="text-sm leading-relaxed text-customer-muted">{blocked}</p>}
+            <div className="grid min-h-[3.5rem] items-start" aria-live="polite">
+              {blocked && <p id={`${formId}-requirements`}
+                className={cn("w-fit rounded-lg border border-ring-accent/55 bg-ring-background-warm px-3 py-2 text-sm leading-snug font-semibold text-customer-ink",
+                  preP1Notice && (!readNotice || !readDepositTerms) && "border-customer-error/30 bg-customer-error/5 text-customer-error")}>
+                {blocked}
+              </p>}
+            </div>
           </div>
         </form>
       </>}

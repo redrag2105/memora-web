@@ -1,7 +1,7 @@
 import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { orderPaymentInput, orderPaymentQuery, orderPaymentReceipt } from "../../lib/order-payment.ts";
-import { pendingPayOsOrder, readPayableOrder, readPendingPayOsLink } from "../../lib/pay-os-resume.ts";
+import { orderPaymentInput, orderPaymentQuery, orderPaymentReceipt, readPayOsConfirmation } from "../../lib/order-payment.ts";
+import { pendingPayOsOrder, readPayableOrder, readPendingPayOsCheckout, readPayOsQrCode } from "../../lib/pay-os-resume.ts";
 import { GuestOrderUpstreamError, guestOrdersJson as respond, guestOrdersRequest, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { getAccountConfig } from "./config.ts";
 import { readAccountSessionCookie } from "./session.ts";
@@ -27,7 +27,8 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
   if (!credential || !expiresAt || expiresAt <= Date.now()) return respond({ error: auth }, 401);
 
   const input = post ? orderPaymentInput.safeParse(await readGuestOrdersBody(request, 512)).data : undefined;
-  const query = !post && url.searchParams.size === 1 ? orderPaymentQuery.safeParse(Object.fromEntries(url.searchParams)).data : undefined;
+  const query = !post && new Set(url.searchParams.keys()).size === url.searchParams.size
+    ? orderPaymentQuery.safeParse(Object.fromEntries(url.searchParams)).data : undefined;
   const selectedOrder = input?.orderId ?? query?.order;
   if (!selectedOrder) return respond({ error: "Select an order and review its payment amount." }, 400);
   const orderId = selectedOrder;
@@ -64,12 +65,23 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
 
   let sent = false;
   try {
+    if (query?.attempt) {
+      const transaction = await call(`/payments/${query.attempt}`);
+      const confirmed = readPayOsConfirmation(transaction, orderId, query.attempt);
+      if (confirmed) return respond(confirmed);
+    }
     const first = await review();
     if (!first || (input && !timingSafeEqual(first.proof, Buffer.from(input.snapshot, "hex")))) {
       return post ? respond({ error: changed }, 409) : respond({ state: "unavailable" });
     }
     const { amount, stage, quoteId, pendingAttempt } = first.current;
-    if (!input) return respond({ state: "review", amount, stage, snapshot: first.proof.toString("hex"), pending: Boolean(pendingAttempt) });
+    if (!input) {
+      const pending = pendingAttempt && pendingPayOsOrder(first.payload, orderId, pendingAttempt.transactionId);
+      const checkout = pending && pendingAttempt && readPendingPayOsCheckout(
+        await call(`/payments/${pendingAttempt.transactionId}`).catch(() => null), orderId, pendingAttempt.transactionId, pending);
+      return respond({ state: "review", amount, stage, snapshot: first.proof.toString("hex"), pending: Boolean(pendingAttempt),
+        ...(checkout && pendingAttempt && { checkout: { ...checkout, attemptId: pendingAttempt.transactionId } }) });
+    }
 
     let transactionId = pendingAttempt?.transactionId;
     let created: ReturnType<typeof orderPaymentReceipt.parse>["data"] | undefined;
@@ -89,11 +101,13 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
     const pending = latest && pendingPayOsOrder(latest.payload, orderId, transactionId);
     if (!pending || pending.quoteId !== quoteId || pending.stage !== stage || pending.amount !== amount ||
         (!sent && pending.expiresAt !== pendingAttempt?.expiresAt)) return respond({ error: sent ? uncertain : changed }, sent ? 502 : 409);
-    const link = readPendingPayOsLink(transaction, orderId, transactionId, pending);
-    if (!link || (created && (created.checkoutUrl !== link || Date.parse(created.expiresAt) !== Date.parse(pending.expiresAt)))) {
+    const checkout = readPendingPayOsCheckout(transaction, orderId, transactionId, pending);
+    if (!checkout || (created && (created.checkoutUrl !== checkout.url || Date.parse(created.expiresAt) !== Date.parse(pending.expiresAt)))) {
       return respond({ error: uncertain }, 502);
     }
-    return respond({ state: "checkout", url: link, expiresAt: pending.expiresAt });
+    const qrCode = created?.qrCode === undefined ? checkout.qrCode : readPayOsQrCode(created.qrCode, amount);
+    return respond({ state: "checkout", url: checkout.url, expiresAt: checkout.expiresAt, attemptId: transactionId,
+      ...(qrCode && qrCode === checkout.qrCode && { qrCode }) });
   } catch (error) {
     const status = error instanceof GuestOrderUpstreamError ? error.status : undefined;
     if (status === 401) return respond({ error: auth }, 401);

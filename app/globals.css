@@ -186,6 +186,23 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  body:has([data-order-detail]) {
+    overflow-x: clip;
+  }
+
+  footer {
+    overflow-anchor: none;
+  }
+
+  :where(a[href], button:enabled, summary, select:enabled, input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="file"]):enabled,
+    [role="button"]:not([aria-disabled="true"]), label:has(input:is([type="checkbox"], [type="radio"], [type="file"]):enabled)) {
+    cursor: pointer;
+  }
+
+  :where(button:disabled, [aria-disabled="true"]) {
+    cursor: default;
+  }
+
   h1,
   h2,
   h3,
@@ -221,6 +238,53 @@ html.lenis body {
 
 .lenis.lenis-stopped {
   overflow: clip;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-storefront-cover="exit"] {
+    animation: storefront-loading-out 180ms var(--memora-ease-out) both;
+  }
+
+  [data-storefront-cover="enter"] [data-loading-region],
+  [data-route-content] [data-loading-region],
+  [data-route-content]:not([data-route-covered]) :is([data-route-loading], [data-catalog-loading]) :where(h1, nav[aria-label="Breadcrumb"]),
+  [data-storefront-cover="enter"] :where(h1, nav[aria-label="Breadcrumb"], [data-loading-heading]) {
+    animation: storefront-loading-in 180ms var(--memora-ease-out) both;
+  }
+
+  [data-collection-hero] :is([data-hero-reveal], [data-hero-media], [data-hero-frame]) {
+    animation: collection-hero-in 500ms var(--memora-ease-out) backwards;
+  }
+
+  [data-route-content]:not([data-route-covered]) [data-product-eyebrow] {
+    animation: storefront-loading-in 250ms var(--memora-ease-out) both;
+  }
+
+  [data-collection-hero] [data-hero-reveal]:nth-child(2) { animation-delay: 45ms; }
+  [data-collection-hero] [data-hero-reveal]:nth-child(3) { animation-delay: 90ms; }
+  [data-collection-hero] [data-hero-reveal]:nth-child(4) { animation-delay: 125ms; }
+  [data-route-covered] [data-collection-hero] :is([data-hero-reveal], [data-hero-media], [data-hero-frame]) {
+    animation: none;
+  }
+
+  [data-route-content] [data-loading-exit] *,
+  [data-route-content] [data-loading-exit] *::after {
+    animation: none;
+  }
+}
+
+@keyframes storefront-loading-out {
+  to { opacity: 0; }
+}
+
+@keyframes storefront-loading-in {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+
+@keyframes collection-hero-in {
+  from { opacity: 0.45; translate: 0 14px; }
+  to { opacity: 1; translate: 0 0; }
 }
 
 .section-morph-pin,

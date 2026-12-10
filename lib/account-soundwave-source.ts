@@ -16,11 +16,12 @@ const wavecodeResponse = z.object({
     status: z.literal("READY"),
     currentStyle: style,
     acceptedStyle: style.nullable(),
+    rawAudioUrl: z.unknown().optional(),
     styles: z.array(z.object({ code: style, generated: z.boolean().default(false) })).min(1).max(3),
   }).refine(fitsDuration),
 });
 const sourceSummary = z.discriminatedUnion("state", [
-  timing.extend({ state: z.literal("ready"), style, styleAccepted: z.boolean() }).refine(fitsDuration),
+  timing.extend({ state: z.literal("ready"), style, styleAccepted: z.boolean(), playbackUrl: z.url().optional() }).refine(fitsDuration),
   z.object({ state: z.literal("unavailable") }),
 ]);
 
@@ -38,11 +39,13 @@ export function soundwaveSourceScope(
     ? "shared" : null;
 }
 
-export function readSoundwaveSourceSummary(payload: unknown): z.output<typeof sourceSummary> {
+export function readSoundwaveSourceSummary(payload: unknown, storageOrigin?: string | null): z.output<typeof sourceSummary> {
   const data = wavecodeResponse.safeParse(payload).data?.data;
   if (!data || new Set(data.styles.map(({ code }) => code)).size !== data.styles.length) return { state: "unavailable" };
   const selectedStyle = data.acceptedStyle ?? data.currentStyle;
   if (!data.styles.some(({ code, generated }) => code === selectedStyle && generated)) return { state: "unavailable" };
+  const audio = storageOrigin && typeof data.rawAudioUrl === "string" ? URL.parse(data.rawAudioUrl) : null;
+  const playbackUrl = audio && audio.origin === storageOrigin && !audio.username && !audio.password && !audio.hash ? audio.href : undefined;
 
   return {
     state: "ready",
@@ -51,5 +54,6 @@ export function readSoundwaveSourceSummary(payload: unknown): z.output<typeof so
     segmentDurationMs: data.segmentDurationMs,
     style: selectedStyle,
     styleAccepted: data.acceptedStyle !== null,
+    ...(playbackUrl && { playbackUrl }),
   };
 }

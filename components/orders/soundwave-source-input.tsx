@@ -6,22 +6,24 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { getSoundwaveContentType, maxSoundwaveBytes, soundwaveAccept, type soundwaveUploadOrigin } from "@/lib/account-soundwave";
 import { encodeRecordingWav, identifyAudioContainer } from "@/lib/soundwave-audio";
 import { SOUNDWAVE_SEGMENT_MS } from "@/lib/soundwave-selection";
-import { SoundwaveTimeline, decodeRecording, recordingTime } from "./soundwave-timeline";
+import { decodeRecording, recordingTime } from "./soundwave-timeline";
+import { recordingPeaks, SoundwavePlayback } from "@/components/account/soundwave-upload-player";
 import { useSoundwaveRecorder } from "./use-soundwave-recorder";
 import type { z } from "zod";
 
 type Origin = z.infer<typeof soundwaveUploadOrigin>;
-type Recording = { file: File; audio: AudioBuffer; origin: Origin; durationMs: number };
+type Recording = { file: File; url: string; peaks: number[]; origin: Origin; durationMs: number };
 
 export function SoundWaveSourceInput({ pending, onConfirm, onDirty }: {
   pending: boolean;
-  onConfirm: (recording: { file: File; durationMs: number; startMs: number; origin: Origin }) => void;
+  onConfirm: (recording: { file: File; durationMs: number; origin: Origin }) => void;
   onDirty: (dirty: boolean) => void;
 }) {
   const latest = useRef(0);
   const [choice, setChoice] = useState<"upload" | "record">("upload");
   const [recording, setRecording] = useState<Recording>();
-  const [startMs, setStartMs] = useState(0);
+  const recordingUrl = recording?.url;
+  useEffect(() => () => { if (recordingUrl) URL.revokeObjectURL(recordingUrl); }, [recordingUrl]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const recorder = useSoundwaveRecorder((blob) => { void prepare(blob, "IN_APP_RECORDING"); });
@@ -59,8 +61,7 @@ export function SoundWaveSourceInput({ pending, onConfirm, onDirty }: {
       if (durationMs < SOUNDWAVE_SEGMENT_MS) throw new Error("Choose a recording that’s at least 3 seconds long.");
       if (durationMs > 30_000) throw new Error("Choose a recording that’s 30 seconds or shorter.");
       if (file.size > maxSoundwaveBytes) throw new Error("Choose audio no larger than 10 MiB.");
-      setStartMs(0);
-      setRecording({ file, audio, origin, durationMs });
+      setRecording({ file, url: URL.createObjectURL(file), peaks: recordingPeaks(audio), origin, durationMs });
     } catch (cause) {
       if (token === latest.current) setError(cause instanceof Error ? cause.message : "This recording could not be read.");
     } finally { if (token === latest.current) setLoading(false); }
@@ -106,10 +107,10 @@ export function SoundWaveSourceInput({ pending, onConfirm, onDirty }: {
     {error && <p role="alert" className="text-sm text-customer-error">{error}</p>}
     {recording && !capturing && <div className="space-y-4">
       <p className="truncate text-sm font-medium" title={recording.file.name}>{recording.file.name}</p>
-      <SoundwaveTimeline audio={recording.audio} durationMs={recording.durationMs} startMs={startMs} onChange={setStartMs} disabled={pending} />
+      <SoundwavePlayback key={recording.url} src={recording.url} duration={recording.durationMs} peaks={recording.peaks} />
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="customer-primary" size="customer" disabled={pending}
-          onClick={() => onConfirm({ file: recording.file, origin: recording.origin, startMs, durationMs: recording.durationMs })}>Upload recording</Button>
+          onClick={() => onConfirm(recording)}>Upload full recording</Button>
         <Button type="button" variant="customer-tertiary" size="customer" disabled={pending}
           onClick={() => { setRecording(undefined); setError(""); }}>Discard recording</Button>
       </div>

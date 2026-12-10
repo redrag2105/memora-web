@@ -1,15 +1,66 @@
 # Memora web handoff
 
-- Verified local QA screenshots in `coverage/`, including Cart, Orders Gallery, Studio, Profile and Personalization Atelier. Git ignores `coverage/`. The check is complete and has no blockers.
-- Report 6 P01 ran on `HungND` at `aa83dfa`. The separate Playwright harness captured and verified five PNGs from the running website, completing three figures. Six figures require an approved QA Gateway, authorized owner records or a separate recipient verification session. The external ZIP includes a 15-row manifest and targeted rerun instructions. The capture's Yellow Gold 18K Bar, size 12, NONE estimate was 7,200 VND on both the BFF and Gateway, compared with 7,200,000 VND in the 09/12 audit below.
+Updated 2026-12-11. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
-Updated 2026-12-10. Scope `bioring-web`. Use [Portal main flows](../../bioring-web-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../bioring-web-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
+## Report 6 visual QA
 
+- Local QA screenshots for Cart, Orders Gallery, Studio, Profile and Personalization Atelier were checked in the Git-ignored `coverage/` directory.
+- At `aa83dfa`, the Playwright harness produced five verified PNGs covering three P01 figures. Six figures still need an approved QA Gateway, authorized owner records or a separate recipient verification session. The external ZIP contains a 15-row manifest and rerun instructions. The capture recorded 7,200 VND for the size 12, Yellow Gold 18K Bar with no personalization on both the BFF and Gateway. The 09/12 audit recorded 7,200,000 VND for that configuration.
+
+## Studio merge · 2026-12-11
+
+- `HungND` includes the four Studio commits through `aa83dfa`. The working tree combines owner-scoped recovery, the Save lifecycle, configured thumbnails, PBR engraving relief, the Gateway anchor and published asset path, and cached ring picking. Order Details keeps consent, payment and support behavior while linking to Audio Studio.
+- Audio Studio uploads the complete audio. The engraving editor previews a local waveform in 2D, validates after release and renders the official artwork on explicit Try. Ring Folio reviews the stored version and hash. A version-pinned 3D display of the order's artwork is pending.
+- TypeScript, scoped ESLint and 552 Node tests passed on the merged worktree. The final placement eligibility adjustment also passed the focused placement and upload test batch. Edge used a synthetic WAV and controlled responses to verify navigation from Order Details, full playback and byte-for-byte upload, then the processing handoff, local selection, validation, Try and advisory AR.
+
+## Customer checkout and order refinements
+
+- Storefront controls share pointer cursors and section links smooth-scroll with reduced-motion support. Checkout reserves its inline validation area and clearly highlights missing acknowledgements. Ring switching preserves the folio shell, uses the known ring name and loads only the selected ring data.
+- The sticky Order Summary shows price breakdowns using the current quote or invoice when available. Order Support uses a distinct destructive button for cancellation. Consent opens in a wider dialog with a separate close control, remembers each scope's acknowledgement while open, and shows the saved consent section expanded.
+- The PayOS poll recovers an expired account access session before retrying a read. It uses the exact PayOS attempt and verified payment status to show confirmation. Rounded VietQR modules retain the full quiet zone. Edge covered checkout layout stability, delayed ring switching, consent, account recovery and settlement with controlled responses. OpenCV decoded the styled ACB QR to the original payload. The reported live session failure and a real bank transfer remain unverified.
+
+## Consent and SoundWave after P1
+
+- Order Details reads verified consent coverage for the current rings. Pending consent opens in a dialog. Accepting refreshes Order Details and reveals the authorized upload cards directly. Declining in the dialog leaves consent ungranted. The Gateway currently exposes accept and revoke operations.
+- The Customer Web uses `https://storage.memora.style` to verify signed SoundWave upload URLs. This is the current public Operations storage origin. Browser PUT authorization still uses the Gateway-issued signed URL and storage CORS.
+- Order Details links to Audio Studio after consent. Audio Studio accepts a file or microphone recording, plays the full recording, and uploads it before opening the per-ring engraving editor. Ring details can also play the authorized original.
+- A page reload leaves focus in its default position. The PayOS frame uses Memora colors and keeps the VietQR quiet zone clear.
+- Edge exercised decline, consent acceptance, upload and SoundWave settings with a synthetic WAV, then saved a template on a pending Memory card using controlled responses. The rendered PayOS QR decoded to the original payload. The deployed storage answered PUT preflight for localhost and the public web origin. The exact customer order has yet to be retested with an authenticated session.
+
+## Checkout, order details and 3D loading
+
+- Ring Studio uses its real header, timeline, viewer controls and configuration shell while the catalog loads. Studio, Product Details and Shared Design use the same decorative silver ring placeholder during model loads.
+- Checkout opens the address field as soon as Home delivery is chosen. VietMap suggestions use a debounced keyboard-accessible dropdown with independent scrolling. Selection checks coverage and accepts the signed address in one step. The compact footer includes sizing, tracking, contact and privacy links.
+- The original Order Summary sits in a sticky desktop column. Quote, payment, document and activity rows are visible directly. Order activity fetches near the viewport. Existing cancellation and refund eligibility still governs actions.
+- The PayOS card shows VietQR, the bank mark, copyable account details and transfer memo from the checked QR. The transfer dialog includes the amount, expiry and recipient when the QR supplies it. Commerce receives `accountName` from PayOS, while the Gateway response omits that field. The hosted PayOS page remains available to verify missing details.
+- Focused lint, TypeScript, all 524 tests and the Webpack production build passed. Edge verified matching Studio timeline geometry with a delayed route, a delayed Product Details model with reduced motion, address selection at desktop and mobile widths, a sticky summary, automatic activity and the transfer dialog with controlled responses. An authenticated PayOS transaction is still pending.
+
+## Order Details, PayOS and ring controls
+
+- Product Details, Studio and the shared viewer use pointer-relative rotation around the ring. The grabbed edge follows the drag, wheel and pinch still zoom, and resting frames render on demand. The navbar reveals its central links after the morph leaves clearance from the brand and action buttons.
+- Order Details now includes the current payment card. Waiting orders keep the receiving method in the summary and show physical handover controls only at the receiving or completed stage. Guest tracking links and guest claim links are shown in the relevant list or access recovery. Order record disclosures animate open and closed, and order activity loads on expansion.
+- PayOS returns a hosted URL and QR payload. Next validates the pending attempt, amount, currency and transfer QR checksum before rendering the code. It checks the order service for settlement, with a hosted PayOS link available when an inline code cannot be shown. Legacy payment task URLs use the inline card. The real payment settlement flow still needs an authenticated transaction.
+- Scoped ESLint, TypeScript, all 523 tests and the Webpack production build passed. Edge verified inline QR, hosted fallback, status refresh and animated order activity with controlled responses. The production build also passed a real Bar Ring edge drag, zoom and navbar clearance check.
+
+## Storefront motion and loading
+
+- The shared route cover and loading regions crossfade into ready content. Collection Detail shares its hero with the loading shell and streams the design count and carousel separately. The hero keeps its art during loading and skips its second entrance on the handoff. Product Details uses the collection tone and silk treatment during loading. The Collection slider uses a button-shaped placeholder until Explore is available.
+- Fresh route navigation resets scroll with Lenis or native scrolling. Explicit anchors and browser Back keep their own scroll behavior. The two landing Browse Rings transitions and Home's progress line still use their existing behavior.
+- Memora AI expands in the same dialog. The footer curve is shallower, Cart's bulk removal label stays on one line, Design Code hides its lower separator while closed, and Browse collections sits closer to the gallery heading and carousel.
+- Scoped ESLint, TypeScript and the Webpack production build passed. Edge verified the delayed Collection shell, the hero handoff, Cart crossfade and scroll reset, Back restoration, in-place chat expansion, stable footer, and the 390 px layout with reduced motion and pending bulk removal.
+
+## Storefront loading, Studio and checkout
+
+- Product Details and Studio share the material and lighting pipeline. The 3D viewer supports free rotation and wheel or pinch zoom. Studio highlights unavailable gemstones and renders engraving with the ring’s lighting and metallic reflections.
+- Studio and Cart reuse a session-scoped in-memory Cart read for up to 45 seconds. The Navbar prefetches for signed-in customers, and Studio warms the guest cart before its picker opens. Session and cart changes invalidate the read. Checkout still uses a current cart and price review. Collection picker rows use collection and template IDs together. Gateway publishes the same Bypass template in Aurelia and Roseraie with distinct variants.
+- Fixed storefront controls and headings stay visible during route loading. Orders reuses recently viewed status pages while the gallery is open. Continue designing restores the current in-tab Studio visit. Cart reserves the Design Code disclosure space. The Ring 2 picker scrolls independently of the page.
+- Checkout separates known rejection, expired review, missing customer identity and uncertain submission. Orders explains the missing identity and links to Profile. The affected new password account still needs an authenticated verification with IAM. [BE evidence](BE_CUSTOMER_IDENTITY_HANDOFF.md)
+- Focused ESLint, TypeScript, all 521 unit tests and the Webpack production build passed. Edge verified Cart and Catalog picker cache, single-row progress, wheel scrolling, stable footer, Studio return, static Orders and Checkout controls, order status page cache, and checkout recovery with controlled responses. Product Details rendered the real catalog model and responded to wheel zoom and vertical drag.
 - Phase 03.3B applies PBR relief on the authored engraving surface. Strict audit and WebGL exercised five GLBs and 18 official samples. All 527 tests and the production build passed. Chromium verified retained Sapphire, delayed style changes and two-ring isolation. Physical GPU and manufacturing checks remain open. [A/B report](STUDIO_ENGRAVING_REALISM_REPORT.md)
 
 ## Personalization Atelier · Phase 07A
 
-- Audio Studio handles file upload, microphone recording, three-second preview and processing. SoundWave and Fingerprint have ring/version-specific editors, validated saves and a return to Ring Folio review. Fingerprint capture remains store-only.
+- Audio Studio handles full audio upload, microphone recording and processing. SoundWave and Fingerprint have ring/version-specific editors, validated saves and a return to Ring Folio review. Fingerprint capture remains store-only.
 - The Atelier uses signed saved artwork verified against the current placement. Try on ring needs the BE candidate endpoint. Production 3D needs an immutable ring model and surface mapping. Live protected mutations and physical capture need acceptance. [Phase 07A report](PHASE_07A_PERSONALIZATION_ATELIER_REPORT.md) · [BE handoff](BE_PERSONALIZATION_ATELIER_HANDOFF.md)
 
 ## Studio save and recovery · Phase 03.3
@@ -142,6 +193,8 @@ The Gallery, Cart, Design Code Ticket and storefront navigation landed in `1bc3e
 - Catalog membership comes from the live collections and configuration endpoints. Aurelia and Roseraie each returned five shapes. Nocturne has no published pieces and the Lavender chapter lacks a confirmed mapping. Product Detail and Studio share the exact template and material. The former catalog URL redirects to the current collection or identified piece.
 - At the public audit of 09/12, all Aurelia configurations had empty assigned gemstone options and `POLISHING_3Y` returned 404 for Bar Yellow Gold 18K NONE. The Bar estimate was 7,200,000 VND for sizes 12 and 13 with zero resize fee. Published slot options and care-plan price remain Product data dependencies.
 - Studio keeps the last estimate during a different review, debounces inputs, and reuses exact recent prices. Public catalog descriptors use a 90-second cache. Certified inventory and checkout use current reads. Studio presents the Digital Memory and WebAR examples before purchase. The recipient scanner uses the published ring target in Shared Memory.
+- Studio chooses the engraving mesh from `GET /catalog/templates/{id}/3d-assets` using the exact GLB node name. It accepts plane, unrolled arc and cylinder anchors, uses the mesh UV and authored placement, and leaves the base ring visible without an engraving warning for `NONE`. Gemstone anchors keep their independent slot mapping. The CDN allowlist accepts Manager-published GLBs under the requested template's own `templates/{id}/models/` path.
+- All five published GLBs bound to their Gateway engraving anchors. Edge rendered the official SoundWave sample on Bypass and the Fingerprint sample on Signet. The Manager upload path was verified with a contract fixture. No cylinder is published in the current assortment.
 - ORDER-008/009 retain exact version ID, revision, size range, locked certificates, size and Memory. The public Swagger once advertised `versionId` and `versionNumber` while live payloads used `id` and `versionNo`. The Gemstone draft write implementation and linked BE review are the current references for concurrent edits. [Customer BE review](../../bioring-web-portal/docs/implementation/BE_REVIEW_OPEN_7054628_2026-12-09.md#customer-web)
 - When a new revision is confirmed, the current design changes and the previous/dismissed versions remain visible in history. The one customer revision is counted after a valid submission. Manager-requested updates do not consume it. PERSO-016 stores the exact placement. The SVG preview binds its hash, and PERSO-018/019 bind the subsequent design review. Fingerprint artwork uses published frames and PERSO-037/038/039. [Engraving review](../../bioring-web-portal/docs/implementation/BE_REVIEW_SERVICE_QUOTES_FINGERPRINT.md)
 - SoundWave upload checks Payment 1, current versions and active consent for the exact ring scope. One shared recording and separate recordings are supported for orders with two SoundWave rings. The published storage URL needs an approved origin and working browser CORS.
@@ -156,6 +209,13 @@ The Gallery, Cart, Design Code Ticket and storefront navigation landed in `1bc3e
 - Protected acceptance still needs real test sessions, payment and refund eligibility, notification delivery and compatible catalog data. The deployed versions and latest open issues are summarized above.
 
 ## Remaining cross-feature verification
+
+### SoundWave and Memory design handoff · 2026-12-10
+
+- Audio Studio plays and uploads the full recording. The Gateway still requires an initial three-second processing position, so the web supplies `segmentStartMs=0`. The per-ring SoundWave editor opens from processing status and Ring Folio. The dedicated Digital Memory editor still needs a route with ring and card context.
+- The SoundWave editor can decode the full `rawAudioUrl` once and label its local three-second preview as approximate. Validate after drag ends (300–500 ms). Only Try writes placement with `expectedVersionId`, then reads the current version, signed SVG and hash. Approval binds that hash before submit; a changed segment or style requires a new Try. Weak AR verdicts are advisory. The BE enforces 20 renders per version. The same saved pair or the source's default segment **and** style reuse artwork. The BE cleans up prior trial assets. A limit error leaves the saved trial available for approval.
+- The BE note points to `constraints.defaultPlacement`. At `c7ae0e13`, the source populates it only for Fingerprint. Use the authored SoundWave geometry in `packages.SOUNDWAVE.fixed` from the anchor's GLB for approximate preview, or confirm an explicit SoundWave placement response with BE. Use the whole-recording URL for the timeline. The segment URL represents only three seconds. Shared Memory already keeps authorized content and media available while AR is unavailable.
+- Studio offers free Digital Memory and WebAR for FP and SW. The Gateway persists one `memoryEnabled` choice for the combined experience. A separate choice for either benefit needs its own persisted field.
 
 - Use the [BE handoff](../../bioring-web-portal/docs/implementation/BE_HANDOFF.md) and [contract audit](../../bioring-web-portal/docs/implementation/API_CONTRACT_AUDIT.md) for staging acceptance. Verify Google sign-in, account edits and session revocation, guest OTP, PayOS and current protected order reads with issued test records.
 - Broader pricing needs published variant and slot compatibility. Draft variant changes need upstream support. Verify the active Lifetime Polishing price for public templates.

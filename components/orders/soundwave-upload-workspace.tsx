@@ -71,7 +71,7 @@ export function SoundwaveUploadWorkspace({ orderId, ringId, backHref }: { orderI
   const ring = scope?.rings.find(({ id }) => id === ringId);
   const readyHref = ring && `/orders/${orderId}/personalize?${new URLSearchParams({ ring: ring.id, version: ring.versionId, editor: "soundwave", return: backHref })}`;
   return <PersonalizationWorkspace backHref={backHref} title="A sound to remember."
-    description="Choose a recording and select the three seconds you want to keep on your ring." ringLabel={ringLabel} dirty={dirty}>
+    description="Upload or record your full audio. Once it’s ready, choose the three seconds you want to engrave." ringLabel={ringLabel} dirty={dirty}>
     <div className="mt-6 max-w-2xl border-t border-customer-border/45 pt-5">
       {problem ? <div className="space-y-3 text-sm"><p role="alert">{problem}</p>
         <Button type="button" variant="customer-secondary" size="customer" onClick={reload}>Check again</Button>

@@ -1,55 +1,111 @@
 "use client";
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
-const fallbackSelector = "[data-route-loading], [data-catalog-loading]";
-const easing = "cubic-bezier(0.2, 0.65, 0.3, 1)";
+const fallbackSelector = "[data-route-loading], [data-catalog-loading], [data-loading-region]";
+const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-export function RouteReveal({ pathname, children, className, account = false }: {
+function captureFallback(element: HTMLElement) {
+  const copy = element.cloneNode(true) as HTMLElement;
+  if (copy.id) copy.removeAttribute("id");
+  copy.querySelectorAll("[id]").forEach((child) => child.removeAttribute("id"));
+  return copy;
+}
+
+function fadeFallback(copy: HTMLElement, layer: HTMLElement, bounds: DOMRect) {
+  const visual = document.createElement("div");
+  visual.dataset.loadingExit = "";
+  Object.assign(visual.style, {
+    position: "absolute", top: `${bounds.y}px`, left: `${bounds.x}px`,
+    width: `${bounds.width}px`, height: `${bounds.height}px`, overflow: "hidden",
+  });
+  visual.append(copy);
+  layer.append(visual);
+  const fade = visual.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing, fill: "forwards" });
+  fade.addEventListener("finish", () => visual.remove(), { once: true });
+}
+
+export function RouteReveal({ pathname, children, className, covered }: {
   pathname: string;
   children: ReactNode;
   className?: string;
-  account?: boolean;
+  covered: boolean;
 }) {
   const target = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
   const previousPath = useRef(pathname);
 
   useLayoutEffect(() => {
-    const element = target.current;
-    if (!element) return;
+    const root = target.current;
+    const leaving = layer.current;
+    if (!root || !leaving) return;
     const routeChanged = previousPath.current !== pathname;
     previousPath.current = pathname;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let reveal: Animation | undefined;
-    const animate = (opacity: number, entering = false) => {
-      reveal?.cancel();
-      if (!reducedMotion.matches && typeof element.animate === "function") {
-        const duration = account ? (entering ? 280 : 200) : 180;
-        const motion = account && entering ? [
-          { opacity, transform: "translateY(6px)" }, { opacity: 1, transform: "translateY(0)" },
-        ] : [{ opacity }, { opacity: 1 }];
-        reveal = element.animate(motion, { duration, easing });
-      }
-    };
-    const hasFallback = () => Boolean(element.querySelector(fallbackSelector));
-    let loading = hasFallback();
-    if (routeChanged) animate(loading ? 0.88 : 0.78, true);
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (motion.matches || typeof root.animate !== "function") return;
+    const tracked = new Map<HTMLElement, { copy: HTMLElement; bounds: DOMRect }>();
+    const currentFallbacks = () => Array.from(root.querySelectorAll<HTMLElement>(fallbackSelector))
+      .filter((element) => !leaving.contains(element) && !element.parentElement?.closest(fallbackSelector));
 
-    const observer = new MutationObserver(() => {
-      const nextLoading = hasFallback();
-      if (nextLoading === loading) return;
-      loading = nextLoading;
-      animate(loading ? 0.88 : 0.83);
+    function reconcile() {
+      if (!root || !leaving || motion.matches) return;
+      const next = currentFallbacks();
+      if (!next.length && !tracked.size) return;
+      const position = root.getBoundingClientRect();
+      for (const element of next) {
+        const bounds = element.getBoundingClientRect();
+        if (bounds.width && bounds.height) tracked.set(element, {
+          copy: tracked.get(element)?.copy ?? captureFallback(element),
+          bounds: new DOMRect(bounds.left - position.left, bounds.top - position.top, bounds.width, bounds.height),
+        });
+      }
+      for (const [element, { copy, bounds }] of tracked) {
+        if (next.includes(element)) continue;
+        tracked.delete(element);
+        const replacementFallback = next.some((candidate) => {
+          const nextBounds = tracked.get(candidate)?.bounds;
+          return nextBounds && Math.abs(nextBounds.top - bounds.top) < 2 &&
+            Math.abs(nextBounds.left - bounds.left) < 2 && Math.abs(nextBounds.width - bounds.width) < 2;
+        });
+        if (replacementFallback) continue;
+        fadeFallback(copy, leaving, bounds);
+        const key = element.dataset.loadingRegion;
+        if (key) root.querySelector(`[data-loaded-region="${CSS.escape(key)}"]`)
+          ?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 180, easing });
+      }
+    }
+
+    const enter = routeChanged && !covered && !currentFallbacks().length && pathname !== "/"
+      ? root.animate([{ opacity: 0.88 }, { opacity: 1 }], { duration: 180, easing }) : undefined;
+    reconcile();
+    const observer = new MutationObserver((changes) => {
+      if (changes.some(({ type, target: changed, addedNodes, removedNodes }) => !leaving.contains(changed) &&
+        (type === "attributes" || [...addedNodes, ...removedNodes].some((node) => node instanceof Element &&
+          (node.matches(fallbackSelector) || node.querySelector(fallbackSelector)))))) reconcile();
     });
-    observer.observe(element, { childList: true, subtree: true });
-    const stopForReducedMotion = () => { if (reducedMotion.matches) reveal?.cancel(); };
-    reducedMotion.addEventListener("change", stopForReducedMotion);
+    observer.observe(root, { childList: true, subtree: true, attributes: true,
+      attributeFilter: ["data-route-loading", "data-catalog-loading", "data-loading-region"] });
+    const resize = new ResizeObserver(() => { if (tracked.size) reconcile(); });
+    resize.observe(root);
+    const clearMotion = () => {
+      if (!motion.matches) return;
+      enter?.cancel();
+      tracked.clear();
+      leaving.replaceChildren();
+    };
+    motion.addEventListener("change", clearMotion);
     return () => {
       observer.disconnect();
-      reducedMotion.removeEventListener("change", stopForReducedMotion);
-      reveal?.cancel();
+      resize.disconnect();
+      enter?.cancel();
+      motion.removeEventListener("change", clearMotion);
+      leaving.replaceChildren();
     };
-  }, [account, pathname]);
+  }, [covered, pathname]);
 
-  return <div ref={target} data-route-content className={className}>{children}</div>;
+  return <div ref={target} data-route-content data-route-covered={covered || undefined} className={cn("relative", className)}>
+    {children}
+    <div ref={layer} aria-hidden inert className="pointer-events-none absolute inset-0 z-30 overflow-hidden" />
+  </div>;
 }

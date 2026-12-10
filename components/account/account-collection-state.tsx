@@ -34,13 +34,13 @@ export function AccountCollectionState({ collection, issue, returnTo, titleRef, 
   const forbidden = issue === "forbidden";
   return (
     <CustomerState titleRef={titleRef} appearance="compact" error={!identity}
-      title={identity ? "Let's get your account ready." : forbidden ? `This account can't view these ${collection}.` : `We couldn't load your ${collection}.`}
-      description={identity ? "We couldn't finish setting up your account. Check access again to see if it's ready."
+      title={identity ? "We couldn't find your customer record." : forbidden ? `This account can't view these ${collection}.` : `We couldn't load your ${collection}.`}
+      description={identity ? "Sign out from your account page and sign in again. Contact us if your customer record is still missing."
         : forbidden ? "If you think you should have access, contact us for help."
           : issue === "network" ? "Check your connection and try again." : "Please try again in a moment."}>
       {!forbidden && <Button type="button" variant="customer-secondary" size="customer" pending={retrying}
-        pendingLabel="Checking…" onClick={onRetry}>{identity ? "Retry account access" : "Try again"}</Button>}
-      {identity && <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href="/profile">Back to My Memora</StorefrontLink></Button>}
+        pendingLabel="Checking…" onClick={onRetry}>{identity ? "Check access again" : "Try again"}</Button>}
+      {identity && <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href="/profile">Open my account</StorefrontLink></Button>}
     </CustomerState>
   );
 }

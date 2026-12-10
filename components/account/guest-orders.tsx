@@ -12,7 +12,7 @@ import { GuestOrderVerification } from "./orders/guest-order-verification";
 import { guestAccessSuccess, guestConfirmationResponse, guestOrderFeedback, guestOrderMessages, orderSelection,
   type AccessAction, type Selection, type QuoteConfirmation, type View } from "./orders/guest-order-view";
 import { OrderDetailSkeleton } from "./orders/order-detail-layout";
-import { PaymentReview, useOrderTask } from "./orders/order-task";
+import { useOrderTask } from "./orders/order-task";
 import { GuestOrderLink } from "@/components/account/guest-order-link";
 import { buttonVariants } from "@/components/ui/button";
 import { CustomerState } from "@/components/ui/customer-feedback";
@@ -358,6 +358,7 @@ export function GuestOrders({ initialOrderId, initialStatus, deliveryNoticeId, r
         </CustomerState>}
         <OrderWriteBoundary stale={pending || refreshFailed}><GuestOrderLink recoverOnly={false} done={onAccountLinked}
           panelClass={panelClass} buttonClass={buttonClass} /></OrderWriteBoundary>
+        <Link href="/account/claims?view=guest" prefetch={false} className={buttonClass}>View guest claims</Link>
         <button type="button" disabled={pending} className={buttonClass} onClick={() => void updateAccess({ action: "clear" })}>End guest access</button>
       </div>
     </>
@@ -376,6 +377,8 @@ export function GuestOrders({ initialOrderId, initialStatus, deliveryNoticeId, r
       )}
       {(view.state === "email" || view.state === "otp") && <GuestOrderVerification step={view.state} heading={heading} pending={pending}
         submit={submitVerification} reset={() => void updateAccess({ action: "clear" })} />}
+      {view.state === "email" && initialOrderId && deliveryNoticeId &&
+        <Link className={buttonClass} href={deliveryNoticeOrderHref(initialOrderId, deliveryNoticeId)}>View as account holder</Link>}
       {view.state === "error" && (
         <div className={panelClass}>
           <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">{view.selection.orderId ? "Could not load this page" : "Could not load your orders"}</h2>
@@ -397,8 +400,7 @@ export function GuestOrders({ initialOrderId, initialStatus, deliveryNoticeId, r
         <Link className={buttonClass} href={deliveryNoticeOrderHref(view.result.order.id, undefined, true)}>Back to order</Link>
         <OrderDeliveryAppointment scope="guest" orderId={view.result.order.id} noticeId={deliveryNoticeId}
           panelClass={panelClass} buttonClass={buttonClass} onGuestAccessExpired={() => load(view.selection, false)} />
-      </div> : task?.kind === "payment" ? <PaymentReview scope="guest" order={view.result.order}
-        onAccessExpired={() => load(view.selection, false)} /> :
+      </div> :
         <GuestOrderOverview result={view.result} selection={view.selection} {...{ pending, load, heading }}
           back={<button type="button" className={buttonClass} disabled={pending} onClick={() => backToOrderGallery(true)}>Back to orders</button>} />)}
       {(view.state === "quote" || view.state === "invoice" || view.state === "payments" || view.state === "payment" || view.state === "receipt") &&

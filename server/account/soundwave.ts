@@ -14,7 +14,8 @@ export const uploadRequestSchema = z.discriminatedUnion("action", [
     action: z.literal("initiate"), orderId: id, ringId: id.optional(), contentType: soundwaveContentType,
     origin: soundwaveUploadOrigin.default("UPLOAD"),
     durationMs: soundwaveDuration, sizeBytes: z.number().int().positive().max(maxSoundwaveBytes),
-    segmentStartMs: z.number().int().nonnegative(), sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    // Full-recording uploads start processing with a provisional segment.
+    segmentStartMs: z.number().int().nonnegative().default(0), sha256: z.string().regex(/^[0-9a-f]{64}$/),
   }).refine(({ durationMs, segmentStartMs }) => segmentStartMs + 3000 <= durationMs),
   z.strictObject({ action: z.literal("complete"), orderId: id, ticket: z.string().min(1).max(1200) }),
 ]);

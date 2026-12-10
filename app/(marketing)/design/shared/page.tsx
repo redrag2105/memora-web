@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowRight } from "lucide-react";
-import { PublicRingPreview } from "@/components/collection/public-ring-preview";
+import { PublicRingPreview, PublicRingPreviewLoading } from "@/components/collection/public-ring-preview";
 import { buttonVariants } from "@/components/ui/button";
 import { MemoraPublicApiError, readCachedMemoraCatalog, readMemoraPublicApi } from "@/lib/memora-public-api";
 import { loadSharedRingPreview, resolveSharedRingModel } from "@/lib/shared-ring-preview";
@@ -53,7 +53,7 @@ export default async function SharedDesignPage({ searchParams }: { searchParams:
     <div className={tw.silkShell}>
       <div className={cn(tw.silkContent, "mx-auto grid max-w-[100rem] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]")}>
         <section aria-label="Ring design preview" className="min-w-0 self-stretch">
-          {preview ? <Suspense fallback={<PreviewFallback message="Preparing the 3D preview…" />}>
+          {preview ? <Suspense fallback={<PublicRingPreviewLoading />}>
             <DesignStage preview={preview} />
           </Suspense> : <PreviewFallback />}
         </section>

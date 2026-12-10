@@ -1,6 +1,23 @@
 import { z } from "zod";
 import type { EngravingExampleKind } from "../engraving-examples.ts";
 
+export const engravingSurfaceTypeSchema = z.enum(["PLANE", "UNROLLED_ARC", "CYLINDER"]);
+export const engravingAnchorSchema = z.object({
+  nodeName: z.string().min(1).max(240).refine((name) => name.trim().length > 0),
+  surfaceType: engravingSurfaceTypeSchema,
+  slotNumber: z.never().optional(),
+  slotType: z.never().optional(),
+});
+export type EngravingAnchor = z.infer<typeof engravingAnchorSchema>;
+
+export function readEngravingAnchor(anchors: unknown, surfaceType?: EngravingAnchor["surfaceType"] | "NONE") {
+  if (!Array.isArray(anchors)) return surfaceType === "NONE" ? null : undefined;
+  const candidates = anchors.filter((anchor) => anchor && typeof anchor === "object" && "surfaceType" in anchor);
+  if (candidates.length === 0) return !surfaceType || surfaceType === "NONE" ? null : undefined;
+  // The asset response describes the matching GLB, even if the template summary is older.
+  if (candidates.length === 1) return engravingAnchorSchema.safeParse(candidates[0]).data;
+}
+
 const styleOption = z.object({ code: z.string().min(1), name: z.string().min(1) });
 const styleSet = z.object({ defaultCode: z.string(), options: z.array(styleOption).min(1).max(24) });
 const labels: Record<EngravingExampleKind, Record<string, string>> = {

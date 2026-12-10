@@ -98,7 +98,9 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   const activeRequest = useRef<AbortController | null>(null);
   const watchedPayment = useRef<Selection | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const moveFocus = useRef(Boolean(initialSelection.orderId));
+  const moveFocus = useRef(false);
+  const requestedRingId = initialSelection.ringId;
+  const ringSwitch = view.state === "ring" && requestedRingId && requestedRingId !== view.result.ring.id ? requestedRingId : undefined;
 
   const load = useCallback(async (target: Selection, background = false) => {
     activeRequest.current?.abort();
@@ -121,6 +123,10 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
       },
     ).finally(() => { if (activeRequest.current === controller) activeRequest.current = null; });
   }, []);
+
+  useEffect(() => {
+    if (requestedRingId) setSelection((current) => current.ringId === requestedRingId ? current : { ...current, ringId: requestedRingId });
+  }, [requestedRingId]);
 
   useEffect(() => {
     load(selection);
@@ -187,6 +193,10 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   }, [view]);
 
   function select(target: Selection) {
+    if (ringSwitch && target.ringId && target.orderId === selection.orderId && !target.claim) {
+      if (target.ringId !== requestedRingId) navigateAccountOrderSubview(target);
+      return;
+    }
     if (target.orderId === selection.orderId && target.orderId &&
       (target.ringId !== selection.ringId || target.paymentId !== selection.paymentId ||
         target.transactionId !== selection.transactionId || target.claim !== selection.claim)) {
@@ -242,20 +252,25 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     {!initialSelection.orderId && <OrdersHeading />}
     <section className="mt-2" aria-busy={view.state === "loading"}>
       {view.state === "loading" && <OrderDetailSkeleton />}
-      {view.state === "signed-out" && (
+      {view.state === "signed-out" && <>
         <CustomerAccess titleRef={heading} title={selection.orderId ? "Open your order" : "Sign in to view your orders"}
           description="Sign in to view your order details, payments and delivery updates."
           href={accountSignInHref(selection.orderId && deliveryNoticeId
             ? deliveryNoticeOrderHref(selection.orderId, deliveryNoticeId) : accountOrderStatusHref(selection))} />
-      )}
-      {view.state === "list-issue" && (
+        {guestOrdersEnabled && deliveryNoticeId && selection.orderId &&
+          <Link className={actionClass} href={deliveryNoticeOrderHref(selection.orderId, deliveryNoticeId, true)}>Verify a guest order</Link>}
+      </>}
+      {view.state === "list-issue" && <>
         <AccountCollectionState key={view.issue} titleRef={heading} collection="orders" issue={view.issue}
           returnTo="/order-status" retrying={retrying} onRetry={retryList} />
-      )}
+        {guestOrdersEnabled && view.issue === "signed-out" && <Link className={actionClass} href="/order-status?view=guest">Track a guest order</Link>}
+      </>}
       {view.state === "error" && (
         <CustomerState titleRef={heading} title={selection.orderId ? "Could not load this page" : "Could not load your orders"} description={view.message} error>
             {view.code === guestOrderSyncRequired ? <Link className={actionClass} href={guestOrderSyncHref(accountOrderStatusHref(selection))}>Sync guest orders</Link>
               : <button type="button" className={actionClass} onClick={() => select({ ...selection })}>Retry</button>}
+            {guestOrdersEnabled && deliveryNoticeId && selection.orderId && [401, 403, 404].includes(view.status ?? 0) &&
+              <Link className={actionClass} href={deliveryNoticeOrderHref(selection.orderId, deliveryNoticeId, true)}>Verify a guest order</Link>}
             {selection.orderId && backButton()}
         </CustomerState>
       )}
@@ -274,7 +289,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
         openPayment={(paymentId) => select({ ...selection, paymentId })} openReceipt={(transactionId) => select({ ...selection, transactionId })}
         soundwaveEnabled={soundwaveEnabled} />)}
       {(view.state === "receipt" || view.state === "payment" || view.state === "ring") &&
-        <AccountOrderSubview view={view} selection={selection} select={select} back={backButton()} heading={heading}
+        <AccountOrderSubview view={view} selection={selection} select={select} back={backButton()} heading={heading} pendingRingId={ringSwitch}
           refresh={async () => {
             const next = await load(selection, true);
             return next?.state === "ring" ? next.result : undefined;

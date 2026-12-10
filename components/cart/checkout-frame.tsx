@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
+import { CustomerUtilityFooter } from "@/components/ui/customer-utility-footer";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { studioCartHref } from "@/lib/catalog/studio-retail";
@@ -15,7 +16,6 @@ import { CheckoutSummary, type CheckoutItem } from "./checkout-summary";
 import { useCheckoutMotion } from "./use-checkout-motion";
 
 export const checkoutLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" });
-const legalLink = cn(customerUi.focus, "inline-flex min-h-11 items-center rounded-sm underline-offset-4 hover:underline");
 
 export function CheckoutFrame({ items = [], quote, children, origin, scope, loading, stage = "notice" }: {
   items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio"; scope?: "guest" | "account";
@@ -24,7 +24,7 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
   const motion = useCheckoutMotion(stage, !loading);
   const singleStudioRing = origin === "studio" && scope && items.length === 1;
   const back = singleStudioRing ? `/design/edit/${items[0].draftId}?scope=${scope}` : studioCartHref(items.map(({ draftId }) => draftId));
-  return <main className="flex min-h-svh flex-col bg-customer-page text-customer-ink" data-route-loading={loading ? "Checkout" : undefined}>
+  return <main className="flex min-h-dvh flex-col bg-customer-page text-customer-ink" data-route-loading={loading ? "Checkout" : undefined}>
     <header className="border-b border-customer-border/35">
       <div className={cn(customerUi.container, "grid min-h-15 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 sm:min-h-19")}>
         <Link href={back} className={cn(checkoutLink, "h-auto min-h-11 max-w-full justify-start gap-1.5 px-0 text-left text-xs whitespace-normal sm:text-sm")}>
@@ -40,18 +40,13 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
         <div ref={motion} className="min-w-0 lg:col-start-1 lg:row-start-1">{children}</div>
       </div>
     </div>
-    <footer className="border-t border-customer-border/35 bg-ring-background-warm/60 text-xs text-customer-muted">
-      <nav aria-label="Checkout policies" className={cn(customerUi.container, "flex flex-wrap gap-x-5 gap-y-0 py-1.5")}>
-        <Link className={legalLink} href="/privacy/biometrics" target="_blank">Biometric privacy</Link>
-        <Link className={legalLink} href="/privacy/requests" target="_blank">Privacy requests</Link>
-      </nav>
-    </footer>
+    <CustomerUtilityFooter checkout />
   </main>;
 }
 
 function CheckoutSummarySkeleton() {
-  return <div aria-hidden className="grid gap-3 border-t border-ring-accent/55 bg-ring-background-warm p-4 sm:p-5 lg:col-start-2 lg:row-start-1">
-    <Skeleton className="h-6 w-35" />
+  return <div className="grid gap-3 border-t border-ring-accent/55 bg-ring-background-warm p-4 sm:p-5 lg:col-start-2 lg:row-start-1">
+    <h2 className="font-serif text-[1.65rem] leading-tight sm:text-[1.8rem]">Order summary</h2>
     <div className="flex justify-between gap-3 border-t border-customer-border/25 pt-3">
       <Skeleton className="h-4 w-25" />
       <Skeleton className="h-5 w-23" />

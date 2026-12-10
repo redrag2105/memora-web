@@ -19,6 +19,11 @@ const arSuggestions = {
 };
 const arSuggestion = z.union([arSuggestions.SOUNDWAVE, arSuggestions.FINGERPRINT]);
 const weakVerdict = z.enum(["YEU", "KHONG_QUET_DUOC"]);
+const arVerdict = z.enum(["TOT", "DAT", "YEU", "KHONG_QUET_DUOC", "PENDING"]);
+const placementAr = z.object({ data: z.object({ placement: z.object({ arCheck: z.object({ verdict: arVerdict }) }) }) });
+export function readPlacementArVerdict(payload: unknown) {
+  return placementAr.safeParse(payload).data?.data.placement.arCheck.verdict;
+}
 const storedArWarning = z.object({ data: z.object({ placement: z.object({
   arCheck: z.object({ verdict: weakVerdict }),
   arWarning: z.object({ verdict: weakVerdict, suggestion: arSuggestion }),
@@ -47,6 +52,7 @@ export const soundwavePlacementCheckViewSchema = z.object({
   canSave: z.literal(true).optional(),
   hasPlacement: z.literal(true).optional(),
   arAdvice: arSuggestions.SOUNDWAVE.optional(),
+  arVerdict: arVerdict.optional(),
   recording: privateRecording.optional(),
   preview: designPreview.optional(),
 }).refine(({ segmentStartMs, durationMs }) => segmentStartMs + 3000 <= durationMs);

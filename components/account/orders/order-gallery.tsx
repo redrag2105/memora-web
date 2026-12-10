@@ -122,7 +122,7 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
             pendingLabel="Checking…" onClick={retry}>Try again</Button>
         </CustomerState>}
         <div ref={results} data-empty-account-orders={firstTime && !guest ? "" : undefined}>
-          {busy && <OrderJournalSkeleton count={pendingCount || 6} />}
+          {busy && <div data-loading-region><OrderJournalSkeleton count={pendingCount || 6} /></div>}
           {state === "limited" && <CustomerState title="Could not search the full order history"
             description={`We can search up to ${orderHistoryPageLimit * orderListLimit} orders when the history is available. Retry or clear filters to browse by page.`}>
             <Button type="button" variant="customer-secondary" size="customer" pending={retrying}
@@ -148,6 +148,10 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
             <OrderPagination page={query.page} total={knownPages ?? 0} select={paginate} />
           </div>
         )}
+        {ready && !guest && guestOrdersEnabled && !firstTime &&
+          <Button variant="customer-tertiary" size="customer" asChild className="mt-2 px-1">
+            <Link href="/order-status?view=guest" prefetch={false}>Track a guest order</Link>
+          </Button>}
       </div>
     </>
   );

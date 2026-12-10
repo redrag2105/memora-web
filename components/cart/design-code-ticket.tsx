@@ -8,7 +8,7 @@ import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { DesignCodePreview } from "./design-code-preview";
 
-const disclosureMotion = "grid min-w-0 motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-250 motion-safe:ease-out";
+const disclosureMotion = "min-w-0 motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-out";
 
 export function DesignCodeTicket(props: Parameters<typeof DesignCodePreview>[0]) {
   const [open, setOpen] = useState(false);
@@ -24,18 +24,18 @@ export function DesignCodeTicket(props: Parameters<typeof DesignCodePreview>[0])
 
   return (
     <section aria-labelledby={heading} data-design-ticket-open={open}
-      className="min-w-0 border-y border-customer-border/35 text-customer-ink">
-      <div className="grid grid-cols-[auto_minmax(0,max-content)_2.75rem_minmax(0,1fr)_auto] items-center gap-x-1 pl-2 pr-3">
+      className="min-w-0 border-t border-customer-border/35 text-customer-ink">
+      <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-x-1 pl-2 pr-3">
         <button ref={trigger} type="button" aria-expanded={open} aria-controls={content} onClick={toggle}
-          className={cn(customerUi.focus, "col-span-full row-start-1 grid min-h-11 cursor-pointer grid-cols-subgrid items-center rounded-sm text-left -outline-offset-2")}>
-          <Ticket size={17} aria-hidden className="mr-1 text-customer-warning" />
-          <span id={heading} className="col-start-2 row-start-1 py-2 text-sm leading-tight font-semibold">Have a Design Code?</span>
+          className={cn(customerUi.focus, "flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left -outline-offset-2")}>
+          <Ticket size={17} aria-hidden className="shrink-0 text-customer-warning" />
+          <span id={heading} className="flex-1 py-2 text-sm leading-tight font-semibold">Have a Design Code?</span>
           <ChevronDown size={16} aria-hidden
-            className={cn("col-start-5 row-start-1 motion-safe:transition-transform motion-safe:duration-250", open && "rotate-180")} />
+            className={cn("shrink-0 motion-safe:transition-transform motion-safe:duration-250", open && "rotate-180")} />
         </button>
         <DesignCodeInfo />
       </div>
-      <div ref={body} id={content} inert={!open} className={cn(disclosureMotion, open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
+      <div ref={body} id={content} inert={!open} className={cn(disclosureMotion, "border-b border-customer-border/35", open ? "opacity-100" : "opacity-0")}>
         <div className="min-h-0 overflow-hidden">
           <div className="mx-3.5 border-t border-dashed border-customer-border/45 py-3.5 [&_:focus]:scroll-mt-24">
             <DesignCodePreview {...props} />
@@ -73,7 +73,7 @@ function DesignCodeInfo() {
       <PopoverTrigger asChild>
         <button type="button" aria-label="How to use a Design Code"
           className={buttonVariants({ variant: "customer-icon", size: "customer-icon",
-            className: "relative z-10 col-start-3 row-start-1 justify-start pl-1 text-customer-secondary" })}
+            className: "text-customer-secondary" })}
           onPointerEnter={(event) => { if (event.pointerType === "mouse") reveal(); }}
           onPointerLeave={(event) => {
             if (event.pointerType === "mouse" && !event.currentTarget.matches(":focus-visible")) leave();

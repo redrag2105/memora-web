@@ -48,6 +48,16 @@ async function read(url: string, body: string | undefined, key: string, ttl: num
   return request;
 }
 
+export function cachedCatalogRead(url: string) {
+  return peek(JSON.stringify([url, undefined, undefined]));
+}
+
+export function loadCatalogRead(url: string, refresh = false) {
+  const key = JSON.stringify([url, undefined, undefined]);
+  if (refresh) responses.delete(key);
+  return read(url, undefined, key, 120_000);
+}
+
 export function useCatalogRequest(url: string | undefined, body?: string, delay = 0, ttl = 120_000, freshness?: string) {
   const key = url === undefined ? undefined : JSON.stringify([url, body, freshness]);
   const [attempt, setAttempt] = useState(0);

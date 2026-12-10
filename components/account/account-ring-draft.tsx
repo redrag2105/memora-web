@@ -145,9 +145,9 @@ export function AccountRingDraft({ order, ring, version, revision, buttonClass, 
           {stone.options.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
       </label>)}
-      <label className="flex items-start gap-2">
-        <input name="memory" type="checkbox" defaultChecked={draft.memoryEnabled} disabled={pending || stale} className="mt-1 accent-ring-primary" />
-        Include Digital Memory
+      <label className="flex cursor-pointer items-start gap-2 has-disabled:cursor-default">
+        <input name="memory" type="checkbox" defaultChecked={draft.memoryEnabled} disabled={pending || stale} className="mt-1 cursor-pointer accent-ring-primary disabled:cursor-default" />
+        Include Digital Memory and WebAR at no extra charge
       </label>
       <div className="flex flex-wrap gap-2">
         {!stale && <Button type="submit" variant="customer-primary" size="customer" disabled={writesBlocked} pending={pending} pendingLabel="Saving…">Save changes</Button>}

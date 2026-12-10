@@ -1,6 +1,6 @@
 import { Mesh, MeshStandardMaterial, type Object3D } from "three";
 import { z } from "zod";
-import { studioSampleLimit } from "../../lib/catalog/studio-engraving.ts";
+import { studioSampleLimit, type EngravingAnchor } from "../../lib/catalog/studio-engraving.ts";
 import type { EngravingExampleKind } from "../../lib/engraving-examples.ts";
 import { engravingDepthUv, engravingReliefTexture, engravingTextureSize as textureSize } from "./studio-engraving-relief.ts";
 
@@ -11,14 +11,14 @@ const artworkPlacement = z.object({
 });
 const placement = z.object({
   template_id: z.string(), units: z.literal("mm"),
-  engrave_surface: z.object({ node: z.string(), uv: z.object({
+  engrave_surface: z.object({ node: z.string().min(1).optional(), uv: z.object({
     name: z.string(), gltf_attribute: z.literal("TEXCOORD_0"), mm_per_uv_unit: z.number().positive(), uv_origin_mm: pair.optional(),
   }) }),
   packages: z.object({ SOUNDWAVE: z.object({ fixed: artworkPlacement }).optional(),
     FINGERPRINT: z.object({ default: artworkPlacement }).optional() }),
 });
 
-export type EngravingPreviewFailure = "MISSING_ENGRAVING_SURFACE" | "AMBIGUOUS_SURFACE" | "UNSUPPORTED_MATERIAL" |
+export type EngravingPreviewFailure = "MISSING_ENGRAVING_ANCHOR" | "MISSING_ENGRAVING_SURFACE" | "AMBIGUOUS_SURFACE" | "UNSUPPORTED_MATERIAL" |
   "HIDDEN_SURFACE" | "INVALID_PLACEMENT_METADATA" | "TEMPLATE_MISMATCH" | "MISSING_UV" | "INVALID_UV_PLACEMENT" |
   "ARTWORK_OUT_OF_BOUNDS" | "UNSUPPORTED_SVG" | "TEXTURE_DECODE_FAILED";
 
@@ -26,10 +26,16 @@ export type EngravingPreviewResult = { status: "shown" } | { status: "unavailabl
 type Surface = { mesh: Mesh; center: readonly [number, number]; size: readonly [number, number]; rotation: number;
   bounds: readonly [number, number, number, number]; mmPerUvUnit: number };
 
-export function inspectStudioEngraving(scene: Object3D, templateCode: string, kind: EngravingExampleKind):
+export function engravingNodeMatches(node: Object3D, nodeName: string) {
+  // GLTFLoader retains the authored name separately from its unique scene name.
+  return (typeof node.userData.name === "string" ? node.userData.name : node.name) === nodeName;
+}
+
+export function inspectStudioEngraving(scene: Object3D, templateCode: string, kind: EngravingExampleKind, anchor?: EngravingAnchor):
   { surface: Surface; reason?: never } | { surface?: never; reason: EngravingPreviewFailure } {
+  if (!anchor) return { reason: "MISSING_ENGRAVING_ANCHOR" };
   const candidates: Object3D[] = [];
-  scene.traverse((node) => { if (node.userData.memora_role === "engrave_surface") candidates.push(node); });
+  scene.traverse((node) => { if (engravingNodeMatches(node, anchor.nodeName)) candidates.push(node); });
   const [mesh] = candidates;
   if (!mesh) return { reason: "MISSING_ENGRAVING_SURFACE" };
   if (candidates.length !== 1) return { reason: "AMBIGUOUS_SURFACE" };
@@ -38,13 +44,16 @@ export function inspectStudioEngraving(scene: Object3D, templateCode: string, ki
   for (let parent: Object3D | null = mesh; parent; parent = parent.parent) if (!parent.visible) return { reason: "HIDDEN_SURFACE" };
   const raw: unknown = mesh.userData.memora_engrave_json;
   let asset: z.infer<typeof placement> | undefined;
-  try { if (typeof raw === "string" && raw.length <= 65_536) asset = placement.safeParse(JSON.parse(raw)).data; } catch { /* Invalid extras. */ }
-  if (!asset || asset.engrave_surface.node !== mesh.name || asset.engrave_surface.uv.name !== mesh.userData.memora_uv_map) return { reason: "INVALID_PLACEMENT_METADATA" };
+  try {
+    const spec = typeof raw === "string" ? (raw.length <= 65_536 ? JSON.parse(raw) : undefined) : raw;
+    asset = placement.safeParse(spec).data;
+  } catch { /* Invalid extras. */ }
+  if (!asset || (asset.engrave_surface.node !== undefined && asset.engrave_surface.node !== anchor.nodeName) ||
+    (mesh.userData.memora_uv_map !== undefined && asset.engrave_surface.uv.name !== mesh.userData.memora_uv_map)) {
+    return { reason: "INVALID_PLACEMENT_METADATA" };
+  }
   if (asset.template_id !== templateCode) return { reason: "TEMPLATE_MISMATCH" };
-  let matchingNames = 0;
-  scene.traverse((node) => { if (node.name === mesh.name) matchingNames += 1; });
   const uv = mesh.geometry.getAttribute("uv");
-  if (matchingNames !== 1) return { reason: "AMBIGUOUS_SURFACE" };
   if (!uv || uv.itemSize !== 2 || uv.count < 3 || uv.count !== mesh.geometry.getAttribute("position")?.count) return { reason: "MISSING_UV" };
   const design = kind === "soundwave" ? asset.packages.SOUNDWAVE?.fixed : asset.packages.FINGERPRINT?.default;
   if (!design) return { reason: "INVALID_PLACEMENT_METADATA" };
@@ -66,11 +75,7 @@ export function inspectStudioEngraving(scene: Object3D, templateCode: string, ki
   return { surface: { mesh, center, size, rotation: -design.rotation_deg * Math.PI / 180, bounds: [minU, minV, maxU, maxV], mmPerUvUnit: unit } };
 }
 
-export function bindStudioEngraving(scene: Object3D, templateCode: string, kind: EngravingExampleKind) {
-  return inspectStudioEngraving(scene, templateCode, kind).surface;
-}
-
-export function fitEngravingFootprint({ center, size, rotation, bounds }: Pick<Surface, "center" | "size" | "rotation" | "bounds">, aspect: number) {
+export function fitEngravingFootprint({ center, size, rotation, bounds }: Omit<Surface, "mesh">, aspect: number) {
   if (!Number.isFinite(aspect) || aspect <= 0) return undefined;
   const width = Math.min(size[0], size[1] * aspect), height = width / aspect;
   const halfU = (width * Math.abs(Math.cos(rotation)) + height * Math.abs(Math.sin(rotation))) / 2;

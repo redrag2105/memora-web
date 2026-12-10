@@ -75,6 +75,11 @@ const nextConfig: NextConfig = {
         hostname: "img.vietqr.io",
         pathname: "/**",
       },
+      {
+        protocol: "https",
+        hostname: "cdn.vietqr.io",
+        pathname: "/bank-assets/round/*.png",
+      },
 
       // ✅ thêm domain gây lỗi
       {

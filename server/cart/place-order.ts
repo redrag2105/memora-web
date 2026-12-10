@@ -15,6 +15,8 @@ import { resolveCheckoutNotice } from "./checkout-notice.ts";
 import { readCartConflictMessage } from "./stock-conflict.ts";
 import { guestOrderSyncRequired, guestOrderSyncRequiredMessage } from "../../lib/guest-order-sync.ts";
 import { trustedGatewayHeaders } from "../trusted-client-ip.ts";
+import { collectionAccessFailure, readCollectionGatewayReason } from "../account/customer-collection-access.ts";
+import { customerIdentityRequired } from "../../lib/account-orders.ts";
 
 const upstreamReceipt = z.object({ statusCode: z.literal(201), data: cartOrderReceipt.extend({
   itemsCount: z.int().min(1).max(2), sourcePlanMode: z.union([z.literal("N/A"), checkoutSourcePlan]), currency: z.literal("VND"),
@@ -183,14 +185,32 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
       }
       return changed();
     }
+    if ([400, 404, 422].includes(response.status)) {
+      const reason = readCollectionGatewayReason(response.status, await response.json().catch(() => null));
+      if (scope === "account" && reason) {
+        const access = await collectionAccessFailure(response.status, reason, async () => {
+          try {
+            const identity = await fetch(`${config.baseUrl}/identities/me`, {
+              headers: { Accept: "application/json", ...credential, ...await trustedGatewayHeaders(request.headers) },
+              cache: "no-store", credentials: "omit", redirect: "error",
+              signal: AbortSignal.any([request.signal, AbortSignal.timeout(5_000)]),
+            });
+            if (!identity.ok) { void identity.body?.cancel().catch(() => undefined); return; }
+            return await identity.json();
+          } catch { return; }
+        });
+        if (access.code === guestOrderSyncRequired) return orderFailure(access.status, access.code, guestOrderSyncRequiredMessage);
+        if (access.code === customerIdentityRequired) return orderFailure(access.status, access.code,
+          "Your account setup is incomplete. Check account access in Orders before trying again.");
+        return orderFailure(503, "account-access-unavailable", "We could not check your account access. Try again in a moment.");
+      }
+      return orderFailure(422, "order-rejected", "The order service rejected this request. Check your delivery and recipient details or review the selected rings.");
+    }
     void response.body?.cancel().catch(() => undefined);
     if (response.status === 401 || response.status === 403) {
       return scope === "guest"
         ? orderFailure(response.status, "guest-verification", "Verify this email for the current guest cart before placing an order.")
         : orderFailure(response.status, "account-session", "Your account session could not place this order. Check Orders before signing in again.");
-    }
-    if ([400, 404, 422].includes(response.status)) {
-      return orderFailure(409, "cart-changed", "Your selection could not be placed. Refresh your cart and check the selected rings.");
     }
     if (response.status === 429) return orderFailure(429, "rate-limit", "Wait a moment, then retry this same order.");
     return uncertain();

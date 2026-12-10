@@ -44,7 +44,7 @@ export function CheckoutSummary({ items, quote }: { items: CheckoutItem[]; quote
         {items.map((item) => {
           const services = [
             item.personalizationPackage !== "NONE" && publicRingPackageNames[item.personalizationPackage],
-            item.memoryEnabled && (item.personalizationPackage === "SOUNDWAVE" ? "Digital Memory with WebAR" : "Digital Memory"),
+            item.memoryEnabled && "Digital Memory and WebAR",
             item.hasMaintenance && (item.maintenancePlan ? retailCarePlanLabel : "Care plan included"),
           ].filter((value): value is string => Boolean(value));
           return <li key={item.draftId} className="grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] gap-3 py-3 sm:grid-cols-[4.5rem_minmax(0,1fr)]">

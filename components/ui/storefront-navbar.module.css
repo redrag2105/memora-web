@@ -13,14 +13,21 @@
 }
 
 .primary {
-  transition: opacity 300ms ease, visibility 0s;
+  transition: opacity 240ms var(--memora-ease-out), visibility 0s;
 }
 
 .shell:where(:not([data-nav-state="flat"])) .primary {
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transition-delay: 0s, 300ms;
+  transition-delay: 0s, 150ms;
+}
+
+.shell:not([data-primary-ready]) .primary {
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
 }
 
 .menu {

@@ -83,6 +83,7 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
   if (!issue && review?.isValid && review.checkoutTicket && quote) return <ReviewedCheckout key={review.checkoutTicket}
     items={items} quote={quote} origin={origin} scope="account" ticket={review.checkoutTicket} preP1Notice={review.preP1Notice}
     signInHref={accountSignInHref(cartCheckoutHref(selected, false, origin))}
+    onReviewAgain={() => void checkEstimates()}
     sharedPackage={sharedCheckoutPackage(items.map(({ personalizationPackage }) => personalizationPackage))} />;
   return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="account">
     {issue ? <CheckoutNotice error>{issue}
@@ -115,7 +116,7 @@ function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purch
     : <CheckoutFrame><CheckoutNotice error>{state.message}{reauthenticate}</CheckoutNotice></CheckoutFrame>;
   const quote = !pending && !feedback?.error && review?.isValid ? review.checkoutQuote : undefined;
   if (!issue && !needsAccount && review?.isValid && review.checkoutTicket && quote) return <ReviewedCheckout key={review.checkoutTicket}
-    items={items} quote={quote} origin={origin} scope="guest" ticket={review.checkoutTicket} />;
+    items={items} quote={quote} origin={origin} scope="guest" ticket={review.checkoutTicket} onReviewAgain={() => void checkEstimates()} />;
   return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="guest"
     stage={issue ? "notice" : needsAccount ? "account" : "notice"}>
     {issue ? <CheckoutNotice error>{issue}{reauthenticate}</CheckoutNotice>

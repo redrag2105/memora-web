@@ -15,6 +15,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .shape {
+    animation: skeleton-in 180ms var(--memora-ease-out) backwards;
+  }
+
   .shape::after {
     position: absolute;
     inset: 0;
@@ -22,6 +26,10 @@
     background: linear-gradient(105deg, transparent 12%, var(--skeleton-shine) 50%, transparent 88%);
     animation: sweep 1.65s ease-in-out infinite;
   }
+}
+
+@keyframes skeleton-in {
+  from { opacity: 0.65; }
 }
 
 @keyframes sweep {

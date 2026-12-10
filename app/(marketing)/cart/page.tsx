@@ -36,7 +36,7 @@ const cartDialogMotion = "wrap-anywhere duration-180 data-open:zoom-in-100 data-
 const accountPackageName = { NONE: undefined, FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave" };
 
 function ringServices(personalization?: string, memory?: boolean, care?: string) {
-  return [personalization, memory ? "Digital Memory" : "", care].filter((label): label is string => Boolean(label));
+  return [personalization, memory ? "Digital Memory and WebAR" : "", care].filter((label): label is string => Boolean(label));
 }
 
 export default function CartPage() {

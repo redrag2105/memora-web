@@ -77,6 +77,16 @@ export function scrollToElement(selector: string, offset = 96) {
   window.scrollTo({ top: y, behavior: "smooth" });
 }
 
+export function scrollToPageTop() {
+  if (!lenisInstance) {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    return;
+  }
+  lenisInstance.resize();
+  lenisInstance.scrollTo(0, { immediate: true, force: true });
+  window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+}
+
 export function stopLenis() {
   lenisInstance?.stop();
 }

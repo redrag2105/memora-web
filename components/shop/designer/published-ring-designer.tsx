@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-navigation";
 import { CatalogRouteLoading } from "@/components/collection/catalog-route-loading";
@@ -11,7 +11,8 @@ import { hasStudioChanges, initialRingId as initialId, initialStudioConfiguratio
 import { gemstoneChoices } from "@/lib/catalog/gemstone-selection";
 import { storefrontTemplateCodeSchema } from "@/lib/catalog/public-catalog";
 import { PublicRingEstimate, type PublicRingStudioStep, type StudioRingProgress } from "@/components/collection/public-ring-estimate";
-import { studioCartHref, type StudioRing } from "@/lib/catalog/studio-retail";
+import { studioCartHref, studioReturnDestination, type StudioRing } from "@/lib/catalog/studio-retail";
+import { preloadStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { studioGrid, studioSteps, studioViewport, studioWorkspace, StudioConfiguration, StudioHeader } from "./editorial/studio-layout";
 import { StudioNavigation } from "./editorial/studio-navigation";
 import { StudioActions, StudioReview, type StudioReviewRing } from "./editorial/studio-review";
@@ -73,8 +74,11 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
   const { busy: savingRef, saving, openingCheckout, uncertain, revisionConflict } = mutation;
   const unknownMutationOutcome = uncertain.length > 0;
   const router = useRouter();
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
   const openRoute = useStorefrontNavigation() ?? ((href: string) => router.push(href));
   useEffect(() => { router.prefetch("/checkout"); }, [router]);
+  useEffect(() => { if (owner && !edit) void preloadStudioCart().catch(() => undefined); }, [owner, edit]);
   useEffect(() => () => {
     resumeRequest.current?.abort();
     window.clearTimeout(departureTimer.current);
@@ -117,7 +121,8 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
     : complete ? undefined
       : activeReview.issue ?? (reviewItems.some(({ estimating }) => estimating) ? "Updating estimate…"
         : items.length === 2 ? "Resolve the configuration issues for both rings to continue." : "Complete this ring’s configuration to continue.");
-  const cartHref = studioCartHref(reviewItems.flatMap(({ receipt }) => receipt ? [receipt.draftId] : []));
+  const cartHref = studioCartHref(reviewItems.flatMap(({ receipt }) => receipt ? [receipt.draftId] : []),
+    studioReturnDestination(pathname + (query ? "?" + query : "")));
   const cartCount = reviewItems.filter(({ receipt }) => receipt).length;
   const editRevision = confirmedEdit?.revision ?? edit?.seed.revision;
   const workspace: StudioDraftWorkspace = {
@@ -310,7 +315,7 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
     else document.querySelector<HTMLButtonElement>('[data-studio-header] button[aria-pressed="true"]')?.focus();
   }
 
-  return <main className={`flex flex-col bg-ring-background text-ring-primary ${studioViewport}`}>
+  return <main className={`studio-interactive flex flex-col bg-ring-background text-ring-primary ${studioViewport}`}>
     <StudioHeader back={{ href: collectionHref, label: edit ? "Back to cart" : "Collection" }}
       cart={cartHref} cartRef={cartIconRef} count={cartCount} activeId={active.id} busy={saving} showRings={!edit} managementDisabled={!canManage} feedback={headerStatus}
       save={<StudioSaveMenu edit={Boolean(edit)} busy={saving} blocked={saveBlockReason} clean={cleanEdit}

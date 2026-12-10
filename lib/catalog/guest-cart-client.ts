@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { guestCartClaimConflict } from "./cart-claim-conflict.ts";
-import { requestAccountCartReload, withGuestCartLock } from "./guest-cart-concurrency.ts";
+import { cartPickerInvalidated, requestAccountCartReload, withGuestCartLock } from "./guest-cart-concurrency.ts";
 import {
   guestCartAbandonReceiptSchema, guestCartDraftDetailSchema, guestCartSchema, guestCartReceiptSchema,
   guestCartReviewResultSchema, type GuestCart, type GuestCartAddSelection, type GuestCartItem,
@@ -52,6 +52,7 @@ async function send<T>(
     return result.data;
   }
   // GET lazily creates an active cart upstream; serialize normal cart access across tabs.
+  if (write && typeof window !== "undefined") window.dispatchEvent(new Event(cartPickerInvalidated));
   return serialize ? withGuestCartLock(signal, request) : request();
 }
 

@@ -74,17 +74,17 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
     {(value === "fingerprint" || value === "soundwave") && <>
       <section aria-label="Included benefits" className="border-b border-ring-primary/15 px-2 pb-2">
         <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-          <input type="checkbox" className="size-4 shrink-0 accent-ring-primary" checked={memory}
+          <input type="checkbox" className="size-4 shrink-0 cursor-pointer accent-ring-primary" checked={memory}
             onChange={(event) => onMemory(event.currentTarget.checked)} />
-          <span className="min-w-0 flex-1 font-medium">Digital Memory</span>
+          <span className="min-w-0 flex-1 font-medium">Digital Memory and WebAR</span>
           <span className={priceRail}>Included</span>
         </label>
         <div className="flex flex-wrap gap-x-3 pl-7"><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
       </section>
     </>}
     <section aria-label="Optional care" className="px-2">
-      <label className="flex min-h-11 items-center gap-3 text-sm">
-        <input type="checkbox" className="size-4 shrink-0 accent-ring-primary" checked={care}
+      <label className="flex min-h-11 items-center gap-3 text-sm has-[:enabled]:cursor-pointer">
+        <input type="checkbox" className="size-4 shrink-0 cursor-pointer accent-ring-primary disabled:cursor-default" checked={care}
           disabled={!care && planFee === undefined} onChange={(event) => onCare(event.currentTarget.checked)} />
         <span className="min-w-0 flex-1 font-medium">{retailCarePlanLabel}</span>
         <span className={priceRail} role="status">{planFee !== undefined ? (planFee === 0 ? "Included" : `+${formatVND(planFee)}`)

@@ -3,6 +3,7 @@ import { designPreviewKey } from "./design-thumbnail";
 import type { GemstoneAnchorMetadata, GemstonePreview } from "./gemstone-preview";
 import { metalPreviewColor, inferMetalOption } from "./ring-model-options";
 import type { StudioRing } from "./studio-retail";
+import { publicRingAssetKey } from "./public-catalog.ts";
 
 const rendererVersion = 2;
 
@@ -19,7 +20,7 @@ export function designThumbnailScene(design: DesignPreviewDescriptor, catalog: S
       !catalog.modelUrl || !URL.canParse(catalog.modelUrl)) return;
   const model = new URL(catalog.modelUrl);
   if (model.origin !== "https://cdn.memora.style" || model.username || model.password || model.search || model.hash ||
-      !model.pathname.startsWith("/models/") || !model.pathname.toLowerCase().endsWith(".glb")) return;
+      !publicRingAssetKey(model.pathname, catalog.templateId)) return;
   const material = catalog.variants.find(({ id }) => id === design.variantId)?.materialName;
   if (!material || (inferMetalOption(material) === "yellow-gold" && !/yellow|vàng|\bYG\d+K\b/i.test(material))) return;
   const metalColor = metalPreviewColor(material);

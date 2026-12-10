@@ -45,6 +45,8 @@ const ringSchema = z.object({
 });
 const ringVersionReferenceSchema = ringSchema.extend({
   currentVersionId: z.uuid(), versionNo: z.int().positive(),
+  personalizationPackage: packageType.optional().catch(undefined),
+  memoryEnabled: z.boolean().optional().catch(undefined),
 });
 const ringVersionSchema = z.object({
   id: z.uuid(), versionNo: z.int().positive(), templateName: label, materialName: label,
@@ -196,12 +198,16 @@ export const accountRingHistorySchema = z.object({
   replacementCertificates: ringReplacementCertificatesSchema.optional(),
   designEdit: designEditSchema.optional(),
   soundwaveSourceAvailable: z.literal(true).optional(),
+  memoryCard: z.object({ id: z.uuid(), status: reference }).optional(),
+  memorySelected: z.literal(true).optional(),
 });
 
 export const accountOrderViewSchema = z.object({
   order: orderDetailSchema,
   cancellation: orderCancellationStatusSchema.optional(),
-  rings: z.array(ringSchema).max(2),
+  rings: z.array(ringSchema.extend({
+    personalizationPackage: packageType.optional(), memoryEnabled: z.boolean().optional(),
+  })).max(2),
   storeHandoverStatusAvailable: z.boolean(),
   quotes: section(z.array(accountQuoteSummarySchema)),
   confirmations: section(z.array(confirmationSchema)),
@@ -211,6 +217,10 @@ export const accountOrderViewSchema = z.object({
   consents: section(z.array(consentProgressSchema.extend({ withdrawal: consentWithdrawalReviewSchema.optional() }))),
   personalizationSources: section(z.array(sourceProgressSchema)),
   soundwaveUploadScopes: z.array(soundwaveUploadScopeSchema).max(2).optional(),
+  personalizationConsent: z.object({
+    state: z.enum(["pending", "complete", "unavailable"]), acceptedRingIds: z.array(z.uuid()).max(2),
+  }).optional(),
+  recordedSoundwaveRings: z.array(z.uuid()).max(2).optional(),
 });
 
 export type AccountOrdersPage = z.infer<typeof accountOrdersPageSchema>;
@@ -474,9 +484,20 @@ export function readOrderConsents(payload: unknown, id: string, review?: (consen
 }
 
 export function readOrderPersonalizationSources(payload: unknown) {
-  return sourcesResponse.parse(payload).data.flatMap((source) => {
-    if (source.status === "DELETED") return [];
-    const { ringItemIds, ...progress } = source;
-    return [{ ...progress, ringCount: new Set(ringItemIds).size }];
+  return readOrderSourceRecords(payload).map(({ ringItemIds, ...progress }) => {
+    return { ...progress, ringCount: new Set(ringItemIds).size };
   });
+}
+
+export function readOrderSourceRecords(payload: unknown) {
+  return sourcesResponse.parse(payload).data.filter((source) => source.status !== "DELETED");
+}
+
+export function readRingMemoryCard(payload: unknown, orderId: string, ringId: string) {
+  const ring = envelope(z.object({
+    id: z.uuid(), orderId: z.uuid(), memoryEnabled: z.literal(true),
+    personalizationPackage: packageType.exclude(["NONE"]),
+    memoryCard: z.object({ id: z.uuid(), status: reference }),
+  })).safeParse(payload).data?.data;
+  return ring?.id === ringId && ring.orderId === orderId ? ring.memoryCard : undefined;
 }

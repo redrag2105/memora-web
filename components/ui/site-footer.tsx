@@ -17,7 +17,7 @@ import { storefrontFooterDestination } from "@/lib/ui/storefront-navigation";
 
 /** Light tongue that dips for “Back to top” — also used as a knockout hole. */
 const CURVE_PATH =
-  "M0 0H1440V92H1134C928 92 790 148 720 236C650 148 512 92 306 92H0V0Z";
+  "M0 0H1440V92H1134C928 92 790 140 720 212C650 140 512 92 306 92H0V0Z";
 
 const CURVE_HEIGHT = "h-[clamp(10.5rem,18vw,15rem)]";
 const FOOTER_DARK_TOP = "#071114";
@@ -191,7 +191,7 @@ export function SiteFooter({
         href="#storefront-content"
         className={cn(
           tw.label,
-          "footer-back-top absolute top-[clamp(4.15rem,7.6vw,5.9rem)] left-1/2 z-30 -translate-x-1/2 transition-colors duration-300",
+          "footer-back-top absolute top-[clamp(3.9rem,7.2vw,5.5rem)] left-1/2 z-30 -translate-x-1/2 transition-colors duration-300",
           darkCurve ? "text-txt-inverse/75 hover:text-txt-inverse" : "text-ring-primary/58 hover:text-ring-primary",
           animate && "motion-safe:opacity-0",
         )}

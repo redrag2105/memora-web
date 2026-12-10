@@ -1,14 +1,20 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Combobox } from "@base-ui/react/combobox";
+import { MapPin, Search } from "lucide-react";
 import { z } from "zod";
 import { OrderDeliveryAddressChange } from "./order-delivery-address-change";
 import { deliveryAddressInput, deliveryAddressResult } from "@/lib/delivery-address-lookup";
+import { customerUi } from "@/lib/ui/memora-tw";
+import { cn } from "@/lib/utils";
 
 type Input = z.output<typeof deliveryAddressInput>;
 type Result = z.output<typeof deliveryAddressResult>;
 type Wards = Extract<Result, { result: "wards" }>;
 type Checked = Extract<Result, { result: "coverage" }>;
+type Suggestion = Extract<Result, { result: "suggestions" }>["items"][number];
+type SearchResults = { query: string; items: Suggestion[]; error?: string };
 const unavailable = "Address lookup is temporarily unavailable. Try again.";
 const inputClass = "min-w-0 w-full rounded-lg border border-ring-primary/20 bg-white px-3 py-2.5";
 const errorBody = z.object({ error: z.string().min(1).max(250) });
@@ -63,9 +69,119 @@ function location(signal: AbortSignal): Promise<Extract<Input, { action: "revers
   });
 }
 
-export function OrderDeliveryAddress({ scope, panelClass, buttonClass, description, orderId, onChoose }: {
+export function CheckoutDeliveryAddress({ scope, onChoose }: {
+  scope: "account" | "guest-cart"; onChoose: (address: NonNullable<Checked["checkout"]>) => void;
+}) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<Suggestion | null>(null);
+  const [results, setResults] = useState<SearchResults>();
+  const [coverage, setCoverage] = useState<{ error?: string }>();
+  const active = useRef<AbortController | null>(null);
+  const query = search.trim();
+  const matching = results?.query === query ? results : undefined;
+  const items = matching?.items ?? [];
+  const checking = selected !== null && !coverage;
+
+  useEffect(() => {
+    if (selected || query.length < 3 || matching) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await lookup(scope, { action: "suggest", text: query },
+          AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]));
+        if (response.result === "suggestions" && !controller.signal.aborted) setResults({ query, items: response.items });
+      } catch {
+        if (!controller.signal.aborted) setResults({ query, items: [], error: unavailable });
+      }
+    }, 320);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [matching, query, scope, selected]);
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function choose(item: Suggestion) {
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
+    setSelected(item);
+    setSearch(item.display);
+    setOpen(false);
+    setCoverage(undefined);
+    try {
+      const response = await lookup(scope, { action: "place", refId: item.refId, forCheckout: true },
+        AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]));
+      if (controller.signal.aborted || response.result !== "coverage") return;
+      if (response.coverage === "served" && response.checkout) onChoose(response.checkout);
+      else setCoverage({ error: response.coverage === "served"
+        ? "Choose a complete street address with a house number." : coverageText[response.coverage] });
+    } catch (failure) {
+      if (!controller.signal.aborted) setCoverage({ error: failure instanceof Error && !(failure instanceof z.ZodError) ? failure.message : unavailable });
+    } finally {
+      if (active.current === controller) active.current = null;
+    }
+  }
+
+  return <div className="min-w-0" aria-busy={checking}>
+    <Combobox.Root<Suggestion> items={items} filter={null} value={selected} inputValue={search}
+      itemToStringLabel={(item) => item.display} isItemEqualToValue={(left, right) => left.refId === right.refId}
+      open={open && !selected && query.length >= 3} onOpenChange={setOpen}
+      onInputValueChange={(value, { reason }) => {
+        if (reason !== "input-change" && reason !== "input-clear") return;
+        active.current?.abort();
+        active.current = null;
+        if (value.trim() !== query || selected) setResults(undefined);
+        setSelected(null);
+        setCoverage(undefined);
+        setSearch(value);
+        setOpen(true);
+      }}
+      onValueChange={(item, { reason }) => { if (item && reason === "item-press") void choose(item); }}>
+      <label htmlFor={id} className={customerUi.label}>Street address</label>
+      <div className="relative mt-1.5">
+        <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-customer-muted" aria-hidden />
+        <Combobox.Input ref={input} id={id} placeholder="House number and street" maxLength={200} autoComplete="off"
+          aria-describedby={`${id}-hint`} aria-invalid={Boolean(coverage?.error) || undefined}
+          className={cn(customerUi.control, "w-full pl-10")} />
+      </div>
+      <Combobox.Portal>
+        <Combobox.Positioner sideOffset={5} collisionPadding={12} collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
+          className="z-70 w-(--anchor-width)">
+          <Combobox.Popup className="max-h-[min(15rem,var(--available-height))] overflow-hidden rounded-xl border border-customer-border/60 bg-customer-surface shadow-[0_10px_24px_#2e281925] data-starting-style:translate-y-1 data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:transition-[opacity,transform] motion-safe:duration-150">
+            {!items.length && <Combobox.Empty className="px-3.5 py-3 text-sm text-customer-muted" role="status">
+              {matching ? matching.error ? "Search unavailable." : "No matching address. Check the house number and street name." : "Searching addresses…"}
+            </Combobox.Empty>}
+            <Combobox.List data-lenis-prevent aria-label="Address suggestions"
+              className="max-h-[min(15rem,var(--available-height))] overflow-y-auto overscroll-contain p-1.5 empty:p-0">
+              {(item: Suggestion) => <Combobox.Item key={item.refId} value={item}
+                className="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg px-3 py-2.5 text-sm data-highlighted:bg-ring-background-warm">
+                <MapPin className="mt-0.5 size-4 shrink-0 text-customer-secondary" aria-hidden />
+                <span className="min-w-0 wrap-anywhere">{item.display}
+                  {item.oldDisplay && <span className="mt-0.5 block text-xs text-customer-muted">Former address · {item.oldDisplay}</span>}
+                </span>
+              </Combobox.Item>}
+            </Combobox.List>
+          </Combobox.Popup>
+        </Combobox.Positioner>
+      </Combobox.Portal>
+    </Combobox.Root>
+    <p id={`${id}-hint`} className="mt-1.5 text-xs text-customer-muted">Home delivery in supported areas of Ho Chi Minh City · Address data by VietMap</p>
+    {matching?.error && !selected && <p className="mt-2 text-sm text-customer-error" role="status">
+      {matching.error} <button type="button" className="cursor-pointer font-semibold underline underline-offset-4"
+        onClick={() => { setResults(undefined); input.current?.focus(); setOpen(true); }}>Retry address search</button>
+    </p>}
+    {checking && <p role="status" className="mt-2 text-sm text-customer-muted">Checking delivery coverage…</p>}
+    {coverage?.error && <div role="alert" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-customer-error">
+      <span>{coverage.error}</span>
+      {selected && coverage.error === unavailable && <button type="button" className="cursor-pointer underline underline-offset-4"
+        onClick={() => void choose(selected)}>Try again</button>}
+    </div>}
+  </div>;
+}
+
+export function OrderDeliveryAddress({ scope, panelClass, buttonClass, description, orderId }: {
   scope: Scope; panelClass: string; buttonClass: string; description?: string; orderId?: string;
-  onChoose?: (address: NonNullable<Checked["checkout"]>) => void;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -171,7 +287,7 @@ export function OrderDeliveryAddress({ scope, panelClass, buttonClass, descripti
             {view.items.map((item) => <li key={item.refId} className="min-w-0">
               <button className="w-full min-w-0 rounded-lg border border-ring-primary/20 bg-white px-3 py-2.5 text-left text-sm wrap-anywhere disabled:opacity-60"
                 type="button" disabled={pending !== null} onClick={() => void run("place", () => ({ action: "place", refId: item.refId,
-                  ...(onChoose ? { forCheckout: true } : orderId && scope !== "guest-cart" && { forChange: true }) }))}>
+                  ...(orderId && scope !== "guest-cart" && { forChange: true }) }))}>
                 {item.display}
                 {item.oldDisplay && <span className="mt-1 block text-xs text-shop-muted">Former address · {item.oldDisplay}</span>}
               </button>
@@ -189,9 +305,6 @@ export function OrderDeliveryAddress({ scope, panelClass, buttonClass, descripti
             {view.review && orderId && scope !== "guest-cart" && pending === null && (
               <OrderDeliveryAddressChange key={view.review.proof} orderId={orderId} scope={scope} review={view.review} buttonClass={buttonClass} />
             )}
-            {view.checkout && onChoose && pending === null && <button type="button" className={buttonClass}
-              onClick={() => { if (view.checkout) onChoose(view.checkout); }}>Use this address</button>}
-            {onChoose && view.coverage === "served" && !view.checkout && <p>Search for and select a complete street address to use it for delivery.</p>}
             {view.coverage === "served" && !view.review && orderId && (
               <p>To request a change, search for and select a complete street address.</p>
             )}

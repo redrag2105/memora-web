@@ -10,6 +10,9 @@ import { OrdersRouteLoading } from "@/components/account/orders/order-gallery-lo
 import { AccountWorkspaceLoading } from "@/components/account/profile/account-workspace-loading";
 import { CustomerRouteLoading } from "./customer-route-loading";
 import { ClaimsRouteLoading, MemoryRouteLoading } from "@/components/account/account-list-loading";
+import { StorefrontLink } from "./storefront-link";
+import { ArrowLeft } from "lucide-react";
+import { BlogHeader } from "@/components/blog/blog-header";
 
 type AccountLoadingLayout = "conversation" | "form";
 const accountPages = new Map<string, { title: string; layout: AccountLoadingLayout }>([
@@ -37,9 +40,9 @@ function PlaceholderPanel({ className }: { className?: string }) {
 
 function AccountRouteLoading({ title, layout }: { title: string; layout: AccountLoadingLayout }) {
   return (
-    <main className={cn(customerUi.page, "pb-16")}>
+    <main data-route-loading={title} className={cn(customerUi.page, "pb-16")}>
       <div className={cn(customerUi.container, "max-w-4xl pt-8 sm:pt-12")}>
-        <div className="mb-2 flex h-11 items-center"><Skeleton className="h-4 w-24" /></div>
+        <StorefrontLink href="/profile" className="mb-2 inline-flex min-h-11 items-center text-sm underline underline-offset-4">My Memora</StorefrontLink>
         <CustomerPageHeading>{title}</CustomerPageHeading>
         <span className="sr-only" role="status">Loading {title.toLowerCase()}…</span>
         <div className="mt-6 grid gap-4">
@@ -52,45 +55,52 @@ function AccountRouteLoading({ title, layout }: { title: string; layout: Account
 }
 
 function EditorialRouteLoading({ pathname }: { pathname: string }) {
-  const blog = pathname === "/blog";
-  const sizing = pathname === "/sizing";
-  const centered = !sizing;
-  return (
-    <main role="status" className="min-h-svh bg-ring-background">
-      <span className="sr-only">Loading {blog ? "the journal" : sizing ? "the size guide" : "Memora"}…</span>
-      <section aria-hidden className={cn(tw.container, "flex flex-col px-5", centered ? "items-center" : "max-w-5xl items-start",
-        blog ? "py-24 md:py-32" : sizing ? "pt-20 pb-16" : "min-h-svh justify-center pt-16")}>
-        <Skeleton className="h-3 w-28" />
-        <Skeleton className="mt-5 h-[clamp(3rem,8vw,6rem)] w-[min(78%,34rem)]" />
-        <Skeleton className="mt-5 h-4 w-[min(65%,27rem)]" />
-        {blog && <>
-          <div className="mt-10 flex flex-wrap justify-center gap-3">
-            {[0, 1, 2].map((item) => <Skeleton key={item} className="h-9 w-24 rounded-full" />)}
-          </div>
-          <div className="mt-10 grid w-full gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2].map((item) => <div key={item} className="grid gap-3">
-              <Skeleton className="aspect-[4/3] rounded-xl" />
-              <Skeleton className="h-5 w-3/4" />
-            </div>)}
-          </div>
-        </>}
-        {sizing && <div className="mt-14 grid w-full gap-6 border-t border-ring-primary/10 pt-10 sm:grid-cols-2">
-          <PlaceholderPanel />
-          <PlaceholderPanel />
-        </div>}
-      </section>
-    </main>
-  );
+  if (pathname === "/blog") return <main data-route-loading="Journal" className="min-h-svh bg-ring-background">
+    <section className={cn(tw.container, "px-4 py-24 md:py-32")}>
+      <BlogHeader />
+      <p role="status" className="sr-only">Loading journal articles…</p>
+      <div aria-hidden className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {[0, 1, 2].map((item) => <div key={item} className="grid gap-3">
+          <Skeleton className="aspect-[4/3] rounded-xl" />
+          <Skeleton className="h-5 w-3/4" />
+        </div>)}
+      </div>
+    </section>
+  </main>;
+  if (pathname === "/sizing") return <main className="min-h-svh bg-ring-background px-[clamp(1.25rem,5vw,4.5rem)] pt-32 text-ring-primary">
+    <section className="mx-auto max-w-5xl">
+      <StorefrontLink href="/collection" className={cn(tw.label, "mb-8 inline-flex min-h-11 items-center gap-2 text-ring-primary/55")}>
+        <ArrowLeft className="size-3.5" aria-hidden />Back
+      </StorefrontLink>
+      <p className={cn(tw.label, "mb-5 text-ring-accent")}>Size guide</p>
+      <h1 className="max-w-3xl font-serif text-[clamp(2.6rem,6vw,4.4rem)] leading-[0.96] font-medium tracking-[-0.03em]">
+        Measure once. <em className="font-normal text-ring-primary/50 italic">Wear forever.</em>
+      </h1>
+    </section>
+  </main>;
+  if (pathname === "/about") return <main className="flex min-h-svh items-center justify-center bg-ring-background pt-20 text-ring-primary">
+    <section className="relative mx-auto max-w-6xl px-6 py-32 lg:px-8">
+      <p data-loading-heading className={cn(tw.label, "mb-8 text-ring-primary/50")}>Our mission</p>
+      <h1 className="font-serif text-[clamp(2.5rem,7vw,5.5rem)] leading-[1.08] font-medium tracking-[-0.03em]">
+        We believe memory belongs in gold — crafted once, shared only with those you choose.
+      </h1>
+      <div className="absolute bottom-12 left-1/2 flex -translate-x-1/2 flex-col items-center gap-3">
+        <span className={cn(tw.label, "text-ring-primary/40")}>Scroll</span>
+        <span aria-hidden className="h-12 w-px bg-ring-primary/15" />
+      </div>
+    </section>
+  </main>;
+  return <CustomerRouteLoading label="Memora" />;
 }
 
 export function StorefrontRouteLoading({ pathname, search }: { pathname: string; search?: Pick<URLSearchParams, "get"> }) {
   if (pathname === "/") return null;
   if (pathname === "/collection") return <CollectionSplitLoading />;
-  if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <CatalogRouteLoading page="piece" />;
-  if (pathname.startsWith("/collection/")) return <CatalogRouteLoading page="collection" />;
+  if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <CatalogRouteLoading page="piece" path={pathname} />;
+  if (pathname.startsWith("/collection/")) return <CatalogRouteLoading page="collection" path={pathname} />;
   if (pathname === "/design/shared") return <CatalogRouteLoading page="shared" />;
-  if (pathname.startsWith("/design/")) return <CatalogRouteLoading page="studio" />;
-  if (pathname === "/cart") return <CartSkeleton />;
+  if (pathname.startsWith("/design/")) return <CatalogRouteLoading page="studio" path={pathname} studioCollection={search?.get("collection")} />;
+  if (pathname === "/cart") return <CartSkeleton studioReturn={search?.get("studio")} />;
   if (pathname === "/checkout") return <CheckoutLoading />;
   if (pathname === "/order-status") return <OrdersRouteLoading guest={search?.get("view") === "guest"} />;
   if (pathname === "/account/memory") return <MemoryRouteLoading detail={Boolean(search?.get("card"))} />;
@@ -101,7 +111,7 @@ export function StorefrontRouteLoading({ pathname, search }: { pathname: string;
   const account = accountPages.get(pathname);
   if (account) return <AccountRouteLoading {...account} />;
   const focused = focusedTitles.get(pathname);
-  if (focused) return <main className={customerUi.page}>
+  if (focused) return <main data-route-loading={focused} className={customerUi.page}>
     <CustomerMasthead />
     <div className={cn(customerUi.container, "max-w-xl pt-8 sm:pt-12")}>
       <CustomerPageHeading>{focused}</CustomerPageHeading>

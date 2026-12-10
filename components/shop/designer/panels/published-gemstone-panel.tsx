@@ -7,6 +7,9 @@ import type { StudioDesignStone } from "@/lib/catalog/studio-draft";
 import type { CertifiedStoneView } from "@/lib/catalog/public-certified-stones";
 import type { StudioGemstonePosition } from "@/lib/catalog/studio-gemstones";
 import { formatVND } from "@/lib/formatters";
+import { CircleAlert } from "lucide-react";
+
+const optionsNotice = "rounded-xl border border-ring-accent/50 bg-ring-accent/12 p-4 text-sm text-customer-ink";
 
 export type StudioGemstoneCategory = "standard" | "certified";
 
@@ -93,11 +96,11 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
     {unavailable ? (pending ? <div role="status" className="space-y-2">
       <span className="sr-only">Loading gemstone options…</span>
       <div aria-hidden className="h-12 bg-ring-primary/8 motion-safe:animate-pulse" />
-    </div> : <div className="text-sm">
-      <p role="alert">Gemstone options are temporarily unavailable.</p>
+    </div> : <div className={optionsNotice}>
+      <p role="alert" className="flex items-start gap-2 font-semibold"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />Gemstone options are temporarily unavailable.</p>
       <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })} onClick={retry}>Try again</button>
-    </div>) : !position ? <div className="text-sm text-shop-muted">
-      <p>Gemstones are currently unavailable for this material.</p>
+    </div>) : !position ? <div className={optionsNotice}>
+      <p role="status" className="flex items-start gap-2 font-semibold"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />Gemstones are currently unavailable for this material.</p>
       <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })} onClick={changeMaterial}>Change material</button>
     </div> : hasStandard && hasCertified ? <Tabs value={browsing}
       onValueChange={(value) => { if (value === "standard" || value === "certified") onCategory(value); }}>

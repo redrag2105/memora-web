@@ -9,10 +9,11 @@ import { RingFolio } from "./ring-folio";
 import { DocumentAmount, OrderDocumentFrame } from "./order-document-frame";
 import { detailSection as panelClass, orderMoney as money } from "./order-detail-layout";
 
-export function AccountOrderSubview({ view, selection, select, back, heading, refresh }: {
+export function AccountOrderSubview({ view, selection, select, back, heading, refresh, pendingRingId }: {
   view: { state: "receipt"; result: AccountOrderReceipt } | { state: "payment"; result: AccountPaymentView } | { state: "ring"; result: AccountRingHistory };
   selection: Selection; select: (target: Selection) => void; back: ReactNode; heading: Ref<HTMLHeadingElement>;
   refresh: () => Promise<AccountRingHistory | undefined>;
+  pendingRingId?: string;
 }) {
   const claimVersion = view.state === "ring" && selection.claim && canStartOrderClaim(view.result.order)
     ? view.result.versions.find(({ isCurrent }) => isCurrent) : undefined;
@@ -61,8 +62,8 @@ export function AccountOrderSubview({ view, selection, select, back, heading, re
           </div>
         </div>
       )}
-      {view.state === "ring" && !selection.claim && <RingFolio key={view.result.ring.id} result={view.result}
-        heading={heading} openRing={(ringId) => select({ ...selection, ringId })} refresh={refresh}
+      {view.state === "ring" && !selection.claim && <RingFolio result={view.result}
+        heading={heading} openRing={(ringId) => select({ ...selection, ringId })} refresh={refresh} pendingRingId={pendingRingId}
         backToOrder={() => select({ page: selection.page, status: selection.status, orderId: selection.orderId })} />}
       {view.state === "ring" && selection.claim && (
         <div className={panelClass}>

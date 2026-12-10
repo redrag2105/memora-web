@@ -7,8 +7,8 @@ import { OrderRedeliveryPayment } from "@/components/account/order-redelivery-pa
 import { OrderSection, detailSection } from "./order-detail-layout";
 
 export function orderHasHandover(order: { status: string; fulfillmentMode?: string | null }, pickupAvailable?: boolean) {
-  return Boolean(pickupAvailable || (order.fulfillmentMode === "DELIVERY" &&
-    ["READY_FOR_HANDOVER", "COMPLETED"].includes(order.status)));
+  return ["READY_FOR_HANDOVER", "COMPLETED"].includes(order.status) &&
+    (order.fulfillmentMode === "DELIVERY" || (order.fulfillmentMode === "PICKUP" && Boolean(pickupAvailable)));
 }
 
 export function OrderHandover({ order, scope, pickupAvailable, buttonClass, onGuestAccessExpired, onOrderUpdated }: {

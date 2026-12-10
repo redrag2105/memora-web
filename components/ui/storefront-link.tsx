@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useRef, type ComponentProps } from "react";
-import { useStorefrontNavigation } from "@/components/page-transition-layer";
+import { followLocalAnchor, useStorefrontNavigation } from "@/components/page-transition-layer";
 
 export function StorefrontLink({ href, replace, scroll, onNavigate, ref, ...props }: ComponentProps<typeof Link>) {
   const navigation = useStorefrontNavigation();
@@ -21,6 +21,10 @@ export function StorefrontLink({ href, replace, scroll, onNavigate, ref, ...prop
         const link = anchor.current;
         if (cancelled || !navigation || !link) return;
         const url = new URL(link.href);
+        if (scroll !== false && followLocalAnchor(url, replace)) {
+          event.preventDefault();
+          return;
+        }
         if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
         const animateCollection = link.dataset.pageTransition === "collection" &&
           url.pathname === "/collection" && window.location.pathname === "/";

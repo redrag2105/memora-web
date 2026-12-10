@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef, useState, type Ref } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
@@ -23,7 +24,6 @@ import { useOrdersLocation } from "./order-gallery-navigation";
 
 type Version = AccountRingHistory["versions"][number];
 type Tab = "design" | "personalization" | "history";
-type Work = "engraving";
 const tabs = [["design", "Current design"], ["personalization", "Personalization"], ["history", "Version history"]] as const;
 
 function RingReplacementCertificates({ certificates }: {
@@ -65,27 +65,38 @@ function RingConfiguration({ version }: { version: Version }) {
     <Info caption="Material">{version.materialName}</Info>
     <Info caption="Ring size">{version.targetSize}</Info>
     <Info caption="Personalization">{version.personalizationPackage === "NONE" ? "No personalization" : personalizationLabels[version.personalizationPackage]}</Info>
-    {version.draft && <Info caption="Digital Memory">{version.draft.memoryEnabled ? "Included" : "Not selected"}</Info>}
+    {version.draft && <Info caption="Digital Memory and WebAR">{version.draft.memoryEnabled ? "Included" : "Not selected"}</Info>}
     {version.gemstones?.map((stone) => <Info key={stone.slotNumber} caption={`Gemstone · Position ${stone.slotNumber}`}>
       {stone.optionName}{stone.certificateNumber && <span className="block text-xs text-customer-muted">Certificate {stone.certificateNumber}</span>}
     </Info>)}
   </dl>;
 }
 
-export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
+export function RingFolio({ result, backToOrder, heading, openRing, refresh, pendingRingId }: {
   result: AccountRingHistory; backToOrder: () => void; heading: Ref<HTMLHeadingElement>; openRing: (id: string) => void;
   refresh: () => Promise<AccountRingHistory | undefined>;
+  pendingRingId?: string;
 }) {
   const [tab, setTab] = useState<Tab>("design");
-  const [work, setWork] = useState<Work>();
+  const [reviewing, setReviewing] = useState(false);
   const [dirtyDraftVersion, setDirtyDraftVersion] = useState<string>();
-  const [recoveryDirty, setRecoveryDirty] = useState(false);
   const [leave, setLeave] = useState<{ run: () => void }>();
   const search = useOrdersLocation();
   const [writing, setWriting] = useState(false);
   const [editorReset, setEditorReset] = useState(0);
+  const [recoveryDirty, setRecoveryDirty] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const { order, ring, designEdit } = result;
+  const [editedRing, setEditedRing] = useState(ring.id);
+  if (editedRing !== ring.id) {
+    setEditedRing(ring.id);
+    setReviewing(false);
+    setDirtyDraftVersion(undefined);
+    setRecoveryDirty(false);
+    setLeave(undefined);
+    setWriting(false);
+    setEditorReset(0);
+  }
   const current = currentRingVersion(result, order.id, ring.id);
   const currentId = current?.id;
   const personalized = current && current.personalizationPackage !== "NONE";
@@ -99,60 +110,73 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
     if (window.location.hash !== "#engraving-review" || !designEdit) return;
     const task = window.setTimeout(() => {
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-      setWork("engraving");
+      setReviewing(true);
     }, 0);
     return () => window.clearTimeout(task);
   }, [designEdit]);
   useGSAP(() => {
     if (!panel.current || prefersReducedMotion()) return;
     gsap.from(panel.current, { opacity: 0.85, y: 5, duration: 0.22, ease: "power2.out", overwrite: "auto", clearProps: "opacity,transform" });
-  }, { scope: panel, dependencies: [tab, work, currentId], revertOnUpdate: true });
+  }, { scope: panel, dependencies: [tab, reviewing, currentId], revertOnUpdate: true });
 
-  function go(run: () => void, hasChanges = dirty) {
+  function go(run: () => void) {
     if (writing) return;
-    if (hasChanges) setLeave({ run });
+    if (dirty) setLeave({ run });
     else run();
   }
 
   const awaiting = personalized && designEdit?.canConfirm && !designEdit.locked;
   const requested = personalized && designEdit?.canOpenRequestedRevision && !designEdit.locked;
-  const showCheck = current?.canCheckSoundwave && order.status === "DESIGN_IN_PROGRESS";
   const fingerprint = current?.personalizationPackage === "FINGERPRINT";
-  const readyHref = current && (fingerprint || showCheck) && order.status === "DESIGN_IN_PROGRESS" ?
-    `/orders/${order.id}/personalize?${new URLSearchParams({ ring: ring.id, version: current.id, return: `/order-status?${search}`,
-      ...(showCheck && { editor: "soundwave" }) })}` : undefined;
-  return <div className="mx-auto max-w-4xl min-w-0">
+  const soundwave = current?.canCheckSoundwave;
+  const readyHref = current && (fingerprint || soundwave) && order.status === "DESIGN_IN_PROGRESS"
+    ? `/orders/${order.id}/personalize?${new URLSearchParams({ ring: ring.id, version: current.id, return: `/order-status?${search}`,
+      ...(soundwave && { editor: "soundwave" }) })}` : undefined;
+  const pendingRing = siblings?.find(({ id }) => id === pendingRingId);
+  const visibleRing = pendingRing ?? ring;
+  return <div className="mx-auto max-w-4xl min-w-0" aria-busy={Boolean(pendingRingId)}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <button type="button" className={actionClass} disabled={writing} onClick={() => go(backToOrder)}><ArrowLeft aria-hidden size={16} /> Back to order</button>
       <p className="text-sm wrap-anywhere text-customer-muted">Order {order.orderNo}</p>
     </div>
     <header className="border-b border-customer-border/35 py-5">
-      <p className="text-sm font-semibold text-customer-muted">Your design · Ring {String(ring.itemNo).padStart(2, "0")}</p>
-      <h1 ref={heading} tabIndex={-1} className="mt-1 font-serif text-4xl font-semibold wrap-anywhere sm:text-5xl">{current?.templateName ?? ring.templateName}</h1>
-      {current && <p className="mt-2 text-sm text-customer-muted">
-        {personalized ? personalizationLabels[current.personalizationPackage as keyof typeof personalizationLabels] + " · " : ""}
-        Version {current.versionNo} · Current{current.status && ` · ${label(current.status)}`}
-      </p>}
+      <p className="text-sm font-semibold text-customer-muted">Your design · Ring {String(visibleRing.itemNo).padStart(2, "0")}</p>
+      <h1 ref={heading} tabIndex={-1} className="mt-1 font-serif text-4xl font-semibold wrap-anywhere sm:text-5xl">
+        {pendingRing?.templateName ?? current?.templateName ?? ring.templateName}
+      </h1>
+      <div className="mt-2 flex min-h-9 items-center text-sm text-customer-muted min-[390px]:min-h-6">
+        {pendingRingId ? <span data-loading-region><Skeleton className="h-3.5 w-48" /></span> : current && <p>
+          {personalized ? personalizationLabels[current.personalizationPackage as keyof typeof personalizationLabels] + " · " : ""}
+          Version {current.versionNo} · Current version{current.status && ` · ${label(current.status)}`}
+        </p>}
+      </div>
       {siblings && <nav className="mt-3 flex flex-wrap gap-2" aria-label="Rings in this order">
         {siblings.map(({ id, itemNo }) => <button type="button" key={id} className={buttonVariants({ variant: "customer-secondary", size: "customer", className:
           "px-3 aria-[current=true]:border-customer-ink/65 aria-[current=true]:bg-customer-disabled aria-[current=true]:opacity-100" })}
-          aria-current={id === ring.id ? "true" : undefined} disabled={writing || id === ring.id} onClick={() => go(() => openRing(id))}>
+          aria-current={id === (pendingRingId ?? ring.id) ? "true" : undefined} disabled={writing || id === (pendingRingId ?? ring.id)}
+          onClick={() => go(() => openRing(id))}>
           Ring {String(itemNo).padStart(2, "0")}
         </button>)}
       </nav>}
     </header>
 
     <div ref={panel} className="min-w-0 pt-4">
-      {!current ? <p role="status">The current design is unavailable. Refresh the order to check again.</p> : work === "engraving" && designEdit ? <>
-        <button type="button" className={actionClass} disabled={writing} onClick={() => setWork(undefined)}>Back to your design</button>
+      {pendingRingId ? <div data-loading-region className="grid min-h-72 content-start gap-4" role="status">
+        <span className="sr-only">Loading selected ring…</span>
+        <Skeleton className="h-10 w-full" />
+        <div className="grid grid-cols-2 gap-4">
+          {[1, 2, 3, 4].map((row) => <Skeleton key={row} className="h-12 w-full" />)}
+        </div>
+      </div> : !current ? <p role="status">The current design is unavailable. Refresh the order to check again.</p> : reviewing && designEdit ? <>
+        <button type="button" className={actionClass} disabled={writing} onClick={() => setReviewing(false)}>Back to your design</button>
         <h2 className="font-serif text-3xl font-semibold">Review your engraving</h2>
         <AccountDesignReview key={current.id} order={order.id} ring={ring.id} version={current} history={result}
           design={designEdit} buttonClass={actionClass} onRefresh={refresh} onWriting={setWriting} workspace />
       </> : <>
         {(awaiting || requested || designEdit?.confirmedAt) && <section className="mb-5 border-t border-ring-accent/65 bg-ring-background-warm p-4">
-          <h2 className="font-serif text-2xl font-semibold">{requested ? "Update your design" : designEdit?.confirmedAt ? "Design confirmed" : "Your engraving is ready to review"}</h2>
-          <p className="mt-1 text-sm text-customer-muted">{requested ? "Review the current design before opening a new draft." : designEdit?.confirmedAt ? "Your confirmed design is saved in this order." : "Check the saved engraving before confirming this version."}</p>
-          <button type="button" className={`${primaryAction} mt-3`} onClick={() => go(() => setWork("engraving"))}>{designEdit?.confirmedAt ? "View confirmed design" : "Review design"}</button>
+          <h2 className="font-serif text-2xl font-semibold">{requested ? "Update your design" : "Your engraving is ready to review"}</h2>
+          <p className="mt-1 text-sm text-customer-muted">{requested ? "Review the current design before opening a new draft." : "Check the saved engraving before confirming this version."}</p>
+          <button type="button" className={`${primaryAction} mt-3`} onClick={() => go(() => setReviewing(true))}>{designEdit?.confirmedAt ? "View confirmed design" : "Review design"}</button>
         </section>}
         {readyHref && !awaiting && !requested && !designEdit?.confirmedAt && <div className="mb-4">
           <AccountSourceProcessing key={current.id} orderId={order.id} ringId={ring.id} versionId={current.id} buttonClass={primaryAction} automatic
@@ -160,7 +184,7 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
             waiting={fingerprint ? "Your fingerprint is captured in store by our team. Review consent in your order before your visit." : "Open your order to add your recording when it’s ready."} />
         </div>}
         <Tabs value={tab === "personalization" && !personalized ? "design" : tab} activationMode="manual"
-          onValueChange={(next) => { if (next !== tab) go(() => { setDirtyDraftVersion(undefined); setTab(next as Tab); }); }}>
+          onValueChange={(next) => { if (next !== tab) go(() => { setDirtyDraftVersion(undefined); setRecoveryDirty(false); setTab(next as Tab); }); }}>
           <TabsList variant="line" aria-label="Your design" className="w-full justify-start border-b border-customer-border/35">
             {tabs.filter(([key]) => key !== "personalization" || personalized).map(([key, title]) => (
               <TabsTrigger value={key} key={key} disabled={writing} className="min-h-11 flex-none px-1.5 text-xs whitespace-normal sm:px-3 sm:text-sm">
@@ -181,14 +205,14 @@ export function RingFolio({ result, backToOrder, heading, openRing, refresh }: {
             {current.personalizationPackage === "FINGERPRINT" && <>
               <AccountRingConstraints orderId={order.id} ringId={ring.id} versionId={current.id} buttonClass={actionClass} />
             </>}
-            {current.personalizationPackage === "SOUNDWAVE" && result.soundwaveSourceAvailable && <>
+            {current.personalizationPackage === "SOUNDWAVE" && result.soundwaveSourceAvailable &&
               <AccountSoundwaveSource orderId={order.id} ringId={ring.id} versionId={current.id} buttonClass={actionClass} />
-              {current.canRecoverSoundwave && order.status === "DESIGN_IN_PROGRESS" &&
-                <AccountSoundwaveRecovery orderId={order.id} ringId={ring.id} versionId={current.id} buttonClass={actionClass}
-                  onDirty={setRecoveryDirty} onWriting={setWriting} />}
-            </>}
+            }
+            {current.canRecoverSoundwave && order.status === "DESIGN_IN_PROGRESS" &&
+              <AccountSoundwaveRecovery key={current.id} orderId={order.id} ringId={ring.id} versionId={current.id}
+                buttonClass={actionClass} onDirty={setRecoveryDirty} onWriting={setWriting} />}
             {designEdit && !awaiting && !requested && <button type="button" className={actionClass}
-              onClick={() => go(() => setWork("engraving"))}>Engraving and review</button>}
+              onClick={() => go(() => setReviewing(true))}>Engraving and review</button>}
           </TabsContent>}
           <TabsContent value="history" className="pt-3">
             <ol>{result.versions.map((version) => <li key={version.id}>

@@ -11,6 +11,7 @@ import {
   loadGuestCart, loadGuestCartDraft, reviewGuestCart,
 } from "@/lib/catalog/guest-cart-client";
 import { canEditPlainGuestDraft, isSameGuestCartItem, type GuestCart as Cart, type GuestCartItem } from "@/lib/catalog/guest-cart";
+import { peekCartRead, rememberGuestCartRead, watchStudioCart } from "@/lib/catalog/studio-picker-cart";
 import {
   ensureGuestSession, getGuestSessionChannel, guestSessionChanged, restartGuestSession,
 } from "@/lib/guest-session-client";
@@ -64,7 +65,10 @@ function cartError(error: unknown): State {
 export function useGuestCart(preserveOnRefresh = false) {
   const active = useRef<AbortController | null>(null);
   const editorRequest = useRef<AbortController | null>(null);
-  const [state, setState] = useState<State>({ phase: "loading" });
+  const [state, setState] = useState<State>(() => {
+    const cached = preserveOnRefresh ? peekCartRead() : undefined;
+    return cached?.scope === "guest" ? { phase: "ready", cart: cached.cart } : { phase: "loading" };
+  });
   const [pending, setPending] = useState<Action | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean; focus?: boolean } | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -72,7 +76,7 @@ export function useGuestCart(preserveOnRefresh = false) {
   const [sizeEditor, setSizeEditor] = useState<SizeEditor | null>(null);
   const chooseStudioRings = useRef(true);
   const lastCart = useRef<Cart | undefined>(undefined);
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshing, setRefreshing] = useState(state.phase === "ready");
   const [refreshFailed, setRefreshFailed] = useState(false);
   useEffect(() => { lastCart.current = state.phase === "ready" ? state.cart : undefined; }, [state]);
 
@@ -104,8 +108,10 @@ export function useGuestCart(preserveOnRefresh = false) {
       await waitForStudioCart();
       if (session === "ensure") await ensureGuestSession(controller.signal);
       if (session === "restart") await restartGuestSession(controller.signal);
+      const cartRevision = watchStudioCart();
       const cart = await loadGuestCart(controller.signal);
       if (active.current === controller) {
+        rememberGuestCartRead(cart, cartRevision);
         setState({ phase: "ready", cart });
         if (chooseStudioRings.current) {
           chooseStudioRings.current = false;

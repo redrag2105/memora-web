@@ -12,7 +12,6 @@ import { z } from "zod";
 import { MemoryFirstPhoto } from "@/components/account/memory-first-photo";
 import { MemoryGrantManagement } from "@/components/account/memory-grant-management";
 import { MemoryPinReset } from "@/components/account/memory-pin-reset";
-import { MemoryTemplatePicker } from "@/components/account/memory-template-picker";
 import { MemoryPinSettings } from "@/components/account/memory-pin-settings";
 import { MemorySavedNotes } from "@/components/account/memory-saved-notes";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
@@ -255,7 +254,11 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
 
   return (
     <section className={selection.cardId ? "mx-auto mt-4 max-w-4xl" : "mt-4"} aria-busy={view.state === "loading" || retrying}>
-      {view.state === "loading" && <MemoryCardsLoading detail={Boolean(selection.cardId)} />}
+      {view.state === "loading" && <MemoryCardsLoading detail={Boolean(selection.cardId)} back={
+        <button type="button" className={actionClass} onClick={() => select({ page: selection.page })}>
+          <ArrowLeft size={16} aria-hidden /> Back to cards
+        </button>
+      } />}
       {view.state === "signed-out" && (
         <CustomerAccess titleRef={panelHeading} title="Open your Digital Memories"
           description="Sign in to view your Memory cards and manage who can access them."
@@ -280,7 +283,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
       </CustomerState>}
       {view.state === "list" && view.result.cards.length === 0 && (view.result.page === 1 ?
         <CustomerState appearance="story" artwork="memory" titleRef={panelHeading} title="Make room for memories."
-          description="You don't have any Memory cards yet. Choose Digital Memory when personalizing a ring with Fingerprint or SoundWave. Your card activates after you receive the ring.">
+          description="You don't have any Memory cards yet. Both Fingerprint and SoundWave rings can include Digital Memory and WebAR for free. Your card activates after you receive the ring.">
           <Button asChild variant="editorial-ivory" size="customer">
             <StorefrontLink href="/collection">Explore personalized rings <ArrowRight aria-hidden data-editorial-arrow /></StorefrontLink>
           </Button>
@@ -340,8 +343,6 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           {checkingDetail && <p role="status" className="mt-3 text-sm text-customer-muted">Checking card access…</p>}
           <fieldset className="contents" disabled={lockDetailWrites}
             onSubmitCapture={(event) => { if (lockDetailWrites) event.preventDefault(); }}>
-          {!view.card.isLocked && (view.card.status === "ACTIVE" || view.card.status === "PENDING") &&
-            <MemoryTemplatePicker key={view.card.id} cardId={view.card.id} initial={view.card.template ?? null} />}
           {view.card.status === "PENDING" && (
             <MemoryActivation key={view.card.id} card={view.card} onRefresh={() => select({ ...selection })}
               onActivated={(card) => {

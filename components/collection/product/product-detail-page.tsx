@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { Suspense, use, useMemo, useRef, useState } from "react";
+import { Suspense, use, useCallback, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -14,27 +14,26 @@ import type {
   CollectionProduct,
   CollectionSlide,
 } from "@/components/collection/collection-data";
-import { collectionProductToStudioConfig } from "@/components/collection/product/collection-product-studio-config";
 import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
 import { useProductDetailAnimations } from "@/components/collection/product/use-product-detail-animations";
-import { StudioModelLoading } from "@/components/shop-3d/studio-model-loading";
+import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { buttonVariants } from "@/components/ui/button";
 import { ProductDetailNotes } from "./product-detail-notes";
 import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
 import type { PublicCatalogMaterial } from "@/lib/catalog/public-catalog";
+import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
-const RingEditorCanvas = dynamic(
+const ProductRingCanvas = dynamic(
   () =>
-    import("@/components/shop-3d/ring-editor-canvas").then(
-      (mod) => mod.RingEditorCanvas,
+    import("@/components/collection/public-ring-canvas").then(
+      (mod) => mod.StudioRingCanvas,
     ),
   {
     ssr: false,
-    loading: () => <StudioModelLoading forceShow />,
   },
 );
 
@@ -49,15 +48,36 @@ function previewColor(material: PieceMaterial) {
   return metalPreviewColor(material.name, material.code);
 }
 
-function ProductModel({ model, config }: {
+function ProductModel({ model, color }: {
   model: Promise<string | undefined>;
-  config: ReturnType<typeof collectionProductToStudioConfig>;
+  color: string;
 }) {
   const modelUrl = use(model);
-  return modelUrl ? <RingCanvasErrorBoundary key={modelUrl} fallback={<UnavailablePreview />}>
-    <RingEditorCanvas config={{ ...config, modelUrl }} showEngravingControls={false} offsetX={0.16}
-      variant="preview" className="relative z-10 h-full! w-full!" />
-  </RingCanvasErrorBoundary> : <UnavailablePreview />;
+  return modelUrl ? <ProductStage key={modelUrl} modelUrl={modelUrl} color={color} /> : <UnavailablePreview />;
+}
+
+function ProductStage({ modelUrl, color }: { modelUrl: string; color: string }) {
+  const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [command, setCommand] = useState<StudioViewCommand>();
+  const ready = useCallback(() => setStatus("ready"), []);
+  const unavailable = useCallback(() => setStatus("unavailable"), []);
+  if (status === "unavailable") return <UnavailablePreview />;
+  return <RingCanvasErrorBoundary fallback={<UnavailablePreview />}>
+    <div className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-primary"
+      role="group" tabIndex={status === "ready" ? 0 : undefined}
+      aria-label="3D ring preview. Drag or use arrows to rotate. Scroll, pinch or use plus and minus to zoom."
+      onKeyDown={(event) => {
+        const actions: Partial<Record<string, StudioViewCommand["action"]>> = {
+          ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", "+": "in", "=": "in", "-": "out", "0": "reset",
+        };
+        const action = actions[event.key];
+        if (action) { event.preventDefault(); setCommand({ action }); }
+      }}>
+      <ProductRingCanvas modelUrl={modelUrl} metalColor={color} autoRotate={false} showGemstones command={command}
+        onReady={ready} onUnavailable={unavailable} />
+      {status === "loading" && <ModelPreviewSkeleton />}
+    </div>
+  </RingCanvasErrorBoundary>;
 }
 
 type ProductDetailPageProps = {
@@ -88,13 +108,6 @@ export function ProductDetailPage({
   const [material, setMaterial] = useState(published.initialMaterial);
 
   const gallery = product.gallery.length ? product.gallery : product.image ? [product.image] : [];
-  const studioConfig = useMemo(
-    () => ({
-      ...collectionProductToStudioConfig({ ...product, metal: material.name, metalColor: previewColor(material) }),
-      engraving: "none" as const,
-    }),
-    [product, material],
-  );
 
   const studioHref = `/design/${product.id}?${new URLSearchParams({ collection: slide.id, material: material.code })}`;
   const collectionHref = `/collection/${slide.id}#pieces`;
@@ -152,8 +165,8 @@ export function ProductDetailPage({
             style={{ backgroundColor: slide.tone }}
           >
             <div className="pointer-events-none absolute inset-0 z-1 bg-[radial-gradient(ellipse_60%_50%_at_50%_42%,rgba(255,255,255,0.55),transparent_72%),linear-gradient(180deg,rgba(255,255,255,0.2)_0%,transparent_40%,rgba(10,21,25,0.06)_100%)]" />
-            <Suspense fallback={<StudioModelLoading forceShow />}>
-              <ProductModel model={model} config={studioConfig} />
+            <Suspense fallback={<ModelPreviewSkeleton />}>
+              <ProductModel model={model} color={previewColor(material)} />
             </Suspense>
             {published.materials.length > 1 && (
               <fieldset className="absolute inset-x-3 bottom-5 z-20 mx-auto max-w-[38rem] touch-auto sm:bottom-8">
@@ -192,7 +205,7 @@ export function ProductDetailPage({
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_40%_at_100%_0%,rgba(255,255,255,0.35),transparent_60%)]" />
 
           <div className="relative z-10 mx-auto w-full max-w-[40rem] lg:mx-0 lg:max-w-none">
-            <p data-pdp-line className={cn(tw.label, slide.accent, "mb-7")}>
+            <p data-product-eyebrow className={cn(tw.label, slide.accent, "mb-7")}>
               {slide.eyebrow}
             </p>
 

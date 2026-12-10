@@ -1,13 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowRight, ShoppingBag } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { CustomerState } from "@/components/ui/customer-feedback";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cartCheckoutHref } from "@/lib/catalog/studio-retail";
+import { cartCheckoutHref, studioReturnDestination } from "@/lib/catalog/studio-retail";
 import { cartSelectionMode } from "@/lib/catalog/cart-selection";
 import { formatVND } from "@/lib/formatters";
 import { customerUi } from "@/lib/ui/memora-tw";
@@ -18,10 +19,13 @@ import { useCheckoutMotion } from "./use-checkout-motion";
 export const cartAction = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
 const summaryPanel = "min-w-0 border-t border-ring-accent/60 bg-ring-background-warm px-4 py-5 sm:px-6";
 
-export function CartLayout({ count, notice, toolbar, items, busy, loading, summary }: {
+export function CartLayout({ count, notice, toolbar, items, busy, loading, summary, studioReturn }: {
   count?: number; notice?: ReactNode; toolbar?: ReactNode; items: ReactNode; busy?: boolean; loading?: boolean; summary?: ReactNode;
+  studioReturn?: string | null;
 }) {
   const motion = useCheckoutMotion("cart", !loading);
+  const search = useSearchParams();
+  const studio = studioReturnDestination(studioReturn ?? search.get("studio"));
   return (
     <main id="top" className={customerUi.page} data-route-loading={loading ? "Cart" : undefined}>
       <div className={cn(customerUi.container, "max-w-[1240px] pt-3 pb-10 sm:pt-4 sm:pb-14")}>
@@ -31,7 +35,7 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
             {count !== undefined && <p className="mt-2 text-sm text-customer-muted">{count} saved {count === 1 ? "ring" : "rings"}</p>}
             {loading && <Skeleton className="mt-2 h-5 w-24" />}
           </div>
-          <Link href="/collection" className={cartAction}>Continue shopping <ArrowRight aria-hidden size={16} /></Link>
+          <Link href={studio ?? "/collection"} className={cartAction}>{studio ? "Continue designing" : "Continue shopping"} <ArrowRight aria-hidden size={16} /></Link>
         </header>
         <div className="mt-5 min-w-0 sm:mt-6">
           {notice && <div className="mb-4">{notice}</div>}
@@ -42,7 +46,7 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
               <div className="min-w-0 [&>[role=alert]]:mt-3 [&>[role=status]]:mt-3">{items}</div>
             </section>
             {summary && <aside aria-label="Cart summary and tools"
-              className="grid min-w-0 self-start gap-3 [@media(min-width:960px)_and_(min-height:760px)]:sticky [@media(min-width:960px)_and_(min-height:760px)]:top-24 has-[[data-design-ticket-open=true]]:static">
+              className="grid min-w-0 self-start gap-3 [@media(min-width:960px)_and_(min-height:760px)]:sticky [@media(min-width:960px)_and_(min-height:760px)]:top-24">
               {summary}
             </aside>}
           </div>
@@ -52,10 +56,10 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
   );
 }
 
-export function CartSkeleton({ guest = false }: { guest?: boolean } = {}) {
+export function CartSkeleton({ guest = false, studioReturn }: { guest?: boolean; studioReturn?: string | null } = {}) {
   return <>
     <span role="status" className="sr-only">Loading your cart…</span>
-    <CartLayout busy loading notice={guest && (
+    <CartLayout busy loading studioReturn={studioReturn} notice={guest && (
       <div aria-hidden className="grid gap-2 border-b border-customer-border/30 bg-ring-background-warm px-4 py-4">
         <Skeleton className="h-4 w-40" />
         <Skeleton className="h-4 w-60 max-w-full" />
@@ -66,17 +70,17 @@ export function CartSkeleton({ guest = false }: { guest?: boolean } = {}) {
         <Skeleton className="h-4 w-24" />
       </div>
     } items={<><CartCardSkeleton /><CartCardSkeleton /></>} summary={<>
-      <div aria-hidden className={cn(summaryPanel, "grid gap-3")}>
-        <Skeleton className="h-7 w-40" />
+      <div className={cn(summaryPanel, "grid gap-3")}>
+        <h2 className="font-serif text-[1.75rem] leading-tight">Order summary</h2>
         <Skeleton className="h-4 w-28" />
         <div className="mt-1 flex items-center justify-between gap-4 border-t border-customer-border/25 pt-3">
-          <Skeleton className="h-4 w-24" />
+          <span className="text-sm">Estimated total</span>
           <Skeleton className="h-6 w-20" />
         </div>
-        <Skeleton className="h-12 w-full rounded-(--radius-action)" />
+        <Button type="button" disabled variant="customer-primary" size="customer-lg" className="w-full">Continue to checkout <ArrowRight aria-hidden size={16} /></Button>
         <Skeleton className="mx-auto h-3 w-2/3" />
       </div>
-      <div aria-hidden className="h-12 border-y border-customer-border/30 bg-ring-background-warm" />
+      <div className="flex min-h-12 items-center gap-2 border-y border-customer-border/30 px-2 text-sm font-semibold">Have a Design Code?</div>
     </>} />
   </>;
 }

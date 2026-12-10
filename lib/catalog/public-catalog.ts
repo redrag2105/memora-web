@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { readGemstoneCompatibility } from "./gemstone-compatibility.ts";
 import { readGemstoneAnchorMetadata } from "./gemstone-preview.ts";
+import { engravingSurfaceTypeSchema, readEngravingAnchor } from "./studio-engraving.ts";
 export type { StandardStoneOption } from "./gemstone-compatibility.ts";
 
 // The public API also marks test records ACTIVE. Review additions to this list
@@ -22,6 +23,7 @@ const templateSchema = z.object({
   name: z.string().trim().min(1),
   description: z.string(),
   status: z.literal("ACTIVE"),
+  engraveSurfaceType: engravingSurfaceTypeSchema.or(z.literal("NONE")).optional().catch(undefined),
   galleryImages: z.array(z.object({
     url: z.string(),
     sortOrder: z.number().int(),
@@ -212,9 +214,12 @@ export async function readPublicRingTemplate(id: string, read: ReadPublicApi): P
   return { ...data, status };
 }
 
-export function publicRingAssetKey(value: string) {
+export function publicRingAssetKey(value: string, templateId?: string) {
   const path = value.replace(/^https:\/\/cdn\.memora\.style(?=\/)/, "").replace(/^\//, "");
-  return /^models\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.glb$/i.test(path) ? path : undefined;
+  if (/^models\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.glb$/i.test(path)) return path;
+  const upload = /^templates\/([0-9a-f-]+)\/models\/([0-9a-f-]+)\.glb$/i.exec(path);
+  if (upload && uuid.safeParse(upload[1]).success && uuid.safeParse(upload[2]).success &&
+      (!templateId || upload[1].toLowerCase() === templateId.toLowerCase())) return path;
 }
 
 export async function readPublicRingModel(ring: PublicRingTemplate, read: ReadPublicApi, expectedAssetKey?: string) {
@@ -226,20 +231,19 @@ export async function readPublicRingModel(ring: PublicRingTemplate, read: ReadPu
   if (!response || response.data.templateId.toLowerCase() !== templateId) return undefined;
 
   const url = new URL(response.data.glbUrl);
-  if (url.origin !== "https://cdn.memora.style" || url.username || url.password ||
-      !url.pathname.startsWith("/models/") || !url.pathname.toLowerCase().endsWith(".glb")) {
-    return undefined;
-  }
+  const assetKey = publicRingAssetKey(url.pathname, templateId);
+  if (url.origin !== "https://cdn.memora.style" || url.username || url.password || !assetKey) return undefined;
   if (expectedAssetKey !== undefined) {
-    const expected = publicRingAssetKey(expectedAssetKey);
+    const expected = publicRingAssetKey(expectedAssetKey, templateId);
     const reported = response.data.model3dAssetKey;
     // Released records can omit model3dAssetKey. The CDN path still identifies the exact catalog object.
-    if (!expected || url.search || url.hash || publicRingAssetKey(url.pathname) !== expected ||
-        (reported && publicRingAssetKey(reported) !== expected)) return undefined;
+    if (!expected || url.search || url.hash || assetKey !== expected ||
+        (reported && publicRingAssetKey(reported, templateId) !== expected)) return undefined;
   }
   const gemstoneAnchorMetadata = readGemstoneAnchorMetadata(response.data.anchors);
   return { modelUrl: url.href, gemstoneAnchors: gemstoneAnchorMetadata.anchors,
-    mappingVersion: response.data.mappingVersion, gemstoneAnchorMetadata };
+    mappingVersion: response.data.mappingVersion, gemstoneAnchorMetadata,
+    engravingAnchor: readEngravingAnchor(response.data.anchors, template.engraveSurfaceType) };
 }
 
 export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: ReadPublicApi, expectedAssetKey?: string): Promise<string | undefined> {

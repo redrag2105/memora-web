@@ -7,7 +7,6 @@ import { AccountOrders } from "@/components/account/account-orders";
 import { GuestOrders } from "@/components/account/guest-orders";
 import { buttonVariants } from "@/components/ui/button";
 import { readOrderStatusSelection } from "@/lib/account-orders";
-import { deliveryNoticeOrderHref } from "@/lib/delivery-appointment";
 import { upstreamOrderStatus } from "@/lib/orders/order-customer-status";
 import { needsOrderHistory, readGalleryQuery } from "@/lib/orders/order-gallery-query";
 import { guestClaimsReturn } from "@/lib/orders/order-return";
@@ -29,8 +28,9 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
   const gallery = readGalleryQuery(params);
   const status = needsOrderHistory(gallery) ? undefined : upstreamOrderStatus(gallery.tab);
   const detail = useRef<HTMLDivElement>(null);
-  const key = [orderId, ringId, paymentId, transactionId, claim, deliveryNoticeId].join("/");
-  const taskKey = params.has("task") ? [params.get("task"), params.get("quote"), params.get("quoteVersion")].join("/") : "";
+  const ringViewKey = ringId && !claim ? "ring" : ringId;
+  const key = [orderId, ringViewKey, paymentId, transactionId, claim, deliveryNoticeId].join("/");
+  const taskKey = params.get("task") === "quote" ? [params.get("quote"), params.get("quoteVersion")].join("/") : "";
   const previousTask = useRef(taskKey);
   const returnTo = guest && !orderId && params.getAll("return").length === 1 ? guestClaimsReturn(params.get("return") ?? undefined) : undefined;
   const accessLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-1.5 text-sm" });
@@ -52,18 +52,9 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
 
   return (
     <AccountPageShell className={orderId ? "max-w-[1160px]" : "group/orders"}>
-        <div className="flex flex-wrap items-center justify-between gap-x-4">
-          {!guest && !orderId ? <AccountBreadcrumb current="My orders" /> : <span aria-hidden className="min-h-11" />}
-          {guestEnabled && (
-            <nav aria-label="Orders access" className="flex flex-wrap gap-x-2 group-has-[[data-empty-account-orders]]/orders:hidden">
-              <Link href={orderId && deliveryNoticeId ? deliveryNoticeOrderHref(orderId, deliveryNoticeId, !guest) :
-                guest ? "/order-status" : "/order-status?view=guest"} prefetch={false} className={accessLink}>
-                {guest ? "View account orders" : "Track a guest order"}
-              </Link>
-              {guest && <Link href="/account/claims?view=guest" prefetch={false} className={accessLink}>View guest claims</Link>}
-            </nav>
-          )}
-        </div>
+        {!orderId && (guest ? <nav aria-label="Orders access" className="flex justify-end">
+          <Link href="/order-status" prefetch={false} className={accessLink}>View account orders</Link>
+        </nav> : <AccountBreadcrumb current="My orders" />)}
         <div ref={detail}>
           {guest ? <GuestOrders key={`guest-${orderId ?? "list"}-${deliveryNoticeId ?? ""}`} initialOrderId={orderId}
             initialStatus={status} deliveryNoticeId={deliveryNoticeId} returnTo={returnTo} /> :

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { accountClient } from "@/lib/account-client";
 import { accountSoundwaveSourceViewSchema } from "@/lib/account-soundwave-source";
+import { SoundwavePlayback } from "./soundwave-upload-player";
 
 type Source = z.output<typeof accountSoundwaveSourceViewSchema>["source"];
 type View = { state: "idle" | "loading" } | { state: "error"; message: string } |
@@ -70,7 +71,7 @@ export function AccountSoundwaveSource({ orderId, ringId, versionId, buttonClass
         {view.state === "error" && <p role="alert" className="wrap-anywhere">{view.message}</p>}
         {source?.state === "unavailable" && <p role="status">Source details are unavailable for this ring.</p>}
         {source?.state === "ready" && (
-          <div role="status">
+          <div>
             {view.state === "ready" && view.sharedSource && (
               <p className="mb-3">Both rings use this recording. Each ring can have its own engraving settings.</p>
             )}
@@ -79,19 +80,20 @@ export function AccountSoundwaveSource({ orderId, ringId, versionId, buttonClass
                 <dt className="text-ring-primary/75">Recording length</dt>
                 <dd className="wrap-anywhere font-medium">{formatSeconds(source.durationMs)}</dd>
               </div>
-              <div className="min-w-0">
+              {source.styleAccepted && <div className="min-w-0">
                 <dt className="text-ring-primary/75">Source segment</dt>
                 <dd className="wrap-anywhere font-medium">
                   {formatSeconds(source.segmentStartMs)}–{formatSeconds(source.segmentStartMs + source.segmentDurationMs)}
                 </dd>
-              </div>
-              <div className="min-w-0">
+              </div>}
+              {source.styleAccepted && <div className="min-w-0">
                 <dt className="text-ring-primary/75">Source style</dt>
                 <dd className="wrap-anywhere font-medium">
-                  {styleLabels[source.style]}{source.styleAccepted && " · Accepted"}
+                  {styleLabels[source.style]} · Accepted
                 </dd>
-              </div>
+              </div>}
             </dl>
+            {source.playbackUrl && <SoundwavePlayback key={source.playbackUrl} src={source.playbackUrl} duration={source.durationMs} />}
           </div>
         )}
       </div>

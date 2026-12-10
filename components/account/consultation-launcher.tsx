@@ -2,11 +2,11 @@
 
 import { Button } from "@/components/ui/button";
 
-import { ChevronLeft, Sparkles, X } from "lucide-react";
+import { ChevronLeft, Maximize2, Minimize2, Sparkles, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Dialog, DialogClose, DialogDescription, DialogPortal, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { ConsultationLoading } from "./consultation-loading";
@@ -22,7 +22,9 @@ function DockWorkspace({ accountEnabled, guestEnabled, view, onViewChange }: {
   const finishLoading = useCallback(() => setReady(true), []);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      {!ready && <ConsultationLoading className="pointer-events-none absolute inset-0" />}
+      <div data-ready={ready} aria-hidden={ready || undefined} className={styles.dockLoading}>
+        <ConsultationLoading />
+      </div>
       <ConsultationWorkspace view={view} accountEnabled={accountEnabled} guestEnabled={guestEnabled}
         onViewChange={onViewChange} onReady={finishLoading} loadingInParent={!ready} />
     </div>
@@ -35,8 +37,32 @@ export function ConsultationLauncher({ accountEnabled, guestEnabled }: { account
   const browsingCollections = pathname === "/collection" || pathname.startsWith("/collection/");
   if (pathname !== "/" && !browsingCollections) return null;
 
+  return <ConsultationDock key={pathname} accountEnabled={accountEnabled} guestEnabled={guestEnabled} view={view} setView={setView} />;
+}
+
+function ConsultationDock({ accountEnabled, guestEnabled, view, setView }: {
+  accountEnabled: boolean; guestEnabled: boolean; view?: "account" | "guest"; setView: (view: "account" | "guest") => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const previous = useRef<DOMRect>(undefined);
+  const resize = useRef<Animation>(undefined);
+  useLayoutEffect(() => {
+    const element = panel.current;
+    const before = previous.current;
+    previous.current = undefined;
+    if (!element || !before) return;
+    resize.current?.cancel();
+    const after = element.getBoundingClientRect();
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches && after.width && after.height) {
+      resize.current = element.animate([
+        { transformOrigin: "top left", transform: `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(${before.width / after.width}, ${before.height / after.height})` },
+        { transformOrigin: "top left", transform: "none" },
+      ], { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    }
+  }, [expanded]);
   return (
-    <Dialog key={pathname}>
+    <Dialog>
       <DialogTrigger asChild>
         <button type="button" aria-label="Chat with AI" data-ai-chat-root=""
           className="fixed top-1/2 right-0 z-40 flex w-10 -translate-y-1/2 cursor-pointer flex-col items-center gap-2.5 rounded-l-lg border border-r-0 border-ring-accent/30 bg-ring-background px-2 py-3.5 text-ring-primary shadow-[-6px_4px_20px_rgb(10_21_25/0.14)] transition-colors hover:bg-white active:bg-ring-background-warm focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring-primary motion-reduce:transition-none sm:w-11">
@@ -47,7 +73,7 @@ export function ConsultationLauncher({ accountEnabled, guestEnabled }: { account
       </DialogTrigger>
       <DialogPortal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ring-secondary/22 data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 duration-200 motion-reduce:animate-none" />
-        <DialogPrimitive.Content data-ai-chat-root="" data-lenis-prevent="" className={cn(
+        <DialogPrimitive.Content ref={panel} data-ai-chat-root="" data-lenis-prevent="" data-expanded={expanded} className={cn(
           styles.dock, styles.surface, "flex min-h-0 flex-col overflow-hidden rounded-[1.75rem] border border-ring-accent/30 text-ring-primary shadow-[0_24px_60px_rgb(10_21_25/0.18)] outline-none",
         )}>
           <header className="flex shrink-0 items-start justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">
@@ -57,11 +83,20 @@ export function ConsultationLauncher({ accountEnabled, guestEnabled }: { account
               </DialogTitle>
               <DialogDescription className="sr-only">Ask about ring designs, materials or personalization.</DialogDescription>
             </div>
-            <DialogClose asChild>
-              <Button type="button" aria-label="Close chat" variant="customer-icon" size="customer-icon">
-                <X size={17} strokeWidth={1.6} aria-hidden />
+            <div className="flex shrink-0 gap-1">
+              <Button type="button" aria-label={expanded ? "Restore chat size" : "Expand chat"} aria-pressed={expanded}
+                variant="customer-icon" size="customer-icon" onClick={() => {
+                  previous.current = panel.current?.getBoundingClientRect();
+                  setExpanded((value) => !value);
+                }}>
+                {expanded ? <Minimize2 size={17} strokeWidth={1.6} aria-hidden /> : <Maximize2 size={17} strokeWidth={1.6} aria-hidden />}
               </Button>
-            </DialogClose>
+              <DialogClose asChild>
+                <Button type="button" aria-label="Close chat" variant="customer-icon" size="customer-icon">
+                  <X size={17} strokeWidth={1.6} aria-hidden />
+                </Button>
+              </DialogClose>
+            </div>
           </header>
           <DockWorkspace view={view} accountEnabled={accountEnabled} guestEnabled={guestEnabled} onViewChange={setView} />
         </DialogPrimitive.Content>

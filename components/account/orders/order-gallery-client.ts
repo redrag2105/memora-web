@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { accountClient } from "@/lib/account-client";
 import { accountOrdersPageSchema, orderListLimit, type AccountOrdersPage, type OrderListStatus } from "@/lib/account-orders";
 import { validateAccountOrderPage } from "@/lib/orders/account-order-list-page";
@@ -18,6 +18,7 @@ export async function fetchOrderView(guest: boolean, query: URLSearchParams, sig
   if (guest || response.status !== 401) return response;
   const session = await accountClient.recoverSession().catch(() => undefined);
   signal.throwIfAborted();
+  if (!session) return Response.json({ error: "Your connection to the account service was interrupted. Try again." }, { status: 503 });
   // A failed recovery cannot re-establish access after the resource rejects the session.
   return session?.state === "signed-in" ? request().catch(() => response) : response;
 }
@@ -27,8 +28,10 @@ type Result =
   { state: "page"; page: AccountOrdersPage } |
   { state: "history"; orders: AccountOrdersPage["orders"] } |
   { state: "limited" } | { state: "error"; issue: CollectionIssue };
-type RequestResult = { initial: AccountOrdersPage; key: string; attempt: number; result: Result; stale?: boolean };
+type RequestResult = { initial: AccountOrdersPage; key: string; attempt: number; result: Result; expires: number; stale?: boolean };
 const historyFreshness = 2 * 60_000;
+const pageFreshness = 45_000;
+const cachedPageLimit = 12;
 
 export function useOrderGalleryData(
   guest: boolean, initial: AccountOrdersPage, initialStatus: OrderListStatus | undefined, query: GalleryQuery,
@@ -41,25 +44,24 @@ export function useOrderGalleryData(
   const usingInitial = !history && initial.page === source.page && initialStatus === source.status;
   const params = new URLSearchParams(history ? { history: "complete" } : { page: String(source.page), ...(status && { status }) });
   const key = params.toString();
-  const [record, setRecord] = useState<RequestResult>();
+  const [records, setRecords] = useState<RequestResult[]>([]);
   const [attempt, setAttempt] = useState(0);
-  const snapshot = useRef<{ initial: AccountOrdersPage; orders: AccountOrdersPage["orders"]; attempt: number; expires: number } | undefined>(undefined);
-  const lastPage = record?.initial === initial && record.result.state === "page" ? record.result.page : undefined;
+  const current = !usingInitial ? records.find((entry) => entry.initial === initial && entry.key === key) : undefined;
+  const previousPage = records.find((entry) => entry.initial === initial && entry.result.state === "page" &&
+    new URLSearchParams(entry.key).get("status") === (status ?? null));
+  const lastPage = previousPage?.result.state === "page" ? previousPage.result.page : undefined;
   const accessLost = useEffectEvent(onAccessLost);
+  const isFresh = useEffectEvent(() => current?.attempt === attempt && current.expires > Date.now());
   const read = useEffectEvent(async (requestKey: string, closed: AbortSignal): Promise<Result> => {
     const requestParams = new URLSearchParams(requestKey);
     const requestHistory = requestParams.has("history");
-    const cached = snapshot.current;
-    if (requestHistory && cached?.initial === initial && cached.attempt === attempt && cached.expires > Date.now()) {
-      return { state: "history", orders: cached.orders } as const;
-    }
     const response = await fetchOrderView(guest, requestParams, closed);
     const payload: unknown = await response.json().catch(() => undefined);
     closed.throwIfAborted();
     if (!response.ok) {
       const issue = readCollectionIssue(response.status, payload);
       if (isCollectionAccessIssue(issue)) {
-        snapshot.current = undefined;
+        setRecords([]);
         accessLost(issue);
       }
       if (response.status === 409 && typeof payload === "object" && payload && "code" in payload &&
@@ -69,7 +71,6 @@ export function useOrderGalleryData(
     try {
       if (requestHistory) {
         const { orders } = orderHistorySchema.parse(payload);
-        snapshot.current = { initial, orders, attempt, expires: Date.now() + historyFreshness };
         return { state: "history", orders };
       }
       const page = (guest ? guestOrdersPageSchema : accountOrdersPageSchema).parse(payload);
@@ -81,17 +82,18 @@ export function useOrderGalleryData(
   });
 
   useEffect(() => {
-    if (usingInitial) return;
+    if (usingInitial || isFresh()) return;
     const controller = new AbortController();
     const { signal } = controller;
     const save = (result: Result) => {
       if (signal.aborted) return;
-      setRecord((previous) => {
-        const retain = previous?.initial === initial && previous.key === key &&
-          (previous.result.state === "history" ? previous.result.orders.length > 0 :
-            previous.result.state === "page" && previous.result.page.orders.length > 0) &&
+      const expires = Date.now() + (result.state === "history" ? historyFreshness : result.state === "page" ? pageFreshness : 0);
+      setRecords((entries) => {
+        const previous = entries.find((entry) => entry.initial === initial && entry.key === key);
+        const retain = previous && (previous.result.state === "history" || previous.result.state === "page") &&
           result.state === "error" && !isCollectionAccessIssue(result.issue);
-        return retain ? { ...previous, attempt, stale: true } : { initial, key, attempt, result };
+        const next = retain ? { ...previous, attempt, stale: true } : { initial, key, attempt, result, expires };
+        return [next, ...entries.filter((entry) => entry.initial === initial && entry.key !== key)].slice(0, cachedPageLimit);
       });
     };
     void read(key, signal).then(save, () => save({ state: "error", issue: "network" }));
@@ -99,22 +101,18 @@ export function useOrderGalleryData(
   }, [attempt, initial, key, usingInitial]);
 
   useEffect(() => {
-    if (!history || record?.initial !== initial || record.attempt !== attempt || record.result.state !== "history" || record.stale) return;
-    const expires = snapshot.current?.expires;
-    if (!expires) return;
-    const timer = window.setTimeout(() => setAttempt((previous) => previous + 1), Math.max(0, expires - Date.now()));
+    if (!history || current?.attempt !== attempt || current.result.state !== "history" || current.stale) return;
+    const timer = window.setTimeout(() => setAttempt((previous) => previous + 1), Math.max(0, current.expires - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [attempt, history, initial, record]);
+  }, [attempt, current, history]);
 
-  const current = !usingInitial && record?.initial === initial && record.key === key ? record : undefined;
   const result = usingInitial ? { state: "page", page: initial } as const : current?.result;
   const page = result?.state === "page" ? result.page : result?.state === "history" ? filterOrderHistory(result.orders, query) : undefined;
-  const matchingLastPage = record && new URLSearchParams(record.key).get("status") === (status ?? null) ? lastPage : undefined;
-  const baseline = matchingLastPage ?? (sameStatus ? initial : undefined);
+  const baseline = lastPage ?? (sameStatus ? initial : undefined);
   const total = baseline && orderPageTotal(baseline);
   const count = !history && total !== undefined ? Math.min(orderListLimit, Math.max(0, total - (source.page - 1) * orderListLimit)) :
     Math.max(initial.orders.length, lastPage?.orders.length ?? 0,
-      record?.result.state === "history" ? Math.min(orderListLimit, record.result.orders.length) : 0);
+      current?.result.state === "history" ? Math.min(orderListLimit, current.result.orders.length) : 0);
   return {
     page, state: result?.state ?? "loading",
     issue: result?.state === "error" ? result.issue : undefined,

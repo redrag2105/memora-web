@@ -3,7 +3,7 @@ import { listPublicRingTemplates, publicRingAssetKey, readPublicRingModelUrl } f
 import { sharedRingToken } from "./design-code-actions.ts";
 
 const name = z.string().trim().min(1).max(150);
-const assetKey = z.string().max(250).transform(publicRingAssetKey);
+const assetKey = z.string().max(250).transform((key) => publicRingAssetKey(key));
 const date = z.iso.datetime({ offset: true });
 const snapshot = z.object({
   templateCode: z.string().regex(/^[A-Z0-9_-]{1,80}$/i),

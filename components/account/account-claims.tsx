@@ -165,7 +165,9 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
           </select>
         </label>
       )}
-      {view.state === "loading" && <ClaimsLoading detail={Boolean(selection.claimId)} />}
+      {view.state === "loading" && <ClaimsLoading detail={Boolean(selection.claimId)} back={
+        <button type="button" className={listLink} onClick={back}><ArrowLeft size={16} aria-hidden /> Back to claims</button>
+      } />}
       {view.state === "signed-out" && (
         audience === "guest" ? <CustomerState titleRef={heading} title="View your guest claims"
           description="Verify the email you used at checkout to access claims for that order.">

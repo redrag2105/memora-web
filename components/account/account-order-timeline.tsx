@@ -1,11 +1,14 @@
 "use client";
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { History } from "lucide-react";
 import { accountClient } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { accountOrderStatusHref } from "@/lib/account-orders";
 import { accountOrderTimelineSchema, type AccountOrderTimeline } from "@/lib/account-order-timeline";
+import { OrderRecordGroup } from "./orders/account-order-records";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type ActivityView = { state: "idle" | "loading" } | { state: "error"; message: string; signIn?: boolean } |
   { state: "ready"; result: AccountOrderTimeline };
@@ -20,12 +23,27 @@ const formatTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
 
-export function AccountOrderTimelinePanel({ orderId, buttonClass, panelClass }: {
-  orderId: string; buttonClass: string; panelClass: string;
+export function AccountOrderTimelinePanel({ orderId, buttonClass }: {
+  orderId: string; buttonClass: string;
 }) {
   const [view, setView] = useState<ActivityView>({ state: "idle" });
+  const section = useRef<HTMLDivElement>(null);
   const activeRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => activeRequest.current?.abort(), []);
+  const load = useEffectEvent(() => { void readActivity(); });
+  useEffect(() => {
+    if (!section.current) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
+      observer.disconnect();
+      load();
+    }, { rootMargin: "240px 0px" });
+    observer.observe(section.current);
+    return () => {
+      observer.disconnect();
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+    };
+  }, [orderId]);
 
   async function readActivity() {
     if (activeRequest.current) return;
@@ -57,26 +75,28 @@ export function AccountOrderTimelinePanel({ orderId, buttonClass, panelClass }: 
     } catch {
       if (!signal.aborted) setView({ state: "error", message: unavailable });
     } finally {
-      activeRequest.current = null;
+      if (activeRequest.current === controller) activeRequest.current = null;
     }
   }
 
   return (
-    <section className={panelClass}>
-      <h3 className="text-lg font-semibold">Order activity</h3>
-      <div className="mt-2 text-sm" aria-busy={view.state === "loading"}>
-        {view.state === "loading" && <p role="status">Checking order activity…</p>}
+    <div ref={section}>
+      <OrderRecordGroup title="Order activity" icon={History}>
+      <div className="text-sm" aria-busy={view.state === "idle" || view.state === "loading"}>
+        {(view.state === "idle" || view.state === "loading") && <div role="status" data-loading-region><span className="sr-only">Checking order activity…</span>
+          <Skeleton className="mt-2 h-5 w-48 max-w-full" />
+        </div>}
         {view.state === "error" && <p role="alert">{view.message}</p>}
         {view.state === "error" && view.signIn && <Link className={`${buttonClass} mt-3`}
           href={accountSignInHref(accountOrderStatusHref({ orderId, page: 1 }))}>Sign in</Link>}
         {view.state === "ready" && (
-          <ol className="divide-y divide-ring-primary/12" aria-label="Recorded order events" aria-live="polite">
+          <ol className="mt-2 grid gap-2" aria-label="Recorded order events" aria-live="polite">
             {[...view.result.events, ...(view.result.fulfillmentModeChange ? [{ code: "STORE_PICKUP" as const,
               occurredAt: view.result.fulfillmentModeChange.changedAt }] : [])]
-              .sort((left, right) => Date.parse(left.occurredAt) - Date.parse(right.occurredAt)).map(({ code, occurredAt }) => (
-              <li key={code} className="py-2">
-                <p className="font-semibold">{code === "STORE_PICKUP" ? "Changed to Store pickup" : labels[code]}</p>
-                <p className="mt-1 text-ring-primary/75">
+              .sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt)).map(({ code, occurredAt }) => (
+              <li key={code} className="relative border-l border-ring-accent/45 pl-4 before:absolute before:top-2 before:-left-[3px] before:size-1.5 before:rounded-full before:bg-customer-secondary">
+                <p className="font-medium">{code === "STORE_PICKUP" ? "Changed to Store pickup" : labels[code]}</p>
+                <p className="text-customer-muted">
                   <time dateTime={occurredAt}>{formatTime.format(new Date(occurredAt))}</time> (Vietnam time)
                 </p>
               </li>
@@ -84,10 +104,8 @@ export function AccountOrderTimelinePanel({ orderId, buttonClass, panelClass }: 
           </ol>
         )}
       </div>
-      <button type="button" className={buttonClass + " mt-3 disabled:cursor-default disabled:opacity-60"}
-        disabled={view.state === "loading"} onClick={() => void readActivity()}>
-        {view.state === "ready" ? "Refresh order activity" : "View order activity"}
-      </button>
-    </section>
+      {view.state === "error" && !view.signIn && <button type="button" className={buttonClass} onClick={() => void readActivity()}>Try again</button>}
+      </OrderRecordGroup>
+    </div>
   );
 }

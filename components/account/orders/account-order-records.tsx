@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
+import { CreditCard, FileCheck2, FileText, type LucideIcon } from "lucide-react";
 import { AccountDocumentDownload } from "@/components/account/account-document-download";
 import { ConsentWithdrawal } from "@/components/account/consent-withdrawal";
+import { OrderPayOsPayment, type PaymentConfirmation } from "@/components/account/order-pay-os-payment";
 import type { AccountOrderView } from "@/lib/account-orders";
 import { orderCustomerStatus } from "@/lib/orders/order-customer-status";
-import { OrderDisclosure, orderMoney as money } from "./order-detail-layout";
-import { actionClass, primaryAction } from "./order-actions";
+import { OrderDisclosure, orderMoney as money, orderTime } from "./order-detail-layout";
+import { actionClass } from "./order-actions";
 import { openOrderTask } from "./order-gallery-navigation";
-export { actionClass, primaryAction } from "./order-actions";
+export { actionClass, primaryAction, secondaryAction } from "./order-actions";
 
 export const orderDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
-export const orderTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
+export { orderTime } from "./order-detail-layout";
 const knownLabels = new Map(Object.entries({
   DELIVERY: "Home delivery", PICKUP: "Store pickup", PAYOS: "PayOS",
   P1: "Initial payment", DEPOSIT_P1: "Initial payment", P2: "Production payment", MILESTONE_P2: "Production payment",
@@ -56,25 +58,40 @@ function LineItems({ items, currency }: {
   );
 }
 
-function Records<T>({ title, record, empty, children }: {
-  title: string;
-  record: { state: "ready"; value: T } | { state: "absent" | "unavailable" };
-  empty: string;
-  children: (value: T) => ReactNode;
+export function OrderRecordGroup({ title, icon: Icon, children }: {
+  title: string; icon: LucideIcon; children: ReactNode;
 }) {
-  return (
-    <OrderDisclosure title={title}>
-      {record.state === "unavailable" ? <p className="mt-2 text-sm">This section is temporarily unavailable.</p>
-        : record.state === "ready" && (!Array.isArray(record.value) || record.value.length) ? children(record.value)
-        : <p className="mt-2 text-sm">{empty}</p>}
-    </OrderDisclosure>
-  );
+  return <div className="min-w-0 rounded-xl border border-customer-border/40 bg-customer-surface px-4 py-3 sm:px-5">
+    <h3 className="flex items-center gap-2.5 text-sm font-semibold text-customer-ink">
+      <Icon size={17} className="shrink-0 text-customer-secondary" aria-hidden />{title}
+    </h3>
+    {children}
+  </div>;
 }
 
-export function NextPayment({ record, refresh, emphasized = true }: {
-  record: AccountOrderView["nextPayment"]; refresh: () => void; emphasized?: boolean;
+function Records<T>({ title, record, children, icon, defaultOpen }: {
+  title: string;
+  record: { state: "ready"; value: T } | { state: "absent" | "unavailable" };
+  children: (value: T) => ReactNode;
+  icon?: LucideIcon;
+  defaultOpen?: boolean;
 }) {
-  if (record.state === "absent") return null;
+  if (record.state === "absent" || (record.state === "ready" && Array.isArray(record.value) && record.value.length === 0)) return null;
+  const content = record.state === "unavailable" ? <p className="mt-2 text-sm">This section is temporarily unavailable.</p>
+    : record.state === "ready" && children(record.value);
+  return icon ? <OrderRecordGroup title={title} icon={icon}>{content}</OrderRecordGroup>
+    : <OrderDisclosure title={title} defaultOpen={defaultOpen} borderless>{content}</OrderDisclosure>;
+}
+
+export function NextPayment({ orderId, record, refresh, emphasized = true, onPaymentConfirmed }: {
+  orderId: string; record: AccountOrderView["nextPayment"]; refresh: () => void; emphasized?: boolean;
+  onPaymentConfirmed?: (payment: PaymentConfirmation) => void;
+}) {
+  if (record.state === "absent" || (record.state === "ready" && record.value.amountDue <= 0)) return null;
+  if (record.state === "ready" && record.value.canPay && record.value.currency === "VND") {
+    return <OrderPayOsPayment key={orderId} scope="account" orderId={orderId} due={record.value}
+      emphasized={emphasized} onAccessExpired={refresh} onOrderUpdated={refresh} onPaymentConfirmed={onPaymentConfirmed} />;
+  }
   return (
     <section className={emphasized ? "border-t border-ring-accent/70 bg-ring-background-warm px-4 py-4 sm:px-5" : "border-t border-customer-border/35 py-4"}>
       <h2 className="font-serif text-2xl font-semibold">Next payment</h2>
@@ -87,14 +104,7 @@ export function NextPayment({ record, refresh, emphasized = true }: {
             {record.value.expiresAt && <Info caption="Payment deadline"><time dateTime={record.value.expiresAt}>{orderTime.format(new Date(record.value.expiresAt))}</time> (Vietnam time)</Info>}
             {record.value.pendingAttempt && <Info caption="Payment status">A payment is already in progress</Info>}
           </dl>
-          {record.value.amountDue > 0 && !record.value.canPay && (
-            <p className="mt-3 text-sm">Payment is currently unavailable for this stage.</p>
-          )}
-          {record.value.amountDue > 0 && record.value.canPay && record.value.currency === "VND" && (
-            <button type="button" className={`${emphasized ? primaryAction : actionClass} mt-3`} onClick={() => openOrderTask("payment")}>
-              Review payment
-            </button>
-          )}
+          <p className="mt-3 text-sm">Online payment is currently unavailable for this stage.</p>
         </>
       ) : <>
         <p className="mt-2 text-sm" role="status">The current payment amount is temporarily unavailable.</p>
@@ -111,8 +121,8 @@ export function OrderRecords({ result, openReceipt, openPayment, refresh, group,
   const quotes = result.quotes.state === "ready"
     ? { ...result.quotes, value: result.quotes.value.filter(({ id }) => id !== excludedQuote) } : result.quotes;
   return (
-    <div className="min-w-0">
-      {group === "personalization" && <><Records title="Personalization consent" record={result.consents} empty="No consent records are available.">
+    <div className="grid min-w-0 gap-2.5 empty:hidden">
+      {group === "personalization" && <><Records title="Personalization consent" record={result.consents} defaultOpen>
         {(consents) => (
           <ul className="mt-2 grid divide-y divide-ring-primary/12">
             {consents.map((consent, index) => (
@@ -126,7 +136,7 @@ export function OrderRecords({ result, openReceipt, openPayment, refresh, group,
           </ul>
         )}
       </Records>
-      <Records title="Personalization sources" record={result.personalizationSources} empty="No personalization sources are available.">
+      <Records title="Personalization sources" record={result.personalizationSources}>
         {(sources) => (
           <ul className="mt-2 grid divide-y divide-ring-primary/12">
             {sources.map((source, index) => (
@@ -139,7 +149,7 @@ export function OrderRecords({ result, openReceipt, openPayment, refresh, group,
         )}
       </Records></>}
       {group === "payments" && !(excludedQuote && quotes.state === "ready" && !quotes.value.length) &&
-        <Records title="Quote history" record={quotes} empty="No published quotes are available.">
+        <Records title="Quote history" record={quotes} icon={FileText}>
         {(quotes) => (
           <ul className="mt-2 grid divide-y divide-ring-primary/12">
             {quotes.map((quote) => (
@@ -153,7 +163,7 @@ export function OrderRecords({ result, openReceipt, openPayment, refresh, group,
           </ul>
         )}
       </Records>}
-      {group === "documents" && <Records title="Final confirmations" record={result.confirmations} empty="No final confirmations are available.">
+      {group === "documents" && <Records title="Final confirmations" record={result.confirmations} icon={FileCheck2}>
         {(confirmations) => (
           <ul className="mt-2 grid divide-y divide-ring-primary/12">
             {confirmations.map((confirmation) => (
@@ -166,7 +176,7 @@ export function OrderRecords({ result, openReceipt, openPayment, refresh, group,
           </ul>
         )}
       </Records>}
-      {group === "payments" && <Records title="Payment activity" record={result.payments} empty="No payment transactions are available.">
+      {group === "payments" && <Records title="Payment activity" record={result.payments} icon={CreditCard}>
         {(payments) => (
           <ul className="mt-2 grid divide-y divide-ring-primary/12">
             {payments.map((payment) => (
@@ -188,7 +198,7 @@ export function OrderRecords({ result, openReceipt, openPayment, refresh, group,
           </ul>
         )}
       </Records>}
-      {group === "documents" && <Records title="Invoice summary" record={result.invoice} empty="An invoice summary is not available yet.">
+      {group === "documents" && <Records title="Invoice summary" record={result.invoice} icon={FileText}>
         {(invoice) => (
           <>
             <p className="mt-2 text-sm font-medium wrap-anywhere">{invoice.invoiceNo} · {orderDate.format(new Date(invoice.issuedAt))}</p>

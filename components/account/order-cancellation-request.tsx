@@ -4,7 +4,7 @@ import { useOrderWritesBlocked } from "./orders/order-write-scope";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { OrderCancellationStatus } from "@/components/account/order-cancellation-status";
-import { destructiveAction, secondaryAction } from "./orders/order-actions";
+import { secondaryAction } from "./orders/order-actions";
 import { Button } from "@/components/ui/button";
 import type { AccountOrderView } from "@/lib/account-orders";
 import {
@@ -127,7 +127,11 @@ export function OrderCancellationRequest({ actor, orderId, orderStatus, current,
                 <button type="button" className={secondaryAction} disabled={busy} onClick={() => setOpened(false)}>Keep order</button>
               </div>
             </form>
-          ) : <button type="button" className={destructiveAction} onClick={() => setOpened(true)}>Request cancellation</button>}
+          ) : <Button type="button" variant="customer-secondary" size="customer" disabled={writesBlocked}
+            className="border-customer-error/45 text-customer-error hover:bg-customer-error/5 active:bg-customer-error/10"
+            onClick={() => setOpened(true)}>
+            Request cancellation
+          </Button>}
         </section>
       )}
     </>

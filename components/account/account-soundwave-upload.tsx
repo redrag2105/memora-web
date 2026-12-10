@@ -59,7 +59,7 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
 
   useEffect(() => () => { active.current?.abort(); attempt.current = null; }, []);
 
-  async function upload(file?: File, durationMs?: number, segmentStartMs?: number, origin?: z.infer<typeof soundwaveUploadOrigin>) {
+  async function upload(file?: File, durationMs?: number, origin?: z.infer<typeof soundwaveUploadOrigin>) {
     if (active.current || writesBlocked) return;
     if (!navigator.locks) {
       setError("Use a browser that supports secure upload coordination.");
@@ -83,7 +83,7 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
           const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
           initiated = true;
           const offer = soundwaveOfferSchema.parse(await submit({
-            action: "initiate", orderId, ringId: anchor.id, contentType, sizeBytes: file.size, sha256, durationMs, segmentStartMs, origin,
+            action: "initiate", orderId, ringId: anchor.id, contentType, sizeBytes: file.size, sha256, durationMs, origin,
           }, signal));
           pending = { file: file.slice(0, file.size, contentType), offer, stored: false };
           attempt.current = pending;
@@ -133,7 +133,7 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
         <>
           {sibling && <p className="mb-4 text-sm text-customer-muted">Rings {anchor.itemNo} and {sibling.itemNo} share this recording. You’ll choose each engraving separately after processing.</p>}
           <SoundWaveSourceInput pending={pending || canRetry || writesBlocked} onDirty={onDirty}
-            onConfirm={({ durationMs, startMs, file, origin }) => void upload(file, durationMs, startMs, origin)} />
+            onConfirm={({ durationMs, file, origin }) => void upload(file, durationMs, origin)} />
         </>
       )}
       {pending && <p role="status" className="mt-3 text-sm">{status === "preparing" ? "Preparing audio…" : status === "uploading" ? "Uploading recording…" : "Confirming upload…"}</p>}
