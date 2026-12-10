@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import type { CartDesignSeed } from "@/lib/catalog/cart-design";
 import { gemstoneChoices } from "@/lib/catalog/gemstone-selection";
 import { PublicRingEstimate, type PublicRingStudioStep, type StudioRingProgress } from "@/components/collection/public-ring-estimate";
@@ -11,11 +10,19 @@ import { studioGrid, studioSteps, studioViewport, studioWorkspace, StudioConfigu
 import { StudioNavigation } from "./editorial/studio-navigation";
 import { StudioActions, StudioReview, type StudioReviewRing } from "./editorial/studio-review";
 import { StudioProductStage } from "./editorial/studio-product-stage";
+import { StudioRemoveRing, type StudioRemoval } from "./editorial/studio-remove-ring";
 import { PublishedRingPicker, type StudioSavedRing } from "./published-ring-picker";
 import { addStudioCartRings, flyToStudioCart, prepareStudioCheckout, type StudioCartReceipt } from "./studio-cart-add";
 
 type RingItem = { id: string } & ({ ring: StudioRing; saved?: never } | { saved: StudioSavedRing; ring?: never });
 type ConfirmedRing = StudioCartReceipt & { certificateIds: string[] };
+const initialId = "initial-ring";
+
+function withoutRing<T>(records: Record<string, T>, id: string) {
+  const result = { ...records };
+  delete result[id];
+  return result;
+}
 
 function certificatesFor(selection?: StudioRingProgress["selection"]) {
   return selection ? gemstoneChoices(selection).flatMap(({ certifiedGemstoneId }) => certifiedGemstoneId ? [certifiedGemstoneId] : []) : [];
@@ -24,13 +31,14 @@ function certificatesFor(selection?: StudioRingProgress["selection"]) {
 export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
   initialRing: StudioRing; collectionHref: string; edit?: { scope: "guest" | "account"; seed: CartDesignSeed };
 }) {
-  const [items, setItems] = useState<RingItem[]>([{ id: "first", ring: initialRing }]);
-  const [activeId, setActiveId] = useState("first");
+  const [items, setItems] = useState<RingItem[]>([{ id: initialId, ring: initialRing }]);
+  const liveIds = useRef(new Set([initialId]));
+  const [activeId, setActiveId] = useState(initialId);
   const [stepsByRing, setStepsByRing] = useState<Record<string, PublicRingStudioStep>>({});
   const [progress, setProgress] = useState<Record<string, StudioRingProgress & { displayEstimate?: number }>>({});
   const [receipts, setReceipts] = useState<Record<string, ConfirmedRing>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [removeOpen, setRemoveOpen] = useState(false);
+  const [removal, setRemoval] = useState<StudioRemoval>();
   const [cartStatus, setCartStatus] = useState<{ text: string; error?: boolean }>();
   const [pendingCount, setPendingCount] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -84,7 +92,7 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
   const activeEstimate = activeReview.estimate ?? activeProgress?.displayEstimate;
 
   const updateProgress = useCallback((id: string, state: StudioRingProgress) => {
-    setProgress((previous) => ({ ...previous,
+    setProgress((previous) => !liveIds.current.has(id) ? previous : ({ ...previous,
       [id]: { ...state, displayEstimate: state.selection?.estimatedPrice ?? (state.estimating ? previous[id]?.displayEstimate : undefined) },
     }));
   }, []);
@@ -103,31 +111,24 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
   }
 
   function addSecondRing(ring: { ring: StudioRing } | { saved: StudioSavedRing }) {
-    if (edit || savingRef.current || checkCart || items.length !== 1) return;
+    if (edit || savingRef.current || checkCart || liveIds.current.size !== 1 ||
+        ("saved" in ring && ring.saved.draftId === activeReview.receipt?.draftId)) return;
     const id = crypto.randomUUID();
+    liveIds.current.add(id);
     setItems((previous) => previous.length === 1 ? [...previous, { id, ...ring }] : previous);
     setActiveId(id);
     setPickerOpen(false);
   }
 
-  function removeSecondRing() {
-    const second = items[1];
-    if (!second || savingRef.current || checkCart) return;
-    setItems((previous) => previous.slice(0, 1));
-    setProgress(({ [second.id]: discarded, ...remaining }) => {
-      void discarded;
-      return remaining;
-    });
-    setReceipts(({ [second.id]: discarded, ...remaining }) => {
-      void discarded;
-      return remaining;
-    });
-    setStepsByRing(({ [second.id]: discarded, ...remaining }) => {
-      void discarded;
-      return remaining;
-    });
-    if (activeId === second.id) setActiveId(items[0].id);
-    setRemoveOpen(false);
+  function removeRing(id: string) {
+    if (edit || savingRef.current || checkCart || liveIds.current.size !== 2 || !liveIds.current.delete(id)) return;
+    const remaining = Array.from(liveIds.current)[0];
+    setItems((previous) => previous.filter((item) => item.id !== id));
+    setProgress((previous) => withoutRing(previous, id));
+    setReceipts((previous) => withoutRing(previous, id));
+    setStepsByRing((previous) => withoutRing(previous, id));
+    setActiveId((previous) => previous === id ? remaining : previous);
+    setRemoval(undefined);
     setCartStatus(undefined);
   }
 
@@ -141,6 +142,7 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
     if (cartIconRef.current) flyToStudioCart(button, cartIconRef.current);
     let failed = false;
     void addStudioCartRings(unsaved, (id, receipt) => {
+      if (!liveIds.current.has(id)) return;
       const certificateIds = certificatesFor(unsaved.find((entry) => entry.id === id)?.selection);
       setReceipts((previous) => ({ ...previous, [id]: { ...receipt, certificateIds } }));
       setPendingCount((count) => count - 1);
@@ -199,7 +201,6 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
     ready: activeReview.locked ? "Saved in cart" : "Check your design",
   };
   const canManage = !edit && !saving && !checkCart;
-  const secondSaved = Boolean(reviewItems[1]?.receipt);
   const actionLabel = openingCheckout ? "Opening checkout…" : edit ? (saving ? "Saving changes…" : "Save changes") : "Continue to checkout";
   function restoreHeaderFocus() {
     const pressed = pickerTriggerRef.current;
@@ -211,16 +212,19 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
     <StudioHeader back={{ href: collectionHref, label: edit ? "Back to cart" : "Collection" }}
       cart={cartHref} cartRef={cartIconRef} count={cartCount} activeId={active.id} busy={saving} showRings={!edit}
       rings={reviewItems.map(({ id, name, locked, estimate }) => ({
-        id, name, status: locked ? "saved in cart" : estimate === undefined ? "needs review" : "estimate ready",
+        id, name, saved: locked, status: locked ? "saved in cart" : estimate === undefined ? "needs review" : "estimate ready",
       }))}
       onSelect={(id) => setActiveId(id)}
       onAdd={canManage && items.length === 1 ? () => {
         pickerTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setPickerOpen(true);
       } : undefined}
-      onRemove={canManage && items.length === 2 ? () => {
-        pickerTriggerRef.current = document.querySelector('[data-studio-header] [aria-label="Ring options"]');
-        setRemoveOpen(true);
+      onRemove={canManage && items.length === 2 ? (id) => {
+        const index = reviewItems.findIndex((review) => review.id === id);
+        const ring = reviewItems[index];
+        if (!ring || savingRef.current) return;
+        pickerTriggerRef.current = document.querySelector('[data-studio-header] [aria-label="Manage rings"]');
+        setRemoval({ id, number: index + 1, name: ring.name, saved: ring.locked });
       } : undefined} />
     <div className={`flex-1 ${studioGrid} ${studioWorkspace}`}>
       <StudioNavigation current={current} values={values} locked={activeReview.locked} busy={saving} onSelect={(step) => goTo(step)} />
@@ -244,19 +248,9 @@ export function PublishedRingDesigner({ initialRing, collectionHref, edit }: {
         {current === "ready" && <StudioReview rings={reviewItems} busy={saving || checkCart} onEdit={(id, step) => goTo(step, id, true)} />}
       </StudioConfiguration>
     </div>
-    {pickerOpen && <PublishedRingPicker chapter={initialRing.chapter} excludeDraftId={receipts.first?.draftId}
+    {pickerOpen && <PublishedRingPicker chapter={active.ring?.chapter} excludeDraftId={activeReview.receipt?.draftId}
       onClose={() => setPickerOpen(false)} restoreFocus={restoreHeaderFocus}
       onPick={(ring) => addSecondRing({ ring })} onPickSaved={(saved) => addSecondRing({ saved })} />}
-    <Dialog open={removeOpen} onOpenChange={setRemoveOpen}>
-      <DialogContent className="border-ring-primary/20 bg-ring-background p-6"
-        onCloseAutoFocus={(event) => { event.preventDefault(); restoreHeaderFocus(); }}>
-        <DialogTitle className="font-serif text-2xl">Remove Ring 02 from Studio?</DialogTitle>
-        <DialogDescription>{secondSaved ? "Ring 02 will still be available in your cart." : "The unsaved selections for Ring 02 will be discarded."}</DialogDescription>
-        <div className="flex justify-end gap-2">
-          <button type="button" className="min-h-11 border border-ring-primary/25 px-4 text-sm" onClick={() => setRemoveOpen(false)}>Keep ring</button>
-          <button type="button" className="min-h-11 bg-ring-primary px-4 text-sm text-ring-background" onClick={removeSecondRing}>Remove ring</button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <StudioRemoveRing target={removal} disabled={!canManage} onConfirm={removeRing} onClose={() => setRemoval(undefined)} restoreFocus={restoreHeaderFocus} />
   </main>;
 }

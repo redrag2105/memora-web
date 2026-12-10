@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "audit:studio-assets": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/audit-studio-assets.mjs",
     "dev": "next dev --hostname localhost -p 5176",
     "build": "next build",
     "postbuild": "node -e \"const fs = require('node:fs'); for (const file of ['.env', '.env.production']) fs.rmSync('.next/standalone/' + file, { force: true })\"",

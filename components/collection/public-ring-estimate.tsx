@@ -75,7 +75,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
   const [engravingCodes, setEngravingCodes] = useState<Partial<Record<EngravingExampleKind, string>>>({});
   const engravingKind = personalizationPackage === "SOUNDWAVE" ? "soundwave" : personalizationPackage === "FINGERPRINT" ? "fingerprint" : undefined;
   const engravingEndpoint = engravingKind ? `/api/engraving-examples/${engravingKind}` : undefined;
-  const styles = useCatalogRequest(engravingEndpoint);
+  const styles = useCatalogRequest(engravingEndpoint ? `${engravingEndpoint}?view=styles` : undefined);
   const styleSet = useMemo(() => engravingKind ? parseStudioEngravingStyles(engravingKind, styles.data) : undefined, [engravingKind, styles.data]);
   const chosenStyle = studioEngravingStyle(styleSet, engravingKind ? engravingCodes[engravingKind] : undefined);
   const sample = useCatalogRequest(engravingEndpoint && chosenStyle ? `${engravingEndpoint}?sample=${encodeURIComponent(chosenStyle.code)}` : undefined,
@@ -138,7 +138,6 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
   const planResult = useCatalogRequest(priceEndpoint && packages.length ? priceEndpoint : undefined,
     JSON.stringify({ ...priceReference, personalizationPackage: packages.includes("NONE") ? "NONE" : packages[0], maintenancePlan: retailCarePlanCode }));
   const quote = useMemo(() => studioEstimateSchema.safeParse(estimate.data).data, [estimate.data]);
-  const planFee = quote?.carePlan?.fee ?? studioEstimateSchema.safeParse(planResult.data).data?.carePlan?.fee;
   const planUnpriced = (planResult.data as { code?: string } | undefined)?.code === "plan-unpriced";
   const selectedPlanUnpriced = includeCarePlan && (estimate.data as { code?: string } | undefined)?.code === "plan-unpriced";
   const fingerprintQuote = useCatalogRequest(packages.includes("FINGERPRINT") ? priceEndpoint : undefined,
@@ -146,9 +145,9 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
   const soundWaveQuote = useCatalogRequest(packages.includes("SOUNDWAVE") ? priceEndpoint : undefined,
     JSON.stringify({ ...priceReference, personalizationPackage: "SOUNDWAVE" }));
   function packageFee(result: typeof fingerprintQuote, kind: PublicRingPackage) {
-    const fee = (personalizationPackage === kind ? quote?.breakdown.personalizationFee : undefined) ??
+    const fee = (quoteMatches && personalizationPackage === kind ? quote?.breakdown.personalizationFee : undefined) ??
       studioEstimateSchema.safeParse(result.data).data?.breakdown.personalizationFee;
-    return fee === undefined ? undefined : fee > 0 ? `+${formatVND(fee)}` : "Included";
+    return fee === undefined ? (result.loading ? "Loading price…" : "Price unavailable") : fee > 0 ? `+${formatVND(fee)}` : "Included";
   }
   const quotedStones = useMemo(() => quote ? gemstoneChoices(quote) : [], [quote]);
   const quoteMatches = Boolean(canEstimate && !estimate.loading && quote && personalizationPackage &&
@@ -156,6 +155,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
     stones.every((stone) => stone.kind !== "certified" || quotedStones.some((quoted) => quoted.slotNumber === stone.slotNumber && quoted.price === stone.price)) &&
     quote.carePlan?.code === (includeCarePlan ? retailCarePlanCode : undefined) &&
     (personalizationPackage !== "NONE" || quote.breakdown.personalizationFee === 0));
+  const planFee = (quoteMatches ? quote?.carePlan?.fee : undefined) ?? studioEstimateSchema.safeParse(planResult.data).data?.carePlan?.fee;
   const estimateError = estimate.error ?? (estimate.data !== undefined && !quoteMatches ? (selectedPlanUnpriced
     ? "Remove the care plan to get a current estimate." : unavailable) : undefined);
   const issue = !variant ? "Choose an available material." : variant.inStock === false ? "This material is out of stock. Choose another material."
@@ -244,6 +244,10 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, onConfigur
       return <PublishedPersonalizationPanel value={personalizationPackage ? bioByPackage[personalizationPackage] : undefined}
         allowed={packages.map((item) => bioByPackage[item])}
         prices={{ none: "Included", fingerprint: packageFee(fingerprintQuote, "FINGERPRINT"), soundwave: packageFee(soundWaveQuote, "SOUNDWAVE") }}
+        retryPrices={fingerprintQuote.error || soundWaveQuote.error ? () => {
+          if (fingerprintQuote.error) fingerprintQuote.refresh();
+          if (soundWaveQuote.error) soundWaveQuote.refresh();
+        } : undefined}
         engraving={engraving && engravingKind ? {
           preview: engraving, styles: styleSet?.options, selected: chosenStyle?.code,
           select: (code) => setEngravingCodes((current) => ({ ...current, [engravingKind]: code })),

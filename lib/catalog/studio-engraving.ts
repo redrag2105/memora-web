@@ -26,9 +26,9 @@ export function parseStudioEngravingStyles(kind: EngravingExampleKind, data: unk
     new Set(result.options.map(({ code }) => code)).size !== result.options.length) return undefined;
   const options = result.options.filter(({ code }) => studioSampleUrl(kind, code))
     .map(({ code }) => ({ code, name: labels[kind][code] }));
-  return options.some(({ code }) => code === result.defaultCode) ? { defaultCode: result.defaultCode, options } : undefined;
+  return options.length ? { defaultCode: result.defaultCode, options } : undefined;
 }
 
 export function studioEngravingStyle(styles: ReturnType<typeof parseStudioEngravingStyles>, code?: string) {
-  return styles?.options.find((style) => style.code === code) ?? styles?.options.find((style) => style.code === styles.defaultCode);
+  return styles?.options.find((style) => style.code === code) ?? styles?.options.find((style) => style.code === styles.defaultCode) ?? styles?.options[0];
 }

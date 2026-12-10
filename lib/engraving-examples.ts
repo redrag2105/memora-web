@@ -37,6 +37,19 @@ function parseOption(value: unknown): EngravingExample {
 }
 
 export function parseEngravingExamples(kind: EngravingExampleKind, envelope: unknown): EngravingExamples {
+  return readExamples(kind, envelope, parseOption);
+}
+
+export function parseEngravingStyleList(kind: EngravingExampleKind, envelope: unknown) {
+  return readExamples(kind, envelope, (value: unknown) => {
+    if (!isRecord(value) || typeof value.code !== "string" || !value.code.trim() || typeof value.name !== "string" || !value.name.trim()) {
+      throw new Error("Invalid engraving style");
+    }
+    return { code: value.code, name: value.name };
+  });
+}
+
+function readExamples<T extends { code: string }>(kind: EngravingExampleKind, envelope: unknown, readOption: (option: unknown) => T) {
   if (!isRecord(envelope) || !isRecord(envelope.data)) {
     throw new Error("Invalid engraving examples payload");
   }
@@ -46,7 +59,7 @@ export function parseEngravingExamples(kind: EngravingExampleKind, envelope: unk
   if (typeof defaultCode !== "string" || !Array.isArray(items)) {
     throw new Error("Missing engraving examples or default");
   }
-  const options = items.map(parseOption);
+  const options = items.map(readOption);
   if (new Set(options.map(({ code }) => code)).size !== options.length ||
       !options.some(({ code }) => code === defaultCode)) {
     throw new Error("Invalid engraving example codes");

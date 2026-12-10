@@ -1,4 +1,4 @@
-import { ENGRAVING_EXAMPLE_ENDPOINTS, parseEngravingExamples } from "@/lib/engraving-examples";
+import { ENGRAVING_EXAMPLE_ENDPOINTS, parseEngravingExamples, parseEngravingStyleList } from "@/lib/engraving-examples";
 import { studioSampleLimit, studioSampleUrl } from "@/lib/catalog/studio-engraving";
 import { readCachedMemoraCatalog } from "@/lib/memora-public-api";
 
@@ -26,14 +26,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
   }
 
   try {
-    const sample = new URL(request.url).searchParams.get("sample");
+    const query = new URL(request.url).searchParams;
+    const sample = query.get("sample");
     if (sample !== null) {
       const url = studioSampleUrl(kind, sample);
       if (!url) return Response.json({ error: "Unknown engraving sample." }, { status: 404 });
       return Response.json(await readStudioSample(url), { headers: { "Cache-Control": "public, max-age=900" } });
     }
     const response = await readCachedMemoraCatalog(ENGRAVING_EXAMPLE_ENDPOINTS[kind]);
-    return Response.json(parseEngravingExamples(kind, response), { headers: { "Cache-Control": "public, max-age=90" } });
+    const examples = query.get("view") === "styles" ? parseEngravingStyleList(kind, response) : parseEngravingExamples(kind, response);
+    return Response.json(examples, { headers: { "Cache-Control": "public, max-age=90" } });
   } catch {
     return Response.json({ error: "Engraving examples are temporarily unavailable." }, { status: 502 });
   }

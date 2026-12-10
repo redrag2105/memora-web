@@ -7,6 +7,8 @@ import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import type { StudioEngravingPreview, StudioEngravingStyle } from "@/lib/catalog/studio-engraving";
 import { StudioBenefitPreview } from "../studio-benefit-preview";
 
+const priceRail = "max-w-[52%] shrink-0 text-right text-sm font-medium text-ring-primary tabular-nums wrap-anywhere";
+
 type EngravingSelectorProps = {
   preview: StudioEngravingPreview;
   styles?: StudioEngravingStyle[];
@@ -38,7 +40,7 @@ function EngravingSelector({ preview, styles, selected, select, retry }: Engravi
 }
 
 export function PublishedPersonalizationPanel({ value, allowed, prices, onPackage, memory, onMemory, care, onCare, planFee,
-  planLoading, planUnpriced, retryPlan, engraving }: {
+  planLoading, planUnpriced, retryPlan, retryPrices, engraving }: {
   value?: BioOption;
   allowed: BioOption[];
   prices: Partial<Record<BioOption, string>>;
@@ -51,42 +53,43 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
   planLoading: boolean;
   planUnpriced: boolean;
   retryPlan?: () => void;
+  retryPrices?: () => void;
   engraving?: EngravingSelectorProps;
 }) {
-  return <div className="space-y-6">
+  return <div className="space-y-3">
     <div role="group" aria-label="Personalization package">
-      {BIO_OPTIONS.filter(({ id }) => allowed.includes(id)).map(({ id, label, description }) => <div key={id}>
+      {BIO_OPTIONS.filter(({ id }) => allowed.includes(id)).map(({ id, label }) => <div key={id}>
         <StudioOption selected={value === id} onSelect={() => onPackage(id)}>
-          <span className="min-w-0 flex-1">{id === "fingerprint" ? "Fingerprint" : label}
-            <span className="mt-1 block text-xs font-normal text-shop-muted">{description}</span>
-          </span>
-          {prices[id] && <span className="shrink-0 text-right text-xs tabular-nums text-shop-muted">{prices[id]}</span>}
+          <span className="min-w-0 flex-1 wrap-anywhere">{id === "fingerprint" ? "Fingerprint" : label}</span>
+          <span className={priceRail}>{prices[id] ?? "Price unavailable"}</span>
         </StudioOption>
         {id === engraving?.preview.kind && <EngravingSelector {...engraving} />}
       </div>)}
+      {retryPrices && <button type="button" onClick={retryPrices} className={buttonVariants({ variant: "customer-tertiary", size: "customer" })}>Retry package prices</button>}
     </div>
     {(value === "fingerprint" || value === "soundwave") && <>
-      <section aria-label="Included benefits" className="space-y-3 border-t border-ring-primary/15 pt-4">
-        <h3 className="font-serif text-xl">Included benefits</h3>
-        <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
-          <input type="checkbox" className="mt-1 size-4 shrink-0 accent-ring-primary" checked={memory}
+      <section aria-label="Included benefits" className="border-b border-ring-primary/15 px-2 pb-2">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+          <input type="checkbox" className="size-4 shrink-0 accent-ring-primary" checked={memory}
             onChange={(event) => onMemory(event.currentTarget.checked)} />
-          <span><strong className="block">{value === "soundwave" ? "Digital Memory with WebAR" : "Digital Memory"}</strong>
-            <span className="text-shop-muted">Included with your package.</span></span>
+          <span className="min-w-0 flex-1 font-medium">{value === "soundwave" ? "Digital Memory with WebAR" : "Digital Memory"}</span>
+          <span className={priceRail}>Included</span>
         </label>
-        <StudioBenefitPreview kind={value === "soundwave" ? "ar" : "memory"} />
+        <div className="pl-7"><StudioBenefitPreview kind={value === "soundwave" ? "ar" : "memory"} /></div>
       </section>
     </>}
-    <section aria-label="Optional care" className="space-y-3 border-t border-ring-primary/15 pt-4">
-      <h3 className="font-serif text-xl">Optional care</h3>
-      <label className="flex min-h-11 items-start gap-3 text-sm">
-        <input type="checkbox" className="mt-1 size-4 shrink-0 accent-ring-primary" checked={care}
+    <section aria-label="Optional care" className="px-2">
+      <label className="flex min-h-11 items-center gap-3 text-sm">
+        <input type="checkbox" className="size-4 shrink-0 accent-ring-primary" checked={care}
           disabled={!care && planFee === undefined} onChange={(event) => onCare(event.currentTarget.checked)} />
-        <span><strong className="block">{retailCarePlanLabel}</strong>
-          {(planFee !== undefined || !planLoading) && <span role="status" className="block">{planFee !== undefined ? `+${formatVND(planFee)}`
-            : planUnpriced ? "Price not published yet" : "Price unavailable"}</span>}
-          <span className="mt-1 block text-shop-muted">Up to two services per 12 months, starting after handover.</span></span>
+        <span className="min-w-0 flex-1 font-medium">{retailCarePlanLabel}</span>
+        <span className={priceRail} role="status">{planFee !== undefined ? (planFee === 0 ? "Included" : `+${formatVND(planFee)}`)
+          : planLoading ? "Loading price…" : planUnpriced ? "Price not published" : "Price unavailable"}</span>
       </label>
+      <details className="pl-7 text-sm">
+        <summary className="flex min-h-11 cursor-pointer items-center font-medium hover:text-shop-muted">Plan coverage</summary>
+        <p className="pb-2 text-shop-muted">Up to two services per 12 months, starting after handover.</p>
+      </details>
       {retryPlan && <button type="button" onClick={retryPlan} className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })}>Retry plan price</button>}
     </section>
   </div>;

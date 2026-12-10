@@ -17,27 +17,40 @@ const placement = z.object({
     FINGERPRINT: z.object({ default: artworkPlacement }).optional() }),
 });
 
-export function bindStudioEngraving(scene: Object3D, templateCode: string, kind: EngravingExampleKind) {
+export type EngravingPreviewFailure = "MISSING_ENGRAVING_SURFACE" | "AMBIGUOUS_SURFACE" | "UNSUPPORTED_MATERIAL" |
+  "HIDDEN_SURFACE" | "INVALID_PLACEMENT_METADATA" | "TEMPLATE_MISMATCH" | "MISSING_UV" | "INVALID_UV_PLACEMENT" |
+  "ARTWORK_OUT_OF_BOUNDS" | "UNSUPPORTED_SVG" | "TEXTURE_DECODE_FAILED";
+
+export type EngravingPreviewResult = { status: "shown" } | { status: "unavailable"; reason: EngravingPreviewFailure };
+type Surface = { mesh: Mesh; center: readonly [number, number]; size: readonly [number, number]; rotation: number;
+  bounds: readonly [number, number, number, number] };
+
+export function inspectStudioEngraving(scene: Object3D, templateCode: string, kind: EngravingExampleKind):
+  { surface: Surface; reason?: never } | { surface?: never; reason: EngravingPreviewFailure } {
   const candidates: Object3D[] = [];
   scene.traverse((node) => { if (node.userData.memora_role === "engrave_surface") candidates.push(node); });
   const [mesh] = candidates;
-  if (candidates.length !== 1 || !(mesh instanceof Mesh) || !(mesh.material instanceof MeshStandardMaterial) || !mesh.material.visible) return undefined;
-  for (let parent: Object3D | null = mesh; parent; parent = parent.parent) if (!parent.visible) return undefined;
+  if (!mesh) return { reason: "MISSING_ENGRAVING_SURFACE" };
+  if (candidates.length !== 1) return { reason: "AMBIGUOUS_SURFACE" };
+  if (!(mesh instanceof Mesh) || !(mesh.material instanceof MeshStandardMaterial)) return { reason: "UNSUPPORTED_MATERIAL" };
+  if (!mesh.material.visible) return { reason: "HIDDEN_SURFACE" };
+  for (let parent: Object3D | null = mesh; parent; parent = parent.parent) if (!parent.visible) return { reason: "HIDDEN_SURFACE" };
   const raw: unknown = mesh.userData.memora_engrave_json;
   let asset: z.infer<typeof placement> | undefined;
-  try { if (typeof raw === "string" && raw.length <= 65_536) asset = placement.safeParse(JSON.parse(raw)).data; } catch { return undefined; }
-  if (!asset || asset.template_id !== templateCode || asset.engrave_surface.node !== mesh.name ||
-      asset.engrave_surface.uv.name !== mesh.userData.memora_uv_map) return undefined;
+  try { if (typeof raw === "string" && raw.length <= 65_536) asset = placement.safeParse(JSON.parse(raw)).data; } catch { /* Invalid extras. */ }
+  if (!asset || asset.engrave_surface.node !== mesh.name || asset.engrave_surface.uv.name !== mesh.userData.memora_uv_map) return { reason: "INVALID_PLACEMENT_METADATA" };
+  if (asset.template_id !== templateCode) return { reason: "TEMPLATE_MISMATCH" };
   let matchingNames = 0;
   scene.traverse((node) => { if (node.name === mesh.name) matchingNames += 1; });
   const uv = mesh.geometry.getAttribute("uv");
-  if (matchingNames !== 1 || !uv || uv.itemSize !== 2 || uv.count !== mesh.geometry.getAttribute("position")?.count) return undefined;
+  if (matchingNames !== 1) return { reason: "AMBIGUOUS_SURFACE" };
+  if (!uv || uv.itemSize !== 2 || uv.count < 3 || uv.count !== mesh.geometry.getAttribute("position")?.count) return { reason: "MISSING_UV" };
   const design = kind === "soundwave" ? asset.packages.SOUNDWAVE?.fixed : asset.packages.FINGERPRINT?.default;
-  if (!design) return undefined;
+  if (!design) return { reason: "INVALID_PLACEMENT_METADATA" };
   const { mm_per_uv_unit: unit, uv_origin_mm: origin } = asset.engrave_surface.uv;
   const mm = design.center_mm ?? design.center;
   const point = design.center_uv ?? (mm && origin ? [(mm[0] - origin[0]) / unit, (mm[1] - origin[1]) / unit] : undefined);
-  if (!point) return undefined;
+  if (!point) return { reason: "INVALID_PLACEMENT_METADATA" };
   const center = [point[0], 1 - point[1]] as const;
   const size = typeof design.size_mm === "number" ? [design.size_mm / unit, design.size_mm / unit] as const
     : [design.size_mm[0] / unit, design.size_mm[1] / unit] as const;
@@ -48,9 +61,23 @@ export function bindStudioEngraving(scene: Object3D, templateCode: string, kind:
     minV = Math.min(minV, v); maxV = Math.max(maxV, v);
   }
   if (!(minU >= -0.001 && minV >= -0.001 && maxU <= 1.001 && maxV <= 1.001 &&
-      center[0] > minU && center[0] < maxU && center[1] > minV && center[1] < maxV && size[0] <= 1 && size[1] <= 1)) return undefined;
-  // The GLB's V axis runs opposite to the published authoring coordinates.
-  return { mesh, center, size, rotation: -design.rotation_deg * Math.PI / 180 };
+      center[0] > minU && center[0] < maxU && center[1] > minV && center[1] < maxV && size[0] <= 1 && size[1] <= 1)) return { reason: "INVALID_UV_PLACEMENT" };
+  return { surface: { mesh, center, size, rotation: -design.rotation_deg * Math.PI / 180, bounds: [minU, minV, maxU, maxV] } };
+}
+
+export function bindStudioEngraving(scene: Object3D, templateCode: string, kind: EngravingExampleKind) {
+  return inspectStudioEngraving(scene, templateCode, kind).surface;
+}
+
+export function fitEngravingFootprint({ center, size, rotation, bounds }: Omit<Surface, "mesh">, aspect: number) {
+  if (!Number.isFinite(aspect) || aspect <= 0) return undefined;
+  const width = Math.min(size[0], size[1] * aspect), height = width / aspect;
+  const halfU = (width * Math.abs(Math.cos(rotation)) + height * Math.abs(Math.sin(rotation))) / 2;
+  const halfV = (width * Math.abs(Math.sin(rotation)) + height * Math.abs(Math.cos(rotation))) / 2;
+  const tolerance = 1 / 1024;
+  if (center[0] - halfU < bounds[0] - tolerance || center[0] + halfU > bounds[2] + tolerance ||
+      center[1] - halfV < bounds[1] - tolerance || center[1] + halfV > bounds[3] + tolerance) return undefined;
+  return { width, height };
 }
 
 const svgNamespace = "http://www.w3.org/2000/svg";
@@ -115,18 +142,59 @@ async function decode(svg: string, signal: AbortSignal) {
   }
 }
 
-export async function makeStudioEngraving(svg: string, surface: NonNullable<ReturnType<typeof bindStudioEngraving>>, signal: AbortSignal) {
-  const sample = sanitizeSample(svg);
-  const image = await decode(sample.svg, signal);
+// Rasterize the actual UV triangles, including holes and non-rectangular boundaries.
+const islandMasks = new WeakMap<Surface["mesh"]["geometry"], Uint8ClampedArray>();
+const textureSize = 1024;
+function coversArtwork(ctx: CanvasRenderingContext2D, mesh: Mesh) {
+  const geo = mesh.geometry;
+  let mask = islandMasks.get(geo);
+  if (!mask) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = textureSize;
+    const painter = canvas.getContext("2d");
+    if (!painter) return false;
+    const uv = geo.getAttribute("uv"), index = geo.index;
+    const path = new Path2D();
+    for (let i = 0; i + 2 < (index?.count ?? uv.count); i += 3) {
+      const [a, b, c] = index ? [index.getX(i), index.getX(i + 1), index.getX(i + 2)] : [i, i + 1, i + 2];
+      const ax = uv.getX(a), ay = uv.getY(a), bx = uv.getX(b), by = uv.getY(b), cx = uv.getX(c), cy = uv.getY(c);
+      path.moveTo(ax * textureSize, ay * textureSize);
+      if ((bx - ax) * (cy - ay) < (by - ay) * (cx - ax)) {
+        path.lineTo(cx * textureSize, cy * textureSize); path.lineTo(bx * textureSize, by * textureSize);
+      } else {
+        path.lineTo(bx * textureSize, by * textureSize); path.lineTo(cx * textureSize, cy * textureSize);
+      }
+      path.closePath();
+    }
+    painter.fill(path);
+    mask = painter.getImageData(0, 0, textureSize, textureSize).data;
+    islandMasks.set(geo, mask);
+  }
+  const artwork = ctx.getImageData(0, 0, textureSize, textureSize).data;
+  let ink = 0, clipped = 0;
+  for (let i = 3; i < artwork.length; i += 4) {
+    ink += artwork[i];
+    clipped += artwork[i] * (1 - mask[i] / 255);
+  }
+  return ink > 0 && clipped / ink <= 0.02;
+}
+
+export async function makeStudioEngraving(svg: string, surface: Surface, signal: AbortSignal) {
+  let sample;
+  try { sample = sanitizeSample(svg); } catch { return { reason: "UNSUPPORTED_SVG" as const }; }
+  const fit = fitEngravingFootprint(surface, sample.aspect);
+  if (!fit) return { reason: "ARTWORK_OUT_OF_BOUNDS" as const };
+  let image;
+  try { image = await decode(sample.svg, signal); } catch { return { reason: "TEXTURE_DECODE_FAILED" as const }; }
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 1024;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Texture canvas unavailable");
-  const width = Math.min(surface.size[0], surface.size[1] * sample.aspect) * canvas.width;
-  const height = width / sample.aspect;
+  canvas.width = canvas.height = textureSize;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return { reason: "TEXTURE_DECODE_FAILED" as const };
+  const width = fit.width * textureSize, height = fit.height * textureSize;
   ctx.translate(surface.center[0] * canvas.width, surface.center[1] * canvas.height);
   ctx.rotate(surface.rotation);
   ctx.drawImage(image, -width / 2, -height / 2, width, height);
+  if (!coversArtwork(ctx, surface.mesh)) return { reason: "ARTWORK_OUT_OF_BOUNDS" as const };
   ctx.globalCompositeOperation = "source-in";
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = "white";
@@ -138,6 +206,7 @@ export async function makeStudioEngraving(svg: string, surface: NonNullable<Retu
     depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false });
   const overlay = new Mesh(surface.mesh.geometry, material);
   return {
+    reason: undefined,
     apply: () => surface.mesh.add(overlay),
     dispose() { overlay.removeFromParent(); material.dispose(); texture.dispose(); },
   };

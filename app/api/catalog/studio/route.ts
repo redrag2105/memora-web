@@ -1,6 +1,6 @@
 import { publicCatalogMaterialCodeSchema, publicRingTemplateIdSchema } from "@/lib/catalog/public-catalog";
 import { studioChapterSchema } from "@/lib/catalog/studio-retail";
-import { loadPublishedCollectionPieceMaterial, loadPublishedRing, loadPublishedRingAsset, loadStudioCollections, loadStudioRing } from "@/server/catalog/published-ring";
+import { loadPublishedCollectionPieceMaterial, loadPublishedRing, loadPublishedRingAsset, loadStudioCollections, loadStudioRing, refreshPublishedRingAsset } from "@/server/catalog/published-ring";
 
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
@@ -24,8 +24,9 @@ export async function GET(request: Request) {
       return Response.json({ error: "This ring is unavailable." }, { status: 404 });
     }
     if (part === "model") {
-      const asset = await loadPublishedRingAsset(ring);
-      return asset ? Response.json(asset) : Response.json({ error: "The 3D preview is temporarily unavailable." }, { status: 502 });
+      const asset = await (query.get("fresh") === "1" ? refreshPublishedRingAsset(ring) : loadPublishedRingAsset(ring));
+      return asset ? Response.json(asset, { headers: { "Cache-Control": "no-store" } })
+        : Response.json({ error: "The 3D preview is temporarily unavailable." }, { status: 502 });
     }
     const selected = await loadStudioRing(ring, chapter, material ?? collection?.material.materialCode,
       { skipModel: part === "gemstones", fresh: part === "gemstones" });

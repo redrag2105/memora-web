@@ -7,7 +7,7 @@ import { Box3, Color, Group, Mesh, MeshStandardMaterial, Sphere, Spherical, Vect
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { normalizeRingObject } from "@/components/3d/prepare-ring-model";
 import { bindStudioGemstoneSlots, isGemstoneSetting, showStudioGemstone } from "@/components/3d/studio-gemstone-model";
-import { bindStudioEngraving, makeStudioEngraving } from "@/components/3d/studio-engraving";
+import { inspectStudioEngraving, makeStudioEngraving, type EngravingPreviewResult } from "@/components/3d/studio-engraving";
 import { classifySurfaceMesh } from "@/components/shop-3d/biometric-default-textures";
 import type { GemstoneAnchorMetadata, GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
 import type { StudioEngravingArtwork } from "@/lib/catalog/studio-engraving";
@@ -43,7 +43,7 @@ type StudioModelLook = {
   onGemstoneStatus?: (status: GemstonePreviewResult[]) => void;
   artwork?: StudioEngravingArtwork;
   templateCode?: string;
-  onEngravingStatus?: (shown: boolean) => void;
+  onEngravingStatus?: (result: EngravingPreviewResult) => void;
 };
 
 function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, onBounds,
@@ -105,21 +105,25 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   }, [slots, gemstones, onGemstoneStatus, invalidate]);
 
   const kind = artwork?.kind;
-  const engraving = useMemo(() => studio && templateCode && kind ? bindStudioEngraving(group, templateCode, kind) : undefined,
+  const engraving = useMemo(() => studio && templateCode && kind ? inspectStudioEngraving(group, templateCode, kind) : undefined,
     [group, studio, templateCode, kind]);
   useLayoutEffect(() => {
     if (!artwork) return;
-    if (!engraving) { onEngravingStatus?.(false); return; }
+    if (!engraving?.surface) { onEngravingStatus?.({ status: "unavailable", reason: engraving?.reason ?? "MISSING_ENGRAVING_SURFACE" }); return; }
     const controller = new AbortController();
     let dispose: (() => void) | undefined;
-    void makeStudioEngraving(artwork.sampleSvg, engraving, controller.signal).then((preview) => {
+    void makeStudioEngraving(artwork.sampleSvg, engraving.surface, controller.signal).then((preview) => {
+      if (preview.reason) {
+        if (!controller.signal.aborted) onEngravingStatus?.({ status: "unavailable", reason: preview.reason });
+        return;
+      }
       if (controller.signal.aborted) { preview.dispose(); return; }
       preview.apply();
       dispose = preview.dispose;
       invalidate();
-      onEngravingStatus?.(true);
+      onEngravingStatus?.({ status: "shown" });
     }, () => {
-      if (!controller.signal.aborted) onEngravingStatus?.(false);
+      if (!controller.signal.aborted) onEngravingStatus?.({ status: "unavailable", reason: "TEXTURE_DECODE_FAILED" });
     });
     return () => { controller.abort(); dispose?.(); invalidate(); };
   }, [artwork, engraving, invalidate, onEngravingStatus]);

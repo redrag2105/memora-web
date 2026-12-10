@@ -33,6 +33,7 @@ export const loadPublishedRing = cache(async (id: string) => {
 export const loadPublishedRingAsset = cache((ring: PublicRingTemplate) => {
   return readPublicRingModel(ring, readCachedMemoraCatalog).catch(() => undefined);
 });
+export const refreshPublishedRingAsset = (ring: PublicRingTemplate) => readPublicRingModel(ring, readMemoraPublicApi);
 export async function loadPublishedRingModel(ring: PublicRingTemplate) {
   return (await loadPublishedRingAsset(ring))?.modelUrl;
 }

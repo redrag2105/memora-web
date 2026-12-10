@@ -1,12 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { Orbit, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
+import type { EngravingPreviewResult } from "@/components/3d/studio-engraving";
 import { StudioModelLoading } from "@/components/shop-3d/studio-model-loading";
 import { buttonVariants } from "@/components/ui/button";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
@@ -14,6 +15,7 @@ import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
 import type { GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
 import type { StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
 import { studioAssetSchema, type StudioRing } from "@/lib/catalog/studio-retail";
+import { needsStudioAsset, studioModelResource, type StudioModelAsset } from "@/lib/catalog/studio-model-resource";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 
 gsap.registerPlugin(useGSAP);
@@ -33,28 +35,26 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
   gemstones?: readonly GemstonePreview[];
   engraving?: StudioEngravingPreview;
 }) {
-  const originalMetadata = ring?.gemstoneAnchorMetadata;
-  const needsModel = ring && (!ring.modelUrl || !originalMetadata ||
-    originalMetadata.state === "missing" || originalMetadata.state === "invalid");
-  const model = useCatalogRequest(needsModel
-    ? `/api/catalog/studio?ring=${ring.templateId}&part=model` : undefined);
+  const endpoint = ring ? `/api/catalog/studio?ring=${ring.templateId}&part=model` : undefined;
+  const model = useCatalogRequest(ring && needsStudioAsset(ring) ? endpoint : undefined);
   const assetData = useMemo(() => studioAssetSchema.safeParse(model.data).data, [model.data]);
-  const modelUrl = ring?.modelUrl ?? assetData?.modelUrl;
-  const mappingVersion = ring?.mappingVersion ?? assetData?.mappingVersion;
-  const matchesAsset = assetData?.modelUrl === modelUrl && assetData?.mappingVersion === mappingVersion;
-  const gemstoneAnchorMetadata = (matchesAsset ? assetData?.gemstoneAnchorMetadata : undefined) ?? originalMetadata;
-  const [attempt, setAttempt] = useState(0);
-  const [retrying, setRetrying] = useState(false);
+  const requestKey = JSON.stringify([ringId, ring?.modelUrl, ring?.mappingVersion]);
+  const [retry, setRetry] = useState<{ key: string; attempt: number; asset?: StudioModelAsset; pending?: AbortSignal }>();
+  const retryState = retry?.key === requestKey ? retry : undefined;
+  const attempt = retryState?.attempt ?? 0;
+  const retrying = retryState?.pending && !retryState.pending.aborted;
+  const { modelUrl, mappingVersion, gemstoneAnchorMetadata } = studioModelResource(ring, retryState?.asset ?? assetData) ?? {};
+  const manual = useRef<AbortController>(null);
   const [asset, setAsset] = useState<{ url?: string; attempt: number; status: "ready" | "failed" }>();
   const [gemstoneResult, setGemstoneResult] = useState<{ key: object; results: GemstonePreviewResult[] }>();
-  const [engravingResult, setEngravingResult] = useState<{ key: object; shown: boolean }>();
+  const [engravingResult, setEngravingResult] = useState<{ key: object; result: EngravingPreviewResult }>();
   const [autoRotate, setAutoRotate] = useState(false);
   const [command, setCommand] = useState<StudioViewCommand>();
   const preview = useRef<HTMLDivElement>(null);
   const currentAsset = asset?.url === modelUrl && asset?.attempt === attempt ? asset : undefined;
   const ready = currentAsset?.status === "ready";
   const failed = currentAsset?.status === "failed";
-  const modelFailed = failed || (!modelUrl && !model.loading && Boolean(model.error || model.data !== undefined));
+  const modelFailed = failed || (!modelUrl && !model.loading && Boolean(model.error || model.data !== undefined || attempt));
   const onReady = useCallback(() => setAsset({ url: modelUrl, attempt, status: "ready" }), [modelUrl, attempt]);
   const onUnavailable = useCallback(() => setAsset({ url: modelUrl, attempt, status: "failed" }), [modelUrl, attempt]);
   const gemstoneKey = useMemo(() => ({ ringId, gemstones, modelUrl, mappingVersion, gemstoneAnchorMetadata, attempt }),
@@ -62,9 +62,9 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
   const onGemstoneStatus = useCallback((results: NonNullable<typeof gemstoneResult>["results"]) =>
     setGemstoneResult({ key: gemstoneKey, results }), [gemstoneKey]);
   const artwork = engraving?.status === "ready" ? engraving.artwork : undefined;
-  const engravingKey = useMemo(() => ({ ringId, modelUrl, attempt, artwork }), [ringId, modelUrl, attempt, artwork]);
-  const onEngravingStatus = useCallback((shown: boolean) => setEngravingResult({ key: engravingKey, shown }), [engravingKey]);
-  const engravingShown = engravingResult?.key === engravingKey ? engravingResult.shown : undefined;
+  const engravingKey = useMemo(() => ({ ringId, modelUrl, mappingVersion, attempt, artwork }), [ringId, modelUrl, mappingVersion, attempt, artwork]);
+  const onEngravingStatus = useCallback((result: EngravingPreviewResult) => setEngravingResult({ key: engravingKey, result }), [engravingKey]);
+  const engravingStatus = engravingResult?.key === engravingKey ? engravingResult.result : undefined;
   const results = ready && gemstoneResult?.key === gemstoneKey ? gemstoneResult.results : [];
   const visible = gemstones?.filter(({ slotNumber }) => results.some((result) => result.slotNumber === slotNumber && result.status !== "unavailable")) ?? [];
   const missing = results.some(({ status }) => status === "unavailable");
@@ -84,17 +84,26 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
     return () => window.clearTimeout(timeout);
   }, [failed, modelUrl, onUnavailable, ready]);
 
+  useLayoutEffect(() => () => manual.current?.abort(), [requestKey]);
+
   async function retryModel() {
-    if (!modelUrl) { model.refresh(); return; }
-    setRetrying(true);
+    if (!endpoint || (manual.current && !manual.current.signal.aborted)) return;
+    const controller = new AbortController();
+    manual.current = controller;
+    setRetry({ key: requestKey, attempt, asset: retryState?.asset, pending: controller.signal });
+    let fresh: StudioModelAsset | undefined;
+    try {
+      const response = await fetch(`${endpoint}&fresh=1`, { cache: "no-store", credentials: "omit",
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]) });
+      if (response.ok) fresh = studioAssetSchema.safeParse(await response.json()).data;
+    } catch { /* The last known resource is still a fallback. */ }
     try {
       const { clearStudioModelLoad } = await import("@/components/collection/public-ring-canvas");
-      clearStudioModelLoad(modelUrl);
-      setAttempt((current) => current + 1);
-    } catch {
-      onUnavailable();
-    } finally {
-      setRetrying(false);
+      const url = fresh?.modelUrl ?? modelUrl;
+      if (url && !controller.signal.aborted) clearStudioModelLoad(url);
+    } catch { /* Remount the loading boundary on the next attempt. */ } finally {
+      if (manual.current === controller) manual.current = null;
+      if (!controller.signal.aborted) setRetry({ key: requestKey, attempt: attempt + 1, asset: fresh ?? retryState?.asset });
     }
   }
 
@@ -104,7 +113,9 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
     { label: "Reset view", Icon: RotateCcw, action: "reset" },
   ] as const;
   const controlClass = buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "border-customer-border/45 bg-customer-surface/65" });
-  return <figure id="studio-3d-preview" aria-label={`3D product stage for ${name}`} data-preview-diagnostics={debug} className="m-0 flex min-h-0 min-w-0 scroll-mt-3 flex-col">
+  return <figure id="studio-3d-preview" aria-label={`3D product stage for ${name}`} data-preview-diagnostics={debug}
+    data-engraving-diagnostic={process.env.NODE_ENV === "development" && engravingStatus?.status === "unavailable" ? engravingStatus.reason : undefined}
+    className="m-0 flex min-h-0 min-w-0 scroll-mt-3 flex-col">
     <div className="relative h-[clamp(10.5rem,27dvh,23rem)] min-h-0 min-w-0 min-[768px]:[@media(min-height:560px)]:h-auto min-[768px]:[@media(min-height:560px)]:flex-1">
       {retrying || (!modelUrl && model.loading) ? <StudioModelLoading forceShow /> : modelFailed ?
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-5 text-center">
@@ -153,8 +164,8 @@ export function StudioProductStage({ ringId, ring, saved, name, material, gemsto
         {ready && Boolean(gemstones?.length) && !results.length && <span>Applying gemstone preview…</span>}
         {ready && missing && !model.loading && <span>{visible.length ? "3D preview unavailable for some selected gemstones."
           : gemstones?.length === 1 ? "3D preview unavailable for this gemstone." : "3D preview unavailable for the selected gemstones."}</span>}
-        {ready && engraving && <span>{engravingShown && artwork ? `${artwork.kind === "soundwave" ? "SoundWave" : "Fingerprint"} · ${artwork.name} · Illustrative engraving`
-          : engravingShown === false ? "3D engraving preview unavailable for this design."
+        {ready && engraving && <span>{engravingStatus?.status === "shown" && artwork ? `${artwork.kind === "soundwave" ? "SoundWave" : "Fingerprint"} · ${artwork.name} · Illustrative engraving`
+          : engravingStatus?.status === "unavailable" ? "3D engraving preview unavailable for this design."
             : engraving.status === "unavailable" ? "Engraving sample unavailable." : "Applying engraving preview…"}</span>}
       </p>
     </figcaption>

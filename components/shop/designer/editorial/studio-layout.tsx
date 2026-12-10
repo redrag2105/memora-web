@@ -7,7 +7,7 @@ import gsap from "gsap";
 import { ArrowLeft, Ellipsis, Plus, ShoppingBag } from "lucide-react";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { buttonVariants } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { cn } from "@/lib/utils";
 import type { PublicRingStudioStep } from "@/components/collection/public-ring-estimate";
@@ -35,14 +35,15 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
   cart: string;
   cartRef: Ref<HTMLAnchorElement>;
   count: number;
-  rings: { id: string; name: string; status: string }[];
+  rings: { id: string; name: string; status: string; saved: boolean }[];
   activeId: string;
   busy: boolean;
   showRings: boolean;
   onSelect: (id: string) => void;
   onAdd?: () => void;
-  onRemove?: () => void;
+  onRemove?: (id: string) => void;
 }) {
+  const openingRemoval = useRef(false);
   return <header data-studio-header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-ring-primary/15 px-3 sm:px-6 min-[1120px]:min-h-18">
     <Link href={back.href} aria-label={back.label} className={cn(headerLink, "justify-self-start px-2")}>
       <ArrowLeft size={17} aria-hidden /><span className="hidden min-[375px]:inline">{back.label}</span>
@@ -61,9 +62,18 @@ export function StudioHeader({ back, cart, cartRef, count, rings, activeId, busy
           <Plus size={15} aria-hidden /> Add second ring
         </button>}
         {onRemove && <DropdownMenu>
-          <DropdownMenuTrigger type="button" aria-label="Ring options" title="Ring options" className={ringOptions}><Ellipsis size={19} /></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={onRemove}>Remove Ring 02 from Studio</DropdownMenuItem>
+          <DropdownMenuTrigger type="button" aria-label="Manage rings" title="Manage rings" className={ringOptions}><Ellipsis size={19} /></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-1.5rem))] p-2 motion-reduce:animate-none"
+            onCloseAutoFocus={(event) => { if (openingRemoval.current) event.preventDefault(); openingRemoval.current = false; }}>
+            <DropdownMenuLabel className="text-xs tracking-wide text-shop-muted uppercase">Manage rings</DropdownMenuLabel>
+            {rings.map(({ id, name, saved }, index) => <DropdownMenuItem key={id} className="min-h-12 gap-3 border-t border-ring-primary/10 px-2 py-2"
+              aria-label={`Remove Ring 0${index + 1}, ${name}`} onSelect={() => { openingRemoval.current = true; onRemove(id); }}>
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                <span className="block text-xs font-semibold">Ring 0{index + 1}</span><span className="block">{name}</span>
+                <span className="block text-xs text-shop-muted">{saved ? "Saved in cart" : "In progress"}</span>
+              </span>
+              <span className="shrink-0 text-customer-error">Remove</span>
+            </DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>}
       </div>}
