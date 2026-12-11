@@ -1,35 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Check, ScanLine } from "lucide-react";
-import { accountPrimaryButton, accountTextButton } from "@/components/account/account-form";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { memoryArReadiness, type MemoryArScan } from "@/lib/memory-recipient";
 import type { z } from "zod";
+import { MemoryLensEntry, MemoryLensStatus, MemoryLensViewport, type LensPoint, type LensStatus } from "./memory-lens-view";
+import styles from "./memory-lens.module.css";
 
-type Point = { x: number; y: number };
-type WorkerResponse = { kind: "ready" | "unavailable" } | { kind: "frame"; corners?: Point[] };
-type Status = "preparing" | "permission" | "scanning" | "matched" | "complete" | "unavailable" | "camera" | "unsupported" | "expired" | "access" | "unrecognized";
-const messages: Record<Status, string> = {
-  preparing: "Preparing the reference image…",
-  permission: "Allow camera access in your browser to scan the ring.",
-  scanning: "Hold the engraving close and steady. Tilt the ring slightly to reduce glare.",
-  matched: "Engraving recognized.",
-  complete: "Engraving recognized.",
-  unavailable: "AR is not ready for this memory. You can still open the shared content.",
-  camera: "Camera access is unavailable. Check your browser permissions or return to the memory.",
-  unsupported: "This browser cannot open the AR scanner. You can still view the memory.",
-  expired: "The AR link expired. Reopen the memory for a fresh link.",
-  access: "AR access changed. Reopen the shared memory to check access.",
-  unrecognized: "The engraving could not be recognized. Try again in softer light or return to the memory.",
-};
+type WorkerResponse = { kind: "ready" | "unavailable" } | { kind: "frame"; corners?: LensPoint[] };
 
-function CameraScan({ scan }: { scan: MemoryArScan }) {
+function CameraScan({ scan, release, expired, onReveal }: {
+  scan: MemoryArScan; release: RefObject<(() => void) | null>; expired: boolean; onReveal: () => void;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const [run, setRun] = useState(0);
-  const [status, setStatus] = useState<Status>("preparing");
-  const [corners, setCorners] = useState<Point[]>();
+  const [status, setStatus] = useState<LensStatus>("preparing");
+  const [corners, setCorners] = useState<LensPoint[]>();
   const [aspect, setAspect] = useState(4 / 3);
 
   useEffect(() => {
@@ -43,10 +31,13 @@ function CameraScan({ scan }: { scan: MemoryArScan }) {
     let timeout: number | undefined;
     let hits = 0;
     let matched = false;
-    let last: Point[] | undefined;
+    let openingCamera = false;
+    let last: LensPoint[] | undefined;
+    let displayedAspect = 0;
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d", { willReadFrequently: true });
     function stop() {
+      if (signal.aborted) return;
       controller.abort();
       window.clearTimeout(nextFrame);
       window.clearTimeout(expiry);
@@ -55,7 +46,8 @@ function CameraScan({ scan }: { scan: MemoryArScan }) {
       stream?.getTracks().forEach((track) => track.stop());
       if (camera) camera.srcObject = null;
     }
-    function fail(reason: Status) {
+    release.current = stop;
+    function fail(reason: LensStatus) {
       if (signal.aborted) return;
       stop();
       setCorners(undefined);
@@ -72,14 +64,17 @@ function CameraScan({ scan }: { scan: MemoryArScan }) {
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
-        setAspect(width / height);
       }
+      const nextAspect = camera.videoWidth / camera.videoHeight;
+      if (nextAspect !== displayedAspect) { displayedAspect = nextAspect; setAspect(nextAspect); }
       context.drawImage(camera, 0, 0, width, height);
       const frame = context.getImageData(0, 0, width, height);
       worker?.postMessage({ kind: "frame", frame }, [frame.data.buffer]);
     }
     async function openCamera() {
-      if (signal.aborted || !camera) return;
+      if (signal.aborted || !camera || openingCamera || stream) return;
+      if (Date.now() >= scan.expiresAt) { fail("expired"); return; }
+      openingCamera = true;
       setStatus("permission");
       try {
         const available = await navigator.mediaDevices.getUserMedia({ audio: false,
@@ -97,6 +92,7 @@ function CameraScan({ scan }: { scan: MemoryArScan }) {
       } catch { fail("camera"); }
     }
     async function prepare() {
+      if (Date.now() >= scan.expiresAt) { fail("expired"); return; }
       if (!navigator.mediaDevices?.getUserMedia || !context || typeof Worker === "undefined" || typeof createImageBitmap !== "function") {
         fail("unsupported");
         return;
@@ -152,75 +148,77 @@ function CameraScan({ scan }: { scan: MemoryArScan }) {
     return () => {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", stop);
+      if (release.current === stop) release.current = null;
       stop();
     };
-  }, [run, scan]);
+  }, [run, scan, release]);
 
-  const loading = status === "preparing" || status === "permission";
-  const live = status === "scanning" || status === "matched";
+  const current = expired ? "expired" : status;
+  const retry = current === "camera" || current === "unrecognized" ? () => {
+    if (Date.now() >= scan.expiresAt) return;
+    setStatus("preparing");
+    setRun((previous) => previous + 1);
+  } : undefined;
   return <>
-    <div className="relative mx-auto max-w-full overflow-hidden rounded-lg bg-customer-ink/95"
-      style={{ aspectRatio: aspect, width: `min(100%, calc(48dvh * ${aspect}))` }}>
-      <video ref={video} autoPlay muted playsInline aria-label="Ring camera preview"
-        className={`absolute inset-0 size-full object-contain ${live ? "visible" : "invisible"}`} />
-      {loading && <Skeleton className="absolute inset-0 size-full rounded-lg" />}
-      {live && corners && <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute inset-0 size-full">
-        <polygon points={corners.map(({ x, y }) => `${x * 1000},${y * 1000}`).join(" ")}
-          stroke="#f5d799" strokeWidth="2" fill="#f5d79922" vectorEffect="non-scaling-stroke" />
-      </svg>}
-      {!live && !loading && (status === "complete"
-        ? <Check aria-hidden="true" className="absolute top-1/2 left-1/2 size-9 -translate-1/2 text-white/80" />
-        : <ScanLine aria-hidden="true" className="absolute top-1/2 left-1/2 size-9 -translate-1/2 text-white/50" />)}
-    </div>
-    <p role="status" className="min-h-10 leading-relaxed">{messages[status]}</p>
-    <div className="flex flex-wrap items-center gap-3">
-      <DialogClose asChild><button type="button" className={accountPrimaryButton}>Back to memory</button></DialogClose>
-      {(status === "camera" || status === "unrecognized") && Date.now() < scan.expiresAt &&
-        <button type="button" className={accountTextButton} onClick={() => { setStatus("preparing"); setRun(run + 1); }}>Try again</button>}
-    </div>
+    <MemoryLensViewport video={video} aspect={aspect} status={current} corners={corners} />
+    <MemoryLensStatus status={current} retry={retry} reveal={onReveal} />
   </>;
 }
 
-export function MemoryArScanner({ scan }: { scan: MemoryArScan }) {
+export function MemoryArScanner({ scan, onReveal }: { scan: MemoryArScan; onReveal: (view: string) => void }) {
   const [open, setOpen] = useState(false);
   const [expired, setExpired] = useState(false);
-  const [availability, setAvailability] = useState<"checking" | "access" | z.output<typeof memoryArReadiness>>("checking");
+  const [availability, setAvailability] = useState<"checking" | "access" | "unavailable" | z.output<typeof memoryArReadiness>>("checking");
+  const release = useRef<(() => void) | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => setExpired(true), Math.max(0, scan.expiresAt - Date.now()));
+    const timer = window.setTimeout(() => {
+      release.current?.();
+      setExpired(true);
+    }, Math.max(0, scan.expiresAt - Date.now()));
     fetch("/api/memory/invitation?view=ar-status", {
       cache: "no-store", credentials: "same-origin", redirect: "error", signal: controller.signal,
       headers: { "X-Memory-AR-View": scan.view },
     }).then(async (response) => {
       const status = response.ok ? memoryArReadiness.safeParse((await response.json()).status).data : undefined;
-      if (!controller.signal.aborted) setAvailability(status ?? ([401, 403, 404].includes(response.status) ? "access" : "pending"));
-    }).catch(() => { if (!controller.signal.aborted) setAvailability("pending"); });
+      if (!controller.signal.aborted) setAvailability(status ?? ([401, 403].includes(response.status) ? "access" : "unavailable"));
+    }).catch(() => { if (!controller.signal.aborted) setAvailability("unavailable"); });
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [scan]);
-  if (availability === "checking" && !expired) return <Skeleton className="mb-4 h-11 w-36" />;
+  if (availability === "checking" && !expired) return <MemoryLensEntry checking />;
   if (!open && (expired || availability !== "ready")) {
     const text = {
-      missing: "An AR target is not available for this memory yet.",
-      pending: "AR is still getting ready. You can view the memory below.",
-      quality: "This engraving cannot be scanned reliably. You can view the memory below.",
-      invalid: "The AR target could not be verified. You can view the memory below.",
-      expired: messages.expired,
-      access: messages.access,
-      checking: messages.preparing,
-      ready: messages.unavailable,
+      missing: "Scanning is unavailable for this memory.",
+      pending: "Scanning is still getting ready.",
+      quality: "This engraving cannot be scanned reliably.",
+      invalid: "Scanning is unavailable for this ring.",
+      expired: "Scanner link expired. Reopen the memory for a fresh link.",
+      access: "Scanner access changed. Reopen the memory to check access.",
+      unavailable: "Scanner unavailable. Reopen the memory to try again.",
+      checking: "Checking scanner availability…",
+      ready: "",
     };
     return <p className="mb-3 text-sm" role="status">{text[expired ? "expired" : availability]}</p>;
   }
-  return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild>
-      <button type="button" className={`${accountPrimaryButton} mb-4 inline-flex items-center gap-2`}>
-        <ScanLine aria-hidden="true" className="size-4" /> Open WebAR
-      </button>
-    </DialogTrigger>
-    {open && <DialogContent appearance="customer" className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
-      <DialogTitle className="pr-10 font-serif text-2xl">Scan your ring</DialogTitle>
-      <DialogDescription>Camera images stay on this device.</DialogDescription>
-      <CameraScan scan={scan} />
-    </DialogContent>}
+  return <Dialog open={open} onOpenChange={(next) => {
+    if (next && (availability !== "ready" || Date.now() >= scan.expiresAt)) return;
+    if (!next) release.current?.();
+    setOpen(next);
+  }}>
+    <MemoryLensEntry />
+    <DialogContent appearance="customer" showCloseButton={false} overlayClassName="bg-black/65"
+      className={`${styles.dialog} duration-250 data-closed:duration-180`}>
+      <header className={`${styles.header} flex min-w-0 items-center justify-between gap-2 pb-2`}>
+        <DialogTitle className="font-serif text-2xl leading-snug">Scan your ring</DialogTitle>
+        <DialogDescription className="sr-only">Camera images stay on this device.</DialogDescription>
+        <DialogClose asChild><Button size="customer-icon" variant="customer-icon" aria-label="Close scanner"
+          className="text-ring-background hover:bg-white/10 focus-visible:outline-ring-accent-soft"><X aria-hidden /></Button></DialogClose>
+      </header>
+      {open && <CameraScan scan={scan} release={release} expired={expired} onReveal={() => {
+        release.current?.();
+        if (Date.now() >= scan.expiresAt) { setExpired(true); return; }
+        onReveal(scan.view);
+      }} />}
+    </DialogContent>
   </Dialog>;
 }

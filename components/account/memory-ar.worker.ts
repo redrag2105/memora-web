@@ -1,4 +1,5 @@
 import { createMemoryArMatcher } from "../../lib/memory-ar-match.ts";
+import openCv from "@techstark/opencv-js";
 
 type ImageMessage = { kind: "reference" | "frame"; frame: ImageData };
 const scope = self as unknown as {
@@ -11,8 +12,8 @@ let invert = false;
 scope.onmessage = async ({ data }) => {
   try {
     if (data.kind === "reference") {
-      const opencvImport = await import("@techstark/opencv-js");
-      const cv = await (opencvImport.default ?? opencvImport);
+      // Await the package's runtime directly. Dynamic import can assimilate its thenable as a module namespace.
+      const cv = await openCv;
       matcher = createMemoryArMatcher(cv, data.frame);
       scope.postMessage({ kind: "ready" });
     } else if (matcher) {
