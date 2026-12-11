@@ -9,14 +9,19 @@ import { canStartOrderClaim } from "@/lib/account-claim-submission";
 import { productionAuthorizationStatus } from "@/lib/order-production-lock";
 import { canReviewDirectCancellation } from "@/lib/pre-production-cancellation";
 import { paidPreLockCancellationStatus, postLockCancellationOrderStatus } from "@/lib/order-cancellation";
-import { orderDesignProgress, orderQuoteToReview, orderRingReviewLabel } from "@/lib/orders/order-customer-status";
-import { OrderDetailLayout, OrderRingRow, OrderSection, OrderSupportActions, detailSection, quoteFinance } from "./order-detail-layout";
-import { actionClass, primaryAction, NextPayment, OrderRecords, label } from "./account-order-records";
+import { allEngravingsApproved, orderDesignProgress, orderQuoteToReview, orderRingReviewLabel } from "@/lib/orders/order-customer-status";
+import { OrderDetailLayout, OrderSection, OrderSupportActions, detailSection, quoteFinance } from "./order-detail-layout";
+import { actionClass, primaryAction, NextPayment, OrderRecords, label, personalizationLabels } from "./account-order-records";
+import { OrderRingThumbnail } from "./order-journal-row";
 import { OrderHandover, orderHasHandover } from "./order-handover";
 import { openOrderTask } from "./order-gallery-navigation";
 import { orderActionPresentation } from "@/lib/orders/order-action-presentation";
 import { OrderProductionWaitNotice } from "./order-production-wait";
 import { OrderPersonalization } from "./order-personalization";
+import { ArrowUpRight, BookHeart, ScanLine } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { StorefrontLink } from "@/components/ui/storefront-link";
+import { isMemoryOrderAfterDeposit, memoryPosterHref } from "@/lib/orders/memory-design-context";
 
 export function AccountOrderOverview({ result, back, heading, refresh, openRing, openPayment, openReceipt, soundwaveEnabled }: {
   result: AccountOrderView; back: ReactNode; heading: Ref<HTMLHeadingElement>; refresh: () => void;
@@ -27,7 +32,9 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   const [confirmation, setConfirmation] = useState<PaymentConfirmation>();
   const design = order.status === "DESIGN_IN_PROGRESS";
   const progress = design ? orderDesignProgress(result.rings) : undefined;
-  const designRing = progress?.ringId ?? result.rings[0]?.id;
+  const waitingForQuote = design && allEngravingsApproved(result.rings);
+  const memoryRings = isMemoryOrderAfterDeposit(order.status) ? result.rings.filter(({ memoryEnabled, personalizationPackage }) =>
+    memoryEnabled && (personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE")) : [];
   const activeCancellation = result.cancellation &&
     ["REQUESTED", "PROCESSING", "REFUND_PENDING"].includes(result.cancellation.status);
   const support = !activeCancellation && (Boolean(result.cancellation) || canReviewDirectCancellation(order.status, "account") ||
@@ -35,7 +42,9 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   const handover = orderHasHandover(order, result.storeHandoverStatusAvailable);
   const authorization = productionAuthorizationStatus.safeParse(order.status).success;
   const authorizationPending = order.status === "AWAITING_FINAL_CONFIRMATION";
-  const currentQuote = result.quotes.state === "ready" ? orderQuoteToReview(order.status, result.quotes.value) : undefined;
+  const currentQuote = result.quotes.state === "ready" ? orderQuoteToReview(order.status, result.quotes.value) ??
+    result.quotes.value.find(({ id, status }) => id === result.issuedP2QuoteId && status === "ISSUED") : undefined;
+  const payToConfirm = Boolean(result.issuedP2QuoteId);
   const { paymentPrimary, handoverFirst: priorityHandover } = orderActionPresentation({
     quote: Boolean(currentQuote), payment: result.nextPayment.state === "ready" && result.nextPayment.value.canPay &&
       result.nextPayment.value.currency === "VND" && result.nextPayment.value.amountDue > 0,
@@ -63,24 +72,30 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   const showHistory = result.quotes.state === "unavailable" || result.payments.state === "unavailable" ||
     (result.quotes.state === "ready" && result.quotes.value.some(({ id }) => id !== currentQuote?.id)) ||
     (result.payments.state === "ready" && result.payments.value.length > 0);
-  const showPayment = (result.nextPayment.state === "unavailable" && !confirmation) ||
-    (result.nextPayment.state === "ready" && result.nextPayment.value.amountDue > 0 && result.nextPayment.value.stage !== confirmation?.stage);
-  const priority = (confirmation || activeCancellation || currentQuote || showPayment || design || authorizationPending || priorityHandover || productionWait) ? <>
+  const showPayment = !payToConfirm && ((result.nextPayment.state === "unavailable" && !confirmation) ||
+    (result.nextPayment.state === "ready" && result.nextPayment.value.amountDue > 0 && result.nextPayment.value.stage !== confirmation?.stage));
+  const priority = (confirmation || activeCancellation || currentQuote || payToConfirm || showPayment || design || authorizationPending || priorityHandover || productionWait) ? <>
     {confirmation && <PaymentConfirmed payment={confirmation} />}
     {activeCancellation && <div id="order-support" className="scroll-mt-24">{cancellation}</div>}
     {productionWait && <OrderProductionWaitNotice wait={productionWait} />}
-    {currentQuote && <OrderSection id="current-quote" title="Review your final quote">
+    {waitingForQuote && <OrderSection id="current-quote" title="Your designs are approved" borderless>
+      <p className="text-sm leading-relaxed text-customer-muted">We’re preparing your final quote. Once it’s available, you can review the designs and confirm them with your P2 payment.</p>
+    </OrderSection>}
+    {currentQuote && <OrderSection id="current-quote" title={payToConfirm ? "Your design and final quote" : "Review your final quote"}>
       <p className="text-sm">{currentQuote.quoteNo} · Version {currentQuote.versionNo}</p>
-      <button type="button" className={`${primaryAction} mt-3`} onClick={() => openOrderTask("quote", currentQuote)}>Review quote</button>
+      {payToConfirm && <p className="mt-1 text-sm text-customer-muted">Paying P2 confirms your design and final quote.</p>}
+      <button type="button" className={`${primaryAction} mt-3`} onClick={() => openOrderTask("quote", currentQuote)}>
+        {payToConfirm ? "Review quote and pay P2" : "Review quote"}</button>
+    </OrderSection>}
+    {payToConfirm && !currentQuote && <OrderSection id="current-quote" title="Your design and final quote">
+      <p className="text-sm text-customer-muted">The current final quote could not be loaded.</p>
+      <button type="button" className={`${actionClass} mt-3`} onClick={refresh}>Retry quote</button>
     </OrderSection>}
     {showPayment && <NextPayment orderId={order.id} record={result.nextPayment} refresh={refresh} emphasized={paymentPrimary}
       onPaymentConfirmed={setConfirmation} />}
     {design && <OrderSection id="order-personalization" title="Personalization" borderless>
       <div className="grid min-w-0 gap-5">
         <OrderPersonalization key={order.id} {...{ result, refresh, soundwaveEnabled }} />
-        {designRing && <button type="button" className={`${primaryAction} w-fit`} onClick={() => openRing(designRing)}>
-          {result.rings.length > 1 ? "View ring designs" : "View ring design"}
-        </button>}
         <OrderRecords group="personalization" {...{ result, openPayment, openReceipt, refresh }} />
       </div>
     </OrderSection>}
@@ -89,26 +104,67 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   </> : undefined;
 
   return <OrderDetailLayout order={order} back={back} heading={heading} priority={priority} finance={finance} ringCount={result.rings.length} statusTitle={progress?.title}
+    personalized={result.rings.some(({ personalizationPackage }) => personalizationPackage && personalizationPackage !== "NONE") || design}
     links={[
       ...(result.rings.length ? [{ id: "order-rings", label: "Your rings" }] : []),
+      ...(memoryRings.length ? [{ id: "order-memory", label: "Digital Memory & WebAR" }] : []),
       ...(showHistory ? [{ id: "order-payments", label: "Payments & quotes" }] : []),
       ...(handover ? [{ id: "order-handover", label: "Receiving" }] : []),
       { id: "order-activity", label: "Documents & activity" },
       ...(support || activeCancellation ? [{ id: "order-support", label: "Order support" }] : []),
     ]}
     rings={result.rings.length > 0 && <OrderSection id="order-rings" title="Your rings">
-      <ul className="divide-y divide-customer-border/35">
-        {result.rings.map((ring) => <OrderRingRow key={ring.id} itemNo={ring.itemNo} name={ring.templateName} multiple={result.rings.length > 1}>
-          {ring.review && <span className="text-sm font-medium text-customer-muted">{orderRingReviewLabel(ring.review)}</span>}
-          {canStartOrderClaim(order) && <button type="button" className={actionClass} aria-label={`Start a claim for ring ${ring.itemNo}`}
-            onClick={() => openRing(ring.id, true)}>Start a claim</button>}
-        </OrderRingRow>)}
+      <ul className="divide-y divide-customer-border/45 rounded-xl border border-customer-border/55 bg-customer-surface/65 px-3 sm:px-5">
+        {result.rings.map((ring) => {
+          const review = orderRingReviewLabel(ring.review);
+          const configuration = [ring.materialName, ring.targetSize && `Size ${ring.targetSize}`,
+            ring.personalizationPackage && ring.personalizationPackage !== "NONE" && personalizationLabels[ring.personalizationPackage]].filter(Boolean).join(" · ");
+          return <li key={ring.id} className="grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] items-start gap-3 py-3.5 sm:grid-cols-[5rem_minmax(0,1fr)] sm:gap-4">
+            <OrderRingThumbnail design={ring.preview} materialName={ring.materialName} />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-customer-muted">
+                {result.rings.length > 1 && <span>Ring {String(ring.itemNo).padStart(2, "0")}</span>}
+                {review && <span className="rounded-full bg-ring-background-warm px-2 py-0.5 font-semibold text-ring-primary">{review}</span>}
+              </div>
+              <h3 className="mt-0.5 font-serif text-[1.4rem] leading-tight font-semibold wrap-anywhere sm:text-[1.6rem]">{ring.templateName}</h3>
+              {configuration && <p className="mt-1 text-sm leading-relaxed text-customer-muted">{configuration}</p>}
+              <div className="mt-1 flex flex-wrap gap-x-4">
+                <button type="button" className={actionClass} aria-label={`View design and versions for ${ring.templateName}, ring ${ring.itemNo}`}
+                  onClick={() => openRing(ring.id)}>Design &amp; versions <ArrowUpRight size={14} aria-hidden /></button>
+                {canStartOrderClaim(order) && <button type="button" className={actionClass} aria-label={`Start a claim for ring ${ring.itemNo}`}
+                  onClick={() => openRing(ring.id, true)}>Start a claim</button>}
+              </div>
+            </div>
+          </li>;
+        })}
       </ul>
-      {!design && designRing && <button type="button" className={`${actionClass} mt-3`} onClick={() => openRing(designRing)}>
-        {result.rings.length > 1 ? "View ring designs" : "View ring design"}
-      </button>}
     </OrderSection>}>
     {!priorityHandover && receiving}
+    {memoryRings.length > 0 && <OrderSection id="order-memory" title="Digital Memory & WebAR">
+      <div className="divide-y divide-customer-border/35">
+        {memoryRings.map((ring) => {
+          const card = result.memoryCards?.find(({ ringId }) => ringId === ring.id);
+          const active = card?.status === "ACTIVE";
+          const cardHref = card && `/account/memory?${new URLSearchParams({ card: card.cardId, order: order.id })}`;
+          const canDesign = card && (card.status === "ACTIVE" || card.status === "PENDING");
+          const note = active ? "Open this Memory to play it or scan your ring when WebAR is ready." : canDesign
+            ? "Design your poster now. WebAR opens after handover once the scan target is ready."
+            : "Your Memory card isn’t available yet.";
+          return <div key={ring.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="min-w-0"><p className="flex items-start gap-2 font-medium wrap-anywhere"><BookHeart aria-hidden size={17} className="mt-0.5 shrink-0" /> {ring.templateName}</p>
+              <p className="mt-1 text-sm text-customer-muted">{note}</p></div>
+            {canDesign && <div className="flex flex-wrap gap-2">
+              <Button asChild variant={active ? "customer-secondary" : "customer-primary"} size="customer">
+                <StorefrontLink href={memoryPosterHref(card.cardId, order.id)}>Design Memory poster <ArrowUpRight size={15} aria-hidden /></StorefrontLink>
+              </Button>
+              {active && cardHref && <Button asChild variant="customer-secondary" size="customer">
+                <StorefrontLink href={`${cardHref}#memory-experience`}><ScanLine aria-hidden /> Open Memory &amp; WebAR</StorefrontLink>
+              </Button>}
+            </div>}
+          </div>;
+        })}
+      </div>
+    </OrderSection>}
     {showHistory && <OrderSection id="order-payments" title="Payments & quotes">
       <OrderRecords group="payments" excludedQuote={currentQuote?.id} {...{ result, openPayment, openReceipt, refresh }} />
     </OrderSection>}

@@ -1,1 +1,10 @@
-export { OrdersRouteLoading as default } from "@/components/account/orders/order-gallery-loading";
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { OrdersRouteLoading } from "@/components/account/orders/order-gallery-loading";
+
+export default function Loading() {
+  const search = useSearchParams();
+  return <OrdersRouteLoading guest={search.get("view") === "guest"}
+    ringOrderId={search.get("ring") && !search.get("claim") ? search.get("order") ?? undefined : undefined} />;
+}

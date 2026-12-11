@@ -30,7 +30,8 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
   const query = !post && new Set(url.searchParams.keys()).size === url.searchParams.size
     ? orderPaymentQuery.safeParse(Object.fromEntries(url.searchParams)).data : undefined;
   const selectedOrder = input?.orderId ?? query?.order;
-  if (!selectedOrder) return respond({ error: "Select an order and review its payment amount." }, 400);
+  const expectedQuote = input?.quote ?? query?.quote;
+  if (!selectedOrder || (expectedQuote && scope !== "account")) return respond({ error: "Select an order and review its payment amount." }, 400);
   const orderId = selectedOrder;
   const sessionExpiry = expiresAt;
   const authorization: Record<string, string> = scope === "guest" ? { "X-Guest-Access": credential } : { Authorization: `Bearer ${credential}` };
@@ -55,7 +56,8 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
   async function review() {
     const payload = await call("");
     const current = readPayableOrder(payload, orderId);
-    if (!current || (scope === "guest" && !current.allNone)) return;
+    if (!current || (scope === "guest" && !current.allNone) || (expectedQuote &&
+        (current.quoteId !== expectedQuote || current.stage !== "MILESTONE_P2"))) return;
     if (current.pendingAttempt && Date.parse(current.pendingAttempt.expiresAt) <= Date.now()) return;
     const proof = createHmac("sha256", secret).update(JSON.stringify([
       "order-payment", scope, credential, orderId, current.quoteId, current.stage, current.amount, current.pendingAttempt, current.allNone,
@@ -68,7 +70,7 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
     if (query?.attempt) {
       const transaction = await call(`/payments/${query.attempt}`);
       const confirmed = readPayOsConfirmation(transaction, orderId, query.attempt);
-      if (confirmed) return respond(confirmed);
+      if (confirmed && (!expectedQuote || confirmed.stage === "MILESTONE_P2")) return respond(confirmed);
     }
     const first = await review();
     if (!first || (input && !timingSafeEqual(first.proof, Buffer.from(input.snapshot, "hex")))) {

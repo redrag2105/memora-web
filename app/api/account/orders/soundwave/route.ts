@@ -1,7 +1,7 @@
 import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { z } from "zod";
 import { soundwaveStudioRing, soundwaveUploadErrorCode, type SoundwaveUploadErrorCode } from "../../../../../lib/account-soundwave.ts";
-import { readAccountOrderDetail, readOrderRings, readSoundwaveRingVersion } from "../../../../../lib/account-orders.ts";
+import { readAccountOrderDetail, readOrderRings, readPersonalizationStudioRingVersion } from "../../../../../lib/account-orders.ts";
 import { listPublicRingTemplates } from "../../../../../lib/catalog/public-catalog.ts";
 import { getAccountConfig } from "../../../../../server/account/config.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
@@ -68,7 +68,7 @@ async function readBody(request: Request) {
 async function handle(request: Request, viewing: boolean) {
   const storageOrigin = getSoundwaveStorageOrigin();
   const config = getAccountConfig();
-  if (!storageOrigin || !config) return json({ error: "SoundWave uploads are unavailable." }, 404);
+  if (!config) return json({ error: "The personalization workspace is unavailable." }, 404);
   if (!viewing && request.headers.get("Origin") !== (config.origin ?? new URL(request.url).origin)) {
     return json({ error: "This account request could not be verified." }, 403);
   }
@@ -76,10 +76,11 @@ async function handle(request: Request, viewing: boolean) {
   if (!session || session.accessExpiresAt <= Date.now()) return json({ error: "Sign in to upload audio." }, 401);
   const query = new URL(request.url).searchParams;
   const selection = viewing ? z.strictObject({ order: z.uuid(), ring: z.uuid(), part: z.literal("ring").optional(),
-    version: z.uuid().optional() }).safeParse(Object.fromEntries(query)).data : undefined;
+    version: z.uuid().optional(), kind: z.literal("FINGERPRINT").optional() }).safeParse(Object.fromEntries(query)).data : undefined;
   const parsed = uploadRequestSchema.safeParse(viewing ? null : await readBody(request));
   if ((!selection && !parsed.success) || (selection && (new Set(query.keys()).size !== query.size ||
-      (selection.version && !selection.part)))) return json({ error: "Choose an eligible ring and a valid recording." }, 400);
+      ((selection.version || selection.kind) && !selection.part)))) return json({ error: "Choose an eligible ring and a valid recording." }, 400);
+  if (!storageOrigin && selection?.part !== "ring") return json({ error: "SoundWave uploads are unavailable." }, 404);
 
   const input = parsed.data;
   const orderId = selection?.order ?? input?.orderId;
@@ -111,13 +112,13 @@ async function handle(request: Request, viewing: boolean) {
       const orderPath = `/orders/${orderId}`;
       const order = await upstream(orderPath);
       const ring = readOrderRings(order).find(({ id }) => id === selection.ring);
-      if (!readAccountOrderDetail(order, orderId) || ring?.personalizationPackage !== "SOUNDWAVE" ||
+      if (!readAccountOrderDetail(order, orderId) || ring?.personalizationPackage !== (selection.kind ?? "SOUNDWAVE") ||
           (selection.version && selection.version !== ring.currentVersionId)) throw new SoundwaveNotEligible();
       const [versions, templates] = await Promise.all([
         upstream(`${orderPath}/items/${ring.id}/versions`),
         listPublicRingTemplates((path) => upstream(path, undefined, false)),
       ]);
-      const version = readSoundwaveRingVersion(versions, orderId, ring);
+      const version = readPersonalizationStudioRingVersion(versions, orderId, ring);
       const template = templates.find(({ templateCode }) => templateCode === version?.templateCode);
       if (!version || !template) return json({ error: "The 3D catalog model for this ring is unavailable." }, 404);
       return json(soundwaveStudioRing.parse({
@@ -129,31 +130,32 @@ async function handle(request: Request, viewing: boolean) {
       }));
     }
     if (selection) {
-      const { scope, confirmed } = await verifySoundwaveUpload(upstream, orderId, selection.ring, undefined, true);
-      return json({ ...scope, ...(confirmed && { hasSource: true }) });
+      const { scope, confirmed, previousSourceId, orderRings, reviewStatus } = await verifySoundwaveUpload(upstream, orderId, selection.ring, undefined, true);
+      return json({ ...scope, orderRings, reviewStatus, ...(confirmed && { hasSource: true }), ...(previousSourceId && { canReplaceRecording: true }) });
     }
-    if (!input) return json({ error: notEligible }, 400);
+    if (!input || !storageOrigin) return json({ error: notEligible }, 400);
     if (input.action === "initiate") {
       const { contentType, durationMs, sizeBytes, sha256, segmentStartMs } = input;
-      const proof = await verifySoundwaveUpload(upstream, orderId, input.ringId);
+      const proof = await verifySoundwaveUpload(upstream, orderId, input.ringId, undefined, false, input.replaceRecording);
       const offer = decodeUploadOffer(await upstream(`${path}/initiate`, {
         consentId: proof.consentId, contentType, durationMs, sizeBytes, sha256, origin: input.origin,
       }), storageOrigin, input);
       const { uploadId, expiresAt, ...put } = offer;
       const ticket = signSoundwaveTicket({ accountId: proof.accountId, consentId: proof.consentId, rings: proof.rings,
-        orderId, uploadId, expiresAt, segmentStartMs }, secret);
+        orderId, uploadId, expiresAt, segmentStartMs, previousSourceId: proof.previousSourceId }, secret);
       return json({ ...put, expiresAt, ticket });
     }
 
     const ticket = readSoundwaveTicket(input.ticket, secret);
     if (!ticket || ticket.orderId !== orderId) return json({ error: "This upload expired. Check your order before starting another upload." }, 409);
-    const proof = await verifySoundwaveUpload(upstream, orderId, ticket.rings[0].ringId, ticket.uploadId);
+    const proof = await verifySoundwaveUpload(upstream, orderId, ticket.rings[0].ringId, ticket.uploadId, false, ticket.previousSourceId);
     if (proof.accountId !== ticket.accountId || proof.consentId !== ticket.consentId ||
         proof.rings.length !== ticket.rings.length || proof.rings.some(({ ringId, versionId }, index) =>
           ticket.rings[index].ringId !== ringId || ticket.rings[index].versionId !== versionId) || ticket.expiresAt <= Date.now()) {
       return json({ error: notEligible }, 409);
     }
-    if (proof.confirmed) return json(readSoundwaveCompletion({ statusCode: 200, data: proof.confirmed }, ticket.uploadId));
+    if (proof.confirmed) return json(readSoundwaveCompletion({ statusCode: 200, data: { ...proof.confirmed,
+      status: proof.confirmed.status === "PROCESSING_FAILED" ? "ACCEPTED" : proof.confirmed.status } }, ticket.uploadId));
     try {
       return json(readSoundwaveCompletion(await upstream(`${path}/complete`, {
         uploadId: ticket.uploadId, segmentStartMs: ticket.segmentStartMs,

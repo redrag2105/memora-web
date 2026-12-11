@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { describeCartDesign, designPreviewSchema } from "./catalog/design-thumbnail.ts";
 import { editablePlacementStatus } from "./account-ring-constraints.ts";
 import { accountQuoteSummarySchema } from "./account-order-quote.ts";
 import { soundwaveUploadScopeSchema } from "./account-soundwave.ts";
@@ -45,8 +46,15 @@ const ringSchema = z.object({
 });
 const ringVersionReferenceSchema = ringSchema.extend({
   currentVersionId: z.uuid(), versionNo: z.int().positive(),
+  templateCode: reference.optional().catch(undefined), templateVariantId: z.uuid().optional().catch(undefined),
+  materialName: label.optional().catch(undefined), targetSize: z.number().positive().optional().catch(undefined),
   personalizationPackage: packageType.optional().catch(undefined),
   memoryEnabled: z.boolean().optional().catch(undefined),
+});
+const ringDisplay = ringSchema.extend({
+  materialName: label.optional(), targetSize: z.number().positive().optional(),
+  currentVersionId: z.uuid().optional(),
+  preview: designPreviewSchema.optional().catch(undefined),
 });
 const ringVersionSchema = z.object({
   id: z.uuid(), versionNo: z.int().positive(), templateName: label, materialName: label,
@@ -60,6 +68,7 @@ const ringVersionSchema = z.object({
     certifiedGemstoneId: z.uuid().optional(), certificateNumber: label.optional() })).max(50).optional().catch(undefined),
 });
 const ringReviewSchema = ringVersionSchema.pick({ status: true, customerConfirmedAt: true }).required({ status: true });
+const ringSnapshot = ringDisplay.partial({ itemNo: true, templateName: true }).extend({ review: ringReviewSchema.optional() });
 const designEditSchema = z.object({
   customerEditQuota: z.int().nonnegative(), customerEditUsed: z.int().nonnegative(),
   canOpenCustomerEdit: z.boolean(), canOpenRequestedRevision: z.boolean(), canDiscardDraft: z.boolean(), canConfirm: z.boolean(),
@@ -74,8 +83,8 @@ const ringDraftFields = z.object({
 export const orderListLimit = 12;
 export const orderDesignPhase = "DESIGN_IN_PROGRESS";
 export const orderDesignSnapshotSchema = z.object({
-  id: z.uuid(), status: reference,
-  rings: z.array(ringSchema.pick({ id: true, personalizationPackage: true }).extend({ review: ringReviewSchema.optional() })).max(2),
+  id: z.uuid(), status: reference, issuedP2QuoteId: z.uuid().optional(),
+  rings: z.array(ringSnapshot).max(2),
 });
 export const orderDesignSnapshotsSchema = z.array(orderDesignSnapshotSchema).max(orderListLimit);
 export type OrderDesignSnapshot = z.infer<typeof orderDesignSnapshotSchema>;
@@ -206,6 +215,7 @@ export const accountRingHistorySchema = z.object({
   replacementCertificates: ringReplacementCertificatesSchema.optional(),
   designEdit: designEditSchema.optional(),
   soundwaveSourceAvailable: z.literal(true).optional(),
+  unfinishedSoundwaveRing: ringSchema.pick({ id: true, itemNo: true }).optional(),
   memoryCard: z.object({ id: z.uuid(), status: reference }).optional(),
   memorySelected: z.literal(true).optional(),
 });
@@ -213,13 +223,14 @@ export const accountRingHistorySchema = z.object({
 export const accountOrderViewSchema = z.object({
   order: orderDetailSchema,
   cancellation: orderCancellationStatusSchema.optional(),
-  rings: z.array(ringSchema.extend({
+  rings: z.array(ringDisplay.extend({
     personalizationPackage: packageType.optional(), memoryEnabled: z.boolean().optional(), review: ringReviewSchema.optional(),
   })).max(2),
   storeHandoverStatusAvailable: z.boolean(),
   quotes: section(z.array(accountQuoteSummarySchema)),
   confirmations: section(z.array(confirmationSchema)),
   nextPayment: section(nextPaymentSchema),
+  issuedP2QuoteId: z.uuid().optional(),
   payments: section(z.array(paymentSchema)),
   invoice: section(invoiceSchema),
   consents: section(z.array(consentProgressSchema.extend({ withdrawal: consentWithdrawalReviewSchema.optional() }))),
@@ -229,6 +240,8 @@ export const accountOrderViewSchema = z.object({
     state: z.enum(["pending", "complete", "unavailable"]), acceptedRingIds: z.array(z.uuid()).max(2),
   }).optional(),
   recordedSoundwaveRings: z.array(z.uuid()).max(2).optional(),
+  fingerprintSources: z.array(z.object({ ringId: z.uuid(), status: sourceStatus })).max(2).optional(),
+  memoryCards: z.array(z.object({ ringId: z.uuid(), cardId: z.uuid(), status: reference })).max(2).optional(),
 });
 
 export type AccountOrdersPage = z.infer<typeof accountOrdersPageSchema>;
@@ -356,6 +369,12 @@ export function readOrderRings(payload: unknown) {
   return rings.toSorted((a, b) => a.itemNo - b.itemNo);
 }
 
+export function orderRingDisplay(ring: z.output<typeof ringVersionReferenceSchema>) {
+  const { id, itemNo, templateName, personalizationPackage, materialName, targetSize, currentVersionId, templateCode, templateVariantId } = ring;
+  return { id, itemNo, templateName, personalizationPackage, materialName, targetSize, currentVersionId,
+    preview: templateCode && templateVariantId ? describeCartDesign(templateCode, templateVariantId, []) : undefined };
+}
+
 export function readOrderPickupProgress(payload: unknown, currentOrderStatus: string) {
   const { data: { orderStatus, handoverStatus, appointment, availablePickupDates, ...progress } } = pickupProgressResponse.parse(payload);
   const { status, sessionId } = progress;
@@ -410,10 +429,10 @@ export function readCurrentRingReview(payload: unknown, orderId: string, ring: z
   if (current.personalizationPackage === ring.personalizationPackage) return ringReviewSchema.safeParse(current).data;
 }
 
-export function readSoundwaveRingVersion(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
+export function readPersonalizationStudioRingVersion(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
   const { current } = verifiedRingHistory(payload, orderId, ring);
   const catalog = ringDraftFields.pick({ templateCode: true, templateVariantId: true }).safeParse(current).data;
-  if (!catalog || current.personalizationPackage !== "SOUNDWAVE") return;
+  if (!catalog || current.personalizationPackage !== ring.personalizationPackage || current.personalizationPackage === "NONE") return;
   return { ...catalog, materialName: current.materialName, gemstones: current.gemstones ?? [] };
 }
 

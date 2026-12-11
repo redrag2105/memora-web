@@ -1,9 +1,9 @@
 import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { finalQuoteAwaitingConfirmation } from "../../lib/account-final-confirmation.ts";
+import { finalQuoteAwaitingConfirmation, readIssuedP2QuoteId } from "../../lib/account-final-confirmation.ts";
 import { loadOrderQuote, readPublishedOrderQuote, type accountQuoteDetailSchema } from "../../lib/account-order-quote.ts";
-import { readAccountOrderDetail, readOrderRings } from "../../lib/account-orders.ts";
+import { readAccountOrderDetail, readOrderPayments, readOrderRings } from "../../lib/account-orders.ts";
 import { finalQuoteRejectionInput, finalQuoteRejectionReceipt } from "../../lib/final-quote-rejection.ts";
 import { readGuestOrdersBody } from "../guest/orders-http.ts";
 import { getAccountConfig } from "./config.ts";
@@ -25,12 +25,16 @@ const stale = "This quote can no longer be declined. Refresh the quote and revie
 const uncertain = "We could not confirm whether the quote was declined. Refresh quote details before trying again.";
 const unavailable = "Quote details are temporarily unavailable. Please try again.";
 const signIn = "Sign in again to decline the final quote.";
+const p2PaymentStarted = "P2_PAYMENT_STARTED";
+const paymentStartedMessage = "A production payment has already started for this order. Check its status before making changes.";
 
 class QuoteRejectionUpstreamError extends Error {
   readonly status: number;
-  constructor(status: number) {
+  readonly paymentStarted: boolean;
+  constructor(status: number, paymentStarted = false) {
     super(unavailable);
     this.status = status;
+    this.paymentStarted = paymentStarted;
   }
 }
 
@@ -42,13 +46,21 @@ function reviewedTerms({ quote, lines }: Detail) {
     totalAmount, currency, lines.map((line) => JSON.stringify(line)).sort()]);
 }
 
-export function reviewFinalQuoteRejection(orderId: string, orderPayload: unknown, detail: Detail, secret: Buffer, accessToken: string) {
+function hasStartedP2(payments: ReturnType<typeof readOrderPayments>) {
+  return payments.some(({ transactionType, paymentStage, status }) => transactionType === "PAYMENT" &&
+    (paymentStage === "MILESTONE_P2" || paymentStage === "P2") && (status === "PENDING" || status === "SUCCEEDED"));
+}
+
+export function reviewFinalQuoteRejection(orderId: string, orderPayload: unknown, detail: Detail, secret: Buffer, accessToken: string,
+  payments?: ReturnType<typeof readOrderPayments>) {
   const { quote } = detail;
   if (quote.quoteType !== "FINAL" || quote.status !== "ISSUED" || !quote.issuedAt) return null;
   const order = readAccountOrderDetail(orderPayload, orderId);
   const current = quoteBinding.safeParse(orderPayload).data?.data.currentQuote;
   const rings = readOrderRings(orderPayload);
-  if (order?.order.status !== finalQuoteAwaitingConfirmation || !current || !rings.length ||
+  const canReject = order?.order.status === finalQuoteAwaitingConfirmation ||
+    (readIssuedP2QuoteId(orderPayload, orderId) === quote.id && payments && !hasStartedP2(payments));
+  if (!canReject || !current || !rings.length ||
       current.quoteId !== quote.id || current.quoteNo !== quote.quoteNo || current.totalAmount !== quote.totalAmount ||
       current.subtotalAmount !== quote.subtotalAmount || current.deliveryAmount !== quote.deliveryAmount ||
       current.adjustmentAmount !== quote.adjustmentAmount || current.currency !== quote.currency) return null;
@@ -90,6 +102,10 @@ export async function rejectAccountFinalQuote(request: Request) {
         cache: "no-store", credentials: "omit", redirect: "error", signal,
       });
       if (response.status === 200) return response.json();
+      if (body && response.status === 409) {
+        const issue = z.object({ message: z.string() }).safeParse(await response.json().catch(() => null)).data;
+        throw new QuoteRejectionUpstreamError(409, issue?.message === p2PaymentStarted);
+      }
       void response.body?.cancel().catch(() => undefined);
       throw new QuoteRejectionUpstreamError(response.ok ? 502 : response.status);
     };
@@ -101,9 +117,14 @@ export async function rejectAccountFinalQuote(request: Request) {
     const owned = await read(orderPath);
     if (!readAccountOrderDetail(owned, orderId)) return json({ error: missing }, 404);
     const rings = readOrderRings(owned);
-    const selection = await loadOrderQuote(read, { orderId, quoteId, version: quoteVersion, rings, source: "confirmation" });
+    const p2 = readIssuedP2QuoteId(owned, orderId) === quoteId;
+    const [selection, payments] = await Promise.all([
+      loadOrderQuote(read, { orderId, quoteId, version: quoteVersion, rings, source: "confirmation" }),
+      p2 ? read(`${orderPath}/payments`).then((payload) => readOrderPayments(payload, orderId)) : undefined,
+    ]);
+    if (payments && hasStartedP2(payments)) return json({ code: p2PaymentStarted, error: paymentStartedMessage }, 409);
     const detail = selection?.detail;
-    const current = detail && reviewFinalQuoteRejection(orderId, owned, detail, secret, accessToken);
+    const current = detail && reviewFinalQuoteRejection(orderId, owned, detail, secret, accessToken, payments);
     if (!detail || !current || !timingSafeEqual(Buffer.from(snapshot, "hex"), Buffer.from(current, "hex"))) {
       return json({ error: stale }, 409);
     }
@@ -113,8 +134,11 @@ export async function rejectAccountFinalQuote(request: Request) {
     let reply: z.infer<typeof replySchema>["data"] | undefined;
     let writeError: number | undefined;
     try {
-      reply = replySchema.safeParse(await command(`${orderPath}/quotes/reject`, { quoteId, reason })).data?.data;
+      reply = replySchema.safeParse(await command(p2 ? `${quotePath}/reject` : `${orderPath}/quotes/reject`, { quoteId, reason })).data?.data;
     } catch (error) {
+      if (error instanceof QuoteRejectionUpstreamError && error.paymentStarted) {
+        return json({ code: p2PaymentStarted, error: paymentStartedMessage }, 409);
+      }
       if (error instanceof QuoteRejectionUpstreamError) writeError = error.status;
     }
     if (writeError === 401) return json({ error: signIn }, 401);

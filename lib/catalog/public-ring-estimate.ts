@@ -89,11 +89,11 @@ export async function estimatePublicRing(
     : (await listPublicRingTemplates(read)).find((item) => item.templateCode === templateCode);
   if (template?.templateCode !== templateCode) throw new PublicRingEstimateError(422, "Unavailable estimate template");
 
-  const { estimateConfigurations, packages, slots, standardStones, gemstoneCompatibility } =
+  const { estimateConfigurations, packages, slots, standardStones, gemstoneCompatibility, resizePoliciesAvailable } =
     await readPublicRingCatalogDetails(template.id, read, undefined, { includeRequiredGemstones: true });
   const variant = estimateConfigurations.find(({ id }) => id === variantId);
   if (!variant || variant.inStock === false || !packages.includes(personalizationPackage) ||
-      targetSize < variant.minSize || targetSize > variant.maxSize) {
+      (resizePoliciesAvailable && (targetSize < variant.minSize || targetSize > variant.maxSize))) {
     throw new PublicRingEstimateError(422, "Unavailable estimate configuration");
   }
 
@@ -101,6 +101,9 @@ export async function estimatePublicRing(
     ? [{ optionId: certifiedStone.optionId, slotNumber: certifiedStone.slotNumber,
       certifiedGemstoneId: certifiedStone.id, priceVersionId: certifiedStone.priceVersionId }]
     : gemstoneOptionId && gemstoneSlotNumber !== undefined ? [{ optionId: gemstoneOptionId, slotNumber: gemstoneSlotNumber }] : []);
+  if (choices.length && gemstoneCompatibility.state !== "complete") {
+    throw new PublicRingEstimateError(502, "Gemstone compatibility is unavailable");
+  }
   if (slots.some(({ slotNumber, isRequired }) => isRequired && !choices.some((choice) => choice.slotNumber === slotNumber))) {
     throw new PublicRingEstimateError(422, "A required gemstone position has no selection");
   }
@@ -130,9 +133,10 @@ export async function estimatePublicRing(
   }));
   if (!validation.success) throw new PublicRingEstimateError(502, "Invalid configuration validation response");
   const check = validation.data.data;
-  if (!check.isValid || check.templateVariantId !== variant.id || (resizing && !check.isResizeAllowed)) {
+  if (!check.isValid || (resizing && !check.isResizeAllowed)) {
     throw new PublicRingEstimateError(422, "Estimate configuration rejected");
   }
+  if (check.templateVariantId !== variant.id) throw new PublicRingEstimateError(502, "Validation returned a different variant");
 
   const pricing = pricingResponseSchema.safeParse(await calculate("/pricing/estimates", {
     templateVariantId: variant.id,

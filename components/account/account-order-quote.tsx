@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
 import { RetryProductionAuthorization } from "@/components/account/retry-production-authorization";
 import { accountClient } from "@/lib/account-client";
+import { designPreviewView } from "@/lib/account-design-review";
 import {
   accountFinalQuoteDetailSchema, finalQuoteAwaitingConfirmation, finalQuoteAwaitingP1, finalQuoteAwaitingP2, finalQuoteReceiptSchema,
 } from "@/lib/account-final-confirmation";
@@ -11,10 +12,14 @@ import type { AccountQuoteSummary } from "@/lib/account-order-quote";
 import { finalQuoteRejectionInput, finalQuoteRejectionReceipt } from "@/lib/final-quote-rejection";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { StorefrontLink } from "@/components/ui/storefront-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { actionClass } from "./orders/order-actions";
 import { QuoteBreakdown, ReviewConfiguration } from "./orders/quote-document";
 import { openOrderTask } from "./orders/order-gallery-navigation";
+import { studioEngravingReviewHref } from "@/lib/orders/order-return";
+import { OrderPayOsPayment } from "./order-pay-os-payment";
+import { SavedEngravingPreview } from "@/components/orders/saved-engraving-preview";
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
 import { getQuoteAttempt, quoteAttemptKey, setQuoteAttempt } from "./orders/quote-attempt";
 
@@ -51,6 +56,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
   const [view, setView] = useState<QuoteView>({ state: "idle" });
   const [confirmation, setConfirmation] = useState<Confirmation>({ state: "idle" });
   const [acknowledged, setAcknowledged] = useState(false);
+  const [paymentPending, setPaymentPending] = useState(false);
   const [decline, setDecline] = useState<Decline>({ state: "closed" });
   const [reason, setReason] = useState("");
   const reasonField = useRef<HTMLTextAreaElement>(null);
@@ -231,12 +237,18 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
   const actionLabel = view.state === "ready" ? "Refresh quote details" : "View quote details";
   const detail = view.state === "ready" ? view.detail : undefined;
   const review = detail?.review;
+  const payToConfirm = detail?.payToConfirm === true;
+  const productionPayment = detail?.productionPayment;
+  const designs = productionPayment?.rings.flatMap((ring) => {
+    const { personalizationPackage } = ring;
+    return personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE" ? [{ ...ring, personalizationPackage }] : [];
+  }) ?? [];
   const receipt = confirmation.state === "confirmed" ? confirmation.receipt : detail?.confirmation;
   const authorizationSnapshot = detail?.confirmation?.snapshot ?? review?.snapshot;
   const status = receipt ? "ACCEPTED" : detail?.quote.status ?? quote.status;
   const requiresStatusCheck = confirmation.state === "uncertain" || confirmation.state === "checking";
   const waiting = confirmation.state === "sending" || confirmation.state === "checking" || decline.state === "sending";
-  const rejectionReview = confirmation.state === "idle" && detail?.rejectionReview;
+  const rejectionReview = confirmation.state === "idle" && !paymentPending && detail?.rejectionReview;
   return (
     <div className="min-w-0 wrap-anywhere">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -264,7 +276,23 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
         {view.state === "error" && <p className="mt-2 text-sm text-red-800" role="alert">{view.message}</p>}
         {detail && <QuoteBreakdown detail={detail} />}
       </div>
-      {review && !receipt && !requiresStatusCheck && confirmation.state !== "error" && decline.state === "closed" && (
+      {payToConfirm && <div className="mt-4 grid gap-4 border-t border-ring-primary/12 pt-4 text-sm">
+        {productionPayment ? <>
+          <ReviewConfiguration review={productionPayment} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            {designs.map(({ id, itemNo, currentVersionId, personalizationPackage }) => <QuotedEngraving key={currentVersionId}
+              {...{ orderId, itemNo, personalizationPackage }} ringId={id} version={currentVersionId} />)}
+          </div>
+          <p>Paying P2 confirms the approved design and final quote. The design is locked for changes once the quote is issued.</p>
+          {productionPayment.amountDue === 0 ? <p role="status">P2 is already covered by your payments. We’re checking production readiness.</p>
+            : productionPayment.canPay ? <OrderPayOsPayment key={quote.id} scope="account" orderId={orderId} finalQuoteId={quote.id}
+              due={{ stage: "MILESTONE_P2", amountDue: productionPayment.amountDue, currency: quote.currency }}
+              disabled={waiting || decline.state !== "closed" || stale} onPaymentPending={setPaymentPending}
+              onOrderUpdated={onConfirmed} onPaymentConfirmed={() => void readQuote(undefined, true)} />
+            : <p role="status">P2 is currently unavailable. Check the latest quote details before paying.</p>}
+        </> : <p role="status">We couldn’t verify this quote for payment. Refresh the quote details to try again.</p>}
+      </div>}
+      {!payToConfirm && review && !receipt && !requiresStatusCheck && confirmation.state !== "error" && decline.state === "closed" && (
         <div className="mt-4 grid gap-3 border-t border-ring-primary/12 pt-4 text-sm">
           <ReviewConfiguration review={review} />
           <label className="flex items-start gap-2">
@@ -294,7 +322,9 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
             requestAnimationFrame(() => (declineTrigger.current ?? quoteTitle.current)?.focus());
           }}>
         <DialogTitle>Decline this quote?</DialogTitle>
-        <DialogDescription>{quote.quoteNo} · Version {quote.versionNo}. Your order will remain open while Memora reviews your feedback.</DialogDescription>
+        <DialogDescription>{quote.quoteNo} · Version {quote.versionNo}. {payToConfirm
+          ? "Your order will return to the design stage so you can review what needs to change."
+          : "Your order will remain open while Memora reviews your feedback."}</DialogDescription>
         <form className="grid min-w-0 gap-3 text-sm" aria-busy={waiting}
           onSubmit={(event) => {
             event.preventDefault();
@@ -352,4 +382,36 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
       )}
     </div>
   );
+}
+
+function QuotedEngraving({ orderId, ringId, itemNo, version, personalizationPackage }: {
+  orderId: string; ringId: string; itemNo: number; version: string; personalizationPackage: "FINGERPRINT" | "SOUNDWAVE";
+}) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ attempt: number; asset?: z.output<typeof designPreviewView>["preview"] }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({ order: orderId, ring: ringId, version });
+    const read = () => fetch(`/api/account/orders/design-review?${query}`, { credentials: "same-origin", cache: "no-store",
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]) });
+    void (async () => {
+      let asset;
+      try {
+        let response = await read();
+        if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") response = await read();
+        if (response.ok) asset = designPreviewView.parse(await response.json()).preview;
+      } catch { /* The ring detail remains available for retry. */ }
+      if (!controller.signal.aborted) setResult({ attempt, asset: asset?.ringItemVersionId === version ? asset : undefined });
+    })();
+    return () => controller.abort();
+  }, [attempt, orderId, ringId, version]);
+  const pending = result?.attempt !== attempt;
+  return <section className="grid min-w-0 gap-2" aria-label={`Ring ${itemNo} approved engraving`}>
+    <h3 className="font-medium">Ring {itemNo} · Approved engraving</h3>
+    <SavedEngravingPreview asset={pending ? undefined : result?.asset} pending={pending} compact />
+    <div className="flex flex-wrap gap-x-3">
+      {!pending && <button type="button" className={actionClass} onClick={() => setAttempt((value) => value + 1)}>Refresh engraving</button>}
+      <StorefrontLink className={actionClass} href={studioEngravingReviewHref(orderId, ringId, version, personalizationPackage)}>Open ring design</StorefrontLink>
+    </div>
+  </section>;
 }

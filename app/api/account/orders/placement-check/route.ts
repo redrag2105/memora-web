@@ -108,7 +108,7 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
     if (!evidence) return null;
     const binding = { ringId, versionId, sourceId: evidence.sourceId };
     const savedPayload = await read(placementPath);
-    const placement = readPlacementCheckContext(savedPayload, binding);
+    const placement = readPlacementCheckContext(savedPayload, binding, !validating);
     if (!placement) return null;
     const artwork = readFingerprintArtworkBinding(await read(`/personalization-sources/${evidence.sourceId}/artwork`));
     if (!artwork) return null;
@@ -116,9 +116,10 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
       action: "fingerprint-placement-check-v2", orderId, ringId, versionId, evidence, placement, artwork,
     })).digest("hex");
     return { view: { ...placement.view, ring: { itemNo: ring.itemNo, templateName: ring.templateName }, revision,
+      ...(ring.memoryEnabled && { memoryEnabled: true as const }),
       ...(placement.saved && { hasPlacement: true as const, arAdvice: readPlacementArAdvice(savedPayload, "FINGERPRINT") }),
       preview: placement.saved && artwork.accepted ? savedPreview(savedPayload, binding) : undefined,
-      ...(artwork.accepted && placement.versionStatus === "DRAFT" && detail.order.status === "DESIGN_IN_PROGRESS" && { canSave: true as const }) },
+      ...(artwork.accepted && placement.editable && placement.versionStatus === "DRAFT" && detail.order.status === "DESIGN_IN_PROGRESS" && { canSave: true as const }) },
       binding, placement, artwork };
   }
 
@@ -146,6 +147,7 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
     const view = soundwavePlacementCheckViewSchema.safeParse({
       durationMs: source.durationMs, ring: { itemNo: ring.itemNo, templateName: ring.templateName }, revision,
       segmentStartMs: stored?.segmentStartMs ?? source.segmentStartMs, waveStyle: stored?.waveStyle ?? source.style,
+      ...(ring.memoryEnabled && { memoryEnabled: true }),
       ...((placement.versionStatus === "DRAFT" || placement.versionStatus === "READY_FOR_REVIEW") && { canSave: true }),
       ...(stored && { hasPlacement: true, arAdvice: readPlacementArAdvice(savedPayload, "SOUNDWAVE"),
         arVerdict: readPlacementArVerdict(savedPayload) }), recording, preview,

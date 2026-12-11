@@ -26,6 +26,14 @@ export const memoryPageSchema = z.object({
 
 export type MemoryCard = z.infer<typeof memoryCardSchema>;
 export type MemoryPage = z.infer<typeof memoryPageSchema>;
+export const memoryShelf = z.enum(["active", "pending", "archive"]);
+export type MemoryShelf = z.infer<typeof memoryShelf>;
+
+export function memoryShelfPage(cards: MemoryCard[], shelf: MemoryShelf, page: number, limit = 12): MemoryPage {
+  const filtered = cards.filter(({ status }) => shelf === "active" ? status === "ACTIVE"
+    : shelf === "pending" ? status === "PENDING" : status !== "ACTIVE" && status !== "PENDING");
+  return { cards: filtered.slice((page - 1) * limit, page * limit), page, totalPages: Math.ceil(filtered.length / limit) };
+}
 
 export function validateMemoryPage(result: MemoryPage, expectedPage: number): MemoryPage {
   const { cards, page, totalPages } = result;

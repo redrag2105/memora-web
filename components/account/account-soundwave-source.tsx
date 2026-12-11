@@ -23,8 +23,8 @@ function formatSeconds(ms: number) {
   return `${seconds.format(ms / 1000)} s`;
 }
 
-export function AccountSoundwaveSource({ orderId, ringId, versionId, buttonClass }: {
-  orderId: string; ringId: string; versionId: string; buttonClass: string;
+export function AccountSoundwaveSource({ orderId, ringId, versionId, buttonClass, embedded }: {
+  orderId: string; ringId: string; versionId: string; buttonClass: string; embedded?: boolean;
 }) {
   const [view, setView] = useState<View>({ state: "idle" });
   const activeRequest = useRef<AbortController | null>(null);
@@ -64,9 +64,9 @@ export function AccountSoundwaveSource({ orderId, ringId, versionId, buttonClass
 
   const source = view.state === "ready" ? view.source : null;
   return (
-    <section className="mt-4 border-t border-ring-primary/12 pt-4">
+    <section className={embedded ? undefined : "mt-4 border-t border-ring-primary/12 pt-4"}>
       <h4 className="font-semibold">SoundWave source</h4>
-      <div className="mt-2 min-w-0 text-sm" aria-busy={view.state === "loading"}>
+      <div className="min-w-0 text-sm empty:hidden [&:not(:empty)]:mt-2" aria-busy={view.state === "loading"}>
         {view.state === "loading" && <p role="status">Loading source details…</p>}
         {view.state === "error" && <p role="alert" className="wrap-anywhere">{view.message}</p>}
         {source?.state === "unavailable" && <p role="status">Source details are unavailable for this ring.</p>}

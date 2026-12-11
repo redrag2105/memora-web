@@ -1,20 +1,33 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Play, Images } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { z } from "zod";
+import { memoryKitNames, memoryKitThumbnail } from "@/lib/memory-kit";
+import { memoryTemplateList } from "@/lib/memory-templates";
 
-const memoryExamples = [
-  { image: "/image/memory-card-01.jpg", title: "A photo to keep" },
-  { image: "/image/voice-note.png", title: "A voice to remember" },
-];
+const availability = z.object({ available: z.literal(true), options: memoryTemplateList });
 
 export function StudioBenefitPreview({ kind }: { kind: "memory" | "ar" }) {
   const [open, setOpen] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
+  const [activeTemplates, setActiveTemplates] = useState<Set<string>>();
   const ar = kind === "ar";
+  useEffect(() => {
+    if (ar || !open) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
+    void fetch("/api/account/memory/templates", { credentials: "same-origin", cache: "no-store", signal })
+      .then(async (response) => response.ok ? availability.safeParse(await response.json()).data : undefined)
+      .then((catalog) => {
+        if (!controller.signal.aborted) setActiveTemplates(catalog && new Set(catalog.options.filter(({ templateVersion }) => templateVersion === 1)
+          .flatMap(({ kitTemplateId }) => kitTemplateId ? [kitTemplateId] : [])));
+      }).catch(() => { /* Template examples are bundled and available to guests. */ });
+    return () => controller.abort();
+  }, [ar, open]);
   const Icon = ar ? Play : Images;
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => {
@@ -26,12 +39,12 @@ export function StudioBenefitPreview({ kind }: { kind: "memory" | "ar" }) {
           <Icon className="size-4" aria-hidden /> {ar ? "Watch the WebAR demo" : "See Digital Memory examples"}
         </button>
       </DialogTrigger>
-      <DialogContent className={cn("max-h-[90dvh] overflow-y-auto overscroll-contain rounded-3xl border-ring-accent/35 bg-ring-background p-6 sm:p-8",
+      <DialogContent data-lenis-prevent className={cn("max-h-[90dvh] overflow-y-auto overscroll-contain rounded-3xl border-ring-accent/35 bg-ring-background p-6 sm:p-8",
         ar ? "sm:max-w-lg" : "sm:max-w-2xl")}>
         <DialogTitle className="font-serif text-3xl text-ring-primary">{ar ? "WebAR demo" : "Digital Memory examples"}</DialogTitle>
         <DialogDescription className="text-shop-muted">
           {ar ? "See how Memora brings a memory into view through the camera."
-            : "Explore ways to keep a personal memory with your ring."}
+            : "Browse poster designs for your photos and words."}
         </DialogDescription>
         {ar ? <div className="mx-auto grid min-h-24 w-fit max-w-full place-items-center overflow-hidden rounded-xl bg-ring-primary text-white">
           {open && (videoFailed
@@ -39,12 +52,13 @@ export function StudioBenefitPreview({ kind }: { kind: "memory" | "ar" }) {
             : <video controls playsInline preload="metadata" aria-label="Memora WebAR demonstration"
               src="/video/webar-demo.mp4" width={480} height={974} className="h-auto max-h-[62dvh] w-auto max-w-full object-contain"
               onError={() => setVideoFailed(true)} />)}
-        </div> : <div className="grid grid-cols-2 gap-3">
-          {memoryExamples.map(({ image, title }) => <figure key={image} className="min-w-0">
-            <div className="relative aspect-4/3 overflow-hidden rounded-lg bg-ring-background-warm">
-              <Image src={image} alt="" fill sizes="(max-width: 600px) 42vw, 280px" className="object-cover" />
+        </div> : <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">
+          {Object.entries(memoryKitNames).map(([id, title]) => <figure key={id} className="min-w-0">
+            <div className="relative aspect-3/4 overflow-hidden rounded-lg bg-ring-background-warm">
+              <Image src={memoryKitThumbnail({ id, version: 1 })} alt="" fill unoptimized sizes="(max-width: 600px) 42vw, 190px" className="object-contain" />
             </div>
             <figcaption className="mt-2 font-serif text-lg leading-tight">{title}</figcaption>
+            {activeTemplates && <p className="mt-1 text-xs text-customer-muted">{activeTemplates.has(id) ? "Available" : "Preview only"}</p>}
           </figure>)}
         </div>}
       </DialogContent>

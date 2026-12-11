@@ -83,6 +83,11 @@ export function ClaimQuoteDecline({ claimId, quoteId, audience, buttonClass, ref
       ) : review ? (
         <form method="post" onSubmit={submit} className="grid min-w-0 gap-3 rounded-xl border border-ring-primary/15 bg-white/70 p-3">
           <p className="wrap-anywhere">Decline {review.quoteNo} for {price.format(review.totalAmount)}. The claim stays open for staff follow-up.</p>
+          {!!review.servicePaymentsReceived && (
+            <p className="rounded-lg bg-ring-primary/5 p-3">
+              Payments received for this claim total {price.format(review.servicePaymentsReceived)}. Memora will review any refund still due.
+            </p>
+          )}
           <label className="grid min-w-0 gap-1 font-medium">
             Reason (optional)
             <textarea name="reason" rows={3} maxLength={1000} disabled={pending}

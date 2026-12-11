@@ -2,9 +2,10 @@
 
 import { withCurrentAccountSession } from "@/lib/account-client";
 import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
-import { AccountCartAddError, addAccountCartItem } from "@/lib/catalog/account-cart-client";
-import { GuestCartRequestError, addGuestCartItem } from "@/lib/catalog/guest-cart-client";
+import { AccountCartAddError, addAccountCartItem, previewAccountCheckout } from "@/lib/catalog/account-cart-client";
+import { GuestCartRequestError, addGuestCartItem, loadGuestCart, reviewGuestCart } from "@/lib/catalog/guest-cart-client";
 import { studioCartSettled } from "@/lib/catalog/guest-cart-concurrency";
+import { studioReturnDestination } from "@/lib/catalog/studio-retail";
 import { ensureGuestSession } from "@/lib/guest-session-client";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { z } from "zod";
@@ -26,6 +27,7 @@ const checkoutHandoff = z.object({
   expectedCount: z.int().min(1).max(2),
   expires: z.int(),
   error: z.string().optional(),
+  studioHref: z.string().transform(studioReturnDestination).optional(),
 });
 let checkout: z.infer<typeof checkoutHandoff> | undefined;
 let lastError: string | undefined;
@@ -53,7 +55,7 @@ export async function waitForStudioCart() {
 
 export function addStudioCartRings(items: { id: string; selection: AccountCartAddSelection }[],
   onSaved: (id: string, receipt: StudioCartReceipt) => void,
-  onFailure: (message: string, uncertain: boolean, code?: string) => void, lifecycle?: StudioCartLifecycle,
+  onFailure: (message: string, uncertain: boolean, code?: string, ringId?: string) => void, lifecycle?: StudioCartLifecycle,
 ) {
   if (pendingWrite) {
     onFailure("Wait for the previous cart update to finish.", false);
@@ -82,7 +84,7 @@ export function addStudioCartRings(items: { id: string; selection: AccountCartAd
       !(cause instanceof AccountCartAddError || cause instanceof GuestCartRequestError));
     if (sent) lifecycle?.rejected?.(sent, uncertain);
     lastError = cause instanceof Error ? cause.message : "The cart is temporarily unavailable.";
-    onFailure(lastError, uncertain, cause instanceof AccountCartAddError || cause instanceof GuestCartRequestError ? cause.code : undefined);
+    onFailure(lastError, uncertain, cause instanceof AccountCartAddError || cause instanceof GuestCartRequestError ? cause.code : undefined, sent);
   }).finally(() => {
     pendingWrite = undefined;
     window.dispatchEvent(new Event(studioCartSettled));
@@ -90,24 +92,63 @@ export function addStudioCartRings(items: { id: string; selection: AccountCartAd
   return pendingWrite;
 }
 
-export function prepareStudioCheckout(items: { id: string; selection?: AccountCartAddSelection; receipt?: StudioCartReceipt }[], lifecycle?: StudioCartLifecycle) {
+export async function prepareStudioCheckout(items: { id: string; selection?: AccountCartAddSelection; receipt?: StudioCartReceipt }[],
+  lifecycle: StudioCartLifecycle, onFailure: (message: string, uncertain: boolean, code?: string, editDraftIds?: string[], editRingId?: string) => void) {
   const handoff = {
     id: crypto.randomUUID(), draftIds: items.flatMap(({ receipt }) => receipt ? [receipt.draftId] : []),
     expectedCount: items.length, expires: Date.now() + 15 * 60_000, error: undefined as string | undefined,
+    studioHref: studioReturnDestination(window.location.pathname + window.location.search),
   };
   const remember = () => {
     try { window.sessionStorage.setItem(handoffKey, JSON.stringify(handoff)); } catch { /* Storage is optional. */ }
   };
-  checkout = handoff;
   const missing = items.flatMap(({ id, selection, receipt }) => !receipt && selection ? [{ id, selection }] : []);
   if (missing.length) {
-    void addStudioCartRings(missing, (id, { draftId, price }) => {
+    await addStudioCartRings(missing, (id, { draftId, price }) => {
       handoff.draftIds.push(draftId);
       if (price !== missing.find((item) => item.id === id)?.selection.estimatedPrice) {
-        handoff.error = "The price changed while preparing checkout. Review the new estimate in your cart.";
+        handoff.error = "The price changed while preparing checkout.";
       }
-    }, (message) => { handoff.error = message; }, lifecycle).finally(remember);
-  } else remember();
+    }, (message, uncertain, code, ringId) => {
+      handoff.error = message;
+      const editRingId = !uncertain && (code === "out-of-stock" || code === "invalid-selection") ? ringId : undefined;
+      onFailure(handoff.draftIds.length ? `Your previously saved ring is retained. ${message}` : message, uncertain, code, undefined, editRingId);
+    }, lifecycle);
+  }
+  if (handoff.error) {
+    if (handoff.draftIds.length === items.length) onFailure("The price changed while preparing checkout.", false, "price-changed", handoff.draftIds);
+    return;
+  }
+  if (new Set(handoff.draftIds).size !== items.length) { onFailure("The Studio selection could not be verified.", false); return; }
+  try {
+    const signal = AbortSignal.timeout(35_000);
+    const review = await withCurrentAccountSession(async (session) => {
+      if (lifecycle.owner && !sameStudioOwner(lifecycle.owner, session)) throw new Error("The account changed. Reopen Studio to continue.");
+      if (session.state === "signed-in") return previewAccountCheckout(handoff.draftIds, signal);
+      const cart = await loadGuestCart(signal);
+      if (!handoff.draftIds.every((draftId) => cart.items.some((item) => item.draftId === draftId))) {
+        throw new Error("A ring is no longer available in your cart. Check it before continuing.");
+      }
+      return reviewGuestCart(cart, handoff.draftIds, signal, true);
+    });
+    if (!review.isValid) {
+      const unavailable = review.issues.some(({ code }) => code === "OUT_OF_STOCK");
+      const price = review.issues.some(({ code }) => code === "PRICE_CHANGED");
+      onFailure(unavailable ? "A selected material or gemstone is out of stock."
+        : price ? "The price changed while preparing checkout."
+          : "The selected rings could not be verified.", false, price ? "price-changed" : "review-cart",
+        review.issues.filter(({ code }) => code === "OUT_OF_STOCK" || code === "PRICE_CHANGED").map(({ draftId }) => draftId));
+      return;
+    }
+  } catch (error) {
+    onFailure(error instanceof AccountCartAddError || error instanceof GuestCartRequestError ? error.message
+      : "Availability could not be checked. Try again from Studio.", false,
+    error instanceof AccountCartAddError || error instanceof GuestCartRequestError ? error.code : undefined);
+    return;
+  }
+  handoff.expires = Date.now() + 15 * 60_000;
+  checkout = handoff;
+  remember();
   return `/checkout?purchase=${handoff.id}`;
 }
 

@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { isOrderProgressNotification, orderProgressChanged } from "@/lib/orders/order-status-invalidation";
 
 type Notification = {
   notificationId: string; notificationType: string; title: string; body: string; createdAt: string;
@@ -118,6 +119,10 @@ export function NotificationInbox({ renew, onOpen, className }: {
       const source = new EventSource(base + "/stream");
       channel.current = source;
       for (const event of changeEvents) source.addEventListener(event, refreshList);
+      source.addEventListener("notification.created", (event: MessageEvent<string>) => {
+        if (isOrderProgressNotification(event.data)) window.dispatchEvent(new Event(orderProgressChanged));
+      });
+      source.addEventListener("resync", () => window.dispatchEvent(new Event(orderProgressChanged)));
       source.addEventListener("unread_count", (event: MessageEvent<string>) => {
         try {
           const value = JSON.parse(event.data).unreadCount;

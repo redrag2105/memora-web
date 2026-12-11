@@ -71,10 +71,10 @@ export function readStudioDraft(storage: StorageAccess, scope: StudioDraftScope,
   }
 }
 
-export function writeStudioDraft(storage: StorageAccess, scope: StudioDraftScope, workspace: StudioDraftWorkspace | undefined, now = Date.now()) {
+export function writeStudioDraft(storage: StorageAccess, scope: StudioDraftScope, workspace: StudioDraftWorkspace | undefined, now = Date.now(), keepSavedRings = false) {
   try {
     const key = studioDraftKey(scope);
-    if (!workspace || workspace.rings.every(({ kind }) => kind === "cart")) {
+    if (!workspace || (!keepSavedRings && workspace.rings.every(({ kind }) => kind === "cart"))) {
       storage.removeItem(key);
     } else {
       const record = recordSchema.parse({ version: 1, owner: scope.owner, workspace, updatedAt: now });

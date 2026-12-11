@@ -28,7 +28,8 @@ export const studioSampleLimit = 262_144;
 export const studioSampleResponse = z.object({ sampleSvg: z.string().min(1).max(studioSampleLimit) });
 
 export type StudioEngravingStyle = z.infer<typeof styleOption>;
-export type StudioEngravingArtwork = StudioEngravingStyle & { kind: EngravingExampleKind; sampleSvg: string };
+export type StudioEngravingArtwork = StudioEngravingStyle & { kind: EngravingExampleKind; sampleSvg: string;
+  placement?: { offsetUMm: number; offsetVMm: number; sizeMm: number; rotationDeltaDeg: number } };
 export type StudioEngravingPreview = { kind: EngravingExampleKind } &
   ({ status: "loading" } | { status: "unavailable"; reason?: "styles" | "stored-style" | "sample" }
     | { status: "ready"; artwork: StudioEngravingArtwork });

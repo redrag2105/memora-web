@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { accountQuoteDetailSchema } from "./account-order-quote.ts";
+import { readOrderRings } from "./account-orders.ts";
 import { finalQuoteRejectionReview } from "./final-quote-rejection.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
@@ -24,9 +25,25 @@ export const finalQuoteConfigurationSchema = z.object({
   personalizationPackage: finalQuotePackageSchema.optional(),
   gemstones: z.array(z.object({ slotNumber: z.int().nonnegative(), name: text })).max(20).optional(),
 });
-export const finalQuoteReviewSchema = z.object({
-  snapshot, rings: z.array(finalQuoteConfigurationSchema).min(1).max(2), fulfillment: finalQuoteFulfillmentSchema,
+const quoteConfiguration = { rings: z.array(finalQuoteConfigurationSchema).min(1).max(2), fulfillment: finalQuoteFulfillmentSchema };
+export const finalQuoteReviewSchema = z.object({ snapshot, ...quoteConfiguration });
+export const finalQuotePaymentReviewSchema = z.object({
+  ...quoteConfiguration, rings: z.array(finalQuoteConfigurationSchema.extend({ id, currentVersionId: id })).min(1).max(2),
+  amountDue: z.int().nonnegative(), canPay: z.boolean(),
 });
+const issuedP2Quote = z.object({ statusCode: z.literal(200), data: z.object({
+  id, status: z.literal(finalQuoteAwaitingP2), currentQuote: z.object({ quoteId: id, quoteType: z.literal("FINAL"), status: z.literal("ISSUED") }),
+}) });
+
+export function readIssuedP2QuoteId(payload: unknown, orderId: string) {
+  const order = issuedP2Quote.safeParse(payload).data?.data;
+  if (!order || order.id !== orderId) return;
+  const rings = readOrderRings(payload);
+  if (rings.every(({ personalizationPackage }) => personalizationPackage) &&
+      rings.some(({ personalizationPackage }) => personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE")) {
+    return order.currentQuote.quoteId;
+  }
+}
 export const finalQuoteConfirmationInput = z.strictObject({
   orderId: id, quoteId: id, quoteVersion: z.int().min(1).max(2147483647), snapshot, acknowledged: z.literal(true),
   retryConfirmationId: id.optional(),
@@ -36,6 +53,8 @@ export const finalQuoteReceiptSchema = z.object({
 });
 export const accountFinalQuoteDetailSchema = accountQuoteDetailSchema.extend({
   review: finalQuoteReviewSchema.optional(),
+  payToConfirm: z.literal(true).optional(),
+  productionPayment: finalQuotePaymentReviewSchema.optional(),
   confirmation: finalQuoteReceiptSchema.extend({ snapshot }).optional(),
   rejectionReview: finalQuoteRejectionReview.optional(),
 });

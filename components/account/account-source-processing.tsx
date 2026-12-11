@@ -9,7 +9,7 @@ import { useVisibleStatusCheck } from "./use-visible-status-check";
 
 type Processing = z.output<typeof accountSourceProcessingViewSchema>["processing"];
 type View = { state: "idle" | "loading" } | { state: "error"; message: string; retryable: boolean } |
-  { state: "ready"; processing: Processing };
+  { state: "ready"; processing: Processing; canUploadSoundwave?: true };
 
 const statusLabels = {
   PENDING: "Waiting for upload",
@@ -24,20 +24,23 @@ const formatTime = new Intl.DateTimeFormat("en-GB", {
 const errorSchema = z.object({ error: z.string() });
 const unavailable = "Source processing status is temporarily unavailable. Please try again.";
 
-export function AccountSourceProcessing({ orderId, ringId, versionId, buttonClass, automatic, readyHref, readyLabel, waiting, onOpenStudio, recoveryHref }: {
+export function AccountSourceProcessing({ orderId, ringId, versionId, buttonClass, automatic, readyHref, readyLabel, waiting, onOpenStudio, onProcessingFailed, recoveryHref, uploadHref, embedded }: {
   orderId: string; ringId: string; versionId: string; buttonClass: string; automatic?: boolean; readyHref?: string;
-  readyLabel?: string; waiting?: string; onOpenStudio?: () => void; recoveryHref?: string;
+  readyLabel?: string; waiting?: string; onOpenStudio?: () => void; onProcessingFailed?: () => void; recoveryHref?: string; uploadHref?: string; embedded?: boolean;
 }) {
   const [view, setView] = useState<View>({ state: "idle" });
   const activeRequest = useRef<AbortController | null>(null);
   useEffect(() => () => activeRequest.current?.abort(), []);
   const processing = view.state === "ready" && view.processing.state === "ready" ? view.processing.value : null;
   const ready = processing?.status === "READY";
-  const shouldPoll = Boolean(automatic && !ready && processing?.status !== "PROCESSING_FAILED" && (view.state !== "error" || view.retryable));
+  const failed = processing?.status === "PROCESSING_FAILED";
+  const canUpload = view.state === "ready" && view.canUploadSoundwave && uploadHref;
+  const shouldPoll = Boolean(automatic && !ready && !failed && !canUpload && (view.state !== "error" || view.retryable));
   useVisibleStatusCheck(`${orderId}/${ringId}/${versionId}`, shouldPoll, () => readProcessing(view.state !== "idle"), { interval: 1800, maximum: 15_000 });
   useEffect(() => {
     if (ready) onOpenStudio?.();
-  }, [ready, onOpenStudio]);
+    if (failed) onProcessingFailed?.();
+  }, [ready, failed, onOpenStudio, onProcessingFailed]);
 
   async function readProcessing(background = false) {
     if (activeRequest.current) return;
@@ -64,7 +67,7 @@ export function AccountSourceProcessing({ orderId, ringId, versionId, buttonClas
       }
       const result = accountSourceProcessingViewSchema.parse(payload);
       if (result.orderId !== orderId || result.ringId !== ringId || result.versionId !== versionId) throw new Error(unavailable);
-      setView({ state: "ready", processing: result.processing });
+      setView({ state: "ready", processing: result.processing, canUploadSoundwave: result.canUploadSoundwave });
     } catch {
       if (!controller.signal.aborted) setView({ state: "error", message: unavailable, retryable: true });
     } finally {
@@ -78,12 +81,13 @@ export function AccountSourceProcessing({ orderId, ringId, versionId, buttonClas
   ] : [];
 
   return (
-    <section className={onOpenStudio ? undefined : "mt-4 border-t border-ring-primary/12 pt-4"}>
+    <section className={onOpenStudio || embedded ? undefined : "mt-4 border-t border-ring-primary/12 pt-4"}>
       {!onOpenStudio && <h4 className="font-semibold">Personalization processing</h4>}
-      <div className="mt-2 min-w-0 text-sm" aria-busy={view.state === "loading"}>
+      <div className="min-w-0 text-sm empty:hidden [&:not(:empty)]:mt-2" aria-busy={view.state === "loading"}>
         {(view.state === "loading" || (automatic && view.state === "idle")) && <p role="status">Checking processing status…</p>}
         {view.state === "error" && <p role={shouldPoll ? "status" : "alert"} className="wrap-anywhere">{shouldPoll ? "Reconnecting to check your recording…" : view.message}</p>}
-        {view.state === "ready" && !processing && <p role="status">{waiting ?? "Processing status is unavailable for this ring."}</p>}
+        {view.state === "ready" && !processing && <p role="status">{canUpload ? "Upload a file or record audio for this ring in SoundWave Studio."
+          : waiting ?? "Processing status is unavailable for this ring."}</p>}
         {processing && (
           <div role="status">
             <p className="font-medium">{onOpenStudio && (processing.status === "ACCEPTED" || processing.status === "PROCESSING")
@@ -98,6 +102,7 @@ export function AccountSourceProcessing({ orderId, ringId, versionId, buttonClas
         )}
       </div>
       {ready && readyHref && <StorefrontLink href={readyHref} className={`${buttonClass} mt-3`}>{readyLabel ?? "Personalize engraving"}</StorefrontLink>}
+      {canUpload && <StorefrontLink href={canUpload} className={`${buttonClass} mt-3`}>Open SoundWave Studio</StorefrontLink>}
       {processing?.status === "PROCESSING_FAILED" && recoveryHref && <StorefrontLink href={recoveryHref} className={`${buttonClass} mt-3`}>View recording recovery</StorefrontLink>}
       {!automatic && !readyHref && (view.state === "idle" || view.state === "error") && <button type="button" className={`${buttonClass} mt-3`}
         onClick={() => void readProcessing()}>{view.state === "idle" ? "View processing status" : "Try again"}</button>}

@@ -5,7 +5,7 @@ import { claimHandbackHeader, readAccountClaimHandback } from "../../lib/account
 import {
   canAddClaimEvidence, canCancelClaim, canReviewClaimQuote, claimCancellationInput, claimEvidenceInput, claimPhotoAttachment,
   claimPageNumber, claimPageSize, claimQuoteAcceptanceInput, claimStatus, discloseClaimsPage, matchesClaimSelection,
-  readClaimCancellationReceipt, readClaimCancellationState, readClaimDetail, readClaimEligibility,
+  readClaimCancellationReceipt, readClaimCancellationState, readClaimDetail, readClaimEligibility, readClaimMaintenanceCoverage,
   readClaimEvidenceReceipt, readClaimPage, readClaimQuoteAcceptanceReceipt, readClaimQuoteReview, readClaimQuotes,
   readOwnedClaim, type AccountClaimView, type ClaimProof, type ClaimStatus,
 } from "../../lib/account-claims.ts";
@@ -142,7 +142,12 @@ export async function readClaimWorkspace(request: Request, audience: ClaimAudien
       }
     }
     if (eligibility) {
-      const summary = readClaimEligibility(await read(`${path}/maintenance-eligibility`), detail.handedOverAt);
+      const eligibilityPath = `${path}/maintenance-eligibility`;
+      const summary = readClaimEligibility(await read(eligibilityPath), detail.handedOverAt);
+      if (summary.plan) {
+        const service = await read(`${eligibilityPath}?serviceCode=STANDARD_POLISHING`).catch(() => undefined);
+        summary.plan.coverage = readClaimMaintenanceCoverage(service, selected, summary.plan);
+      }
       return respond({ claimId: detail.summary.claimId, eligibility: summary });
     }
     let quotes: AccountClaimView["quotes"];

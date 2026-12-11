@@ -13,7 +13,7 @@ const placementSelection = z.object({ orderId: z.uuid(), ring: z.uuid(), version
 
 type PersonalizationPageProps = {
   params: Promise<{ orderId: string }>;
-  searchParams: Promise<{ ring?: string | string[]; version?: string | string[]; return?: string | string[]; upload?: string | string[]; editor?: string | string[] }>;
+  searchParams: Promise<{ ring?: string | string[]; version?: string | string[]; return?: string | string[]; upload?: string | string[]; editor?: string | string[]; step?: string | string[] }>;
 };
 
 export default async function PersonalizationPage({
@@ -21,11 +21,13 @@ export default async function PersonalizationPage({
   searchParams,
 }: PersonalizationPageProps) {
   const { orderId } = await params;
-  const { ring, version, return: returnTo, upload, editor } = await searchParams;
+  const { ring, version, return: returnTo, upload, editor, step } = await searchParams;
+  if (step !== undefined && step !== "review") notFound();
+  const initialReview = step === "review";
   const safeReturn = typeof returnTo === "string" ? returnTo : undefined;
   if (upload !== undefined) {
     const selection = z.object({ orderId: z.uuid(), upload: z.uuid() }).safeParse({ orderId, upload });
-    if (!selection.success || ring !== undefined || version !== undefined || editor !== undefined || !getAccountConfig()) notFound();
+    if (!selection.success || ring !== undefined || version !== undefined || editor !== undefined || initialReview || !getAccountConfig()) notFound();
     const { orderId: id, upload: ringId } = selection.data;
     return <SoundwaveUploadWorkspace key={`${id}/${ringId}`} orderId={id} ringId={ringId} backHref={personalizationReturn(safeReturn, id, ringId)} />;
   }
@@ -34,11 +36,11 @@ export default async function PersonalizationPage({
     if (!selection.success || !getAccountConfig()) notFound();
     const { orderId: id, ring: ringId, version: versionId } = selection.data;
     const designHref = ringFolioReturn(safeReturn, id.toLowerCase(), ringId.toLowerCase());
-    if (editor === "soundwave") return <SoundwaveUploadWorkspace key={`${id}/${ringId}/${versionId}`} orderId={id} ringId={ringId} versionId={versionId} backHref={designHref} />;
+    if (editor === "soundwave") return <SoundwaveUploadWorkspace key={`${id}/${ringId}/${versionId}/${step}`} orderId={id} ringId={ringId} versionId={versionId} backHref={designHref} initialReview={initialReview} />;
     if (editor !== undefined) notFound();
-    return <FingerprintPlacementCheck key={`${id}/${ringId}/${versionId}`} orderId={id} ringId={ringId} versionId={versionId} designHref={designHref} />;
+    return <FingerprintPlacementCheck key={`${id}/${ringId}/${versionId}/${step}`} orderId={id} ringId={ringId} versionId={versionId} designHref={designHref} initialReview={initialReview} />;
   }
-  if (editor !== undefined) notFound();
+  if (editor !== undefined || initialReview) notFound();
   const id = z.uuid().safeParse(orderId).data;
   redirect(id ? "/order-status?order=" + id.toLowerCase() : "/order-status");
 }

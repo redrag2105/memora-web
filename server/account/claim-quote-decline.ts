@@ -1,7 +1,7 @@
 import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { canDeclineUnpaidServiceQuote, matchesClaimSelection, readClaimQuotes, readCurrentServiceQuote, readOwnedClaim, type ClaimProof } from "../../lib/account-claims.ts";
+import { canDeclineServiceQuote, canReviewClaimQuote, matchesClaimSelection, readClaimQuotes, readCurrentServiceQuote, readOwnedClaim, type ClaimProof } from "../../lib/account-claims.ts";
 import { claimQuoteDeclineInput, claimQuoteDeclineQuery, claimQuoteDeclineView } from "../../lib/claim-quote-decline.ts";
 import { GuestOrderUpstreamError, guestOrdersJson as json, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { resolveClaimAccess, type ClaimAudience } from "./claim-access.ts";
@@ -11,7 +11,7 @@ const missing = "This service quote is unavailable.";
 const changed = "This quote can no longer be declined here. Check the current quote.";
 const uncertain = "The result could not be confirmed. Check the quote status before trying again.";
 
-export async function declineUnpaidServiceQuote(request: Request, audience: ClaimAudience, writing: boolean) {
+export async function declineServiceQuote(request: Request, audience: ClaimAudience, writing: boolean) {
   const { config, access } = resolveClaimAccess(request, audience);
   if (!config) return json({ error: unavailable }, 503);
   const url = new URL(request.url);
@@ -60,15 +60,16 @@ export async function declineUnpaidServiceQuote(request: Request, audience: Clai
     const quote = initial.quotes.find(({ id }) => id === quoteId);
     if (initial.current?.current.id !== quoteId || !quote) return json({ error: changed }, 409);
     if (quote.status === "DECLINED") return declined();
-    if (initial.current.hasDraft || !canDeclineUnpaidServiceQuote(quote, [...initial.current.prior, initial.current.current]) ||
-        claim.claimType !== "MAINTENANCE" || claim.status !== "RESOLUTION_IN_PROGRESS") {
+    if (initial.current.hasDraft || !canDeclineServiceQuote(quote, [...initial.current.prior, initial.current.current]) ||
+        !canReviewClaimQuote(claim)) {
       return json({ error: changed }, 409);
     }
     const fingerprint = createHmac("sha256", secret).update(JSON.stringify([
-      "unpaid-service-quote-decline", audience, accessKey, claim, quote, initial.current.prior,
+      "service-quote-decline", audience, accessKey, claim, quote, initial.current.prior,
     ])).digest();
     const view = claimQuoteDeclineView.parse({ state: "review", quoteId, snapshot: fingerprint.toString("hex"),
-      quoteNo: quote.quoteNo, totalAmount: quote.totalAmount, currency: quote.currency });
+      quoteNo: quote.quoteNo, totalAmount: quote.totalAmount, currency: quote.currency,
+      servicePaymentsReceived: quote.balance?.paidAmount });
     if (!input) return json(view);
     if (!timingSafeEqual(fingerprint, Buffer.from(input.snapshot, "hex"))) return json({ error: changed }, 409);
 

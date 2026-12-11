@@ -24,6 +24,7 @@ export const accountSourceProcessingViewSchema = z.object({
   orderId: id,
   ringId: id,
   versionId: id,
+  canUploadSoundwave: z.literal(true).optional(),
   processing: z.discriminatedUnion("state", [
     z.object({ state: z.literal("ready"), value: statusDetail }),
     z.object({ state: z.literal("unavailable") }),

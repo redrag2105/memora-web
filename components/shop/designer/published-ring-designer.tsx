@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-navigation";
@@ -44,8 +44,9 @@ export function PublishedRingDesigner(props: { initialRing: StudioRing; collecti
     </div>}</>;
 }
 
-export function StudioWorkspace({ initialRing, collectionHref, owner, edit, suspended = false, onReloadSavedDesign }: {
+export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner, edit, suspended = false, onReloadSavedDesign }: {
   initialRing: StudioRing; collectionHref: string; owner: StudioOwner | null; suspended?: boolean;
+  backLabel?: string;
   edit?: { scope: "guest" | "account"; seed: CartDesignSeed };
   onReloadSavedDesign?: () => void;
 }) {
@@ -76,7 +77,9 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
   const unknownMutationOutcome = uncertain.length > 0;
   const router = useRouter();
   const pathname = usePathname();
-  const query = useSearchParams().toString();
+  const searchParams = useSearchParams();
+  const query = searchParams.toString();
+  const returningFromEdit = !edit && searchParams.get("resume") === "cart-edit";
   const openRoute = useStorefrontNavigation() ?? ((href: string) => router.push(href));
   useEffect(() => { router.prefetch("/checkout"); }, [router]);
   useEffect(() => { if (owner && !edit) void preloadStudioCart().catch(() => undefined); }, [owner, edit]);
@@ -245,9 +248,9 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
     if (saved && target) depart(target);
   }
 
-  function continueToCheckout() {
+  async function continueToCheckout() {
     if (!owner || !complete || duplicateCertificate || waitingForDraft || savingRef.current || unknownMutationOutcome) return;
-    const href = mutation.checkout(reviewItems, owner, { current: workspace, persist: recovery.persist });
+    const href = await mutation.checkout(reviewItems, owner, { current: workspace, persist: recovery.persist });
     if (href) depart({ href, proceed: () => openRoute(href) });
   }
 
@@ -291,6 +294,12 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
       resumeRequest.current = null;
     }
   }
+  const resumeAfterEdit = useEffectEvent(() => { void resumeDraft(); });
+  useEffect(() => {
+    if (!returningFromEdit || !candidate) return;
+    const timer = window.setTimeout(() => resumeAfterEdit(), 0);
+    return () => window.clearTimeout(timer);
+  }, [candidate, returningFromEdit]);
 
   const issueStatus = mutation.status?.error ? mutation.status : localFeedback?.error ? localFeedback : undefined;
   const headerStatus = saving ? undefined : localFeedback && !localFeedback.error && recovery.preserved ? localFeedback.text
@@ -304,7 +313,7 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
     ready: activeReview.locked ? "Saved in cart" : "Check your design",
   };
   const canManage = !edit && !saving && !unknownMutationOutcome && !waitingForDraft;
-  const actionLabel = openingCheckout ? "Opening checkout…" : edit ? "Save changes" : "Continue to checkout";
+  const actionLabel = openingCheckout ? "Checking availability…" : edit ? "Save changes" : "Continue to checkout";
   const actionBlocker = edit || !owner || waitingForDraft ? saveBlockReason : blocker;
   const issue = activeProgress?.configurationIssue;
   const repair = issue ? { label: issue.action, run: () => goTo(issue.step, active.id, true), movesFocus: true }
@@ -317,7 +326,7 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
   }
 
   return <main className={`studio-interactive flex flex-col bg-ring-background text-ring-primary ${studioViewport}`}>
-    <StudioHeader back={{ href: collectionHref, label: edit ? "Back to cart" : "Collection" }}
+    <StudioHeader back={{ href: collectionHref, label: backLabel ?? (edit ? "Back to cart" : "Collection") }}
       cart={cartHref} cartRef={cartIconRef} count={cartCount} activeId={active.id} busy={saving} showRings={!edit} managementDisabled={!canManage} feedback={headerStatus}
       save={<StudioSaveMenu edit={Boolean(edit)} busy={saving} blocked={saveBlockReason} clean={cleanEdit}
         draftBlocked={!canSaveLocalDraft} repair={isDirty && !unknownMutationOutcome && !waitingForDraft && !revisionConflict ? repair : undefined}
@@ -354,7 +363,27 @@ export function StudioWorkspace({ initialRing, collectionHref, owner, edit, susp
           onPrimary={edit ? () => void saveDesign() : continueToCheckout} />
       }>
         {(issueStatus || unknownMutationOutcome) && <StudioMutationNotice text={issueStatus?.text}
-          checkCart={unknownMutationOutcome} needsGuestSync={mutation.status?.needsGuestSync} />}
+          checkCart={unknownMutationOutcome} needsGuestSync={mutation.status?.needsGuestSync}
+          reviewCartHref={mutation.status?.reviewCart ? cartHref : undefined} />}
+        {mutation.status?.editRingId && <Button type="button" variant="customer-secondary" size="customer" className="mb-3" onClick={() => {
+          const id = mutation.status?.editRingId;
+          if (id) goTo("material", id, true);
+          mutation.setStatus(undefined);
+        }}>Change material</Button>}
+        {owner && mutation.status?.editDraftIds?.length ? <div className="mb-3 flex flex-wrap gap-2">
+          {reviewItems.flatMap(({ receipt }, index) => receipt && mutation.status?.editDraftIds?.includes(receipt.draftId) ? [
+            <Button key={receipt.draftId} type="button" variant="customer-secondary" size="customer" onClick={() => {
+              const from = studioReturnDestination(pathname + (query ? `?${query}` : ""));
+              const href = `/design/edit/${receipt.draftId}?${new URLSearchParams({ scope: owner.accountId ? "account" : "guest", ...(from && { from }) })}`;
+              if (!recovery.persist(workspace, true)) {
+                mutation.setStatus({ text: "Your configuration couldn’t be kept on this device. Keep this Studio open to retain your selection.",
+                  error: true, editDraftIds: mutation.status?.editDraftIds });
+                return;
+              }
+              depart({ href, proceed: () => openRoute(href) });
+            }}>Edit {reviewItems.length > 1 ? `Ring ${index + 1}` : "material in Studio"}</Button>,
+          ] : [])}
+        </div> : null}
         {candidate && <StudioResumeNotice busy={recovering} error={resumeError}
           changedRevision={Boolean(edit && candidate.editing?.revision !== editRevision)}
           onResume={() => void resumeDraft()} onFresh={() => setConfirmFresh(true)} />}

@@ -8,6 +8,7 @@ import { StorefrontLink } from "@/components/ui/storefront-link";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import Image from "next/image";
 import { z } from "zod";
 import { MemoryFirstPhoto } from "@/components/account/memory-first-photo";
 import { MemoryGrantManagement } from "@/components/account/memory-grant-management";
@@ -16,10 +17,11 @@ import { MemoryPinSettings } from "@/components/account/memory-pin-settings";
 import { MemorySavedNotes } from "@/components/account/memory-saved-notes";
 import { MemoryTemplatePicker } from "@/components/account/memory-template-picker";
 import { MemoryPosterEditor, type MemoryPosterEditorHandle } from "@/components/account/memory-poster-editor";
-import { memoryLayout } from "@/lib/memory-kit";
+import { MemoryShowcase } from "@/components/account/memory-showcase";
+import { memoryKitThumbnail, memoryLayout } from "@/lib/memory-kit";
 import type { PosterDraft } from "@/lib/memory-poster-draft";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
-import { memoryCardSchema, memoryEditAccess, memoryPageSchema, validateMemoryPage, type MemoryCard, type MemoryEditAccess, type MemoryPage } from "@/lib/memory-cards";
+import { memoryCardSchema, memoryEditAccess, memoryPageSchema, validateMemoryPage, type MemoryCard, type MemoryEditAccess, type MemoryPage, type MemoryShelf } from "@/lib/memory-cards";
 import { isEligibleForSavedNotes } from "@/lib/memory-notes";
 import { isCollectionAccessIssue, readCollectionIssue, type CollectionIssue } from "@/lib/customer-collection";
 import { AccountCollectionState } from "./account-collection-state";
@@ -30,7 +32,7 @@ import { useDirtyNavigation } from "@/components/ui/use-dirty-navigation";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
-type Selection = { page: number; cardId?: string; orderId?: string };
+type Selection = { page: number; tab: MemoryShelf; cardId?: string; orderId?: string; edit?: boolean; settings?: boolean };
 type View =
   | { state: "loading" | "signed-out" }
   | { state: "list-issue"; issue: CollectionIssue }
@@ -42,6 +44,19 @@ const actionClass = buttonVariants({ variant: "customer-secondary", size: "custo
 const panelClass = customerUi.panel;
 const unavailable = "Memory cards are temporarily unavailable. Please try again.";
 const statuses = { ACTIVE: "Active", PENDING: "Pending activation", DISABLED: "Disabled", DELETED: "Deleted", ERASED: "Erased" };
+const shelves = { active: "Activated", pending: "Pending activation", archive: "Archive" };
+
+function memoryHref({ page, tab, cardId, orderId, edit, settings }: Selection) {
+  const params = new URLSearchParams();
+  if (tab !== "active") params.set("tab", tab);
+  if (page > 1) params.set("page", String(page));
+  if (cardId) {
+    params.set("card", cardId);
+    if (orderId) params.set("order", orderId);
+    if (edit || settings) params.set("mode", edit ? "edit" : "settings");
+  }
+  return params.size ? `/account/memory?${params}` : "/account/memory";
+}
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh",
 });
@@ -52,7 +67,7 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", {
 async function requestMemory(selection: Selection, signal: AbortSignal): Promise<View> {
   const query = selection.cardId
     ? new URLSearchParams({ card: selection.cardId, ...(selection.orderId && { order: selection.orderId }) })
-    : new URLSearchParams({ page: String(selection.page) });
+    : new URLSearchParams({ page: String(selection.page), tab: selection.tab });
   const path = `/api/account/memory?${query}`;
   signal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
   const request = () => fetch(path, { credentials: "same-origin", cache: "no-store", signal });
@@ -196,8 +211,8 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
   }, []);
 
   useEffect(() => {
-    load(selection);
-    return () => activeRequest.current?.abort();
+    const scheduled = window.setTimeout(() => void load(selection), 0);
+    return () => { window.clearTimeout(scheduled); activeRequest.current?.abort(); };
   }, [load, selection]);
 
   useEffect(() => {
@@ -209,7 +224,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
       setResetCardId(null);
       selectedCard.current = undefined;
       setTransferredDraft(undefined);
-      setSelection({ page: 1 });
+      setSelection({ page: 1, tab: "active" });
     }
     function onMessage(event: MessageEvent<unknown>) {
       if (event.data === accountSessionChanged) resetSessionView();
@@ -264,14 +279,17 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
     finally { setRetrying(false); }
   }
 
-  const listReturn = selection.page === 1 ? "/account/memory" : `/account/memory?page=${selection.page}`;
+  const listReturn = memoryHref({ page: selection.page, tab: selection.tab });
   const lockDetailWrites = checkingDetail || refreshFailed;
   const canEditPoster = view.state === "detail" && view.editAccess === "ready";
   const selectedLayout = view.state === "detail" && canEditPoster && memoryLayout(view.card.template);
   const orderId = view.state === "detail" ? view.orderId : selection.orderId;
   const orderHref = orderId ? `/order-status?${new URLSearchParams({ order: orderId })}` : undefined;
-  const templates = view.state === "detail" && canEditPoster ? (
+  const editorOnly = Boolean(selection.edit && canEditPoster);
+  const showcase = view.state === "detail" && view.card.status === "ACTIVE" && !selection.edit && !selection.settings;
+  const templates = view.state === "detail" && canEditPoster && !selection.settings && !showcase ? (
     <MemoryTemplatePicker key={`template-${view.card.id}`} cardId={view.card.id} orderId={orderId} current={view.card.template ?? null}
+      initiallyOpen={editorOnly && !selectedLayout}
       getDraft={() => editor.current?.getDraft() ?? transferredDraft} locked={lockDetailWrites || posterBusy} onSaved={(template, draft) => {
         if (selectedCard.current !== view.card.id) return;
         activeRequest.current?.abort();
@@ -283,18 +301,24 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
 
   return (
     <section className="mt-4" aria-busy={view.state === "loading" || retrying}>
-      {view.state === "loading" && <MemoryCardsLoading detail={Boolean(selection.cardId)} back={
+      {!selection.cardId && <nav aria-label="Memory cards by status" className="mb-5 flex flex-wrap gap-x-5 border-b border-customer-border/35">
+        {(Object.entries(shelves) as [MemoryShelf, string][]).map(([tab, label]) => <StorefrontLink key={tab} href={memoryHref({ page: 1, tab })}
+          aria-current={tab === selection.tab ? "page" : undefined}
+          className="inline-flex min-h-11 cursor-pointer items-center border-b-2 border-transparent px-1 text-sm text-customer-muted transition-colors hover:text-customer-ink aria-[current=page]:border-ring-primary aria-[current=page]:font-semibold aria-[current=page]:text-customer-ink">
+          {label}
+        </StorefrontLink>)}
+      </nav>}
+      {view.state === "loading" && <MemoryCardsLoading detail={Boolean(selection.cardId)}
+        showcase={!selection.edit && !selection.settings && selection.tab === "active"} back={
         selection.orderId && orderHref ? <StorefrontLink href={orderHref} className={actionClass}><ArrowLeft size={16} aria-hidden /> Back to order</StorefrontLink>
           : <StorefrontLink className={actionClass} href={listReturn}>
-            <ArrowLeft size={16} aria-hidden /> Back to cards
+            <ArrowLeft size={16} aria-hidden /> My Memories
           </StorefrontLink>
       } />}
       {view.state === "signed-out" && (
         <CustomerAccess titleRef={panelHeading} title="Open your Digital Memories"
           description="Sign in to view your Memory cards and manage who can access them."
-          href={accountSignInHref(`/account/memory?${new URLSearchParams({
-            page: String(selection.page), ...(selection.cardId && { card: selection.cardId }), ...(selection.orderId && { order: selection.orderId }),
-          })}`)} />
+          href={accountSignInHref(memoryHref(selection))} />
       )}
       {view.state === "list-issue" && <AccountCollectionState key={view.issue} titleRef={panelHeading}
         collection="Memory cards" issue={view.issue} returnTo={listReturn} retrying={retrying} onRetry={retry} />}
@@ -312,70 +336,84 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           type="button" onClick={retry}>Try again</Button>
       </CustomerState>}
       {view.state === "list" && view.result.cards.length === 0 && (view.result.page === 1 ?
-        <CustomerState appearance="story" artwork="memory" titleRef={panelHeading} title="Make room for memories."
-          description="You don't have any Memory cards yet. Both Fingerprint and SoundWave rings can include Digital Memory and WebAR for free. Your card activates after you receive the ring.">
-          <Button asChild variant="editorial-ivory" size="customer">
-            <StorefrontLink href="/collection">Explore personalized rings <ArrowRight aria-hidden data-editorial-arrow /></StorefrontLink>
-          </Button>
+        <CustomerState appearance="story" artwork="memory" titleRef={panelHeading}
+          title={selection.tab === "active" ? "No activated Memories yet" : selection.tab === "pending" ? "No Memories awaiting activation" : "No archived Memories"}
+          description={selection.tab === "active" ? "Your Memory card activates after you receive the ring. You can find cards you’re still working on under Pending activation." : undefined}>
+          {selection.tab === "active" && <Button asChild variant="editorial-ivory" size="customer">
+            <StorefrontLink href={memoryHref({ tab: "pending", page: 1 })}>View pending Memories <ArrowRight aria-hidden data-editorial-arrow /></StorefrontLink>
+          </Button>}
           <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href="/order-status">View my orders</StorefrontLink></Button>
         </CustomerState> :
         <CustomerState appearance="compact" titleRef={panelHeading} title="This page has no Memory cards."
           description="Go back to the first page to see your latest cards.">
-          <Button type="button" variant="customer-secondary" size="customer" onClick={() => select({ page: 1 })}>Go to first page</Button>
+          <Button asChild variant="customer-secondary" size="customer"><StorefrontLink href={memoryHref({ page: 1, tab: selection.tab })}>Go to first page</StorefrontLink></Button>
         </CustomerState>)}
       {view.state === "list" && view.result.cards.length > 0 && (
         <>
-          <h2 ref={panelHeading} tabIndex={-1} className="mb-3 text-lg font-semibold">Your cards</h2>
-          <ul ref={resultList} className="grid gap-3 sm:grid-cols-2">
-              {view.result.cards.map((card) => (
-                <li key={card.id} className={panelClass}>
-                  <CardStatus card={card} />
-                  <p className="mt-2 text-sm">Created {dateFormat.format(new Date(card.createdAt))}</p>
-                  <p className="mt-1 wrap-anywhere text-xs text-ring-primary/75">Ring reference {card.ringItemId}</p>
-                  <StorefrontLink
-                    className={`${actionClass} mt-4`}
-                    href={`/account/memory?${new URLSearchParams({ card: card.id, ...(view.result.page > 1 && { page: String(view.result.page) }) })}`}
-                    aria-label={`View Memory card for ring ${card.ringItemId}`}
-                  >
-                    View card <ArrowRight size={16} aria-hidden />
-                  </StorefrontLink>
-                </li>
-              ))}
+          <h2 ref={panelHeading} tabIndex={-1} className="sr-only">{shelves[selection.tab]}</h2>
+          <ul ref={resultList} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {view.result.cards.map((card) => {
+              const layout = memoryLayout(card.template);
+              const date = dateFormat.format(new Date(card.activatedAt ?? card.createdAt));
+              return <li key={card.id} className="min-w-0">
+                <StorefrontLink href={memoryHref({ tab: selection.tab, page: view.result.page, cardId: card.id })}
+                  className="group grid h-full cursor-pointer grid-cols-[4.75rem_minmax(0,1fr)] items-center gap-4 rounded-xl border border-customer-border/45 bg-customer-surface p-3 text-customer-ink transition-colors hover:border-ring-accent/60 hover:bg-ring-background-warm focus-visible:outline-2 focus-visible:outline-ring-primary"
+                  aria-label={`Open ${card.template?.name ?? "Digital Memory"}, ${date}`}>
+                  <div className="grid aspect-3/4 place-items-center overflow-hidden rounded-sm bg-ring-background-warm">
+                    {layout ? <Image src={memoryKitThumbnail(layout)} alt="" width={76} height={102} unoptimized className="size-full object-cover" />
+                      : <span aria-hidden className="font-serif text-3xl text-[#80613d]">M</span>}
+                  </div>
+                  <div className="grid min-w-0 gap-1.5">
+                    <span className="font-serif text-xl leading-tight wrap-anywhere">{card.template?.name ?? "Digital Memory"}</span>
+                    <span className="text-sm text-customer-muted">{date}</span>
+                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+                      {card.status === "ACTIVE" ? "View Memory" : "View card"} <ArrowRight size={15} aria-hidden />
+                    </span>
+                  </div>
+                </StorefrontLink>
+              </li>;
+            })}
           </ul>
           {(view.result.totalPages > 1 || view.result.page > 1) && (
             <nav aria-label="Memory card pages" className="mt-5 flex flex-wrap items-center gap-3">
               {view.result.page > 1 && (
-                <button type="button" className={actionClass} onClick={() => select({ page: view.result.page - 1 })}>Previous</button>
+                <StorefrontLink className={actionClass} href={memoryHref({ tab: selection.tab, page: view.result.page - 1 })}>Previous</StorefrontLink>
               )}
               <span className="text-sm">Page {view.result.page}</span>
               {view.result.page < view.result.totalPages && (
-                <button type="button" className={actionClass} onClick={() => select({ page: view.result.page + 1 })}>Next</button>
+                <StorefrontLink className={actionClass} href={memoryHref({ tab: selection.tab, page: view.result.page + 1 })}>Next</StorefrontLink>
               )}
             </nav>
           )}
         </>
       )}
-      {view.state === "detail" && <>
+      {view.state === "detail" && showcase && <MemoryShowcase key={view.card.id} card={view.card} orderId={orderId}
+        backHref={selection.orderId && orderHref ? orderHref : listReturn} backLabel={selection.orderId && orderHref ? "Back to order" : "My Memories"}
+        editHref={canEditPoster ? memoryHref({ ...selection, orderId, edit: true, settings: false }) : undefined}
+        settingsHref={memoryHref({ ...selection, orderId, settings: true })} />}
+      {view.state === "detail" && !showcase && <>
+        <h1 className="sr-only">{editorOnly ? "Design your Memory" : selection.settings ? "Memory card settings" : "Your Memory card"}</h1>
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          {selection.orderId && orderHref ? <StorefrontLink href={orderHref} className={actionClass}>
+          {!selection.settings && selection.orderId && orderHref ? <StorefrontLink href={orderHref} className={actionClass}>
             <ArrowLeft size={16} aria-hidden /> Back to order
-          </StorefrontLink> : <StorefrontLink className={actionClass} href={listReturn}>
-            <ArrowLeft size={16} aria-hidden /> Back to cards
+          </StorefrontLink> : <StorefrontLink className={actionClass} href={selection.settings ? memoryHref({ ...selection, settings: false }) : listReturn}>
+            <ArrowLeft size={16} aria-hidden /> {selection.settings ? "Back to poster" : "Back to cards"}
           </StorefrontLink>}
           {checkingDetail && <p role="status" className="text-sm text-customer-muted">Checking card access…</p>}
         </div>
-        {selectedLayout && <MemoryPosterEditor key={`poster-${view.card.id}-${view.card.template?.id}-${selectedLayout.version}-${pinChangeCount}`}
+        {selectedLayout && !selection.settings && <MemoryPosterEditor key={`poster-${view.card.id}-${view.card.template?.id}-${selectedLayout.version}-${pinChangeCount}`}
           cardId={view.card.id} orderId={orderId} orderHref={orderHref} layout={selectedLayout} templateName={view.card.template?.name ?? "Your template"}
-          templates={templates} locked={lockDetailWrites} onDirtyChange={setPosterDirty}
+          posterHref={view.card.status === "ACTIVE" && !selection.orderId ? memoryHref({ ...selection, edit: false }) : undefined}
+          templates={templates} startEditing={editorOnly} locked={lockDetailWrites} onDirtyChange={setPosterDirty}
           editorRef={editor} transferredDraft={transferredDraft} onDraftRestored={clearTransfer} onBusyChange={setPosterBusy} />}
-        {canEditPoster && !selectedLayout && <section className="mb-6 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-ring-primary/15 bg-ring-background-warm p-5 sm:p-8">
+        {canEditPoster && !selectedLayout && !selection.settings && <section className="mb-6 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-ring-primary/15 bg-ring-background-warm p-5 sm:p-8">
           <div>
             <h2 className="font-serif text-4xl leading-tight">Design your <em className="font-normal text-[#80613d]">Memory.</em></h2>
             <p className="mt-2 text-sm text-customer-muted">Choose a template for your photos and words.</p>
           </div>
           {templates}
         </section>}
-        <div className={`${panelClass} mt-6`}>
+        {!editorOnly && <div className={`${panelClass} mt-6`}>
           <h2 ref={panelHeading} tabIndex={-1} className="font-serif text-2xl">Card details</h2>
           <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
             <div><dt className="font-medium">Status</dt><dd className="mt-1" aria-live="polite"><CardStatus card={view.card} /></dd></div>
@@ -436,7 +474,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           {view.card.status === "ACTIVE" && !view.card.hasPin && !view.card.isLocked && !selectedLayout &&
             <MemoryFirstPhoto key={`photo-${view.card.id}`} cardId={view.card.id} />}
           </fieldset>
-        </div>
+        </div>}
       </>}
       <AlertDialog open={Boolean(leavePoster)} onOpenChange={(open) => { if (!open) setLeavePoster(undefined); }}>
         <AlertDialogContent appearance="customer" className="max-w-[calc(100%-2rem)]">
@@ -450,7 +488,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {resetCardId && (
+      {resetCardId && !showcase && (
         <div className={`${panelClass} mt-4`} hidden={view.state !== "detail" || view.card.id !== resetCardId}>
           <fieldset className="contents" disabled={lockDetailWrites}>
             <MemoryPinReset key={resetCardId} cardId={resetCardId} onRefresh={() => select({ ...selection })}

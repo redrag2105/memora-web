@@ -9,7 +9,7 @@ export const claimQuoteDeclineInput = z.strictObject({
 export const claimQuoteDeclineView = z.discriminatedUnion("state", [
   z.object({
     state: z.literal("review"), quoteId: id, snapshot, quoteNo: z.string().min(1).max(120), totalAmount: z.int().positive(),
-    currency: z.literal("VND"),
+    currency: z.literal("VND"), servicePaymentsReceived: z.int().nonnegative().optional(),
   }),
   z.object({ state: z.literal("declined"), quoteId: id }),
 ]);

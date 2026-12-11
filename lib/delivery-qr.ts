@@ -19,7 +19,10 @@ export const deliveryQrInput = z.discriminatedUnion("action", [
 ]);
 export const deliveryQrView = z.discriminatedUnion("state", [
   z.object({ state: z.literal("ready"), sessionId: id, expiresAt: timestamp, qrToken, canReplace: z.boolean() }),
-  z.object({ state: z.enum(["waiting", "verified", "completed"]), sessionId: id.optional() }),
+  z.object({ state: z.literal("waiting"), sessionId: id.optional(), reason: z.enum([
+    "ORDER_NOT_READY", "NO_CURRENT_DELIVERY_DATE", "AWAITING_PUBLISHED_TRIP", "RECOVERY_IN_PROGRESS", "EXPIRED", "SESSION_UNAVAILABLE",
+  ]).optional() }),
+  z.object({ state: z.enum(["verified", "completed"]), sessionId: id.optional() }),
 ]);
 export const deliveryQrChallenge = z.object({ ...challengeBody, expiresAt: z.int().positive(), proof });
 export const replacedDeliveryQr = z.object({ state: z.literal("replaced") });

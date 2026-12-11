@@ -1,6 +1,7 @@
 import { z } from "zod";
 import registry from "./memory-kit-v1.json" with { type: "json" };
-import type { MemoryTemplate } from "./memory-templates.ts";
+import { memorySignatureView, memoryTemplate, type MemoryTemplate } from "./memory-templates.ts";
+import { memoryMediaViewToken } from "./memory-photo.ts";
 
 type Layer = { box: number[] } & ({ type: "static"; asset: string } |
   { type: "photo"; id: string; maskPng: string; rotation: number });
@@ -42,6 +43,13 @@ export const memoryPoster = z.object({
   text: z.record(z.string(), z.string()),
   photos: z.record(z.string(), z.object({ id: z.uuid(), crop: memoryCrop })),
 });
+export const memoryPosterViewHeader = "X-Memory-Poster-View";
+export const memoryPosterView = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("locked") }),
+  z.object({ state: z.literal("ready"), poster: memoryPoster, template: memoryTemplate, revision: z.string(),
+    view: memoryMediaViewToken, expiresAt: z.int(), signature: memorySignatureView.optional() }),
+]);
+export type ReadyMemoryPoster = Extract<z.output<typeof memoryPosterView>, { state: "ready" }>;
 export type MemoryPosterData = z.infer<typeof memoryPoster>;
 
 export function memoryTextLength(value: string) {

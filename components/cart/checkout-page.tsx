@@ -12,7 +12,7 @@ import { readStudioCheckout } from "@/components/shop/designer/studio-cart-add";
 import { sharedCheckoutPackage, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
 import type { CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import type { CheckoutItem } from "./checkout-summary";
-import { cartCheckoutHref } from "@/lib/catalog/studio-retail";
+import { cartCheckoutHref, studioCartHref } from "@/lib/catalog/studio-retail";
 import { accountSignInHref } from "@/lib/account-destination";
 import { guestOrderSyncHref } from "@/lib/guest-order-sync";
 import { GuestOrderSyncLink } from "@/components/account/guest-order-sync";
@@ -25,9 +25,8 @@ function checkoutIssue(review: { isValid: boolean; issues?: { code: string }[] }
   return review.isValid ? "Checkout is unavailable for this selection." : "The selected rings or prices changed. Return to your cart to review them.";
 }
 
-function selectionIssue(selected: string[], ringIds: string[], purchase: string | undefined) {
+function selectionIssue(selected: string[], ringIds: string[], purchase: string | undefined, handoff: ReturnType<typeof readStudioCheckout>) {
   if (purchase) {
-    const handoff = readStudioCheckout();
     if (handoff?.error) return handoff.error;
     if (!handoff || handoff.expectedCount !== selected.length || !handoff.draftIds.every((id) => selected.includes(id))) {
       return "This Studio selection could not be restored. Open your cart to select the rings again.";
@@ -52,6 +51,22 @@ function CheckoutNotice({ children, error = false }: { children: ReactNode; erro
   </div>;
 }
 
+function StudioCheckoutRecovery({ items, studioHref }: { items: CheckoutItem[]; studioHref?: string }) {
+  const count = items.length;
+  return <>
+    {count > 0 && <p>{count === 1 ? "One ring is already saved in your cart." : "Your rings are already saved in your cart."}</p>}
+    {count > 0 && <ul className="grid gap-1.5 border-l border-customer-border pl-3 text-customer-muted">
+      {items.map(({ draftId, templateName, materialName, targetSize }) => <li key={draftId}>{templateName} · {materialName} · Size {targetSize}</li>)}
+    </ul>}
+    <div className="flex flex-wrap gap-2">
+      {studioHref && <Link href={studioHref} className={link}>Return to Studio</Link>}
+      <Link href={studioCartHref(items.map(({ draftId }) => draftId), studioHref)} className={link}>
+        {count === 1 ? "Review saved ring in cart" : count > 1 ? "Review saved rings in cart" : "Check your cart"}
+      </Link>
+    </div>
+  </>;
+}
+
 function ReviewedCheckout({ items, quote, origin, ...order }: Omit<ComponentProps<typeof CartPlaceOrder>, "priceReview" | "onPriceReview"> & {
   items: CheckoutItem[]; quote: CartCheckoutQuote; origin?: "studio";
 }) {
@@ -70,7 +85,8 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
   ringIds: string[]; purchase?: string; resumeGuest: boolean; origin?: "studio";
 }) {
   const { state, selected, review, reviewing, reviewError, checkEstimates, refresh } = useAccountCart(true);
-  const issue = state.phase === "ready" ? selectionIssue(selected, ringIds, purchase) : undefined;
+  const handoff = purchase && state.phase === "ready" ? readStudioCheckout() : undefined;
+  const issue = state.phase === "ready" ? selectionIssue(selected, ringIds, purchase, handoff) : undefined;
   useAutoReview(state.phase === "ready" && !issue && selected.length > 0, selected.join(":"), checkEstimates);
   if (state.phase === "loading" || state.phase === "error") return state.phase === "loading" ? <CheckoutLoading />
     : <CheckoutFrame><CheckoutNotice error>{state.message}
@@ -78,15 +94,17 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
         : <button type="button" className={link + " cursor-pointer"} onClick={() => void refresh()}>Retry checkout</button>}
     </CheckoutNotice></CheckoutFrame>;
   if (state.phase === "signed-out") return <GuestCheckout ringIds={ringIds} purchase={purchase} origin={origin} />;
-  const items = state.account.cart.items.filter(({ draftId }) => selected.includes(draftId));
+  const visibleIds = issue && handoff ? handoff.draftIds : selected;
+  const items = state.account.cart.items.filter(({ draftId }) => visibleIds.includes(draftId));
   const quote = !reviewing && !reviewError && review?.isValid ? review.checkoutQuote : undefined;
   if (!issue && review?.isValid && review.checkoutTicket && quote) return <ReviewedCheckout key={review.checkoutTicket}
     items={items} quote={quote} origin={origin} scope="account" ticket={review.checkoutTicket} preP1Notice={review.preP1Notice}
     signInHref={accountSignInHref(cartCheckoutHref(selected, false, origin))}
     onReviewAgain={() => void checkEstimates()}
     sharedPackage={sharedCheckoutPackage(items.map(({ personalizationPackage }) => personalizationPackage))} />;
-  return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="account">
+  return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="account" studioReturnHref={issue ? handoff?.studioHref : undefined}>
     {issue ? <CheckoutNotice error>{issue}
+      {handoff && <StudioCheckoutRecovery items={items} studioHref={handoff.studioHref} />}
       <GuestOrderSyncLink returnTo="/cart" />
       {resumeGuest && state.account.claimKey && <button type="button" className={`${link} cursor-pointer`}
         onClick={() => void refresh(undefined, true)}>Move your guest rings and continue</button>}
@@ -102,8 +120,10 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
 
 function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purchase?: string; origin?: "studio" }) {
   const { state, selected, review, pending, feedback, checkEstimates } = useGuestCart();
-  const issue = state.phase === "ready" ? selectionIssue(selected, ringIds, purchase) : undefined;
-  const items = state.phase === "ready" ? state.cart.items.filter(({ draftId }) => selected.includes(draftId))
+  const handoff = purchase && state.phase === "ready" ? readStudioCheckout() : undefined;
+  const issue = state.phase === "ready" ? selectionIssue(selected, ringIds, purchase, handoff) : undefined;
+  const visibleIds = issue && handoff ? handoff.draftIds : selected;
+  const items = state.phase === "ready" ? state.cart.items.filter(({ draftId }) => visibleIds.includes(draftId))
     .map((item) => ({ ...item, personalizationPackage: item.configuration?.personalizationPackage ?? ("NONE" as const),
       memoryEnabled: item.configuration?.memoryEnabled, gemstoneCount: item.configuration?.gemstoneSelections.length,
       hasMaintenance: Boolean(item.maintenancePlan) })) : [];
@@ -117,9 +137,9 @@ function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purch
   const quote = !pending && !feedback?.error && review?.isValid ? review.checkoutQuote : undefined;
   if (!issue && !needsAccount && review?.isValid && review.checkoutTicket && quote) return <ReviewedCheckout key={review.checkoutTicket}
     items={items} quote={quote} origin={origin} scope="guest" ticket={review.checkoutTicket} onReviewAgain={() => void checkEstimates()} />;
-  return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="guest"
+  return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="guest" studioReturnHref={issue ? handoff?.studioHref : undefined}
     stage={issue ? "notice" : needsAccount ? "account" : "notice"}>
-    {issue ? <CheckoutNotice error>{issue}{reauthenticate}</CheckoutNotice>
+    {issue ? <CheckoutNotice error>{issue}{handoff && <StudioCheckoutRecovery items={items} studioHref={handoff.studioHref} />}{reauthenticate}</CheckoutNotice>
       : needsAccount ? <CustomerAccess title="Sign in to continue" actionLabel="Sign in to Memora"
         description="Personalized rings require a Memora account. Your selected rings will be here when you return."
         href={accountSignInHref(cartCheckoutHref(selected, true, origin))} onNavigate={() => rememberGuestCheckout(selected)} />

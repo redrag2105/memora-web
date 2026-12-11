@@ -114,6 +114,13 @@ export function studioReturnDestination(input: string | null | undefined) {
   return `${url.pathname}${params.size ? "?" + params : ""}`;
 }
 
+export function studioCartEditBack(input: string | null | undefined) {
+  const from = studioReturnDestination(input);
+  return from && !from.startsWith("/design/edit/")
+    ? { href: `${from}${from.includes("?") ? "&" : "?"}resume=cart-edit`, label: "Back to Studio" }
+    : { href: "/cart", label: "Back to cart" };
+}
+
 export function studioCartHref(ids: readonly string[], fromStudio?: string) {
   const draftIds = studioCartDraftIds(ids);
   const query = new URLSearchParams(draftIds.map((id) => ["ring", id]));

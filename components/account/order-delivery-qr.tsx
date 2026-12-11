@@ -11,6 +11,15 @@ import { deliveryQrChallenge, deliveryQrView, replacedDeliveryQr } from "@/lib/d
 const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 const failure = z.object({ error: z.string().min(1).max(250) });
 type View = z.infer<typeof deliveryQrView>;
+type WaitingReason = NonNullable<Extract<View, { state: "waiting" }>["reason"]>;
+const waitingMessages: Record<WaitingReason, string> = {
+  ORDER_NOT_READY: "The delivery QR opens when an order is ready for handover. Check your order for the next step.",
+  NO_CURRENT_DELIVERY_DATE: "There is no current confirmed delivery date. Check your delivery schedule to see which dates are available.",
+  AWAITING_PUBLISHED_TRIP: "Your delivery date is confirmed. The QR will appear here once Memora publishes your delivery trip.",
+  RECOVERY_IN_PROGRESS: "Memora is resolving an issue with this delivery. The QR will be available after a new handover is arranged.",
+  EXPIRED: "This delivery QR has expired.",
+  SESSION_UNAVAILABLE: "Memora could not open the QR for this delivery session. Check again shortly.",
+};
 type Challenge = z.infer<typeof deliveryQrChallenge> & { sessionId: string; requestId: string };
 type Command = { action: "view" } | { action: "challenge"; sessionId: string } |
   { action: "replace"; sessionId: string; challengeId: string; proof: string; requestId: string; otp: string };
@@ -124,7 +133,8 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
         <p>Anyone with this code can receive your order. Share it only with the intended recipient.</p>
         <p>Expires <time dateTime={view.expiresAt}>{dateTime.format(new Date(view.expiresAt))}</time> (Vietnam time).</p>
       </div>}
-      {view?.state === "waiting" && <p role="status" className="mt-2 text-sm">{replaceSession ? `The ${label} is no longer active.` : `The ${label} is not available yet.`}</p>}
+      {view?.state === "waiting" && <p role="status" className="mt-2 text-sm">{view.reason ? waitingMessages[view.reason]
+        : replaceSession ? `The ${label} is no longer active.` : `The ${label} is not available yet.`}</p>}
       {view?.state === "verified" && <p role="status" className="mt-2 text-sm">The recipient has already been verified for this handover.</p>}
       {view?.state === "completed" && <p role="status" className="mt-2 text-sm">Handover is complete.</p>}
       {feedback && <p role={feedback.error ? "alert" : "status"} className={`mt-2 wrap-anywhere text-sm${feedback.error ? " text-red-800" : ""}`}>{feedback.message}</p>}
@@ -145,7 +155,8 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className={buttonClass} disabled={pending !== null}
             onClick={() => view?.state === "ready" ? setView(null) : void perform({ action: "view" })}>
-            {pending === "view" ? "Checking…" : view?.state === "ready" ? `Hide ${label}` : `Show ${label}`}
+            {pending === "view" ? "Checking…" : view?.state === "ready" ? `Hide ${label}`
+              : view?.state === "waiting" ? "Check again" : `Show ${label}`}
           </button>
           {replaceSession && <button type="button" className={buttonClass} disabled={pending !== null || writesBlocked}
             onClick={() => void perform({ action: "challenge", sessionId: replaceSession })}>

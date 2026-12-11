@@ -85,8 +85,10 @@ export function readPayableOrder(payload: unknown, orderId: string) {
   const allNone = rings.every(({ personalizationPackage }) => personalizationPackage === "NONE");
   if ((allNone && !allNonePaymentStage.safeParse(stage).success) || (!allNone && stage === "FULL_PAYMENT")) return null;
   const provisional = stage === "DEPOSIT_P1" && !allNone;
+  const payToConfirm = !allNone && stage === "MILESTONE_P2" && currentQuote.status === "ISSUED";
   if ((expiresAt && Date.parse(expiresAt) <= Date.now()) || expectedStatus[stage] !== status ||
-      currentQuote.quoteType !== (provisional ? "PROVISIONAL" : "FINAL") || currentQuote.status !== (provisional ? "ISSUED" : "ACCEPTED")) return null;
+      currentQuote.quoteType !== (provisional ? "PROVISIONAL" : "FINAL") ||
+      currentQuote.status !== (provisional || payToConfirm ? "ISSUED" : "ACCEPTED")) return null;
   return { quoteId: currentQuote.quoteId, stage, amount: amountDue, pendingAttempt, allNone };
 }
 

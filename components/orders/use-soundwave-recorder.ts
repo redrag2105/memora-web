@@ -109,5 +109,5 @@ export function useSoundwaveRecorder(onFile: (audio: Blob) => void) {
     }
   }
 
-  return { status, elapsed, error, start, stop, togglePause };
+  return { status, elapsed, error, start, stop, togglePause, clearError: () => setError("") };
 }

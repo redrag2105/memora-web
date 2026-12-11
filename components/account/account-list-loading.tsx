@@ -7,6 +7,7 @@ import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { AccountBreadcrumb, AccountListHeader, AccountPageShell } from "./account-page-shell";
 import memoryEditor from "./memory-editor.module.css";
+import memoryGallery from "./memory-showcase.module.css";
 
 function ReadableSkeleton({ label, children }: { label: string; children: React.ReactNode }) {
   return <div data-loading-region aria-busy="true">
@@ -21,10 +22,15 @@ function LoadingBackLink({ href, children }: { href: string; children: ReactNode
   return <StorefrontLink href={href} className={backAction}><ArrowLeft size={16} aria-hidden />{children}</StorefrontLink>;
 }
 
-export function MemoryCardsLoading({ detail = false, back }: { detail?: boolean; back?: ReactNode }) {
+export function MemoryCardsLoading({ detail = false, showcase = false, back }: { detail?: boolean; showcase?: boolean; back?: ReactNode }) {
   return (
     <ReadableSkeleton label={detail ? "Loading Memory card…" : "Loading My Memories…"}>
-      {detail ? <div className={memoryEditor.section}>
+      {detail && showcase ? <div className={memoryGallery.showcase}>
+        <div className={memoryGallery.toolbar}>{back}</div>
+        <div className={memoryGallery.gallery}>
+          <div className={cn(memoryGallery.paper, "aspect-3/4")}><Skeleton tone="inverse" className="block size-full rounded-none" /></div>
+        </div>
+      </div> : detail ? <div className={memoryEditor.section}>
         <div className="mb-4">{back}</div>
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div className="grid gap-2"><Skeleton className="h-12 w-64 max-w-[70vw] rounded-md" /><Skeleton className="h-4 w-52 max-w-[66vw]" /></div>
@@ -40,25 +46,25 @@ export function MemoryCardsLoading({ detail = false, back }: { detail?: boolean;
             <Skeleton className="h-9 w-48 max-w-full" /><Skeleton className="h-4 w-full max-w-64" /><Skeleton className="mt-2 h-11 w-32 rounded-md" />
           </div>
         </div>
-      </div> : <>
-        <h2 className="mb-3 text-lg font-semibold">Your cards</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {[1, 2].map((item) => <div key={item} className={cn(customerUi.panel, "space-y-2")}>
-            <Skeleton className="h-5 w-28" />
-            <Skeleton className="h-4 w-40 max-w-full" />
-            <Skeleton className="h-4 w-52 max-w-full" />
-            <Skeleton className="mt-4 h-11 w-28" />
+      </div> :
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((item) => <div key={item} className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-center gap-4 rounded-xl border border-customer-border/45 bg-customer-surface p-3">
+            <Skeleton className="aspect-3/4 w-full rounded-sm" />
+            <div className="space-y-2">
+              <Skeleton className="h-5 w-36 max-w-full" />
+              <Skeleton className="h-4 w-20 max-w-full" />
+              <Skeleton className="h-4 w-24 max-w-full" />
+            </div>
           </div>)}
-        </div>
-      </>}
+        </div>}
     </ReadableSkeleton>
   );
 }
 
-export function MemoryRouteLoading({ detail }: { detail?: boolean }) {
+export function MemoryRouteLoading({ detail, showcase }: { detail?: boolean; showcase?: boolean }) {
   return <AccountPageShell loading="My Memories">
     {detail ? <AccountBreadcrumb current="My Memories" /> : <AccountListHeader title="My Memories" />}
-    <div className="mt-4"><MemoryCardsLoading detail={detail} back={<LoadingBackLink href="/account/memory">Back to cards</LoadingBackLink>} /></div>
+    <div className="mt-4"><MemoryCardsLoading detail={detail} showcase={showcase} back={<LoadingBackLink href="/account/memory">My Memories</LoadingBackLink>} /></div>
   </AccountPageShell>;
 }
 

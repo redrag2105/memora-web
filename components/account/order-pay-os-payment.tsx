@@ -31,10 +31,12 @@ export function PaymentConfirmed({ payment }: { payment: PaymentConfirmation }) 
   </div>;
 }
 
-export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disabled = false, onAccessExpired, onOrderUpdated, onPaymentConfirmed }: {
+export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasized = true, disabled = false, onAccessExpired, onOrderUpdated, onPaymentConfirmed, onPaymentPending }: {
   orderId: string; scope: "account" | "guest"; due?: Due; emphasized?: boolean; disabled?: boolean;
+  finalQuoteId?: string;
   onAccessExpired?: () => void; onOrderUpdated?: () => void;
   onPaymentConfirmed?: (payment: PaymentConfirmation) => void;
+  onPaymentPending?: (pending: boolean) => void;
 }) {
   const staleOrder = useOrderWritesBlocked();
   const writesBlocked = staleOrder || disabled;
@@ -60,7 +62,7 @@ export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disa
       active.current?.abort();
       active.current = null;
     };
-  }, [orderId]);
+  }, [orderId, finalQuoteId]);
 
   useEffect(() => {
     if (!checkout && !checkingOutcome) return;
@@ -84,9 +86,11 @@ export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disa
     setError(undefined);
     const path = `/api/${scope}/orders/payment`;
     try {
+      const quote = finalQuoteId ? { quote: finalQuoteId } : {};
       const query = new URLSearchParams({ order: orderId, ...(attempt.current && { attempt: attempt.current.id }) });
+      if (finalQuoteId) query.set("quote", finalQuoteId);
       const request = (write?: string) => fetch(write ? path : `${path}?${query}`, {
-        ...(write && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, snapshot: write }) }),
+        ...(write && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, snapshot: write, ...quote }) }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]),
         credentials: "same-origin", redirect: "error", cache: "no-store",
       });
@@ -133,6 +137,7 @@ export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disa
           id: next.attemptId, amount: view.amount, stage: view.stage, expiresAt: next.expiresAt,
         };
         setCheckingOutcome(false);
+        onPaymentPending?.(true);
         setCheckout(next);
         return;
       }
@@ -141,6 +146,7 @@ export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disa
         Date.now() <= Date.parse(attempt.current.expiresAt) + 120_000;
       setCheckingOutcome(Boolean(waitingForOutcome));
       setView(next);
+      if (next.state === "review") onPaymentPending?.(next.pending);
       if (next.state === "review" && next.checkout && Date.parse(next.checkout.expiresAt) > Date.now()) {
         const incoming = next.checkout;
         if (incoming.attemptId) attempt.current = {
@@ -183,7 +189,7 @@ export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disa
       {deadline && <p className="mt-2 text-sm text-customer-muted">Due <time dateTime={deadline}>{orderTime.format(new Date(deadline))}</time> (Vietnam time)</p>}
       {review && <Button type="button" variant="customer-primary" size="customer" className="mt-4 w-fit"
         disabled={writesBlocked} pending={pending} pendingLabel="Opening payment…" onClick={() => void load(review.snapshot)}>
-        <QrCode size={16} aria-hidden /> {review.pending ? "Open current payment" : "Show payment QR"}
+        <QrCode size={16} aria-hidden /> {review.pending ? "Open current payment" : finalQuoteId ? "Pay P2" : "Show payment QR"}
       </Button>}
       {!view && !error && <div className="mt-4" data-loading-region role="status">
         <span className="sr-only">Checking payment availability…</span>

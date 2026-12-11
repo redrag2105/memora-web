@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { finalQuoteAwaitingConfirmation, finalQuoteConfirmationInput } from "../../../../lib/account-final-confirmation.ts";
+import { finalQuoteAwaitingConfirmation, finalQuoteConfirmationInput, readIssuedP2QuoteId } from "../../../../lib/account-final-confirmation.ts";
 import { loadOrderQuote } from "../../../../lib/account-order-quote.ts";
 import { readOrderTimeline } from "../../../../lib/account-order-timeline.ts";
 import { productionAuthorizationStatus, productionAuthorizationUnavailable, readOrderProductionView } from "../../../../lib/order-production-lock.ts";
 import { canResumePayOs } from "../../../../lib/pay-os-resume.ts";
 import {
-  accountPickupProgressSchema, orderDesignPhase, orderListLimit, orderListPath, orderListStatusSchema, readAccountOrderDetail, readCurrentRingReview,
+  accountPickupProgressSchema, orderDesignPhase, orderListLimit, orderListPath, orderListStatusSchema, orderRingDisplay, readAccountOrderDetail, readCurrentRingReview,
   readOrderConfirmations, readOrderConsentRecords, readOrderConsents, readOrderInvoice, readOrderPage, readOrderPayment,
   readOrderPayments, readOrderPersonalizationSources, readOrderPickupProgress, readOrderPickupSession, readOrderQuotes, readOrderReceipt,
   readOrderRings, readOrderSourceRecords, readRingMemoryCard, readRingReplacementCertificates, readRingHistory, type OrderDesignSnapshot,
@@ -21,8 +21,9 @@ import { collectionFailure } from "../../../../lib/customer-collection.ts";
 import { collectionAccessFailure, readCollectionGatewayReason } from "../../../../server/account/customer-collection-access.ts";
 import { guestOrderSyncRequired, guestOrderSyncRequiredMessage } from "../../../../lib/guest-order-sync.ts";
 import { trustedGatewayHeaders } from "../../../../server/trusted-client-ip.ts";
+import { isMemoryOrderAfterDeposit } from "../../../../lib/orders/memory-design-context.ts";
 import {
-  readFinalQuoteAudit, readFinalQuoteWrite, reviewAccountFinalQuote,
+  readFinalQuoteAudit, readFinalQuoteWrite, reviewAccountFinalQuote, reviewFinalQuoteProductionPayment,
 } from "../../../../server/account/final-confirmation.ts";
 import { reviewFinalQuoteRejection } from "../../../../server/account/final-quote-rejection.ts";
 import { reviewConsentWithdrawal } from "../../../../server/account/consent-withdrawal.ts";
@@ -150,10 +151,10 @@ async function readDesignSnapshots(read: ReadOrderRecord, orderIds: string[]) {
         const detail = readAccountOrderDetail(payload, orderId);
         if (!detail) return;
         const { status } = detail.order;
-        const rings = status === orderDesignPhase ? readOrderRings(payload) : [];
-        const reviews = await readRingReviews(read, orderId, rings);
-        return { id: orderId, status, rings: rings.map(({ id, personalizationPackage }, index) =>
-          ({ id, personalizationPackage, review: reviews[index] })) };
+        const rings = readOrderRings(payload);
+        const reviews = status === orderDesignPhase ? await readRingReviews(read, orderId, rings) : undefined;
+        return { id: orderId, status, issuedP2QuoteId: readIssuedP2QuoteId(payload, orderId),
+          rings: rings.map((ring, index) => ({ ...orderRingDisplay(ring), review: reviews?.[index] })) };
       });
       return record.state === "ready" ? record.value : undefined;
     }));
@@ -287,6 +288,13 @@ export async function GET(request: Request) {
       if (!selected) return respond({ error: "This quote is unavailable for this order." }, 404);
       const { detail, quotePayload } = selected;
       if (!detail) return respond({ error: "This quote changed. Refresh the order to see its latest details." }, 409);
+      if (detail.quote.status === "ISSUED" && readIssuedP2QuoteId(payload, orderId) === quoteId) {
+        const payments = await readSection(async () => readOrderPayments(await read(`${path}/payments`), orderId));
+        const rejectionReview = reviewFinalQuoteRejection(orderId, payload, detail, config.secret, session.accessToken,
+          payments.state === "ready" ? payments.value : undefined);
+        return respond({ ...detail, payToConfirm: true, productionPayment: reviewFinalQuoteProductionPayment(orderId, payload, detail),
+          ...(rejectionReview && { rejectionReview }) });
+      }
       const rejectionReview = reviewFinalQuoteRejection(orderId, payload, detail, config.secret, session.accessToken);
       const quoteDetail = { ...detail, ...(rejectionReview && { rejectionReview }) };
       const review = await readSection(() => reviewAccountFinalQuote({ orderId, orderPayload: payload, quotePayload, detail, secret: config.secret }, read));
@@ -360,8 +368,18 @@ export async function GET(request: Request) {
       const sourcePath = `${path}/personalization-sources`;
       const sourceForRing = (sources: unknown, records: typeof rings) =>
         selectRingProcessingSource(sources, processingRingId, kind, records);
-      const source = sourceForRing(await read(sourcePath), rings);
-      if (!source) return respond(empty);
+      const sources = await read(sourcePath);
+      const source = sourceForRing(sources, rings);
+      if (!source) {
+        if (kind !== "SOUNDWAVE" || order.status !== soundwaveUploadOrderStatus || !getSoundwaveStorageOrigin()) return respond(empty);
+        const [consents, payments] = await Promise.all([
+          readSection(() => read(`${path}/consents`)),
+          readSection(async () => readOrderPayments(await read(`${path}/payments`), orderId)),
+        ]);
+        const canUpload = consents.state === "ready" && payments.state === "ready" && hasPaidSoundwaveDeposit(payments.value) &&
+          readSoundwaveUploadScopes(payload, orderId, consents.value, sources).some(({ rings }) => rings.some(({ id }) => id === ring.id));
+        return respond(canUpload ? { ...empty, canUploadSoundwave: true } : empty);
+      }
 
       const value = readRingSourceProcessing(await read(`/personalization-sources/${source.sourceId}/processing`), source.sourceId, kind);
       const [latest, latestSources] = await Promise.all([read(path), read(sourcePath)]);
@@ -411,26 +429,34 @@ export async function GET(request: Request) {
       if (!ring) return respond({ error: "This ring is unavailable." }, 404);
       const ringPath = `${path}/items/${ring.id}`;
       const certificatesEligible = order.fulfillmentMode === "PICKUP" && ["READY_FOR_HANDOVER", "COMPLETED"].includes(order.status);
-      const memorySelected = ring.memoryEnabled === true && ring.personalizationPackage !== "NONE" && Boolean(ring.personalizationPackage);
+      const memorySelected = ring.memoryEnabled === true && (ring.personalizationPackage === "FINGERPRINT" || ring.personalizationPackage === "SOUNDWAVE");
       const versions = read(`${ringPath}/versions`).then((details) => readRingHistory(details, orderId, ring));
       const details = memorySelected || certificatesEligible ? read(ringPath) : undefined;
-      const [history, replacementCertificates, memoryCard] = await Promise.all([
+      const otherSoundwave = order.status === orderDesignPhase && ring.personalizationPackage === "SOUNDWAVE"
+        ? rings.find(({ id, personalizationPackage }) => id !== ring.id && personalizationPackage === "SOUNDWAVE") : undefined;
+      const [history, replacementCertificates, memoryCard, siblingReview] = await Promise.all([
         versions,
         certificatesEligible ? readSection(async () => readRingReplacementCertificates(await details, orderId, ring)) : undefined,
         memorySelected ? details?.then((value) => readRingMemoryCard(value, orderId, ring.id)).catch(() => undefined) : undefined,
+        otherSoundwave && readRingReviews(read, orderId, [otherSoundwave]).then(([review]) => review),
       ]);
+      const unfinished = otherSoundwave && siblingReview && ["DRAFT", "READY_FOR_REVIEW", "CHANGES_REQUESTED"].includes(siblingReview.status);
       return respond({
         order, ring: { id: ring.id, itemNo: ring.itemNo, templateName: ring.templateName }, ...history, replacementCertificates,
         siblings: rings.map(({ id, itemNo, templateName }) => ({ id, itemNo, templateName })),
         ...(ring.personalizationPackage === "SOUNDWAVE" && { soundwaveSourceAvailable: true }),
+        ...(unfinished && { unfinishedSoundwaveRing: { id: otherSoundwave.id, itemNo: otherSoundwave.itemNo } }),
         ...(memorySelected && { memorySelected: true, memoryCard }),
       });
     }
 
     const consentPayload = read(`${path}/consents`);
     const sourcePayload = read(`${path}/personalization-sources`);
-    const ringReviews = order.status === orderDesignPhase ? readRingReviews(read, orderId, rings) : undefined;
-    const [quotes, confirmations, payments, invoice, consents, personalizationSources, reviews] = await Promise.all([
+    const issuedP2QuoteId = readIssuedP2QuoteId(payload, orderId);
+    const ringReviews = order.status === orderDesignPhase || issuedP2QuoteId ? readRingReviews(read, orderId, rings) : undefined;
+    const eligibleMemoryRings = isMemoryOrderAfterDeposit(order.status) ? rings.filter(({ memoryEnabled, personalizationPackage }) =>
+      memoryEnabled && (personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE")) : [];
+    const [quotes, confirmations, payments, invoice, consents, personalizationSources, reviews, memoryCards] = await Promise.all([
       readSection(async () => readOrderQuotes(await read(`${path}/quotes`), orderId)),
       readSection(async () => readOrderConfirmations(await read(`${path}/final-confirmations`), orderId)),
       readSection(async () => readOrderPayments(await read(`${path}/payments`), orderId)),
@@ -440,6 +466,10 @@ export async function GET(request: Request) {
           ? reviewConsentWithdrawal(consent, rings, config.secret, session.accessToken) : undefined)),
       readSection(async () => readOrderPersonalizationSources(await sourcePayload)),
       ringReviews,
+      Promise.all(eligibleMemoryRings.map(async ({ id }) => {
+        const card = await read(`${path}/items/${id}`).then((result) => readRingMemoryCard(result, orderId, id)).catch(() => undefined);
+        return card ? [{ ringId: id, cardId: card.id, status: card.status }] : [];
+      })).then((cards) => cards.flat()),
     ]);
     const personalizing = order.status === soundwaveUploadOrderStatus &&
       rings.some(({ personalizationPackage }) => personalizationPackage && personalizationPackage !== "NONE");
@@ -449,6 +479,11 @@ export async function GET(request: Request) {
         ?? { state: "unavailable", acceptedRingIds: [] }
       : undefined;
     const sourceRecords = personalizing && personalizationSources.state === "ready" ? readOrderSourceRecords(await sourcePayload) : [];
+    const fingerprintSources = rings.flatMap((ring) => {
+      if (ring.personalizationPackage !== "FINGERPRINT") return [];
+      const sources = sourceRecords.filter(({ sourceType, ringItemIds }) => sourceType === "FINGERPRINT" && ringItemIds.includes(ring.id));
+      return sources.length === 1 ? [{ ringId: ring.id, status: sources[0].status }] : [];
+    });
     const recordedSoundwaveRings = sourceRecords.length
       ? rings.filter((ring) => ring.personalizationPackage === "SOUNDWAVE" &&
         sourceRecords.some((source) => source.sourceType === "SOUNDWAVE" &&
@@ -459,10 +494,12 @@ export async function GET(request: Request) {
       ? readSoundwaveUploadScopes(payload, orderId, await consentPayload, await sourcePayload)
         .map((scope) => ({ rings: scope.rings.map(({ id, itemNo }) => ({ id, itemNo })) }))
       : [];
-    return respond({ order, cancellation, rings: rings.map(({ id, itemNo, templateName, personalizationPackage, memoryEnabled }, index) =>
-      ({ id, itemNo, templateName, personalizationPackage, memoryEnabled, review: reviews?.[index] })),
-      storeHandoverStatusAvailable, quotes, confirmations, nextPayment, payments, invoice, consents, personalizationSources,
+    return respond({ order, cancellation, rings: rings.map((ring, index) =>
+      ({ ...orderRingDisplay(ring), memoryEnabled: ring.memoryEnabled, review: reviews?.[index] })),
+      storeHandoverStatusAvailable, quotes, confirmations, nextPayment, issuedP2QuoteId, payments, invoice, consents, personalizationSources,
       personalizationConsent, ...(recordedSoundwaveRings.length > 0 && { recordedSoundwaveRings }),
+      ...(fingerprintSources.length > 0 && { fingerprintSources }),
+      ...(memoryCards.length > 0 && { memoryCards }),
       ...(soundwaveUploadScopes.length > 0 && { soundwaveUploadScopes }) });
   } catch (cause) {
     if (cause instanceof OrderReadError) {

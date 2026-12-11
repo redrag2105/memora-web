@@ -34,7 +34,7 @@
 .stage {
   display: grid;
   min-width: 0;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   justify-items: center;
   align-content: start;
   gap: .5rem;
@@ -64,6 +64,14 @@
 .stageTools button[aria-pressed="true"] { background: #efe2cb; color: #15292b; }
 .stageTools button:focus-visible { outline: 2px solid #efdbab; outline-offset: 2px; }
 
+.artSlot {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+}
+
 .art {
   position: relative;
   width: min(100%, 25rem);
@@ -79,6 +87,13 @@
   display: block;
   width: 100%;
   height: auto;
+}
+
+.posterAudio {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: .15rem .3rem .25rem;
 }
 
 .panel {
@@ -139,9 +154,12 @@
     padding: .65rem .9rem;
   }
 
-  .art {
-    width: min(100%, calc((var(--editor-height) - 4.05rem) * .75));
-    align-self: center;
+  .artSlot {
+    container-type: size;
+  }
+
+  .artSlot > .art {
+    width: min(100cqw, calc(100cqh * var(--poster-ratio, .75)));
   }
 
   .panel {

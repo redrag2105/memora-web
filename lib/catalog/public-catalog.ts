@@ -300,14 +300,15 @@ export async function readPublicRingCatalogDetails(
     read(`/catalog/templates/${id}/configuration-options`),
     read(`/catalog/resize-policies?templateId=${id}`)
       .then((response) => resizePoliciesSchema.parse(response).data)
-      .catch(() => []),
+      .catch(() => undefined),
   ]);
   const { data } = specificationsSchema.parse(configuration);
   if (data.templateId !== id) throw new Error("Specifications refer to a different ring template");
 
   const variants = data.availableVariants.filter((variant) =>
     variant.ringTemplateId === id && variant.status === "ACTIVE");
-  const resizeByVariant = new Map(resizePolicies
+  const policies = resizePolicies ?? [];
+  const resizeByVariant = new Map(policies
     .filter((policy) => policy.templateId === id &&
       policy.minSize <= policy.standardSize && policy.standardSize <= policy.maxSize)
     .map((policy) => [policy.templateVariantId, policy]));
@@ -348,7 +349,7 @@ export async function readPublicRingCatalogDetails(
         continue;
       }
 
-      const matchingPolicies = resizePolicies.filter((policy) =>
+      const matchingPolicies = policies.filter((policy) =>
         policy.templateId === id && policy.templateVariantId === variantId && policy.standardSize === standardSize,
       );
       const policy = matchingPolicies.length === 1 ? matchingPolicies[0] : undefined;
@@ -378,5 +379,6 @@ export async function readPublicRingCatalogDetails(
     ? gemstoneCompatibility.stones.flatMap(({ isCertified, ...stone }) =>
       !isCertified && estimateConfigurations.some(({ id }) => id === stone.variantId) ? [stone] : [])
     : undefined;
-  return { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId, standardStones, gemstoneCompatibility };
+  return { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId, standardStones, gemstoneCompatibility,
+    resizePoliciesAvailable: resizePolicies !== undefined };
 }

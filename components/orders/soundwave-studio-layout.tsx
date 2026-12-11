@@ -11,6 +11,7 @@ import { accountClient } from "@/lib/account-client";
 import { soundwaveStudioRing } from "@/lib/account-soundwave";
 import { studioRingSchema } from "@/lib/catalog/studio-retail";
 import type { z } from "zod";
+import type { StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
 import { PersonalizationWorkspace } from "./personalization-workspace";
 import type { SoundwaveStageArtwork } from "./use-soundwave-studio-artwork";
 
@@ -18,21 +19,28 @@ const steps = [
   { id: "recording", label: "Recording", guide: "Upload an audio file or record a new one. Listen to it here before uploading." },
   { id: "processing", label: "Processing", guide: "We’re preparing your full recording. The engraving controls will open here when it’s ready." },
   { id: "engraving", label: "Engraving", guide: "Pick a style, listen to your three seconds, then preview the finished artwork on your ring." },
+  { id: "review", label: "Review", guide: "Check the saved engraving and send this ring to Memora for review." },
 ] as const;
 
 export type SoundwaveStudioStep = typeof steps[number]["id"];
 type Ring = z.output<typeof soundwaveStudioRing>;
 
-function SoundwaveStudioGrid({ step, ringId, saved, stage, children }: {
+function SoundwaveStudioGrid({ step, ringId, saved, stage, children, onRecording, onReview, onEngraving }: {
   step: SoundwaveStudioStep; ringId: string; saved?: boolean; stage: ReactNode; children: ReactNode;
+  onRecording?: () => void; onReview?: () => void; onEngraving?: () => void;
 }) {
   const index = steps.findIndex(({ id }) => id === step);
   const current = steps[index];
   return <div className={`flex-1 ${studioGrid} ${studioWorkspace}`}>
-    <StudioProgress current={step} steps={steps} values={{
+    <StudioProgress current={step} steps={steps} onSelect={(id) => {
+      if (id === "recording") onRecording?.();
+      if (id === "engraving") onEngraving?.();
+      if (id === "review") onReview?.();
+    }} disabled={(id) => id === "review" ? !onReview : id === "recording" ? !onRecording : id === "engraving" ? !onEngraving : true} values={{
       recording: index > 0 ? "Recording uploaded" : "Choose or record audio",
       processing: index > 1 ? "Audio ready" : index === 1 ? "Preparing your audio" : "Opens after upload",
       engraving: saved ? "Preview ready to review" : "Choose a three-second passage",
+      review: "Saved engraving and submission",
     }} />
     {stage}
     <StudioConfiguration step={{ index, total: steps.length, label: current.label, guide: current.guide }} ringId={ringId}>
@@ -41,8 +49,9 @@ function SoundwaveStudioGrid({ step, ringId, saved, stage, children }: {
   </div>;
 }
 
-function useOrderRing(orderId: string, ringId: string, version: string | undefined, attempt: number) {
-  const query = new URLSearchParams({ order: orderId, ring: ringId, part: "ring", ...(version && { version }) }).toString();
+function useOrderRing(orderId: string, ringId: string, version: string | undefined, attempt: number, fingerprint?: boolean) {
+  const query = new URLSearchParams({ order: orderId, ring: ringId, part: "ring", ...(version && { version }),
+    ...(fingerprint && { kind: "FINGERPRINT" }) }).toString();
   const key = `${query}/${attempt}`;
   const [result, setResult] = useState<{ key: string; ring?: Ring; unavailable?: boolean }>();
   const current = result?.key === key ? result : undefined;
@@ -70,13 +79,12 @@ function useOrderRing(orderId: string, ringId: string, version: string | undefin
   return { ring: current?.ring, loading: !current, canRetry: Boolean(current && !current.ring && !current.unavailable) };
 }
 
-export function SoundwaveStudioLayout({ orderId, ringId, version, expectedVersion, revision, backHref, ringLabel, step, dirty, artwork, onSave, children }: {
-  orderId: string; ringId: string; version?: string; revision: number; backHref: string; ringLabel?: string;
-  step: SoundwaveStudioStep; dirty: boolean; artwork?: SoundwaveStageArtwork; children: ReactNode;
-  expectedVersion?: string; onSave?: () => Promise<boolean>;
+export function PersonalizationRingStage({ orderId, ringId, version, expectedVersion, revision, engraving, engravingLabel, fingerprint }: {
+  orderId: string; ringId: string; version?: string; expectedVersion?: string; revision: number;
+  engraving?: StudioEngravingPreview; engravingLabel?: string; fingerprint?: boolean;
 }) {
   const [retryRing, setRetryRing] = useState(0);
-  const orderRing = useOrderRing(orderId, ringId, version, revision + retryRing);
+  const orderRing = useOrderRing(orderId, ringId, version, revision + retryRing, fingerprint);
   const mismatch = orderRing.ring && expectedVersion && orderRing.ring.versionId !== expectedVersion;
   const selection = mismatch ? undefined : orderRing.ring;
   const catalog = useCatalogRequest(selection && `/api/catalog/studio?ring=${selection.templateId}`);
@@ -93,17 +101,25 @@ export function SoundwaveStudioLayout({ orderId, ringId, version, expectedVersio
   }), [model, selection]);
   const title = selection?.name ?? "Your ring";
   const loading = orderRing.loading || catalog.loading;
-  return <PersonalizationWorkspace studio title="SoundWave Studio" backHref={backHref} dirty={dirty} onSave={onSave}
-    ringLabel={ringLabel ?? (selection && `Ring ${String(selection.itemNo).padStart(2, "0")}`)}>
-    <SoundwaveStudioGrid step={step} ringId={ringId} saved={artwork?.label === "Saved engraving"} stage={
-      <div className="relative flex min-h-0 min-w-0 flex-col [&>figure]:flex-1">
-        <StudioProductStage ringId={ringId} ring={model} name={title} material={selection?.material} saved={Boolean(selection)}
-          gemstones={gemstones} engraving={artwork?.preview} engravingLabel={artwork?.label} loading={loading} clearMissingArtwork />
-        {!loading && !model && (mismatch || orderRing.canRetry || catalog.error) && <div className="absolute inset-x-0 top-1/3 flex justify-center">
-          <Button type="button" variant="customer-secondary" size="customer"
-            onClick={() => mismatch || orderRing.canRetry ? setRetryRing((value) => value + 1) : catalog.refresh()}>Retry ring preview</Button>
-        </div>}
-      </div>
+  return <div className="relative flex min-h-0 min-w-0 flex-col [&>figure]:flex-1">
+    <StudioProductStage ringId={ringId} ring={model} name={title} material={selection?.material} saved={Boolean(selection)}
+      gemstones={gemstones} engraving={engraving} engravingLabel={engravingLabel} loading={loading} clearMissingArtwork />
+    {!loading && !model && (mismatch || orderRing.canRetry || catalog.error) && <div className="absolute inset-x-0 top-1/3 flex justify-center">
+      <Button type="button" variant="customer-secondary" size="customer"
+        onClick={() => mismatch || orderRing.canRetry ? setRetryRing((value) => value + 1) : catalog.refresh()}>Retry ring preview</Button>
+    </div>}
+  </div>;
+}
+
+export function SoundwaveStudioLayout({ orderId, ringId, version, expectedVersion, revision, backHref, ringLabel, step, dirty, artwork, onSave, onRecording, onEngraving, onReview, ringNavigation, children }: {
+  orderId: string; ringId: string; version?: string; revision: number; backHref: string; ringLabel?: string;
+  step: SoundwaveStudioStep; dirty: boolean; artwork?: SoundwaveStageArtwork; children: ReactNode;
+  expectedVersion?: string; onSave?: () => Promise<boolean>; onRecording?: () => void; onEngraving?: () => void; onReview?: () => void;
+  ringNavigation?: (select: (proceed: () => void) => void) => ReactNode;
+}) {
+  return <PersonalizationWorkspace studio title="SoundWave Studio" backHref={backHref} dirty={dirty} onSave={onSave} ringNavigation={ringNavigation} ringLabel={ringLabel}>
+    <SoundwaveStudioGrid step={step} ringId={ringId} saved={artwork?.label === "Saved engraving"} {...{ onRecording, onReview, onEngraving }} stage={
+      <PersonalizationRingStage {...{ orderId, ringId, version, expectedVersion, revision }} engraving={artwork?.preview} engravingLabel={artwork?.label} />
     }>
       {children}
     </SoundwaveStudioGrid>

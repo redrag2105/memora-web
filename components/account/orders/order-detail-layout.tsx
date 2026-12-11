@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode, type Ref } from "react";
 import type { z } from "zod";
 import type { fulfillmentModeChangeSchema } from "@/lib/account-orders";
-import { ChevronDown, MessageCircle } from "lucide-react";
+import { Check, ChevronDown, MessageCircle } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { orderCustomerStatus, orderStageNote } from "@/lib/orders/order-customer-status";
@@ -11,6 +11,7 @@ import { galleryOrderDate } from "@/lib/orders/order-gallery-query";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { OrderRingArtwork } from "./order-journal-row";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { AccountQuoteSummary } from "@/lib/account-order-quote";
 
 export const detailSection = "min-w-0 border-t border-customer-border/35 py-4";
@@ -55,26 +56,54 @@ export function quoteFinance(quote: AccountQuoteSummary): OrderFinance {
     amount: totalAmount, currency, breakdown };
 }
 
-export function OrderDetailLayout({ order, back, heading, priority, rings, children, links, finance, ringCount, statusTitle }: {
+const journey = [
+  { label: "Initial payment", statuses: ["AWAITING_P1"] },
+  { label: "Design & quote", statuses: ["DESIGN_IN_PROGRESS", "PENDING_FINAL_QUOTE", "AWAITING_FINAL_CONFIRMATION", "AWAITING_P2"] },
+  { label: "Crafting", statuses: ["PRODUCTION_AUTHORIZED", "IN_PRODUCTION"] },
+  { label: "Receiving", statuses: ["AWAITING_P3", "READY_FOR_HANDOVER"] },
+] as const;
+const progressSurface = "rounded-xl border border-ring-primary/20 bg-ring-secondary text-ring-background";
+
+function OrderJourney({ code, personalized }: { code: string; personalized: boolean }) {
+  const steps = personalized ? journey : journey.filter(({ label }) => label !== "Design & quote");
+  const current = code === "COMPLETED" ? steps.length : steps.findIndex(({ statuses }) => statuses.some((status) => status === code));
+  if (current < 0) return null;
+  return <ol aria-label="Order progress" className="mt-5 flex gap-2 border-t border-ring-background/20 pt-4 sm:gap-5">
+    {steps.map(({ label }, index) => <li key={label} aria-current={index === current ? "step" : undefined}
+      className={cn("min-w-0 flex-1 border-t-2 pt-2 text-xs leading-snug sm:text-sm", index <= current ? "border-ring-accent-soft text-ring-background" : "border-ring-background/28 text-ring-background/75",
+        index === current && "font-semibold text-ring-accent-soft")}>
+      <span className="flex items-start gap-1.5">
+        {index < current && <><Check size={13} aria-hidden className="mt-px hidden shrink-0 sm:block" /><span className="sr-only">Completed </span></>}
+        {label}
+      </span>
+    </li>)}
+  </ol>;
+}
+
+export function OrderDetailLayout({ order, back, heading, priority, rings, children, links, finance, ringCount, statusTitle, personalized }: {
   order: OrderHeading; back: ReactNode; heading: Ref<HTMLHeadingElement>; priority?: ReactNode; rings?: ReactNode; children: ReactNode;
-  links: { id: string; label: string }[]; finance?: OrderFinance; ringCount: number; statusTitle?: string;
+  links: { id: string; label: string }[]; finance?: OrderFinance; ringCount: number; statusTitle?: string; personalized?: boolean;
 }) {
   const status = orderCustomerStatus(order.status);
   const note = orderStageNote(order.status);
   const method = order.fulfillmentMode === "DELIVERY" ? "Home delivery" : order.fulfillmentMode === "PICKUP" ? "Store pickup" : undefined;
+  const hasJourney = personalized !== undefined;
+  const meta = <><span className="wrap-anywhere tabular-nums">{order.orderNo}</span><span aria-hidden>·</span>
+    <time dateTime={order.createdAt}>{galleryOrderDate.format(new Date(order.createdAt))}</time>{method && <><span aria-hidden>·</span><span>{method}</span></>}</>;
   return <div className="min-w-0" data-order-detail>
-    <header className="border-b border-customer-border/35 pb-4">
+    <header className={cn(!hasJourney && "border-b border-customer-border/35 pb-4")}>
       {back}
-      <p className="mt-3 text-sm font-semibold tracking-wider wrap-anywhere text-customer-secondary">Order {order.orderNo}</p>
-      <h1 ref={heading} tabIndex={-1} className="mt-1 font-serif text-3xl leading-tight font-medium wrap-anywhere sm:text-4xl">{statusTitle ?? status.label}</h1>
-      <p className="mt-1.5 text-sm text-customer-muted">
-        Placed <time dateTime={order.createdAt}>{galleryOrderDate.format(new Date(order.createdAt))}</time>{method && <> · {method}</>}
-      </p>
+      <div className={hasJourney ? cn(progressSurface, "mt-2 px-4 py-4 sm:px-7 sm:py-6 lg:px-9") : undefined}>
+        <h1 ref={heading} tabIndex={-1} className={cn("font-serif leading-tight font-medium wrap-anywhere", hasJourney ? "text-3xl sm:text-5xl" : "mt-3 text-3xl sm:text-4xl")}>{statusTitle ?? status.label}</h1>
+        <p className={cn("mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm", hasJourney ? "text-ring-background/80" : "text-customer-muted")}>{meta}</p>
+        {hasJourney && note && <p className="mt-2 max-w-prose text-sm leading-relaxed text-ring-background/85">{note}</p>}
+        {personalized !== undefined && <OrderJourney code={order.status} personalized={personalized} />}
+      </div>
     </header>
     <div className={cn(grid, "mt-4")}>
       <div className="grid min-w-0 gap-5 lg:col-start-1 lg:row-start-1">
         {priority}
-        {!priority && note && <p className="border-l-2 border-ring-accent/70 pl-4 text-sm leading-relaxed text-customer-muted">{note}</p>}
+        {!hasJourney && !priority && note && <p className="border-l-2 border-ring-accent/70 pl-4 text-sm leading-relaxed text-customer-muted">{note}</p>}
         {rings}
       </div>
       <aside aria-label="Order summary" className="min-w-0 rounded-xl border border-ring-accent/35 bg-ring-background-warm px-4 py-4 sm:px-5 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
@@ -154,27 +183,29 @@ export function OrderDisclosure({ title, children, onOpen, defaultOpen = false, 
   </div>;
 }
 
-export function OrderDetailSkeleton() {
-  const bar = "rounded-sm bg-customer-border/20";
-  return <div role="status">
-    <span className="sr-only">Loading order details…</span>
-    <div aria-hidden className="grid gap-3 motion-safe:animate-pulse">
-      <div className={cn(bar, "h-5 w-28")} />
-      <div className={cn(bar, "h-9 w-64 max-w-full")} />
-      <div className={cn(bar, "h-4 w-48")} />
-      <div className={cn(grid, "mt-3 border-t border-customer-border/30 pt-5")}>
-        <div className="grid gap-5">
-          <div className="grid gap-3 border-t border-ring-accent/65 bg-ring-background-warm p-4">
-            <div className={cn(bar, "h-5 w-40")} /><div className={cn(bar, "h-4 w-52 max-w-full")} /><div className={cn(bar, "h-10 w-40")} />
-          </div>
-          <div className="flex items-center gap-3 border-t border-customer-border/30 pt-5">
-            <div className={cn(bar, "size-16")} /><div className={cn(bar, "h-5 w-40")} />
-          </div>
-        </div>
-        <div className="grid gap-4 bg-ring-background-warm p-4">
-          <div className={cn(bar, "h-6 w-36")} /><div className={cn(bar, "h-4 w-44 max-w-full")} />
+export function OrderDetailSkeleton({ back, account = false }: { back?: ReactNode; account?: boolean } = {}) {
+  return <div>
+    {back}
+    <span role="status" className="sr-only">Loading order details…</span>
+    <div aria-hidden className={account ? cn(progressSurface, "mt-2 grid gap-3 px-4 py-4 sm:px-7 sm:py-6 lg:px-9") : "mt-2 grid gap-3"}>
+      <Skeleton tone={account ? "inverse" : undefined} className="h-9 w-80 max-w-full sm:h-12" />
+      <Skeleton tone={account ? "inverse" : undefined} className="h-4 w-60 max-w-full" />
+      {account && <div className="mt-3 grid grid-cols-4 gap-3 border-t border-ring-background/20 pt-4 sm:gap-5">
+        {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} tone="inverse" className="h-6 w-full" />)}
+      </div>}
+    </div>
+    <div className={cn(grid, "mt-4")} aria-hidden>
+      <div className="grid min-w-0 gap-3 rounded-xl border border-customer-border/55 bg-customer-surface/65 p-3.5 sm:p-5">
+        <Skeleton className="h-6 w-32" />
+        <div className="flex min-w-0 items-start gap-3">
+          <Skeleton className="size-16 shrink-0 sm:size-20" />
+          <div className="grid min-w-0 flex-1 gap-3 pt-2"><Skeleton className="h-6 w-64 max-w-full" /><Skeleton className="h-4 w-36 max-w-full" /></div>
         </div>
       </div>
+      <aside className="grid gap-4 rounded-xl border border-ring-accent/35 bg-ring-background-warm p-4">
+        <h2 className="font-serif text-[1.75rem] leading-tight font-semibold">Order summary</h2>
+        <Skeleton className="h-4 w-44 max-w-full" /><Skeleton className="h-4 w-36 max-w-full" />
+      </aside>
     </div>
   </div>;
 }

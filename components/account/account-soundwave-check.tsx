@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, BookHeart, RotateCcw } from "lucide-react";
 import { z } from "zod";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { placementCheckResultSchema, soundwavePlacementCheckInput, soundwavePlacementCheckViewSchema } from "@/lib/account-placement-check";
@@ -32,11 +32,14 @@ const arLabels = {
   PENDING: ["Checking AR scan quality…", "bg-ring-background-warm text-customer-muted"],
 };
 
-export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref, onStudioDirty, onArtwork, saveRef, onCanSave }: {
+export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref, onStudioDirty, onArtwork, saveRef, onCanSave, onReplaceRecording, onReview, onReviewAvailable }: {
   orderId: string; ringId: string; versionId: string; backHref: string; onStudioDirty: (dirty: boolean) => void;
   onArtwork: (artwork: SoundwaveStageArtwork | undefined) => void;
   saveRef: Ref<{ save: () => Promise<boolean> }>;
   onCanSave: (canSave: boolean) => void;
+  onReplaceRecording?: () => void;
+  onReview: () => void;
+  onReviewAvailable: (value: boolean) => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const [context, setContext] = useState<Context>();
@@ -209,12 +212,17 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref, on
   useEffect(() => { onCanSave(canSave); }, [canSave, onCanSave]);
   useImperativeHandle(saveRef, () => ({ save: async () => Boolean(await run(true)) }));
   const ar = context?.arVerdict && arLabels[context.arVerdict];
+  const canReview = Boolean(context?.hasPlacement && !dirty && !locked && !pending);
+  useEffect(() => { onReviewAvailable(canReview); }, [canReview, onReviewAvailable]);
+  const canReplace = onReplaceRecording && !locked && !pending && !writesBlocked;
   return !context || !selection ? <section className="grid gap-3" aria-label="SoundWave settings">
     {message && <p role="alert" className="text-sm text-customer-error">{message.text}</p>}
     {pending && <SoundwaveEngravingLoading />}
     {reconnect && !pending && <p role="status" className="text-sm text-customer-muted">Checking again automatically…</p>}
     {!pending && !reconnect && <Button type="button" variant="customer-secondary" size="customer"
       className="w-fit" onClick={() => void run(false)}>Check settings</Button>}
+    {canReplace && <Button type="button" variant="customer-tertiary" size="customer" className="w-fit"
+      onClick={onReplaceRecording}>Replace recording</Button>}
   </section> : <section className="grid min-w-0 gap-5" aria-label="SoundWave engraving settings">
       <fieldset className="min-w-0" disabled={readonly || Boolean(pending)}>
         <legend className="text-sm font-semibold">Engraving style</legend>
@@ -258,8 +266,19 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref, on
         }}>Use saved engraving</Button>}
       </div>
       {savedPreview && <SavedEngravingPreview asset={savedPreview} compact />}
-      {context.hasPlacement && !dirty && !locked && !pending && <Button asChild variant="customer-primary" size="customer" className="w-fit">
-        <StorefrontLink href={`${backHref}#engraving-review`}>Review saved engraving <ArrowRight aria-hidden /></StorefrontLink></Button>}
+      {(canReview || canReplace) && <div className="grid gap-1" aria-label="Engraving actions" role="group">
+        {canReview && <Button type="button" variant="customer-primary" size="customer" className="w-full justify-between gap-3 whitespace-normal text-left" onClick={onReview}>
+          Review saved engraving <ArrowRight aria-hidden />
+        </Button>}
+        <div className="flex flex-wrap items-center gap-x-3 empty:hidden">
+          {canReview && context.memoryEnabled && <Button asChild variant="customer-tertiary" size="customer" className="px-1.5 text-sm whitespace-normal">
+            <StorefrontLink href={`${backHref}#ring-memory`}><BookHeart aria-hidden /> Open Digital Memory</StorefrontLink>
+          </Button>}
+          {canReplace && <Button type="button" variant="customer-tertiary" size="customer" className="px-1.5 text-sm whitespace-normal" onClick={onReplaceRecording}>
+            <RotateCcw aria-hidden /> Replace recording
+          </Button>}
+        </div>
+      </div>}
       </div>
   </section>;
 }

@@ -20,12 +20,12 @@ export function OrderHandover({ order, scope, pickupAvailable, buttonClass, onGu
   const props = { orderId: order.id, buttonClass, panelClass: detailSection };
   return <OrderSection id="order-handover" title={delivery ? "Home delivery" : "Store pickup"}>
     {pickupAvailable && <AccountPickupStatus {...props} pickupReady={ready} onGuestAccessExpired={onGuestAccessExpired} />}
-    {delivery && <>
-      {ready && <OrderDeliveryAppointment {...props} {...{ scope, onGuestAccessExpired, onOrderUpdated }} />}
-      <OrderDeliveryQr {...props} scope={scope} onGuestAccessExpired={onGuestAccessExpired} />
-      {ready && <OrderRedeliveryPayment {...props} scope={scope} onSettled={onOrderUpdated} />}
+    {delivery && (ready ? <>
+      <OrderDeliveryAppointment {...props} {...{ scope, onGuestAccessExpired, onOrderUpdated }} />
+      <OrderDeliveryQr key={order.id} {...props} scope={scope} onGuestAccessExpired={onGuestAccessExpired} />
+      <OrderRedeliveryPayment {...props} scope={scope} onSettled={onOrderUpdated} />
       <OrderDeliveryRecipient {...props} scope={scope} />
-      {ready && <OrderDeliveryAddress {...props} scope={scope} />}
-    </>}
+      <OrderDeliveryAddress {...props} scope={scope} />
+    </> : <p className="text-sm text-customer-muted">Your order has been delivered.</p>)}
   </OrderSection>;
 }

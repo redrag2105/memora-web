@@ -21,6 +21,7 @@ let root: Root | undefined;
 let host: HTMLDivElement | undefined;
 let timeout: ReturnType<typeof setTimeout> | undefined;
 let idle: ReturnType<typeof setTimeout> | undefined;
+let hasWebGL: boolean | undefined;
 
 function cache(key: string, blob: Blob) {
   while (images.size >= 32 || (images.size && bytes + blob.size > limitBytes)) {
@@ -97,6 +98,15 @@ export function renderDesignThumbnail(scene: DesignThumbnailScene, listener: Lis
     images.delete(scene.key);
     images.set(scene.key, image);
     listener(image);
+    return () => {};
+  }
+  if (hasWebGL === undefined) {
+    const context = document.createElement("canvas").getContext("webgl2");
+    hasWebGL = Boolean(context);
+    context?.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  if (!hasWebGL) {
+    listener(null);
     return () => {};
   }
   let job = jobs.get(scene.key);

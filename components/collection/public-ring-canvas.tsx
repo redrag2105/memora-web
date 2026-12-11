@@ -131,7 +131,13 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
       onEngravingStatus?.({ status: "unavailable", reason: engraving?.reason ?? "MISSING_ENGRAVING_SURFACE" });
       return;
     }
-    void engravingPreview.update((signal) => makeStudioEngraving(artwork.sampleSvg, surface, signal),
+    const draft = artwork.placement;
+    const target = draft ? { ...surface,
+      center: [surface.center[0] + draft.offsetUMm / surface.mmPerUvUnit, surface.center[1] - draft.offsetVMm / surface.mmPerUvUnit] as const,
+      size: [draft.sizeMm / surface.mmPerUvUnit, draft.sizeMm / surface.mmPerUvUnit] as const,
+      rotation: surface.rotation - draft.rotationDeltaDeg * Math.PI / 180,
+    } : surface;
+    void engravingPreview.update((signal) => makeStudioEngraving(artwork.sampleSvg, target, signal),
       (result) => onEngravingStatus?.(result));
     return () => engravingPreview.cancel();
   }, [artwork, engraving, engravingAnchor, engravingPreview, onEngravingStatus, clearMissingArtwork]);

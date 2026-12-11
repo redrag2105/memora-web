@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { readAccountOrderDetail, readOrderPayments, readOrderRings } from "../../lib/account-orders.ts";
+import { readAccountOrderDetail, readCurrentRingReview, readOrderPayments, readOrderRings } from "../../lib/account-orders.ts";
 import {
   hasPaidSoundwaveDeposit, maxSoundwaveBytes, soundwaveAcceptedStatus, soundwaveContentType, soundwaveDuration, soundwaveUploadOrderStatus, soundwaveUploadOrigin,
 } from "../../lib/account-soundwave.ts";
@@ -13,6 +13,7 @@ export const uploadRequestSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("initiate"), orderId: id, ringId: id.optional(), contentType: soundwaveContentType,
     origin: soundwaveUploadOrigin.default("UPLOAD"),
+    replaceRecording: z.literal(true).optional(),
     durationMs: soundwaveDuration, sizeBytes: z.number().int().positive().max(maxSoundwaveBytes),
     // Full-recording uploads start processing with a provisional segment.
     segmentStartMs: z.number().int().nonnegative().default(0), sha256: z.string().regex(/^[0-9a-f]{64}$/),
@@ -45,6 +46,7 @@ const uploadCompletion = envelope(z.object({
 const ticketBase = z.object({
   orderId: id, accountId: id, consentId: id, uploadId: id,
   expiresAt: z.number().int(), segmentStartMs: z.number().int().nonnegative(),
+  previousSourceId: id.optional(),
 });
 const ticketRing = z.object({ ringId: id, versionId: id });
 const ticketData = ticketBase.extend({ rings: z.array(ticketRing).min(1).max(2) });
@@ -102,6 +104,7 @@ export function readSoundwaveUploadScopes(
 
 export async function verifySoundwaveUpload(
   read: (path: string) => Promise<unknown>, orderId: string, targetRingId?: string, resumeUploadId?: string, workspace = false,
+  replacement?: true | string,
 ) {
   const path = `/orders/${orderId}`;
   // Verify ownership before reading work scoped to a specific ring.
@@ -112,10 +115,14 @@ export async function verifySoundwaveUpload(
     read("/me"), read(`${path}/consents`), read(`${path}/payments`), read(`${path}/personalization-sources`),
   ]);
   const entries = sourceList.safeParse(sources).data?.data;
-  const existing = workspace && targetRingId ? entries?.find(({ sourceType, status, ringItemIds }) =>
+  const existing = (workspace || replacement) && targetRingId ? entries?.find(({ sourceType, status, ringItemIds }) =>
     sourceType === "SOUNDWAVE" && status !== "DELETED" && ringItemIds.includes(targetRingId)) : undefined;
+  const alreadyReplaced = Boolean(resumeUploadId && existing?.sourceId === resumeUploadId);
+  if (replacement && !alreadyReplaced && (!existing || (typeof replacement === "string" && existing.sourceId !== replacement))) {
+    throw new SoundwaveNotEligible();
+  }
   const boundId = existing?.sourceId ?? resumeUploadId;
-  const scope = readSoundwaveUploadScopes(payload, orderId, consents, sources, boundId, workspace)
+  const scope = readSoundwaveUploadScopes(payload, orderId, consents, sources, boundId, workspace || Boolean(replacement))
     .find(({ rings }) => !targetRingId || rings.some(({ id }) => id === targetRingId));
   if (!scope || !hasPaidSoundwaveDeposit(readOrderPayments(payments, orderId))) throw new SoundwaveNotEligible();
 
@@ -126,8 +133,24 @@ export async function verifySoundwaveUpload(
     return { ringId: ring.id, versionId: ring.currentVersionId };
   }));
   const confirmed = boundId ? entries?.find(({ sourceId, status }) => sourceId === boundId && status !== "DELETED") : undefined;
-  return { accountId: accountUser.parse(me).data.id, consentId: scope.consentId, rings, confirmed,
-    scope: { rings: scope.rings.map(({ id, itemNo, currentVersionId }) => ({ id, itemNo, versionId: currentVersionId })) } };
+  let previousSourceId: string | undefined;
+  const reviews = existing && !alreadyReplaced && ["READY", "PROCESSING_FAILED"].includes(existing.status)
+    ? await Promise.all(scope.rings.map(async (ring) => readCurrentRingReview(await read(`${path}/items/${ring.id}/versions`), orderId, ring))).catch(() => [])
+    : [];
+  if (existing && !alreadyReplaced && ["READY", "PROCESSING_FAILED"].includes(existing.status)) {
+    const editable = reviews.length === scope.rings.length && reviews.every((review) =>
+      review?.status === "DRAFT" || review?.status === "CHANGES_REQUESTED");
+    if (editable && (existing.status === "PROCESSING_FAILED" || await read(`/personalization-sources/${existing.sourceId}/wavecode`).then((value) =>
+      envelope(z.object({ status: z.literal("READY"), acceptedStyle: z.null() })).safeParse(value).success).catch(() => false))) previousSourceId = existing.sourceId;
+  }
+  if (replacement && !alreadyReplaced && !previousSourceId) throw new SoundwaveNotEligible();
+  const orderRings = workspace ? readOrderRings(payload).filter(({ personalizationPackage }) => personalizationPackage === "SOUNDWAVE")
+    .map(({ id, itemNo }) => ({ id, itemNo })) : [];
+  const reviewStatus = workspace ? reviews[scope.rings.findIndex(({ id }) => id === targetRingId)]?.status : undefined;
+  return { accountId: accountUser.parse(me).data.id, consentId: scope.consentId, rings,
+    confirmed: !replacement || alreadyReplaced ? confirmed : undefined, ...(previousSourceId && { previousSourceId }),
+    scope: { rings: scope.rings.map(({ id, itemNo, currentVersionId }) => ({ id, itemNo, versionId: currentVersionId })) },
+    ...(orderRings.length > 1 && { orderRings }), ...(reviewStatus && { reviewStatus }) };
 }
 
 export function decodeUploadOffer(payload: unknown, origin: string, input: Initiation, now = Date.now()) {

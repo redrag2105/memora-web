@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { accountCartAddReceiptSchema, type AccountCartAddSelection } from "./account-cart.ts";
+import { accountCartAddReceiptSchema, accountCartReviewResult, accountCartViewSchema, type AccountCartAddSelection } from "./account-cart.ts";
 
 const failure = z.object({ error: z.string().min(1).max(250), code: z.string().max(50) });
 
@@ -32,4 +32,24 @@ export async function addAccountCartItem(selection: AccountCartAddSelection, sig
   const result = accountCartAddReceiptSchema.safeParse(body);
   if (!result.success) throw uncertain;
   return result.data;
+}
+
+export async function previewAccountCheckout(draftIds: string[], signal: AbortSignal) {
+  async function request(body?: object) {
+    const response = await fetch("/api/account/cart", { credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+      ...(body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
+    const payload: unknown = await response.json().catch(() => undefined);
+    if (!response.ok) {
+      const problem = failure.safeParse(payload).data;
+      throw new AccountCartAddError(problem?.error ?? "Availability could not be checked. Try again.", false, problem?.code);
+    }
+    return payload;
+  }
+  const { cart } = accountCartViewSchema.parse(await request());
+  const selected = draftIds.flatMap((draftId) => {
+    const item = cart.items.find((current) => current.draftId === draftId);
+    return item?.reviewKey ? [{ draftId, reviewKey: item.reviewKey }] : [];
+  });
+  if (selected.length !== draftIds.length) throw new Error("A ring is no longer available in your cart. Check it before continuing.");
+  return accountCartReviewResult.parse(await request({ selected, preview: true }));
 }

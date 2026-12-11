@@ -149,7 +149,7 @@ export function StudioConfiguration({ step, ringId, children, actions, loading =
       <h2 id={titleId} tabIndex={-1} className="scroll-mt-4 font-serif text-3xl leading-tight xl:text-4xl">{current.label}</h2>
       <p className="mt-2 text-sm leading-relaxed text-shop-muted">{current.guide}</p>
     </div>
-    <div ref={body} data-lenis-prevent className="min-h-0 flex-1 px-5 pb-6 sm:px-7 min-[768px]:[@media(min-height:560px)]:overflow-y-auto min-[768px]:[@media(min-height:560px)]:overscroll-contain xl:px-9">
+    <div ref={body} data-lenis-prevent className="min-h-0 flex-1 px-5 pb-6 [overflow-anchor:none] sm:px-7 min-[768px]:[@media(min-height:560px)]:overflow-y-auto min-[768px]:[@media(min-height:560px)]:overscroll-contain xl:px-9">
       <div ref={content}>{children}</div>
     </div>
     {actions}

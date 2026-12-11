@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowLeft, Check, Eye, ImagePlus, Images, LockKeyhole, PencilLine, RotateCcw, Type } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, AudioLines, Check, Eye, Fingerprint, ImagePlus, Images, LockKeyhole, PencilLine, RotateCcw, Type } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type Ref } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,23 +10,17 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { accountClient } from "@/lib/account-client";
-import { defaultMemoryCrop, memoryFieldName, memoryKitThumbnail, memoryPoster, memoryTextLength, type MemoryLayout } from "@/lib/memory-kit";
-import { maxMemoryPhotoBytes, memoryMediaViewToken, memoryPhotoContentType } from "@/lib/memory-photo";
-import { memorySignatureView, memoryTemplate, memoryTemplateReceipt } from "@/lib/memory-templates";
+import { defaultMemoryCrop, memoryFieldName, memoryKitThumbnail, memoryPosterView as responseSchema,
+  memoryPosterViewHeader as header, memoryTextLength, type MemoryLayout, type ReadyMemoryPoster as Prepared } from "@/lib/memory-kit";
+import { maxMemoryPhotoBytes, memoryPhotoContentType } from "@/lib/memory-photo";
 import { accountSignInHref } from "@/lib/account-destination";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { restorePosterDraft, type PhotoEdit, type PosterDraft } from "@/lib/memory-poster-draft";
 import { MemoryPoster } from "./memory-poster";
+import { MemoryVinyl, useMemoryExperience } from "./memory-owner-experience";
 import styles from "./memory-editor.module.css";
 
 const endpoint = "/api/account/memory/poster";
-const header = "X-Memory-Poster-View";
-const responseSchema = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("locked") }),
-  z.object({ state: z.literal("ready"), poster: memoryPoster, template: memoryTemplate, revision: z.string(),
-    view: memoryMediaViewToken, expiresAt: z.int(), signature: memorySignatureView.optional() }),
-]);
-type Prepared = Extract<z.output<typeof responseSchema>, { state: "ready" }>;
 type PhotoDraft = PhotoEdit & { url?: string };
 type View = z.output<typeof responseSchema> | { state: "loading" | "error" | "signed-out" };
 const inputClass = styles.field;
@@ -34,17 +28,17 @@ const labelFor = (id: string) => memoryFieldName[id as keyof typeof memoryFieldN
 
 export type MemoryPosterEditorHandle = { getDraft: () => PosterDraft | undefined };
 
-export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templateName, templates, locked, onDirtyChange,
+export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, layout, templateName, templates, locked, startEditing, onDirtyChange,
   editorRef, transferredDraft, onDraftRestored, onBusyChange }: {
-  cardId: string; orderId?: string; orderHref?: string; layout: MemoryLayout; templateName: string; templates: ReactNode;
-  locked?: boolean; onDirtyChange: (dirty: boolean) => void;
+  cardId: string; orderId?: string; orderHref?: string; posterHref?: string; layout: MemoryLayout; templateName: string; templates: ReactNode;
+  locked?: boolean; startEditing?: boolean; onDirtyChange: (dirty: boolean) => void;
   editorRef: Ref<MemoryPosterEditorHandle>; transferredDraft?: PosterDraft; onDraftRestored: () => void;
   onBusyChange: (busy: boolean) => void;
 }) {
   const [view, setView] = useState<View>({ state: "loading" });
   const [tab, setTab] = useState("words");
-  const [mobileView, setMobileView] = useState<"preview" | "editor">();
-  const [previewMode, setPreviewMode] = useState<"sample" | "live">();
+  const [mobileView, setMobileView] = useState<"preview" | "editor" | undefined>(startEditing ? "editor" : undefined);
+  const [previewMode, setPreviewMode] = useState<"sample" | "live" | undefined>(startEditing ? "live" : undefined);
   const [reloadOpen, setReloadOpen] = useState(false);
   const reloadTrigger = useRef<HTMLButtonElement>(null);
   const [text, setText] = useState<Record<string, string>>({});
@@ -54,6 +48,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
   const [checkingPhoto, setCheckingPhoto] = useState(false);
   const [renewingAccess, setRenewingAccess] = useState(false);
   const [reviewVersion, setReviewVersion] = useState(0);
+  const [signatureReady, setSignatureReady] = useState<boolean>();
   const [feedback, setFeedback] = useState<{ error: boolean; text: string; field?: string }>();
   const running = useRef<AbortController>(null);
   const retainedDraft = useRef<PosterDraft>(undefined);
@@ -111,7 +106,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
       const prepared = kind === "open" && carriedAccess && carriedAccess.expiresAt > Date.now()
         ? { ...options, headers: { [header]: carriedAccess.view } } : options;
       const send = (init: RequestInit = prepared) => fetch(editPath, { cache: "no-store", credentials: "same-origin", redirect: "error",
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]), ...init });
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(init.method === "PUT" ? 50_000 : 25_000)]), ...init });
       let response = await send();
       if (response.status === 401) {
         const session = await accountClient.recoverSession().catch(() => undefined);
@@ -125,7 +120,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
         if (session?.state === "signed-in" && kind !== "save") response = await send(options);
       }
       const issueSchema = z.object({ error: z.string(), field: z.string().optional(), code: z.string().optional() });
-      let payload: unknown = await response.json();
+      let payload: unknown = await response.json().catch(() => undefined);
       const proofIssue = response.status === 403 ? issueSchema.safeParse(payload).data?.code : undefined;
       const viewRejected = proofIssue === "MEMORY_VIEW_EXPIRED";
       const writeConfirmed = proofIssue === "MEMORY_POSTER_SAVED";
@@ -153,8 +148,9 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
       }
       if (controller.signal.aborted) return false;
       if (!response.ok) {
-        const issue = issueSchema.parse(payload);
-        if (!renewing) setFeedback({ error: true, text: issue.error, field: issue.field });
+        const issue = issueSchema.safeParse(payload).data;
+        if (!renewing) setFeedback({ error: true, text: issue?.error ?? (kind === "save"
+          ? "The save request did not finish. Your edits are still here." : "The editor could not be opened. Try again."), field: issue?.field });
         if (kind === "open") setView({ state: "error" });
         return false;
       }
@@ -184,69 +180,35 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
     }
   }
 
-  async function toggleSignature(current: Prepared) {
-    if (running.current || locked || current.expiresAt <= Date.now()) return;
-    const controller = new AbortController();
-    running.current = controller;
-    const options = { cache: "no-store", credentials: "same-origin", redirect: "error",
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]) } as const;
-    const signatureVisible = current.template.signatureVisible !== true;
-    setPending(true);
-    setFeedback({ error: false, text: "Saving signature…" });
-    let confirmedWrite = false;
-    try {
-      const response = await fetch("/api/account/memory/templates", { ...options, method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cardId, orderId, templateId: current.template.id, signatureVisible }) });
-      if (!response.ok) throw new Error("Signature change unavailable");
-      const receipt = memoryTemplateReceipt.parse(await response.json());
-      if (receipt.template?.id !== current.template.id || receipt.template.templateVersion !== current.template.templateVersion ||
-          receipt.signatureVisible !== signatureVisible) throw new Error("Signature receipt changed");
-      controller.signal.throwIfAborted();
-      const confirmed = { ...current, template: { ...receipt.template, signatureVisible }, signature: undefined };
-      confirmedWrite = true;
-      setView(confirmed);
-      setPreviewMode("live");
-      setFeedback({ error: false, text: "Signature preference saved." });
-      const readback = await fetch(editPath, { ...options, headers: { [header]: current.view } });
-      if (!readback.ok) return;
-      const next = responseSchema.parse(await readback.json());
-      if (!controller.signal.aborted && next.state === "ready" && next.revision === current.revision &&
-          next.template.id === current.template.id && next.template.templateVersion === current.template.templateVersion &&
-          next.template.signatureVisible === signatureVisible) setView(next);
-    } catch {
-      if (!controller.signal.aborted && !confirmedWrite) setFeedback({ error: true, text: "Check the saved signature preference before trying again." });
-    } finally {
-      if (running.current === controller) running.current = null;
-      if (!controller.signal.aborted) setPending(false);
-    }
-  }
-
   const openPrepared = useEffectEvent(() => { void request({}, "open"); });
   useEffect(() => {
     const queued = window.setTimeout(openPrepared, 0);
     return () => window.clearTimeout(queued);
   }, [editPath]);
 
-  const renewPrepared = useEffectEvent(() => request({}, "renew"));
+  const renewPrepared = useEffectEvent(() => request(view.state === "ready" && view.expiresAt > Date.now()
+    ? { headers: { [header]: view.view } } : {}, "renew"));
   const expiresAt = view.state === "ready" ? view.expiresAt : undefined;
+  const signatureExpiresAt = view.state === "ready" ? view.signature?.expiresAt : undefined;
   useEffect(() => {
     if (!expiresAt || pending || checkingPhoto) return;
+    const renewAt = Math.min(expiresAt, signatureExpiresAt ?? expiresAt);
     let stopped = false;
     let attempts = 0;
     let timer: number | undefined;
     async function renew() {
-      if (Date.now() < expiresAt! || document.hidden || stopped || running.current || attempts >= 3) return;
+      if (Date.now() < renewAt || document.hidden || stopped || running.current || attempts >= 3) return;
       attempts++;
       if (!await renewPrepared() && !stopped) {
         if (attempts < 3) timer = window.setTimeout(renew, attempts * 1400);
         else setFeedback({ error: true, text: "Couldn’t restore access right now. Your edits are still here." });
       }
     }
-    timer = window.setTimeout(renew, Math.max(50, expiresAt - Date.now() + 50));
+    timer = window.setTimeout(renew, Math.max(50, renewAt - Date.now() + 50));
     document.addEventListener("visibilitychange", renew);
     window.addEventListener("pageshow", renew);
     return () => { stopped = true; window.clearTimeout(timer); document.removeEventListener("visibilitychange", renew); window.removeEventListener("pageshow", renew); };
-  }, [expiresAt, pending, checkingPhoto]);
+  }, [expiresAt, signatureExpiresAt, pending, checkingPhoto]);
 
   async function selectPhoto(id: string, file?: File) {
     if (!file) return;
@@ -346,9 +308,12 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
   const hasSavedPoster = ready && (Object.values(view.poster.text).some((value) => value.trim()) || Object.keys(view.poster.photos).length > 0);
   const mobilePreview = (mobileView ?? (hasSavedPoster ? "preview" : "editor")) === "preview";
   const showSample = ready && (previewMode ? previewMode === "sample" : !dirty && !hasSavedPoster);
+  const backHref = posterHref ?? orderHref;
+  const media = useMemoryExperience(cardId, orderId, ready ? view.view : undefined);
+  const EngravingIcon = ready && view.signature?.kind === "SOUNDWAVE" ? AudioLines : Fingerprint;
   const art = ready && <MemoryPoster layout={layout} data={{ ...view.poster, text }} onFit={setFit} emptyPhotoLabels
-    signature={view.template.signatureVisible === true ? view.signature : undefined}
-    access={{ endpoint, query: { card: cardId }, header, view: view.view, expiresAt: view.expiresAt }}
+    onSignatureReady={setSignatureReady} signature={view.signature} hideSignatureFallback
+    access={{ endpoint, query: { card: cardId, ...(orderId && { order: orderId }) }, header, view: view.view, expiresAt: view.expiresAt }}
     localPhotos={Object.fromEntries(Object.entries(photos).map(([id, photo]) => [id, photo &&
       ({ ...view.poster.photos[id], ...photo, id: photo.url ? undefined : view.poster.photos[id]?.id })]))} />;
 
@@ -380,13 +345,21 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
           </div> : <span className="text-sm font-medium">Your poster</span>}
           <figcaption className="font-serif text-lg leading-tight">{templateName}</figcaption>
         </div>
-        <div className={styles.art} style={{ aspectRatio: `${layout.canvas.width} / ${layout.canvas.height}` }}>
-          {showSample && <Image className={styles.artImage} src={memoryKitThumbnail(layout)} alt={`Sample poster for ${templateName}`}
-            width={layout.canvas.width} height={layout.canvas.height} unoptimized />}
-          {view.state === "loading" && <Skeleton tone="inverse" className="absolute inset-0 block rounded-none" />}
-          {view.state === "locked" && <div className="absolute inset-0 grid place-content-center text-[#f6ead8]" aria-hidden><LockKeyhole /></div>}
-          <div data-memory-artwork="" className={`absolute inset-0 ${showSample ? "invisible" : ""}`}>{art}</div>
+        <div className={styles.artSlot}>
+          <div className={styles.art} style={{
+            "--poster-ratio": layout.canvas.width / layout.canvas.height,
+            aspectRatio: `${layout.canvas.width} / ${layout.canvas.height}`,
+          } as CSSProperties}>
+            {showSample && <Image className={styles.artImage} src={memoryKitThumbnail(layout)} alt={`Sample poster for ${templateName}`}
+              width={layout.canvas.width} height={layout.canvas.height} unoptimized />}
+            {view.state === "loading" && <Skeleton tone="inverse" className="absolute inset-0 block rounded-none" />}
+            {view.state === "locked" && <div className="absolute inset-0 grid place-content-center text-[#f6ead8]" aria-hidden><LockKeyhole /></div>}
+            <div data-memory-artwork="" className={`absolute inset-0 ${showSample ? "invisible" : ""}`}>{art}</div>
+          </div>
         </div>
+        {!showSample && media.media?.audio && <div className={styles.posterAudio}>
+          <MemoryVinyl endpoint={media.endpoint} view={media.media.view} renew={media.read} />
+        </div>}
       </figure>
 
       {ready ? <form className={styles.panel} onSubmit={(event) => save(event, view, edits)}>
@@ -399,11 +372,18 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
           </div>
           <div data-lenis-prevent className={styles.panelBody} data-memory-editor-fields>
             <TabsContent className="grid gap-4" value="words">
-              {typeof view.template.signatureVisible === "boolean" && <label className="flex min-h-11 items-center gap-2.5 text-sm font-medium">
-                <input type="checkbox" className="size-4 accent-ring-primary" checked={view.template.signatureVisible}
-                  disabled={controlsLocked || renewingAccess} onChange={() => void toggleSignature(view)} />
-                Use ring engraving as signature
-              </label>}
+              <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-ring-accent/35 bg-ring-background-warm px-3 py-3.5 sm:px-4">
+                <EngravingIcon size={19} aria-hidden className="mt-0.5 text-customer-warning" />
+                <div className="min-w-0 text-sm">
+                  <p className="font-semibold">Ring engraving</p>
+                  <p role="status" className="mt-1 leading-relaxed text-customer-muted">{view.signature
+                    ? signatureReady ? (view.signature.draft ? "Your saved engraving appears on the poster preview." : "Your engraving is included on the poster.")
+                      : signatureReady === false ? "The engraving preview couldn’t be loaded." : "Loading your engraving…"
+                    : "Set up your engraving to add it to this poster."}</p>
+                  {!view.signature && orderHref && <StorefrontLink href={`${orderHref}#order-personalization`}
+                    className="inline-flex min-h-11 items-center gap-1.5 font-semibold underline underline-offset-4">Go to engraving <ArrowUpRight size={14} aria-hidden /></StorefrontLink>}
+                </div>
+              </div>
               {layout.fields.map(({ id, maxLength }) => {
                 const length = memoryTextLength(text[id] ?? "");
                 const issue = length > maxLength ? `Use ${maxLength} characters or fewer.` : overflow[id]
@@ -462,9 +442,9 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
           </p>
           <Button type="submit" size="customer" variant="customer-primary" disabled={!dirty || invalid || controlsLocked || renewingAccess}
             pending={pending} pendingLabel="Saving…"><Check aria-hidden /> Save poster</Button>
-          {(dirty || orderHref) && <div className="col-span-full flex flex-wrap items-center gap-x-4">
-            {orderHref && <StorefrontLink className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold underline-offset-4 hover:underline" href={orderHref}>
-              <ArrowLeft size={15} aria-hidden /> Back to order
+          {(dirty || backHref) && <div className="col-span-full flex flex-wrap items-center gap-x-4">
+            {backHref && <StorefrontLink className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold underline-offset-4 hover:underline" href={backHref}>
+              <ArrowLeft size={15} aria-hidden /> {posterHref ? "Back to poster" : "Back to order"}
             </StorefrontLink>}
             {dirty && <Button ref={reloadTrigger} type="button" size="customer" variant="customer-tertiary" className="w-fit px-0"
               disabled={controlsLocked || renewingAccess} onClick={() => setReloadOpen(true)}>
@@ -490,7 +470,8 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
           <h3 className="font-serif text-3xl">Sign in to your Memory</h3>
           <p className="text-sm text-customer-muted">Your account session ended. Sign in to open the saved poster.</p>
           <Button asChild type="button" className="w-fit" variant="customer-primary" size="customer"><StorefrontLink
-            href={accountSignInHref(`/account/memory?${new URLSearchParams({ card: cardId, ...(orderId && { order: orderId }) })}`)}>Sign in</StorefrontLink></Button>
+            href={accountSignInHref(`/account/memory?${new URLSearchParams({ card: cardId, ...(orderId && { order: orderId }),
+              ...(startEditing && { mode: "edit" }) })}`)}>Sign in</StorefrontLink></Button>
         </> : <>
           <h3 className="font-serif text-3xl leading-tight">Poster unavailable</h3>
           <Button className="w-fit" type="button" size="customer" variant="customer-primary" disabled={controlsLocked}

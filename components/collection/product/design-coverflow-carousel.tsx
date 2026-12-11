@@ -435,6 +435,7 @@ export function DesignCoverflowCarousel({
         ref={stageRef}
         className={cn("relative flex w-full flex-col items-center justify-center overflow-hidden", collectionPiecesStage)}
       >
+        <div className="relative min-h-0 w-full flex-1">
         {/* Layer 1 — Outer track */}
         <div
           className="pointer-events-none absolute inset-0 z-1 flex items-center overflow-hidden"
@@ -556,8 +557,9 @@ export function DesignCoverflowCarousel({
           </div>
         </div>
 
+        </div>
         {products.length > 1 && (
-          <div className="absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 sm:bottom-8">
+          <div className="relative z-30 flex shrink-0 items-center justify-center gap-3 pb-4 sm:pb-5">
             {([-1, 1] as const).map((direction) => {
               const Arrow = direction < 0 ? ChevronLeft : ChevronRight;
               return (
