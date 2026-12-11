@@ -19,5 +19,6 @@ For a temporary phone preview, publish only `/demo/webar`, the two target paths 
 ## Phone test
 
 1. Open `/demo/webar/target/soundwave` or `/demo/webar/target/fingerprint` on a laptop and display or print the PNG. Keep the whole image visible, including the corner marks.
-2. Open `/demo/webar` on the phone, select the same target and tap **Open WebAR**. Allow camera access, then fit the PNG in the guide. Tap **View memory** after **Engraving recognized** appears to open the sample Memory Poster.
+2. Open `/demo/webar` on the phone, select the same target and tap **Open WebAR**. Allow camera access, then fit the PNG in the guide. The recognition transition plays automatically and stops the camera. Close the scanner to return to the demo, or open it again to rescan.
 3. Select **Kéo dài bước chuẩn bị** before opening the scanner to observe loading. To test denial, block camera access in the browser. To test timeout, point away from the target for 35 seconds. Use **Try again** for recovery.
+4. Use **Xem Digital Memory mẫu** on the QA page to inspect the storefront's poster renderer independently of scanner recognition.

@@ -199,7 +199,7 @@ export function NotificationInbox({ renew, onOpen, className }: {
     <DialogTrigger asChild>
       <Button type="button" size="sm" variant="ghost" className={className} aria-label={count ? `Notifications, ${count} unread` : "Notifications"}>
         <Bell aria-hidden="true" className="size-4" />{count > 0 && <span aria-hidden="true"
-          className="min-w-4 rounded-full bg-foreground px-0.5 text-center text-[10px] leading-4 text-background">{count > 99 ? "99+" : count}</span>}
+          className="min-w-4 rounded-full bg-red-700 px-0.5 text-center text-[10px] leading-4 text-white">{count > 99 ? "99+" : count}</span>}
       </Button>
     </DialogTrigger>
     <DialogContent appearance="customer" className="sm:max-w-xl" aria-describedby={undefined}>
