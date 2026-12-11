@@ -25,11 +25,17 @@ export const cartCheckoutQuote = z.object({
 });
 export type CartCheckoutQuote = z.infer<typeof cartCheckoutQuote>;
 
+// Ordering rounds 30% of the Provisional or accepted Final Quote to whole VND for P1.
+export function estimateFirstDeposit({ finalTotal }: Pick<CartCheckoutQuote, "finalTotal">) {
+  return Math.round(finalTotal * 0.3);
+}
+
 type Selection = { draftId: string; estimatedPrice: number; maintenancePlan?: string };
 
-export function readCartCheckoutQuote(input: unknown, selected: Selection[], allNone: boolean): CartCheckoutQuote | undefined {
+export function readCartCheckoutQuote(input: unknown, selected: Selection[], allNone: boolean,
+  changedDrafts: ReadonlySet<string> = new Set()): CartCheckoutQuote | undefined {
   const price = upstreamPrice.safeParse(input).data?.data;
-  if (!price || price.autoFinalQuoteEligible !== allNone) return;
+  if (!price || price.autoFinalQuoteEligible !== (allNone && !changedDrafts.size)) return;
 
   const byDraft = new Map<string, z.infer<typeof priceLine>[]>(selected.map(({ draftId }) => [draftId, []]));
   if (byDraft.size !== selected.length) return;
@@ -47,15 +53,15 @@ export function readCartCheckoutQuote(input: unknown, selected: Selection[], all
   }
 
   const rings = selected.map(({ draftId }) => ({ draftId, lines: byDraft.get(draftId) ?? [] }));
-  const pricesMatch = rings.every(({ lines }, index) => {
+  const pricesMatch = rings.every(({ draftId, lines }, index) => {
     const { estimatedPrice, maintenancePlan } = selected[index];
     const hasPlan = Boolean(maintenancePlan && maintenancePlan !== "NONE");
     const careLines = lines.filter(({ componentType }) => componentType === "MAINTENANCE_PLAN");
     return careLines.length === Number(hasPlan) && careLines.every(({ amount }) => amount > 0) &&
       lines.filter(({ componentType }) => componentType === "RING_BLANK").length === 1 &&
-      lines.reduce((sum, line) => sum + line.amount, 0) === estimatedPrice;
+      (lines.reduce((sum, line) => sum + line.amount, 0) !== estimatedPrice) === changedDrafts.has(draftId);
   });
-  const expectedTotal = selected.reduce<number>((sum, item) => sum + item.estimatedPrice, price.deliveryAmount);
+  const expectedTotal = rings.reduce<number>((sum, ring) => sum + ring.lines.reduce((subtotal, line) => subtotal + line.amount, 0), price.deliveryAmount);
   if (deliveryLines !== 1 || !pricesMatch || price.finalTotal !== expectedTotal) return;
 
   return { rings, deliveryAmount: price.deliveryAmount, finalTotal: price.finalTotal, autoFinalQuoteEligible: price.autoFinalQuoteEligible };

@@ -51,15 +51,17 @@ function DialogContent({
   children,
   showCloseButton = true,
   appearance = "default",
+  overlayClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
   appearance?: "default" | "customer"
+  overlayClassName?: string
 }) {
   const customer = appearance === "customer"
   return (
     <DialogPortal>
-      <DialogOverlay className={customer ? "bg-customer-ink/35 backdrop-blur-none motion-reduce:animate-none" : undefined} />
+      <DialogOverlay className={cn(customer && "bg-customer-ink/35 backdrop-blur-none motion-reduce:animate-none", overlayClassName)} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         data-lenis-prevent={customer ? "" : undefined}
@@ -74,9 +76,9 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button
-              variant={customer ? "customer-icon" : "ghost"}
+              variant="customer-icon"
               className="absolute top-2 right-2"
-              size={customer ? "customer-icon" : "icon-sm"}
+              size="customer-icon"
             >
               <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
               <span className="sr-only">Close</span>
@@ -118,7 +120,7 @@ function DialogFooter({
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close asChild>
-          <Button variant="outline">Close</Button>
+          <Button variant="customer-secondary" size="customer">Close</Button>
         </DialogPrimitive.Close>
       )}
     </div>

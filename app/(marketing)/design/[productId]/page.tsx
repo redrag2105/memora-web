@@ -1,43 +1,38 @@
-import { RingStudioPage } from "@/components/shop";
-import { getProductById as getMockProductById } from "@/components/shop/product-data";
-import { getProductById } from "@/lib/catalog/products";
+import { notFound } from "next/navigation";
+import { PublishedRingDesigner } from "@/components/shop/designer/published-ring-designer";
+import {
+  publicCatalogMaterialCodeSchema, publicRingTemplateIdSchema,
+} from "@/lib/catalog/public-catalog";
+import { studioChapterSchema } from "@/lib/catalog/studio-retail";
+import { loadPublishedCollectionPieceMaterial, loadPublishedRing, loadStudioRing } from "@/server/catalog/published-ring";
 
 type DesignProductPageProps = {
   params: Promise<{
     productId: string;
   }>;
+  searchParams: Promise<{ collection?: string; material?: string; variant?: string }>;
 };
 
 export default async function DesignProductPage({
   params,
+  searchParams,
 }: DesignProductPageProps) {
   const { productId } = await params;
-  const catalogProduct = await getProductById(productId);
-
-  if (catalogProduct) {
-    return (
-      <RingStudioPage
-        productId={catalogProduct.id}
-        productName={catalogProduct.name}
-        basePrice={catalogProduct.basePrice}
-        model3dUrl={catalogProduct.model3dUrl || undefined}
-        baseMaterialId={catalogProduct.baseMaterialId || undefined}
-        availableMaterials={catalogProduct.availableMaterials ?? []}
-        availableGemstones={catalogProduct.availableGemstones ?? []}
-      />
-    );
-  }
-
-  const mock = getMockProductById(productId);
-  if (mock) {
-    return (
-      <RingStudioPage
-        productId={mock.id}
-        productName={mock.name}
-        basePrice={mock.price}
-      />
-    );
-  }
-
-  return <RingStudioPage productId={productId} />;
+  if (!publicRingTemplateIdSchema.safeParse(productId).success) notFound();
+  const query = await searchParams;
+  const material = publicCatalogMaterialCodeSchema.safeParse(query.material).data;
+  const variant = publicRingTemplateIdSchema.safeParse(query.variant).data?.toLowerCase();
+  const chapter = studioChapterSchema.safeParse(query.collection).data;
+  const ring = await loadPublishedRing(productId);
+  if (!ring) notFound();
+  const collection = chapter ? await loadPublishedCollectionPieceMaterial(chapter, ring) : null;
+  if (collection?.state === "unavailable") throw new Error("Published collection unavailable");
+  if (collection && collection.state !== "ready") notFound();
+  const selectedMaterial = material ?? collection?.material.materialCode;
+  const studioRing = await loadStudioRing(ring, chapter, selectedMaterial, { skipModel: true });
+  if (!selectedMaterial && variant && studioRing.variants.some(({ id }) => id === variant)) studioRing.defaultVariantId = variant;
+  return <PublishedRingDesigner key={`${ring.id}:${material ?? ""}:${chapter ?? ""}:${variant ?? ""}`}
+    collectionHref={chapter ? `/collection/${chapter}#pieces` : "/collection"}
+    initialRing={studioRing}
+  />;
 }

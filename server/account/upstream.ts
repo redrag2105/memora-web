@@ -1,4 +1,6 @@
 import type { AccountConfig } from "./config.ts";
+import { trustedGatewayHeaders } from "../trusted-client-ip.ts";
+import { googleAttemptIdPattern } from "../../lib/account-google.ts";
 import {
   cookieMatchesPath, isAccountSessionCurrent, isCookieName, isCookiePath, isCookieValue,
   type AccountSession, type UpstreamCookie,
@@ -8,6 +10,9 @@ const day = 86_400_000;
 const maxSessionLifetime = 7 * day;
 const csrfCookieNames = new Set(["csrf", "csrf_token", "csrf-token", "csrftoken", "xsrf-token", "xsrf_token"]);
 const refreshPaths = ["/auth/csrf", "/auth/refresh", "/auth/logout"] as const;
+const gatewayGoogleStart = "/auth/google";
+const googlePkceStart = "/auth/google/mobile/start";
+const googlePkceExchange = "/auth/google/mobile/exchange";
 
 export type AccountUser = {
   id: string;
@@ -122,7 +127,7 @@ export function createAccountUpstream(config: AccountConfig, fetcher: typeof fet
   } = {}) {
     const { body, cookies, csrf, bearer, method = body !== undefined || csrf ? "POST" : "GET" } = init;
     const requestUrl = url(path);
-    const headers = new Headers({ Accept: "application/json" });
+    const headers = new Headers({ Accept: "application/json", ...await trustedGatewayHeaders() });
     if (body !== undefined) headers.set("Content-Type", "application/json");
     if (cookies) {
       const scoped = cookiesForPath(cookies, requestUrl, clock());
@@ -161,10 +166,10 @@ export function createAccountUpstream(config: AccountConfig, fetcher: typeof fet
     return { user: readUser(data.user), session: { accessToken: data.accessToken, accessExpiresAt: now + 1000 * data.expiresInSeconds, expiresAt, cookies } };
   }
 
-  async function csrfFor(session: AccountSession, target: Exclude<AuthPath, "/auth/csrf">) {
-    if (!isAccountSessionCurrent(session, clock())) throw new AccountUpstreamError(401);
-    const response = await send("/auth/csrf", { cookies: session.cookies });
-    const cookies = mergeCookies(session.cookies, response, url("/auth/csrf"));
+  async function csrfFor(existing: UpstreamCookie[], target: Exclude<AuthPath, "/auth/csrf">) {
+    if (!cookiesForPath(existing, url(target), clock()).some(({ httpOnly }) => httpOnly)) throw new AccountUpstreamError(401);
+    const response = await send("/auth/csrf", { cookies: existing });
+    const cookies = mergeCookies(existing, response, url("/auth/csrf"));
     const available = cookiesForPath(cookies, url(target), clock());
     if (!available.some(({ httpOnly }) => httpOnly)) throw new AccountUpstreamError(401);
     const header = response.headers.get("x-csrf-token");
@@ -184,7 +189,31 @@ export function createAccountUpstream(config: AccountConfig, fetcher: typeof fet
     return session.accessToken;
   }
 
+  async function refreshWithCookies(cookies: UpstreamCookie[]) {
+    const path = "/auth/refresh";
+    const proof = await csrfFor(cookies, path);
+    return readSession(path, await send(path, proof), proof.cookies);
+  }
+
   return {
+    async beginGoogle(redirectUri: string, codeChallenge: string) {
+      const response = await send(googlePkceStart, { body: { codeChallenge, codeChallengeMethod: "S256", redirectUri } });
+      if (response.status !== 201) throw new AccountUpstreamError(502);
+      const data = obj(await unwrap(response));
+      const attemptId = data?.attemptId;
+      const expiresIn = data?.expiresIn;
+      if (typeof attemptId !== "string" || !googleAttemptIdPattern.test(attemptId) ||
+        typeof expiresIn !== "number" || !Number.isSafeInteger(expiresIn) || expiresIn < 1) throw new AccountUpstreamError(502);
+      const authorizationUrl = url(gatewayGoogleStart);
+      authorizationUrl.searchParams.set("attemptId", attemptId);
+      if (data?.authorizationUrl !== authorizationUrl.href) throw new AccountUpstreamError(502);
+      return { attemptId, authorizationUrl: authorizationUrl.href, expiresIn };
+    },
+    async exchangeGoogle(attemptId: string, code: string, codeVerifier: string) {
+      const response = await send(googlePkceExchange, { body: { attemptId, code, codeVerifier } });
+      if (response.status !== 200) throw new AccountUpstreamError(502);
+      return readSession(googlePkceExchange, response);
+    },
     async register({ email, password, confirmPassword, fullName, phone }: RegisterInput) {
       const response = await send("/auth/register", { body: { email, password, confirmPassword, fullName, phone } });
       const expiresInSeconds = obj(await unwrap(response))?.expiresInSeconds;
@@ -235,13 +264,13 @@ export function createAccountUpstream(config: AccountConfig, fetcher: typeof fet
       if (response.status !== 204 && (response.status !== 200 || await unwrap(response) !== null)) throw new AccountUpstreamError(502);
     },
     async refresh(session: AccountSession) {
-      const path = "/auth/refresh";
-      const proof = await csrfFor(session, path);
-      return readSession(path, await send(path, proof), proof.cookies);
+      if (!isAccountSessionCurrent(session, clock())) throw new AccountUpstreamError(401);
+      return refreshWithCookies(session.cookies);
     },
     async logout(session: AccountSession) {
       const path = "/auth/logout";
-      await send(path, await csrfFor(session, path));
+      if (!isAccountSessionCurrent(session, clock())) throw new AccountUpstreamError(401);
+      await send(path, await csrfFor(session.cookies, path));
     },
     async logoutAll(session: AccountSession) {
       const response = await send("/auth/logout-all", { method: "POST", bearer: accessToken(session) });

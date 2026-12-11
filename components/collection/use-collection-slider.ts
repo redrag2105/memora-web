@@ -4,11 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap-setup";
 import type { CollectionSlide } from "@/components/collection/collection-data";
 import { useLenis } from "@/components/landing/lenis-context";
+import { createVerticalWheelIntent } from "@/lib/ui/vertical-wheel-intent";
 
 const WHEEL_THRESHOLD = 26;
 const TOUCH_THRESHOLD = 42;
-/** Brief settle after a chapter tween — long cooldowns blocked continuous scroll. */
-const SETTLE_MS = 500;
 
 /** Media + frame clip as siblings so offset border isn't cut by a parent clipPath. */
 function productClipTargets(el: HTMLElement | null) {
@@ -31,11 +30,9 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
   const copyRefs = useRef<(HTMLDivElement | null)[]>([]);
   const activeIndexRef = useRef(0);
   const animatingRef = useRef(false);
-  const unlockTimerRef = useRef<number | null>(null);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const touchStartYRef = useRef<number | null>(null);
-  /** Queued chapter step while a transition is running (−1 | 0 | 1). */
-  const pendingDirRef = useRef<-1 | 0 | 1>(0);
+  const pendingIndexRef = useRef<number | null>(null);
   const goToRef = useRef<(nextIndex: number) => void>(() => {});
 
   const setLeftImageRef = useCallback(
@@ -74,23 +71,19 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
   );
 
   const flushPending = useCallback(() => {
-    const pending = pendingDirRef.current;
-    pendingDirRef.current = 0;
-    if (!pending) return;
-    const next = activeIndexRef.current + pending;
-    if (next >= 0 && next < slides.length) {
-      goToRef.current(next);
+    const pending = pendingIndexRef.current;
+    const current = activeIndexRef.current;
+    if (pending === null || pending === current) {
+      pendingIndexRef.current = null;
+      return;
     }
-  }, [slides.length]);
+    goToRef.current(current + Math.sign(pending - current));
+  }, []);
 
-  const releaseLock = useCallback(() => {
-    if (unlockTimerRef.current) {
-      window.clearTimeout(unlockTimerRef.current);
-    }
-    unlockTimerRef.current = window.setTimeout(() => {
-      animatingRef.current = false;
-      flushPending();
-    }, SETTLE_MS);
+  const finishTransition = useCallback(() => {
+    timelineRef.current = null;
+    animatingRef.current = false;
+    flushPending();
   }, [flushPending]);
 
   const goTo = useCallback(
@@ -138,6 +131,8 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
       }
 
       animatingRef.current = true;
+      activeIndexRef.current = nextIndex;
+      setActiveIndex(nextIndex);
       const direction = nextIndex > currentIndex ? 1 : -1;
       const leftDirection = direction;
       const rightDirection = -direction;
@@ -179,18 +174,12 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
         gsap.set([...currentClip, ...nextClip], {
           clipPath: "inset(0% 0% 0% 0%)",
         });
-        activeIndexRef.current = nextIndex;
-        setActiveIndex(nextIndex);
-        releaseLock();
+        finishTransition();
         return;
       }
 
       const tl = gsap.timeline({
         defaults: { ease: "power3.inOut", overwrite: "auto" },
-        onStart: () => {
-          activeIndexRef.current = nextIndex;
-          setActiveIndex(nextIndex);
-        },
         onComplete: () => {
           gsap.set(
             [
@@ -218,11 +207,11 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
           gsap.set([...currentClip, ...nextClip], {
             clearProps: "clipPath",
           });
-          releaseLock();
+          finishTransition();
         },
       });
 
-      timelineRef.current = tl;
+      timelineRef.current = tl.timeScale(2.5);
 
       tl.set(nextLeft, {
         yPercent: 104 * leftDirection,
@@ -380,7 +369,7 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
           0.75,
         );
     },
-    [releaseLock, slides],
+    [finishTransition, slides],
   );
 
   useEffect(() => {
@@ -390,12 +379,13 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
   const requestStep = useCallback(
     (dir: -1 | 1) => {
       if (animatingRef.current) {
-        pendingDirRef.current = dir;
+        const requested = (pendingIndexRef.current ?? activeIndexRef.current) + dir;
+        pendingIndexRef.current = Math.min(slides.length - 1, Math.max(0, requested));
         return;
       }
       goTo(activeIndexRef.current + dir);
     },
-    [goTo],
+    [goTo, slides.length],
   );
 
   const goNext = useCallback(() => {
@@ -458,43 +448,6 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
         },
       );
 
-      if (!prefersReducedMotion()) {
-        gsap.fromTo(
-          [titleRefs.current[0], productRefs.current[0], copyRefs.current[0]],
-          { y: 64, autoAlpha: 0 },
-          {
-            y: 0,
-            autoAlpha: 1,
-            duration: 1.1,
-            stagger: 0.1,
-            ease: "power4.out",
-            delay: 0.3,
-          },
-        );
-        if (firstClip) {
-          gsap.fromTo(
-            firstClip,
-            { clipPath: "inset(100% 0% 0% 0%)" },
-            {
-              clipPath: "inset(0% 0% 0% 0%)",
-              duration: 1.1,
-              ease: "power4.out",
-              delay: 0.4,
-            },
-          );
-        }
-        gsap.fromTo(
-          [titleRefs.current[0], copyRefs.current[0]],
-          { clipPath: "inset(100% 0% 0% 0%)" },
-          {
-            clipPath: "inset(0% 0% 0% 0%)",
-            duration: 1.1,
-            stagger: 0.1,
-            ease: "power4.out",
-            delay: 0.3,
-          },
-        );
-      }
     },
     { scope: rootRef },
   );
@@ -510,8 +463,7 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
   }, [lenis]);
 
   useEffect(() => {
-    // Collection owns scroll lock for the whole visit. Always clear on leave —
-    // never restore a leftover "hidden" from the page-transition overlay race.
+    // The full-viewport slider handles its own wheel and touch interaction.
     document.body.style.overflow = "hidden";
     document.documentElement.style.overflow = "hidden";
 
@@ -519,28 +471,20 @@ export function useCollectionSlider(slides: CollectionSlide[]) {
       document.body.style.removeProperty("overflow");
       document.documentElement.style.removeProperty("overflow");
       timelineRef.current?.kill();
-      if (unlockTimerRef.current) {
-        window.clearTimeout(unlockTimerRef.current);
-      }
     };
   }, []);
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    const wheelIntent = createVerticalWheelIntent(WHEEL_THRESHOLD);
 
     const handleWheel = (event: WheelEvent) => {
-      // Let nested UI (AI chat panel) keep native scroll.
-      if (
-        event.target instanceof Element &&
-        event.target.closest("[data-ai-chat-root]")
-      ) {
-        return;
-      }
+      if (event.ctrlKey) return;
       event.preventDefault();
-      if (Math.abs(event.deltaY) < WHEEL_THRESHOLD) return;
-      if (event.deltaY > 0) goNext();
-      else goPrevious();
+      const direction = wheelIntent(event);
+      if (direction === 1) goNext();
+      if (direction === -1) goPrevious();
     };
 
     const handleTouchStart = (event: TouchEvent) => {

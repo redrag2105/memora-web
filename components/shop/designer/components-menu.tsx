@@ -1,62 +1,49 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { useEffect, useId, useRef, useState } from "react";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { Check, X } from "lucide-react";
-import { packageLabel, type RingDesign } from "@/components/shop-3d/ring-studio-config";
-import {
-  swatchFor,
-  summaryFor,
-  type ComponentGroup,
-  type ComponentId,
-} from "@/components/shop/atelier/designer-types";
-import type {
-  StudioGemstoneOption,
-  StudioMaterialOption,
-} from "@/lib/catalog/studio-options";
-import { getPrototypeProduct } from "@/lib/prototype/catalog";
-import type { PrototypeDesignDraft } from "@/lib/prototype/design-draft";
+import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import type { StudioRingSummary } from "./draft-ring-switcher";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { pressable } from "./constants";
 
-type ComponentsMenuProps = {
+type ComponentsMenuProps<Step extends string> = {
   open: boolean;
-  draft: PrototypeDesignDraft;
+  rings: StudioRingSummary[];
   activeRingId: string;
-  groups: ComponentGroup[];
-  design: RingDesign;
-  materials: StudioMaterialOption[];
-  gemstones: StudioGemstoneOption[];
-  currentId?: ComponentId;
+  groups: { id: string; label: string; components: { id: Step; label: string; value: string; swatch?: string }[] }[];
+  currentId?: Step;
+  collectionHref?: string;
   onSelectRing: (ringId: string) => void;
-  onSelect: (id: ComponentId) => void;
+  onSelect: (id: Step) => void;
   onClose: () => void;
 };
 
-export function ComponentsMenu({
+export function ComponentsMenu<Step extends string>({
   open,
-  draft,
+  rings,
   activeRingId,
   groups,
-  design,
-  materials,
-  gemstones,
   currentId,
+  collectionHref = "/collection",
   onSelectRing,
   onSelect,
   onClose,
-}: ComponentsMenuProps) {
+}: ComponentsMenuProps<Step>) {
   const [present, setPresent] = useState(open);
   const rootRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
   const count = groups.reduce((n, g) => n + g.components.length, 0);
   const activeRingIndex = Math.max(
     0,
-    draft.items.findIndex((item) => item.id === activeRingId),
+    rings.findIndex((item) => item.id === activeRingId),
   );
 
   useEffect(() => {
@@ -76,6 +63,10 @@ export function ComponentsMenu({
       const overlay = overlayRef.current;
       const sheet = sheetRef.current;
       if (!overlay || !sheet) return;
+      if (prefersReducedMotion()) {
+        if (!open) setPresent(false);
+        return;
+      }
 
       if (open) {
         gsap.set(overlay, { opacity: 0 });
@@ -116,17 +107,31 @@ export function ComponentsMenu({
         });
       }
     },
-    { dependencies: [open, present], scope: rootRef },
+    { dependencies: [open, present], scope: rootRef, revertOnUpdate: true },
   );
 
   useEffect(() => {
-    if (!present) return;
+    if (!present || !open) return;
+    const trigger = document.activeElement;
+    closeRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      if (e.key !== "Tab") return;
+      const controls = sheetRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]");
+      if (!controls?.length) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if ((e.shiftKey && document.activeElement === first) || (!e.shiftKey && document.activeElement === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [present, onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
+    };
+  }, [present, open, onClose]);
 
   if (!present) return null;
 
@@ -136,11 +141,16 @@ export function ComponentsMenu({
         ref={overlayRef}
         type="button"
         aria-label="Dismiss menu"
+        tabIndex={-1}
         className="absolute inset-0 bg-ring-secondary/40 backdrop-blur-[3px]"
         onClick={onClose}
       />
       <div
         ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        inert={!open}
         className="relative max-h-[78vh] overflow-y-auto rounded-t-[1.75rem] border-t border-ring-accent/20 bg-ring-background px-6 pt-7 pb-10 shadow-[0_-20px_60px_rgba(10,21,25,0.12)] will-change-transform md:px-10"
       >
         <div
@@ -158,15 +168,16 @@ export function ComponentsMenu({
               Studio overview
             </p>
             <div className="flex items-baseline gap-3">
-              <h2 className="font-serif text-3xl font-medium text-ring-primary md:text-4xl">
+              <h2 id={titleId} className="font-serif text-3xl font-medium text-ring-primary md:text-4xl">
                 Ring menu
               </h2>
               <span className="font-serif text-2xl text-ring-accent/55 italic md:text-3xl">
-                {activeRingIndex + 1}/{draft.items.length}
+                {activeRingIndex + 1}/{rings.length}
               </span>
             </div>
           </div>
           <button
+            ref={closeRef}
             type="button"
             aria-label="Close components"
             onClick={onClose}
@@ -190,22 +201,22 @@ export function ComponentsMenu({
               Choose a ring
             </h3>
             <span className="font-sans text-[10px] tracking-[0.14em] text-shop-muted uppercase">
-              {draft.items.length === 1 ? "1 item" : "2 items"}
+              {rings.length === 1 ? "1 item" : "2 items"}
             </span>
           </div>
           <div
             className={cn(
               "grid gap-3",
-              draft.items.length === 2 ? "md:grid-cols-2" : "max-w-xl",
+              rings.length === 2 ? "md:grid-cols-2" : "max-w-xl",
             )}
           >
-            {draft.items.map((item, index) => {
+            {rings.map((item, index) => {
               const selected = item.id === activeRingId;
-              const product = getPrototypeProduct(item.design.productId);
               return (
                 <button
                   key={item.id}
                   type="button"
+                  aria-pressed={selected}
                   data-menu-item
                   onClick={() => onSelectRing(item.id)}
                   className={cn(
@@ -229,11 +240,11 @@ export function ComponentsMenu({
                   <span className="min-w-0 flex-1">
                     <span
                       className={cn(
-                        "block truncate font-serif text-xl",
+                        "block wrap-anywhere font-serif text-xl",
                         selected ? "text-white" : "text-ring-primary",
                       )}
                     >
-                      {product?.name ?? item.name}
+                      {item.name}
                     </span>
                     <span
                       className={cn(
@@ -241,7 +252,7 @@ export function ComponentsMenu({
                         selected ? "text-white/55" : "text-shop-muted",
                       )}
                     >
-                      {packageLabel(item.design.package)}
+                      {item.packageLabel}
                     </span>
                   </span>
                   {selected ? (
@@ -279,12 +290,6 @@ export function ComponentsMenu({
               <ul className="grid grid-cols-1 gap-x-8 gap-y-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {group.components.map((comp) => {
                   const active = comp.id === currentId;
-                  const swatch = swatchFor(
-                    design,
-                    comp.id,
-                    materials,
-                    gemstones,
-                  );
                   return (
                     <li key={comp.id} data-menu-item>
                       <button
@@ -300,14 +305,14 @@ export function ComponentsMenu({
                       >
                         <span
                           className="size-8 shrink-0 rounded-full border border-ring-primary/20 shadow-inner"
-                          style={{ backgroundColor: swatch ?? "#f2ece3" }}
+                          style={{ backgroundColor: comp.swatch ?? "#f2ece3" }}
                         />
                         <span className="min-w-0 flex-1">
                           <span className="block font-sans text-base text-ring-primary md:text-lg">
                             {comp.label}
                           </span>
-                          <span className="mt-0.5 block truncate font-sans text-sm text-shop-muted">
-                            {summaryFor(design, comp.id, materials, gemstones)}
+                          <span className="mt-0.5 block wrap-anywhere font-sans text-sm text-shop-muted">
+                            {comp.value}
                           </span>
                         </span>
                         {active && (
@@ -328,7 +333,7 @@ export function ComponentsMenu({
 
         <div className="relative mt-10 border-t border-ring-accent/12 pt-6">
           <Link
-            href="/collection"
+            href={collectionHref}
             className={cn(
               tw.label,
               "text-[11px] tracking-[0.34em] text-shop-muted transition-colors hover:text-ring-accent md:text-xs",

@@ -1,12 +1,16 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { readAccountOrderDetail, readOrderRings } from "../../../../../lib/account-orders.ts";
 import {
-  isSavedFingerprintPlacement, isSavedSoundwavePlacement, placementCheckInput, placementCheckQuery, readPlacementCheckContext, readPlacementCheckResult,
+  isSavedFingerprintPlacement, isSavedSoundwavePlacement, placementCheckInput, placementCheckQuery, readPlacementArAdvice, readPlacementArVerdict, readPlacementCheckContext, readPlacementCheckResult,
   readSoundwavePlacementCheckContext, soundwavePlacementCheckInput, soundwavePlacementCheckQuery, soundwavePlacementCheckViewSchema,
 } from "../../../../../lib/account-placement-check.ts";
 import { readActiveFingerprintEvidence, readActivePersonalizationEvidence } from "../../../../../lib/account-ring-constraints.ts";
 import { readSoundwaveSourceSummary, soundwaveSourceScope } from "../../../../../lib/account-soundwave-source.ts";
-import { getAccountConfig, isFingerprintPlacementCheckEnabled } from "../../../../../server/account/config.ts";
+import { readPrivateRecording } from "../../../../../lib/personalization-audio.ts";
+import { readDesignPlacement } from "../../../../../lib/account-design-review.ts";
+import { getSoundwaveStorageOrigin } from "../../../../../server/account/soundwave.ts";
+import { getAccountConfig } from "../../../../../server/account/config.ts";
 import { readFingerprintArtworkBinding } from "../../../../../server/account/fingerprint-artwork.ts";
 import { readAccountSessionCookie } from "../../../../../server/account/session.ts";
 import { AccountUpstreamError } from "../../../../../server/account/upstream.ts";
@@ -14,9 +18,34 @@ import { readGuestOrdersBody as readBoundedJson } from "../../../../../server/gu
 
 const unavailable = "Engraving placement checking is temporarily unavailable.";
 const changed = "This engraving setup is unavailable or has changed. Reload the setup to check the current ring.";
+const soundwaveProblems = {
+  RING_WAVECODE_RENDER_LIMIT_REACHED: "You’ve used all 20 tries for this ring version. You can review the saved engraving or try the recording’s original segment and style.",
+  CONSENT_NOT_ACCEPTED: "Review your personalization consent in the order before trying again.",
+  SOURCE_LOCKED_BY_RING: "This engraving is locked for review and can no longer be changed.",
+  SOURCE_NOT_READY: "The recording is still being prepared. Check again in a moment.",
+  VERSION_NOT_CURRENT: "Open the current ring version before trying again.",
+  PLACEMENT_INVALID: "Choose another segment or style and try again.",
+  ENGRAVING_SPEC_MISSING: "Engraving settings are missing for this ring. Contact Memora from your order.",
+  COMMERCE_UNAVAILABLE: "Memora couldn’t load the engraving settings for this ring. Try again shortly.",
+  PROCESSING_WORKER_UNAVAILABLE: "Engraving is temporarily busy. Your selection is still here. Try again shortly.",
+} as const;
+type SoundwaveProblem = keyof typeof soundwaveProblems;
+
+function soundwaveReason(value: unknown): SoundwaveProblem | undefined {
+  if (typeof value !== "string") return;
+  const code = value.split(":", 1)[0];
+  if (Object.hasOwn(soundwaveProblems, code)) return code as SoundwaveProblem;
+}
 
 function respond(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+}
+
+function savedPreview(payload: unknown, binding: { ringId: string; versionId: string; sourceId: string }) {
+  try {
+    const result = readDesignPlacement(payload, binding.ringId, binding.versionId);
+    return result.sourceId === binding.sourceId ? result.preview : undefined;
+  } catch { return undefined; }
 }
 
 async function handle(request: Request, operation: "read" | "validate" | "save") {
@@ -41,16 +70,16 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
     : soundwaveSelection || (url.searchParams.size === 3 && placementCheckQuery.safeParse(query).data);
   if (!selection) return respond({ error: "Choose the current ring version and enter valid placement values." }, 400);
   const soundwave = Boolean(soundwaveCheck || soundwaveSelection);
-  if (!soundwave && !isFingerprintPlacementCheckEnabled()) return respond({ error: unavailable }, 404);
 
   const { order: orderId, ring: ringId, version: versionId } = selection;
   const orderPath = `/orders/${orderId}`;
   const placementPath = `${orderPath}/items/${ringId}/placement`;
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(operation === "save" ? 22_000 : 12_000)]);
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(operation === "save" ? 22_000 : soundwave ? 17_000 : 12_000)]);
+  let placementProblem: SoundwaveProblem | undefined;
   async function read(path: string, body?: object, method = body ? "POST" : "GET"): Promise<unknown> {
     signal.throwIfAborted();
     if (accessExpiresAt <= Date.now()) throw new AccountUpstreamError(401);
-    const response = await fetch(baseUrl + path, {
+    const response = await fetchFromGateway(baseUrl + path, {
       method,
       headers: { Accept: "application/json", Authorization: `Bearer ${accessToken}`,
         ...(body && { "Content-Type": "application/json" }) },
@@ -58,7 +87,12 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
       credentials: "omit", redirect: "error", cache: "no-store", signal,
     });
     if (response.status !== 200) {
-      void response.body?.cancel().catch(() => undefined);
+      if (soundwave && (path === placementPath || path === `${placementPath}/validate`) && [409, 422, 503].includes(response.status)) {
+        const problem = await response.json().catch(() => undefined) as { code?: unknown; reason?: unknown; message?: unknown } | undefined;
+        placementProblem = soundwaveReason(problem?.code) ?? soundwaveReason(problem?.reason) ?? soundwaveReason(problem?.message);
+        if (method === "PUT" && response.status === 503) placementProblem ??= "PROCESSING_WORKER_UNAVAILABLE";
+        if (method === "PUT" && response.status === 422) placementProblem ??= "PLACEMENT_INVALID";
+      } else void response.body?.cancel().catch(() => undefined);
       throw new AccountUpstreamError(response.status);
     }
     return response.json();
@@ -73,15 +107,18 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
     const evidence = await readActiveFingerprintEvidence(orderId, ringId, read);
     if (!evidence) return null;
     const binding = { ringId, versionId, sourceId: evidence.sourceId };
-    const placement = readPlacementCheckContext(await read(placementPath), binding);
+    const savedPayload = await read(placementPath);
+    const placement = readPlacementCheckContext(savedPayload, binding);
     if (!placement) return null;
     const artwork = readFingerprintArtworkBinding(await read(`/personalization-sources/${evidence.sourceId}/artwork`));
     if (!artwork) return null;
     const revision = createHmac("sha256", secret).update(JSON.stringify({
       action: "fingerprint-placement-check-v2", orderId, ringId, versionId, evidence, placement, artwork,
     })).digest("hex");
-    return { view: { ...placement.view, revision,
-      ...(placement.versionStatus === "DRAFT" && detail.order.status === "DESIGN_IN_PROGRESS" && { canSave: true }) },
+    return { view: { ...placement.view, ring: { itemNo: ring.itemNo, templateName: ring.templateName }, revision,
+      ...(placement.saved && { hasPlacement: true as const, arAdvice: readPlacementArAdvice(savedPayload, "FINGERPRINT") }),
+      preview: placement.saved && artwork.accepted ? savedPreview(savedPayload, binding) : undefined,
+      ...(artwork.accepted && placement.versionStatus === "DRAFT" && detail.order.status === "DESIGN_IN_PROGRESS" && { canSave: true as const }) },
       binding, placement, artwork };
   }
 
@@ -94,19 +131,24 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
     const evidence = await readActivePersonalizationEvidence(orderId, ringId, read, "SOUNDWAVE");
     if (!evidence || !soundwaveSourceScope(evidence, rings)) return null;
     const binding = { ringId, versionId, sourceId: evidence.sourceId };
-    const [placement, source] = await Promise.all([
-      read(placementPath).then((payload) => readSoundwavePlacementCheckContext(payload, binding)),
-      read(`/personalization-sources/${evidence.sourceId}/wavecode`).then(readSoundwaveSourceSummary),
+    const [savedPayload, sourcePayload] = await Promise.all([
+      read(placementPath), read(`/personalization-sources/${evidence.sourceId}/wavecode`),
     ]);
+    const placement = readSoundwavePlacementCheckContext(savedPayload, binding);
+    const source = readSoundwaveSourceSummary(sourcePayload);
     if (!placement || source.state !== "ready") return null;
     const revision = createHmac("sha256", secret).update(JSON.stringify({
       action: "soundwave-placement-check", orderId, ringId, versionId, evidence, placement, source,
     })).digest("hex");
     const stored = placement.placement;
+    const preview = stored ? savedPreview(savedPayload, binding) : undefined;
+    const recording = readPrivateRecording(sourcePayload, orderId, evidence.sourceId, getSoundwaveStorageOrigin());
     const view = soundwavePlacementCheckViewSchema.safeParse({
-      durationMs: source.durationMs, revision,
+      durationMs: source.durationMs, ring: { itemNo: ring.itemNo, templateName: ring.templateName }, revision,
       segmentStartMs: stored?.segmentStartMs ?? source.segmentStartMs, waveStyle: stored?.waveStyle ?? source.style,
-      ...(placement.versionStatus === "DRAFT" && { canSave: true }),
+      ...((placement.versionStatus === "DRAFT" || placement.versionStatus === "READY_FOR_REVIEW") && { canSave: true }),
+      ...(stored && { hasPlacement: true, arAdvice: readPlacementArAdvice(savedPayload, "SOUNDWAVE"),
+        arVerdict: readPlacementArVerdict(savedPayload) }), recording, preview,
     }).data;
     return view ? { view, binding, placement } : null;
   }
@@ -133,6 +175,7 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
             throw new Error("Unexpected save receipt");
           }
         } catch (error) {
+          if (placementProblem && error instanceof AccountUpstreamError) throw error;
           if (error instanceof AccountUpstreamError && [401, 403, 404, 409, 429].includes(error.status)) throw error;
         }
         const current = await loadSoundwaveContext().catch(() => null);
@@ -184,10 +227,12 @@ async function handle(request: Request, operation: "read" | "validate" | "save")
     return current?.view.revision === context.view.revision ? respond(result) : respond({ error: changed }, 409);
   } catch (error) {
     if (error instanceof AccountUpstreamError) {
+      if (placementProblem) return respond({ code: placementProblem, error: soundwaveProblems[placementProblem] }, error.status);
       if (error.status === 401) return respond({ error: "Sign in to check engraving placement." }, 401);
       if ([403, 404, 409].includes(error.status)) return respond({ error: changed }, 409);
       if (error.status === 429) return respond({ error: "Too many requests. Try again shortly." }, 429);
     }
+    if (soundwave) return respond({ error: "SoundWave Studio couldn’t load the current engraving settings. Check again shortly." }, 502);
     return respond({ error: unavailable }, 502);
   }
 }

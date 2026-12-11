@@ -1,5 +1,9 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import {
@@ -15,6 +19,7 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
   audience: "account" | "guest";
   orderId: string; orderNo: string; orderStatus: string; panelClass: string; buttonClass: string; onCheckOrder: () => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [lastReview, setReview] = useState<{ status: string; snapshot: string } | null>(null);
   const [feedback, setFeedback] = useState<{ message: string; error?: true } | null>(null);
   const [pending, setPending] = useState(false);
@@ -39,7 +44,7 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
   useEffect(() => () => active.current?.abort(), []);
 
   async function cancelOrder() {
-    if (!review || active.current || !eligibleStatus) return;
+    if (writesBlocked || !review || active.current || !eligibleStatus) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -75,7 +80,8 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
       {feedback?.error && <button type="button" className={`${buttonClass} mt-3`} onClick={onCheckOrder}>Check order status</button>}
       {review && <AlertDialog>
         <AlertDialogTrigger asChild>
-          <button type="button" className={buttonClass}>Cancel order</button>
+          <Button type="button" variant="customer-secondary" size="customer" disabled={writesBlocked}
+            className="border-customer-error/45 text-customer-error hover:bg-customer-error/5 active:bg-customer-error/10">Cancel order</Button>
         </AlertDialogTrigger>
         <AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-sm">
           <AlertDialogHeader>
@@ -86,7 +92,7 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep order</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => void cancelOrder()}>Cancel order</AlertDialogAction>
+            <AlertDialogAction variant="customer-destructive" disabled={writesBlocked} onClick={() => void cancelOrder()}>Cancel order</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>}

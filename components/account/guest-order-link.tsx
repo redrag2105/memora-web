@@ -1,24 +1,27 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { guestLinkView, guestOrderLinkPath } from "@/lib/guest-order-link";
+import { accountSignInHref } from "@/lib/account-destination";
 
 type Review = Extract<z.output<typeof guestLinkView>, { state: "review" }>;
 const responseError = z.object({ error: z.string().min(1).max(300) });
 const uncertain = "The link could not be confirmed. Check its status before trying again.";
 
-export function GuestOrderLink({ recoverOnly, done, panelClass, buttonClass }: {
-  recoverOnly: boolean; done: () => void; panelClass: string; buttonClass: string;
+export function GuestOrderLink({ recoverOnly, orderId, done, panelClass, buttonClass }: {
+  recoverOnly: boolean; orderId?: string; done: () => void; panelClass: string; buttonClass: string;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [pending, setPending] = useState<"review" | "link">();
   const [review, setReview] = useState<Review>();
   const [error, setError] = useState<{ message: string; status?: number }>();
   const active = useRef<AbortController | null>(null);
 
   const load = useCallback(async (mode: "review" | "link", quiet = false, reviewed?: Review) => {
-    if (active.current) return;
+    if (active.current || (reviewed && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
     if (!quiet) {
@@ -52,7 +55,7 @@ export function GuestOrderLink({ recoverOnly, done, panelClass, buttonClass }: {
       if (active.current === controller) active.current = null;
       if (!controller.signal.aborted && !quiet) setPending(undefined);
     }
-  }, [done]);
+  }, [done, writesBlocked]);
 
   useEffect(() => {
     if (recoverOnly) void load("review", true);
@@ -86,13 +89,15 @@ export function GuestOrderLink({ recoverOnly, done, panelClass, buttonClass }: {
             <span>Link the orders for this guest email to the signed-in account shown above.</span>
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className={buttonClass} disabled={Boolean(pending)}>{pending === "link" ? "Linking orders…" : "Link guest orders"}</button>
+            <button type="submit" className={buttonClass} disabled={Boolean(pending) || writesBlocked}>{pending === "link" ? "Linking orders…" : "Link guest orders"}</button>
             <button type="button" className={buttonClass} disabled={Boolean(pending)} onClick={() => setReview(undefined)}>Cancel</button>
           </div>
         </form>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          {error?.status === 401 && <Link href="/profile" className={buttonClass}>Sign in</Link>}
+          {error?.status === 401 && <Link href={accountSignInHref(`/order-status?${new URLSearchParams({
+            view: "guest", ...(orderId && { order: orderId }),
+          })}`)} className={buttonClass}>Sign in</Link>}
           <button type="button" className={buttonClass} disabled={Boolean(pending)} onClick={() => void load("review")}>
             {pending === "review" ? "Checking…" : error ? "Check link status" : "Review account link"}
           </button>

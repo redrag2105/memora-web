@@ -32,6 +32,7 @@ type SessionLock = <T>(task: () => Promise<T>) => Promise<T>;
 
 let inTabQueue = Promise.resolve();
 let sessionChannel: BroadcastChannel | null = null;
+let pendingRecovery: Promise<SettledAccountSession> | undefined;
 
 export const accountSessionChanged = "session-changed";
 
@@ -44,6 +45,7 @@ export function getAccountSessionChannel() {
 async function notifyAccountSessionChange<T>(request: Promise<T>): Promise<T> {
   const result = await request;
   getAccountSessionChannel()?.postMessage(accountSessionChanged);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(accountSessionChanged));
   return result;
 }
 
@@ -82,7 +84,7 @@ export class AccountRequestError extends Error {
 }
 
 async function requestAccount<T>(
-  action: "session" | "login" | "register" | "confirm" | "resend" | "refresh" | "logout" | "forgot-password" | "reset-password" | SettingsAction,
+  action: "session" | "session?verify=1" | "login" | "register" | "confirm" | "resend" | "refresh" | "logout" | "forgot-password" | "reset-password" | SettingsAction,
   schema: z.ZodType<T>,
   body?: object,
 ): Promise<T> {
@@ -105,7 +107,7 @@ async function requestAccount<T>(
 
 export function withCurrentAccountSession<T>(task: (session: SettledAccountSession) => Promise<T>) {
   return withAccountSessionLock(async () => {
-    const current = await requestAccount("session", sessionSchema);
+    const current = await requestAccount("session?verify=1", sessionSchema);
     const session = current.state === "refresh-required"
       ? await requestAccount("refresh", settledSessionSchema, {})
       : current;
@@ -140,6 +142,11 @@ export const accountClient = {
     () => requestAccount("refresh", settledSessionSchema, {}),
     withAccountSessionLock,
   ),
+  recoverSession: () => {
+    pendingRecovery ??= withAccountSessionLock(() => requestAccount("refresh", settledSessionSchema, { recover: true }))
+      .finally(() => { pendingRecovery = undefined; });
+    return pendingRecovery;
+  },
   login: (body: LoginBody) =>
     withAccountSessionLock(() => notifyAccountSessionChange(requestAccount("login", signedInSchema, body))),
   register: (body: RegisterBody) =>
@@ -150,7 +157,8 @@ export const accountClient = {
     withAccountSessionLock(() => requestAccount("resend", emailCodeSchema, body)),
   logout: () =>
     withAccountSessionLock(() => notifyAccountSessionChange(requestAccount("logout", signedOutSchema, {}))),
-  updateProfile: (body: { accountId: string; fullName?: string; phone?: string | null }) => submitSettings("profile", body),
+  updateProfile: (body: { accountId: string; fullName?: string; phone?: string | null }) =>
+    notifyAccountSessionChange(submitSettings("profile", body)),
   changePassword: (body: { accountId: string; currentPassword: string; password: string; confirmPassword: string }) =>
     notifyAccountSessionChange(submitSettings("password", body)),
   disconnectGoogle: (body: { accountId: string; currentPassword: string }) =>

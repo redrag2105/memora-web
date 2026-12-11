@@ -1,10 +1,10 @@
 "use client";
 
-import { prefersReducedMotion } from "@/components/shop/atelier/designer-types";
+import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { useLayoutEffect, type MutableRefObject, type RefObject } from "react";
-import { PANEL_DURATION, PANEL_EASE, STEP_DURATION } from "./constants";
+import { PANEL_CHROME, PANEL_DURATION, PANEL_EASE, STEP_DURATION } from "./constants";
 
 type RevealRefs = {
   rootRef: RefObject<HTMLDivElement | null>;
@@ -114,6 +114,7 @@ export function useDesignerPanelMotion({
   panelInnerRef,
   chevronRef,
   panelHeightRef,
+  keepVisibleRef,
 }: {
   panelOpen: boolean;
   stepId?: string;
@@ -124,6 +125,7 @@ export function useDesignerPanelMotion({
   panelInnerRef: RefObject<HTMLDivElement | null>;
   chevronRef: RefObject<HTMLSpanElement | null>;
   panelHeightRef: MutableRefObject<number>;
+  keepVisibleRef?: RefObject<HTMLElement | null>;
 }) {
   useLayoutEffect(() => {
     const body = panelBodyRef.current;
@@ -135,18 +137,20 @@ export function useDesignerPanelMotion({
 
     const vh = root.clientHeight || window.innerHeight;
     const from = panelHeightRef.current;
-    const maxH = Math.round(vh * 0.62);
+    const header = keepVisibleRef?.current;
+    const maxH = Math.min(Math.round(vh * 0.62),
+      header ? Math.max(85, vh - header.offsetHeight - PANEL_CHROME - 12) : vh);
     const natural = panelOpen ? inner.scrollHeight : 0;
     const target = panelOpen ? Math.min(natural, maxH) : 0;
 
-    if (Math.abs(from - target) < 0.5) {
+    if (prefersReducedMotion() || Math.abs(from - target) < 0.5) {
       gsap.set(body, { height: target });
       panelHeightRef.current = target;
       body.style.overflowY = panelOpen && natural > maxH ? "auto" : "hidden";
       return;
     }
 
-    body.style.overflowY = "hidden";
+    body.style.overflowY = panelOpen && natural > maxH ? "auto" : "hidden";
 
     gsap.fromTo(
       body,
@@ -181,6 +185,7 @@ export function useDesignerPanelMotion({
     panelBodyRef,
     panelInnerRef,
     panelHeightRef,
+    keepVisibleRef,
   ]);
 
   useLayoutEffect(() => {

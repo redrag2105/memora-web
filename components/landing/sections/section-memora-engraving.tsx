@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef } from "react";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowUpRight } from "lucide-react";
 import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
 import { cn } from "@/lib/utils";
@@ -26,7 +26,6 @@ function EngravingCta() {
       href="/collection"
       data-page-transition="collection"
       data-page-transition-color="#fbfaf5"
-      data-page-transition-fill="#fbfaf5"
       className={cn(
         "group relative grid size-30 place-items-center rounded-full border border-[#090706]/18 bg-[#fbfaf5]/34 text-[#090706] shadow-[0_22px_70px_rgba(23,56,68,0.13),inset_0_1px_0_rgba(255,255,255,0.72)] backdrop-blur-md md:size-35",
         "hover:border-[#090706]/38 hover:bg-[#fbfaf5]/52 hover:shadow-[0_28px_90px_rgba(23,56,68,0.18),inset_0_1px_0_rgba(255,255,255,0.86)] motion-safe:transition-[background-color,border-color,box-shadow,translate] motion-safe:duration-500 motion-safe:hover:-translate-y-1",
@@ -39,7 +38,6 @@ function EngravingCta() {
         aria-hidden="true"
       />
       <svg
-        data-page-transition-content
         className="absolute inset-0 size-full p-2.5 group-data-[engraving-active]/engraving:motion-safe:animate-[spin_24s_linear_infinite]"
         viewBox="0 0 120 120"
         aria-hidden="true"
@@ -65,7 +63,6 @@ function EngravingCta() {
       </svg>
       <span className="relative grid size-10 place-items-center rounded-full border border-[#090706]/16 bg-[#090706] text-[#fbfaf5] motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105 motion-safe:group-hover:rotate-45 md:size-12">
         <ArrowUpRight
-          data-page-transition-content
           className="size-4 md:size-5"
           strokeWidth={1.6}
         />

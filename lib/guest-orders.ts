@@ -2,7 +2,8 @@ import { z } from "zod";
 import { canStartOrderClaim } from "./account-claim-submission.ts";
 import { accountQuoteSummarySchema, readOrderQuotes } from "./account-order-quote.ts";
 import {
-  accountOrdersPageSchema, orderCancellationStatusSchema, orderListStatusSchema, readAccountOrderDetail, readOrderRings, type OrderListStatus,
+  accountOrdersPageSchema, fulfillmentModeChangeSchema, orderCancellationStatusSchema, orderListLimit, orderListStatusSchema, orderProductionWaitSchema,
+  readAccountOrderDetail, readOrderRings, type OrderListStatus,
 } from "./account-orders.ts";
 
 export const guestOrderAccessChanged = "guest-order-access-changed";
@@ -13,6 +14,7 @@ export function openGuestOrderChannel() {
 const id = z.uuid().transform((value) => value.toLowerCase());
 const boundedNumber = (max: number) => z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(z.int().max(max));
 const selection = z.union([
+  z.strictObject({ history: z.literal("complete") }),
   z.strictObject({ page: boundedNumber(999999).optional().default(1), status: orderListStatusSchema.optional() }),
   z.strictObject({ order: id }),
   z.strictObject({ order: id, pickup: z.literal("status") }),
@@ -30,10 +32,10 @@ const guestRing = z.object({ itemNo: z.int().min(1).max(2), templateName: label,
   claimTarget: z.object({ ringItemId: id, versionId: id }).optional(),
 });
 const orderSummary = accountOrdersPageSchema.shape.orders.element;
-const guestOrderSummary = orderSummary.extend({ totalAmount: orderSummary.shape.totalAmount.nullable().default(null) });
+const guestOrderSummary = orderSummary.extend({ totalAmount: orderSummary.shape.totalAmount.default(null) });
 const pagination = accountOrdersPageSchema.omit({ orders: true });
 const guestListResponse = z.object({
-  statusCode: z.literal(200), data: z.array(guestOrderSummary).max(12), meta: pagination,
+  statusCode: z.literal(200), data: z.array(guestOrderSummary).max(orderListLimit), meta: pagination,
 });
 const money = z.number().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const invoiceSummary = z.object({
@@ -48,7 +50,7 @@ const invoiceResponse = z.object({
   }),
 });
 
-export const guestOrdersPageSchema = pagination.extend({ orders: z.array(guestOrderSummary).max(12) });
+export const guestOrdersPageSchema = pagination.extend({ orders: z.array(guestOrderSummary).max(orderListLimit) });
 export type GuestOrdersPage = z.infer<typeof guestOrdersPageSchema>;
 export const guestInvoiceViewSchema = z.object({
   orderId: id,
@@ -58,7 +60,9 @@ export const guestInvoiceViewSchema = z.object({
   ]),
 });
 export const guestOrderViewSchema = z.object({
-  order: z.object({ id, orderNo: label, status: label, createdAt: date, updatedAt: date, fulfillmentMode: label.nullish() }),
+  order: z.object({ id, orderNo: label, status: label, createdAt: date, updatedAt: date, fulfillmentMode: label.nullish(),
+    productionWait: orderProductionWaitSchema.optional(), fulfillmentModeChange: fulfillmentModeChangeSchema.optional(),
+  }),
   cancellation: orderCancellationStatusSchema.optional(),
   rings: z.array(guestRing).min(1).max(2),
   invoiceAvailable: z.literal(true).optional(),

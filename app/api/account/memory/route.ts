@@ -1,5 +1,9 @@
+import { fetchFromGateway } from "../../../../server/trusted-client-ip.ts";
 import { z } from "zod";
 import { readMemoryPage, readOwnedMemoryCard } from "../../../../lib/memory-cards.ts";
+import { collectionFailure } from "../../../../lib/customer-collection.ts";
+import { collectionAccessFailure, readCollectionGatewayReason } from "../../../../server/account/customer-collection-access.ts";
+import { findMemoryOrder, reviewMemoryEditAccess } from "../../../../server/account/memory-edit-access.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
 import { readAccountSessionCookie } from "../../../../server/account/session.ts";
 import { readGuestOrdersBody } from "../../../../server/guest/orders-http.ts";
@@ -7,7 +11,8 @@ import { readGuestOrdersBody } from "../../../../server/guest/orders-http.ts";
 const querySchema = z.strictObject({
   page: z.coerce.number().int().positive().optional(),
   card: z.uuid().optional(),
-}).refine(({ page, card }) => !card || page === undefined);
+  order: z.uuid().optional(),
+}).refine(({ page, card, order }) => card ? page === undefined : order === undefined);
 
 const unavailable = "Memory cards are temporarily unavailable. Please try again.";
 const notFound = { error: "This Memory card is unavailable." };
@@ -30,27 +35,55 @@ export async function GET(request: Request) {
   if (!selection.success || query.size !== new Set(query.keys()).size) {
     return respond({ error: "Choose a valid page or Memory card." }, 400);
   }
-  const { card, page = 1 } = selection.data;
+  const { card, order, page = 1 } = selection.data;
   const path = card ? `/memory/cards/${card}` : `/memory/cards?page=${page}&limit=12`;
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(card && !order ? 10_000 : 8_000)]);
+  const read = (endpoint: string) => fetchFromGateway(`${config.baseUrl}${endpoint}`, {
+    headers: { Accept: "application/json", Authorization: `Bearer ${session.accessToken}` },
+    credentials: "omit", cache: "no-store", redirect: "error", signal,
+  });
+  let identityUnauthorized = false;
   try {
-    const response = await fetch(`${config.baseUrl}${path}`, {
-      headers: { Accept: "application/json", Authorization: `Bearer ${session.accessToken}` },
-      credentials: "omit",
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
-    });
+    const response = await read(path);
     if (response.status === 401) return respond({ error: "Sign in to see your Memory cards." }, 401);
-    if ([403, 404].includes(response.status) && card) return respond(notFound, 404);
-    if (response.status === 403) return respond({ error: "This account cannot view Memory cards." }, 403);
+    if (!response.ok && !card) {
+      const reason = [400, 409].includes(response.status)
+        ? readCollectionGatewayReason(response.status, await response.json().catch(() => null))
+        : undefined;
+      const failure = await collectionAccessFailure(response.status, reason, async () => {
+        const identity = await read("/identities/me");
+        identityUnauthorized = identity.status === 401;
+        return identity.ok ? identity.json().catch(() => undefined) : undefined;
+      });
+      if (identityUnauthorized) return respond({ error: "Sign in to see your Memory cards." }, 401);
+      return respond({ code: failure.code, error: unavailable }, failure.status);
+    }
+    if (card && [403, 404].includes(response.status)) return respond(notFound, 404);
+    if (card && [400, 409].includes(response.status)) {
+      const reason = readCollectionGatewayReason(response.status, await response.json().catch(() => null));
+      if (reason) return respond(notFound, 404);
+    }
     if (!response.ok) return respond({ error: unavailable }, 502);
 
-    const payload: unknown = await response.json();
-    if (!card) return respond(readMemoryPage(payload, page));
+    const payload: unknown = await response.json().catch(() => undefined);
+    if (!card) {
+      try {
+        return respond(readMemoryPage(payload, page));
+      } catch {
+        return respond({ code: collectionFailure.invalid, error: unavailable }, 502);
+      }
+    }
     const detail = readOwnedMemoryCard(payload, card);
-    return detail ? respond({ card: detail }) : respond(notFound, 404);
+    if (!detail) return respond(notFound, 404);
+    const related = !order && detail.status === "PENDING" && !detail.isLocked
+      ? await findMemoryOrder(detail.ringItemId, read, signal) : undefined;
+    const orderId = order ?? (related?.state === "found" ? related.orderId : undefined);
+    const editAccess = related?.state === "unavailable" || related?.state === "session-expired" ? related.state
+      : await reviewMemoryEditAccess(detail, orderId, read, related?.state === "found" ? related.payload : undefined);
+    if (editAccess === "session-expired") return respond({ error: "Sign in to see your Memory cards." }, 401);
+    return respond({ card: detail, editAccess, orderId });
   } catch {
-    return respond({ error: unavailable }, 502);
+    return respond({ ...(card ? {} : { code: collectionFailure.network }), error: unavailable }, 502);
   }
 }
 
@@ -70,7 +103,7 @@ export async function POST(request: Request) {
   const { cardId, ringItemId } = input.data;
   const path = `${config.baseUrl}/memory/cards/${cardId}`;
   const headers = { Accept: "application/json", Authorization: `Bearer ${session.accessToken}` };
-  const send = (method: "GET" | "POST") => fetch(method === "GET" ? path : `${path}/activate`, {
+  const send = (method: "GET" | "POST") => fetchFromGateway(method === "GET" ? path : `${path}/activate`, {
     method, cache: "no-store", redirect: "error", credentials: "omit",
     signal: AbortSignal.any([request.signal, AbortSignal.timeout(6000)]),
     headers: method === "GET" ? headers : { ...headers, "Content-Type": "application/json" },

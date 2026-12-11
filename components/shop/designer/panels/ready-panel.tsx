@@ -3,7 +3,7 @@
 import { ArrowRight, ArrowUpRight, Sparkles } from "lucide-react";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
-import { pressable } from "../constants";
+import { Button } from "@/components/ui/button";
 
 type ReadyPanelProps = {
   complete: boolean;
@@ -63,36 +63,30 @@ export function ReadyPanel({
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <button
+        <Button
           type="button"
           onClick={onGenerate}
-          disabled={!complete || generating}
-          className={cn(
-            pressable,
-            "inline-flex min-w-44 items-center justify-center gap-2.5 px-8 py-4",
-            complete && !generating
-              ? cn(tw.btnPrimary, "text-[11px] tracking-[0.3em] md:text-xs")
-              : "cursor-not-allowed rounded-full border border-ring-primary/12 bg-white/40 font-sans text-[11px] font-medium tracking-[0.28em] text-shop-muted/60 uppercase backdrop-blur-md active:scale-100 md:text-xs",
-          )}
+          disabled={!complete}
+          pending={generating}
+          pendingLabel="Adding…"
+          variant="customer-secondary"
+          size="customer-lg"
+          className="min-w-44"
         >
-          {generating ? "Adding…" : "Add to cart"}
+          Add to cart
           <ArrowUpRight size={18} strokeWidth={1.7} aria-hidden />
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
           onClick={onContinueToOrder}
           disabled={!complete || generating}
-          className={cn(
-            pressable,
-            "inline-flex min-w-44 items-center justify-center gap-2.5 rounded-full border px-8 py-4 font-sans text-[11px] font-medium tracking-[0.28em] uppercase backdrop-blur-md md:text-xs",
-            complete && !generating
-              ? "border-ring-accent/45 bg-white/55 text-ring-primary hover:border-ring-accent/75 hover:bg-white/80"
-              : "cursor-not-allowed border-ring-primary/12 bg-white/40 text-shop-muted/60 active:scale-100",
-          )}
+          variant="customer-primary"
+          size="customer-lg"
+          className="min-w-44"
         >
           Continue to order
           <ArrowRight size={18} strokeWidth={1.7} aria-hidden />
-        </button>
+        </Button>
       </div>
     </div>
   );

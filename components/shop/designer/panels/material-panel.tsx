@@ -10,7 +10,7 @@ export function MaterialPanel({
   onChange,
 }: {
   value: string;
-  options: StudioMaterialOption[];
+  options: Pick<StudioMaterialOption, "id" | "label" | "swatch">[];
   onChange: (metalId: string) => void;
 }) {
   return (
@@ -22,6 +22,8 @@ export function MaterialPanel({
             <button
               key={metal.id}
               type="button"
+              aria-pressed={selected}
+              aria-label={metal.label}
               onClick={() => onChange(metal.id)}
               className={cn(pressable, "group flex flex-col items-center gap-2.5")}
             >
@@ -43,7 +45,7 @@ export function MaterialPanel({
                   "min-h-5 max-w-28 text-center font-sans text-sm tracking-wide md:text-base",
                   selected
                     ? "font-medium text-ring-primary"
-                    : "text-transparent",
+                    : "text-shop-muted group-hover:text-ring-primary",
                 )}
               >
                 {metal.label}

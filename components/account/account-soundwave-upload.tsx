@@ -1,11 +1,15 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { buttonVariants } from "@/components/ui/button";
 import { SoundWaveSourceInput } from "@/components/orders/soundwave-source-input";
 import { accountClient } from "@/lib/account-client";
 import {
-  getSoundwaveContentType, maxSoundwaveBytes, soundwaveAccept, soundwaveOfferSchema,
-  soundwaveUploadErrorCode, type SoundwaveUploadErrorCode, type SoundwaveUploadScope,
+  getSoundwaveContentType, soundwaveOfferSchema, type soundwaveUploadOrigin, soundwaveUploadReceipt,
+  soundwaveUploadErrorCode, soundwaveUploadScopeSchema, type SoundwaveUploadErrorCode, type SoundwaveUploadScope,
 } from "@/lib/account-soundwave";
 
 type PendingUpload = {
@@ -13,7 +17,7 @@ type PendingUpload = {
   offer: ReturnType<typeof soundwaveOfferSchema.parse>;
   stored: boolean;
 };
-const button = "rounded-full border border-ring-primary/20 px-4 py-2 text-sm font-semibold hover:border-ring-primary/50 disabled:opacity-60";
+const button = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
 
 class UploadRequestFailure extends Error {
   readonly status: number;
@@ -28,10 +32,10 @@ class UploadRequestFailure extends Error {
 async function submit(body: object, signal: AbortSignal): Promise<unknown> {
   const request = () => fetch("/api/account/orders/soundwave", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-    cache: "no-store", credentials: "same-origin", signal,
+    cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([signal, AbortSignal.timeout(24_000)]),
   });
   let response = await request();
-  if (response.status === 401 && (await accountClient.session()).state === "signed-in") response = await request();
+  if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") response = await request();
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     const value = payload as { error?: unknown; code?: unknown } | null | undefined;
@@ -41,24 +45,31 @@ async function submit(body: object, signal: AbortSignal): Promise<unknown> {
   return payload;
 }
 
-function validateFile(file: File) {
-  if (file.size > maxSoundwaveBytes) return "Choose an audio file that is 10 MB or smaller.";
-  if (!getSoundwaveContentType(file)) return "Choose a WAV, MP3, M4A or AAC file.";
+async function readAcceptedUpload(orderId: string, ringId: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ order: orderId, ring: ringId });
+  const response = await fetch(`/api/account/orders/soundwave?${query}`, {
+    credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+  });
+  if (!response.ok) return false;
+  const context = soundwaveUploadScopeSchema.extend({ hasSource: z.literal(true).optional() }).parse(await response.json());
+  return context.hasSource && context.rings.some(({ id }) => id === ringId);
 }
 
-export function AccountSoundwaveUpload({ orderId, scope, refresh }: { orderId: string; scope: SoundwaveUploadScope; refresh: () => void }) {
+export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAccepted }: {
+  orderId: string; scope: SoundwaveUploadScope; refresh: () => void; onDirty: (value: boolean) => void; onAccepted: () => void;
+}) {
+  const writesBlocked = useOrderWritesBlocked();
   const [anchor, sibling] = scope.rings;
   const attempt = useRef<PendingUpload | null>(null);
   const active = useRef<AbortController | null>(null);
-  const [status, setStatus] = useState<"idle" | "uploading" | "finishing" | "accepted">("idle");
+  const [status, setStatus] = useState<"idle" | "preparing" | "uploading" | "finishing" | "accepted">("idle");
   const [error, setError] = useState("");
   const [canRetry, setCanRetry] = useState(false);
-  const [needsRefresh, setNeedsRefresh] = useState(false);
 
   useEffect(() => () => { active.current?.abort(); attempt.current = null; }, []);
 
-  async function upload(file?: File, durationMs?: number, segmentStartMs?: number) {
-    if (active.current) return;
+  async function upload(file?: File, durationMs?: number, origin?: z.infer<typeof soundwaveUploadOrigin>) {
+    if (active.current || writesBlocked) return;
     if (!navigator.locks) {
       setError("Use a browser that supports secure upload coordination.");
       return;
@@ -66,8 +77,17 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh }: { orderId: s
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
+    let initiated = false;
     setError("");
-    setStatus("uploading");
+    setStatus("preparing");
+    const accept = () => {
+      if (signal.aborted) return;
+      attempt.current = null;
+      setCanRetry(false);
+      setStatus("accepted");
+      onDirty(false);
+      onAccepted();
+    };
     try {
       await navigator.locks.request(`memora-soundwave-upload-${orderId}`, { ifAvailable: true }, async (lock) => {
         if (!lock) throw new UploadRequestFailure(409, "This order already has an upload running in another tab.");
@@ -78,8 +98,9 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh }: { orderId: s
           if (!contentType) throw new UploadRequestFailure(400, "Choose a supported audio file.");
           const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
           const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+          initiated = true;
           const offer = soundwaveOfferSchema.parse(await submit({
-            action: "initiate", orderId, ringId: anchor.id, contentType, sizeBytes: file.size, sha256, durationMs, segmentStartMs,
+            action: "initiate", orderId, ringId: anchor.id, contentType, sizeBytes: file.size, sha256, durationMs, origin,
           }, signal));
           pending = { file: file.slice(0, file.size, contentType), offer, stored: false };
           attempt.current = pending;
@@ -88,56 +109,69 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh }: { orderId: s
           throw new UploadRequestFailure(409, "This upload expired. Refresh the order to check whether a new upload is available.");
         }
         if (!pending.stored) {
+          setStatus("uploading");
           const stored = await fetch(pending.offer.url, {
             method: "PUT", body: pending.file, headers: pending.offer.headers, signal: AbortSignal.any([signal, AbortSignal.timeout(90_000)]),
             credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
           }).catch(() => null);
-          if (!stored?.ok) throw new UploadRequestFailure(502, "The audio did not reach storage. Retry this upload before the link expires.");
+          if (!stored?.ok) throw new UploadRequestFailure(502, stored
+            ? `Storage refused the recording (HTTP ${stored.status}). Try the upload again.`
+            : "The browser couldn’t reach audio storage. Try the upload again.");
           pending.stored = true;
         }
         signal.throwIfAborted();
         setStatus("finishing");
-        await submit({ action: "complete", orderId, ticket: pending.offer.ticket }, signal);
-        attempt.current = null;
+        const complete = async () => soundwaveUploadReceipt.parse(await submit({ action: "complete", orderId, ticket: pending.offer.ticket }, signal));
+        try { await complete(); }
+        catch (cause) {
+          if (cause instanceof UploadRequestFailure && cause.status < 500) throw cause;
+          signal.throwIfAborted();
+          // Completing the same upload ticket is idempotent. A dropped receipt
+          // can be recovered without creating a new upload or sending bytes again.
+          await complete();
+        }
       });
-      if (!signal.aborted) { setCanRetry(false); setStatus("accepted"); }
+      accept();
     } catch (cause) {
       if (signal.aborted) return;
       const pending = attempt.current;
       const failure = cause instanceof UploadRequestFailure ? cause : null;
       if (pending && failure?.code === "UPLOAD_FILE_MISSING") pending.stored = false;
       const chooseNewFile = failure?.code === "UPLOAD_INVALID";
-      const refreshOrder = failure?.code === "SOURCE_LOCKED_BY_RING" || Boolean(pending && !chooseNewFile &&
+      const unknownInitiation = initiated && !pending && (!failure || failure.status >= 500);
+      const refreshOrder = unknownInitiation || failure?.code === "SOURCE_LOCKED_BY_RING" || Boolean(pending && !chooseNewFile &&
         (pending.offer.expiresAt <= Date.now() || (failure && [400, 401, 409].includes(failure.status))));
+      if (refreshOrder || pending?.stored) {
+        if (await readAcceptedUpload(orderId, anchor.id, signal).catch(() => false)) { accept(); return; }
+        if (signal.aborted) return;
+      }
       if (chooseNewFile || refreshOrder) attempt.current = null;
-      setNeedsRefresh(refreshOrder);
       setCanRetry(Boolean(attempt.current));
-      setError(failure?.message ?? "The upload could not be completed. Please try again.");
+      setError(unknownInitiation ? "We couldn’t open an upload. Your recording is still here. Try uploading again."
+        : failure?.message ?? "The upload could not be completed. Please try again.");
       setStatus("idle");
     } finally {
       active.current = null;
     }
   }
 
-  const pending = status === "uploading" || status === "finishing";
+  const pending = status !== "idle" && status !== "accepted";
   return (
-    <div className="mt-4">
-      {status !== "accepted" && !canRetry && !needsRefresh && !attempt.current && (
+    <div>
+      {status !== "accepted" && (
         <>
-          <p className="text-sm">Choose a WAV, MP3, M4A or AAC file between 3 and 30 seconds, up to 10 MB. Uploading sends the recording for processing.</p>
-          {sibling && <p className="mt-2 text-sm">Both rings use this recording. Each ring can have its own segment and style after processing.</p>}
-          <SoundWaveSourceInput rings={[{ id: anchor.id, number: anchor.itemNo }]}
-            upload={{ accept: soundwaveAccept, maxDurationMs: 30_000, validateFile, pending }}
-            onConfirm={({ durationMs, startMsByRing }, file) => void upload(file, durationMs, startMsByRing[anchor.id])} />
+          {sibling && <p className="mb-4 text-sm text-customer-muted">Rings {anchor.itemNo} and {sibling.itemNo} share this recording. You’ll choose each engraving separately after processing.</p>}
+          <SoundWaveSourceInput pending={pending || canRetry || writesBlocked} onDirty={onDirty}
+            onConfirm={({ durationMs, file, origin }) => void upload(file, durationMs, origin)} />
         </>
       )}
-      {pending && <p role="status" className="mt-3 text-sm">{status === "uploading" ? "Uploading audio…" : "Confirming upload…"}</p>}
+      {pending && <p role="status" className="mt-3 text-sm">{status === "preparing" ? "Preparing audio…" : status === "uploading" ? "Uploading recording…" : "Confirming upload…"}</p>}
       {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
       {status === "accepted" && <p role="status" className="mt-3 text-sm">SoundWave audio uploaded. Processing may take a moment.</p>}
-      {(canRetry || status === "accepted" || needsRefresh) && (
+      {canRetry && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {canRetry && <button type="button" className={button} disabled={pending} onClick={() => void upload()}>Retry upload</button>}
-          <button type="button" className={button} disabled={pending} onClick={refresh}>Refresh order</button>
+          <button type="button" className={button} disabled={pending || writesBlocked} onClick={() => void upload()}>Retry upload</button>
+          <button type="button" className={button} disabled={pending} onClick={refresh}>Start over</button>
         </div>
       )}
     </div>

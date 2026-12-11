@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "./trusted-client-ip.ts";
 import { z } from "zod";
 import {
   consultationAnswer, consultationConversationLimit, consultationConversations, consultationCreated,
@@ -75,7 +76,7 @@ export async function handleConsultation(request: Request, writing: boolean, { a
   if (!selection.success || (writing && url.searchParams.size !== 0)) return fail(400);
   const { conversation, cursor } = selection.data;
   let upstreamPath = path;
-  let body: { question?: string } | undefined;
+  let body: { question?: string; templateId?: string } | undefined;
   let responseSchema: z.ZodType;
   if (writing) {
     const input = consultationWrite.safeParse(await readInput(request));
@@ -83,7 +84,7 @@ export async function handleConsultation(request: Request, writing: boolean, { a
     const action = input.data;
     if (action.action === "send") {
       upstreamPath = `${path}/${action.conversationId}/messages`;
-      body = { question: action.question };
+      body = { question: action.question, ...(action.templateId && { templateId: action.templateId }) };
       responseSchema = consultationAnswer;
     } else {
       body = {};
@@ -105,7 +106,7 @@ export async function handleConsultation(request: Request, writing: boolean, { a
     if (audience === "guest") headers.set("X-Guest-Session", actor.token);
     else headers.set("Authorization", `Bearer ${actor.token}`);
     if (writing) headers.set("Content-Type", "application/json");
-    const response = await fetch(config.baseUrl + upstreamPath, {
+    const response = await fetchFromGateway(config.baseUrl + upstreamPath, {
       method: writing ? "POST" : "GET",
       headers,
       body: writing ? JSON.stringify(body) : undefined,

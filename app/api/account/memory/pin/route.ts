@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { z } from "zod";
 import { readOwnedMemoryCard } from "../../../../../lib/memory-cards.ts";
 import {
@@ -98,12 +99,12 @@ export async function POST(request: Request) {
     credentials: "omit",
     redirect: "error",
   } as const;
-  const send = (suffix: string, body?: object, method: "POST" | "PUT" = "POST") => fetch(path + suffix, {
+  const send = (suffix: string, body?: object, method: "POST" | "PUT" = "POST") => fetchFromGateway(path + suffix, {
     ...options, method, headers: { ...headers, ...(body && { "Content-Type": "application/json" }) },
     body: body && JSON.stringify(body), signal: AbortSignal.timeout(8000),
   });
   try {
-    const detail = await fetch(path, { ...options, headers, signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]) });
+    const detail = await fetchFromGateway(path, { ...options, headers, signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]) });
     if (detail.status === 401) return respond({ error: expired }, 401);
     if ([403, 404].includes(detail.status)) return respond({ error: missing }, 404);
     if (!detail.ok) return respond({ error: unavailable }, 502);

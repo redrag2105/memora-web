@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { readAccountOrderDetail, readOrderPayments, readOrderRings } from "../../lib/account-orders.ts";
 import {
-  hasPaidSoundwaveDeposit, maxSoundwaveBytes, soundwaveContentType, soundwaveDuration, soundwaveUploadOrderStatus,
+  hasPaidSoundwaveDeposit, maxSoundwaveBytes, soundwaveAcceptedStatus, soundwaveContentType, soundwaveDuration, soundwaveUploadOrderStatus, soundwaveUploadOrigin,
 } from "../../lib/account-soundwave.ts";
 import { isProductionDeployment, readDeploymentUrl } from "../../lib/deployment-config.ts";
 
@@ -12,8 +12,10 @@ const nullableDate = z.iso.datetime({ offset: true }).nullable();
 export const uploadRequestSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("initiate"), orderId: id, ringId: id.optional(), contentType: soundwaveContentType,
+    origin: soundwaveUploadOrigin.default("UPLOAD"),
     durationMs: soundwaveDuration, sizeBytes: z.number().int().positive().max(maxSoundwaveBytes),
-    segmentStartMs: z.number().int().nonnegative(), sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    // Full-recording uploads start processing with a provisional segment.
+    segmentStartMs: z.number().int().nonnegative().default(0), sha256: z.string().regex(/^[0-9a-f]{64}$/),
   }).refine(({ durationMs, segmentStartMs }) => segmentStartMs + 3000 <= durationMs),
   z.strictObject({ action: z.literal("complete"), orderId: id, ticket: z.string().min(1).max(1200) }),
 ]);
@@ -38,7 +40,7 @@ const uploadOffer = z.object({ statusCode: z.literal(201), data: z.object({
   uploadId: id, uploadUrl: z.url(), uploadHeaders: z.record(z.string(), z.string()), expiresAt: z.iso.datetime({ offset: true }),
 }) });
 const uploadCompletion = envelope(z.object({
-  sourceId: id, sourceType: z.literal("SOUNDWAVE"), status: z.enum(["ACCEPTED", "PROCESSING", "READY"]),
+  sourceId: id, sourceType: z.literal("SOUNDWAVE"), status: soundwaveAcceptedStatus,
 }));
 const ticketBase = z.object({
   orderId: id, accountId: id, consentId: id, uploadId: id,
@@ -53,12 +55,11 @@ const legacyTicket = ticketBase.extend(ticketRing.shape).transform(({ ringId, ve
 export class SoundwaveNotEligible extends Error {}
 
 export function getSoundwaveStorageOrigin(env = process.env) {
-  if (env.MEMORA_ACCOUNT_SOUNDWAVE_UPLOAD !== "true") return null;
   return readDeploymentUrl(env.MEMORA_ACCOUNT_SOUNDWAVE_STORAGE_ORIGIN, "origin", isProductionDeployment(env));
 }
 
 export function readSoundwaveUploadScopes(
-  orderPayload: unknown, orderId: string, consentPayload: unknown, sourcePayload: unknown, resumeUploadId?: string,
+  orderPayload: unknown, orderId: string, consentPayload: unknown, sourcePayload: unknown, resumeUploadId?: string, workspace = false,
 ) {
   const detail = readAccountOrderDetail(orderPayload, orderId);
   if (detail?.order.status !== soundwaveUploadOrderStatus) return [];
@@ -93,13 +94,14 @@ export function readSoundwaveUploadScopes(
     if (consentsForGroup.length !== 1 || permit.revokedAt !== null || permit.consentType !== "SOUNDWAVE_PROCESSING" || !exact(permit)) return [];
     const sourcesForGroup = sources.filter(overlaps);
     if (sourcesForGroup.length > 1 || sourcesForGroup.some((entry) => entry.sourceId !== resumeUploadId ||
-      entry.sourceType !== "SOUNDWAVE" || !["ACCEPTED", "PROCESSING", "READY"].includes(entry.status) || !exact(entry))) return [];
+      entry.sourceType !== "SOUNDWAVE" || (!soundwaveAcceptedStatus.safeParse(entry.status).success &&
+        !(workspace && entry.status === "PROCESSING_FAILED")) || !exact(entry))) return [];
     return [{ consentId: permit.consentId, rings: group }];
   });
 }
 
 export async function verifySoundwaveUpload(
-  read: (path: string) => Promise<unknown>, orderId: string, targetRingId?: string, resumeUploadId?: string,
+  read: (path: string) => Promise<unknown>, orderId: string, targetRingId?: string, resumeUploadId?: string, workspace = false,
 ) {
   const path = `/orders/${orderId}`;
   // Verify ownership before reading work scoped to a specific ring.
@@ -109,7 +111,11 @@ export async function verifySoundwaveUpload(
   const [me, consents, payments, sources] = await Promise.all([
     read("/me"), read(`${path}/consents`), read(`${path}/payments`), read(`${path}/personalization-sources`),
   ]);
-  const scope = readSoundwaveUploadScopes(payload, orderId, consents, sources, resumeUploadId)
+  const entries = sourceList.safeParse(sources).data?.data;
+  const existing = workspace && targetRingId ? entries?.find(({ sourceType, status, ringItemIds }) =>
+    sourceType === "SOUNDWAVE" && status !== "DELETED" && ringItemIds.includes(targetRingId)) : undefined;
+  const boundId = existing?.sourceId ?? resumeUploadId;
+  const scope = readSoundwaveUploadScopes(payload, orderId, consents, sources, boundId, workspace)
     .find(({ rings }) => !targetRingId || rings.some(({ id }) => id === targetRingId));
   if (!scope || !hasPaidSoundwaveDeposit(readOrderPayments(payments, orderId))) throw new SoundwaveNotEligible();
 
@@ -119,7 +125,9 @@ export async function verifySoundwaveUpload(
         item.currentVersionId !== ring.currentVersionId || item.versionNo !== ring.versionNo) throw new SoundwaveNotEligible();
     return { ringId: ring.id, versionId: ring.currentVersionId };
   }));
-  return { accountId: accountUser.parse(me).data.id, consentId: scope.consentId, rings };
+  const confirmed = boundId ? entries?.find(({ sourceId, status }) => sourceId === boundId && status !== "DELETED") : undefined;
+  return { accountId: accountUser.parse(me).data.id, consentId: scope.consentId, rings, confirmed,
+    scope: { rings: scope.rings.map(({ id, itemNo, currentVersionId }) => ({ id, itemNo, versionId: currentVersionId })) } };
 }
 
 export function decodeUploadOffer(payload: unknown, origin: string, input: Initiation, now = Date.now()) {

@@ -13,9 +13,23 @@ const amount = z.number().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTE
 const nonnegativeAmount = amount.nonnegative();
 const baseOrderSchema = z.object({ id: z.uuid(), orderNo: reference, status: reference, createdAt: date });
 const orderSummarySchema = baseOrderSchema.extend({
-  itemsCount: z.number().int().nonnegative(), totalAmount: nonnegativeAmount, currency,
+  itemsCount: z.number().int().nonnegative(), totalAmount: nonnegativeAmount.nullable(), currency,
 });
-const orderDetailSchema = baseOrderSchema.extend({ fulfillmentMode: reference.nullish(), updatedAt: date });
+export const orderProductionWaitSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("WAITING_LOCK"), reasonCode: z.literal("PRODUCTION_SCHEDULING") }),
+  z.object({ state: z.literal("RETRYING"), reasonCode: z.enum(["AWAITING_MATERIALS", "SYSTEM_RETRY"]) }),
+  z.object({ state: z.literal("NEEDS_STORE_ACTION"), reasonCode: z.literal("STORE_REVIEW") }),
+]);
+export type OrderProductionWait = z.infer<typeof orderProductionWaitSchema>;
+export const fulfillmentModeChangeSchema = z.object({
+  originalMode: z.literal("DELIVERY"), changedAt: date,
+  reason: z.enum(["DELIVERY_ATTEMPTS_EXHAUSTED", "DELIVERY_DECLINES_EXHAUSTED"]),
+});
+const orderDetailSchema = baseOrderSchema.extend({
+  fulfillmentMode: reference.nullish(), updatedAt: date,
+  fulfillmentModeChange: fulfillmentModeChangeSchema.nullish().catch(undefined),
+  productionWait: orderProductionWaitSchema.optional().catch(undefined),
+});
 export const orderCancellationStatusSchema = z.object({
   status: z.enum(["REQUESTED", "PROCESSING", "REFUND_PENDING", "CANCELLED", "REJECTED"]),
   requestedAt: date,
@@ -27,23 +41,83 @@ const upstreamCancellationStatus = orderCancellationStatusSchema.extend({
 const packageType = z.enum(["NONE", "FINGERPRINT", "SOUNDWAVE"]);
 const ringSchema = z.object({
   id: z.uuid(), itemNo: z.int().min(1).max(2), templateName: label,
+  personalizationPackage: packageType.optional().catch(undefined),
 });
 const ringVersionReferenceSchema = ringSchema.extend({
   currentVersionId: z.uuid(), versionNo: z.int().positive(),
   personalizationPackage: packageType.optional().catch(undefined),
+  memoryEnabled: z.boolean().optional().catch(undefined),
 });
 const ringVersionSchema = z.object({
   id: z.uuid(), versionNo: z.int().positive(), templateName: label, materialName: label,
   targetSize: z.number().positive(), personalizationPackage: packageType,
   createdAt: date,
+  status: z.enum(["DRAFT", "READY_FOR_REVIEW", "SUBMITTED", "IN_REVIEW", "CHANGES_REQUESTED", "MANAGER_APPROVED",
+    "SUPERSEDED", "WITHDRAWN", "DISCARDED", "REVIEW_NOT_REQUIRED"]).optional().catch(undefined),
+  revisionKind: z.enum(["INITIAL", "CUSTOMER_EDIT", "MANAGER_REQUESTED"]).optional(),
+  parentVersionId: z.uuid().optional(), submittedAt: date.optional(), customerConfirmedAt: date.optional(),
+  gemstones: z.array(z.object({ slotNumber: z.int().nonnegative(), gemstoneOptionId: z.uuid(), optionName: label,
+    certifiedGemstoneId: z.uuid().optional(), certificateNumber: label.optional() })).max(50).optional().catch(undefined),
 });
-const paginationSchema = z.object({ page: z.number().int().positive(), totalPages: z.number().int().nonnegative() });
-export const accountOrdersPageSchema = paginationSchema.extend({ orders: z.array(orderSummarySchema) });
+const ringReviewSchema = ringVersionSchema.pick({ status: true, customerConfirmedAt: true }).required({ status: true });
+const designEditSchema = z.object({
+  customerEditQuota: z.int().nonnegative(), customerEditUsed: z.int().nonnegative(),
+  canOpenCustomerEdit: z.boolean(), canOpenRequestedRevision: z.boolean(), canDiscardDraft: z.boolean(), canConfirm: z.boolean(),
+  openDraftVersionId: z.uuid().optional(), confirmedAt: date.optional(), locked: z.boolean(),
+});
+const ringDraftFields = z.object({
+  revision: z.string().regex(/^[a-f0-9]{16}$/),
+  templateCode: reference,
+  templateVariantId: z.uuid(),
+  memoryEnabled: z.boolean().default(false),
+});
+export const orderListLimit = 12;
+export const orderDesignPhase = "DESIGN_IN_PROGRESS";
+export const orderDesignSnapshotSchema = z.object({
+  id: z.uuid(), status: reference,
+  rings: z.array(ringSchema.pick({ id: true, personalizationPackage: true }).extend({ review: ringReviewSchema.optional() })).max(2),
+});
+export const orderDesignSnapshotsSchema = z.array(orderDesignSnapshotSchema).max(orderListLimit);
+export type OrderDesignSnapshot = z.infer<typeof orderDesignSnapshotSchema>;
+const paginationSchema = z.object({
+  page: z.int().positive(), totalPages: z.int().nonnegative(),
+  limit: z.int().positive().optional().catch(undefined), total: z.int().nonnegative().optional().catch(undefined),
+});
+export const accountOrdersPageSchema = paginationSchema.extend({ orders: z.array(orderSummarySchema).max(orderListLimit) });
 export const orderListStatusSchema = z.enum(["READY_FOR_HANDOVER", "COMPLETED", "CANCELLED"]);
 export type OrderListStatus = z.infer<typeof orderListStatusSchema>;
+export type OrderStatusSelection = {
+  page: number; status?: OrderListStatus; orderId?: string; ringId?: string; paymentId?: string; transactionId?: string; claim?: true;
+};
+
+const orderStatusId = z.uuid().transform((id) => id.toLowerCase());
+export function readOrderStatusSelection(input: Record<string, unknown>): OrderStatusSelection {
+  const orderId = orderStatusId.safeParse(input.order).data;
+  const ringId = orderId && orderStatusId.safeParse(input.ring).data;
+  const paymentId = orderId && !ringId ? orderStatusId.safeParse(input.payment).data : undefined;
+  return {
+    page: z.string().regex(/^[1-9]\d{0,8}$/).transform(Number).safeParse(input.page).data ?? 1,
+    status: orderListStatusSchema.safeParse(input.status).data,
+    orderId, ringId, paymentId,
+    transactionId: orderId && !ringId && !paymentId ? orderStatusId.safeParse(input.transaction).data : undefined,
+    claim: ringId && input.claim === "1" ? true as const : undefined,
+  };
+}
+
+export function accountOrderStatusHref(selection: OrderStatusSelection) {
+  const query = new URLSearchParams();
+  if (selection.orderId) query.set("order", selection.orderId);
+  if (selection.ringId) query.set("ring", selection.ringId);
+  if (selection.paymentId) query.set("payment", selection.paymentId);
+  if (selection.transactionId) query.set("transaction", selection.transactionId);
+  if (selection.claim) query.set("claim", "1");
+  if (selection.page > 1) query.set("page", String(selection.page));
+  if (selection.status) query.set("status", selection.status);
+  return query.size ? `/order-status?${query}` : "/order-status";
+}
 
 export function orderListPath(page: number, status?: OrderListStatus) {
-  const query = new URLSearchParams({ page: String(page), limit: "12" });
+  const query = new URLSearchParams({ page: String(page), limit: String(orderListLimit) });
   if (status) query.set("status", status);
   return `/orders?${query}`;
 }
@@ -124,17 +198,24 @@ const replacementCertificate = z.object({ previous: certificate, replacement: ce
 export const ringReplacementCertificatesSchema = section(z.array(replacementCertificate));
 export const accountRingHistorySchema = z.object({
   order: orderDetailSchema, ring: ringSchema,
+  siblings: z.array(ringSchema).max(2).optional(),
   versions: z.array(ringVersionSchema.extend({
     isCurrent: z.boolean(), canCheckSoundwave: z.literal(true).optional(), canRecoverSoundwave: z.literal(true).optional(),
+    draft: ringDraftFields.optional(),
   })).min(1),
   replacementCertificates: ringReplacementCertificatesSchema.optional(),
+  designEdit: designEditSchema.optional(),
   soundwaveSourceAvailable: z.literal(true).optional(),
+  memoryCard: z.object({ id: z.uuid(), status: reference }).optional(),
+  memorySelected: z.literal(true).optional(),
 });
 
 export const accountOrderViewSchema = z.object({
   order: orderDetailSchema,
   cancellation: orderCancellationStatusSchema.optional(),
-  rings: z.array(ringSchema).max(2),
+  rings: z.array(ringSchema.extend({
+    personalizationPackage: packageType.optional(), memoryEnabled: z.boolean().optional(), review: ringReviewSchema.optional(),
+  })).max(2),
   storeHandoverStatusAvailable: z.boolean(),
   quotes: section(z.array(accountQuoteSummarySchema)),
   confirmations: section(z.array(confirmationSchema)),
@@ -144,6 +225,10 @@ export const accountOrderViewSchema = z.object({
   consents: section(z.array(consentProgressSchema.extend({ withdrawal: consentWithdrawalReviewSchema.optional() }))),
   personalizationSources: section(z.array(sourceProgressSchema)),
   soundwaveUploadScopes: z.array(soundwaveUploadScopeSchema).max(2).optional(),
+  personalizationConsent: z.object({
+    state: z.enum(["pending", "complete", "unavailable"]), acceptedRingIds: z.array(z.uuid()).max(2),
+  }).optional(),
+  recordedSoundwaveRings: z.array(z.uuid()).max(2).optional(),
 });
 
 export type AccountOrdersPage = z.infer<typeof accountOrdersPageSchema>;
@@ -177,13 +262,16 @@ function envelope<T extends z.ZodType>(data: T) {
   return z.object({ statusCode: z.literal(200), data });
 }
 
-const listResponse = envelope(z.array(orderSummarySchema))
+const listResponse = envelope(z.array(orderSummarySchema).max(orderListLimit))
   .extend({ meta: paginationSchema });
 const accountDetailResponse = envelope(orderDetailSchema.extend({ nextPayment: z.unknown(), cancellationRequest: z.unknown() }));
 const orderRingResponse = envelope(z.object({ items: z.array(ringVersionReferenceSchema).min(1).max(2) }));
 const ringVersionsResponse = envelope(z.object({
   orderId: z.uuid(), ringItemId: z.uuid(),
-  versions: z.array(ringVersionSchema.extend({ status: editablePlacementStatus.optional().catch(undefined) })).min(1),
+  designEdit: designEditSchema.optional().catch(undefined),
+  versions: z.array(ringVersionSchema.extend({
+    revision: z.unknown(), templateCode: z.unknown(), templateVariantId: z.unknown(), memoryEnabled: z.unknown(),
+  })).min(1),
 }));
 const ringCertificatesResponse = envelope(ringVersionReferenceSchema.pick({
   id: true, itemNo: true, currentVersionId: true, versionNo: true,
@@ -232,14 +320,17 @@ const sourcesResponse = envelope(z.array(z.discriminatedUnion("status", [
 export function readOrderPage(payload: unknown, page: number, status?: OrderListStatus): AccountOrdersPage {
   const { data, meta } = listResponse.parse(payload);
   if (meta.page !== page || (status && data.some((order) => order.status !== status)) ||
-      new Set(data.map(({ id }) => id)).size !== data.length) {
+      (data.length > 0 && page > meta.totalPages) || new Set(data.map(({ id }) => id.toLowerCase())).size !== data.length) {
     throw new Error("Unexpected order page");
   }
   return { ...meta, orders: data };
 }
 
 export function readAccountOrderDetail(payload: unknown, id: string) {
-  const { data: { nextPayment, cancellationRequest, ...order } } = accountDetailResponse.parse(payload);
+  const { data: { nextPayment, cancellationRequest, fulfillmentModeChange, ...recordedOrder } } = accountDetailResponse.parse(payload);
+  const switchedToPickup = recordedOrder.fulfillmentMode === "PICKUP" && fulfillmentModeChange &&
+    Date.parse(fulfillmentModeChange.changedAt) >= Date.parse(recordedOrder.createdAt);
+  const order = { ...recordedOrder, ...(switchedToPickup && { fulfillmentModeChange }) };
   if (order.id !== id) return null;
   const record = upstreamCancellationStatus.safeParse(cancellationRequest).data;
   const cancellation = record && record.orderStatus === order.status &&
@@ -298,22 +389,55 @@ export function readRingVersions(
   orderId: string,
   ring: z.infer<typeof ringVersionReferenceSchema>,
 ): AccountRingHistory["versions"] {
+  return readRingHistory(payload, orderId, ring).versions;
+}
+
+function verifiedRingHistory(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
   const { data } = ringVersionsResponse.parse(payload);
+  const current = data.versions.find(({ id, versionNo }) => id === ring.currentVersionId && versionNo === ring.versionNo);
   if (data.orderId !== orderId || data.ringItemId !== ring.id ||
       new Set(data.versions.map(({ id }) => id)).size !== data.versions.length ||
       new Set(data.versions.map(({ versionNo }) => versionNo)).size !== data.versions.length ||
-      !data.versions.some(({ id, versionNo }) => id === ring.currentVersionId && versionNo === ring.versionNo) ||
-      data.versions.some(({ versionNo }) => versionNo > ring.versionNo)) {
+      !current || ["SUPERSEDED", "WITHDRAWN", "DISCARDED"].includes(current.status ?? "") ||
+      data.versions.some(({ versionNo, status }) => versionNo > ring.versionNo && status !== "DISCARDED")) {
     throw new Error("Unexpected ring version history");
   }
-  return data.versions.toSorted((a, b) => b.versionNo - a.versionNo).map(({ status, ...version }) => {
+  return { data, current };
+}
+
+export function readCurrentRingReview(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
+  const { current } = verifiedRingHistory(payload, orderId, ring);
+  if (current.personalizationPackage === ring.personalizationPackage) return ringReviewSchema.safeParse(current).data;
+}
+
+export function readSoundwaveRingVersion(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
+  const { current } = verifiedRingHistory(payload, orderId, ring);
+  const catalog = ringDraftFields.pick({ templateCode: true, templateVariantId: true }).safeParse(current).data;
+  if (!catalog || current.personalizationPackage !== "SOUNDWAVE") return;
+  return { ...catalog, materialName: current.materialName, gemstones: current.gemstones ?? [] };
+}
+
+export function readRingHistory(payload: unknown, orderId: string, ring: z.infer<typeof ringVersionReferenceSchema>) {
+  const { data, current } = verifiedRingHistory(payload, orderId, ring);
+  const versions = data.versions.toSorted((a, b) => b.versionNo - a.versionNo).map(({ status, revision, templateCode, templateVariantId, memoryEnabled, ...version }) => {
     const isCurrent = version.id === ring.currentVersionId;
     const currentSoundwave = isCurrent && version.personalizationPackage === "SOUNDWAVE";
+    const draft = isCurrent && status === "DRAFT"
+      ? ringDraftFields.safeParse({ revision, templateCode, templateVariantId, memoryEnabled }).data : undefined;
     return {
-      ...version, isCurrent, ...(currentSoundwave && status && { canCheckSoundwave: true }),
-      ...(currentSoundwave && status === "DRAFT" && { canRecoverSoundwave: true }),
+      ...version, status, isCurrent, ...(currentSoundwave && editablePlacementStatus.safeParse(status).success && { canCheckSoundwave: true as const }),
+      ...(currentSoundwave && status === "DRAFT" && { canRecoverSoundwave: true as const }),
+      ...(draft && { draft }),
     };
   });
+  const edit = data.designEdit;
+  const designEdit = edit && current.personalizationPackage !== "NONE" &&
+    (!edit.openDraftVersionId || (edit.openDraftVersionId === current.id && ["DRAFT", "READY_FOR_REVIEW"].includes(current.status ?? ""))) &&
+    (!edit.canDiscardDraft || Boolean(edit.openDraftVersionId && current.parentVersionId)) &&
+    (!edit.canConfirm || current.status === "MANAGER_APPROVED") &&
+    (!edit.canOpenRequestedRevision || current.status === "CHANGES_REQUESTED") &&
+    (!edit.canOpenCustomerEdit || ["SUBMITTED", "MANAGER_APPROVED"].includes(current.status ?? "")) ? edit : undefined;
+  return { versions, designEdit };
 }
 
 export function readRingReplacementCertificates(
@@ -385,9 +509,20 @@ export function readOrderConsents(payload: unknown, id: string, review?: (consen
 }
 
 export function readOrderPersonalizationSources(payload: unknown) {
-  return sourcesResponse.parse(payload).data.flatMap((source) => {
-    if (source.status === "DELETED") return [];
-    const { ringItemIds, ...progress } = source;
-    return [{ ...progress, ringCount: new Set(ringItemIds).size }];
+  return readOrderSourceRecords(payload).map(({ ringItemIds, ...progress }) => {
+    return { ...progress, ringCount: new Set(ringItemIds).size };
   });
+}
+
+export function readOrderSourceRecords(payload: unknown) {
+  return sourcesResponse.parse(payload).data.filter((source) => source.status !== "DELETED");
+}
+
+export function readRingMemoryCard(payload: unknown, orderId: string, ringId: string) {
+  const ring = envelope(z.object({
+    id: z.uuid(), orderId: z.uuid(), memoryEnabled: z.literal(true),
+    personalizationPackage: packageType.exclude(["NONE"]),
+    memoryCard: z.object({ id: z.uuid(), status: reference }),
+  })).safeParse(payload).data?.data;
+  return ring?.id === ringId && ring.orderId === orderId ? ring.memoryCard : undefined;
 }

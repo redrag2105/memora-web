@@ -1,5 +1,5 @@
 # MEMORA Web (Next.js standalone)
-# Supply the v1 API base and optional Account credentials at runtime.
+# Supply the v1 API bases, browser origin and Account session secret at runtime.
 
 FROM node:22-alpine AS builder
 
@@ -16,7 +16,6 @@ FROM node:22-alpine AS runner
 
 WORKDIR /app
 ENV NODE_ENV=production \
-    MEMORA_PRODUCTION=true \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \
     NEXT_TELEMETRY_DISABLED=1

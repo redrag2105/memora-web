@@ -1,8 +1,10 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
-import { accountPrimaryButton } from "@/components/account/account-form";
+import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { withAccountSessionLock } from "@/lib/account-client";
@@ -24,6 +26,7 @@ export function AccountClaimEvidence({ detail, page, listStatus, refresh, classN
   className: string;
   audience: ClaimAudience;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [note, setNote] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [pending, setPending] = useState(false);
@@ -42,7 +45,7 @@ export function AccountClaimEvidence({ detail, page, listStatus, refresh, classN
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (active.current) return;
+    if (active.current || writesBlocked) return;
     const parsed = claimEvidenceNote.safeParse(note);
     if ((!parsed.success && note.trim()) || (!parsed.success && !files.length)) {
       setFeedback({ kind: "alert", text: "Enter a note of up to 1,000 characters or choose photos." });
@@ -152,9 +155,10 @@ export function AccountClaimEvidence({ detail, page, listStatus, refresh, classN
               className="w-full min-w-0 text-sm" disabled={pending || uncertain} onChange={(event) => chooseFiles(event.currentTarget)} />
           </label>
           <p id="claim-photo-help" className="text-sm text-ring-primary/75">Up to five JPEG, PNG or WebP photos, 10 MB each.</p>
-          <button type="submit" className={`${accountPrimaryButton} justify-self-start`} disabled={pending}>
-            {pending ? "Saving evidence…" : uncertain ? "Try saving again" : "Add evidence"}
-          </button>
+          <Button type="submit" variant="customer-primary" size="customer" className="justify-self-start"
+            disabled={writesBlocked} pending={pending} pendingLabel="Saving evidence…">
+            {uncertain ? "Try saving again" : "Add evidence"}
+          </Button>
         </form>
       )}
     </section>

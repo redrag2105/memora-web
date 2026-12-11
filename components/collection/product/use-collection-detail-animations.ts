@@ -15,9 +15,9 @@ import { useLenis } from "@/components/landing/lenis-context";
 
 /** Softer Lenis feel while browsing a collection chapter. */
 const DETAIL_SCROLL = {
-  duration: 1.55,
-  lerp: 0.052,
-  wheelMultiplier: 0.62,
+  duration: 0.85,
+  lerp: 0.115,
+  wheelMultiplier: 0.92,
   syncTouchLerp: 0.07,
 } as const;
 
@@ -31,7 +31,6 @@ export function useCollectionDetailAnimations(
       const root = rootRef.current;
       if (!root || !lenis) return;
 
-      const heroReveals = root.querySelectorAll<HTMLElement>("[data-hero-reveal]");
       const heroMedia = root.querySelector<HTMLElement>("[data-hero-media]");
       const heroFrame = root.querySelector<HTMLElement>("[data-hero-frame]");
       const heroSection = root.querySelector<HTMLElement>("section");
@@ -50,11 +49,16 @@ export function useCollectionDetailAnimations(
         syncTouchLerp: lenis.options.syncTouchLerp,
       };
       Object.assign(lenis.options, DETAIL_SCROLL);
+      const refreshId = requestAnimationFrame(() => {
+        ScrollTrigger.refresh();
+        if (window.location.hash === "#pieces" && productsSection) {
+          lenis.scrollTo(productsSection, { immediate: true, force: true });
+        }
+      });
 
       if (prefersReducedMotion()) {
         gsap.set(
           [
-            ...heroReveals,
             heroMedia,
             heroFrame,
             ...storyCopy,
@@ -64,43 +68,10 @@ export function useCollectionDetailAnimations(
           { clearProps: "all" },
         );
         return () => {
+          cancelAnimationFrame(refreshId);
           Object.assign(lenis.options, prev);
         };
       }
-
-      gsap.set(heroReveals, {
-        autoAlpha: 0,
-        y: 48,
-        clipPath: "inset(100% 0% 0% 0%)",
-      });
-      gsap.set([heroMedia, heroFrame], { autoAlpha: 0, y: 56 });
-      if (heroMedia) gsap.set(heroMedia, { clipPath: "inset(100% 0% 0% 0%)" });
-      if (heroFrame) gsap.set(heroFrame, { clipPath: "inset(100% 0% 0% 0%)" });
-
-      gsap
-        .timeline({ defaults: { ease: "power4.out" } })
-        .to(
-          heroReveals,
-          {
-            autoAlpha: 1,
-            y: 0,
-            clipPath: "inset(0% 0% 0% 0%)",
-            duration: 1.05,
-            stagger: 0.1,
-          },
-          0.2,
-        )
-        .to(
-          [heroMedia, heroFrame],
-          {
-            autoAlpha: 1,
-            y: 0,
-            clipPath: "inset(0% 0% 0% 0%)",
-            duration: 1.15,
-            stagger: 0.04,
-          },
-          0.35,
-        );
 
       // Gentle hero drift as the page leaves the first viewport.
       if (heroSection && heroMedia) {
@@ -163,15 +134,14 @@ export function useCollectionDetailAnimations(
         event.preventDefault();
         lenis.scrollTo(productsSection, {
           offset: 0,
-          duration: 1.45,
+          duration: 0.55,
           easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
         });
       };
       piecesLink?.addEventListener("click", onPiecesClick);
 
-      requestAnimationFrame(() => ScrollTrigger.refresh());
-
       return () => {
+        cancelAnimationFrame(refreshId);
         piecesLink?.removeEventListener("click", onPiecesClick);
         Object.assign(lenis.options, prev);
       };

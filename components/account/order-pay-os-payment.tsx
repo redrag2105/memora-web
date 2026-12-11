@@ -1,70 +1,200 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { CheckCircle2, QrCode } from "lucide-react";
 import { z } from "zod";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { orderPaymentView, type OrderPaymentView } from "@/lib/order-payment";
+import { cn } from "@/lib/utils";
+import { orderPaymentStageLabel } from "@/lib/orders/order-customer-status";
+import { actionClass } from "./orders/order-actions";
+import { orderMoney, orderTime } from "./orders/order-detail-layout";
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+import { PayOsTransferPanel } from "./pay-os-transfer-panel";
+import { accountClient } from "@/lib/account-client";
 
 const failure = z.object({ error: z.string().min(1).max(250) });
-const money = new Intl.NumberFormat("en-VN", { style: "currency", currency: "VND" });
-const labels = { DEPOSIT_P1: "Deposit (P1)", MILESTONE_P2: "Milestone payment (P2)", FINAL_P3: "Final balance (P3)", FULL_PAYMENT: "Full payment" };
-const unavailable = "Payment is temporarily unavailable. Check the latest payment status.";
+const unavailable = "We couldn't check the current payment. Try again.";
+type Review = Extract<OrderPaymentView, { state: "review" }>;
+export type PaymentConfirmation = Extract<OrderPaymentView, { state: "confirmed" }>;
+type Checkout = NonNullable<Review["checkout"]>;
+type Due = { stage: string; amountDue: number; expiresAt?: string; currency: string };
 
-export function OrderPayOsPayment({ orderId, scope, buttonClass }: { orderId: string; scope: "account" | "guest"; buttonClass: string }) {
+export function PaymentConfirmed({ payment }: { payment: PaymentConfirmation }) {
+  return <div role="status" className="flex items-start gap-3 rounded-xl border border-[#738d77]/40 bg-[#edf2ea] px-4 py-3.5 text-[#254637] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-300">
+    <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden />
+    <div>
+      <p className="font-semibold">Payment received</p>
+      <p className="text-sm">{orderPaymentStageLabel(payment.stage)} · {orderMoney(payment.amount, "VND")}</p>
+    </div>
+  </div>;
+}
+
+export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disabled = false, onAccessExpired, onOrderUpdated, onPaymentConfirmed }: {
+  orderId: string; scope: "account" | "guest"; due?: Due; emphasized?: boolean; disabled?: boolean;
+  onAccessExpired?: () => void; onOrderUpdated?: () => void;
+  onPaymentConfirmed?: (payment: PaymentConfirmation) => void;
+}) {
+  const staleOrder = useOrderWritesBlocked();
+  const writesBlocked = staleOrder || disabled;
   const active = useRef<AbortController | null>(null);
-  const [view, setView] = useState<Exclude<OrderPaymentView, { state: "checkout" }> | null>(null);
+  const [view, setView] = useState<Review | { state: "unavailable" }>();
+  const [checkout, setCheckout] = useState<Checkout>();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  const [error, setError] = useState<string>();
+  const [confirmed, setConfirmed] = useState<PaymentConfirmation>();
+  const [checkingOutcome, setCheckingOutcome] = useState(false);
+  const attempt = useRef<{ id: string; amount: number; stage: string; expiresAt: string }>(undefined);
+  const refresh = useEffectEvent((quiet: boolean) => { void load(undefined, quiet); });
+  useEffect(() => {
+    refresh(false);
+    const revisit = () => { if (document.visibilityState === "visible") refresh(true); };
+    window.addEventListener("focus", revisit);
+    window.addEventListener("pageshow", revisit);
+    document.addEventListener("visibilitychange", revisit);
+    return () => {
+      window.removeEventListener("focus", revisit);
+      window.removeEventListener("pageshow", revisit);
+      document.removeEventListener("visibilitychange", revisit);
+      active.current?.abort();
+      active.current = null;
+    };
+  }, [orderId]);
 
-  async function load(snapshot?: string) {
-    if (active.current) return;
+  useEffect(() => {
+    if (!checkout && !checkingOutcome) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") refresh(true);
+    }, 8_000);
+    const expiry = checkout && window.setTimeout(() => {
+      setCheckout(undefined);
+      setView(undefined);
+      setCheckingOutcome(Boolean(attempt.current));
+      refresh(false);
+    }, Math.max(0, Date.parse(checkout.expiresAt) - Date.now()));
+    return () => { window.clearTimeout(expiry); window.clearInterval(interval); };
+  }, [checkout, checkingOutcome]);
+
+  async function load(snapshot?: string, quiet = false) {
+    if (active.current || confirmed || (snapshot && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
-    setPending(true);
-    setError(null);
+    if (!quiet) setPending(true);
+    setError(undefined);
     const path = `/api/${scope}/orders/payment`;
     try {
-      const result = await fetch(snapshot ? path : `${path}?order=${orderId}`, {
-        ...(snapshot && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, snapshot }) }),
-        signal: controller.signal, credentials: "same-origin", redirect: "error", cache: "no-store",
+      const query = new URLSearchParams({ order: orderId, ...(attempt.current && { attempt: attempt.current.id }) });
+      const request = (write?: string) => fetch(write ? path : `${path}?${query}`, {
+        ...(write && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, snapshot: write }) }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]),
+        credentials: "same-origin", redirect: "error", cache: "no-store",
       });
-      const payload: unknown = await result.json();
+      let response = await request(snapshot);
+      let submitted = Boolean(snapshot);
+      if (scope === "account" && response.status === 401) {
+        const session = await accountClient.recoverSession();
+        controller.signal.throwIfAborted();
+        if (session.state === "signed-in") {
+          response = await request();
+          submitted = false;
+        }
+      }
+      const payload: unknown = await response.json().catch(() => undefined);
       controller.signal.throwIfAborted();
-      if (!result.ok) {
-        setView(null);
+      if (!response.ok) {
+        if (snapshot || [401, 403, 404, 410].includes(response.status)) {
+          setView(undefined);
+          setCheckout(undefined);
+        }
+        if ([401, 403, 404, 410].includes(response.status)) onAccessExpired?.();
         setError(failure.safeParse(payload).data?.error ?? unavailable);
         return;
       }
       const next = orderPaymentView.parse(payload);
+      if (next.state === "confirmed") {
+        if (!attempt.current || next.attemptId !== attempt.current.id || next.amount !== attempt.current.amount ||
+          next.stage !== attempt.current.stage) throw new Error("Unexpected confirmed payment");
+        attempt.current = undefined;
+        setCheckingOutcome(false);
+        setCheckout(undefined);
+        setConfirmed(next);
+        onPaymentConfirmed?.(next);
+        onOrderUpdated?.();
+        return;
+      }
       if (next.state === "checkout") {
-        if (!snapshot || Date.parse(next.expiresAt) <= Date.now()) throw new Error("Unexpected PayOS link");
-        window.location.assign(next.url);
+        if (!submitted || Date.parse(next.expiresAt) <= Date.now()) {
+          setView(undefined);
+          setError("This payment expired. Check the current amount again.");
+          return;
+        }
+        if (next.attemptId && view?.state === "review") attempt.current = {
+          id: next.attemptId, amount: view.amount, stage: view.stage, expiresAt: next.expiresAt,
+        };
+        setCheckingOutcome(false);
+        setCheckout(next);
+        return;
+      }
+      if (submitted) throw new Error("Unexpected payment result");
+      const waitingForOutcome = next.state === "unavailable" && attempt.current &&
+        Date.now() <= Date.parse(attempt.current.expiresAt) + 120_000;
+      setCheckingOutcome(Boolean(waitingForOutcome));
+      setView(next);
+      if (next.state === "review" && next.checkout && Date.parse(next.checkout.expiresAt) > Date.now()) {
+        const incoming = next.checkout;
+        if (incoming.attemptId) attempt.current = {
+          id: incoming.attemptId, amount: next.amount, stage: next.stage, expiresAt: incoming.expiresAt,
+        };
+        setCheckout((previous) => previous?.url === incoming.url && previous.expiresAt === incoming.expiresAt &&
+          previous.qrCode === incoming.qrCode ? previous : incoming);
       } else {
-        if (snapshot) throw new Error("Unexpected payment result");
-        setView(next);
+        setCheckout(undefined);
       }
     } catch {
       if (!controller.signal.aborted) {
-        setView(null);
-        setError(snapshot ? "The PayOS link could not be confirmed. Check the current payment before continuing." : unavailable);
+        if (snapshot) setView(undefined);
+        setError(snapshot ? "We couldn't open this payment. Check the current status before trying again." : unavailable);
       }
     } finally {
-      active.current = null;
-      if (!controller.signal.aborted) setPending(false);
+      if (active.current === controller) active.current = null;
+      if (!quiet && !controller.signal.aborted) setPending(false);
     }
   }
 
-  return <div className="mt-3 grid w-fit max-w-full gap-2">
-    {view?.state === "review" && <>
-      <p role="status" className="text-sm">{labels[view.stage]} · {money.format(view.amount)}</p>
-      <button type="button" className={buttonClass} disabled={pending} onClick={() => void load(view.snapshot)}>
-        {pending ? "Checking PayOS…" : view.pending ? "Resume PayOS payment" : "Continue to PayOS"}
-      </button>
+  const review = view?.state === "review" ? view : undefined;
+  const amount = review?.amount ?? due?.amountDue;
+  const stage = review?.stage ?? due?.stage;
+  const deadline = due && due.stage === stage && due.amountDue === amount && due.currency === "VND" ? due.expiresAt : undefined;
+  const validCheckout = !writesBlocked ? checkout : undefined;
+  if (confirmed) return <PaymentConfirmed payment={confirmed} />;
+  return <section id="order-payment-due" aria-labelledby="order-payment-title" className={cn(
+    "min-w-0 scroll-mt-24 rounded-2xl border border-customer-border/40 bg-customer-surface p-4 sm:p-5",
+    emphasized && "border-ring-accent/55 bg-ring-background-warm",
+  )}>
+    <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1">
+      <div>
+        <h2 id="order-payment-title" className="text-lg font-semibold">{stage ? orderPaymentStageLabel(stage) : "Order payment"}</h2>
+        <p className="mt-0.5 text-sm text-customer-muted">Bank transfer via PayOS</p>
+      </div>
+      {amount !== undefined && <p className="font-serif text-3xl font-semibold tabular-nums wrap-anywhere">{orderMoney(amount, "VND")}</p>}
+    </div>
+    {validCheckout && amount !== undefined ? <PayOsTransferPanel checkout={validCheckout} amount={amount} /> : <>
+      {deadline && <p className="mt-2 text-sm text-customer-muted">Due <time dateTime={deadline}>{orderTime.format(new Date(deadline))}</time> (Vietnam time)</p>}
+      {review && <Button type="button" variant="customer-primary" size="customer" className="mt-4 w-fit"
+        disabled={writesBlocked} pending={pending} pendingLabel="Opening payment…" onClick={() => void load(review.snapshot)}>
+        <QrCode size={16} aria-hidden /> {review.pending ? "Open current payment" : "Show payment QR"}
+      </Button>}
+      {!view && !error && <div className="mt-4" data-loading-region role="status">
+        <span className="sr-only">Checking payment availability…</span>
+        <Skeleton className="h-11 w-38 rounded-(--radius-action)" />
+      </div>}
+      {(view?.state === "unavailable" || checkingOutcome) && <p role="status" className="mt-3 text-sm">
+        {checkingOutcome ? "Checking the outcome of your transfer…" : "No online payment is available for this order right now."}
+      </p>}
     </>}
-    {view?.state === "unavailable" && <p role="status" className="text-sm">There is no online payment available for this order right now.</p>}
-    {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-    <button type="button" className={buttonClass} disabled={pending} onClick={() => void load()}>
-      {pending && view?.state !== "review" ? "Checking…" : view ? "Refresh payment amount" : "Review PayOS payment"}
-    </button>
-  </div>;
+    {error && <p role="alert" className="mt-3 text-sm text-customer-error">{error}</p>}
+    {(validCheckout || error || view?.state === "unavailable") && <button type="button" className={cn(actionClass, "mt-2")}
+      disabled={pending} onClick={() => void load()}>Check payment status</button>}
+  </section>;
 }

@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac } from "node:crypto";
 import { readReviewedDeliveryPlace } from "../../lib/delivery-address-lookup.ts";
 import { orderForDeliveryQr } from "../../lib/delivery-qr.ts";
@@ -57,7 +58,7 @@ export async function deliveryRecipientChangeRoute(request: Request, scope: "acc
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(body ? 8_000 : 5_000)]);
     signal.throwIfAborted();
     if (sessionExpiry <= Date.now()) throw new GuestOrderUpstreamError(401);
-    const response = await fetch(baseUrl + endpoint, {
+    const response = await fetchFromGateway(baseUrl + endpoint, {
       method: body ? "POST" : "GET",
       body: body && JSON.stringify(body),
       headers: { Accept: "application/json", ...authorization, ...(body && { "Content-Type": "application/json" }) },

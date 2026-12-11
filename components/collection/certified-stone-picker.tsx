@@ -1,80 +1,72 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { StudioOption } from "@/components/shop/designer/editorial/studio-controls";
+import { buttonVariants } from "@/components/ui/button";
 import { certifiedStonePage, type CertifiedStoneView } from "@/lib/catalog/public-certified-stones";
+import type { StudioGemstonePosition } from "@/lib/catalog/studio-gemstones";
 import { formatVND } from "@/lib/formatters";
+import { useCatalogRequest } from "./use-catalog-request";
 
-const actionClass = "rounded-full border border-ring-primary/25 bg-white px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring-primary disabled:opacity-60";
+const action = buttonVariants({ variant: "customer-secondary", size: "customer" });
 
-export function CertifiedStonePicker({ templateId, variantId, slotNumber, selected, onSelect }: {
+export function CertifiedStonePicker({ templateId, variantId, slotNumber, options, selected, usedCertificates, onSelect }: {
   templateId: string;
   variantId: string;
   slotNumber: number;
-  selected: CertifiedStoneView | undefined;
-  onSelect: (stone?: CertifiedStoneView) => void;
+  options: StudioGemstonePosition["certified"];
+  selected: Pick<CertifiedStoneView, "id" | "slotNumber" | "priceVersionId"> | undefined;
+  usedCertificates: readonly string[];
+  onSelect: (stone: CertifiedStoneView) => void;
 }) {
-  const request = useRef<AbortController | null>(null);
-  const [result, setResult] = useState<{ items: CertifiedStoneView[]; nextOffset: number | null }>();
-  const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState(false);
   const [offset, setOffset] = useState(0);
-  useEffect(() => () => request.current?.abort(), []);
+  const params = new URLSearchParams({ templateId, variantId, slotNumber: String(slotNumber), offset: String(offset) });
+  const { data, loading: pending, error, refresh } = useCatalogRequest(`/api/catalog/certified-stones?${params}`, undefined, 0, 15_000);
+  const page = certifiedStonePage.safeParse(data).data;
+  const result = page && page.items.every((stone) => stone.slotNumber === slotNumber) &&
+    (page.nextOffset === null || page.nextOffset > offset) ? page : undefined;
+  const failure = error || (data !== undefined && !result);
 
-  async function load(next: number) {
-    if (request.current) return;
-    const controller = new AbortController();
-    request.current = controller;
-    setPending(true);
-    setFailure(false);
-    try {
-      const params = new URLSearchParams({ templateId, variantId, slotNumber: String(slotNumber), offset: String(next) });
-      const response = await fetch(`/api/catalog/certified-stones?${params}`, {
-        cache: "no-store", credentials: "omit", signal: controller.signal,
-      });
-      if (!response.ok) throw new Error("Availability request failed");
-      const page = certifiedStonePage.parse(await response.json());
-      if (page.items.some((stone) => stone.slotNumber !== slotNumber) || (page.nextOffset !== null && page.nextOffset <= next)) {
-        throw new Error("Availability does not match the selected ring");
-      }
-      if (controller.signal.aborted) return;
-      setResult(page);
-      setOffset(next);
-    } catch {
-      if (!controller.signal.aborted) setFailure(true);
-    } finally {
-      if (request.current === controller) request.current = null;
-      if (!controller.signal.aborted) setPending(false);
-    }
-  }
+  if (pending) return <div role="status" className="space-y-2 py-2">
+    <span className="sr-only">Loading certified stones…</span>
+    <div aria-hidden className="h-13 bg-ring-primary/8 motion-safe:animate-pulse" />
+    <div aria-hidden className="h-13 bg-ring-primary/8 motion-safe:animate-pulse" />
+  </div>;
+  if (failure) return <div className="space-y-2 py-2">
+    <p role="alert" className="text-sm text-red-800">Certified gemstones are temporarily unavailable.</p>
+    <button type="button" className={action} onClick={refresh}>Try again</button>
+  </div>;
+  if (!result) return null;
 
-  return (
-    <div className="mt-4 min-w-0 space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={actionClass} disabled={pending} onClick={() => void load(0)}>
-          {pending ? "Checking availability…" : result ? "Refresh certified stones" : "Check available certified stones"}
-        </button>
-        {selected && <button type="button" className={actionClass} onClick={() => onSelect()}>Remove certified stone</button>}
-      </div>
-      {selected && <p role="status" className="wrap-anywhere text-sm font-semibold">
-        Selected certificate {selected.provider} {selected.certificate} · {formatVND(selected.price)}
-      </p>}
-      {failure && <p role="alert" className="text-sm text-red-800">Certified stone availability could not be checked. Try again.</p>}
-      {result && (
-        <div aria-busy={pending} className="grid min-w-0 gap-2">
-          {result.items.length ? <ul className="grid max-h-72 gap-2 overflow-y-auto p-1 sm:grid-cols-2">
-            {result.items.map((stone) => <li key={stone.id} className="min-w-0">
-              <button type="button" aria-pressed={selected?.id === stone.id && selected.priceVersionId === stone.priceVersionId}
-                disabled={pending} className={`w-full min-w-0 wrap-anywhere text-left aria-pressed:border-ring-primary ${actionClass}`}
-                onClick={() => onSelect(stone)}>
-                {stone.provider} {stone.certificate} · {formatVND(stone.price)}
-              </button>
-            </li>)}
-          </ul> : <p role="status" className="text-sm">{offset || result.nextOffset
-            ? "No priced certificates on this page." : "No priced certified stones are available for this ring."}</p>}
-          {result.nextOffset !== null && <button type="button" className={`w-fit ${actionClass}`} disabled={pending}
-            onClick={() => void load(result.nextOffset ?? 0)}>Next stones</button>}
-        </div>
-      )}
-    </div>
-  );
+  return <div className="min-w-0 space-y-3">
+    {result.items.length ? <ul>
+      {result.items.map((stone) => {
+        const option = options.find(({ optionId }) => optionId === stone.optionId);
+        const active = selected?.id === stone.id && selected.slotNumber === stone.slotNumber &&
+          selected.priceVersionId === stone.priceVersionId;
+        const alreadyUsed = usedCertificates.includes(stone.id);
+        return <li key={stone.id}>
+          <StudioOption selected={active} disabled={alreadyUsed} onSelect={() => onSelect(stone)}>
+            <span className="min-w-0 flex-1 wrap-anywhere font-medium">
+              {option?.name ?? "Certified gemstone"}
+              <span className="mt-1 block text-xs font-normal text-shop-muted">
+                {[stone.provider, stone.certificate].filter(Boolean).join(" ")}
+              </span>
+              {option?.shape && <span className="mt-0.5 block text-xs font-normal text-shop-muted capitalize">
+                {option.shape.replaceAll("_", " ").toLowerCase()}
+              </span>}
+            </span>
+            <span className="shrink-0 text-right text-xs tabular-nums text-ring-primary">
+              <span className="block font-semibold">{formatVND(stone.price)}</span>
+              <span className="text-shop-muted">{alreadyUsed ? "Used in another position" : "Available"}</span>
+            </span>
+          </StudioOption>
+        </li>;
+      })}
+    </ul> : <p role="status" className="py-3 text-sm text-shop-muted">{result.withheld
+      ? "Some certificates could not be verified." : result.unpriced ? "These certificates do not have a verified price yet."
+        : result.total ? "No selectable certificates on this page." : "No certified gemstones available at this position."}</p>}
+    {result.nextOffset !== null && <button type="button" className={action}
+      onClick={() => setOffset(result.nextOffset ?? 0)}>Next stones</button>}
+  </div>;
 }

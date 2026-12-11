@@ -4,7 +4,7 @@ import type {
   RingStudioConfig,
   WidthOption,
 } from "@/components/shop-3d/ring-studio-config";
-import { inferStoneOption } from "@/lib/catalog/studio-options";
+import { inferStoneOption } from "@/lib/catalog/ring-model-options";
 
 /** Map collection product copy → Ring Studio 3D preview config. */
 export function collectionProductToStudioConfig(

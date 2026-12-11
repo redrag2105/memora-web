@@ -4,8 +4,8 @@
  * Dual-track snap slider
  * ----------------------
  * Outer (faded) + Inner (masked) tracks share the same TranslateX.
- * ScrollTrigger pins the stage (no scrub). One wheel/touch tick advances
- * exactly one card via expo.out — inputs lock until the tween settles.
+ * ScrollTrigger pins the stage while browsing. Each gesture retargets both
+ * tracks from their current position.
  *
  * Lenis is stopped while the section is armed; wheel is captured on window
  * (same pattern as the collection chapter slider) so smooth-scroll cannot
@@ -14,10 +14,10 @@
  */
 
 import Image from "next/image";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useRef, useState } from "react";
-import { ArrowUpRight } from "lucide-react";
-import type { CollectionProduct } from "@/components/collection/collection-data";
+import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
 import { useLenis } from "@/components/landing/lenis-context";
 import { landingScrollTrigger } from "@/components/landing/landing-scroll-config";
 import {
@@ -27,31 +27,34 @@ import {
   useGSAP,
 } from "@/lib/gsap-setup";
 import { tw } from "@/lib/ui/memora-tw";
+import { createVerticalWheelIntent } from "@/lib/ui/vertical-wheel-intent";
 import { cn } from "@/lib/utils";
+import { collectionPiecesStage, collectionPieceWidth } from "./collection-pieces-layout";
 
-type DesignCoverflowCarouselProps = {
-  products: CollectionProduct[];
-  collectionId: string;
-  accentClassName?: string;
+export type CoverflowPiece = {
+  id: string;
+  name: string;
+  image?: string;
 };
 
-const SLOT_WIDTH =
-  "w-[min(45vw,26rem)] md:w-[min(42vw,28rem)] lg:w-[min(38vw,30rem)]";
+type DesignCoverflowCarouselProps = {
+  products: CoverflowPiece[];
+  collectionId: string;
+};
+
 const TRACK_GAP = "gap-[clamp(1.5rem,3.5vw,2.75rem)]";
 const OUTER_OPACITY = 0.4;
 
-const STEP_DURATION = 0.72;
-const STEP_EASE = "expo.out";
+const STEP_DURATION = 0.42;
+const STEP_EASE = "power3.out";
 const WHEEL_THRESHOLD = 18;
 const TOUCH_THRESHOLD = 36;
-/** Ignore leftover trackpad inertia after a snap settles. */
-const SETTLE_MS = 200;
 /**
  * Pin trap only — cards advance while Lenis is frozen, so this is not scrub
  * travel. Keep moderate: too short flickers, too long leaves a blank spacer.
  */
 const PIN_END = "+=36%";
-const RELEASE_SCROLL_DURATION = 0.65;
+const RELEASE_SCROLL_DURATION = 0.38;
 /** Clear the pin range on exit — tiny pads re-arm immediately. */
 const releaseClearance = () =>
   Math.max(64, Math.round(window.innerHeight * 0.15));
@@ -66,9 +69,8 @@ export function DesignCoverflowCarousel({
   const innerTrackRef = useRef<HTMLDivElement>(null);
   const maskRef = useRef<HTMLDivElement>(null);
   const activeIndexRef = useRef(0);
-  const animatingRef = useRef(false);
   const armedRef = useRef(false);
-  const settleUntilRef = useRef(0);
+  const stepRef = useRef<(direction: -1 | 1) => void>(() => {});
   const lenis = useLenis();
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -119,12 +121,13 @@ export function DesignCoverflowCarousel({
       };
 
       let activeTween: gsap.core.Tween | null = null;
+      let pendingExit: (() => void) | undefined;
+      let wheelIntent = createVerticalWheelIntent(WHEEL_THRESHOLD);
 
       const hardSetIndex = (index: number) => {
         activeTween?.kill();
         activeTween = null;
-        animatingRef.current = false;
-        settleUntilRef.current = 0;
+        pendingExit = undefined;
         setOuterPadding();
         gsap.set(tracks, { x: xForIndex(index), force3D: true });
         setIndex(index);
@@ -132,10 +135,6 @@ export function DesignCoverflowCarousel({
 
       setOuterPadding();
       hardSetIndex(0);
-
-      if (reduced || n <= 1) {
-        return;
-      }
 
       const resumePageScroll = () => {
         lenis?.start();
@@ -228,18 +227,15 @@ export function DesignCoverflowCarousel({
 
       const goTo = (nextIndex: number) => {
         const currentIndex = activeIndexRef.current;
-        if (
-          animatingRef.current ||
-          nextIndex === currentIndex ||
-          nextIndex < 0 ||
-          nextIndex >= n
-        ) {
-          return;
-        }
+        if (nextIndex === currentIndex || nextIndex < 0 || nextIndex >= n) return;
 
-        animatingRef.current = true;
+        pendingExit = undefined;
         activeTween?.kill();
         setIndex(nextIndex);
+        if (reduced) {
+          gsap.set(tracks, { x: xForIndex(nextIndex) });
+          return;
+        }
 
         activeTween = gsap.to(tracks, {
           x: xForIndex(nextIndex),
@@ -247,53 +243,36 @@ export function DesignCoverflowCarousel({
           ease: STEP_EASE,
           overwrite: true,
           onComplete: () => {
-            animatingRef.current = false;
-            settleUntilRef.current = performance.now() + SETTLE_MS;
             activeTween = null;
+            const exit = pendingExit;
+            pendingExit = undefined;
+            exit?.();
           },
         });
       };
+      stepRef.current = (direction) => goTo(activeIndexRef.current + direction);
 
       const handleIntent = (direction: 1 | -1) => {
-        if (!armedRef.current || animatingRef.current || releasing.current) {
+        if (!armedRef.current || releasing.current) return;
+
+        const next = activeIndexRef.current + direction;
+        if (next < 0 || next >= n) {
+          const exit = next < 0 ? releaseUp : releaseDown;
+          if (activeTween) pendingExit = exit;
+          else exit();
           return;
         }
-        if (performance.now() < settleUntilRef.current) return;
-
-        const index = activeIndexRef.current;
-
-        if (direction > 0) {
-          if (index >= n - 1) {
-            releaseDown();
-            return;
-          }
-          goTo(index + 1);
-          return;
-        }
-
-        if (index <= 0) {
-          releaseUp();
-          return;
-        }
-        goTo(index - 1);
+        goTo(next);
       };
 
       const onWheel = (event: WheelEvent) => {
-        if (!armedRef.current) return;
-        if (
-          event.target instanceof Element &&
-          event.target.closest("[data-ai-chat-root]")
-        ) {
-          return;
-        }
+        if (!armedRef.current || event.ctrlKey) return;
 
         event.preventDefault();
         event.stopImmediatePropagation();
 
-        if (animatingRef.current || releasing.current) return;
-        if (Math.abs(event.deltaY) < WHEEL_THRESHOLD) return;
-
-        handleIntent(event.deltaY > 0 ? 1 : -1);
+        const direction = wheelIntent(event);
+        if (direction) handleIntent(direction);
       };
 
       const onTouchStart = (event: TouchEvent) => {
@@ -349,6 +328,7 @@ export function DesignCoverflowCarousel({
       const arm = (enterFrom: "top" | "bottom") => {
         if (armedRef.current || releasing.current) return;
         armedRef.current = true;
+        wheelIntent = createVerticalWheelIntent(WHEEL_THRESHOLD);
         hardSetIndex(enterFrom === "top" ? 0 : n - 1);
 
         // Freeze Lenis only — never scrollTo pin edges here (that retriggers
@@ -374,6 +354,12 @@ export function DesignCoverflowCarousel({
         window.addEventListener("keydown", onKeyDown);
       };
 
+      if (reduced || n <= 1) {
+        const resize = () => hardSetIndex(activeIndexRef.current);
+        window.addEventListener("resize", resize);
+        return () => window.removeEventListener("resize", resize);
+      }
+
       pin.current = ScrollTrigger.create(
         landingScrollTrigger({
           trigger: root,
@@ -393,7 +379,7 @@ export function DesignCoverflowCarousel({
           },
           onRefresh: () => {
             setOuterPadding();
-            if (!animatingRef.current) {
+            if (!activeTween) {
               gsap.set(tracks, {
                 x: xForIndex(activeIndexRef.current),
                 force3D: true,
@@ -447,7 +433,7 @@ export function DesignCoverflowCarousel({
     >
       <div
         ref={stageRef}
-        className="relative flex h-svh w-full flex-col items-center justify-center overflow-hidden"
+        className={cn("relative flex w-full flex-col items-center justify-center overflow-hidden", collectionPiecesStage)}
       >
         {/* Layer 1 — Outer track */}
         <div
@@ -467,7 +453,7 @@ export function DesignCoverflowCarousel({
                 data-slot=""
                 className={cn(
                   "relative flex aspect-3/4 shrink-0 items-center justify-center",
-                  SLOT_WIDTH,
+                  collectionPieceWidth,
                 )}
               >
                 {/* Visual only — no full-size plate; keeps slot for track sync */}
@@ -475,13 +461,13 @@ export function DesignCoverflowCarousel({
                   className="relative aspect-3/4 w-[60%] overflow-hidden"
                   style={{ opacity: OUTER_OPACITY }}
                 >
-                  <Image
+                  {product.image ? <Image
                     src={product.image}
                     alt=""
                     fill
                     sizes="(min-width: 1024px) 18rem, 30vw"
-                    className={cn("object-cover", product.objectPosition)}
-                  />
+                    className="object-cover"
+                  /> : <div className="absolute inset-0 bg-linear-to-br from-white/75 to-ring-accent/30" />}
                 </div>
               </div>
             ))}
@@ -493,7 +479,7 @@ export function DesignCoverflowCarousel({
           ref={maskRef}
           className={cn(
             "absolute top-1/2 left-1/2 z-10 aspect-3/4 -translate-x-1/2 -translate-y-1/2 overflow-hidden bg-(--cover-tone,transparent)",
-            SLOT_WIDTH,
+            collectionPieceWidth,
           )}
         >
           <div
@@ -512,23 +498,27 @@ export function DesignCoverflowCarousel({
                   href={`/collection/${collectionId}/${product.id}`}
                   data-slot=""
                   className={cn(
-                    "group relative h-full shrink-0 overflow-hidden bg-white/20 outline-none focus-visible:ring-2 focus-visible:ring-ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
-                    SLOT_WIDTH,
+                    "group relative h-full shrink-0 overflow-hidden bg-white/20 outline-none transition-[opacity,scale] focus-visible:ring-2 focus-visible:ring-ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-transparent motion-safe:active:scale-[0.985]",
+                    collectionPieceWidth,
                   )}
                   aria-current={isActive ? "true" : undefined}
-                  tabIndex={isActive ? 0 : -1}
+                  inert={!isActive}
                 >
-                  <Image
+                  {product.image ? <Image
                     src={product.image}
                     alt={product.name}
                     fill
                     sizes="(min-width: 1024px) 28rem, 45vw"
-                    className={cn(
-                      "object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] group-focus-visible:scale-[1.04]",
-                      product.objectPosition,
-                    )}
+                    className="object-cover transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.04] motion-safe:group-focus-visible:scale-[1.04]"
                     priority={index < 2}
-                  />
+                  /> : (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-linear-to-br from-white/80 via-ring-background to-ring-accent/35 px-3 pt-9 pb-4 text-center md:px-7">
+                      <span className="font-serif text-[clamp(1.15rem,3vw,2.2rem)] leading-tight">{product.name}</span>
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold sm:text-sm">
+                        View piece <CollectionLinkProgress><ArrowUpRight className="size-3.5" /></CollectionLinkProgress>
+                      </span>
+                    </div>
+                  )}
                   <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.08)_0%,transparent_42%,rgba(10,21,25,0.22)_100%)] transition-opacity duration-500 group-hover:opacity-40 group-focus-visible:opacity-40" />
 
                   {/* Frame — inset so it floats off the card edge */}
@@ -550,54 +540,43 @@ export function DesignCoverflowCarousel({
                   </span>
 
                   {/* Detail panel — slides up within the card on hover/focus */}
-                  <div className="absolute inset-x-0 bottom-0 z-20 flex translate-y-full flex-col justify-end bg-[linear-gradient(180deg,transparent_0%,rgba(10,21,25,0.62)_24%,rgba(10,21,25,0.94)_100%)] px-5 pt-16 pb-5 transition-transform duration-650 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-y-0 group-focus-visible:translate-y-0 motion-reduce:transition-none motion-reduce:duration-0">
+                  {product.image && <div className="absolute inset-x-0 bottom-0 z-20 flex translate-y-full flex-col justify-end bg-[linear-gradient(180deg,transparent_0%,rgba(10,21,25,0.62)_24%,rgba(10,21,25,0.94)_100%)] px-5 pt-16 pb-5 transition-transform duration-650 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-y-0 group-focus-visible:translate-y-0 motion-reduce:transition-none motion-reduce:duration-0">
                     <div className="flex items-end justify-between gap-3">
                       <div className="min-w-0">
-                        <p
-                          className={cn(
-                            tw.label,
-                            "mb-2 tracking-[0.18em] text-txt-inverse/90",
-                          )}
-                        >
-                          <span>{String(index + 1).padStart(2, "0")}</span>
-                          <span className="text-txt-inverse/45"> · </span>
-                          <span className="text-ring-accent-soft">
-                            {product.metal}
-                          </span>
-                        </p>
                         <h3 className="font-serif text-[clamp(1.2rem,2vw,1.55rem)] leading-[1.05] font-medium tracking-normal text-txt-inverse drop-shadow-[0_1px_8px_rgba(10,21,25,0.35)]">
                           {product.name}
                         </h3>
-                        <p className="mt-1.5 line-clamp-2 font-serif text-[0.95rem] leading-snug text-txt-inverse/80 italic">
-                          {product.subtitle}
-                        </p>
-                        <p className={cn(tw.label, "mt-3 text-txt-inverse/70")}>
-                          {product.priceLabel}
-                        </p>
                       </div>
-                      <ArrowUpRight
-                        className="mb-0.5 size-4 shrink-0 text-txt-inverse/75 transition-colors duration-300 group-hover:text-txt-inverse"
-                        strokeWidth={1.5}
-                        aria-hidden
-                      />
+                      <CollectionLinkProgress className="mb-0.5 text-txt-inverse"><ArrowUpRight className="size-4" strokeWidth={1.5} /></CollectionLinkProgress>
                     </div>
-                  </div>
+                  </div>}
                 </Link>
               );
             })}
           </div>
         </div>
 
-        <p
-          className={cn(
-            tw.label,
-            "pointer-events-none absolute bottom-8 left-1/2 z-30 -translate-x-1/2 text-ring-primary/40",
-          )}
-        >
-          {activeIndex >= products.length - 1
-            ? "Scroll to continue"
-            : "Scroll for next design"}
-        </p>
+        {products.length > 1 && (
+          <div className="absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 sm:bottom-8">
+            {([-1, 1] as const).map((direction) => {
+              const Arrow = direction < 0 ? ChevronLeft : ChevronRight;
+              return (
+                <button
+                  key={direction}
+                  type="button"
+                  aria-label={direction < 0 ? "Previous design" : "Next design"}
+                  disabled={activeIndex + direction < 0 || activeIndex + direction >= products.length}
+                  onClick={() => stepRef.current(direction)}
+                  className="grid size-10 place-items-center rounded-full border border-ring-primary/20 text-ring-primary transition-[background-color,scale] enabled:cursor-pointer enabled:hover:bg-white/70 motion-safe:enabled:active:scale-95 disabled:opacity-35"
+                  style={{ order: direction }}
+                ><Arrow className="size-4" aria-hidden /></button>
+              );
+            })}
+            <span aria-live="polite" className="min-w-12 text-center text-sm tabular-nums text-ring-primary/75">
+              {activeIndex + 1} / {products.length}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

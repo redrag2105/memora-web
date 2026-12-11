@@ -57,8 +57,17 @@ export function AboutHero() {
         }
 
         .animate-fade-in-up {
-          animation: fade-in-up 0.8s ease-out 0.1s forwards;
-          opacity: 0;
+          animation: fade-in-up 0.8s ease-out 0.1s both;
+        }
+
+        :global([data-route-covered]) .animate-fade-in-up {
+          animation: none;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .animate-fade-in-up {
+            animation: none;
+          }
         }
 
         @keyframes scroll-line {

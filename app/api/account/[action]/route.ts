@@ -1,10 +1,10 @@
 import { z } from "zod";
+import { accountRegistrationSchema } from "../../../../lib/account-registration.ts";
 import { getAccountConfig, type AccountConfig } from "../../../../server/account/config.ts";
 import { readRecoveryCredential, recoveryCookie, recoveryIdPattern } from "../../../../server/account/recovery.ts";
 import {
-  ACCOUNT_SESSION_COOKIE,
-  encodeAccountSession,
-  readAccountSessionCookie,
+  accountProfileCookie, accountSessionCookie,
+  readAccountProfileCookie, readAccountSessionCookie,
   type AccountSession,
 } from "../../../../server/account/session.ts";
 import { AccountUpstreamError, createAccountUpstream, type AccountUser } from "../../../../server/account/upstream.ts";
@@ -16,10 +16,6 @@ const password = z.string().min(8).max(128);
 const emailBody = z.object({ email });
 const loginBody = emailBody.extend({ password });
 const fullName = z.string().trim().min(1).max(150);
-const registerBody = loginBody.extend({
-  fullName,
-  confirmPassword: password,
-}).refine((form) => form.password === form.confirmPassword);
 const confirmBody = emailBody.extend({ otp: z.string().regex(/^\d{6}$/) });
 const resetBody = z.strictObject({
   requestId: z.string().regex(recoveryIdPattern),
@@ -63,10 +59,19 @@ function readSession(request: Request, config: AccountConfig) {
 }
 
 function writeSession(request: Request, config: AccountConfig, session?: AccountSession) {
-  const value = session ? encodeAccountSession(session, config.secret) : "";
-  const maxAge = session ? Math.max(0, Math.floor((session.expiresAt - Date.now()) / 1000)) : 0;
-  const secure = requestOrigin(request, config).startsWith("https:") ? "; Secure" : "";
-  return `${ACCOUNT_SESSION_COOKIE}=${value}; Path=/api/account; Max-Age=${maxAge}; HttpOnly${secure}; SameSite=Lax`;
+  return accountSessionCookie(requestOrigin(request, config), config.secret, session);
+}
+
+function writeProfile(request: Request, config: AccountConfig, session?: AccountSession, account?: AccountUser) {
+  return accountProfileCookie(requestOrigin(request, config), config.secret, config.baseUrl, session, account);
+}
+
+function clearSession(request: Request, config: AccountConfig) {
+  return [writeSession(request, config), writeProfile(request, config)] as const;
+}
+
+function profileResponse(request: Request, config: AccountConfig, session: AccountSession, account: AccountUser) {
+  return json({ state: "signed-in", account }, 200, writeProfile(request, config, session, account));
 }
 
 function sessionResponse(
@@ -74,7 +79,8 @@ function sessionResponse(
   config: AccountConfig,
   result: { user: AccountUser; session: AccountSession },
 ) {
-  return json({ state: "signed-in", account: result.user }, 200, writeSession(request, config, result.session));
+  return json({ state: "signed-in", account: result.user }, 200,
+    writeSession(request, config, result.session), writeProfile(request, config, result.session, result.user));
 }
 
 async function readForm(request: Request) {
@@ -119,7 +125,7 @@ async function updateAccountSettings(
   }
 
   const session = readSession(request, config);
-  if (!session) return json(signedOut, 200, writeSession(request, config));
+  if (!session) return json(signedOut, 200, ...clearSession(request, config));
   const current = await upstream.getMe(session).catch((cause: unknown) => {
     if (cause instanceof AccountUpstreamError && cause.status === 401) return null;
     throw cause;
@@ -131,7 +137,7 @@ async function updateAccountSettings(
     case "profile": {
       const account = await upstream.updateMe(session, form.data.body);
       if (account.id !== current.id) throw new AccountUpstreamError(502);
-      return json({ state: "signed-in", account });
+      return profileResponse(request, config, session, account);
     }
     case "password":
       await upstream.changePassword(session, form.data.body);
@@ -142,7 +148,7 @@ async function updateAccountSettings(
       try {
         const account = await upstream.disconnectGoogle(session, form.data.body.currentPassword);
         if (account.id !== current.id || account.authProvider !== "LOCAL") throw new AccountUpstreamError(502);
-        return json({ state: "signed-in", account });
+        return profileResponse(request, config, session, account);
       } catch (cause) {
         const status = cause instanceof AccountUpstreamError ? cause.status : undefined;
         if (status === 409) return error(methodsChanged, 409);
@@ -153,7 +159,7 @@ async function updateAccountSettings(
             throw refreshError;
           });
           if (!latest) return error("We couldn't verify your current session. Sign in again and check your sign-in methods.", 401);
-          if (latest.id === current.id && latest.authProvider === "LOCAL") return json({ state: "signed-in", account: latest });
+          if (latest.id === current.id && latest.authProvider === "LOCAL") return profileResponse(request, config, session, latest);
           if (latest.id !== current.id || latest.authProvider !== "HYBRID") return error(methodsChanged, 409);
           if (status === 401) return error("Check your current Memora password.", 400);
         }
@@ -164,7 +170,7 @@ async function updateAccountSettings(
       await upstream.logoutAll(session);
       break;
   }
-  return json({ ...signedOut, completed: true }, 200, writeSession(request, config));
+  return json({ ...signedOut, completed: true }, 200, ...clearSession(request, config));
 }
 
 export async function GET(request: Request, { params }: Context) {
@@ -176,9 +182,14 @@ export async function GET(request: Request, { params }: Context) {
   if (!session) return json(signedOut);
   if (session.accessExpiresAt <= Date.now()) return json(needsRefresh);
 
+  if (new URL(request.url).searchParams.get("verify") !== "1") {
+    // The profile is for presentation. Protected account resources validate the token at Gateway.
+    const profile = readAccountProfileCookie(request.headers.get("Cookie"), session, config.secret, config.baseUrl);
+    if (profile) return json({ state: "signed-in", account: profile });
+  }
   try {
     const account = await createAccountUpstream(config).getMe(session);
-    return json({ state: "signed-in", account });
+    return profileResponse(request, config, session, account);
   } catch (cause) {
     if (cause instanceof AccountUpstreamError && cause.status === 401) return json(needsRefresh);
     return error("We could not check your account. Please try again.", 502);
@@ -202,8 +213,8 @@ export async function POST(request: Request, { params }: Context) {
         return sessionResponse(request, config, await upstream.login(form.data));
       }
       case "register": {
-        const form = registerBody.safeParse(await readForm(request));
-        if (!form.success) return error("Check your name, email, and matching passwords.", 400);
+        const form = accountRegistrationSchema.safeParse(await readForm(request));
+        if (!form.success) return error(form.error.issues[0].message, 400);
         return json(await upstream.register(form.data), 202);
       }
       case "confirm": {
@@ -238,7 +249,7 @@ export async function POST(request: Request, { params }: Context) {
           }
           throw cause;
         }
-        return json({ ...signedOut, completed: true }, 200, writeSession(request, config), clearRecovery);
+        return json({ ...signedOut, completed: true }, 200, ...clearSession(request, config), clearRecovery);
       }
       case "profile":
       case "password":
@@ -249,18 +260,27 @@ export async function POST(request: Request, { params }: Context) {
       case "logout": {
         const session = readSession(request, config);
         if (session && action === "refresh") {
+          const recover = z.object({ recover: z.literal(true).optional() }).safeParse(await readForm(request));
+          if (recover.data?.recover && session.accessExpiresAt > Date.now()) {
+            try {
+              // Another tab may have already renewed. Verify the current bearer before rotating again.
+              return profileResponse(request, config, session, await upstream.getMe(session));
+            } catch (cause) {
+              if (!(cause instanceof AccountUpstreamError) || cause.status !== 401) throw cause;
+            }
+          }
           return sessionResponse(request, config, await upstream.refresh(session));
         }
         if (session) await upstream.logout(session);
-        return json(signedOut, 200, writeSession(request, config));
+        return json(signedOut, 200, ...clearSession(request, config));
       }
       default:
         return error("Account action not found.", 404);
     }
   } catch (cause) {
     if (cause instanceof AccountUpstreamError) {
-      if (cause.status === 401 && (action === "refresh" || action === "logout")) {
-        return json(signedOut, 200, writeSession(request, config));
+      if ([401, 403].includes(cause.status) && (action === "refresh" || action === "logout")) {
+        return json(signedOut, 200, ...clearSession(request, config));
       }
       if (cause.status === 429) return error("Too many attempts. Please wait before trying again.", 429);
       if (action === "password" && [400, 401, 403, 422].includes(cause.status)) {

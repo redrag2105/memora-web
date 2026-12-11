@@ -1,0 +1,117 @@
+.dialog {
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  translate: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--color-ring-secondary);
+  color: var(--color-ring-background);
+  box-shadow: 0 26px 100px #0005;
+}
+
+.header {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+.footer {
+  grid-template-rows: minmax(2.75rem, auto);
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+.footer[data-lens-success] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+@media (min-width: 40rem) {
+  .footer { grid-template-rows: minmax(3rem, auto); }
+}
+
+.viewport {
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+}
+
+.videoBounds {
+  width: min(100%, calc(100cqh * var(--lens-aspect)));
+  aspect-ratio: var(--lens-aspect);
+}
+
+.sweep {
+  position: absolute;
+  inset: 0 12%;
+  background: linear-gradient(90deg, transparent, var(--color-ring-accent-soft), transparent) top / 100% 1px no-repeat;
+  animation: lens-sweep 3.2s ease-in-out infinite alternate;
+}
+
+.outline {
+  animation: lens-outline 340ms ease-out both;
+}
+
+.check, .reveal {
+  animation: lens-reveal 360ms cubic-bezier(.2,.75,.25,1) both;
+}
+
+.reveal {
+  animation-duration: 460ms;
+}
+
+@keyframes lens-sweep {
+  from { transform: translateY(0); opacity: .2; }
+  to { transform: translateY(100%); opacity: .75; }
+}
+
+@keyframes lens-reveal {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes lens-outline {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (min-width: 48rem) and (min-height: 34rem) {
+  .dialog {
+    inset: 50% auto auto 50%;
+    translate: -50% -50%;
+    width: min(54rem, calc(100% - 4rem));
+    height: min(47rem, 88dvh);
+    border: 1px solid rgb(201 173 122 / .24);
+    border-radius: 1rem;
+  }
+}
+
+@media (max-width: 47.99rem) and (orientation: portrait) {
+  .dialog:has([data-lens-wide]) {
+    inset: 50% max(0.5rem, env(safe-area-inset-right)) auto max(0.5rem, env(safe-area-inset-left));
+    width: auto;
+    height: auto;
+    max-height: calc(100dvh - 1rem);
+    grid-template-rows: auto auto auto;
+    translate: 0 -50%;
+    border-radius: .875rem;
+  }
+
+  .viewport[data-lens-wide] { container-type: normal; }
+  .viewport[data-lens-wide] .videoBounds {
+    width: min(100%, calc((100dvh - 11rem) * var(--lens-aspect)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog, .sweep, .outline, .check, .reveal { animation: none !important; }
+  .sweep { display: none; }
+}

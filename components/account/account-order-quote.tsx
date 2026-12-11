@@ -1,21 +1,29 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
 import { RetryProductionAuthorization } from "@/components/account/retry-production-authorization";
 import { accountClient } from "@/lib/account-client";
 import {
-  accountFinalQuoteDetailSchema, finalQuoteAwaitingConfirmation, finalQuoteAwaitingP2, finalQuoteReceiptSchema, type finalQuoteReviewSchema,
+  accountFinalQuoteDetailSchema, finalQuoteAwaitingConfirmation, finalQuoteAwaitingP1, finalQuoteAwaitingP2, finalQuoteReceiptSchema,
 } from "@/lib/account-final-confirmation";
 import type { AccountQuoteSummary } from "@/lib/account-order-quote";
 import { finalQuoteRejectionInput, finalQuoteRejectionReceipt } from "@/lib/final-quote-rejection";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { actionClass } from "./orders/order-actions";
+import { QuoteBreakdown, ReviewConfiguration } from "./orders/quote-document";
+import { openOrderTask } from "./orders/order-gallery-navigation";
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+import { getQuoteAttempt, quoteAttemptKey, setQuoteAttempt } from "./orders/quote-attempt";
 
 type QuoteDetail = z.output<typeof accountFinalQuoteDetailSchema>;
 type Receipt = z.output<typeof finalQuoteReceiptSchema>;
 type QuoteView = { state: "idle" | "loading" } |
   { state: "error"; message: string } | { state: "ready"; detail: QuoteDetail };
-type Confirmation = { state: "idle" | "sending" } | { state: "checking"; snapshot: string } |
-  { state: "error"; message: string } | { state: "uncertain"; snapshot: string } | { state: "confirmed"; receipt: Receipt };
+type Confirmation = { state: "idle" | "sending" } | { state: "checking"; snapshot?: string } |
+  { state: "error"; message: string } | { state: "uncertain"; snapshot?: string } | { state: "confirmed"; receipt: Receipt };
 type Decline = { state: "closed" | "editing" | "sending" } | { state: "check"; message: string };
 
 const unavailable = "Quote details are temporarily unavailable. Please try again.";
@@ -25,88 +33,21 @@ const errorSchema = z.object({ error: z.string() });
 const formatTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
-const personalizationLabels = { NONE: "No personalization", FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave" } as const;
-class QuoteRequestError extends Error {}
+class QuoteRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
 
 function label(value: string) {
   return value.toLowerCase().replaceAll("_", " ").replace(/^./, (character) => character.toUpperCase());
 }
 
-function QuoteBreakdown({ detail }: { detail: QuoteDetail }) {
-  const { quote, lines } = detail;
-  const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: quote.currency });
-  const totals = [
-    { label: "Subtotal", amount: quote.subtotalAmount },
-    { label: "Delivery", amount: quote.deliveryAmount },
-    ...(quote.adjustmentAmount === 0 ? [] : [{ label: "Adjustment", amount: quote.adjustmentAmount }]),
-    { label: "Quote total", amount: quote.totalAmount },
-  ];
 
-  return (
-    <div className="mt-3 min-w-0 text-sm">
-      {lines.length === 0 ? <p className="mt-2">This quote has no itemized charges.</p> : (
-        <ul className="mt-3 grid divide-y divide-ring-primary/12 border-y border-ring-primary/12">
-          {lines.map((line, index) => (
-            <li key={index} className="flex flex-wrap items-start justify-between gap-x-5 gap-y-1 py-2">
-              <div className="min-w-0 wrap-anywhere">
-                {line.ringNumber && <span className="mr-2 font-semibold">Ring {line.ringNumber}</span>}
-                {line.maintenancePlan ? label(line.maintenancePlan.planCode) : line.description?.trim() || label(line.componentType)}
-                <span className="block text-ring-primary/75">{line.quantity} × {money.format(line.unitAmount)}</span>
-                {line.maintenancePlan && (
-                  <dl className="mt-2 grid gap-1 text-ring-primary/80">
-                    <div><dt className="inline font-medium">Policy version </dt><dd className="inline">{line.maintenancePlan.policyVersion}</dd></div>
-                    {line.maintenancePlan.coveredServices.length > 0 && <div><dt className="inline font-medium">Covered services </dt>
-                      <dd className="inline">{line.maintenancePlan.coveredServices.map(label).join(", ")}</dd></div>}
-                    {line.maintenancePlan.excludedServices.length > 0 && <div><dt className="inline font-medium">Excluded services </dt>
-                      <dd className="inline">{line.maintenancePlan.excludedServices.map(label).join(", ")}</dd></div>}
-                    {line.maintenancePlan.maxCompletedBenefits > 0 && <div><dt className="inline font-medium">Maximum completed benefits </dt>
-                      <dd className="inline">{line.maintenancePlan.maxCompletedBenefits}</dd></div>}
-                    {line.maintenancePlan.periodMonths > 0 && <div><dt className="inline font-medium">Benefit period </dt>
-                      <dd className="inline">{line.maintenancePlan.periodMonths} months</dd></div>}
-                  </dl>
-                )}
-              </div>
-              <span className="font-medium">{money.format(line.lineAmount)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-        {totals.map((total) => (
-          <div key={total.label} className="min-w-0 wrap-anywhere">
-            <dt className={total.label === "Quote total" ? "font-semibold" : "font-medium"}>{total.label}</dt>
-            <dd>{money.format(total.amount)}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
-
-function ReviewConfiguration({ review }: { review: z.output<typeof finalQuoteReviewSchema> }) {
-  return (
-    <div className="grid gap-3">
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {review.rings.map((ring) => (
-          <li key={ring.itemNo} className="min-w-0 wrap-anywhere">
-            <p className="font-medium">Ring {ring.itemNo} · {ring.templateName}</p>
-            <p>{ring.materialName} · Size {ring.targetSize} · Version {ring.versionNo}</p>
-            {ring.personalizationPackage && <p>{personalizationLabels[ring.personalizationPackage]}</p>}
-            {ring.memoryEnabled && <p>Memory enabled</p>}
-            {ring.gemstones && <ul className="mt-1 grid gap-1">
-              {ring.gemstones.map(({ slotNumber, name }) => <li key={slotNumber}>Slot {slotNumber} · {name}</li>)}
-            </ul>}
-          </li>
-        ))}
-      </ul>
-      <p>{review.fulfillment.mode === "PICKUP" ? "Store pickup" : `Deliver to ${review.fulfillment.address.join(", ")}`}</p>
-    </div>
-  );
-}
-
-export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: {
-  orderId: string; quote: AccountQuoteSummary; buttonClass: string; onConfirmed: () => void;
+export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, dedicated, onWriting }: {
+  orderId: string; quote: AccountQuoteSummary; buttonClass: string; onConfirmed: () => void; dedicated?: boolean;
+  onWriting?: (pending: boolean) => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
+  const attemptKey = quoteAttemptKey("account", orderId, quote);
   const [view, setView] = useState<QuoteView>({ state: "idle" });
   const [confirmation, setConfirmation] = useState<Confirmation>({ state: "idle" });
   const [acknowledged, setAcknowledged] = useState(false);
@@ -114,7 +55,18 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
   const [reason, setReason] = useState("");
   const reasonField = useRef<HTMLTextAreaElement>(null);
   const activeRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => activeRequest.current?.abort(), []);
+  const [stale, setStale] = useState(false);
+  const declineTrigger = useRef<HTMLButtonElement>(null);
+  const quoteTitle = useRef<HTMLHeadingElement>(null);
+  const initialize = useEffectEvent(() => { if (dedicated) void readQuote(); });
+  const revalidate = useEffectEvent(() => { if (dedicated && view.state === "ready" && confirmation.state === "idle" &&
+    decline.state !== "sending" && decline.state !== "check") void readQuote(undefined, true); });
+  useEffect(() => {
+    initialize();
+    const onFocus = () => revalidate();
+    window.addEventListener("focus", onFocus);
+    return () => { activeRequest.current?.abort(); activeRequest.current = null; window.removeEventListener("focus", onFocus); };
+  }, []);
   useEffect(() => {
     if (decline.state === "editing") reasonField.current?.focus();
   }, [decline.state]);
@@ -125,57 +77,84 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
       signal, credentials: "same-origin", cache: "no-store", redirect: "error",
     });
     let response = await request();
-    if (response.status === 401 && (await accountClient.session()).state === "signed-in") {
+    if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") {
       signal.throwIfAborted();
       response = await request();
     }
-    const payload: unknown = await response.json();
+    const payload: unknown = await response.json().catch(() => undefined);
     signal.throwIfAborted();
-    if (!response.ok) throw new QuoteRequestError(errorSchema.safeParse(payload).data?.error ?? unavailable);
+    if (!response.ok) throw new QuoteRequestError(errorSchema.safeParse(payload).data?.error ?? unavailable, response.status);
     const detail = accountFinalQuoteDetailSchema.parse(payload);
-    if (detail.quote.id !== quote.id || detail.quote.versionNo !== quote.versionNo) throw new Error(unavailable);
+    if (detail.quote.id !== quote.id || detail.quote.versionNo !== quote.versionNo || (detail.confirmation &&
+      (detail.confirmation.orderId !== orderId || detail.confirmation.quoteId !== quote.id))) throw new Error(unavailable);
     return detail;
   }
 
   function markConfirmed(receipt: Receipt) {
+    setQuoteAttempt(attemptKey);
     setConfirmation({ state: "confirmed", receipt });
     onConfirmed();
   }
 
-  async function readQuote(expectedSnapshot?: string) {
+  async function readQuote(expectedSnapshot?: string, background = false) {
     if (activeRequest.current) return;
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
-    setAcknowledged(false);
-    if (expectedSnapshot) setConfirmation({ state: "checking", snapshot: expectedSnapshot });
-    else {
+    const attempted = getQuoteAttempt(attemptKey) ?? (expectedSnapshot || confirmation.state === "uncertain" ? "confirm" : undefined);
+    if (attempted === "confirm") setConfirmation({ state: "checking", snapshot: expectedSnapshot });
+    else if (!background) {
       setDecline({ state: "closed" });
       setReason("");
       setView({ state: "loading" });
     }
     try {
       const detail = await fetchQuote(signal);
+      const previous = view.state === "ready" ? view.detail : undefined;
+      if (previous?.review?.snapshot !== detail.review?.snapshot ||
+          previous?.rejectionReview !== detail.rejectionReview || previous?.quote.status !== detail.quote.status) {
+        setAcknowledged(false);
+        setDecline({ state: "closed" });
+        setReason("");
+      }
+      setStale(false);
       setView({ state: "ready", detail });
-      if (!expectedSnapshot) setConfirmation({ state: "idle" });
-      else if (detail.confirmation?.snapshot === expectedSnapshot && detail.confirmation.orderId === orderId && detail.confirmation.quoteId === quote.id) {
+      if (attempted === "confirm" && detail.confirmation && (!expectedSnapshot || detail.confirmation.snapshot === expectedSnapshot)) {
         markConfirmed(detail.confirmation);
-      } else setConfirmation({ state: "uncertain", snapshot: expectedSnapshot });
+      } else if (attempted === "confirm" && (detail.review || detail.confirmation)) {
+        setConfirmation({ state: "uncertain", snapshot: expectedSnapshot });
+      } else if (attempted === "decline" && detail.rejectionReview) {
+        setDecline({ state: "check", message: declineUncertain });
+      } else {
+        setQuoteAttempt(attemptKey);
+        setConfirmation({ state: "idle" });
+        if (attempted === "decline") setDecline({ state: "closed" });
+      }
     } catch (error) {
       if (signal.aborted) return;
-      if (expectedSnapshot) setConfirmation({ state: "uncertain", snapshot: expectedSnapshot });
+      if (error instanceof QuoteRequestError && [401, 403, 404, 410].includes(error.status)) {
+        setDecline({ state: "closed" });
+        setReason("");
+        setAcknowledged(false);
+        setConfirmation({ state: "idle" });
+        setView({ state: "error", message: error.message });
+        onConfirmed();
+      } else if (attempted === "confirm") setConfirmation({ state: "uncertain", snapshot: expectedSnapshot });
+      else if (background) setStale(true);
       else setView({ state: "error", message: error instanceof QuoteRequestError ? error.message : unavailable });
     } finally {
-      activeRequest.current = null;
+      if (activeRequest.current === controller) activeRequest.current = null;
     }
   }
 
   async function confirmQuote(snapshot: string) {
-    if (activeRequest.current || !acknowledged || confirmation.state !== "idle" || decline.state !== "closed") return;
+    if (activeRequest.current || stale || writesBlocked || !acknowledged || confirmation.state !== "idle" || decline.state !== "closed") return;
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
     setConfirmation({ state: "sending" });
+    setQuoteAttempt(attemptKey, "confirm");
+    onWriting?.(true);
     setAcknowledged(false);
     try {
       const response = await fetch("/api/account/orders", {
@@ -183,9 +162,11 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderId, quoteId: quote.id, quoteVersion: quote.versionNo, snapshot, acknowledged: true }),
       });
-      const payload: unknown = await response.json();
+      const payload: unknown = await response.json().catch(() => undefined);
       signal.throwIfAborted();
       if (!response.ok && [400, 401, 403, 404, 409].includes(response.status)) {
+        setQuoteAttempt(attemptKey);
+        if ([401, 403, 404].includes(response.status)) { setView({ state: "error", message: unavailable }); onConfirmed(); }
         setConfirmation({ state: "error", message: errorSchema.safeParse(payload).data?.error ?? unavailable });
         return;
       }
@@ -197,26 +178,35 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
       if (!signal.aborted) setConfirmation({ state: "uncertain", snapshot });
     } finally {
       activeRequest.current = null;
+      onWriting?.(false);
     }
   }
 
   async function declineQuote(snapshot: string) {
-    if (activeRequest.current || decline.state !== "editing" || confirmation.state !== "idle") return;
+    if (activeRequest.current || stale || writesBlocked || decline.state !== "editing" || confirmation.state !== "idle") return;
     const input = finalQuoteRejectionInput.safeParse({ orderId, quoteId: quote.id, quoteVersion: quote.versionNo, snapshot, reason });
     if (!input.success) return;
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
     setDecline({ state: "sending" });
+    setQuoteAttempt(attemptKey, "decline");
+    onWriting?.(true);
     try {
       const response = await fetch("/api/account/orders/quote-rejection", {
         method: "POST", signal, credentials: "same-origin", cache: "no-store", redirect: "error",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(input.data),
       });
-      const payload: unknown = await response.json();
+      const payload: unknown = await response.json().catch(() => undefined);
       signal.throwIfAborted();
       if (!response.ok) {
-        setDecline({ state: "check", message: errorSchema.safeParse(payload).data?.error ?? declineUncertain });
+        const message = errorSchema.safeParse(payload).data?.error ?? declineUncertain;
+        if ([401, 403, 404, 410].includes(response.status)) {
+          setView({ state: "error", message });
+          setDecline({ state: "closed" });
+          setReason("");
+          onConfirmed();
+        } else setDecline({ state: "check", message });
         return;
       }
       const { orderId: savedOrder, quoteId: savedQuote, ...rejection } = finalQuoteRejectionReceipt.parse(payload);
@@ -226,11 +216,13 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
       } });
       setReason("");
       setDecline({ state: "closed" });
+      setQuoteAttempt(attemptKey);
       onConfirmed();
     } catch {
       if (!signal.aborted) setDecline({ state: "check", message: declineUncertain });
     } finally {
       activeRequest.current = null;
+      onWriting?.(false);
     }
   }
 
@@ -249,20 +241,26 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
     <div className="min-w-0 wrap-anywhere">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 text-sm">
-          <p className="font-medium">{label(quote.quoteType)} quote {quote.quoteNo} · Version {quote.versionNo}</p>
-          <p className="mt-1 text-ring-primary/75">{money.format(quote.totalAmount)} · {label(status)}</p>
+          <h2 ref={quoteTitle} tabIndex={-1} className="font-semibold">{label(quote.quoteType)} quote {quote.quoteNo} · Version {quote.versionNo}</h2>
+          <p className="mt-1 text-ring-primary/75">{detail ? label(status) : `${money.format(quote.totalAmount)} · ${label(status)}`}</p>
           <p className="mt-1 text-ring-primary/75">
             {quote.issuedAt ? "Issued" : "Created"} <time dateTime={recordedAt}>{formatTime.format(new Date(recordedAt))}</time> (Vietnam time)
           </p>
         </div>
-        <button type="button" className={`${buttonClass} disabled:cursor-default disabled:opacity-60`}
-          disabled={view.state === "loading" || waiting || requiresStatusCheck} onClick={() => void readQuote()}
+        <button type="button" className={dedicated ? actionClass : buttonClass}
+          disabled={view.state === "loading" || waiting || requiresStatusCheck} onClick={() => void readQuote(undefined, view.state === "ready")}
           aria-label={`${actionLabel} for ${quote.quoteNo}, version ${quote.versionNo}`}>
           {actionLabel}
         </button>
       </div>
       <div aria-busy={view.state === "loading"}>
-        {view.state === "loading" && <p className="mt-2 text-sm" role="status">Loading quote details…</p>}
+        {stale && <p role="alert" className="text-sm text-customer-error">Refresh this quote before making changes.</p>}
+        {view.state === "loading" && <div className="mt-3 grid gap-3 border-y border-customer-border/35 py-4" role="status">
+          <span className="sr-only">Loading quote details…</span>
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-5 w-1/2" />
+          <Skeleton className="h-8 w-36 justify-self-end" />
+        </div>}
         {view.state === "error" && <p className="mt-2 text-sm text-red-800" role="alert">{view.message}</p>}
         {detail && <QuoteBreakdown detail={detail} />}
       </div>
@@ -274,42 +272,53 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
               onChange={(event) => setAcknowledged(event.target.checked)} />
             I approve this final quote and ring configuration
           </label>
-          <button type="button" className={`${buttonClass} justify-self-start disabled:cursor-default disabled:opacity-60`}
-            disabled={!acknowledged || waiting} onClick={() => void confirmQuote(review.snapshot)}>
+          <Button type="button" variant="customer-primary" size="customer" className="justify-self-start"
+            pending={confirmation.state === "sending"} pendingLabel="Confirming final quote…"
+            disabled={stale || writesBlocked || !acknowledged || waiting} onClick={() => void confirmQuote(review.snapshot)}>
             Confirm final quote
-          </button>
+          </Button>
         </div>
       )}
       {rejectionReview && decline.state === "closed" && (
-        <button type="button" className={`${buttonClass} mt-3`} onClick={() => {
+        <button ref={declineTrigger} type="button" disabled={stale || writesBlocked || waiting} className={`${actionClass} mt-3`} onClick={() => {
           setAcknowledged(false);
           setDecline({ state: "editing" });
         }}>Decline final quote</button>
       )}
-      {rejectionReview && (decline.state === "editing" || decline.state === "sending") && (
-        <form className="mt-4 grid min-w-0 gap-3 border-t border-ring-primary/12 pt-4 text-sm" aria-busy={waiting}
+      <Dialog open={Boolean(rejectionReview && (decline.state === "editing" || decline.state === "sending"))}
+        onOpenChange={(open) => { if (!open && !waiting) { setReason(""); setDecline({ state: "closed" }); } }}>
+        {rejectionReview && <DialogContent appearance="customer" showCloseButton={!waiting}
+          onOpenAutoFocus={(event) => { event.preventDefault(); reasonField.current?.focus(); }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            requestAnimationFrame(() => (declineTrigger.current ?? quoteTitle.current)?.focus());
+          }}>
+        <DialogTitle>Decline this quote?</DialogTitle>
+        <DialogDescription>{quote.quoteNo} · Version {quote.versionNo}. Your order will remain open while Memora reviews your feedback.</DialogDescription>
+        <form className="grid min-w-0 gap-3 text-sm" aria-busy={waiting}
           onSubmit={(event) => {
             event.preventDefault();
             void declineQuote(rejectionReview);
           }}>
-          <p>The order stays open so the atelier can review your feedback.</p>
           <label className="grid min-w-0 gap-1 font-medium">
             Reason for declining
             <textarea ref={reasonField} required maxLength={1000} rows={3} value={reason} disabled={waiting}
               onChange={(event) => setReason(event.target.value)}
               className="w-full min-w-0 rounded-xl border border-ring-primary/30 bg-transparent px-3 py-2" />
           </label>
+          <p className="text-xs text-customer-muted">{reason.length}/1000</p>
+          {stale && <p role="alert">Refresh the quote to continue.</p>}
           <div className="flex flex-wrap gap-2">
-            <button className={`${buttonClass} disabled:opacity-60`} type="submit" disabled={waiting || !reason.trim()}>
-              {waiting ? "Declining…" : "Confirm decline"}
-            </button>
-            <button className={buttonClass} type="button" disabled={waiting} onClick={() => {
+            <Button type="submit" variant="customer-primary" size="customer" disabled={stale || writesBlocked || !reason.trim()}
+              pending={waiting} pendingLabel="Sending…">Send feedback</Button>
+            <button className={actionClass} type="button" disabled={waiting} onClick={() => {
               setReason("");
               setDecline({ state: "closed" });
             }}>Back to quote</button>
           </div>
         </form>
-      )}
+        </DialogContent>}
+      </Dialog>
       {decline.state === "check" && <p role="alert" className="mt-3 text-sm text-red-800">{decline.message}</p>}
       {detail?.rejection && (
         <div className="mt-3 space-y-1 text-sm" role="status">
@@ -323,17 +332,20 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed }: 
       {requiresStatusCheck && (
         <div className="mt-3 grid justify-items-start gap-2 text-sm">
           <p role="status">{waiting ? "Checking confirmation status…" : uncertain}</p>
-          <button type="button" className={`${buttonClass} disabled:opacity-60`} disabled={waiting}
+          <button type="button" className={actionClass} disabled={waiting}
             onClick={() => void readQuote(confirmation.snapshot)}>Check confirmation status</button>
         </div>
       )}
       {receipt && !requiresStatusCheck && (
         <p className="mt-3 text-sm" role="status">
           <span className="block font-semibold">Final quote confirmed.</span>
-          {receipt.orderStatus === finalQuoteAwaitingP2 ? "Check Next payment for the amount due before production."
+          {receipt.orderStatus === finalQuoteAwaitingP1 ? "Review the initial payment from your order."
+            : receipt.orderStatus === finalQuoteAwaitingP2 ? "Review the production payment from your order."
             : receipt.orderStatus === finalQuoteAwaitingConfirmation ? "Production authorization is pending." : label(receipt.orderStatus)}
         </p>
       )}
+      {dedicated && !requiresStatusCheck && (receipt?.orderStatus === finalQuoteAwaitingP1 || receipt?.orderStatus === finalQuoteAwaitingP2) &&
+        <button type="button" className={`${buttonClass} mt-3`} onClick={() => openOrderTask("payment")}>Review payment</button>}
       {receipt?.orderStatus === finalQuoteAwaitingConfirmation && authorizationSnapshot && !requiresStatusCheck && (
         <RetryProductionAuthorization key={receipt.confirmationId} scope="account" receipt={receipt} quoteVersion={quote.versionNo}
           snapshot={authorizationSnapshot} buttonClass={buttonClass} onAuthorized={markConfirmed} onCheckStatus={() => void readQuote()} />

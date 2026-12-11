@@ -1,0 +1,176 @@
+.section {
+  --editor-border: color-mix(in srgb, var(--color-ring-primary) 16%, transparent);
+}
+
+.workspace {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--editor-border);
+  border-radius: 1.125rem;
+  background: var(--color-customer-surface);
+}
+
+.mobileSwitch {
+  display: flex;
+  width: fit-content;
+  gap: .25rem;
+  margin-bottom: .65rem;
+  padding: .25rem;
+  border-radius: .7rem;
+  background: var(--color-ring-background-warm);
+}
+
+.mobileSwitch button {
+  border-color: transparent;
+  background: transparent;
+}
+
+.mobileSwitch button[aria-pressed="true"] {
+  border-color: var(--editor-border);
+  background: var(--color-customer-surface);
+}
+
+.stage {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  justify-items: center;
+  align-content: start;
+  gap: .5rem;
+  padding: .65rem;
+  color: #f6ead8;
+  background: radial-gradient(ellipse at 48% 14%, #304643 0%, #192e32 52%, #102226 100%);
+}
+
+.stageTools {
+  display: flex;
+  width: 100%;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .35rem .75rem;
+  padding-inline: .3rem;
+}
+
+.stageTools button {
+  border: 1px solid #ad987a75;
+  color: #faf0e1;
+  text-decoration: none;
+}
+
+.stageTools button:hover { background: #354948; }
+.stageTools button[aria-pressed="true"] { background: #efe2cb; color: #15292b; }
+.stageTools button:focus-visible { outline: 2px solid #efdbab; outline-offset: 2px; }
+
+.art {
+  position: relative;
+  width: min(100%, 25rem);
+  min-width: 0;
+  overflow: hidden;
+  border-radius: .24rem;
+  outline: 1px solid #94744840;
+  background: var(--color-ring-background-warm);
+  box-shadow: 0 .5rem 1.3rem #57483229;
+}
+
+.artImage {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.panel {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--color-customer-surface);
+}
+
+.panelBody {
+  padding: 1.15rem clamp(1rem, 3vw, 2rem);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem .75rem;
+  border-top: 1px solid var(--editor-border);
+  padding: .75rem clamp(1rem, 3vw, 2rem);
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--editor-border);
+  border-radius: .65rem;
+  background: var(--color-ring-background);
+  padding: .68rem .75rem;
+  color: var(--color-ring-primary);
+  resize: vertical;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.field:focus-visible {
+  outline: 2px solid var(--color-ring-primary);
+  outline-offset: 2px;
+}
+
+.field[aria-invalid="true"] {
+  border-color: var(--color-customer-error);
+}
+
+@media (min-width: 56rem) and (min-height: 38rem) {
+  .mobileSwitch {
+    display: none;
+  }
+
+  .workspace {
+    --editor-height: clamp(31rem, calc(100svh - 14rem), 47rem);
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr);
+    height: var(--editor-height);
+  }
+
+  .stage {
+    min-height: 0;
+    padding: .65rem .9rem;
+  }
+
+  .art {
+    width: min(100%, calc((var(--editor-height) - 4.05rem) * .75));
+    align-self: center;
+  }
+
+  .panel {
+    border-left: 1px solid var(--editor-border);
+  }
+
+  .panelBody {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (max-width: 55.99rem), (max-height: 37.99rem) {
+  .workspace[data-mobile-view="editor"] > .stage {
+    /* Keep the poster measurable so text fit is checked while editing. */
+    position: absolute;
+    inset: 0 0 auto;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .workspace[data-mobile-view="preview"] > .panel {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field {
+    transition: none;
+  }
+}

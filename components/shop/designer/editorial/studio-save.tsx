@@ -1,0 +1,154 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Bookmark, Check, HardDrive } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { gsap, useGSAP } from "@/lib/gsap-setup";
+import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { guestOrderSyncPath } from "@/lib/guest-order-sync";
+
+const saveClass = "min-w-11 gap-1.5 px-2.5 shadow-none motion-safe:hover:-translate-y-px motion-safe:transition-transform motion-safe:duration-180";
+
+export function StudioMutationNotice({ text, checkCart, needsGuestSync }: { text?: string; checkCart: boolean; needsGuestSync?: boolean }) {
+  return <p id={checkCart ? "studio-action-reason" : undefined} role="alert" className="mb-3 text-sm leading-snug text-customer-error">
+    {checkCart ? <>Check your <Link href="/cart" className="font-semibold underline">cart</Link> to confirm the last save.</> : text}
+    {needsGuestSync && <> <Link href={guestOrderSyncPath} target="_blank" rel="noopener"
+      className="font-semibold underline underline-offset-2">Sync guest orders in a new tab</Link></>}
+  </p>;
+}
+
+export function StudioSaveMenu({ edit, busy, blocked, clean, draftBlocked, saved, keptOnDevice, repair, onLocal, onCart }: {
+  edit: boolean; busy: boolean; blocked?: string; clean?: boolean; draftBlocked?: boolean; saved: boolean;
+  keptOnDevice?: boolean;
+  repair?: { label: string; run: () => void; movesFocus?: boolean };
+  onLocal: () => void; onCart: () => void;
+}) {
+  const label = edit ? (clean ? "Saved" : "Save changes") : "Save design";
+  const [open, setOpen] = useState(false);
+  const movingToField = useRef(false);
+  const editRecovery = Boolean(edit && blocked && !clean);
+  if (open && !editRecovery) setOpen(false);
+  const trigger = <Button type="button" variant="customer-secondary" size="customer" className={`${saveClass} ${edit ? "min-[1050px]:min-w-32" : ""}`}
+    pending={busy} pendingLabel={<span className="hidden min-[1050px]:inline">Saving…</span>}
+    aria-label={busy ? "Saving design" : label} aria-description={clean ? blocked : undefined}
+    title={blocked ?? (keptOnDevice ? "Saved on this device" : label)} disabled={edit && clean}
+    onClick={edit && !editRecovery ? (event) => { event.preventDefault(); onCart(); } : undefined}>
+    {saved ? <Check aria-hidden className="motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-160" />
+      : keptOnDevice ? <HardDrive aria-hidden /> : <Bookmark aria-hidden />}
+    <span className="hidden min-[1050px]:inline">{edit ? label : "Save"}</span>
+  </Button>;
+  if (edit) return <Popover open={open && editRecovery} onOpenChange={setOpen}>
+    <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+    <PopoverContent motion="slide" align="end" aria-label="Save changes"
+      onCloseAutoFocus={(event) => {
+        if (movingToField.current) event.preventDefault();
+        movingToField.current = false;
+      }}
+      className="w-[min(19rem,calc(100vw-1.5rem))] rounded-(--radius-action) border border-customer-border/35 bg-customer-surface p-3 shadow-sm">
+      <PopoverTitle>Save changes</PopoverTitle>
+      <PopoverDescription role="status">{blocked}</PopoverDescription>
+      {repair && <Button type="button" variant="customer-secondary" size="customer" className="w-fit" onClick={() => {
+        movingToField.current = Boolean(repair.movesFocus);
+        setOpen(false);
+        repair.run();
+      }}>{repair.label}</Button>}
+      {!draftBlocked && <Button type="button" variant="customer-tertiary" size="customer" className="w-fit px-2" onClick={() => {
+        setOpen(false);
+        onLocal();
+      }}>Keep draft on this device</Button>}
+    </PopoverContent>
+  </Popover>;
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-[min(19rem,calc(100vw-1.5rem))] p-2">
+      <DropdownMenuItem className="min-h-11" disabled={draftBlocked} onSelect={onLocal}>Save draft on this device</DropdownMenuItem>
+      <DropdownMenuItem className="min-h-11" disabled={Boolean(blocked)} onSelect={onCart}>Save to cart</DropdownMenuItem>
+      {blocked && <p className="px-2 pt-1 pb-2 text-xs leading-relaxed text-shop-muted">{blocked}</p>}
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
+export function StudioResumeNotice({ busy, error, changedRevision, onResume, onFresh }: {
+  busy: boolean; error?: string; changedRevision?: boolean; onResume: () => void; onFresh: () => void;
+}) {
+  const notice = useRef<HTMLDivElement>(null);
+  useGSAP(() => {
+    if (!prefersReducedMotion()) gsap.from(notice.current, { opacity: 0, y: 4, duration: 0.24,
+      ease: "power2.out", clearProps: "opacity,transform" });
+  }, { scope: notice });
+  return <div ref={notice} className="mb-3 grid gap-1 border-y border-ring-primary/15 bg-ring-background-warm/50 px-3 py-2">
+    <h3 className="font-serif text-xl">Resume your design?</h3>
+    <p className="text-sm leading-snug text-shop-muted">{changedRevision
+      ? "Your cart design has changed. Review the current version before resuming the draft on this device."
+      : "You have an unfinished draft on this device."}</p>
+    {error && <p role="alert" className="text-sm text-customer-error">{error}</p>}
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="button" variant="editorial-ivory" size="customer" pending={busy}
+        pendingLabel="Checking…" onClick={onResume}>Resume</Button>
+      <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onFresh}>Start fresh</Button>
+    </div>
+  </div>;
+}
+
+export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDraft, onClose, onCart, onDraft, onDiscard, onCheckCart, restoreFocus }: {
+  open: boolean; mode: "complete" | "unfinished" | "edit" | "unknown"; busy: boolean; error?: string; canSave: boolean;
+  canKeepDraft: boolean;
+  onClose: () => void; onCart: () => void; onDraft: () => void; onDiscard: () => void; onCheckCart: () => void; restoreFocus: () => void;
+}) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const edit = mode === "edit";
+  const heading = edit ? (canSave ? "Save your changes?" : "Keep your unfinished changes?") : mode === "unknown" ? "Check your cart" :
+    mode === "complete" ? "Keep your design?" : "Keep your unfinished design?";
+  const description = edit ? (canSave ? "Save this design before leaving Studio." : "Review your selections before updating this ring in your cart.")
+    : mode === "unknown" ? "A save needs to be checked in your cart. Your work can stay on this device while you check."
+      : mode === "complete" ? "You've made changes to your ring. Save your design before leaving so you can return to it later."
+        : "Your design isn't ready for the cart yet. Keep a draft on this device and finish it later.";
+  return <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
+    <DialogContent appearance="customer" showCloseButton={false}
+      overlayClassName="supports-backdrop-filter:backdrop-blur-none data-open:duration-180 data-closed:duration-150"
+      className="data-open:slide-in-from-bottom-1 data-open:zoom-in-[.985] data-open:duration-200 ease-out data-closed:duration-150 motion-reduce:animate-none"
+      onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus(); }}
+      onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}
+      onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
+      onPointerDownOutside={(event) => { if (busy) event.preventDefault(); }}>
+      <DialogTitle ref={title} tabIndex={-1} className="font-serif text-3xl leading-tight">{heading}</DialogTitle>
+      <DialogDescription className="text-sm leading-relaxed text-shop-muted">{description}</DialogDescription>
+      {error && <p role="alert" className="text-sm leading-relaxed text-customer-error">{error}</p>}
+      <div className="grid justify-items-start gap-2">
+        {canSave ? <Button type="button" variant="editorial-midnight" size="customer" pending={busy} pendingLabel="Saving…" onClick={onCart}>
+          {edit ? "Save changes & leave" : "Save to cart & leave"}
+        </Button> : mode === "unknown" ? <Button type="button" variant="editorial-midnight" size="customer" onClick={onCheckCart}>
+          Keep draft & check cart
+        </Button> : canKeepDraft && <Button type="button" variant="editorial-midnight" size="customer" onClick={onDraft}>Keep draft & leave</Button>}
+        {canSave && canKeepDraft && <Button type="button" variant="customer-secondary" size="customer" disabled={busy}
+          onClick={onDraft}>Keep draft on this device</Button>}
+        <div className="flex flex-wrap gap-x-2">
+          <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onClose}>Continue editing</Button>
+          {mode !== "unknown" && <Button type="button" variant="customer-tertiary" size="customer" disabled={busy}
+            onClick={onDiscard}>{edit ? "Discard changes" : "Leave without saving"}</Button>}
+        </div>
+      </div>
+    </DialogContent>
+  </Dialog>;
+}
+
+export function StudioFreshDialog({ open, uncertain, onClose, onConfirm }: {
+  open: boolean; uncertain?: boolean; onClose: () => void; onConfirm: () => void;
+}) {
+  return <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+    <DialogContent appearance="customer">
+      <DialogTitle className="font-serif text-3xl">Start a fresh design?</DialogTitle>
+      <DialogDescription className="text-shop-muted">{uncertain
+        ? "Check your cart for the previous save first. Starting fresh removes the unfinished draft on this device."
+        : "This removes the unfinished draft on this device. Rings already saved in your cart stay there."}</DialogDescription>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="editorial-ivory" size="customer" onClick={onConfirm}>Start fresh</Button>
+        <Button type="button" variant="customer-tertiary" size="customer" onClick={onClose}>Keep draft</Button>
+      </div>
+    </DialogContent>
+  </Dialog>;
+}

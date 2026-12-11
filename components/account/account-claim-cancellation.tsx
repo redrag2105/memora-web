@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import {
@@ -24,6 +26,7 @@ export function AccountClaimCancellation({ summary, cancellation, page, listStat
   onAttempt: (active: boolean) => void;
   onOutcome: (result: ClaimCancellationOutcome) => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<string>();
   const attempt = useRef<{ requestId: string; snapshot: string } | null>(null);
@@ -36,7 +39,7 @@ export function AccountClaimCancellation({ summary, cancellation, page, listStat
   }, [onAttempt]);
 
   async function cancel() {
-    if (active.current) return;
+    if (active.current || writesBlocked) return;
     const confirmed = attempt.current ?? (cancellation && { requestId: crypto.randomUUID(), ...cancellation });
     if (!confirmed) return;
     attempt.current = confirmed;
@@ -85,7 +88,7 @@ export function AccountClaimCancellation({ summary, cancellation, page, listStat
       {pending ? <p role="status" className="mt-2 text-sm">Checking cancellation…</p> : feedback ? (
         <>
           <p role="alert" className="mt-2 text-sm">{feedback}</p>
-          <button type="button" className={`${buttonClass} mt-3`} onClick={() => void cancel()}>Try cancellation again</button>
+          <button type="button" className={`${buttonClass} mt-3`} disabled={writesBlocked} onClick={() => void cancel()}>Try cancellation again</button>
         </>
       ) : (
         <>
@@ -99,7 +102,7 @@ export function AccountClaimCancellation({ summary, cancellation, page, listStat
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Keep claim</AlertDialogCancel>
-                <AlertDialogAction variant="destructive" onClick={() => void cancel()}>Confirm cancellation</AlertDialogAction>
+                <AlertDialogAction variant="customer-destructive" disabled={writesBlocked} onClick={() => void cancel()}>Confirm cancellation</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>

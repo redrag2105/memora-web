@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { MemoryCard } from "./memory-cards.ts";
 import { memoryPhotoGallery, memoryPhotoKeyType } from "./memory-photo.ts";
+import { memoryMediaItemsSchema } from "./memory-media.ts";
+import { memoryTemplate, upstreamMemorySignature } from "./memory-templates.ts";
 
 const title = z.string().max(400).refine((value) => [...value].length <= 200).optional();
 const text = z.string().min(1).max(32_000).refine((value) => value.trim().length > 0);
@@ -14,6 +16,7 @@ const maximumItems = 200;
 export const memoryNotesSchema = z.object({
   cardId: z.uuid(), notes: z.array(noteSchema).max(maximumItems), expiresAt: z.int().positive().optional(), edit: editSchema.optional(),
   photos: memoryPhotoGallery.optional(),
+  media: memoryMediaItemsSchema.optional(),
 });
 export const memoryNoteEditInput = editSchema.extend({ cardId: z.uuid().transform((value) => value.toLowerCase()), title, text }).strict();
 export type MemoryNote = z.infer<typeof noteSchema>;
@@ -32,6 +35,7 @@ const itemSchema = z.object({
 });
 const upstreamResponse = z.object({ data: z.object({
   cardId: z.uuid(), items: z.array(itemSchema).max(maximumItems).default([]), revision: revision.optional().catch(undefined),
+  template: memoryTemplate.extend({ signatureArtwork: upstreamMemorySignature.optional().catch(undefined) }).nullish().catch(undefined),
 }) });
 const updateReceipt = z.object({ statusCode: z.literal(200), data: z.object({
   revision, success: z.literal(true), items: z.array(itemSchema).min(1).max(maximumItems),
@@ -51,7 +55,9 @@ export function readMemoryContents(input: unknown, cardId: string) {
     .filter((item) => item.contentType === "TEXT" && item.status === "ACTIVE")
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((item) => ({ id: item.id, title: item.title ?? undefined, text: item.textContent }));
-  return { items: data.items, revision: data.revision, view: memoryNotesSchema.parse({ cardId, notes }) };
+  const { signatureArtwork, ...template } = data.template ?? {};
+  return { items: data.items, revision: data.revision, template: data.template ? memoryTemplate.parse(template) : data.template,
+    signatureArtwork, view: memoryNotesSchema.parse({ cardId, notes }) };
 }
 
 export function readMemoryNotes(input: unknown, cardId: string) {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useLayoutEffect, useEffect, useState } from "react";
+import React, { useRef, useEffect, useState } from "react";
 import type Lenis from "lenis";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useCipherAnimations } from "./use-cipher-animations";
@@ -20,29 +20,8 @@ export default function LandingOrchestrator() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [lenis, setLenis] = useState<Lenis | null>(null);
 
-  useLayoutEffect(() => {
-    if (typeof window !== "undefined") {
-      window.history.scrollRestoration = "manual";
-      window.scrollTo(0, 0);
-      document.documentElement.scrollTop = 0;
-      document.body.scrollTop = 0;
-      // Clear any overflow lock left by collection / page-transition races.
-      document.body.style.removeProperty("overflow");
-      document.documentElement.style.removeProperty("overflow");
-    }
-  }, []);
-
   useEffect(() => {
-    window.history.scrollRestoration = "manual";
-    window.scrollTo(0, 0);
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
-    document.body.style.removeProperty("overflow");
-    document.documentElement.style.removeProperty("overflow");
-    ScrollTrigger.clearScrollMemory("manual");
-
     const smoothScroll = createSmoothScroll();
-    smoothScroll.lenis.scrollTo(0, { immediate: true, force: true });
     const lenisStateId = window.setTimeout(
       () => setLenis(smoothScroll.lenis),
       0,
@@ -132,7 +111,7 @@ export default function LandingOrchestrator() {
         </div>
         <SectionMemory />
         <SectionMemoraEngraving />
-        <SiteFooter className="relative border-t-0" />
+        <SiteFooter landing className="relative border-t-0" />
       </div>
     </LenisContext.Provider>
   );

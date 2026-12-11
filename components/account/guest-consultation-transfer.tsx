@@ -40,7 +40,7 @@ export function GuestConsultationTransfer({ refresh, className, buttonClass }: {
       if (action === "check") {
         const readProof = () => fetch(accountPath, { ...fetchOptions, signal });
         let accountResponse = await readProof();
-        if (accountResponse.status === 401 && (await accountClient.session()).state === "signed-in") {
+        if (accountResponse.status === 401 && (await accountClient.recoverSession()).state === "signed-in") {
           signal.throwIfAborted();
           accountResponse = await readProof();
         }
@@ -74,6 +74,7 @@ export function GuestConsultationTransfer({ refresh, className, buttonClass }: {
         setFeedback({ message: `${count} ${count === 1 ? "conversation moved" : "conversations moved"} to your account.` });
         getAccountSessionChannel()?.postMessage(consultationOwnerChanged);
         getGuestSessionChannel()?.postMessage(consultationOwnerChanged);
+        window.dispatchEvent(new Event(consultationOwnerChanged));
         await refresh();
       }
     } catch {

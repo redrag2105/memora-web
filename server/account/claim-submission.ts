@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { z } from "zod";
 import { canStartOrderClaim, matchesNewClaim, newClaimInput, newClaimReceiptEnvelope } from "../../lib/account-claim-submission.ts";
 import { readAccountOrderDetail, readOrderRings } from "../../lib/account-orders.ts";
@@ -30,7 +31,7 @@ export async function submitOrderClaim(request: Request, audience: ClaimAudience
   const fetchOptions = { cache: "no-store", credentials: "omit", redirect: "error", signal } as const;
 
   try {
-    const selected = await fetch(`${config.baseUrl}/orders/${body.orderId}`, { ...fetchOptions, method: "GET", headers });
+    const selected = await fetchFromGateway(`${config.baseUrl}/orders/${body.orderId}`, { ...fetchOptions, method: "GET", headers });
     if (selected.status !== 200) {
       void selected.body?.cancel().catch(() => undefined);
       if (selected.status === 401) return json({ error: signIn }, 401);
@@ -50,7 +51,7 @@ export async function submitOrderClaim(request: Request, audience: ClaimAudience
     // Commerce supplies our fresh exact ring. Operations checks the sale proof and
     // compares a replay with the persisted actor and immutable submission fingerprint.
     headers.set("Content-Type", "application/json");
-    const submission = await fetch(`${config.baseUrl}/claims`, { ...fetchOptions, method: "POST", headers, body: JSON.stringify(body) });
+    const submission = await fetchFromGateway(`${config.baseUrl}/claims`, { ...fetchOptions, method: "POST", headers, body: JSON.stringify(body) });
     if (submission.status === 409) {
       const message = conflictMessage.safeParse(await submission.json().catch(() => null)).data?.message;
       return json({ error: message?.startsWith("OPEN_CLAIM_EXISTS:") ? "This ring already has an open claim. View your claims." : changed }, 409);

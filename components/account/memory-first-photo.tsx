@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { buttonVariants } from "@/components/ui/button";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { accountClient, withAccountSessionLock } from "@/lib/account-client";
@@ -11,7 +12,7 @@ const failure = z.object({ error: z.string().min(1).max(250) });
 const unavailable = "Photos are temporarily unavailable. Check the card again.";
 const uncertain = "The photo could not be confirmed. Check the card before trying again.";
 const formClass = "mt-3 grid min-w-0 max-w-md gap-3";
-const buttonClass = "w-fit cursor-pointer text-left font-semibold underline underline-offset-4 focus-visible:outline-2 disabled:cursor-default disabled:opacity-60";
+const buttonClass = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit" });
 
 export function MemoryFirstPhoto({ cardId }: { cardId: string }) {
   const title = useId();
@@ -43,7 +44,7 @@ export function MemoryFirstPhoto({ cardId }: { cardId: string }) {
     try {
       let response = await (writing ? withAccountSessionLock(send) : send());
       if (!writing && response.status === 401) {
-        const session = await accountClient.session();
+        const session = await accountClient.recoverSession();
         signal.throwIfAborted();
         if (session.state === "signed-in") response = await send();
       }

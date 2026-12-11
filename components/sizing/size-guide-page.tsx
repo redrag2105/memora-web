@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import {
   SIZE_METRICS,
@@ -12,6 +12,7 @@ import { MemoraLogo } from "@/components/ui/memora-logo";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 
 type MeasureMode = "diameter" | "circumference";
 
@@ -50,7 +51,7 @@ export function SizeGuidePage() {
   const matchRow = match ? SIZE_ROWS.find((row) => row.size === match) : null;
 
   return (
-    <main className="relative min-h-dvh overflow-x-clip bg-ring-background text-ring-primary">
+    <main className="relative min-h-dvh overflow-x-clip bg-ring-background pt-16 text-ring-primary">
       <div
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_45%_at_12%_0%,rgba(255,252,246,0.9),transparent_58%),radial-gradient(ellipse_55%_40%_at_88%_8%,rgba(201,173,122,0.12),transparent_62%),linear-gradient(180deg,#fbf8f2_0%,#f4efe6_42%,#efe8dc_100%)]"
         aria-hidden
@@ -100,6 +101,7 @@ export function SizeGuidePage() {
 
       {/* Methods */}
       <section
+        id="how-to-measure"
         className="relative z-10 border-t border-ring-primary/10 px-[clamp(1.25rem,5vw,4.5rem)] py-[clamp(3.5rem,8vw,5.5rem)]"
         aria-label="How to measure"
       >
@@ -339,20 +341,14 @@ export function SizeGuidePage() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/collection"
-              className={cn(
-                tw.btnPrimary,
-                "inline-flex items-center gap-2 px-7 py-3.5 text-[11px] tracking-[0.32em] md:text-xs",
-              )}
+              className={buttonVariants({ variant: "customer-primary", size: "customer-lg" })}
             >
               Collection
               <ArrowUpRight className="size-4" strokeWidth={1.7} aria-hidden />
             </Link>
             <Link
               href="/#atelier"
-              className={cn(
-                tw.btnOutline,
-                "inline-flex px-7 py-3.5 text-[11px] tracking-[0.32em] md:text-xs",
-              )}
+              className={buttonVariants({ variant: "customer-secondary", size: "customer-lg" })}
             >
               Find an atelier
             </Link>
@@ -360,7 +356,7 @@ export function SizeGuidePage() {
         </div>
       </section>
 
-      <SiteFooter curveFill="#f4efe6" />
+      <SiteFooter curveSilk />
     </main>
   );
 }

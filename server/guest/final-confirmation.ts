@@ -8,10 +8,6 @@ type Read = (path: string) => Promise<unknown>;
 type ConfirmableGuest = GuestOrderAccess & { identityId: string };
 type Review = NonNullable<ReturnType<typeof reviewFinalQuote>>;
 
-export function guestFinalQuoteConfirmationEnabled() {
-  return process.env.MEMORA_GUEST_FINAL_QUOTE_CONFIRMATION === "true";
-}
-
 export function hasGuestConfirmationIdentity(session: GuestOrderAccess): session is ConfirmableGuest {
   return Boolean(session.identityId);
 }

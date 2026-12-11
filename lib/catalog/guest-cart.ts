@@ -4,6 +4,7 @@ import { checkoutTicket } from "./cart-order.ts";
 import { retailCarePlanCode, retailCarePlanQuote } from "./retail-care-plan.ts";
 import { accountCartAddSchema } from "./account-cart.ts";
 import { publicRingPackageSchema } from "./public-catalog.ts";
+import { describeCartDesign, designPreviewSchema } from "./design-thumbnail.ts";
 
 export const guestCartTemplateCode = "BAR_001_SW";
 
@@ -63,8 +64,10 @@ const guestCartItemSchema = z.object({
   standardSize: size,
   targetSize: size,
   estimatedPrice: money.positive(),
+  inStock: z.boolean().optional(),
   maintenancePlan: z.enum(["NONE", retailCarePlanCode]).optional().transform((plan) => plan === retailCarePlanCode ? plan : undefined),
   configuration: configuration.optional(),
+  preview: designPreviewSchema.optional().catch(undefined),
 });
 
 const guestCartReviewSelectionSchema = guestCartItemSchema.pick({
@@ -75,6 +78,7 @@ export const guestCartDuplicateSchema = guestCartReviewSelectionSchema.extend({
 });
 const guestCartReviewSchema = z.strictObject({
   action: z.literal("review"),
+  preview: z.literal(true).optional(),
   cartId: z.uuid(),
   selected: z.array(guestCartReviewSelectionSchema).min(1).max(2)
     .refine((items) => new Set(items.map(({ draftId }) => draftId)).size === items.length),
@@ -84,7 +88,7 @@ export const guestCartPostSchema = z.union([
   guestCartAddSchema, accountCartAddSchema, guestCartDuplicateSchema, guestCartReviewSchema, guestCartAbandonSchema,
 ]);
 
-const upstreamItem = guestCartItemSchema.omit({ configuration: true }).extend({
+const upstreamItem = guestCartItemSchema.omit({ configuration: true, preview: true }).extend({
   // Proto3 omits empty repeated fields and default scalars from the gateway payload.
   gemstoneSelections: z.array(gemstoneSelection).max(64).default([]),
   memoryEnabled: z.boolean().default(false),
@@ -112,7 +116,7 @@ export const guestCartSchema = z.object({
   currency,
   expiresAt: cartExpiry,
 });
-export const guestCartDraftDetailSchema = z.object({ cartId: z.uuid(), item: guestCartItemSchema });
+export const guestCartDraftDetailSchema = z.object({ cartId: z.uuid(), item: guestCartItemSchema.omit({ preview: true }) });
 
 const cartResponse = z.object({
   statusCode: z.literal(200),
@@ -145,7 +149,7 @@ const duplicateResponse = z.object({
 });
 const reviewIssue = z.object({
   draftId,
-  code: z.enum(["PRICE_CHANGED", "REPRICING_FAILED", "DRAFT_NOT_IN_CART"]),
+  code: z.enum(["PRICE_CHANGED", "REPRICING_FAILED", "DRAFT_NOT_IN_CART", "OUT_OF_STOCK"]),
 });
 const reviewResponse = z.object({
   statusCode: z.literal(200),
@@ -159,7 +163,7 @@ const reviewResponse = z.object({
 export const guestCartReviewResultSchema = z.discriminatedUnion("isValid", [
   z.object({ isValid: z.literal(true), totalEstimatedPrice: money.positive(), currency, checkoutQuote: cartCheckoutQuote.optional(),
     checkoutTicket: checkoutTicket.optional() }),
-  z.object({ isValid: z.literal(false), issues: z.array(reviewIssue).min(1) }),
+  z.object({ isValid: z.literal(false), totalEstimatedPrice: money.positive().optional(), issues: z.array(reviewIssue).min(1) }),
 ]);
 
 export const guestCartReceiptSchema = z.object({ draftId, estimatedPrice: money.positive().optional() });
@@ -179,7 +183,8 @@ export function readGuestCart(input: unknown): GuestCart {
   return guestCartSchema.parse({ ...data, items: items.map((item) => {
     const { personalizationPackage, memoryEnabled, gemstoneSelections } = item;
     const custom = personalizationPackage !== "NONE" || memoryEnabled || gemstoneSelections.length > 0;
-    return { ...item, ...(custom && { configuration: { personalizationPackage, memoryEnabled, gemstoneSelections } }) };
+    return { ...item, preview: describeCartDesign(item.templateCode, item.templateVariantId, gemstoneSelections),
+      ...(custom && { configuration: { personalizationPackage, memoryEnabled, gemstoneSelections } }) };
   }) });
 }
 
@@ -237,5 +242,10 @@ export function readGuestCartReview(input: unknown, selected: GuestCartItem[]) {
   }
   const allNone = selected.every(({ configuration }) => !configuration || configuration.personalizationPackage === "NONE");
   const checkoutQuote = result.isValid ? readCartCheckoutQuote(input, selected, allNone) : undefined;
-  return guestCartReviewResultSchema.parse({ ...result, ...(checkoutQuote && { checkoutQuote }) });
+  return guestCartReviewResultSchema.parse({
+    ...result,
+    totalEstimatedPrice: result.isValid || (result.totalEstimatedPrice > 0 && result.issues.every(({ code }) => code === "PRICE_CHANGED"))
+      ? result.totalEstimatedPrice : undefined,
+    ...(checkoutQuote && { checkoutQuote }),
+  });
 }

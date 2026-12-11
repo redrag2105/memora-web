@@ -1,7 +1,7 @@
 import { finalQuoteAwaitingConfirmation, finalQuoteConfirmationInput } from "../../../../../lib/account-final-confirmation.ts";
 import { readFinalQuoteWrite } from "../../../../../server/account/final-confirmation.ts";
 import {
-  guestFinalQuoteConfirmationEnabled, hasGuestConfirmationIdentity, loadGuestQuote, readGuestFinalConfirmation, reviewGuestFinalQuote,
+  hasGuestConfirmationIdentity, loadGuestQuote, readGuestFinalConfirmation, reviewGuestFinalQuote,
 } from "../../../../../server/guest/final-confirmation.ts";
 import {
   GuestOrderUpstreamError, guestOrdersJson as json, guestOrdersRequest, guestOrdersUpstream, readGuestOrdersBody,
@@ -15,7 +15,7 @@ const verify = "Verify your email again to confirm the final quote.";
 
 export async function POST(request: Request) {
   const config = guestOrdersRequest(request);
-  if (!config || !guestFinalQuoteConfirmationEnabled()) return json({ error: unavailable }, 404);
+  if (!config) return json({ error: unavailable }, 404);
   if (!config.sameOrigin || config.url.search) return json({ error: "This request could not be verified." }, 403);
   const { session, baseUrl, secret } = config;
   if (session?.kind !== "access" || !hasGuestConfirmationIdentity(session)) return json({ error: verify }, 401);

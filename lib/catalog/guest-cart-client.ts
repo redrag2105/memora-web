@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { guestCartClaimConflict } from "./cart-claim-conflict.ts";
+import { cartPickerInvalidated, requestAccountCartReload, withGuestCartLock } from "./guest-cart-concurrency.ts";
 import {
   guestCartAbandonReceiptSchema, guestCartDraftDetailSchema, guestCartSchema, guestCartReceiptSchema,
   guestCartReviewResultSchema, type GuestCart, type GuestCartAddSelection, type GuestCartItem,
@@ -8,9 +10,12 @@ const failure = z.object({ code: z.string(), error: z.string().min(1).max(250) }
 
 export class GuestCartRequestError extends Error {
   readonly code: string;
-  constructor(code: string, message: string) {
+  readonly status?: number;
+
+  constructor(code: string, message: string, status?: number) {
     super(message);
     this.code = code;
+    this.status = status;
   }
 }
 
@@ -18,7 +23,9 @@ async function send<T>(
   schema: z.ZodType<T>,
   method: "GET" | "POST" | "PATCH" | "DELETE",
   signal: AbortSignal,
-  { body, search, write = method !== "GET" }: { body?: object; search?: URLSearchParams; write?: boolean } = {},
+  { body, search, write = method !== "GET", serialize = true }: {
+    body?: object; search?: URLSearchParams; write?: boolean; serialize?: boolean;
+  } = {},
 ) {
   const fallback = write
     ? new GuestCartRequestError("uncertain", "The change could not be confirmed. Check the guest cart before trying again.")
@@ -34,17 +41,19 @@ async function send<T>(
     signal.throwIfAborted();
     if (!response.ok) {
       const result = failure.safeParse(payload);
-      if (result.success) throw new GuestCartRequestError(result.data.code, result.data.error);
-      throw fallback;
+      if (result.success) {
+        if (guestCartClaimConflict(result.data.code)) requestAccountCartReload();
+        throw new GuestCartRequestError(result.data.code, result.data.error, response.status);
+      }
+      throw new GuestCartRequestError(fallback.code, fallback.message, response.status);
     }
     const result = schema.safeParse(payload);
     if (!result.success) throw fallback;
     return result.data;
   }
   // GET lazily creates an active cart upstream; serialize normal cart access across tabs.
-  return navigator.locks
-    ? navigator.locks.request("memora-guest-cart", { signal }, request)
-    : request();
+  if (write && typeof window !== "undefined") window.dispatchEvent(new Event(cartPickerInvalidated));
+  return serialize ? withGuestCartLock(signal, request) : request();
 }
 
 export function loadGuestCart(signal: AbortSignal) {
@@ -89,11 +98,11 @@ export async function abandonGuestCart(cartId: string, signal: AbortSignal) {
   }
 }
 
-export function reviewGuestCart(cart: GuestCart, selectedDraftIds: string[], signal: AbortSignal) {
+export function reviewGuestCart(cart: GuestCart, selectedDraftIds: string[], signal: AbortSignal, preview = false) {
   const selected = cart.items.filter(({ draftId }) => selectedDraftIds.includes(draftId))
     .map(({ draftId, templateVariantId, targetSize, estimatedPrice, maintenancePlan, configuration }) =>
       ({ draftId, templateVariantId, targetSize, estimatedPrice, maintenancePlan, configuration }));
   return send(guestCartReviewResultSchema, "POST", signal, {
-    body: { action: "review", cartId: cart.id, selected }, write: false,
+    body: { action: "review", cartId: cart.id, selected, ...(preview && { preview: true }) }, write: false, serialize: !preview,
   });
 }

@@ -1,23 +1,42 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { PublicRingPreview } from "@/components/collection/public-ring-preview";
-import { MemoraPublicApiError, readMemoraPublicApi } from "@/lib/memora-public-api";
+import Image from "next/image";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { ArrowRight } from "lucide-react";
+import { PublicRingPreview, PublicRingPreviewLoading } from "@/components/collection/public-ring-preview";
+import { buttonVariants } from "@/components/ui/button";
+import { MemoraPublicApiError, readCachedMemoraCatalog, readMemoraPublicApi } from "@/lib/memora-public-api";
 import { loadSharedRingPreview, resolveSharedRingModel } from "@/lib/shared-ring-preview";
+import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
+import { tw } from "@/lib/ui/memora-tw";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
-  title: "Shared ring preview | Memora",
+  title: "Shared ring design | Memora",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
 export const dynamic = "force-dynamic";
 
 type SharedRing = NonNullable<Awaited<ReturnType<typeof loadSharedRingPreview>>>;
+const stageHeight = "min-h-[23rem] sm:min-h-[28rem] lg:min-h-[34rem]";
 
-async function Model({ preview }: { preview: SharedRing }) {
-  const model = await resolveSharedRingModel(preview, readMemoraPublicApi).catch(() => undefined);
-  return model ? <PublicRingPreview modelUrl={model} ringName={`${preview.templateName} base model`} />
-    : <p role="status" className="mt-5 text-sm text-ring-primary/75">The base 3D model is unavailable for this preview.</p>;
+function PreviewFallback({ message }: { message?: string }) {
+  return <div className={cn(stageHeight, "relative flex items-end overflow-hidden bg-ring-secondary p-5 sm:p-8 lg:h-full")}>
+    <Image src="/image/ring-gold-velvet.png" alt="" fill sizes="(min-width: 1024px) 56vw, 100vw"
+      className="object-cover opacity-70" />
+    {message && <p role="status" className="relative max-w-sm rounded-lg bg-ring-secondary px-4 py-3 text-sm leading-relaxed text-txt-inverse">{message}</p>}
+  </div>;
+}
+
+async function DesignStage({ preview }: { preview: SharedRing }) {
+  const model = await resolveSharedRingModel(preview, readCachedMemoraCatalog).catch(() => null);
+  return model
+    ? <PublicRingPreview modelUrl={model} ringName={preview.templateName}
+      metalColor={metalPreviewColor(preview.materialName)} showGemstones={preview.gemstoneCount > 0} fallback={<PreviewFallback
+      message="The 3D model is temporarily unavailable. You can still view the ring details." />} />
+    : <PreviewFallback message={model === null ? "The 3D model is temporarily unavailable. You can still view the ring details."
+      : "This shared design has no 3D model. Its saved details are shown here."} />;
 }
 
 export default async function SharedDesignPage({ searchParams }: { searchParams: Promise<{ code?: string | string[] }> }) {
@@ -27,31 +46,36 @@ export default async function SharedDesignPage({ searchParams }: { searchParams:
   try {
     preview = await loadSharedRingPreview(code, readMemoraPublicApi);
   } catch (cause) {
-    unavailable = !(cause instanceof MemoraPublicApiError && cause.status === 404);
+    unavailable = !(cause instanceof MemoraPublicApiError && [404, 410].includes(cause.status));
   }
-  return (
-    <main className="min-w-0 bg-ring-background px-4 pb-20 pt-28 text-ring-primary sm:px-6">
-      <div className="mx-auto max-w-3xl rounded-3xl border border-ring-primary/15 bg-white/60 p-5 sm:p-8">
-        <h1 className="wrap-anywhere font-serif text-4xl sm:text-5xl">{preview?.templateName ?? "Shared ring preview"}</h1>
-        {preview ? (
-          <>
-            <p className="mt-3 text-sm">Shared design preview</p>
-            <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-              <dt>Material</dt><dd className="min-w-0 wrap-anywhere font-medium">{preview.materialName}</dd>
-              <dt>Ring size</dt><dd className="font-medium">{preview.ringSize}</dd>
-              <dt>Gemstones</dt><dd className="font-medium">{preview.gemstoneCount || "None"}</dd>
-            </dl>
-            <section className="mt-7 border-t border-ring-primary/15 pt-5" aria-labelledby="shared-ring-model">
-              <h2 id="shared-ring-model" className="font-serif text-2xl">Base 3D model</h2>
-              <Suspense fallback={<p className="mt-5 text-sm" role="status">Checking model availability…</p>}>
-                <Model preview={preview} />
-              </Suspense>
-            </section>
-          </>
-        ) : <p className="mt-4 text-sm" role="status">{unavailable ? "The preview is temporarily unavailable. Try opening the link again."
-          : "This preview link is invalid, has expired, or was revoked."}</p>}
-        <Link href="/collection/catalog" className="mt-6 inline-block text-sm font-semibold underline underline-offset-4">Browse the collection</Link>
+
+  return <main className="bg-ring-background text-ring-primary">
+    <div className={tw.silkShell}>
+      <div className={cn(tw.silkContent, "mx-auto grid max-w-[100rem] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]")}>
+        <section aria-label="Ring design preview" className="min-w-0 self-stretch">
+          {preview ? <Suspense fallback={<PublicRingPreviewLoading />}>
+            <DesignStage preview={preview} />
+          </Suspense> : <PreviewFallback />}
+        </section>
+        <section aria-labelledby="shared-design-title" className="flex min-w-0 flex-col justify-center px-[clamp(1.25rem,5vw,5rem)] py-10 sm:py-14 lg:pt-28">
+          <h1 id="shared-design-title" className="max-w-[16ch] font-serif text-[clamp(2.85rem,4.6vw,5.5rem)] leading-[0.98] font-medium tracking-[-0.026em] text-balance wrap-anywhere">
+            {preview?.templateName ?? (unavailable ? "This design is temporarily unavailable" : "This link is no longer available")}
+          </h1>
+          <p className="mt-5 max-w-[46ch] text-base leading-relaxed text-shop-body">
+            {preview ? "A Memora ring shared with you as a view-only design."
+              : unavailable ? "Reopen the link in a moment to try again."
+                : "Ask the person who shared this design for a new link."}
+          </p>
+          {preview && <dl className="mt-8 grid max-w-lg grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-baseline gap-x-4 gap-y-4 border-y border-ring-primary/15 py-5 text-sm">
+            <dt className="text-shop-muted">Material</dt><dd className="text-right font-semibold wrap-anywhere">{preview.materialName}</dd>
+            <dt className="text-shop-muted">Ring size</dt><dd className="text-right font-semibold tabular-nums">{preview.ringSize}</dd>
+            <dt className="text-shop-muted">Gemstones</dt><dd className="text-right font-semibold tabular-nums">{preview.gemstoneCount || "None"}</dd>
+          </dl>}
+          <Link href="/collection" className={buttonVariants({ variant: "customer-primary", size: "customer", className: "mt-8 w-fit px-5" })}>
+            Browse the collection <ArrowRight aria-hidden />
+          </Link>
+        </section>
       </div>
-    </main>
-  );
+    </div>
+  </main>;
 }

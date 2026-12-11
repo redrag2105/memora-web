@@ -1,0 +1,78 @@
+.shell {
+  --nav-gutter: 12px;
+  --nav-height: 4rem;
+  position: relative;
+  contain: layout paint;
+  overflow: hidden;
+  width: 100%;
+  height: var(--nav-height);
+}
+
+.header {
+  height: calc(var(--nav-height) - 2px);
+}
+
+.primary {
+  transition: opacity 240ms var(--memora-ease-out), visibility 0s;
+}
+
+.shell:where(:not([data-nav-state="flat"])) .primary {
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition-delay: 0s, 150ms;
+}
+
+.shell:not([data-primary-ready]) .primary {
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: none;
+}
+
+.menu {
+  position: absolute;
+  inset: calc(var(--nav-height) - 1px) auto auto 50%;
+  width: calc(100vw - 2 * var(--nav-gutter) - 2px);
+  height: max(0px, calc(85dvh - var(--nav-height)));
+  translate: -50% 0;
+  visibility: hidden;
+}
+
+.menuLinks {
+  justify-content: safe center;
+}
+
+.featuredCenter {
+  background: radial-gradient(circle, color-mix(in oklab, var(--color-ring-accent) 13%, transparent), transparent 70%) center / 9rem 9rem no-repeat;
+}
+
+.action {
+  position: relative;
+  isolation: isolate;
+}
+
+.action::before {
+  position: absolute;
+  z-index: -1;
+  inset: 5px 1px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-txt-inverse) 7%, transparent);
+  content: "";
+  transition: background-color 180ms ease;
+}
+
+.action:is(:hover, [aria-current], [aria-expanded="true"])::before {
+  background: color-mix(in oklab, var(--color-ring-accent) 15%, transparent);
+}
+
+@media (min-width: 40rem) {
+  .shell { --nav-gutter: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell .primary,
+  .action::before {
+    transition: none;
+  }
+}

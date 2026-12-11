@@ -2,7 +2,6 @@ import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { blogParamsCache } from "@/lib/search-params";
 import { getBlogs } from "@/server/services/blog-services";
-import { Navbar } from "@/components/ui/navbar";
 import { BlogHeader, BlogFilterTabs, BlogGrid } from "@/components/blog";
 import { SiteFooter } from "@/components/ui/site-footer";
 
@@ -19,10 +18,9 @@ export default async function BlogsPage({ searchParams }: PageProps) {
 
   // 3. Render - Minimalist Editorial Layout
   return (
-    <main className="min-h-screen bg-ring-background">
-      <Navbar />
+    <main className="flex min-h-dvh flex-col bg-ring-background">
 
-      <section className={cn(tw.container, "px-4 py-24 md:py-32")}>
+      <section className={cn(tw.container, "flex-1 px-4 py-24 md:py-32")}>
         {/* Editorial Header */}
         <BlogHeader />
 
@@ -32,7 +30,7 @@ export default async function BlogsPage({ searchParams }: PageProps) {
         {/* Blog Grid with GSAP Animations */}
         <BlogGrid blogs={blogs} />
       </section>
-      <SiteFooter className={tw.surfaceLight} />
+      <SiteFooter curveFill="var(--color-ring-background)" />
     </main>
   );
 }

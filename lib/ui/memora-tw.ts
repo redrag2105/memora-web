@@ -14,10 +14,6 @@ export const tw = {
     "bg-ring-secondary bg-[radial-gradient(ellipse_120%_80%_at_100%_0%,color-mix(in_srgb,var(--color-ring-primary)_55%,transparent),transparent_55%),radial-gradient(ellipse_80%_60%_at_0%_100%,color-mix(in_srgb,var(--color-ring-accent)_6%,transparent),transparent_50%)] text-txt-inverse",
   surfaceLight:
     "bg-ring-background bg-[radial-gradient(ellipse_90%_70%_at_80%_20%,color-mix(in_srgb,var(--color-ring-accent)_7%,transparent),transparent_60%)] text-ring-primary",
-  btnPrimary:
-    "rounded-full border border-ring-accent/55 bg-[rgba(255,252,246,0.78)] font-sans text-[10px] font-medium tracking-[0.32em] text-ring-primary/88 uppercase shadow-[0_10px_28px_rgba(201,173,122,0.14),inset_0_1px_0_rgba(255,255,255,0.86)] backdrop-blur-md transition-all duration-500 hover:-translate-y-0.5 hover:border-ring-accent/80 hover:bg-white/90 hover:text-ring-primary",
-  btnOutline:
-    "rounded-full border border-ring-primary/18 bg-transparent font-sans text-[10px] font-medium tracking-[0.32em] text-ring-primary/72 uppercase backdrop-blur-md transition-all duration-500 hover:-translate-y-0.5 hover:border-ring-accent/55 hover:bg-white/45 hover:text-ring-primary",
   footer:
     "border-t border-ring-accent/12 bg-[linear-gradient(180deg,#071114_0%,#050707_100%)] text-txt-inverse",
   footerMark:
@@ -39,7 +35,7 @@ export const tw = {
 } as const;
 
 export const customerUi = {
-  page: "min-h-svh bg-customer-page font-sans text-customer-ink",
+  page: "min-h-[var(--customer-page-min-height,100svh)] bg-customer-page font-sans text-customer-ink",
   container: "mx-auto w-full max-w-6xl px-4 sm:px-8",
   title: "font-serif text-[clamp(2.65rem,5vw,4.5rem)] leading-none font-medium tracking-[-0.03em] wrap-anywhere",
   sectionTitle: "font-serif text-2xl leading-tight font-medium wrap-anywhere",

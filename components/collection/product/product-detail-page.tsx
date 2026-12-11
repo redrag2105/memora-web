@@ -2,8 +2,8 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import Link from "next/link";
-import { useMemo, useRef } from "react";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { Suspense, use, useCallback, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -14,29 +14,82 @@ import type {
   CollectionProduct,
   CollectionSlide,
 } from "@/components/collection/collection-data";
-import { collectionProductToStudioConfig } from "@/components/collection/product/collection-product-studio-config";
+import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
 import { useProductDetailAnimations } from "@/components/collection/product/use-product-detail-animations";
-import { StudioModelLoading } from "@/components/shop-3d/studio-model-loading";
-import { MemoraLogo } from "@/components/ui/memora-logo";
+import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
+import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { SiteFooter } from "@/components/ui/site-footer";
+import { buttonVariants } from "@/components/ui/button";
+import { ProductDetailNotes } from "./product-detail-notes";
+import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
+import type { PublicCatalogMaterial } from "@/lib/catalog/public-catalog";
+import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
-const RingEditorCanvas = dynamic(
+const ProductRingCanvas = dynamic(
   () =>
-    import("@/components/shop-3d/ring-editor-canvas").then(
-      (mod) => mod.RingEditorCanvas,
+    import("@/components/collection/public-ring-canvas").then(
+      (mod) => mod.StudioRingCanvas,
     ),
   {
     ssr: false,
-    loading: () => <StudioModelLoading forceShow />,
   },
 );
+
+type PieceMaterial = {
+  code: PublicCatalogMaterial["materialCode"];
+  name: string;
+  sizes?: string;
+  resize?: string;
+};
+
+function previewColor(material: PieceMaterial) {
+  return metalPreviewColor(material.name, material.code);
+}
+
+function ProductModel({ model, color }: {
+  model: Promise<string | undefined>;
+  color: string;
+}) {
+  const modelUrl = use(model);
+  return modelUrl ? <ProductStage key={modelUrl} modelUrl={modelUrl} color={color} /> : <UnavailablePreview />;
+}
+
+function ProductStage({ modelUrl, color }: { modelUrl: string; color: string }) {
+  const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [command, setCommand] = useState<StudioViewCommand>();
+  const ready = useCallback(() => setStatus("ready"), []);
+  const unavailable = useCallback(() => setStatus("unavailable"), []);
+  if (status === "unavailable") return <UnavailablePreview />;
+  return <RingCanvasErrorBoundary fallback={<UnavailablePreview />}>
+    <div className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-primary"
+      role="group" tabIndex={status === "ready" ? 0 : undefined}
+      aria-label="3D ring preview. Drag or use arrows to rotate. Scroll, pinch or use plus and minus to zoom."
+      onKeyDown={(event) => {
+        const actions: Partial<Record<string, StudioViewCommand["action"]>> = {
+          ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", "+": "in", "=": "in", "-": "out", "0": "reset",
+        };
+        const action = actions[event.key];
+        if (action) { event.preventDefault(); setCommand({ action }); }
+      }}>
+      <ProductRingCanvas modelUrl={modelUrl} metalColor={color} autoRotate={false} showGemstones command={command}
+        onReady={ready} onUnavailable={unavailable} />
+      {status === "loading" && <ModelPreviewSkeleton />}
+    </div>
+  </RingCanvasErrorBoundary>;
+}
 
 type ProductDetailPageProps = {
   slide: CollectionSlide;
   product: CollectionProduct;
   siblings: CollectionProduct[];
+  model: Promise<string | undefined>;
+  published: {
+    initialMaterial: PieceMaterial;
+    materials: PieceMaterial[];
+    specs: { label: string; value: string }[];
+  };
 };
 
 /**
@@ -47,18 +100,31 @@ export function ProductDetailPage({
   slide,
   product,
   siblings,
+  model,
+  published,
 }: ProductDetailPageProps) {
   const rootRef = useRef<HTMLElement>(null);
   useProductDetailAnimations(rootRef);
+  const [material, setMaterial] = useState(published.initialMaterial);
 
-  const gallery = product.gallery.length ? product.gallery : [product.image];
-  const studioConfig = useMemo(
-    () => collectionProductToStudioConfig(product),
-    [product],
-  );
+  const gallery = product.gallery.length ? product.gallery : product.image ? [product.image] : [];
 
-  const studioHref = `/design/${product.studioProductId}`;
-  const collectionHref = `/collection/${slide.id}`;
+  const studioHref = `/design/${product.id}?${new URLSearchParams({ collection: slide.id, material: material.code })}`;
+  const collectionHref = `/collection/${slide.id}#pieces`;
+  const specs = [
+    { label: "Metal", value: material.name },
+    ...(material.sizes ? [{ label: "Standard sizes", value: material.sizes }] : []),
+    ...(material.resize ? [{ label: "Resize range", value: material.resize }] : []),
+    ...published.specs,
+  ];
+
+  function selectMaterial(option: PieceMaterial) {
+    if (option.code === material.code) return;
+    setMaterial(option);
+    const url = new URL(window.location.href);
+    url.searchParams.set("material", option.code);
+    window.history.replaceState(null, "", url);
+  }
 
   const indexInCollection = slide.products.findIndex(
     (p) => p.id === product.id,
@@ -70,15 +136,6 @@ export function ProductDetailPage({
       ? slide.products[indexInCollection + 1]
       : (siblings[0] ?? null);
 
-  const specs = [
-    { label: "Metal", value: product.metal },
-    { label: "Stone", value: product.stoneLabel ?? "None" },
-    { label: "Width", value: product.widthRange },
-    { label: "Engraving", value: product.engraving },
-    { label: "Finish", value: product.finish },
-    { label: "Lead time", value: product.leadTime },
-  ];
-
   return (
     <main
       ref={rootRef}
@@ -86,22 +143,6 @@ export function ProductDetailPage({
       style={{ backgroundColor: slide.tone }}
       aria-label={`${product.name} — product details`}
     >
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-50 flex items-center justify-between px-[clamp(1.25rem,4vw,3.5rem)] py-5 md:py-6">
-        <Link href="/" className="group pointer-events-auto">
-          <MemoraLogo size="md" showMark={false} />
-        </Link>
-        <Link
-          href={collectionHref}
-          className={cn(
-            tw.label,
-            "pointer-events-auto inline-flex items-center gap-2 text-ring-primary/55 transition-colors duration-300 hover:text-ring-primary",
-          )}
-        >
-          <ArrowLeft className="size-3.5" strokeWidth={1.6} aria-hidden />
-          {slide.title}
-        </Link>
-      </header>
-
       {/* —— Details only: 3D | dossier (studies come later) —— */}
       <section
         data-pdp-details
@@ -114,7 +155,7 @@ export function ProductDetailPage({
         <aside
           data-pdp-stage
           data-lenis-prevent-wheel
-          className="relative z-20 h-[72svh] min-h-[28rem] touch-none contain-[layout_paint] lg:sticky lg:top-0 lg:h-svh lg:min-h-svh"
+          className="relative z-20 h-[65svh] min-h-[23rem] touch-none contain-[layout_paint] lg:sticky lg:top-0 lg:h-svh lg:min-h-[28rem]"
         >
           <div
             className={cn(
@@ -124,23 +165,47 @@ export function ProductDetailPage({
             style={{ backgroundColor: slide.tone }}
           >
             <div className="pointer-events-none absolute inset-0 z-1 bg-[radial-gradient(ellipse_60%_50%_at_50%_42%,rgba(255,255,255,0.55),transparent_72%),linear-gradient(180deg,rgba(255,255,255,0.2)_0%,transparent_40%,rgba(10,21,25,0.06)_100%)]" />
-            <RingEditorCanvas
-              config={studioConfig}
-              offsetX={0.16}
-              variant="preview"
-              className="relative z-10 h-full! w-full!"
-            />
+            <Suspense fallback={<ModelPreviewSkeleton />}>
+              <ProductModel model={model} color={previewColor(material)} />
+            </Suspense>
+            {published.materials.length > 1 && (
+              <fieldset className="absolute inset-x-3 bottom-5 z-20 mx-auto max-w-[38rem] touch-auto sm:bottom-8">
+                <legend className={cn(tw.label, "mx-auto mb-2.5 text-ring-primary/75")}>Material</legend>
+                <div className="flex flex-wrap justify-center gap-1.5 sm:gap-2">
+                  {published.materials.map((option) => (
+                    <button
+                      key={option.code}
+                      type="button"
+                      aria-pressed={material.code === option.code}
+                      onClick={() => selectMaterial(option)}
+                      className={cn(
+                        "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium leading-tight text-ring-primary transition-[background-color,border-color,scale] duration-150 hover:border-ring-primary/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary motion-safe:active:scale-95 sm:min-h-10 sm:px-3",
+                        material.code === option.code ? "border-ring-primary/75 bg-white" : "border-ring-primary/20 bg-ring-background/90 hover:bg-white",
+                      )}
+                    >
+                      <span aria-hidden className="size-2.5 shrink-0 rounded-full border border-ring-primary/25" style={{ backgroundColor: previewColor(option) }} />
+                      {option.name}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
           </div>
         </aside>
 
         <div
-          className="relative border-t border-ring-primary/10 px-[clamp(1.5rem,5vw,3.75rem)] pt-14 pb-20 lg:border-t-0 lg:border-l lg:border-ring-primary/10 lg:pt-28 lg:pb-28"
+          className="relative border-t border-ring-primary/10 px-[clamp(1.5rem,5vw,3.75rem)] pt-4 pb-20 lg:border-t-0 lg:border-l lg:border-ring-primary/10 lg:pt-28 lg:pb-28"
           aria-label="Product information"
         >
+          <Link href={collectionHref}
+            className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "mb-4 px-2" })}>
+            <CollectionLinkProgress><ArrowLeft className="size-4" aria-hidden /></CollectionLinkProgress>
+            {slide.title} collection
+          </Link>
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_40%_at_100%_0%,rgba(255,255,255,0.35),transparent_60%)]" />
 
           <div className="relative z-10 mx-auto w-full max-w-[40rem] lg:mx-0 lg:max-w-none">
-            <p data-pdp-line className={cn(tw.label, slide.accent, "mb-7")}>
+            <p data-product-eyebrow className={cn(tw.label, slide.accent, "mb-7")}>
               {slide.eyebrow}
             </p>
 
@@ -151,31 +216,31 @@ export function ProductDetailPage({
               {product.name}
             </h1>
 
-            <p
+            {product.subtitle && <p
               data-pdp-line
               className="mt-6 font-serif text-[clamp(1.25rem,2vw,1.55rem)] leading-relaxed text-ring-primary/58 italic"
             >
               {product.subtitle}
-            </p>
+            </p>}
 
             <div
               data-pdp-line
               className="mt-10 flex flex-wrap items-baseline justify-between gap-4 border-y border-ring-primary/12 py-6"
             >
-              <p className="font-serif text-[clamp(1.65rem,2.4vw,2.1rem)] tracking-tight">
+              {product.priceLabel && <p className="font-serif text-[clamp(1.65rem,2.4vw,2.1rem)] tracking-tight">
                 {product.priceLabel}
-              </p>
+              </p>}
               <p className={cn(tw.label, "text-ring-primary/38")}>
                 {slide.title} collection
               </p>
             </div>
 
-            <p
+            {product.description && <p
               data-pdp-line
               className="mt-10 font-serif text-[clamp(1.15rem,1.55vw,1.35rem)] leading-[1.75] text-ring-primary/74 italic"
             >
               {product.description}
-            </p>
+            </p>}
 
             <div
               data-pdp-line
@@ -183,105 +248,27 @@ export function ProductDetailPage({
             >
               <Link
                 href={studioHref}
-                className={cn(
-                  tw.btnPrimary,
-                  "inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[11px]",
-                )}
+                className={buttonVariants({ variant: "editorial-midnight", size: "customer-lg" })}
               >
                 Design this piece
-                <ArrowUpRight
-                  className="size-4"
-                  strokeWidth={1.7}
-                  aria-hidden
-                />
+                <CollectionLinkProgress><ArrowUpRight className="size-4 [--editorial-arrow-y:-2px]" data-editorial-arrow strokeWidth={1.7} /></CollectionLinkProgress>
               </Link>
               <Link
                 href={collectionHref}
-                className={cn(
-                  tw.btnOutline,
-                  "inline-flex items-center justify-center px-7 py-4 text-[11px]",
-                )}
+                className={buttonVariants({ variant: "customer-tertiary", size: "customer-lg" })}
               >
                 All {slide.title} pieces
+                <CollectionLinkProgress className="absolute right-2.5" />
               </Link>
             </div>
 
-            <div className="mt-16">
-              <p className={cn(tw.label, "mb-6 text-ring-primary/40")}>
-                Specifications
-              </p>
-              <ul className="border-t border-ring-primary/12">
-                {specs.map((spec) => (
-                  <li
-                    key={spec.label}
-                    data-pdp-spec
-                    className="grid grid-cols-[8.5rem_1fr] gap-5 border-b border-ring-primary/10 py-4 sm:grid-cols-[10rem_1fr]"
-                  >
-                    <span className={cn(tw.label, "pt-1 text-ring-primary/36")}>
-                      {spec.label}
-                    </span>
-                    <span className="font-serif text-[clamp(1.12rem,1.4vw,1.28rem)] leading-snug text-ring-primary/88">
-                      {spec.value}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="mt-16 space-y-6">
-              <p className={cn(tw.label, slide.accent)}>Atelier note</p>
-              <p className="font-serif text-[clamp(1.18rem,1.6vw,1.4rem)] leading-[1.75] text-ring-primary/70 italic">
-                {product.story[0]}
-              </p>
-              <p className="font-serif text-[clamp(1.18rem,1.6vw,1.4rem)] leading-[1.75] text-ring-primary/70 italic">
-                {product.story[1]}
-              </p>
-            </div>
-
-            <div className="mt-20">
-              <p className={cn(tw.label, "mb-10 text-ring-primary/40")}>
-                How it is made
-              </p>
-              <ol className="space-y-12">
-                {product.craftBeats.map((beat) => (
-                  <li
-                    key={beat.label}
-                    data-pdp-craft
-                    className="grid grid-cols-[auto_1fr] gap-6"
-                  >
-                    <span
-                      className={cn(
-                        tw.label,
-                        "pt-1.5 text-ring-primary/32 tabular-nums",
-                      )}
-                    >
-                      {beat.label.split("—")[0]?.trim() ?? beat.label}
-                    </span>
-                    <div>
-                      <h2 className="font-serif text-[clamp(1.65rem,2.5vw,2.15rem)] leading-[1.05] font-medium">
-                        {beat.title}
-                      </h2>
-                      <p className="mt-4 font-serif text-[clamp(1.1rem,1.4vw,1.25rem)] leading-[1.7] text-ring-primary/62 italic">
-                        {beat.body}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-
-            <aside className="mt-20 border border-ring-primary/12 bg-white/25 px-7 py-8 backdrop-blur-[2px] md:px-8 md:py-9">
-              <p className={cn(tw.label, slide.accent, "mb-5")}>Memory card</p>
-              <p className="font-serif text-[clamp(1.15rem,1.5vw,1.32rem)] leading-[1.7] text-ring-primary/70 italic">
-                {product.memoryNote}
-              </p>
-            </aside>
+            <ProductDetailNotes specs={specs} product={product} accent={slide.accent} />
           </div>
         </div>
       </section>
 
       {/* —— Product studies: only after details are fully past —— */}
-      <section
+      {gallery.length > 0 && <section
         data-pdp-studies
         className={cn(
           tw.silkContent,
@@ -346,13 +333,13 @@ export function ProductDetailPage({
             })}
           </ul>
         </div>
-      </section>
+      </section>}
 
-      <nav
+      {(prevProduct || nextProduct) && <nav
         data-pdp-nav
         className={cn(
           tw.silkContent,
-          "border-t border-ring-primary/10 px-[clamp(1.25rem,4vw,3.5rem)] py-12 md:py-16",
+          "border-t border-ring-primary/10 px-[clamp(1.25rem,4vw,3.5rem)] py-6 md:py-8",
         )}
         aria-label="Adjacent pieces"
       >
@@ -360,68 +347,42 @@ export function ProductDetailPage({
           {prevProduct ? (
             <Link
               href={`/collection/${slide.id}/${prevProduct.id}`}
-              className="group flex max-w-md items-start gap-4 text-left transition-opacity hover:opacity-80"
+              className="group flex max-w-md items-start gap-3 py-2 text-left transition-[opacity,scale] hover:opacity-75 motion-safe:active:scale-[0.97]"
             >
-              <ChevronLeft
-                className="mt-1 size-4 shrink-0 text-ring-primary/40 transition-transform group-hover:-translate-x-0.5"
-                strokeWidth={1.5}
-              />
+              <CollectionLinkProgress className="mt-0.5"><ChevronLeft className="size-4 transition-transform motion-safe:group-hover:-translate-x-0.5" strokeWidth={1.5} /></CollectionLinkProgress>
               <div>
                 <p className={cn(tw.label, "text-ring-primary/35")}>Previous</p>
-                <p className="mt-2 font-serif text-[clamp(1.35rem,2.2vw,1.75rem)] leading-tight">
+                <p className="mt-1 font-serif text-[clamp(1.35rem,2.2vw,1.75rem)] leading-tight">
                   {prevProduct.name}
-                </p>
-                <p className="mt-1 font-serif text-[1.05rem] text-ring-primary/50 italic">
-                  {prevProduct.subtitle}
                 </p>
               </div>
             </Link>
-          ) : (
-            <div />
-          )}
+          ) : null}
 
           {nextProduct ? (
             <Link
               href={`/collection/${slide.id}/${nextProduct.id}`}
-              className="group flex max-w-md items-start gap-4 text-right transition-opacity hover:opacity-80 sm:ml-auto sm:flex-row-reverse"
+              className="group flex max-w-md items-start gap-3 py-2 text-left transition-[opacity,scale] hover:opacity-75 motion-safe:active:scale-[0.97] sm:ml-auto sm:flex-row-reverse sm:text-right"
             >
-              <ChevronRight
-                className="mt-1 size-4 shrink-0 text-ring-primary/40 transition-transform group-hover:translate-x-0.5"
-                strokeWidth={1.5}
-              />
+              <CollectionLinkProgress className="mt-0.5"><ChevronRight className="size-4 transition-transform motion-safe:group-hover:translate-x-0.5" strokeWidth={1.5} /></CollectionLinkProgress>
               <div>
                 <p className={cn(tw.label, "text-ring-primary/35")}>Next</p>
-                <p className="mt-2 font-serif text-[clamp(1.35rem,2.2vw,1.75rem)] leading-tight">
+                <p className="mt-1 font-serif text-[clamp(1.35rem,2.2vw,1.75rem)] leading-tight">
                   {nextProduct.name}
-                </p>
-                <p className="mt-1 font-serif text-[1.05rem] text-ring-primary/50 italic">
-                  {nextProduct.subtitle}
                 </p>
               </div>
             </Link>
           ) : null}
         </div>
-      </nav>
-
-      <div
-        className={cn(
-          tw.silkContent,
-          "px-[clamp(1.25rem,4vw,3.5rem)] pt-10 pb-[clamp(3.5rem,8vw,5rem)] text-center",
-        )}
-      >
-        <Link
-          href={studioHref}
-          className={cn(
-            tw.btnPrimary,
-            "inline-flex items-center justify-center gap-2.5 px-8 py-4 text-[11px]",
-          )}
-        >
-          Begin in Ring Studio
-          <ArrowUpRight className="size-4" strokeWidth={1.7} aria-hidden />
-        </Link>
-      </div>
+      </nav>}
 
       <SiteFooter curveFill={slide.tone} curveSilk ambientGlow={false} />
     </main>
   );
+}
+
+function UnavailablePreview() {
+  return <p role="status" className="relative z-10 grid h-full place-items-center px-6 text-center text-sm">
+    The 3D preview is temporarily unavailable.
+  </p>;
 }

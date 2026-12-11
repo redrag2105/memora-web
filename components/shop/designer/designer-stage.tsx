@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import type { MutableRefObject, RefObject } from "react";
+import type { MutableRefObject, ReactNode, RefObject } from "react";
 import type {
   EngravableBio,
   RingStudioConfig,
@@ -30,6 +30,8 @@ type DesignerStageProps = {
   handImageRef: RefObject<HTMLImageElement | null>;
   lightSweepRef: RefObject<HTMLDivElement | null>;
   lockedSurface?: EngravableBio;
+  previewFallback?: ReactNode;
+  showEngravingControls?: boolean;
 };
 
 export function DesignerStage({
@@ -40,6 +42,8 @@ export function DesignerStage({
   handImageRef,
   lightSweepRef,
   lockedSurface,
+  previewFallback,
+  showEngravingControls,
 }: DesignerStageProps) {
   return (
     <>
@@ -103,12 +107,13 @@ export function DesignerStage({
       </div>
 
       <div className="absolute inset-0 z-10">
-        <RingEditorCanvas
+        {previewFallback ?? <RingEditorCanvas
           config={studioConfig}
           motionRef={motionRef}
           lockedSurface={lockedSurface}
+          showEngravingControls={showEngravingControls}
           className="h-full! w-full!"
-        />
+        />}
       </div>
     </>
   );

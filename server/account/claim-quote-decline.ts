@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { canDeclineUnpaidServiceQuote, matchesClaimSelection, readClaimQuotes, readCurrentServiceQuote, readOwnedClaim, type ClaimProof } from "../../lib/account-claims.ts";
@@ -35,7 +36,7 @@ export async function declineUnpaidServiceQuote(request: Request, audience: Clai
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(14_000)]);
   async function send(suffix = "", command?: { reason?: string }) {
     if (expiresAt <= Date.now()) throw new GuestOrderUpstreamError(401);
-    const response = await fetch(baseUrl + path + suffix, {
+    const response = await fetchFromGateway(baseUrl + path + suffix, {
       method: command ? "POST" : "GET", body: command && JSON.stringify(command),
       headers: command ? new Headers([...credentials, ["Content-Type", "application/json"]]) : credentials,
       credentials: "omit", cache: "no-store", redirect: "error", signal,

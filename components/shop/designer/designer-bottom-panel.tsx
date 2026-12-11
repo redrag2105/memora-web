@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode, RefObject } from "react";
+import { useId, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Menu } from "lucide-react";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
@@ -41,6 +41,7 @@ export function DesignerBottomPanel({
   onOpenMenu,
   children,
 }: DesignerBottomPanelProps) {
+  const panelId = useId();
   return (
     <div className="absolute inset-x-0 bottom-0 z-30 border-t border-ring-accent/28 bg-white/60 shadow-[0_-20px_60px_-15px_rgba(130,110,80,0.12)] backdrop-blur-2xl">
       <div
@@ -50,6 +51,8 @@ export function DesignerBottomPanel({
         <button
           type="button"
           aria-label={panelOpen ? "Collapse panel" : "Expand panel"}
+          aria-expanded={panelOpen}
+          aria-controls={panelId}
           onClick={onTogglePanel}
           className={cn(
             pressable,
@@ -61,7 +64,7 @@ export function DesignerBottomPanel({
           </span>
         </button>
 
-        <div className="absolute left-1/2 flex -translate-x-1/2 items-center gap-6 md:gap-8">
+        <div className="absolute left-1/2 flex -translate-x-1/2 items-center gap-1 sm:gap-6 md:gap-8">
           <button
             type="button"
             aria-label="Previous component"
@@ -74,7 +77,7 @@ export function DesignerBottomPanel({
           >
             <ChevronLeft size={22} />
           </button>
-          <div className="min-w-48 text-center md:min-w-60">
+          <div className="w-24 text-center sm:w-48 md:w-60">
             <p
               className={cn(
                 tw.label,
@@ -104,17 +107,19 @@ export function DesignerBottomPanel({
         <button
           type="button"
           onClick={onOpenMenu}
+          aria-label="Studio menu"
           className={cn(
             pressable,
-            "inline-flex items-center gap-2.5 rounded-full border border-ring-accent/45 bg-white/50 px-4.5 py-2.5 font-sans text-[11px] tracking-[0.3em] text-ring-primary/85 uppercase hover:border-ring-accent/75 hover:bg-white/70 md:px-5 md:text-xs",
+            "inline-flex items-center gap-2.5 rounded-full border border-ring-accent/45 bg-white/50 px-2.5 py-2.5 font-sans text-[11px] tracking-[0.3em] text-ring-primary/85 uppercase hover:border-ring-accent/75 hover:bg-white/70 sm:px-4.5 md:px-5 md:text-xs",
           )}
         >
           <Menu size={16} />
-          Menu
+          <span className="hidden sm:inline">Menu</span>
         </button>
       </div>
 
-      <div ref={panelBodyRef} className="overflow-hidden" style={{ height: 0 }}>
+      <div ref={panelBodyRef} id={panelId} inert={!panelOpen} data-lenis-prevent
+        className="touch-pan-y overscroll-y-contain overflow-x-hidden overflow-y-auto" style={{ height: 0 }}>
         <div ref={panelInnerRef} className="px-5 pb-5 md:px-10">
           <div ref={stepContentRef}>{children}</div>
         </div>

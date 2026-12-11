@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { finalQuoteAwaitingConfirmation, finalQuoteReceiptSchema } from "@/lib/account-final-confirmation";
@@ -14,12 +16,13 @@ export function RetryProductionAuthorization({ scope, receipt, quoteVersion, sna
   onAuthorized: (receipt: Receipt) => void;
   onCheckStatus: () => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const request = useRef<AbortController | null>(null);
   const [feedback, setFeedback] = useState<{ state: "sending" | "waiting" | "check"; message: string }>();
   useEffect(() => () => request.current?.abort(), []);
 
   async function retry() {
-    if (request.current || feedback?.state === "check") return;
+    if (writesBlocked || request.current || feedback?.state === "check") return;
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
@@ -55,7 +58,7 @@ export function RetryProductionAuthorization({ scope, receipt, quoteVersion, sna
   return (
     <div className="mt-2 grid min-w-0 justify-items-start gap-2 text-sm" aria-busy={feedback?.state === "sending"}>
       <button type="button" className={`${buttonClass} disabled:cursor-default disabled:opacity-60`}
-        disabled={feedback?.state === "sending" || feedback?.state === "check"} onClick={() => void retry()}>
+        disabled={writesBlocked || feedback?.state === "sending" || feedback?.state === "check"} onClick={() => void retry()}>
         Retry production authorization
       </button>
       {feedback && <p className="wrap-anywhere" role={feedback.state === "check" ? "alert" : "status"}>{feedback.message}</p>}

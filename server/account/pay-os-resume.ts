@@ -1,6 +1,6 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { payOsResumeCommand, pendingPayOsOrder, readPendingPayOsLink } from "../../lib/pay-os-resume.ts";
 import { readGuestOrder } from "../../lib/guest-orders.ts";
-import { isGuestOrderPaymentsEnabled } from "../guest/config.ts";
 import { GuestOrderUpstreamError, guestOrdersJson as respond, guestOrdersRequest, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { getAccountConfig } from "./config.ts";
 import { readAccountSessionCookie } from "./session.ts";
@@ -10,7 +10,7 @@ const unavailable = "This PayOS payment is no longer available. Refresh payment 
 export async function payOsResume(request: Request, scope: "account" | "guest") {
   const guestConfig = scope === "guest" ? guestOrdersRequest(request) : null;
   const config = scope === "guest" ? guestConfig : getAccountConfig();
-  if (!config || (scope === "guest" && !isGuestOrderPaymentsEnabled())) return respond({ error: unavailable }, 404);
+  if (!config) return respond({ error: unavailable }, 404);
   const url = new URL(request.url);
   if (url.search || request.headers.get("Origin") !== (config.origin ?? url.origin)) return respond({ error: "This request could not be verified." }, 403);
   const guest = guestConfig?.session;
@@ -31,7 +31,7 @@ export async function payOsResume(request: Request, scope: "account" | "guest") 
   async function read(suffix = "") {
     signal.throwIfAborted();
     if (sessionExpiry <= Date.now()) throw new GuestOrderUpstreamError(401);
-    const response = await fetch(baseUrl + path + suffix, {
+    const response = await fetchFromGateway(baseUrl + path + suffix, {
       headers: { Accept: "application/json", ...authorization }, credentials: "omit", redirect: "error", cache: "no-store", signal,
     });
     if (response.status !== 200) {

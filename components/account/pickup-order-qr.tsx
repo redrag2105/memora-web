@@ -56,7 +56,7 @@ export function PickupOrderQr({ orderId, buttonClass, onGuestAccessExpired }: {
       signal.throwIfAborted();
       if (response.status === 401) {
         if (onGuestAccessExpired) { onGuestAccessExpired(); return; }
-        if ((await accountClient.session()).state === "signed-in") {
+        if ((await accountClient.recoverSession()).state === "signed-in") {
           signal.throwIfAborted();
           response = await request();
         }

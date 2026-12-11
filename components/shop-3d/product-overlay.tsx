@@ -4,7 +4,7 @@ import { useRef, useLayoutEffect } from "react";
 import gsap from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { CustomEase } from "gsap/CustomEase";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import type { Product } from "../shop/product-data";
 import { Sparkles } from "lucide-react";
 

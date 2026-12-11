@@ -1,18 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   defaultRingDesign,
+  packageLabel,
   type BioOption,
   type RingDesign,
 } from "@/components/shop-3d/ring-studio-config";
 import {
   buildComponentGroups,
   flattenComponents,
+  summaryFor,
+  swatchFor,
   type ComponentId,
 } from "@/components/shop/atelier/designer-types";
 import { saveDesignToCart } from "@/lib/catalog/design-drafts";
@@ -101,6 +104,7 @@ export function RingDesigner({
   const [componentIndex, setComponentIndex] = useState(0);
   const [panelOpen, setPanelOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
   const [codeOpen, setCodeOpen] = useState(false);
   const [reviewAction, setReviewAction] = useState<"cart" | "order">("cart");
   const [generating, setGenerating] = useState(false);
@@ -406,6 +410,12 @@ export function RingDesigner({
     patch({ package: next.package, memoryEnabled: next.memoryEnabled });
   };
 
+  const rings = draft.items.map((item) => ({
+    id: item.id,
+    name: getPrototypeProduct(item.design.productId)?.name ?? item.name,
+    packageLabel: packageLabel(item.design.package),
+  }));
+
   return (
     <div
       ref={rootRef}
@@ -427,7 +437,7 @@ export function RingDesigner({
       />
 
       <DraftRingSwitcher
-        draft={draft}
+        rings={rings}
         activeRingId={activeRingId}
         onSelect={selectRing}
         onAdd={handleOpenAddRing}
@@ -485,16 +495,20 @@ export function RingDesigner({
 
       <ComponentsMenu
         open={menuOpen}
-        draft={draft}
+        rings={rings}
         activeRingId={activeRingId}
-        groups={groups}
-        design={design}
-        materials={materials}
-        gemstones={gemstones}
+        groups={groups.map((group) => ({
+          ...group,
+          components: group.components.map((component) => ({
+            ...component,
+            value: summaryFor(design, component.id, materials, gemstones),
+            swatch: swatchFor(design, component.id, materials, gemstones) ?? undefined,
+          })),
+        }))}
         currentId={current?.id}
         onSelectRing={selectRing}
         onSelect={jumpTo}
-        onClose={() => setMenuOpen(false)}
+        onClose={closeMenu}
       />
 
       {codeOpen ? (

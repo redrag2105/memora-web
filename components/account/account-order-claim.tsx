@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { accountPrimaryButton } from "@/components/account/account-form";
@@ -17,6 +18,7 @@ const errorResponse = z.object({ error: z.string().max(250) });
 export function AccountOrderClaim({ orderId, ringItemId, versionId, buttonClass, audience = "account" }: {
   orderId: string; ringItemId: string; versionId: string; buttonClass: string; audience?: ClaimAudience;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [state, setState] = useState<"editing" | "pending" | "retry" | "blocked">("editing");
   const [message, setMessage] = useState<string>();
   const [receipt, setReceipt] = useState<Receipt>();
@@ -27,7 +29,7 @@ export function AccountOrderClaim({ orderId, ringItemId, versionId, buttonClass,
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (active.current || state === "blocked" || receipt) return;
+    if (writesBlocked || active.current || state === "blocked" || receipt) return;
     if (!attempt.current) {
       const fields = new FormData(event.currentTarget);
       const resolution = String(fields.get("requestedResolution") ?? "").trim();
@@ -112,7 +114,7 @@ export function AccountOrderClaim({ orderId, ringItemId, versionId, buttonClass,
       </fieldset>
       {message && <p className="text-sm" role="alert">{message}</p>}
       {state === "blocked" ? <Link className={buttonClass} href={claimPageHref(audience)}>View claims</Link> : (
-        <button type="submit" className={`${accountPrimaryButton} justify-self-start`} disabled={state === "pending"}>
+        <button type="submit" className={`${accountPrimaryButton} justify-self-start`} disabled={writesBlocked || state === "pending"}>
           {state === "pending" ? "Submitting…" : state === "retry" ? "Retry same claim" : "Submit claim"}
         </button>
       )}

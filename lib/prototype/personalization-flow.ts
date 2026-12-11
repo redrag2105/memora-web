@@ -5,7 +5,9 @@ import type {
   PrototypeOrderStatus,
 } from "./orders";
 
-export const SOUNDWAVE_SEGMENT_MS = 3000;
+import { SOUNDWAVE_SEGMENT_MS, type SoundWaveSelection } from "../soundwave-selection.ts";
+
+export { SOUNDWAVE_SEGMENT_MS, type SoundWaveSelection } from "../soundwave-selection.ts";
 export const FIXED_SOUNDWAVE_TRANSFORM = { orbit: 0.15, scale: 1, rotate: 0 };
 const NOTICE_VERSION = "mf01-personalization-local-v1";
 const CONSENT_PURPOSE = "ring-engraving";
@@ -27,10 +29,7 @@ export type SourceConsent = {
   ringItemIds: string[];
 };
 
-export type SoundWaveSelection = {
-  durationMs: number;
-  startMsByRing: Record<string, number>;
-};
+
 
 export function createPersonalizationNotice(acknowledged: boolean, at: string): PersonalizationNotice | null {
   return acknowledged && Number.isFinite(Date.parse(at))

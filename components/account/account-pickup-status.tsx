@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
-import { PickupOrderQr } from "@/components/account/pickup-order-qr";
+import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
 import { accountClient } from "@/lib/account-client";
 import { accountPickupProgressSchema, type pickupAppointmentInput } from "@/lib/account-orders";
 import { pickupStoreDay } from "@/lib/pickup-order-qr";
@@ -30,13 +32,18 @@ export function AccountPickupStatus({ orderId, pickupReady, buttonClass, panelCl
   orderId: string; pickupReady: boolean; buttonClass: string; panelClass: string;
   onGuestAccessExpired?: () => void;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [view, setView] = useState<PickupView>({ state: "idle" });
   const [selectedDate, setSelectedDate] = useState("");
   const activeRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => activeRequest.current?.abort(), []);
+  const initialStatus = useEffectEvent(() => { void updateStatus(); });
+  useEffect(() => {
+    const timer = window.setTimeout(initialStatus, 0);
+    return () => { window.clearTimeout(timer); activeRequest.current?.abort(); activeRequest.current = null; };
+  }, [orderId, pickupReady]);
 
   async function updateStatus(input?: z.infer<typeof pickupAppointmentInput>) {
-    if (activeRequest.current) return;
+    if (activeRequest.current || (input && writesBlocked)) return;
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
@@ -56,7 +63,7 @@ export function AccountPickupStatus({ orderId, pickupReady, buttonClass, panelCl
         onGuestAccessExpired();
         return;
       }
-      if (response.status === 401 && !input && (await accountClient.session()).state === "signed-in") {
+      if (response.status === 401 && !input && (await accountClient.recoverSession()).state === "signed-in") {
         signal.throwIfAborted();
         response = await request();
       }
@@ -142,8 +149,9 @@ export function AccountPickupStatus({ orderId, pickupReady, buttonClass, panelCl
           </div>
         )}
       </div>
-      {view.state === "ready" && view.result.status === "CREATED" && current === pickupStoreDay() && (
-        <PickupOrderQr orderId={orderId} buttonClass={buttonClass} onGuestAccessExpired={onGuestAccessExpired} />
+      {view.state === "ready" && ["CREATED", "EXPIRED"].includes(view.result.status) && current === pickupStoreDay() && (
+        <OrderDeliveryQr orderId={orderId} key={orderId} pickup scope={onGuestAccessExpired ? "guest" : "account"}
+          panelClass="mt-4 min-w-0 border-t border-ring-primary/12 pt-3" buttonClass={buttonClass} onGuestAccessExpired={onGuestAccessExpired} />
       )}
       {booking && (
         <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(event) => {
@@ -158,16 +166,13 @@ export function AccountPickupStatus({ orderId, pickupReady, buttonClass, panelCl
               {booking.dates.map((date) => <option key={date} value={date}>{formatDate.format(new Date(date))}</option>)}
             </select>
           </label>
-          <button type="submit" className={`${buttonClass} disabled:cursor-default disabled:opacity-60`} disabled={!selectedDate}>
+          <button type="submit" className={`${buttonClass} disabled:cursor-default disabled:opacity-60`} disabled={writesBlocked || !selectedDate}>
             {current ? "Reschedule pickup" : "Book pickup"}
           </button>
         </form>
       )}
-      <button type="button" className={`${buttonClass} mt-3 disabled:cursor-default disabled:opacity-60`}
-        disabled={pending} onClick={() => void updateStatus()}>
-        {view.state === "idle" ? (pickupReady ? "View pickup dates and handover status" : "View store handover status")
-          : "Refresh store handover status"}
-      </button>
+      {view.state === "error" && !pending && <button type="button" className={`${buttonClass} mt-3`}
+        onClick={() => void updateStatus()}>Try loading store handover again</button>}
     </section>
   );
 }

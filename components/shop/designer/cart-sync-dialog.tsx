@@ -6,7 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { tw } from "@/lib/ui/memora-tw";
 import { useDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
 import { cn } from "@/lib/utils";
-import { pressable } from "./constants";
+import { buttonVariants } from "@/components/ui/button";
 import { cartSyncQrValue } from "@/lib/prototype/cart-sync";
 
 type CartSyncDialogProps = {
@@ -52,10 +52,7 @@ export function CartSyncDialog({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className={cn(
-            pressable,
-            "absolute top-4 right-4 z-10 grid size-9 place-items-center rounded-full border border-ring-accent/20 text-shop-muted hover:border-ring-accent/55 hover:text-ring-primary",
-          )}
+          className={buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "absolute top-3 right-3 z-10" })}
         >
           <X size={16} />
         </button>
@@ -108,10 +105,7 @@ export function CartSyncDialog({
               <button
                 type="button"
                 onClick={onClose}
-                className={cn(
-                  pressable,
-                  "mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full border border-ring-primary/16 bg-white/55 px-6 py-3.5 font-sans text-[10px] font-medium tracking-[0.24em] text-ring-primary uppercase hover:border-ring-accent/55 hover:bg-white",
-                )}
+                className={buttonVariants({ variant: "customer-secondary", size: "customer", className: "mt-6 w-full" })}
               >
                 Close
               </button>
@@ -128,11 +122,7 @@ export function CartSyncDialog({
                 <button
                   type="button"
                   onClick={() => setShowQr(true)}
-                  className={cn(
-                    tw.btnPrimary,
-                    pressable,
-                    "inline-flex w-full items-center justify-center gap-2 px-6 py-3.5",
-                  )}
+                  className={buttonVariants({ variant: "customer-primary", size: "customer", className: "w-full" })}
                 >
                   <Smartphone size={15} />
                   Yes, show QR
@@ -140,10 +130,7 @@ export function CartSyncDialog({
                 <button
                   type="button"
                   onClick={onClose}
-                  className={cn(
-                    pressable,
-                    "inline-flex w-full items-center justify-center rounded-full border border-ring-primary/16 bg-white/55 px-6 py-3.5 font-sans text-[10px] font-medium tracking-[0.24em] text-ring-primary uppercase hover:border-ring-accent/55 hover:bg-white",
-                  )}
+                  className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-full justify-center text-center" })}
                 >
                   Not now
                 </button>

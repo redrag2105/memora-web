@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { acceptanceConsentType, acceptanceProof } from "../../lib/account-consent-acceptance.ts";
@@ -45,6 +46,24 @@ export function consentGroups(payload: unknown, rings: Ring[]) {
   }));
 }
 
+export function readConsentCoverage(payload: unknown, rings: Ring[], records: OrderConsentRecord[]) {
+  const scopes = consentGroups(payload, rings);
+  if (!scopes.length || records.some(({ ringItemIds }) =>
+    ringItemIds.some((id) => !rings.some((ring) => ring.id === id)))) return;
+  const active = records.filter(({ status }) => status === "ACCEPTED");
+  const acceptedRingIds: string[] = [];
+  for (const { ringItemIds, consentType } of scopes) {
+    const overlapping = active.filter((item) => item.ringItemIds.some((id) => ringItemIds.includes(id)));
+    if (!overlapping.length) continue;
+    const [record] = overlapping;
+    if (overlapping.length !== 1 || record.revokedAt !== null || record.consentType !== consentType ||
+      record.ringItemIds.length !== ringItemIds.length || !record.ringItemIds.every((id) => ringItemIds.includes(id))) return;
+    acceptedRingIds.push(...ringItemIds);
+  }
+  return { state: scopes.every(({ ringItemIds }) => ringItemIds.every((id) => acceptedRingIds.includes(id)))
+    ? "complete" as const : "pending" as const, acceptedRingIds };
+}
+
 export function createConsentAcceptance(findText = findConsentText) {
   return async (request: Request) => {
     const config = getAccountConfig();
@@ -66,7 +85,7 @@ export function createConsentAcceptance(findText = findConsentText) {
 
     const send = (target: string, body?: unknown) => {
       if (session.accessExpiresAt <= Date.now()) throw new UpstreamConsentError(401);
-      return fetch(config.baseUrl + target, {
+      return fetchFromGateway(config.baseUrl + target, {
         method: body === undefined ? "GET" : "POST", cache: "no-store", credentials: "omit", redirect: "error",
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(6000)]),
         headers: { Accept: "application/json", Authorization: `Bearer ${session.accessToken}`,
@@ -112,13 +131,12 @@ export function createConsentAcceptance(findText = findConsentText) {
       });
 
       if (!input) {
-        if (options.some(({ overlapping, consentType, ringItemIds }) => overlapping.length > 1 ||
-          overlapping.some((record) => record.revokedAt !== null || record.consentType !== consentType ||
-            record.ringItemIds.length !== ringItemIds.length || !record.ringItemIds.every((id) => ringItemIds.includes(id))))) {
+        const coverage = readConsentCoverage(order, rings, records);
+        if (!coverage) {
           return response({ error: "The current consent records do not match the ring selection. Contact Memora for help." }, 409);
         }
         const pending = options.filter(({ overlapping }) => !overlapping.length);
-        if (!pending.length) return response({ state: "complete" });
+        if (coverage.state === "complete") return response({ state: "complete" });
         if (pending.some(({ content }) => !content)) return response({ state: "unavailable" });
         return response({ state: "ready", policyVersion: consentPolicyVersion, options: pending.map(
           ({ consentType, proof, content, ringNumbers }) => ({ consentType, proof, content, ringNumbers }),

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ChevronRight, Minus, Plus, Ruler } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {

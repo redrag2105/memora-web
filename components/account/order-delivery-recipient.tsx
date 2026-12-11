@@ -1,5 +1,8 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+import { useVisibleStatusCheck } from "./use-visible-status-check";
+
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import {
@@ -19,16 +22,20 @@ const statusMessage = {
 export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass }: {
   orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const id = useId();
   const active = useRef<AbortController | null>(null);
   const [view, setView] = useState<DeliveryRecipientChangeView | null>(null);
   const [pending, setPending] = useState(false);
   const [retry, setRetry] = useState<DeliveryRecipientChangeInput | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => () => active.current?.abort(), []);
+  useVisibleStatusCheck(`${scope}/${orderId}`, (!loaded || view?.change?.status === "PENDING") && !retry,
+    () => perform(), { interval: 6000, maximum: 25_000 });
 
   async function perform(command?: DeliveryRecipientChangeInput) {
-    if (active.current) return;
+    if (active.current || (command && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -44,7 +51,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
       if (!response.ok) {
         const detail = failure.safeParse(data).data;
         if (command && (detail?.uncertain || response.status >= 500)) setRetry(command);
-        else if (response.status !== 429) {
+        else if (response.status < 500 && response.status !== 429) {
           setRetry(null);
           setView(null);
         }
@@ -63,7 +70,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
       }
     } finally {
       active.current = null;
-      if (!controller.signal.aborted) setPending(false);
+      if (!controller.signal.aborted) { setPending(false); setLoaded(true); }
     }
   }
 
@@ -85,7 +92,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
       {view?.change && <p role="status" className="mt-2 text-sm">{statusMessage[view.change.status]}</p>}
       {error && <p role="alert" className="mt-2 wrap-anywhere text-sm text-red-800">{error}</p>}
       {retry ? (
-        <button type="button" className={`${buttonClass} mt-3`} disabled={pending} onClick={() => void perform(retry)}>
+        <button type="button" className={`${buttonClass} mt-3`} disabled={pending || writesBlocked} onClick={() => void perform(retry)}>
           {pending ? "Checking…" : "Check and retry the same request"}
         </button>
       ) : view?.appointment ? (
@@ -102,16 +109,16 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
               className="min-w-0 w-full rounded-lg border border-ring-primary/20 bg-white px-3 py-2.5" />
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className={buttonClass} disabled={pending}>{pending ? "Submitting…" : "Submit recipient change"}</button>
+            <button type="submit" className={buttonClass} disabled={pending || writesBlocked}>{pending ? "Submitting…" : "Submit recipient change"}</button>
             <button type="button" className={buttonClass} disabled={pending} onClick={() => { setView(null); setError(null); }}>Close</button>
           </div>
         </form>
       ) : (
         <>
           {view && !view.change && <p className="mt-2 text-sm">A recipient change is unavailable for the current delivery.</p>}
-          <button type="button" className={`${buttonClass} mt-3`} disabled={pending} onClick={() => void perform()}>
-            {pending ? "Checking…" : view ? "Refresh change status" : "Check recipient change"}
-          </button>
+          {!view && !pending && loaded && <button type="button" className={`${buttonClass} mt-3`} onClick={() => void perform()}>
+            {error ? "Try loading the recipient again" : "Check recipient change"}
+          </button>}
         </>
       )}
     </section>

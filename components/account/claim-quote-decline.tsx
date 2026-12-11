@@ -1,5 +1,7 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { claimWorkspacePath, type ClaimAudience } from "@/lib/account-claims";
@@ -13,6 +15,7 @@ type Review = Extract<z.output<typeof claimQuoteDeclineView>, { state: "review" 
 export function ClaimQuoteDecline({ claimId, quoteId, audience, buttonClass, refresh }: {
   claimId: string; quoteId: string; audience: ClaimAudience; buttonClass: string; refresh: () => Promise<boolean>;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const [review, setReview] = useState<Review>();
   const [declined, setDeclined] = useState(false);
   const [pending, setPending] = useState(false);
@@ -23,7 +26,7 @@ export function ClaimQuoteDecline({ claimId, quoteId, audience, buttonClass, ref
   useEffect(() => () => active.current?.abort(), []);
 
   async function send(input?: z.input<typeof claimQuoteDeclineInput>) {
-    if (active.current) return;
+    if (active.current || (input && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -90,7 +93,7 @@ export function ClaimQuoteDecline({ claimId, quoteId, audience, buttonClass, ref
             <span>Confirm that I decline this quote.</span>
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={pending} className={buttonClass}>{pending ? "Declining…" : "Decline service quote"}</button>
+            <button type="submit" disabled={pending || writesBlocked} className={buttonClass}>{pending ? "Declining…" : "Decline service quote"}</button>
             <button type="button" disabled={pending} className={buttonClass} onClick={() => { setReview(undefined); setMessage(undefined); }}>Cancel</button>
           </div>
         </form>

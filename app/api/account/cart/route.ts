@@ -1,4 +1,6 @@
 import { readAccountCart, reviewAccountCart } from "../../../../server/cart-claim.ts";
 
 export const GET = readAccountCart;
-export const POST = reviewAccountCart;
+export function POST(request: Request) {
+  return reviewAccountCart(request);
+}

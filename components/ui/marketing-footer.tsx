@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 
 const sectionLinks = [
   { label: "Story", href: "/#story" },

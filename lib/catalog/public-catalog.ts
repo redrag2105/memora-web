@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { readGemstoneCompatibility } from "./gemstone-compatibility.ts";
+import { readGemstoneAnchorMetadata } from "./gemstone-preview.ts";
+import { engravingSurfaceTypeSchema, readEngravingAnchor } from "./studio-engraving.ts";
+export type { StandardStoneOption } from "./gemstone-compatibility.ts";
 
 // The public API also marks test records ACTIVE. Review additions to this list
 // against the storefront assortment before exposing them here.
@@ -19,6 +23,11 @@ const templateSchema = z.object({
   name: z.string().trim().min(1),
   description: z.string(),
   status: z.literal("ACTIVE"),
+  engraveSurfaceType: engravingSurfaceTypeSchema.or(z.literal("NONE")).optional().catch(undefined),
+  galleryImages: z.array(z.object({
+    url: z.string(),
+    sortOrder: z.number().int(),
+  })).optional().catch(undefined),
 });
 const catalogPageSchema = z.object({
   statusCode: z.literal(200),
@@ -31,7 +40,8 @@ const catalogDetailSchema = z.object({
 });
 const catalogRingModelSchema = z.object({
   statusCode: z.literal(200),
-  data: z.object({ templateId: uuid, glbUrl: z.url(), model3dAssetKey: z.string().optional() }),
+  data: z.object({ templateId: uuid, glbUrl: z.url(), model3dAssetKey: z.string().optional(), mappingVersion: z.string().max(80).optional().catch(undefined),
+    anchors: z.unknown().optional() }),
 });
 export const publicRingPackageSchema = z.enum(["NONE", "FINGERPRINT", "SOUNDWAVE"]);
 const materialSchema = z.object({
@@ -62,6 +72,7 @@ const variantsForMaterialSchema = z.object({
   })),
 });
 const gemstoneSlotSchema = z.object({
+  id: uuid.optional(),
   ringTemplateId: uuid,
   slotNumber: z.number().int().nonnegative(),
   slotType: z.string(),
@@ -83,6 +94,7 @@ const specificationsSchema = z.object({
       materialId: z.string(),
       standardSize: z.number().positive(),
       status: z.string(),
+      inStock: z.boolean().optional(),
     })),
     gemstoneSlots: z.array(gemstoneSlotSchema),
     allowedPersonalizationPackages: z.array(z.string()),
@@ -102,12 +114,31 @@ const resizePoliciesSchema = z.object({
 export type PublicRingTemplate = z.infer<typeof templateSchema>;
 export type PublicCatalogMaterial = z.infer<typeof publicCatalogMaterialSchema>;
 export type PublicRingPackage = z.infer<typeof publicRingPackageSchema>;
+export const publicRingPackageNames: Record<PublicRingPackage, string> = {
+  NONE: "No personalization",
+  FINGERPRINT: "Fingerprint",
+  SOUNDWAVE: "SoundWave",
+};
+
+export function publicRingGallery(ring: PublicRingTemplate) {
+  const images = (ring.galleryImages ?? []).filter(({ url }) => {
+    try {
+      const asset = new URL(url);
+      return asset.origin === "https://cdn.memora.style" && !asset.username && !asset.password &&
+        asset.pathname.startsWith(`/templates/${ring.id}/gallery/`);
+    } catch {
+      return false;
+    }
+  });
+  return [...new Set(images.sort((a, b) => a.sortOrder - b.sortOrder).map(({ url }) => url))];
+}
 export type PublicRingEstimateVariant = {
   id: string;
   materialName: string;
   standardSize: number;
   minSize: number;
   maxSize: number;
+  inStock?: boolean;
 };
 type ResolvedEstimateVariant = PublicRingEstimateVariant & { materialId: string };
 type ReadPublicApi = (path: string) => Promise<unknown>;
@@ -146,6 +177,15 @@ export async function filterPublicRingTemplatesByMaterial(
   };
 }
 
+export async function readPublicRingVariants(templateId: string, read: ReadPublicApi) {
+  const id = uuid.parse(templateId);
+  const { data } = variantsForMaterialSchema.parse(await read(`/catalog/templates/${id}/variants`));
+  if (data.some((variant) => variant.ringTemplateId !== id) || new Set(data.map((variant) => variant.id)).size !== data.length) {
+    throw new Error("Catalog returned unrelated or duplicate variants");
+  }
+  return data.filter(({ status }) => status === "ACTIVE");
+}
+
 export async function listPublicRingTemplates(read: ReadPublicApi): Promise<PublicRingTemplate[]> {
   const templates = new Map<string, PublicRingTemplate>();
   let totalPages = 1;
@@ -174,12 +214,15 @@ export async function readPublicRingTemplate(id: string, read: ReadPublicApi): P
   return { ...data, status };
 }
 
-export function publicRingAssetKey(value: string) {
+export function publicRingAssetKey(value: string, templateId?: string) {
   const path = value.replace(/^https:\/\/cdn\.memora\.style(?=\/)/, "").replace(/^\//, "");
-  return /^models\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.glb$/i.test(path) ? path : undefined;
+  if (/^models\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.glb$/i.test(path)) return path;
+  const upload = /^templates\/([0-9a-f-]+)\/models\/([0-9a-f-]+)\.glb$/i.exec(path);
+  if (upload && uuid.safeParse(upload[1]).success && uuid.safeParse(upload[2]).success &&
+      (!templateId || upload[1].toLowerCase() === templateId.toLowerCase())) return path;
 }
 
-export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: ReadPublicApi, expectedAssetKey?: string): Promise<string | undefined> {
+export async function readPublicRingModel(ring: PublicRingTemplate, read: ReadPublicApi, expectedAssetKey?: string) {
   const template = templateSchema.safeParse(ring).data;
   if (!template || !storefrontTemplateCodes.includes(template.templateCode)) return undefined;
 
@@ -188,39 +231,48 @@ export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: Rea
   if (!response || response.data.templateId.toLowerCase() !== templateId) return undefined;
 
   const url = new URL(response.data.glbUrl);
-  if (url.origin !== "https://cdn.memora.style" || url.username || url.password ||
-      !url.pathname.startsWith("/models/") || !url.pathname.toLowerCase().endsWith(".glb")) {
-    return undefined;
-  }
+  const assetKey = publicRingAssetKey(url.pathname, templateId);
+  if (url.origin !== "https://cdn.memora.style" || url.username || url.password || !assetKey) return undefined;
   if (expectedAssetKey !== undefined) {
-    const expected = publicRingAssetKey(expectedAssetKey);
+    const expected = publicRingAssetKey(expectedAssetKey, templateId);
     const reported = response.data.model3dAssetKey;
     // Released records can omit model3dAssetKey. The CDN path still identifies the exact catalog object.
-    if (!expected || url.search || url.hash || publicRingAssetKey(url.pathname) !== expected ||
-        (reported && publicRingAssetKey(reported) !== expected)) return undefined;
+    if (!expected || url.search || url.hash || assetKey !== expected ||
+        (reported && publicRingAssetKey(reported, templateId) !== expected)) return undefined;
   }
-  return url.href;
+  const gemstoneAnchorMetadata = readGemstoneAnchorMetadata(response.data.anchors);
+  return { modelUrl: url.href, gemstoneAnchors: gemstoneAnchorMetadata.anchors,
+    mappingVersion: response.data.mappingVersion, gemstoneAnchorMetadata,
+    engravingAnchor: readEngravingAnchor(response.data.anchors, template.engraveSurfaceType) };
+}
+
+export async function readPublicRingModelUrl(ring: PublicRingTemplate, read: ReadPublicApi, expectedAssetKey?: string): Promise<string | undefined> {
+  return (await readPublicRingModel(ring, read, expectedAssetKey))?.modelUrl;
 }
 
 export async function readPublicRingSpecifications(
   id: string, read: ReadPublicApi, preferredMaterialCode?: PublicCatalogMaterial["materialCode"],
+  options?: { includeRequiredGemstones?: boolean },
 ) {
-  const { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId } =
-    await readPublicRingCatalogDetails(id, read, preferredMaterialCode);
+  const { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId, standardStones, gemstoneCompatibility } =
+    await readPublicRingCatalogDetails(id, read, preferredMaterialCode, options);
   const estimateVariants: PublicRingEstimateVariant[] = estimateConfigurations.map(
-    ({ id, materialName, standardSize, minSize, maxSize }) => ({ id, materialName, standardSize, minSize, maxSize }),
+    ({ id, materialName, standardSize, minSize, maxSize, inStock }) => ({
+      id, materialName, standardSize, minSize, maxSize, ...(inStock !== undefined && { inStock }),
+    }),
   );
-  return { materials, packages, slots, estimateVariants, preferredEstimateVariantId };
+  return { materials, packages, slots, estimateVariants, preferredEstimateVariantId, standardStones, gemstoneCompatibility };
 }
 
 export async function readPublicRingSpecificationView(
   ring: PublicRingTemplate, read: ReadPublicApi, preferredMaterialCode?: PublicCatalogMaterial["materialCode"],
+  options?: { includeRequiredGemstones?: boolean },
 ) {
   const template = templateSchema.safeParse(ring).data;
   if (!template || !storefrontTemplateCodes.includes(template.templateCode)) return { state: "unavailable" as const };
   const templateId = template.id.toLowerCase();
   try {
-    const specifications = await readPublicRingSpecifications(templateId, read, preferredMaterialCode);
+    const specifications = await readPublicRingSpecifications(templateId, read, preferredMaterialCode, options);
     return { state: "complete" as const, specifications };
   } catch {
     try {
@@ -241,15 +293,16 @@ export async function readPublicRingSpecificationView(
 
 export async function readPublicRingCatalogDetails(
   id: string, read: ReadPublicApi, preferredMaterialCode?: PublicCatalogMaterial["materialCode"],
+  options?: { includeRequiredGemstones?: boolean },
 ) {
   if (!uuid.safeParse(id).success) throw new Error("Invalid ring template ID");
   const [configuration, resizePolicies] = await Promise.all([
-    read(`/catalog/templates/${id}/configuration-options`).then((response) => specificationsSchema.parse(response)),
+    read(`/catalog/templates/${id}/configuration-options`),
     read(`/catalog/resize-policies?templateId=${id}`)
       .then((response) => resizePoliciesSchema.parse(response).data)
       .catch(() => []),
   ]);
-  const { data } = configuration;
+  const { data } = specificationsSchema.parse(configuration);
   if (data.templateId !== id) throw new Error("Specifications refer to a different ring template");
 
   const variants = data.availableVariants.filter((variant) =>
@@ -259,9 +312,11 @@ export async function readPublicRingCatalogDetails(
       policy.minSize <= policy.standardSize && policy.standardSize <= policy.maxSize)
     .map((policy) => [policy.templateVariantId, policy]));
   const storefrontMaterials = data.availableMaterials.filter(
-    ({ name, status }) => status === "ACTIVE" && !/\b(?:auto\s*test|test payment)\b/i.test(name),
+    ({ materialCode, name, status }) => status === "ACTIVE" &&
+      (!materialCode || publicCatalogMaterialCodeSchema.safeParse(materialCode).success) &&
+      !/\b(?:auto\s*test|test payment)\b/i.test(name),
   );
-  const materials = storefrontMaterials.flatMap(({ id, name }) => {
+  const materials = storefrontMaterials.flatMap(({ id, name, materialCode }) => {
     const materialVariants = variants.filter(({ materialId }) => materialId === id);
     if (!materialVariants.length) return [];
     const standardSizes = [...new Set(materialVariants.map(({ standardSize }) => standardSize))]
@@ -272,7 +327,8 @@ export async function readPublicRingCatalogDetails(
       const { standardSize, minSize, maxSize } = policy;
       return [[`${standardSize}-${minSize}-${maxSize}`, { standardSize, minSize, maxSize }] as const];
     }));
-    return [{ id, name, standardSizes, resizeRanges: [...rangesBySize.values()] }];
+    const code = publicCatalogMaterialCodeSchema.safeParse(materialCode).data;
+    return [{ id, name, ...(code ? { materialCode: code } : {}), standardSizes, resizeRanges: [...rangesBySize.values()] }];
   });
   const slots = data.gemstoneSlots
     .filter((slot) => slot.ringTemplateId === id)
@@ -281,7 +337,7 @@ export async function readPublicRingCatalogDetails(
     (value): value is PublicRingPackage => publicRingPackageSchema.safeParse(value).success,
   );
   const estimateConfigurations: ResolvedEstimateVariant[] = [];
-  if (!slots.some((slot) => slot.isRequired)) {
+  if (options?.includeRequiredGemstones || !slots.some((slot) => slot.isRequired)) {
     for (const variant of variants) {
       const { id: variantId, materialId, standardSize } = variant;
       const material = storefrontMaterials.find(({ id }) => id === materialId);
@@ -304,6 +360,7 @@ export async function readPublicRingCatalogDetails(
         standardSize,
         minSize: range?.minSize ?? standardSize,
         maxSize: range?.maxSize ?? standardSize,
+        ...(variant.inStock !== undefined && { inStock: variant.inStock }),
       });
     }
   }
@@ -315,5 +372,11 @@ export async function readPublicRingCatalogDetails(
     ? estimateConfigurations.find(({ materialId }) => materialId === preferredMaterials[0].id)?.id
     : undefined;
 
-  return { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId };
+  const raw = z.object({ data: z.unknown() }).parse(configuration).data;
+  const gemstoneCompatibility = readGemstoneCompatibility(raw, data.availableVariants.filter((variant) => variant.ringTemplateId === id), slots);
+  const standardStones = gemstoneCompatibility.state === "complete"
+    ? gemstoneCompatibility.stones.flatMap(({ isCertified, ...stone }) =>
+      !isCertified && estimateConfigurations.some(({ id }) => id === stone.variantId) ? [stone] : [])
+    : undefined;
+  return { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId, standardStones, gemstoneCompatibility };
 }

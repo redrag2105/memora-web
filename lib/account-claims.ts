@@ -288,6 +288,13 @@ export function canPayServiceQuote(quote: z.output<typeof claimQuoteEntry>, hist
     (reviewed.carriedOverAmount === 0 || history.some(({ versionNo, acceptedAt }) => versionNo < quote.versionNo && acceptedAt));
 }
 
+export function canReadSettledServicePayment(quote: z.output<typeof claimQuoteEntry>, history: z.output<typeof claimQuoteEntry>[]) {
+  const balance = quote.balance;
+  return quote.status === "ACCEPTED" && Boolean(quote.acceptedAt) && quote.currency === "VND" &&
+    balance?.amountDue === 0 && balance.paidAmount > 0 && balance.pendingRefundAmount === 0 &&
+    !history.some((entry) => entry.id !== quote.id && entry.versionNo >= quote.versionNo);
+}
+
 export function canDeclineUnpaidServiceQuote(
   quote: z.output<typeof claimQuoteEntry>, history: Pick<z.output<typeof publicQuote>, "id" | "versionNo" | "status" | "acceptedAt">[],
   now = Date.now(),

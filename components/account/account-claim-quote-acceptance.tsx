@@ -1,8 +1,11 @@
 "use client";
 
+import { useOrderWritesBlocked } from "./orders/order-write-scope";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
-import { accountPrimaryButton } from "@/components/account/account-form";
+import { Button } from "@/components/ui/button";
+import { actionClass } from "./orders/order-actions";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { claimQuoteAcceptanceReceipt, claimWorkspacePath, type AccountClaimView, type ClaimAudience, type ClaimStatus } from "@/lib/account-claims";
 import { withAccountSessionLock } from "@/lib/account-client";
@@ -21,6 +24,7 @@ export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review,
   refresh: () => Promise<boolean>;
   audience: ClaimAudience;
 }) {
+  const writesBlocked = useOrderWritesBlocked();
   const { terms, snapshot } = review;
   const [confirmed, setConfirmed] = useState(false);
   const [state, setState] = useState<"ready" | "pending" | "recheck" | "accepted">("ready");
@@ -31,7 +35,7 @@ export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review,
 
   async function accept(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (active.current || !confirmed || state !== "ready") return;
+    if (writesBlocked || active.current || !confirmed || state !== "ready") return;
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -112,13 +116,12 @@ export function AccountClaimQuoteAcceptance({ claimId, page, listStatus, review,
                 onChange={(event) => setConfirmed(event.target.checked)} />
               <span>I accept the listed services for {money.format(total)}.</span>
             </label>
-            <button className={`${accountPrimaryButton} justify-self-start`} type="submit" disabled={!confirmed || state === "pending"}>
-              {state === "pending" ? "Checking quote…" : "Accept service quote"}
-            </button>
+            <Button type="submit" variant="customer-primary" size="customer" className="justify-self-start"
+              disabled={writesBlocked || !confirmed} pending={state === "pending"} pendingLabel="Checking quote…">Accept service quote</Button>
           </form>
         )}
         {(state === "recheck" || state === "accepted") && (
-          <button type="button" className={`${accountPrimaryButton} mt-3`}
+          <button type="button" className={`${actionClass} mt-3`}
             onClick={() => void (state === "accepted" ? refresh() : recheck())}>
             Refresh service quotes
           </button>

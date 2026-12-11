@@ -25,6 +25,11 @@ const priceLineSchema = z.object({
   quantity: z.number().positive(),
   unitAmount: amount.default(0),
   lineAmount: amount.default(0),
+  gemstone: z.object({
+    gemstoneOptionId: id, optionName: z.string().trim().min(1).max(300),
+    slotNumber: z.int().positive().optional(), slotNumbers: z.array(z.int().positive()).max(50).optional(),
+    certifiedGemstoneId: id.optional(), certificateNumber: reference.optional(),
+  }).nullish().catch(undefined),
   maintenancePlan: z.object({
     planCode: reference, policyVersion: reference,
     coveredServices: z.array(reference).default([]), excludedServices: z.array(reference).default([]),
@@ -34,6 +39,11 @@ const priceLineSchema = z.object({
 const priceLines = z.array(priceLineSchema.extend({
   ringItemId: z.union([id, z.literal(""), z.null()]).optional(),
 }));
+export function quoteGemstoneDetails(stone: NonNullable<z.infer<typeof priceLineSchema>["gemstone"]>) {
+  const slots = stone.slotNumber ? [stone.slotNumber] : stone.slotNumbers ?? [];
+  return [slots.length ? `Slot${slots.length > 1 ? "s" : ""} ${slots.join(", ")}` : undefined,
+    stone.certificateNumber ? `Certificate ${stone.certificateNumber}` : undefined].filter(Boolean).join(" · ");
+}
 const quoteRows = z.array(z.looseObject({ status: reference }));
 const listResponse = z.object({
   statusCode: z.literal(200),

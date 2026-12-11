@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { readAccountOrderDetail, readOrderPickupProgress, readOrderRings } from "../../lib/account-orders.ts";
 import { readGuestOrder } from "../../lib/guest-orders.ts";
 import { pickupOrderQrInput, pickupOrderQrReceipt, pickupStoreDay } from "../../lib/pickup-order-qr.ts";
@@ -46,7 +47,7 @@ export async function pickupOrderQrRoute(request: Request, scope: "account" | "g
   async function read(resource: string) {
     signal.throwIfAborted();
     if (credentialsExpiry <= Date.now()) throw new PickupQrReadError(401);
-    const response = await fetch(baseUrl + resource, {
+    const response = await fetchFromGateway(baseUrl + resource, {
       headers: { Accept: "application/json", ...credentials }, cache: "no-store", credentials: "omit", redirect: "error", signal,
     });
     if (response.status !== 200) {

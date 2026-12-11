@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { notFound } from "next/navigation";
 import { ConsultationWorkspace } from "@/components/account/consultation-workspace";
-import { MemoraLogo } from "@/components/ui/memora-logo";
+import { CustomerPageHeading } from "@/components/ui/customer-page";
+import { buttonVariants } from "@/components/ui/button";
+import { customerUi } from "@/lib/ui/memora-tw";
+import { cn } from "@/lib/utils";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 import { isGuestConsultationEnabled } from "@/server/guest/config";
+import chatStyles from "@/components/account/consultation-chat.module.css";
 
 export const metadata: Metadata = { title: "Ring consultation | Memora", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -22,14 +26,13 @@ export default async function ConsultationPage({ searchParams }: { searchParams:
   const audience = view === "account" || view === "guest" ? view : undefined;
 
   return (
-    <main className="min-h-svh bg-ring-background px-5 pb-14 text-ring-primary sm:px-8">
-      <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 py-6">
-        <Link href="/" aria-label="Memora home"><MemoraLogo /></Link>
-        <Link href="/collection/catalog" className="text-sm font-semibold underline underline-offset-4">Back to Ring catalog</Link>
-      </header>
-      <div className="mx-auto mt-8 max-w-3xl sm:mt-12">
-        <h1 className="font-serif text-4xl leading-tight sm:text-5xl">Ring consultation</h1>
-        <ConsultationWorkspace key={audience ?? "automatic"} view={audience} accountEnabled={account} guestEnabled={guest} />
+    <main className={cn(customerUi.page, "pb-16")}>
+      <div className={cn(customerUi.container, "max-w-4xl pt-8 sm:pt-12")}>
+        <Link href="/collection" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "mb-2 px-2" })}>Back to collections</Link>
+        <CustomerPageHeading>Ring consultation</CustomerPageHeading>
+        <div className={cn(chatStyles.surface, "mt-5 flex h-[clamp(25rem,72dvh,42rem)] min-w-0 flex-col overflow-hidden rounded-[1.75rem] border border-ring-accent/30 pt-2")}>
+          <ConsultationWorkspace view={audience} accountEnabled={account} guestEnabled={guest} />
+        </div>
       </div>
     </main>
   );

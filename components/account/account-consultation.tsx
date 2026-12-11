@@ -1,58 +1,44 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { accountSignInHref } from "@/lib/account-destination";
+import { CustomerAccess } from "@/components/ui/customer-access";
+import { ArrowUpRight, ChevronLeft, Gem, History, Plus, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { buttonVariants } from "@/components/ui/button";
+import { ChatBubble, ChatComposer, ConversationList, type ReplyDetails } from "./consultation-controls";
+import { ConsultationError, consultationUnavailable as unavailable, requestConsultation, type ConsultationAudience as Audience } from "./consultation-transport";
 import { z } from "zod";
 import { GuestConsultationTransfer } from "@/components/account/guest-consultation-transfer";
-import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { ConsultationLoading } from "@/components/account/consultation-loading";
+import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { ensureGuestSession, getGuestSessionChannel, guestSessionChanged, restartGuestSession } from "@/lib/guest-session-client";
 import { consultationOwnerChanged } from "@/lib/consultation-claim";
 import {
   consultationAnswer, consultationConversations, consultationCreated, consultationMessages, consultationQuestionMax,
-  type consultationWrite,
 } from "@/lib/account-consultation";
+import { cn } from "@/lib/utils";
+import { consultationQuickReplies } from "@/lib/consultation-presentation";
+import styles from "./consultation-chat.module.css";
 
 type Conversations = z.infer<typeof consultationConversations>;
 type Thread = Conversations["items"][number];
 type Messages = z.infer<typeof consultationMessages>;
-type Write = z.infer<typeof consultationWrite>;
 type Reply = z.infer<typeof consultationAnswer>;
 type Selection = Pick<Thread, "id" | "title" | "status">;
-type Audience = "account" | "guest";
 type AccessIssue = "sign-in" | "start" | "ended";
+type ConsultationMutation = { question: string; phase?: "create" | "send" };
+type OutgoingQuestion = { text: string; knownMessageIds: ReadonlySet<string> };
+type DisplayMessage = { id: string; user: boolean; text: string; clarification: string | null; details?: ReplyDetails };
 
-const button = "inline-flex w-fit min-w-0 cursor-pointer rounded-full border border-ring-primary/20 bg-white px-4 py-2.5 text-sm font-semibold hover:border-ring-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:cursor-default disabled:opacity-60";
-const panel = "min-w-0 rounded-2xl border border-ring-primary/12 bg-white/75 p-4 sm:p-6";
-const unavailable = "Consultation is temporarily unavailable. Please try again.";
-const date = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
-
-class ConsultationError extends Error {
-  constructor(readonly status: number) { super(unavailable); }
-}
-
-async function requestConsultation<T>(
-  audience: Audience, schema: z.ZodType<T>, signal: AbortSignal, query: Record<string, string> = {}, write?: Write,
-) {
-  const params = new URLSearchParams(query);
-  const url = `/api/${audience}/consultation${params.size ? `?${params}` : ""}`;
-  const request = () => fetch(url, {
-    method: write ? "POST" : "GET",
-    credentials: "same-origin", redirect: "error", cache: "no-store", signal,
-    headers: write ? { "Content-Type": "application/json" } : undefined,
-    body: write ? JSON.stringify(write) : undefined,
-  });
-  let response = await request();
-  if (response.status === 401 && audience === "account") {
-    const session = await accountClient.session();
-    signal.throwIfAborted();
-    if (session.state === "signed-out") throw new ConsultationError(401);
-    // A renewed browser session may belong to a different account. Retry reads only.
-    if (write) throw new ConsultationError(412);
-    response = await request();
-  }
-  if (!response.ok) throw new ConsultationError(response.status);
-  return schema.parse(await response.json());
-}
+const button = buttonVariants({ variant: "customer-secondary", size: "customer-sm", className: "w-fit min-h-11 sm:min-h-9" });
+const refreshAction = buttonVariants({ variant: "customer-icon", size: "customer-icon" });
+const panel = "min-w-0 rounded-2xl border border-ring-accent/20 bg-white/60 p-4";
+const starters = [
+  ["Find a ring", "Can you recommend a ring for me?"],
+  ["Compare personalization", "What’s the difference between Fingerprint and SoundWave?"],
+  ["Explore materials", "Which ring materials can I choose from?"],
+  ["Find my size", "How do I find my ring size?"],
+];
 
 function mergePage<T extends { id: string }>(previous: T[], current: T[]) {
   const entries = new Map(previous.map((item) => [item.id, item]));
@@ -60,33 +46,49 @@ function mergePage<T extends { id: string }>(previous: T[], current: T[]) {
   return [...entries.values()];
 }
 
-export function AccountConsultation({ audience = "account", canMoveGuest = false }: { audience?: Audience; canMoveGuest?: boolean }) {
+export function AccountConsultation({ audience, canMoveGuest = false, templateId, visible, onReady, onNavigate }: {
+  audience: Audience; canMoveGuest?: boolean; visible: boolean; onReady: (audience: Audience) => void;
+  templateId?: string; onNavigate?: () => void;
+}) {
   const [threads, setThreads] = useState<Conversations>();
   const [current, setCurrent] = useState<Selection>();
   const [history, setHistory] = useState<Messages>();
   const [reply, setReply] = useState<Reply>();
+  const [replyDetails, setReplyDetails] = useState<ReadonlyMap<string, ReplyDetails>>(() => new Map());
+  const [outgoing, setOutgoing] = useState<OutgoingQuestion>();
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(true);
   const [accessIssue, setAccessIssue] = useState<AccessIssue>();
   const [feedback, setFeedback] = useState<string>();
-  const [needsCheck, setNeedsCheck] = useState(false);
+  const [needsCheck, setNeedsCheck] = useState<"create" | "send">();
+  const [showHistory, setShowHistory] = useState(false);
   const active = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
+  const transcript = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
+  const positionedReply = useRef<string | undefined>(undefined);
+  const incomingReplyId = useRef<string | undefined>(undefined);
+  const questionId = useId();
 
   const reset = useCallback(() => {
+    positionedReply.current = undefined;
+    incomingReplyId.current = undefined;
     setThreads(undefined);
     setCurrent(undefined);
     setHistory(undefined);
     setReply(undefined);
+    setReplyDetails(new Map());
+    setOutgoing(undefined);
     setDraft("");
-    setNeedsCheck(false);
+    setNeedsCheck(undefined);
+    setShowHistory(false);
   }, []);
 
   const run = useCallback(async (
-    operation: (signal: AbortSignal) => Promise<void>, writing?: "create" | "send",
+    operation: (signal: AbortSignal) => Promise<void>, mutation?: ConsultationMutation,
   ) => {
-    if (writing && active.current) return;
+    if (mutation && active.current) return;
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
@@ -97,7 +99,12 @@ export function AccountConsultation({ audience = "account", canMoveGuest = false
       await operation(signal);
     } catch (error) {
       if (signal.aborted) return;
+      const writing = mutation?.phase;
       const status = error instanceof ConsultationError ? error.status : 502;
+      if (mutation && (writing !== "send" || status < 500)) {
+        setOutgoing(undefined);
+        setDraft(mutation.question);
+      }
       if (status === 401 || (status === 410 && audience === "guest")) {
         reset();
         setAccessIssue(audience === "account" ? "sign-in" : status === 410 ? "ended" : "start");
@@ -106,14 +113,14 @@ export function AccountConsultation({ audience = "account", canMoveGuest = false
         setFeedback("Your session was renewed. Refresh conversations before continuing.");
       } else if (writing && status >= 500) {
         if (writing === "send") setDraft("");
-        setNeedsCheck(true);
+        setNeedsCheck(writing);
         setFeedback(writing === "send"
           ? "The question may have been saved. Refresh the conversation before sending again."
           : "The conversation may have been created. Refresh the list before starting another.");
       } else if (status === 429) {
         setFeedback("Please wait before sending another question.");
-      } else if (status === 404 || status === 409) {
-        if (status === 404) reset();
+      } else if (status === 403 || status === 404 || status === 409) {
+        if (status !== 409) reset();
         setFeedback("This conversation is unavailable or has changed. Refresh your conversations.");
       } else {
         setFeedback(unavailable);
@@ -124,23 +131,34 @@ export function AccountConsultation({ audience = "account", canMoveGuest = false
     }
   }, [audience, reset]);
 
-  const loadConversations = useCallback(async (signal: AbortSignal, cursor?: string) => {
+  const loadConversations = useCallback(async (signal: AbortSignal, cursor?: string, resumeLatest = false) => {
     const page = await requestConsultation(audience, consultationConversations, signal, cursor ? { cursor } : {});
+    const latest = resumeLatest ? page.items[0] : undefined;
+    if (latest) {
+      const messages = await requestConsultation(audience, consultationMessages, signal, { conversation: latest.id });
+      signal.throwIfAborted();
+      setCurrent(latest);
+      setHistory(messages);
+    }
     signal.throwIfAborted();
     setAccessIssue(undefined);
-    if (!cursor) setNeedsCheck(false);
+    if (!cursor) setNeedsCheck((previous) => previous === "create" ? undefined : previous);
     setThreads((previous) => ({ ...page, items: mergePage(cursor ? previous?.items ?? [] : [], page.items) }));
   }, [audience]);
 
-  const list = useCallback((cursor?: string) => run((signal) => loadConversations(signal, cursor)), [loadConversations, run]);
+  const list = useCallback((cursor?: string, resumeLatest = false) =>
+    run((signal) => loadConversations(signal, cursor, resumeLatest)), [loadConversations, run]);
 
   useEffect(() => {
-    void list();
+    let mounted = true;
+    queueMicrotask(() => {
+      if (mounted) void list(undefined, true);
+    });
     function sessionChange() {
       active.current?.abort();
       reset();
       setAccessIssue(undefined);
-      void list();
+      void list(undefined, true);
     }
     function onMessage(event: MessageEvent<unknown>) {
       if (event.data === (audience === "guest" ? guestSessionChanged : accountSessionChanged) ||
@@ -151,26 +169,57 @@ export function AccountConsultation({ audience = "account", canMoveGuest = false
     }
     const channel = audience === "account" ? getAccountSessionChannel() : getGuestSessionChannel();
     channel?.addEventListener("message", onMessage);
+    if (audience === "account") window.addEventListener(accountSessionChanged, sessionChange);
+    else window.addEventListener(consultationOwnerChanged, sessionChange);
     window.addEventListener("pageshow", onPageShow);
     return () => {
+      mounted = false;
       active.current?.abort();
       channel?.removeEventListener("message", onMessage);
+      if (audience === "account") window.removeEventListener(accountSessionChanged, sessionChange);
+      else window.removeEventListener(consultationOwnerChanged, sessionChange);
       window.removeEventListener("pageshow", onPageShow);
     };
   }, [audience, list, reset]);
 
   useEffect(() => {
-    if (!pending && moveFocus.current) {
+    if (!pending) onReady(audience);
+    if (visible && !pending && moveFocus.current) {
       moveFocus.current = false;
-      heading.current?.focus();
+      heading.current?.focus({ preventScroll: true });
     }
-  }, [pending]);
+  }, [audience, current, onReady, pending, showHistory, visible]);
 
-  function startGuest() {
+  useLayoutEffect(() => {
+    const area = transcript.current;
+    if (!area || !visible) return;
+    if (!current || showHistory) area.scrollTop = 0;
+    else if (followLatest.current) {
+      const id = incomingReplyId.current;
+      if (id && positionedReply.current !== id) {
+        const answer = area.querySelector<HTMLElement>(`[data-message-id="${id}"]`);
+        if (answer) {
+          positionedReply.current = id;
+          area.scrollTop = area.scrollTop + answer.getBoundingClientRect().top - area.getBoundingClientRect().top - 12;
+        }
+      } else if (!id) area.scrollTop = area.scrollHeight;
+    }
+  }, [current, history, outgoing, reply, showHistory, visible]);
+
+  useEffect(() => {
+    const area = transcript.current;
+    if (!area || !current || showHistory || !visible) return;
+    const resize = new ResizeObserver(() => {
+      if (followLatest.current && !positionedReply.current) area.scrollTop = area.scrollHeight;
+    });
+    resize.observe(area);
+    return () => resize.disconnect();
+  }, [current, showHistory, visible]);
+
+  function restartGuest() {
     if (pending || active.current) return;
     return run(async (signal) => {
-      const start = accessIssue === "ended" ? restartGuestSession : ensureGuestSession;
-      await start(signal);
+      await restartGuestSession(signal);
       signal.throwIfAborted();
       moveFocus.current = true;
       await loadConversations(signal);
@@ -178,167 +227,222 @@ export function AccountConsultation({ audience = "account", canMoveGuest = false
   }
 
   function open(thread: Selection, cursor?: string) {
-    if (!cursor && current?.id !== thread.id) {
-      moveFocus.current = true;
-      setHistory(undefined);
-      setReply(undefined);
-      setDraft("");
-    }
-    setCurrent(thread);
+    const changingThread = !cursor && current?.id !== thread.id;
     return run(async (signal) => {
       const page = await requestConsultation(audience, consultationMessages, signal, {
         conversation: thread.id, ...(cursor && { cursor }),
       });
       signal.throwIfAborted();
-      if (!page.nextCursor) setNeedsCheck(false);
-      else if (needsCheck) setFeedback("Load the newest messages to see whether your question was saved.");
+      if (!cursor && (showHistory || changingThread)) moveFocus.current = true;
+      if (!cursor && (showHistory || changingThread)) {
+        positionedReply.current = undefined;
+        incomingReplyId.current = undefined;
+        followLatest.current = true;
+      }
+      if (changingThread) {
+        setReply(undefined);
+        setOutgoing(undefined);
+        setDraft("");
+        setNeedsCheck(undefined);
+      } else if (!page.nextCursor && (!reply || page.items.some(({ id }) => id === reply.messageId))) {
+        setReply(undefined);
+        setOutgoing(undefined);
+        setNeedsCheck(undefined);
+      } else if (outgoing) {
+        setFeedback(page.nextCursor
+          ? "Load the newest messages to check the conversation."
+          : "The reply is available below. Refresh to update its history.");
+      }
+      setShowHistory(false);
+      setCurrent(thread);
       setHistory((previous) => ({ ...page, items: mergePage(cursor ? previous?.items ?? [] : [], page.items) }));
     });
   }
 
-  function newConversation() {
+  function newChat() {
     if (pending || needsCheck) return;
-    return run(async (signal) => {
-      const created = await requestConsultation(audience, consultationCreated, signal, {}, { action: "create" });
-      signal.throwIfAborted();
-      const thread = {
-        id: created.conversationId, title: null, status: "ACTIVE" as const, startedAt: created.startedAt, lastMessageAt: null,
-      };
-      setThreads((previous) => ({
-        items: [thread, ...(previous?.items ?? []).filter(({ id }) => id !== thread.id)],
-        nextCursor: previous?.nextCursor ?? null,
-      }));
-      moveFocus.current = true;
-      setCurrent(thread);
-      setHistory({ items: [], nextCursor: null });
-      setReply(undefined);
-      setDraft("");
-    }, "create");
+    positionedReply.current = undefined;
+    incomingReplyId.current = undefined;
+    setCurrent(undefined);
+    setHistory(undefined);
+    setReply(undefined);
+    setOutgoing(undefined);
+    setDraft("");
+    setShowHistory(false);
+    setFeedback(undefined);
   }
 
-  function send(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const question = draft.trim();
-    if (!current || pending || needsCheck || !question || question.length > consultationQuestionMax) return;
+  const canWrite = !showHistory && !pending && !needsCheck && !outgoing &&
+    (Boolean(threads) && !accessIssue || accessIssue === "start") && (!current || current.status === "ACTIVE" && Boolean(history));
+
+  function sendQuestion(value: string, aboutTemplate?: string) {
+    const question = value.trim();
+    if (!canWrite || active.current || !question || question.length > consultationQuestionMax) return;
+    followLatest.current = true;
+    positionedReply.current = undefined;
+    incomingReplyId.current = undefined;
+    setDraft("");
+    setOutgoing({ text: question, knownMessageIds: new Set(history?.items.map(({ id }) => id)) });
+    setReply(undefined);
+    const mutation: ConsultationMutation = { question };
     return run(async (signal) => {
+      let thread = current;
+      if (!thread) {
+        if (accessIssue === "start") {
+          await ensureGuestSession(signal);
+          await loadConversations(signal);
+        }
+        mutation.phase = "create";
+        const created = await requestConsultation(audience, consultationCreated, signal, {}, { action: "create" });
+        signal.throwIfAborted();
+        const newThread: Thread = {
+          id: created.conversationId, title: null, status: "ACTIVE", startedAt: created.startedAt, lastMessageAt: null,
+        };
+        thread = newThread;
+        setThreads((previous) => ({
+          items: [newThread, ...(previous?.items ?? []).filter(({ id }) => id !== newThread.id)],
+          nextCursor: previous?.nextCursor ?? null,
+        }));
+        setCurrent(thread);
+        setHistory({ items: [], nextCursor: null });
+      }
+      mutation.phase = "send";
       const answer = await requestConsultation(audience, consultationAnswer, signal, {}, {
-        action: "send", conversationId: current.id, question,
+        action: "send", conversationId: thread.id, question, ...(aboutTemplate && { templateId: aboutTemplate }),
       });
       signal.throwIfAborted();
       setDraft("");
+      const { intent, actions, references, productCandidates } = answer;
+      incomingReplyId.current = answer.messageId;
+      setReplyDetails((previous) => new Map([...Array.from(previous).slice(-59), [answer.messageId, {
+        intent, actions, references, productCandidates,
+      }]]));
       setReply(answer);
       // A reply is already confirmed. Refresh its history independently and keep the current reply on failure.
       try {
-        const page = await requestConsultation(audience, consultationMessages, signal, { conversation: current.id });
+        const page = await requestConsultation(audience, consultationMessages, signal, { conversation: thread.id });
         signal.throwIfAborted();
         setHistory(page);
+        if (page.items.some(({ id }) => id === answer.messageId)) {
+          setOutgoing(undefined);
+          setReply(undefined);
+        } else {
+          setFeedback("The reply is available below. Refresh to update its history.");
+        }
       } catch (error) {
         if (error instanceof ConsultationError && [401, 403, 404, 410].includes(error.status)) throw error;
         if (!signal.aborted) setFeedback("The reply is available below. Refresh to update its history.");
       }
-    }, "send");
+    }, mutation);
   }
 
-  function back() {
-    moveFocus.current = true;
-    setCurrent(undefined);
-    setHistory(undefined);
-    setReply(undefined);
-    setDraft("");
-    void list();
+  function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void sendQuestion(draft);
   }
 
   const moreThreads = threads?.nextCursor;
   const newerMessages = history?.nextCursor;
-
-  if (accessIssue === "sign-in") return (
-    <section className={`${panel} mt-6`}>
-      <h2 className="text-lg font-semibold">Sign in to use consultation</h2>
-      <Link className={`${button} mt-4`} href="/profile">Go to Account</Link>
-    </section>
-  );
-
-  if (accessIssue) return (
-    <section className={`${panel} mt-6`} aria-busy={pending}>
-      <h2 className="text-lg font-semibold">{accessIssue === "ended" ? "This guest session has ended" : "Start a guest consultation"}</h2>
-      <p className="mt-2 text-sm">
-        {accessIssue === "ended"
-          ? "A fresh guest session starts with an empty cart and conversation history."
-          : "This browser keeps your guest session so you can return to your conversations."}
-      </p>
-      {feedback && <p className="mt-3 text-sm" role="alert">{feedback}</p>}
-      <button className={`${button} mt-4`} type="button" disabled={pending} onClick={() => void startGuest()}>
-        {pending ? "Starting…" : accessIssue === "ended" ? "Start a fresh guest session" : "Start guest consultation"}
-      </button>
-    </section>
-  );
+  const loading = pending && !threads && !current && !accessIssue && !outgoing;
+  const displayingMessages = Boolean(outgoing || current && (reply || history?.items.length || newerMessages || current.status === "CLOSED"));
+  const displayOutgoing = outgoing && !history?.items.some(({ id, role, content }) =>
+    role === "USER" && content === outgoing.text && !outgoing.knownMessageIds.has(id));
+  const canCompose = !showHistory && (!accessIssue || accessIssue === "start") &&
+    (Boolean(threads) || accessIssue === "start") && (!current || current.status === "ACTIVE");
+  const messages: DisplayMessage[] = (history?.items ?? []).map(({ id, role, content, clarifyingQuestion, ...extra }) => ({
+    id, user: role === "USER", text: content, clarification: clarifyingQuestion,
+    details: role === "ASSISTANT" ? replyDetails.get(id) ?? extra : undefined,
+  }));
+  if (outgoing && displayOutgoing) messages.push({ id: "pending-question", user: true, text: outgoing.text, clarification: null });
+  if (reply && !messages.some(({ id }) => id === reply.messageId)) messages.push({
+    id: reply.messageId, user: false, text: reply.answer || (reply.clarifyingQuestion ? "" : "No answer was found."),
+    clarification: reply.clarifyingQuestion, details: reply,
+  });
+  const latest = messages.at(-1);
+  const questions = latest && !latest.user && canWrite ? consultationQuickReplies({
+    clarification: latest.clarification, answer: latest.text, intent: latest.details?.intent,
+    hasRings: Boolean(latest.details?.productCandidates?.length),
+  }) : [];
 
   return (
-    <section className="mt-6 space-y-4" aria-busy={pending}>
-      {feedback && <p className={`${panel} text-sm`} role="alert">{feedback}</p>}
-      {pending && <p className="text-sm" role="status">{current ? "Consultation in progress…" : "Loading conversations…"}</p>}
-      {canMoveGuest && threads && !current && <GuestConsultationTransfer refresh={list} className={panel} buttonClass={button} />}
-      {!current ? (
-        <section className={panel} aria-labelledby="consultation-history-title">
-          <h2 id="consultation-history-title" ref={heading} tabIndex={-1} className="text-lg font-semibold">Your conversations</h2>
-          <p className="mt-2 text-sm">Ask about ring styles, materials or care. Leave out contact details and verification codes.</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" className={button} disabled={pending || needsCheck} onClick={() => void newConversation()}>New conversation</button>
-            <button type="button" className={button} disabled={pending} onClick={() => void list()}>Refresh conversations</button>
-          </div>
-          {(threads?.items.length ?? 0) > 0 && (
-            <ul className="mt-4 grid gap-2">
-              {threads?.items.map((thread) => (
-                <li key={thread.id} className="min-w-0">
-                  <button type="button" className={`${button} max-w-full flex-wrap text-left`} disabled={pending} onClick={() => void open(thread)}>
-                    <span className="wrap-anywhere">{thread.title || "Ring consultation"}</span>
-                    <span className="text-xs font-normal">{date.format(new Date(thread.lastMessageAt ?? thread.startedAt))}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col text-ring-primary">
+      {!accessIssue && (threads || feedback) && (
+        <div className="flex shrink-0 flex-wrap justify-end gap-1.5 px-4 py-2 sm:px-5">
+          {threads && <button type="button" className={button} disabled={pending}
+            onClick={() => { moveFocus.current = true; setShowHistory(!showHistory); }}>
+            {showHistory ? <ChevronLeft size={14} aria-hidden /> : <History size={14} aria-hidden />}
+            {showHistory ? "Back to chat" : "History"}
+          </button>}
+          {threads && (current || showHistory) && (
+            <button type="button" className={button} disabled={pending || Boolean(needsCheck)} onClick={newChat}>
+              <Plus size={14} aria-hidden /> New chat
+            </button>
           )}
-          {moreThreads && <button type="button" className={`${button} mt-3`} disabled={pending} onClick={() => void list(moreThreads)}>More conversations</button>}
-        </section>
-      ) : (
-        <section className={panel} aria-labelledby="consultation-thread-title">
-          <div className="mb-4 flex flex-wrap gap-2">
-            <button type="button" className={button} disabled={pending} onClick={back}>Back to conversations</button>
-            <button type="button" className={button} disabled={pending} onClick={() => void open(current)}>Refresh conversation</button>
+          <button type="button" className={refreshAction} aria-label="Refresh" title="Refresh"
+            disabled={pending} onClick={() => void (current && !showHistory ? open(current) : list())}>
+            <RefreshCw size={14} aria-hidden />
+          </button>
+        </div>
+      )}
+      <div ref={transcript} className={cn(styles.scrollArea, "flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain border-y border-ring-accent/20 px-4 py-3 sm:px-5")} data-lenis-prevent=""
+        onScroll={({ currentTarget: area }) => {
+          followLatest.current = area.scrollHeight - area.clientHeight - area.scrollTop < 32;
+        }}>
+        {loading ? <ConsultationLoading /> : accessIssue === "sign-in" ? (
+          <div className="my-auto"><CustomerAccess title="Your consultations"
+            description="Sign in to start a conversation or pick up one you’ve already saved."
+            href={accountSignInHref("/consultation?view=account")} onNavigate={onNavigate} /></div>
+        ) : accessIssue === "ended" ? (
+          <div className={cn(panel, "my-auto")}>
+            <h2 className="font-serif text-2xl">This guest session has ended</h2>
+            <p className="mt-2 text-sm">A fresh guest session starts with an empty cart and conversation history.</p>
+            <button className={cn(button, "mt-4")} type="button" disabled={pending} onClick={() => void restartGuest()}>
+              {pending ? "Starting…" : "Start a fresh guest session"}
+            </button>
           </div>
-          <h2 id="consultation-thread-title" ref={heading} tabIndex={-1} className="text-lg font-semibold wrap-anywhere">{current.title || "Ring consultation"}</h2>
-          {history && (
-            <ol aria-label="Conversation messages" className="mt-3 divide-y divide-ring-primary/12">
-              {history.items.map((message) => (
-                <li key={message.id} className="py-3 text-sm">
-                  <p className="font-semibold">{message.role === "USER" ? "You" : "Assistant"}</p>
-                  <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{message.content}</p>
-                  {message.clarifyingQuestion && <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{message.clarifyingQuestion}</p>}
+        ) : showHistory && threads ? (
+          <div className="space-y-3">
+            <h2 ref={heading} tabIndex={-1} className="font-serif text-2xl">Your conversations</h2>
+            <ConversationList threads={threads.items} pending={pending} onOpen={(thread) => void open(thread)} />
+            {moreThreads && <button type="button" className={button} disabled={pending} onClick={() => void list(moreThreads)}>More conversations</button>}
+            {canMoveGuest && <GuestConsultationTransfer refresh={list} className={panel} buttonClass={button} />}
+          </div>
+        ) : displayingMessages ? (
+          <>
+            <h2 ref={heading} tabIndex={-1} className={cn(current?.title ? "font-serif text-xl wrap-anywhere" : "sr-only")}>{current?.title || "Current conversation"}</h2>
+            <ol role="log" aria-label="Conversation messages" className="mx-auto grid w-full max-w-[48rem] gap-4">
+              {messages.map(({ id, ...message }) => (
+                <li key={id} data-message-id={id} className="min-w-0">
+                  <ChatBubble {...message} audience={audience} questions={id === latest?.id ? questions : undefined}
+                    onSelect={sendQuestion} onNavigate={onNavigate} />
                 </li>
               ))}
             </ol>
-          )}
-          {newerMessages && (
-            <button type="button" className={`${button} my-3`} disabled={pending} onClick={() => void open(current, newerMessages)}>Load newer messages</button>
-          )}
-          {reply && !history?.items.some(({ id }) => id === reply.messageId) && (
-            <div className="mt-3 border-t border-ring-primary/12 py-3 text-sm">
-              <p className="font-semibold">Latest reply</p>
-              <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{reply.answer || (!reply.answered && "No answer was found.")}</p>
-              {reply.clarifyingQuestion && <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{reply.clarifyingQuestion}</p>}
+            {pending && outgoing && !reply && (
+              <div className="mx-auto flex w-full max-w-[48rem] items-center gap-2 px-1 text-sm text-ring-primary/75" role="status">
+                <span className={styles.typing} aria-hidden><i /><i /><i /></span> Memora AI is replying…
+              </div>
+            )}
+            {current && newerMessages && <button type="button" className={button} disabled={pending} onClick={() => void open(current, newerMessages)}>Load newer messages</button>}
+            {current?.status === "CLOSED" && <p className="mt-1 text-sm text-ring-primary/75">This conversation is closed. Start a new chat to keep asking questions.</p>}
+          </>
+        ) : (
+          <div className="mx-auto my-auto w-full max-w-md py-4">
+            <h2 ref={heading} tabIndex={-1} className="font-serif text-3xl leading-tight">How can I help you find your ring?</h2>
+            {templateId && <button type="button" disabled={!canWrite} className={cn(button, "mt-4")}
+              onClick={() => void sendQuestion("Tell me about this ring.", templateId)}>
+              <Gem size={16} aria-hidden /> Ask about this ring <ArrowUpRight size={15} aria-hidden />
+            </button>}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              {starters.map(([label, question]) => <button key={label} type="button" disabled={!canWrite}
+                className={cn(button, "h-auto min-h-11 w-full justify-between rounded-lg px-3 py-2 text-left leading-snug whitespace-normal")}
+                onClick={() => void sendQuestion(question)}>{label}<ArrowUpRight className="shrink-0" size={15} aria-hidden /></button>)}
             </div>
-          )}
-          {current.status === "ACTIVE" && history && (
-            <form className="mt-4 grid gap-2" onSubmit={send}>
-              <label className="text-sm font-semibold" htmlFor="consultation-question">Your question</label>
-              <textarea id="consultation-question" className="rounded-xl border border-ring-primary/20 bg-white p-3 text-sm"
-                rows={3} required maxLength={consultationQuestionMax} disabled={pending || needsCheck}
-                value={draft} onChange={(event) => setDraft(event.target.value)} />
-              <button className={button} type="submit" disabled={pending || needsCheck || !draft.trim()}>Send question</button>
-            </form>
-          )}
-        </section>
-      )}
+          </div>
+        )}
+        {feedback && <p className={cn(panel, "text-sm wrap-anywhere")} role="alert">{feedback}</p>}
+      </div>
+      {canCompose && <ChatComposer {...{ questionId, draft, setDraft, send, canWrite }} />}
     </section>
   );
 }

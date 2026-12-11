@@ -1,0 +1,76 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { Navbar } from "./navbar";
+import { SiteFooter } from "./site-footer";
+import { RouteReveal } from "./route-reveal";
+import { storefrontPolicy } from "@/lib/ui/storefront-navigation";
+import { cn } from "@/lib/utils";
+import { usePendingStorefrontRoute } from "@/components/page-transition-layer";
+import { StorefrontRouteLoading } from "./storefront-route-loading";
+import { CustomerUtilityFooter } from "./customer-utility-footer";
+
+export function StorefrontFrame({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const pendingHref = usePendingStorefrontRoute();
+  const pendingPath = pendingHref?.split("?", 1)[0];
+  const nextCover = pendingPath && pendingPath !== "/" ? pendingHref : null;
+  const [transition, setTransition] = useState({ pathname, active: nextCover, exiting: null as string | null, covered: false });
+  if (transition.pathname !== pathname || transition.active !== nextCover) {
+    const changed = transition.pathname !== pathname;
+    const previous = transition.active;
+    setTransition({ pathname, active: nextCover, exiting: nextCover ? null : previous,
+      covered: changed ? previous?.split("?", 1)[0] === pathname : transition.covered });
+  }
+  const cover = nextCover ?? transition.exiting;
+  const [coverPath, coverSearch] = cover?.split("?", 2) ?? [];
+  const skeleton = nextCover ? pendingPath : undefined;
+  const coverNavbar = coverPath ? storefrontPolicy(coverPath).navbar : undefined;
+
+  useEffect(() => {
+    if (!transition.exiting) return;
+    const exiting = transition.exiting;
+    const timeout = window.setTimeout(() => setTransition((current) =>
+      current.exiting === exiting ? { ...current, exiting: null } : current),
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
+    return () => window.clearTimeout(timeout);
+  }, [transition.exiting]);
+  const policy = storefrontPolicy(pathname);
+  const { navbar, footer } = policy;
+  const hasFrameFooter = footer === "frame" || footer === "utility";
+  const visiblePath = skeleton ?? pathname;
+  const visibleNavbar = storefrontPolicy(visiblePath).navbar;
+  return <>
+    {visibleNavbar !== "none" && <>
+      <a href={skeleton ? "#storefront-loading" : "#storefront-content"} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-3 focus:z-[95] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:text-ring-primary">
+        Skip to content
+      </a>
+      <Navbar pathname={visiblePath} />
+    </>}
+    <div id="storefront-content" tabIndex={-1} inert={Boolean(skeleton)} className={cn(
+      navbar === "reserved" && "scroll-mt-16 bg-customer-page pt-16",
+      navbar === "reserved" && !hasFrameFooter && "[--customer-page-min-height:calc(100dvh-4rem)]",
+      hasFrameFooter && "flex min-h-dvh flex-col bg-customer-page [--customer-page-min-height:0px]",
+    )}>
+      <RouteReveal pathname={pathname} covered={transition.covered}
+        className={cn("min-w-0", hasFrameFooter && "flex flex-1 flex-col [&>main]:flex-1")}>
+        {children}
+      </RouteReveal>
+      {policy.footer === "frame" && <SiteFooter animate={false} curveFill={policy.footerCurveFill} />}
+      {footer === "utility" && <CustomerUtilityFooter />}
+    </div>
+    {pendingPath === "/" && <div className="pointer-events-none fixed inset-x-0 top-0 z-[51] h-0.5 bg-ring-accent" role="status">
+      <span className="sr-only">Opening home…</span>
+    </div>}
+    {coverPath && <div key={cover} id="storefront-loading" tabIndex={-1}
+      data-route-pending={skeleton} data-storefront-cover={skeleton ? "enter" : "exit"}
+      aria-hidden={!skeleton || undefined} inert={!skeleton} className={cn(
+      "fixed inset-0 z-[45] overflow-y-auto overscroll-contain",
+      !skeleton && "pointer-events-none",
+      coverNavbar === "reserved" ? "bg-customer-page pt-16" : "bg-ring-background",
+    )}>
+      <StorefrontRouteLoading pathname={coverPath} search={new URLSearchParams(coverSearch)} />
+    </div>}
+  </>;
+}

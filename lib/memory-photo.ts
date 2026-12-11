@@ -10,6 +10,13 @@ export const memoryPhotoView = z.discriminatedUnion("state", [
 ]);
 export const maxMemoryPhotoBytes = 8 * 1024 * 1024;
 
+export function memoryPhotoContentType(bytes: Uint8Array) {
+  if ([0xff, 0xd8, 0xff].every((byte, index) => bytes[index] === byte)) return "image/jpeg";
+  if ([137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte)) return "image/png";
+  const text = (start: number, end: number) => String.fromCharCode(...bytes.subarray(start, end));
+  if (text(0, 4) === "RIFF" && text(8, 12) === "WEBP") return "image/webp";
+}
+
 export const memoryMediaViewToken = z.string().regex(/^[A-Za-z0-9_-]{30,650}$/);
 export const memoryPhotoGallery = z.object({
   view: memoryMediaViewToken,

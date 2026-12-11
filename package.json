@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --hostname 127.0.0.1 -p 5175",
+    "audit:studio-assets": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/audit-studio-assets.mjs",
+    "dev": "next dev --hostname localhost -p 5176",
     "build": "next build",
     "postbuild": "node -e \"const fs = require('node:fs'); for (const file of ['.env', '.env.production']) fs.rmSync('.next/standalone/' + file, { force: true })\"",
     "start": "next start",
@@ -18,10 +19,12 @@
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.6.1",
     "@react-three/postprocessing": "^3.0.4",
+    "@techstark/opencv-js": "5.0.0-release.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "gsap": "^3.15.0",
     "lenis": "^1.3.17",
+    "libphonenumber-js": "1.13.15",
     "lucide-react": "^0.563.0",
     "next": "16.1.6",
     "next-safe-action": "^8.0.11",
@@ -42,6 +45,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

@@ -60,10 +60,6 @@ type VersionBinding = z.output<typeof versionBinding>;
 type ReviewedGemstones = Map<number, z.output<typeof quoteRingDetails>["data"]["gemstones"]>;
 type QuoteReviewInput = { orderId: string; orderPayload: unknown; quotePayload: unknown; detail: QuoteDetail; secret: Buffer };
 
-export function finalQuoteConfirmationEnabled() {
-  return process.env.MEMORA_ACCOUNT_FINAL_QUOTE_CONFIRMATION === "true";
-}
-
 function readAddress(raw: string | undefined) {
   if (!raw) return null;
   try {

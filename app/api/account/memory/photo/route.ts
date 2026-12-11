@@ -1,3 +1,4 @@
+import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { maxMemoryPhotoBytes, memoryPhotoQuery, memoryPhotoReview } from "../../../../../lib/memory-photo.ts";
@@ -36,7 +37,7 @@ async function handle(request: Request, write: boolean) {
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(38_000)]);
   async function call(suffix = "", method: "GET" | "POST" | "PUT" = "GET", body?: object) {
     if (accessExpiresAt <= Date.now()) throw new GuestOrderUpstreamError(401);
-    const response = await fetch(base + suffix, {
+    const response = await fetchFromGateway(base + suffix, {
       method, body: body && JSON.stringify(body),
       headers: { Accept: "application/json", Authorization: bearer, ...(body && { "Content-Type": "application/json" }) },
       credentials: "omit", redirect: "error", cache: "no-store",
