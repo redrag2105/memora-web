@@ -5,14 +5,27 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { memoryArReadiness, type MemoryArScan } from "@/lib/memory-recipient";
+import { webArQaTargetPath, type WebArQaTarget } from "@/lib/webar-qa-fixtures";
 import type { z } from "zod";
 import { MemoryLensEntry, MemoryLensStatus, MemoryLensViewport, type LensPoint, type LensStatus } from "./memory-lens-view";
 import styles from "./memory-lens.module.css";
 
 type WorkerResponse = { kind: "ready" | "unavailable" } | { kind: "frame"; corners?: LensPoint[] };
+type LensScan = MemoryArScan | { expiresAt: number; fixture: WebArQaTarget; slow: boolean };
+
+function readScanner(scan: LensScan, view: "ar-status" | "ar-access" | "ar-target", signal: AbortSignal) {
+  const options = { cache: "no-store", redirect: "error", signal } as const;
+  if ("fixture" in scan) {
+    const slow = scan.slow && view === "ar-target" ? "&delay=1" : "";
+    return fetch(`${webArQaTargetPath(scan.fixture)}?view=${view}${slow}`, { ...options, credentials: "omit" });
+  }
+  return fetch(`/api/memory/invitation?view=${view}`, {
+    ...options, credentials: "same-origin", headers: { "X-Memory-AR-View": scan.view },
+  });
+}
 
 function CameraScan({ scan, release, expired, onReveal, onReopen, onAccessChanged }: {
-  scan: MemoryArScan; release: RefObject<(() => void) | null>; expired: boolean; onReveal: () => void;
+  scan: LensScan; release: RefObject<(() => void) | null>; expired: boolean; onReveal: () => void;
   onReopen: () => void; onAccessChanged: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -106,10 +119,7 @@ function CameraScan({ scan, release, expired, onReveal, onReopen, onAccessChange
       expiry = window.setTimeout(() => fail("expired"), Math.max(0, scan.expiresAt - Date.now()));
       timeout = window.setTimeout(() => fail("unavailable"), 25_000);
       try {
-        const response = await fetch("/api/memory/invitation?view=ar-target", {
-          cache: "no-store", credentials: "same-origin", redirect: "error", signal,
-          headers: { "X-Memory-AR-View": scan.view },
-        });
+        const response = await readScanner(scan, "ar-target", signal);
         if (!response.ok || response.headers.get("Content-Type") !== "image/png") {
           if ([401, 403, 410].includes(response.status)) {
             fail("access");
@@ -177,13 +187,20 @@ function CameraScan({ scan, release, expired, onReveal, onReopen, onAccessChange
 export function MemoryArScanner({ scan, onReveal, onReopen }: {
   scan: MemoryArScan; onReveal: (view: string) => void; onReopen: (view?: string) => void;
 }) {
+  return <MemoryLensScanner scan={scan} onReveal={() => onReveal(scan.view)}
+    onReopen={() => onReopen(Date.now() < scan.expiresAt ? scan.view : undefined)} onAccessChanged={() => onReopen(scan.view)} />;
+}
+
+export function MemoryLensScanner({ scan, onReveal, onReopen, onAccessChanged }: {
+  scan: LensScan; onReveal: () => void; onReopen: () => void; onAccessChanged: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [expired, setExpired] = useState(false);
   const [availability, setAvailability] = useState<"checking" | "access" | "unavailable" | z.output<typeof memoryArReadiness>>("checking");
   const release = useRef<(() => void) | null>(null);
   const revalidateMemory = useEffectEvent(() => {
     release.current?.();
-    onReopen(scan.view);
+    onAccessChanged();
   });
   useEffect(() => {
     const controller = new AbortController();
@@ -191,10 +208,7 @@ export function MemoryArScanner({ scan, onReveal, onReopen }: {
       release.current?.();
       setExpired(true);
     }, Math.max(0, scan.expiresAt - Date.now()));
-    fetch("/api/memory/invitation?view=ar-status", {
-      cache: "no-store", credentials: "same-origin", redirect: "error", signal: controller.signal,
-      headers: { "X-Memory-AR-View": scan.view },
-    }).then(async (response) => {
+    readScanner(scan, "ar-status", controller.signal).then(async (response) => {
       const status = response.ok ? memoryArReadiness.safeParse((await response.json()).status).data : undefined;
       if (!controller.signal.aborted) setAvailability(status ?? ([401, 403].includes(response.status) ? "access" : "unavailable"));
     }).catch(() => { if (!controller.signal.aborted) setAvailability("unavailable"); });
@@ -208,11 +222,7 @@ export function MemoryArScanner({ scan, onReveal, onReopen }: {
     const check = async () => {
       if (controller.signal.aborted || document.hidden || Date.now() >= scan.expiresAt) return;
       try {
-        const response = await fetch("/api/memory/invitation?view=ar-access", {
-          cache: "no-store", credentials: "same-origin", redirect: "error",
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
-          headers: { "X-Memory-AR-View": scan.view },
-        });
+        const response = await readScanner(scan, "ar-access", AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]));
         controller.signal.throwIfAborted();
         if (Date.now() >= scan.expiresAt) return;
         // A missing binding can have several causes. Ask the ordinary Memory flow for its current state.
@@ -245,7 +255,7 @@ export function MemoryArScanner({ scan, onReveal, onReopen }: {
       <p className="text-sm" role="status">{text[expired ? "expired" : availability]}</p>
       {(expired || ["expired", "access", "unavailable"].includes(availability)) &&
         <Button variant="customer-tertiary" size="customer"
-          onClick={() => onReopen(Date.now() < scan.expiresAt ? scan.view : undefined)}>Reopen memory</Button>}
+          onClick={onReopen}>Reopen memory</Button>}
     </div>;
   }
   return <Dialog open={open} onOpenChange={(next) => {
@@ -263,11 +273,10 @@ export function MemoryArScanner({ scan, onReveal, onReopen }: {
           className="text-ring-background hover:bg-white/10 focus-visible:outline-ring-accent-soft"><X aria-hidden /></Button></DialogClose>
       </header>
       {open && <CameraScan scan={scan} release={release} expired={expired}
-        onReopen={() => onReopen(Date.now() < scan.expiresAt ? scan.view : undefined)}
-        onAccessChanged={() => onReopen(scan.view)} onReveal={() => {
+        onReopen={onReopen} onAccessChanged={onAccessChanged} onReveal={() => {
         release.current?.();
         if (Date.now() >= scan.expiresAt) { setExpired(true); return; }
-        onReveal(scan.view);
+        onReveal();
       }} />}
     </DialogContent>
   </Dialog>;
