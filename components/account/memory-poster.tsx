@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { ImagePlus } from "lucide-react";
 import { defaultMemoryCrop, photoTransform, type MemoryCrop, type MemoryLayout, type MemoryPosterData } from "@/lib/memory-kit";
 import { maxMemoryPhotoBytes } from "@/lib/memory-photo";
+import type { MemorySignatureView } from "@/lib/memory-templates";
+import { MemoryPosterSignature } from "./memory-poster-signature";
 import "./memory-poster-fonts.css";
 
 export type MemoryPosterAccess = { endpoint: string; query?: Record<string, string>; header: string; view: string; expiresAt: number };
@@ -139,9 +141,10 @@ function PosterField({ layoutId, field, text, canvasWidth, onFit }: {
   }}>{text}</p>;
 }
 
-export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPhotoLabels }: {
+export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPhotoLabels, signature, signatureAccess }: {
   layout: MemoryLayout; data: MemoryPosterData; access?: MemoryPosterAccess; localPhotos?: Record<string, Photo | null>; onFit?: (id: string, fits: boolean) => void;
   emptyPhotoLabels?: boolean;
+  signature?: MemorySignatureView; signatureAccess?: MemoryPosterAccess;
 }) {
   const path = `/memory-kit/v${layout.version}/${layout.id}`;
   const { width, height } = layout.canvas;
@@ -158,7 +161,7 @@ export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPh
     {layout.fields.map((field) => <div key={field.id} className="absolute" style={{ ...position(field.box), transform: `rotate(${field.rotation}deg)` }}>
       <PosterField layoutId={layout.id} field={field} text={data.text[field.id]?.normalize("NFC") ?? ""} canvasWidth={width} onFit={onFit} />
     </div>)}
-    <img src={`${path}/${layout.signature.asset}`} alt="" decoding="async" className="pointer-events-none absolute object-contain"
-      style={position(layout.signature.box)} />
+    <MemoryPosterSignature key={signature ? `${(signatureAccess ?? access)?.view}:${signature.kind}:${signature.expiresAt}` : "fallback"}
+      signature={signature} access={signatureAccess ?? access} fallback={`${path}/${layout.signature.asset}`} style={position(layout.signature.box)} />
   </div>;
 }

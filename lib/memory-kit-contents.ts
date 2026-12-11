@@ -25,23 +25,29 @@ function readLayout(value: unknown) {
   }
 }
 
-export function projectMemoryPoster(contents: Contents, visiblePhotoIds: ReadonlySet<string>) {
+export function projectMemoryPresentation(contents: Contents, visiblePhotoIds: ReadonlySet<string>) {
   const layout = memoryLayout(contents.template);
   if (!layout) return;
   const text = new Map<string, string>();
   const photos = new Map<string, MemoryPosterData["photos"][string]>();
+  const textIds: string[] = [];
   const fields = new Set(layout.fields.map(({ id }) => id));
   const slots = new Set(layout.layers.flatMap((layer) => layer.type === "photo" ? [layer.id] : []));
   for (const item of contents.items.filter(({ status }) => status === "ACTIVE").sort((a, b) => a.sortOrder - b.sortOrder)) {
     const metadata = readLayout(item.layoutJson);
     if (item.contentType === "TEXT" && typeof item.textContent === "string" && metadata?.field && fields.has(metadata.field) && !text.has(metadata.field)) {
       text.set(metadata.field, item.textContent);
+      textIds.push(item.id);
     }
     if (item.contentType === "IMAGE" && visiblePhotoIds.has(item.id) && metadata?.slot && slots.has(metadata.slot) && !photos.has(metadata.slot)) {
       photos.set(metadata.slot, { id: item.id, crop: metadata.crop ?? defaultMemoryCrop });
     }
   }
-  return { text: Object.fromEntries(text), photos: Object.fromEntries(photos) };
+  return { poster: { text: Object.fromEntries(text), photos: Object.fromEntries(photos) }, textIds };
+}
+
+export function projectMemoryPoster(contents: Contents, visiblePhotoIds: ReadonlySet<string>) {
+  return projectMemoryPresentation(contents, visiblePhotoIds)?.poster;
 }
 
 export const memoryPosterChange = z.strictObject({

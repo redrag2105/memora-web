@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { readMemoryContents } from "../../lib/memory-notes.ts";
-import { projectMemoryPoster } from "../../lib/memory-kit-contents.ts";
+import { projectMemoryPresentation } from "../../lib/memory-kit-contents.ts";
+import { memoryLayout } from "../../lib/memory-kit.ts";
+import { memorySignatureAsset, privateMemorySignatureResponse, readMemorySignature } from "../account/memory-signature-storage.ts";
 import { memoryInvitationToken, memoryRecipientCommand } from "../../lib/memory-recipient.ts";
 import { getAccountConfig } from "../account/config.ts";
 import { memoryPhotoItems, privateMemoryPhotoResponse, readPrivateMemoryPhoto, sharedMemoryPhoto } from "../account/memory-photo-storage.ts";
@@ -94,9 +96,13 @@ export async function memoryRecipient(request: Request) {
   const openApp = reading && url.searchParams.size === 1 && url.searchParams.get("open") === "app";
   const arTarget = reading && url.searchParams.size === 1 && url.searchParams.get("view") === "ar-target";
   const arStatus = reading && url.searchParams.size === 1 && url.searchParams.get("view") === "ar-status";
+  const arAccess = reading && url.searchParams.size === 1 && url.searchParams.get("view") === "ar-access";
+  const signature = reading && url.searchParams.size === 1 && url.searchParams.get("signature") === "1";
   const photoId = reading && url.searchParams.size === 1 ? z.uuid().safeParse(url.searchParams.get("photo")).data : undefined;
   const mediaId = reading && url.searchParams.size === 1 ? z.uuid().safeParse(url.searchParams.get("media")).data : undefined;
-  if (reading && url.search && !notes && !photoId && !mediaId && !openApp && !arTarget && !arStatus) return respond({ error: "Open the shared Memory page to continue." }, 400);
+  if (reading && url.search && !notes && !photoId && !mediaId && !openApp && !arTarget && !arStatus && !arAccess && !signature) {
+    return respond({ error: "Open the shared Memory page to continue." }, 400);
+  }
   const cookies = request.headers.get("Cookie");
   const current = readCookie(accessCookie, cookies, secret);
   const pending = readCookie(invitationCookie, cookies, secret);
@@ -129,14 +135,15 @@ export async function memoryRecipient(request: Request) {
     return { ...readMemoryContents(payload, cardId), template: data.template, arTarget: memoryArStoragePair(data.arTarget) };
   }
 
-  if (arTarget || arStatus) {
+  if (arTarget || arStatus || arAccess) {
     const view = currentArView();
     if (!access || !view) return respond(unavailable, 404);
     const selected = { access, view };
     async function currentTarget() {
       const response = await send(`/access/${selected.access.accessSessionId}`, undefined, selected.view.unlockToken);
-      if (!response.ok) {
+      if (response.status !== 200) {
         void response.body?.cancel().catch(() => undefined);
+        if (arAccess && (response.status === 429 || response.status >= 500)) throw new Error("AR access check unavailable");
         return;
       }
       const target = (await contents(response, selected.access.cardId)).arTarget;
@@ -145,6 +152,8 @@ export async function memoryRecipient(request: Request) {
     try {
       const target = await currentTarget();
       if (!target) return respond(unavailable, 404);
+      if (arAccess) return view.expiresAt > Date.now() && access.expiresAt > Date.now()
+        ? respond({ status: "ready" }) : respond(unavailable, 404);
       if (arStatus) {
         const status = await memoryArTargetStatus(target, signal);
         return view.expiresAt > Date.now() && access.expiresAt > Date.now() ? respond({ status }) : respond(unavailable, 404);
@@ -155,6 +164,27 @@ export async function memoryRecipient(request: Request) {
     } catch {
       return respond({ error: "AR is temporarily unavailable." }, 502);
     }
+  }
+
+  if (signature) {
+    const view = photoView.safeParse(openMemoryView(request.headers.get("X-Memory-Photo-View"), secret, photoViewScope)).data;
+    if (!access || invitation || !view || view.expiresAt <= Date.now() ||
+        view.accessSessionId !== access.accessSessionId || view.cardId !== access.cardId) return respond(unavailable, 404);
+    const proof = view;
+    async function currentSignature() {
+      const response = await send(`/access/${proof.accessSessionId}`, undefined, proof.unlockToken);
+      if (response.status !== 200) { void response.body?.cancel().catch(() => undefined); return; }
+      const current = await contents(response, proof.cardId);
+      return memoryLayout(current.template) ? memorySignatureAsset(current.template, current.signatureArtwork, proof.expiresAt) : undefined;
+    }
+    try {
+      const asset = await currentSignature();
+      if (!asset) return respond(unavailable, 404);
+      const svg = await readMemorySignature(asset, signal);
+      if (!svg || (await currentSignature())?.binding !== asset.binding ||
+          asset.view.expiresAt <= Date.now() || access.expiresAt <= Date.now()) return respond(unavailable, 404);
+      return privateMemorySignatureResponse(svg);
+    } catch { return respond({ error: "Signature unavailable." }, 502); }
   }
 
   if (mediaId) {
@@ -239,10 +269,12 @@ export async function memoryRecipient(request: Request) {
       expiresAt: arExpiresAt, view: sealMemoryView({ cardId: access.cardId, accessSessionId: access.accessSessionId,
         expiresAt: arExpiresAt, unlockToken, key: visible.arTarget.key }, secret, arViewScope),
     };
-    const poster = projectMemoryPoster(visible, new Set(photos.map(({ id }) => id)));
+    const projected = projectMemoryPresentation(visible, new Set(photos.map(({ id }) => id)));
+    const signature = projected && memorySignatureAsset(visible.template, visible.signatureArtwork, viewExpiresAt)?.view;
     const presentation = respond({ state: "ready", notes: visible.view.notes, expiresAt: viewExpiresAt,
       ...(visible.template && { template: visible.template }), ...(arScan && { arScan }),
-      ...(poster && { poster }),
+      ...(projected && { poster: projected.poster, posterTextIds: projected.textIds }),
+      ...(signature && { signature: { ...signature, view: viewToken() } }),
       ...(photos.length > 0 && { photos: {
         items: photos, view: viewToken(),
       } }),

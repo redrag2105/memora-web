@@ -8,6 +8,7 @@ import { maxMemoryPhotoBytes } from "../../../../../lib/memory-photo.ts";
 import { memoryPin } from "../../../../../lib/memory-pin-reset.ts";
 import { getAccountConfig } from "../../../../../server/account/config.ts";
 import { reviewMemoryEditAccess } from "../../../../../server/account/memory-edit-access.ts";
+import { memorySignatureAsset, privateMemorySignatureResponse, readMemorySignature } from "../../../../../server/account/memory-signature-storage.ts";
 import { memoryPhotoItems, memoryPhotoNames, memoryPhotoUploadOffer, privateMemoryPhotoResponse, readPrivateMemoryPhoto, sharedMemoryPhoto } from "../../../../../server/account/memory-photo-storage.ts";
 import { openMemoryView, sealMemoryView } from "../../../../../server/account/memory-view-token.ts";
 import { readRasterImage } from "../../../../../server/account/raster-image.ts";
@@ -16,7 +17,8 @@ import { GuestOrderUpstreamError, guestOrdersJson as json, readGuestOrdersBody }
 import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 
 const scope = "memora-memory-poster:v1";
-const query = z.strictObject({ card: z.uuid(), order: z.uuid().optional(), photo: z.uuid().optional() });
+const query = z.strictObject({ card: z.uuid(), order: z.uuid().optional(), photo: z.uuid().optional(), signature: z.literal("1").optional() })
+  .refine(({ photo, signature }) => !(photo && signature));
 const pinInput = z.strictObject({ pin: memoryPin });
 const unlockResult = z.object({ data: z.object({ unlockToken: z.string().regex(/^[a-f0-9]{64}$/), expiresInSeconds: z.int().positive().max(900) }) });
 const proof = z.object({ cardId: z.uuid(), sessionHash: z.string(), expiresAt: z.int(), unlockToken: z.string().optional() });
@@ -45,7 +47,8 @@ async function handle(request: Request) {
   const unlocking = request.method === "POST";
   if (!reading && request.headers.get("Origin") !== (config.origin ?? url.origin)) return json({ error: "This request could not be verified." }, 403);
   const selection = query.safeParse(Object.fromEntries(url.searchParams)).data;
-  if (!selection || url.searchParams.size !== 1 + Number(Boolean(selection.order)) + Number(Boolean(selection.photo)) || (!reading && selection.photo)) {
+  const assetRequest = Boolean(selection?.photo || selection?.signature);
+  if (!selection || url.searchParams.size !== 1 + Number(Boolean(selection.order)) + Number(assetRequest) || (!reading && assetRequest)) {
     return json({ error: "Select a valid Memory card." }, 400);
   }
   const session = readAccountSessionCookie(request.headers.get("Cookie"), config.secret);
@@ -85,7 +88,7 @@ async function handle(request: Request) {
     const card = readOwnedMemoryCard(await call(), cardId);
     if (!card || card.isLocked || (card.status !== "PENDING" && card.status !== "ACTIVE")) return json({ error: "This Memory cannot be opened." }, 404);
     // Photos require the scoped token from an already authorized editor. Opening or writing checks current order eligibility.
-    if (!selection.photo) {
+    if (!assetRequest) {
       const editAccess = await reviewMemoryEditAccess(card, selection.order, readOrder);
       if (editAccess === "session-expired") return json({ error: "Sign in to edit your Memory." }, 401);
       if (editAccess !== "ready") return json({ error: "Open this ring from My Orders after its initial payment is confirmed." }, 409);
@@ -102,8 +105,8 @@ async function handle(request: Request) {
       unlockToken = data.unlockToken;
       expiresAt = Math.min(startedAt + data.expiresInSeconds * 1000, accessExpiresAt);
     }
-    if ((selection.photo || (!reading && !unlocking)) && !supplied) return json({ code: "MEMORY_VIEW_EXPIRED", error: "Your poster access expired." }, 403);
-    if (card.hasPin !== Boolean(unlockToken)) return reading && !selection.photo
+    if ((assetRequest || (!reading && !unlocking)) && !supplied) return json({ code: "MEMORY_VIEW_EXPIRED", error: "Your poster access expired." }, 403);
+    if (card.hasPin !== Boolean(unlockToken)) return reading && !assetRequest
       ? json({ state: "locked" }) : json({ code: "MEMORY_VIEW_EXPIRED", error: "Unlock this Memory first." }, 403);
 
     async function readCurrent() {
@@ -118,10 +121,22 @@ async function handle(request: Request) {
         ? json({ code: "MEMORY_POSTER_SAVED", error: "Your poster was saved. Unlock to view it again." }, 403)
         : json({ code: "MEMORY_VIEW_EXPIRED", error: "Your poster access expired." }, 403);
       const photoIds = new Set(memoryPhotoItems(contents, cardId).map(({ id }) => id));
+      const signature = memorySignatureAsset(contents.template, contents.signatureArtwork, expiresAt)?.view;
       return json({ state: "ready", poster: projectMemoryPoster(contents, photoIds), revision: contents.revision,
-        template: contents.template, view: sealMemoryView({ cardId, sessionHash, expiresAt, unlockToken }, secret, scope), expiresAt });
+        template: contents.template, ...(signature && { signature }),
+        view: sealMemoryView({ cardId, sessionHash, expiresAt, unlockToken }, secret, scope), expiresAt });
     }
     const contents = await readCurrent();
+    if (selection.signature) {
+      const asset = memorySignatureAsset(contents.template, contents.signatureArtwork, expiresAt);
+      if (!asset) return json({ error: "Signature unavailable." }, 404);
+      const svg = await readMemorySignature(asset, signal);
+      if (!svg) return json({ error: "Signature unavailable." }, 404);
+      const latest = await readCurrent();
+      const current = memorySignatureAsset(latest.template, latest.signatureArtwork, expiresAt);
+      if (current?.binding !== asset.binding || asset.view.expiresAt <= Date.now()) return json({ error: changed }, 409);
+      return privateMemorySignatureResponse(svg);
+    }
     if (selection.photo) {
       const row = contents.items.find(({ id }) => id === selection.photo);
       const photo = row && sharedMemoryPhoto(row, cardId);

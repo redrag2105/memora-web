@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { memoryNotesSchema } from "./memory-notes.ts";
-import { memoryPhotoGallery } from "./memory-photo.ts";
+import { memoryMediaViewToken, memoryPhotoGallery } from "./memory-photo.ts";
 import { memoryMediaItemsSchema } from "./memory-media.ts";
 import { memoryPin, memoryPinOtp } from "./memory-pin-reset.ts";
-import { memoryTemplate } from "./memory-templates.ts";
+import { memorySignatureView, memoryTemplate } from "./memory-templates.ts";
 import { memoryPoster } from "./memory-kit.ts";
 
 export const memoryInvitationToken = z.string().regex(/^[a-f0-9]{64}$/);
@@ -19,6 +19,8 @@ export const memoryRecipientView = z.discriminatedUnion("state", [
     media: memoryMediaItemsSchema.optional(),
     template: memoryTemplate.optional(),
     poster: memoryPoster.optional(),
+    posterTextIds: z.array(z.uuid()).max(200).optional(),
+    signature: memorySignatureView.extend({ view: memoryMediaViewToken }).optional(),
     arScan: memoryArScan.optional(),
   }),
 ]);

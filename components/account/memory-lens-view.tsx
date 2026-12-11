@@ -8,16 +8,17 @@ import styles from "./memory-lens.module.css";
 
 export type LensPoint = { x: number; y: number };
 export type LensStatus = "preparing" | "permission" | "scanning" | "matched" | "complete" | "unavailable" |
-  "camera" | "unsupported" | "expired" | "access" | "unrecognized";
+  "camera" | "denied" | "unsupported" | "expired" | "access" | "unrecognized";
 
 const copy: Record<LensStatus, { title: string; detail?: string }> = {
   preparing: { title: "Preparing scanner…" },
   permission: { title: "Allow camera access to continue." },
-  scanning: { title: "Scanning your ring", detail: "Hold the engraving close and steady." },
+  scanning: { title: "Hold the engraving close and steady." },
   matched: { title: "Engraving recognized" },
   complete: { title: "Engraving recognized" },
   unavailable: { title: "Scanner unavailable" },
-  camera: { title: "Camera unavailable", detail: "Check your browser’s camera permissions." },
+  camera: { title: "Camera unavailable", detail: "Check that a camera is connected and available." },
+  denied: { title: "Camera access denied", detail: "Allow camera access in your browser settings." },
   unsupported: { title: "Camera scanning is unavailable in this browser" },
   expired: { title: "Scanner link expired", detail: "Reopen the memory for a fresh link." },
   access: { title: "Scanner access changed", detail: "Reopen the shared memory to check access." },
@@ -44,7 +45,8 @@ export function MemoryLensViewport({ video, aspect, status, corners }: {
 }) {
   const live = status === "scanning" || status === "matched";
   const successful = status === "matched" || status === "complete";
-  return <div className={`${styles.viewport} mx-2 grid place-items-center overflow-hidden rounded-lg bg-black/40 sm:mx-5`}>
+  return <div data-lens-wide={aspect >= 1.25 ? "" : undefined}
+    className={`${styles.viewport} mx-2 grid place-items-center overflow-hidden rounded-lg bg-black/40 sm:mx-5`}>
     <div data-lens-video-bounds className={`${styles.videoBounds} relative isolate overflow-hidden`}
       style={{ "--lens-aspect": aspect } as CSSProperties}>
       <video ref={video} autoPlay muted playsInline aria-label="Ring camera preview"
@@ -56,7 +58,7 @@ export function MemoryLensViewport({ video, aspect, status, corners }: {
           <i className="absolute top-0 right-0 size-5 rounded-tr-md border-t border-r border-current" />
           <i className="absolute bottom-0 left-0 size-5 rounded-bl-md border-b border-l border-current" />
           <i className="absolute right-0 bottom-0 size-5 rounded-br-md border-r border-b border-current" />
-          {!successful && <span className={`${styles.sweep} h-px w-3/4 bg-linear-to-r from-transparent via-ring-accent-soft/70 to-transparent`} />}
+          {!successful && <span className={styles.sweep} />}
         </div>
       </div>}
       {live && corners && <svg aria-hidden viewBox="0 0 1000 1000" preserveAspectRatio="none"
@@ -66,26 +68,29 @@ export function MemoryLensViewport({ video, aspect, status, corners }: {
       </svg>}
       {!live && status !== "preparing" && <div aria-hidden className="absolute inset-0 grid place-items-center text-ring-accent-soft/75">
         {successful ? <Check className={`${styles.check} size-16 rounded-full border border-ring-accent/45 p-4`} strokeWidth={1.2} /> :
-          status === "permission" || status === "camera" ? <Camera className="size-11" strokeWidth={1.25} /> :
+          status === "permission" || status === "camera" || status === "denied" ? <Camera className="size-11" strokeWidth={1.25} /> :
             <Focus className="size-10" strokeWidth={1.2} />}
       </div>}
     </div>
   </div>;
 }
 
-export function MemoryLensStatus({ status, retry, reveal }: {
-  status: LensStatus; retry?: () => void; reveal: () => void;
+export function MemoryLensStatus({ status, retry, reveal, reopen }: {
+  status: LensStatus; retry?: () => void; reveal: () => void; reopen: () => void;
 }) {
   const successful = status === "matched" || status === "complete";
   const fallback = !successful && !["preparing", "permission", "scanning"].includes(status);
   const { title, detail } = copy[status];
+  const canReopen = status === "expired" || status === "access";
   let action: ReactNode;
   if (successful) action = <Button variant="customer-inverse" size="customer" className="sm:min-w-28" onClick={reveal}>View memory</Button>;
   if (fallback) action = <>
-    {retry && <Button variant="customer-inverse" size="customer" onClick={retry}>Try again</Button>}
+    {canReopen ? <Button variant="customer-inverse" size="customer" onClick={reopen}>Reopen memory</Button> :
+      retry && <Button variant="customer-inverse" size="customer" onClick={retry}>Try again</Button>}
     <DialogClose asChild><Button variant="customer-inverse-secondary" size="customer">Back to memory</Button></DialogClose>
   </>;
-  return <footer className={`${styles.footer} grid min-w-0 gap-2 pt-2 sm:grid-cols-[1fr_auto] sm:items-center sm:px-5 sm:pt-3`}>
+  return <footer data-lens-success={successful ? "" : undefined}
+    className={`${styles.footer} grid min-w-0 gap-2 pt-2 sm:grid-cols-[1fr_auto] sm:items-center sm:px-5 sm:pt-3`}>
     <div role="status" aria-atomic="true" className="min-w-0">
       <div className="flex items-center gap-2">
         {successful && <Check aria-hidden className={`${styles.check} size-4 shrink-0 text-ring-accent-soft`} />}
@@ -93,6 +98,6 @@ export function MemoryLensStatus({ status, retry, reveal }: {
       </div>
       {detail && <p className="mt-1 text-xs leading-normal text-ring-background/75">{detail}</p>}
     </div>
-    <div className="flex flex-wrap gap-2">{action}</div>
+    {action && <div className="flex flex-wrap gap-2">{action}</div>}
   </footer>;
 }

@@ -37,6 +37,15 @@ export const memoryTemplateChange = z.strictObject({
 export const memoryTemplateReceipt = z.object({ template: memoryTemplate.nullable(), signatureVisible: z.boolean().optional() });
 export type MemoryTemplate = z.infer<typeof memoryTemplate>;
 export type MemoryTemplateOption = z.infer<typeof memoryTemplateOption>;
+export const memorySignatureView = z.object({
+  kind: z.enum(["FINGERPRINT", "SOUNDWAVE"]), expiresAt: z.int().positive(),
+});
+export const upstreamMemorySignature = z.object({
+  kind: memorySignatureView.shape.kind, expiresAt: z.iso.datetime({ offset: true }),
+  svgUrl: z.url({ protocol: /^https$/ }).max(2048),
+});
+export type MemorySignatureView = z.output<typeof memorySignatureView>;
+export type MemorySignatureArtwork = z.output<typeof upstreamMemorySignature>;
 export const memoryArTarget = z.object({
   imageUrl: z.url({ protocol: /^https$/ }), manifestUrl: z.url({ protocol: /^https$/ }), expiresAt: z.iso.datetime({ offset: true }),
 });

@@ -48,7 +48,7 @@ export function MemoryRecipient() {
     setScreen({ state });
   }, []);
 
-  const send = useCallback(async (action?: Action | "view" | "end", arView?: string) => {
+  const send = useCallback(async (action?: Action | "view" | "end", arView?: string, reopen = false) => {
     if (active.current || document.hidden) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -57,7 +57,7 @@ export function MemoryRecipient() {
     setPending(typeof action === "object" ? action.action : action === "end" ? "end" : "check");
     setError("");
     setNotice("");
-    if (action === "view" && arView) {
+    if (action === "view" && (arView || reopen)) {
       revealRequested.current = true;
       setRevealed(false);
       const previous = poster.current ?? notes.current;
@@ -193,6 +193,11 @@ export function MemoryRecipient() {
 
   const codeExpired = screen.state === "code" && deadline !== undefined && deadline <= clock;
   const canResend = screen.state === "code" && retryAt !== undefined && retryAt <= clock;
+  const posterLayout = screen.state === "ready" && screen.poster ? memoryLayout(screen.template) : undefined;
+  const inPoster = new Set(posterLayout && screen.state === "ready" ? screen.posterTextIds : undefined);
+  const extraNotes = screen.state === "ready" ? screen.notes.filter(({ id }) => !inPoster.has(id)) : [];
+  const photoInPoster = new Set(posterLayout && screen.state === "ready" ? Object.values(screen.poster?.photos ?? {}).map(({ id }) => id) : []);
+  const extraPhotos = screen.state === "ready" ? screen.photos?.items.filter(({ id }) => !photoInPoster.has(id)) : undefined;
   const inviting = screen.state === "invitation" || screen.state === "code";
   const canEnd = !inviting && !["loading", "unavailable"].includes(screen.state);
 
@@ -260,27 +265,35 @@ export function MemoryRecipient() {
         <section ref={notes} tabIndex={-1} className={`mt-5 min-w-0 scroll-mt-4 rounded-2xl p-4 ${revealed ? lens.reveal : ""}`} aria-label="Shared memory contents"
           style={screen.template ? { backgroundColor: screen.template.theme.backgroundColor,
             color: screen.template.theme.textColor, border: `1px solid ${screen.template.theme.primaryColor}` } : undefined}>
-          {screen.poster && memoryLayout(screen.template) && <div ref={poster} tabIndex={-1} role="region" aria-label="Memory poster"
+          {screen.arScan
+            ? <MemoryArScanner key={screen.arScan.view} scan={screen.arScan} onReveal={(view) => void send("view", view)}
+              onReopen={(view) => void send("view", view, true)} />
+            : <p className="mb-3 text-sm">Scanning is unavailable for this memory.</p>}
+          {screen.poster && posterLayout && <div ref={poster} tabIndex={-1} role="region" aria-label="Memory poster"
             className="mx-auto mb-5 max-w-lg scroll-mt-4 overflow-hidden rounded-md border border-current/15">
-            <MemoryPoster layout={memoryLayout(screen.template)!} data={screen.poster} access={screen.photos && {
+            <MemoryPoster layout={posterLayout} data={screen.poster} access={screen.photos && {
               endpoint, header: "X-Memory-Photo-View", view: screen.photos.view, expiresAt: screen.expiresAt,
-            }} />
+            }} signature={screen.template?.signatureVisible === true ? screen.signature : undefined}
+              signatureAccess={screen.signature && {
+                endpoint, header: "X-Memory-Photo-View", view: screen.signature.view, expiresAt: screen.expiresAt,
+              }} />
+            {screen.notes.filter(({ id }) => inPoster.has(id)).map(({ id, title, text }) => <div key={id} className="sr-only">
+              {title && <p>{title}</p>}<p>{text}</p>
+            </div>)}
+            {screen.photos?.items.filter(({ id }) => photoInPoster.has(id)).map(({ id, title }) =>
+              <p key={id} className="sr-only">{title || "Photo in the poster"}</p>)}
           </div>}
-          {screen.arScan && screen.arScan.expiresAt > clock
-            ? <MemoryArScanner key={screen.arScan.view} scan={screen.arScan} onReveal={(view) => void send("view", view)} />
-            : <p className="mb-3 text-sm">{screen.arScan
-              ? "Scanner link expired. Reopen the memory for a fresh link."
-              : "Scanning is unavailable for this memory."}</p>}
-          {screen.notes.length > 0 && <ul className="grid gap-3">
-            {screen.notes.map(({ id, title, text }) => <li key={id} className="min-w-0 rounded-2xl border border-current/15 p-4">
+          {extraNotes.length > 0 && <ul className="grid gap-3">
+            {extraNotes.map(({ id, title, text }) => <li key={id} className="min-w-0 rounded-2xl border border-current/15 p-4">
               {title && <h2 className="font-serif text-2xl wrap-anywhere">{title}</h2>}
               <p className={`${title ? "mt-2 " : ""}text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere`}>{text}</p>
             </li>)}
           </ul>}
-          {screen.photos && <MemoryPhotos key={screen.photos.view} gallery={screen.photos} expiresAt={screen.expiresAt}
+          {screen.photos && Boolean(extraPhotos?.length) && <MemoryPhotos key={screen.photos.view}
+            gallery={{ ...screen.photos, items: extraPhotos ?? [] }} expiresAt={screen.expiresAt}
             onAccessChanged={() => conceal("content-changed")} />}
           {Boolean(screen.media?.length) && <MemoryMedia key={screen.expiresAt} items={screen.media ?? []} expiresAt={screen.expiresAt} />}
-          {!screen.notes.length && !screen.photos && !screen.media?.length && <p className="text-sm">This memory has no viewable content.</p>}
+          {!posterLayout && !screen.notes.length && !extraPhotos?.length && !screen.media?.length && <p className="text-sm">This memory has no viewable content.</p>}
           <p className="mt-4 text-sm text-shop-muted">Visible until <time dateTime={new Date(screen.expiresAt).toISOString()}>{expiryFormat.format(screen.expiresAt)}</time> (Vietnam time).</p>
           <button type="button" className={`${accountTextButton} mt-4`} onClick={() => conceal()}>
             Hide memory

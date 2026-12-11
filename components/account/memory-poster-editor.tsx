@@ -12,7 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { accountClient } from "@/lib/account-client";
 import { defaultMemoryCrop, memoryFieldName, memoryKitThumbnail, memoryPoster, memoryTextLength, type MemoryLayout } from "@/lib/memory-kit";
 import { maxMemoryPhotoBytes, memoryMediaViewToken, memoryPhotoContentType } from "@/lib/memory-photo";
-import { memoryTemplate } from "@/lib/memory-templates";
+import { memorySignatureView, memoryTemplate, memoryTemplateReceipt } from "@/lib/memory-templates";
 import { accountSignInHref } from "@/lib/account-destination";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { restorePosterDraft, type PhotoEdit, type PosterDraft } from "@/lib/memory-poster-draft";
@@ -24,7 +24,7 @@ const header = "X-Memory-Poster-View";
 const responseSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("locked") }),
   z.object({ state: z.literal("ready"), poster: memoryPoster, template: memoryTemplate, revision: z.string(),
-    view: memoryMediaViewToken, expiresAt: z.int() }),
+    view: memoryMediaViewToken, expiresAt: z.int(), signature: memorySignatureView.optional() }),
 ]);
 type Prepared = Extract<z.output<typeof responseSchema>, { state: "ready" }>;
 type PhotoDraft = PhotoEdit & { url?: string };
@@ -184,6 +184,43 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
     }
   }
 
+  async function toggleSignature(current: Prepared) {
+    if (running.current || locked || current.expiresAt <= Date.now()) return;
+    const controller = new AbortController();
+    running.current = controller;
+    const options = { cache: "no-store", credentials: "same-origin", redirect: "error",
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]) } as const;
+    const signatureVisible = current.template.signatureVisible !== true;
+    setPending(true);
+    setFeedback({ error: false, text: "Saving signature…" });
+    let confirmedWrite = false;
+    try {
+      const response = await fetch("/api/account/memory/templates", { ...options, method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cardId, orderId, templateId: current.template.id, signatureVisible }) });
+      if (!response.ok) throw new Error("Signature change unavailable");
+      const receipt = memoryTemplateReceipt.parse(await response.json());
+      if (receipt.template?.id !== current.template.id || receipt.template.templateVersion !== current.template.templateVersion ||
+          receipt.signatureVisible !== signatureVisible) throw new Error("Signature receipt changed");
+      controller.signal.throwIfAborted();
+      const confirmed = { ...current, template: { ...receipt.template, signatureVisible }, signature: undefined };
+      confirmedWrite = true;
+      setView(confirmed);
+      setPreviewMode("live");
+      setFeedback({ error: false, text: "Signature preference saved." });
+      const readback = await fetch(editPath, { ...options, headers: { [header]: current.view } });
+      if (!readback.ok) return;
+      const next = responseSchema.parse(await readback.json());
+      if (!controller.signal.aborted && next.state === "ready" && next.revision === current.revision &&
+          next.template.id === current.template.id && next.template.templateVersion === current.template.templateVersion &&
+          next.template.signatureVisible === signatureVisible) setView(next);
+    } catch {
+      if (!controller.signal.aborted && !confirmedWrite) setFeedback({ error: true, text: "Check the saved signature preference before trying again." });
+    } finally {
+      if (running.current === controller) running.current = null;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+
   const openPrepared = useEffectEvent(() => { void request({}, "open"); });
   useEffect(() => {
     const queued = window.setTimeout(openPrepared, 0);
@@ -310,6 +347,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
   const mobilePreview = (mobileView ?? (hasSavedPoster ? "preview" : "editor")) === "preview";
   const showSample = ready && (previewMode ? previewMode === "sample" : !dirty && !hasSavedPoster);
   const art = ready && <MemoryPoster layout={layout} data={{ ...view.poster, text }} onFit={setFit} emptyPhotoLabels
+    signature={view.template.signatureVisible === true ? view.signature : undefined}
     access={{ endpoint, query: { card: cardId }, header, view: view.view, expiresAt: view.expiresAt }}
     localPhotos={Object.fromEntries(Object.entries(photos).map(([id, photo]) => [id, photo &&
       ({ ...view.poster.photos[id], ...photo, id: photo.url ? undefined : view.poster.photos[id]?.id })]))} />;
@@ -361,6 +399,11 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, layout, templat
           </div>
           <div data-lenis-prevent className={styles.panelBody} data-memory-editor-fields>
             <TabsContent className="grid gap-4" value="words">
+              {typeof view.template.signatureVisible === "boolean" && <label className="flex min-h-11 items-center gap-2.5 text-sm font-medium">
+                <input type="checkbox" className="size-4 accent-ring-primary" checked={view.template.signatureVisible}
+                  disabled={controlsLocked || renewingAccess} onChange={() => void toggleSignature(view)} />
+                Use ring engraving as signature
+              </label>}
               {layout.fields.map(({ id, maxLength }) => {
                 const length = memoryTextLength(text[id] ?? "");
                 const issue = length > maxLength ? `Use ${maxLength} characters or fewer.` : overflow[id]
