@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, FileText, X } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -21,8 +21,8 @@ function scopeLabel({ consentType, ringNumbers }: Option) {
   return `${kind} · ${ringNumbers.length === 1 ? "Ring" : "Rings"} ${ringNumbers.join(" and ")}`;
 }
 
-export function AccountConsentAcceptance({ orderId, complete, refresh }: {
-  orderId: string; complete?: boolean; refresh: () => void;
+export function AccountConsentAcceptance({ orderId, complete, openAfterPayment, refresh }: {
+  orderId: string; complete?: boolean; openAfterPayment?: boolean; refresh: () => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const [open, setOpen] = useState(false);
@@ -33,7 +33,19 @@ export function AccountConsentAcceptance({ orderId, complete, refresh }: {
   const [declined, setDeclined] = useState(false);
   const [error, setError] = useState<string>();
   const active = useRef<AbortController | null>(null);
+  const offered = useRef(false);
   useEffect(() => () => active.current?.abort(), []);
+  const promptKey = `memora:consent-prompt:${orderId}`;
+  const offerConsent = useEffectEvent(() => {
+    if (offered.current || open || complete) return;
+    try { if (sessionStorage.getItem(promptKey)) return; } catch { /* Storage is optional. */ }
+    changeOpen(true);
+  });
+  useEffect(() => {
+    if (!openAfterPayment || writesBlocked) return;
+    const frame = requestAnimationFrame(() => offerConsent());
+    return () => cancelAnimationFrame(frame);
+  }, [openAfterPayment, writesBlocked]);
 
   async function request(proof?: string) {
     if (active.current || (proof && writesBlocked)) return;
@@ -86,6 +98,8 @@ export function AccountConsentAcceptance({ orderId, complete, refresh }: {
     if (pending === "save") return;
     setOpen(next);
     if (next) {
+      offered.current = true;
+      try { sessionStorage.setItem(promptKey, "shown"); } catch { /* Storage is optional. */ }
       setReview(undefined);
       setAcknowledged(new Set());
       void request();
@@ -130,18 +144,18 @@ export function AccountConsentAcceptance({ orderId, complete, refresh }: {
             </Button>
           </DialogClose>
         </DialogHeader>
-        {pending === "read" && <div role="status" className="grid gap-3 px-5 pb-5 sm:px-7" data-loading-region>
+        {pending === "read" && <div role="status" className="grid gap-3 px-5 pt-4 pb-5 sm:px-7" data-loading-region>
           <span className="sr-only">Loading the consent policy…</span>
           <Skeleton className="h-5 w-44" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-4/5" />
         </div>}
-        {!option && error && <div className="grid justify-items-start gap-3 px-5 pb-5 sm:px-7">
+        {!option && error && <div className="grid justify-items-start gap-3 px-5 pt-4 pb-5 sm:px-7">
           <p role="alert" className="text-sm text-customer-error">{error}</p>
           <Button variant="customer-secondary" size="customer" onClick={() => void request()}>Try again</Button>
         </div>}
-        {review?.state === "unavailable" && <p className="px-5 pb-5 text-sm sm:px-7" role="status">
+        {review?.state === "unavailable" && <p className="px-5 pt-4 pb-5 text-sm sm:px-7" role="status">
           The current policy is unavailable. <StorefrontLink className="underline underline-offset-2" href="/privacy/biometrics">Read the biometric privacy policy</StorefrontLink>.
         </p>}
-        {review?.state === "not-applicable" && <p className="px-5 pb-5 text-sm sm:px-7" role="status">Consent is unavailable at the current order stage.</p>}
+        {review?.state === "not-applicable" && <p className="px-5 pt-4 pb-5 text-sm sm:px-7" role="status">Consent is unavailable at the current order stage.</p>}
         {review?.state === "ready" && option && <form onSubmit={submit} className="grid gap-4 pt-4">
           <div className="grid gap-4 px-5 sm:px-7">
             {options.length > 1 && <fieldset disabled={pending === "save"} className="flex flex-wrap gap-2">

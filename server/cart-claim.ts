@@ -177,7 +177,8 @@ export async function readAccountCart(request: Request) {
 
 export async function addAccountCartItem(request: Request) {
   const sessionMessage = "Sign in again before adding the ring to your account cart.";
-  const invalidSelection = "This ring or size is no longer available. Check the estimate again.";
+  const invalidSelection = "This ring configuration was rejected. Review the size, material and any selected gemstones in Studio.";
+  const preflightUnavailable = "We couldn’t verify the current price or ring options. Return to Studio and try the estimate again.";
   const uncertainAdd = "The ring could not be confirmed. Check your cart before trying again.";
   const config = getAccountConfig();
   if (!config) return error(404, "disabled", unavailable);
@@ -187,8 +188,10 @@ export async function addAccountCartItem(request: Request) {
   const input = accountCartAddSchema.safeParse(await readGuestOrdersBody(request, 20_000));
   if (!input.success) return error(400, "invalid-selection", "Choose a supported ring and size.");
 
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
+  const deadline = AbortSignal.timeout(20_000);
+  const signal = AbortSignal.any([request.signal, deadline]);
   const fetchApi = async (path: string, status: number, bearer?: string, body?: Record<string, unknown>) => {
+    signal.throwIfAborted();
     const response = await fetch(config.baseUrl + path, {
       method: body ? "POST" : "GET", signal, cache: "no-store", credentials: "omit", redirect: "error",
       headers: { Accept: "application/json", ...await trustedGatewayHeaders(request.headers), ...(bearer && { Authorization: `Bearer ${bearer}` }),
@@ -213,6 +216,7 @@ export async function addAccountCartItem(request: Request) {
       (path) => fetchApi(path, 200), (path, body) => fetchApi(path, 200, undefined, body));
     const before = await readCart();
     if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
+    signal.throwIfAborted();
     phase = "write";
     const receipt = readAccountCartAddReceipt(await fetchApi("/cart/items", 201, session.accessToken, body), input.data);
     phase = "readback";
@@ -226,6 +230,8 @@ export async function addAccountCartItem(request: Request) {
     return json({ draftId: receipt.draftId, estimatedPrice: item.estimatedPrice }, 201);
   } catch (cause) {
     if (phase === "readback") return error(502, "uncertain", uncertainAdd);
+    if (deadline.aborted) return phase === "write" ? error(502, "uncertain", uncertainAdd)
+      : error(504, "unavailable", preflightUnavailable);
     if (cause instanceof CartUpstreamError && cause.conflict === guestOrderSyncRequired) return error(409, guestOrderSyncRequired, guestOrderSyncRequiredMessage);
     if (cause instanceof CartPriceChanged) return error(409, "price-changed", cause.message);
     if (cause instanceof CartUpstreamError && cause.outOfStock) return error(409, "out-of-stock", outOfStockMessage);
@@ -238,7 +244,7 @@ export async function addAccountCartItem(request: Request) {
     if ((cause instanceof CartUpstreamError || cause instanceof PublicRingEstimateError) && [400, 404, 422].includes(cause.status)) {
       return error(422, "invalid-selection", invalidSelection);
     }
-    return phase === "write" ? error(502, "uncertain", uncertainAdd) : error(502, "unavailable", unavailable);
+    return phase === "write" ? error(502, "uncertain", uncertainAdd) : error(502, "unavailable", preflightUnavailable);
   }
 }
 

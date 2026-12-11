@@ -101,14 +101,28 @@ const evidenceEntry = claimEvidenceReceipt.extend({ evidenceNote: claimEvidenceN
 const detailFields = z.object({
   handedOverAt: date, timeline, evidence: z.array(evidenceEntry).default([]),
   requiredInfo: z.string().trim().min(1).max(1000).optional().catch(undefined),
+  estimatedCompletionDate: z.iso.date().nullish().catch(undefined),
 });
 
 export const accountClaimsPageSchema = pagination.extend({ claims: z.array(claimSummary).max(claimPageSize) });
+const planCode = z.enum(["POLISHING_3Y", "LIFETIME_POLISHING"]);
+const planPeriod = z.object({
+  startsAt: date, endsAt: date, used: z.int().nonnegative(), limit: z.int().positive(),
+}).refine(({ startsAt, endsAt }) => Date.parse(startsAt) < Date.parse(endsAt));
+const maintenanceCoverage = z.object({
+  coveredServices: z.array(z.string().regex(/^[A-Z][A-Z0-9_]{0,79}$/)).max(40),
+  excludedServices: z.array(z.string().regex(/^[A-Z][A-Z0-9_]{0,79}$/)).max(40),
+  availableVisits: z.int().nonnegative().optional(),
+});
 const claimEligibility = z.object({
   warranty: z.object({ until: date, coveredAtSubmission: z.boolean().default(false) }),
   directReturn: z.object({ until: date, openAtSubmission: z.boolean().default(false) }),
   plan: z.object({
-    planCode: z.enum(["POLISHING_3Y", "LIFETIME_POLISHING"]), usableAtSubmission: z.boolean().default(false),
+    planCode, usableAtSubmission: z.boolean().default(false),
+    status: z.enum(["PENDING", "ACTIVE", "SUSPENDED", "CANCELLED", "EXPIRED"]).optional().catch(undefined),
+    endsAt: date.nullish().catch(undefined),
+    currentPeriod: planPeriod.nullish().catch(undefined),
+    coverage: maintenanceCoverage.optional(),
   }).nullable(),
 });
 export const accountClaimEligibilitySchema = z.object({ claimId: id, eligibility: claimEligibility });
@@ -220,6 +234,25 @@ export function readClaimEligibility(payload: unknown, expectedHandover: string)
   return eligibility;
 }
 
+const serviceEligibilityResponse = envelope(maintenanceCoverage.omit({ availableVisits: true }).extend({
+  claimId: id, ringItemId: id,
+  plan: z.object({ planCode, ringItemId: id }),
+  periodStartsAt: date.optional(), periodEndsAt: date.optional(),
+  maxBenefits: z.int().positive().optional(), remaining: z.int().nonnegative().default(0),
+}));
+
+export function readClaimMaintenanceCoverage(payload: unknown, claim: ClaimProof, plan: NonNullable<z.output<typeof claimEligibility>["plan"]>) {
+  const data = serviceEligibilityResponse.safeParse(payload).data?.data;
+  if (!data || data.claimId !== claim.claimId || data.ringItemId !== claim.ringItemId ||
+      data.plan.ringItemId !== claim.ringItemId || data.plan.planCode !== plan.planCode) return undefined;
+  const { coveredServices, excludedServices } = data;
+  const period = plan.currentPeriod;
+  const availableVisits = period && data.periodStartsAt && data.periodEndsAt &&
+    Date.parse(data.periodStartsAt) === Date.parse(period.startsAt) && Date.parse(data.periodEndsAt) === Date.parse(period.endsAt) &&
+    data.maxBenefits === period.limit && data.remaining <= period.limit ? data.remaining : undefined;
+  return { coveredServices, excludedServices, availableVisits };
+}
+
 export function canAddClaimEvidence(status: string) {
   return status === "SUBMITTED" || status === "TRIAGE_PENDING" || status === "NEED_MORE_INFO";
 }
@@ -243,7 +276,8 @@ export function readClaimQuotes(payload: unknown, selected: ClaimProof) {
     if (!quoteStatus.safeParse(quote.status).success || !quote.issuedAt) return [];
     const service = publishedQuote.parse(quote);
     const canShowBalance = hasUniqueLatest && service.versionNo === latest && service.currency === "VND" &&
-      (service.status === "ACCEPTED" || (service.status === "ISSUED" && (!service.validUntil || Date.parse(service.validUntil) > Date.now())));
+      (service.status === "ACCEPTED" || service.status === "DECLINED" ||
+        (service.status === "ISSUED" && (!service.validUntil || Date.parse(service.validUntil) > Date.now())));
     const balance = canShowBalance ? serviceQuoteBalance.safeParse(quote).data : undefined;
     return [claimQuoteEntry.parse({ ...service, ...(balance && { balance }) })];
   });
@@ -295,18 +329,20 @@ export function canReadSettledServicePayment(quote: z.output<typeof claimQuoteEn
     !history.some((entry) => entry.id !== quote.id && entry.versionNo >= quote.versionNo);
 }
 
-export function canDeclineUnpaidServiceQuote(
+export function canDeclineServiceQuote(
   quote: z.output<typeof claimQuoteEntry>, history: Pick<z.output<typeof publicQuote>, "id" | "versionNo" | "status" | "acceptedAt">[],
   now = Date.now(),
 ) {
   const versions = history.toSorted((left, right) => left.versionNo - right.versionNo);
-  if (quote.status !== "ISSUED" || quote.acceptedAt || (quote.validUntil && Date.parse(quote.validUntil) <= now) ||
+  if (quote.status !== "ISSUED" || quote.acceptedAt || quote.currency !== "VND" ||
+      !Number.isSafeInteger(quote.totalAmount) || quote.totalAmount <= 0 ||
+      (quote.validUntil && Date.parse(quote.validUntil) <= now) ||
       versions.length !== quote.versionNo || versions.at(-1)?.id !== quote.id ||
       versions.some(({ versionNo, status, acceptedAt }, index) =>
-        versionNo !== index + 1 || Boolean(acceptedAt) || status === "ACCEPTED" ||
-        (status === "ISSUED" && index < versions.length - 1))) return false;
+        versionNo !== index + 1 || (index < versions.length - 1 && (status === "ACCEPTED" || status === "ISSUED")) ||
+        (index === versions.length - 1 && (status !== "ISSUED" || Boolean(acceptedAt))))) return false;
   if (quote.versionNo === 1 && !quote.balance) return true;
-  return reviewedServiceBalance(quote)?.paidAmount === 0;
+  return !!quote.balance && quote.balance.amountDue <= quote.totalAmount;
 }
 
 export function readClaimQuoteReview(payload: unknown, claim: ClaimProof, now: number, allowAccepted = false) {

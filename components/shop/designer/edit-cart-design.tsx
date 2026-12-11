@@ -8,20 +8,21 @@ import { CustomerMasthead, CustomerPageHeading } from "@/components/ui/customer-
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cartDesignEditor } from "@/lib/catalog/cart-design";
+import { studioCartEditBack } from "@/lib/catalog/studio-retail";
 import { StudioWorkspace } from "./published-ring-designer";
 import { CatalogRouteLoading } from "@/components/collection/catalog-route-loading";
 import { useStudioOwner, type StudioOwner } from "./use-studio-owner";
 
-export function EditCartDesign({ draftId, scope }: { draftId: string; scope: "guest" | "account" }) {
+export function EditCartDesign({ draftId, scope, from }: { draftId: string; scope: "guest" | "account"; from?: string }) {
   const { owner, generation, checking } = useStudioOwner();
-  return <>{checking && <CatalogRouteLoading page="studio" />}
+  return <>{checking && <CatalogRouteLoading page="studio" studioFrom={from} />}
     {owner !== undefined && <div className={checking ? "hidden" : "contents"} inert={checking}>
-      <LoadCartDesign key={`${scope}:${draftId}:${owner?.key}:${generation}`} draftId={draftId} scope={scope} owner={owner} suspended={checking} />
+      <LoadCartDesign key={`${scope}:${draftId}:${owner?.key}:${generation}`} draftId={draftId} scope={scope} from={from} owner={owner} suspended={checking} />
     </div>}</>;
 }
 
-function LoadCartDesign({ draftId, scope, owner, suspended }: {
-  draftId: string; scope: "guest" | "account"; owner: StudioOwner | null; suspended: boolean;
+function LoadCartDesign({ draftId, scope, from, owner, suspended }: {
+  draftId: string; scope: "guest" | "account"; from?: string; owner: StudioOwner | null; suspended: boolean;
 }) {
   const [result, setResult] = useState<{ data?: ReturnType<typeof cartDesignEditor.parse>; error?: string; signIn?: boolean }>();
   const [attempt, setAttempt] = useState(0);
@@ -56,16 +57,17 @@ function LoadCartDesign({ draftId, scope, owner, suspended }: {
     })();
     return () => controller.abort();
   }, [attempt, draftId, scope]);
-  if (result?.data) return <StudioWorkspace initialRing={result.data.ring} collectionHref="/cart" owner={owner}
+  const back = studioCartEditBack(from);
+  if (result?.data) return <StudioWorkspace initialRing={result.data.ring} collectionHref={back.href} backLabel={back.label} owner={owner}
     suspended={suspended} edit={{ scope, seed: result.data.seed }} onReloadSavedDesign={reloadSavedDesign} />;
-  if (!result) return <CatalogRouteLoading page="studio" />;
+  if (!result) return <CatalogRouteLoading page="studio" studioFrom={from} />;
   return <main className={customerUi.page}>
-    <CustomerMasthead back={{ href: "/cart", label: "Back to cart" }} />
+    <CustomerMasthead back={back} />
     <div className="mx-auto grid max-w-xl gap-6 px-5 py-12 sm:py-16">
       <CustomerPageHeading>Edit your ring</CustomerPageHeading>
       {result.signIn
         ? <CustomerAccess title="Open your saved design" description="Sign in and we’ll bring you back to this ring in Studio."
-          href={accountSignInHref(`/design/edit/${draftId}?scope=account`)} />
+          href={accountSignInHref(`/design/edit/${draftId}?${new URLSearchParams({ scope, ...(from && { from }) })}`)} />
         : <CustomerNotice tone="error">{result.error}</CustomerNotice>}
     </div>
   </main>;

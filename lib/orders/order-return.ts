@@ -49,3 +49,9 @@ export function personalizationReturn(value: string | undefined, orderId: string
   }
   return galleryHref(readGalleryQuery(query ?? new URLSearchParams()), false, orderId);
 }
+
+export function studioEngravingReviewHref(orderId: string, ringId: string, versionId: string, kind: "SOUNDWAVE" | "FINGERPRINT", returnTo?: string) {
+  return `/orders/${orderId}/personalize?${new URLSearchParams({ ring: ringId, version: versionId, step: "review",
+    ...(kind === "SOUNDWAVE" && { editor: "soundwave" }), ...(returnTo && { return: returnTo }),
+  })}`;
+}

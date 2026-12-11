@@ -19,9 +19,10 @@ const controls = [
   { name: "zoom", label: "Zoom", min: 1, max: 3 },
 ] as const;
 
-export function FingerprintArtwork({ order, ring, version, buttonClass, onAccepted, onDirty, onWriting }: {
+export function FingerprintArtwork({ order, ring, version, buttonClass, onAccepted, onDirty, onWriting, onPreview }: {
   order: string; ring: string; version: string; buttonClass: string; onAccepted: () => void;
   onDirty?: (dirty: boolean) => void; onWriting?: (writing: boolean) => void;
+  onPreview?: (preview: { svg?: string; image?: string; accepted: boolean } | undefined) => void;
 }) {
   const active = useRef<AbortController | null>(null);
   const [artwork, setArtwork] = useState<Artwork>();
@@ -40,6 +41,11 @@ export function FingerprintArtwork({ order, ring, version, buttonClass, onAccept
     draft.offsetY !== selection.offsetY || draft.zoom !== selection.zoom));
   const localImage = changed && Boolean(artwork?.baseImageUrl);
   const image = localImage ? artwork?.baseImageUrl : selection?.previewPngUrl ?? selection?.previewSvgUrl;
+  const previewSvg = selection?.previewSvgUrl, previewImage = selection?.previewPngUrl ?? previewSvg;
+  const accepted = Boolean(artwork?.acceptedVersionId);
+  useEffect(() => {
+    onPreview?.(changed || needsRefresh || !previewImage ? undefined : { svg: previewSvg ?? undefined, image: previewImage, accepted });
+  }, [onPreview, changed, needsRefresh, previewSvg, previewImage, accepted]);
   const load = useEffectEvent(() => { void run(); });
   useEffect(() => {
     const scheduled = new AbortController();
@@ -124,7 +130,7 @@ export function FingerprintArtwork({ order, ring, version, buttonClass, onAccept
     {(!artwork || needsRefresh) && pending !== "load" && <button type="button" className={buttonClass} disabled={Boolean(pending)} onClick={() => void run()}>
       {artwork ? "Reload artwork" : "View fingerprint artwork"}
     </button>}
-    {artwork && selection && crop && <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    {artwork && selection && crop && <div className="grid min-w-0 gap-5">
       <div className="grid min-w-0 content-start gap-3">
         {!artwork.acceptedVersionId && artwork.versions.length > 1 && <fieldset className="flex min-w-0 flex-wrap gap-2" disabled={Boolean(pending || needsRefresh || changed)}>
           <legend className="mb-2 text-sm font-medium">Artwork versions</legend>
@@ -147,10 +153,7 @@ export function FingerprintArtwork({ order, ring, version, buttonClass, onAccept
                 setDraft({ shape: crop.shape, zoom: crop.zoom, offsetX: clamp(start.offsetX - 2 * (event.clientX - start.x) / size),
                   offsetY: clamp(start.offsetY - 2 * (event.clientY - start.y) / size) });
               }} onLostPointerCapture={() => { drag.current = null; }}>
-              <div className="grid size-full place-items-center overflow-hidden" style={localImage ? {
-                borderRadius: crop.shape === "CIRCLE" ? "50%" : undefined,
-                clipPath: crop.shape === "HEART" ? "polygon(50% 92%, 11% 56%, 4% 36%, 8% 21%, 20% 11%, 36% 12%, 50% 24%, 64% 12%, 80% 11%, 92% 21%, 96% 36%, 89% 56%)" : undefined,
-              } : undefined}>
+              <div className="grid size-full place-items-center overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img key={image} src={image} alt="Fingerprint engraving artwork" referrerPolicy="no-referrer" draggable={false}
               className="pointer-events-none block size-full object-contain" style={localImage ? {
@@ -160,10 +163,11 @@ export function FingerprintArtwork({ order, ring, version, buttonClass, onAccept
                 setNeedsRefresh(true);
                 setMessage("The artwork preview expired or couldn’t be loaded. Reload it for a fresh link.");
               }} />
+              {localImage && <span aria-hidden className="pointer-events-none absolute inset-[8%] rounded-md border border-dashed border-ring-primary/60" />}
               </div>
             </div>
           ) : <p>Fingerprint preview unavailable.</p>}
-          <figcaption>{artwork.acceptedVersionId ? "Confirmed artwork" : localImage ? "Frame preview on this device" : "Saved artwork preview"}</figcaption>
+          <figcaption>{artwork.acceptedVersionId ? "Confirmed artwork" : localImage ? "Crop guide. Render the crop to see its exact frame." : "Rendered artwork"}</figcaption>
         </figure>
       </div>
       <div className="grid min-w-0 content-start gap-3 text-sm">

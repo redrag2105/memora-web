@@ -6,7 +6,7 @@ import {
 export const engravingTextureSize = 1024;
 const neutralSlope = 128;
 const grooveDepthMm = 0.035;
-const wallSlopeLimit = 0.68;
+const wallSlopeLimit = 0.46;
 
 export function engravingReliefPixels(rgba: Uint8ClampedArray, width: number, height: number) {
   const depth = new Float32Array(width * height);
@@ -85,7 +85,7 @@ export function bindStudioRelief(mesh: Mesh) {
   material.color = base.color;
   const groove = { value: null as DataTexture | null };
   const depth = { value: 0 };
-  material.customProgramCacheKey = () => "memora-studio-recessed-v1";
+  material.customProgramCacheKey = () => "memora-studio-recessed-v2";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.memoraGroove = groove;
     shader.uniforms.memoraDepthUv = depth;
@@ -96,13 +96,18 @@ export function bindStudioRelief(mesh: Mesh) {
       .replace("#include <common>", `#include <common>\n${surfaceGradient}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         vec3 engravingSample = texture2D( memoraGroove, vMemoraEngravingUv ).rgb;
-        diffuseColor.rgb *= 1.0 - 0.08 * engravingSample.b;
-        roughnessFactor = mix( roughnessFactor, min( 1.0, roughnessFactor + 0.12 ), engravingSample.b );
+        diffuseColor.rgb *= 1.0 - 0.18 * engravingSample.b;
+        roughnessFactor = mix( roughnessFactor, min( 1.0, roughnessFactor + 0.26 ), engravingSample.b );
       `)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         vec2 engravingSlope = ( engravingSample.rg * 255.0 - ${neutralSlope}.0 ) / 127.0;
         vec3 engravingGradient = memoraSurfaceGradient( engravingSlope, nonPerturbedNormal );
         normal = normalize( normal - engravingGradient );
+      `)
+      .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+        float grooveOcclusion = 1.0 - 0.42 * engravingSample.b;
+        reflectedLight.directSpecular *= grooveOcclusion;
+        reflectedLight.indirectSpecular *= grooveOcclusion;
       `);
   };
   let disposed = false;

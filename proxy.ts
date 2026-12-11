@@ -1,7 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { storefrontDestination } from "@/lib/storefront-routes";
+import { isWebArDemoPath, isWebArDemoRequest, webArDemoHeaders } from "@/server/qa/webar-demo-config";
 
 export function proxy(request: NextRequest) {
+  if (isWebArDemoPath(request.nextUrl.pathname)) {
+    return isWebArDemoRequest(request.headers)
+      ? NextResponse.next({ headers: webArDemoHeaders })
+      : new NextResponse(null, { status: 404, headers: webArDemoHeaders });
+  }
   const destination = storefrontDestination(request.nextUrl.pathname);
   if (!destination) return NextResponse.next();
 

@@ -4,7 +4,7 @@ import { storefrontTemplateCodeSchema } from "./catalog/public-catalog.ts";
 export const maxSoundwaveBytes = 10 * 1024 * 1024;
 export const soundwaveUploadOrderStatus = "DESIGN_IN_PROGRESS";
 export const soundwaveContentType = z.enum(["audio/wav", "audio/mpeg", "audio/mp4", "audio/aac"]);
-export const soundwaveAccept = "audio/wav,audio/mpeg,audio/mp4,audio/aac,.wav,.mp3,.m4a,.aac";
+export const soundwaveAccept = "audio/wav,audio/mpeg,audio/mp4,audio/aac,audio/ogg,.wav,.mp3,.m4a,.aac,.ogg,.opus";
 export const soundwaveDuration = z.number().int().min(3000).max(30_000);
 export const soundwaveUploadOrigin = z.enum(["UPLOAD", "IN_APP_RECORDING"]);
 export const soundwaveOfferSchema = z.object({

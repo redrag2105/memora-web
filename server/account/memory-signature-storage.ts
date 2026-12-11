@@ -7,8 +7,9 @@ const pathPattern = new RegExp(`^/memora-personalization/personalization/(finger
 const elements = "(?:svg|g|path|rect|circle|ellipse|line|polyline|polygon|title|desc)";
 const tag = new RegExp(`^</?${elements}(?=[\\s/>])(?:\\s+[\\w:-]+\\s*=\\s*(?:"[^"<]*"|'[^'<]*'))*\\s*/?>$`);
 
-export function memorySignatureAsset(template: MemoryTemplate | null | undefined, artwork: MemorySignatureArtwork | undefined, accessExpiresAt: number) {
-  if (template?.signatureVisible !== true || !artwork) return;
+export function memorySignatureAsset(template: MemoryTemplate | null | undefined, artwork: MemorySignatureArtwork | undefined, accessExpiresAt: number,
+  audience: "shared" | "owner" = "shared") {
+  if (!template || (audience === "shared" && template.signatureVisible !== true) || !artwork) return;
   const url = URL.parse(artwork.svgUrl);
   const pathname = url?.pathname ?? "";
   const match = pathPattern.exec(pathname);
@@ -29,7 +30,7 @@ export async function readMemorySignature(asset: NonNullable<ReturnType<typeof m
   const response = await fetch(asset.signed.href, { cache: "no-store", credentials: "omit", redirect: "error", signal });
   if (!response.body) return;
   if (response.status !== 200 || response.headers.get("Content-Type")?.split(";")[0].trim() !== "image/svg+xml" ||
-      response.headers.has("Content-Encoding") || Number(response.headers.get("Content-Length")) > maxBytes) {
+      Number(response.headers.get("Content-Length")) > maxBytes) {
     await response.body.cancel().catch(() => undefined);
     return;
   }
@@ -46,7 +47,7 @@ export async function readMemorySignature(asset: NonNullable<ReturnType<typeof m
     }
     if (asset.view.expiresAt <= Date.now()) return;
     const value = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))
-      .replace(/^\s*<\?xml\s[^<>]*\?>/, "").trim();
+      .replace(/^\s*<\?xml\s[^<>]*\?>/, "").replace(/<!--[\s\S]*?-->/g, "").trim();
     if (!/^<svg\s/.test(value) || !value.endsWith("</svg>") ||
         /[&]|(?:^|\s)(?:on[\w:-]+|[\w-]*:?href|style|xml:base)\s*=|url\s*\(/i.test(value) ||
         value.match(/<[^>]*>/g)?.some((element) => !tag.test(element)) || /[<>]/.test(value.replace(/<[^>]*>/g, ""))) return;

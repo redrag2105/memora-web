@@ -12,7 +12,7 @@ import { changeStudioRing, studioRingChecked, studioRingSaved, type StudioMutati
 
 type Edit = { scope: "guest" | "account"; draftId: string; revision: string };
 type CartRing = { id: string; selection?: AccountCartAddSelection; receipt?: StudioCartReceipt };
-type Status = { text: string; error?: boolean; needsGuestSync?: boolean };
+type Status = { text: string; error?: boolean; needsGuestSync?: boolean; reviewCart?: boolean; editDraftIds?: string[]; editRingId?: string };
 const editFailure = z.object({ error: z.string().min(1), code: z.string().optional() });
 
 export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt, selection: AccountCartAddSelection) => void,
@@ -78,18 +78,27 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
     } finally { finish(); }
   }
 
-  function checkout(items: CartRing[], owner: StudioOwner, checkpoint: StudioMutationSnapshot) {
-    if (!begin("Opening checkout…")) return;
+  async function checkout(items: CartRing[], owner: StudioOwner, checkpoint: StudioMutationSnapshot) {
+    if (!begin("Checking availability…")) return;
     setOpeningCheckout(true);
     const lifecycle = tracking(owner, checkpoint);
-    return prepareStudioCheckout(items, {
+    const href = await prepareStudioCheckout(items, {
       ...lifecycle,
       saved(id, receipt) {
         lifecycle.saved(id, receipt);
         const record = items.find((ring) => ring.id === id);
         if (record?.selection) onReceipt(id, receipt, record.selection);
       },
+    }, (text, inspect, code, editDraftIds, editRingId) => {
+      if (code === "price-changed") onPriceChange();
+      setStatus({ text: inspect ? "Check your cart to confirm the save before continuing." : text,
+        error: true, needsGuestSync: code === guestOrderSyncRequired,
+        reviewCart: !editDraftIds?.length && code === "review-cart", editDraftIds, editRingId });
+    }).catch(() => {
+      setStatus({ text: "Availability could not be checked. Try again from Studio.", error: true });
     });
+    if (!href) finish();
+    return href;
   }
 
   async function saveEdit(edit: Edit, ring: CartRing, owner: StudioOwner, checkpoint: StudioMutationSnapshot) {

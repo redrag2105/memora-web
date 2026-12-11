@@ -38,7 +38,7 @@ export const memoryTemplateReceipt = z.object({ template: memoryTemplate.nullabl
 export type MemoryTemplate = z.infer<typeof memoryTemplate>;
 export type MemoryTemplateOption = z.infer<typeof memoryTemplateOption>;
 export const memorySignatureView = z.object({
-  kind: z.enum(["FINGERPRINT", "SOUNDWAVE"]), expiresAt: z.int().positive(),
+  kind: z.enum(["FINGERPRINT", "SOUNDWAVE"]), expiresAt: z.int().positive(), draft: z.literal(true).optional(),
 });
 export const upstreamMemorySignature = z.object({
   kind: memorySignatureView.shape.kind, expiresAt: z.iso.datetime({ offset: true }),

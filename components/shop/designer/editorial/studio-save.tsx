@@ -13,9 +13,12 @@ import { guestOrderSyncPath } from "@/lib/guest-order-sync";
 
 const saveClass = "min-w-11 gap-1.5 px-2.5 shadow-none motion-safe:hover:-translate-y-px motion-safe:transition-transform motion-safe:duration-180";
 
-export function StudioMutationNotice({ text, checkCart, needsGuestSync }: { text?: string; checkCart: boolean; needsGuestSync?: boolean }) {
+export function StudioMutationNotice({ text, checkCart, needsGuestSync, reviewCartHref }: {
+  text?: string; checkCart: boolean; needsGuestSync?: boolean; reviewCartHref?: string;
+}) {
   return <p id={checkCart ? "studio-action-reason" : undefined} role="alert" className="mb-3 text-sm leading-snug text-customer-error">
     {checkCart ? <>Check your <Link href="/cart" className="font-semibold underline">cart</Link> to confirm the last save.</> : text}
+    {!checkCart && reviewCartHref && <> <Link href={reviewCartHref} className="font-semibold underline underline-offset-2">Review rings in Cart</Link></>}
     {needsGuestSync && <> <Link href={guestOrderSyncPath} target="_blank" rel="noopener"
       className="font-semibold underline underline-offset-2">Sync guest orders in a new tab</Link></>}
   </p>;

@@ -101,6 +101,9 @@ export async function deliveryQrRoute(request: Request, scope: "account" | "gues
       (!order.items?.length || order.items.some(({ personalizationPackage }) => personalizationPackage !== "NONE")))) {
       return respond({ error: unavailableMode }, 404);
     }
+    if (order.status === "COMPLETED") {
+      return command.action === "view" ? respond({ state: "completed" }) : respond({ error: changed }, 409);
+    }
     if (command.action === "replace") {
       requestedReplacement = true;
       // Retry with the same request ID. BE can return its exact prior replacement before consuming OTP.
@@ -119,12 +122,18 @@ export async function deliveryQrRoute(request: Request, scope: "account" | "gues
     const current = await readProgress();
     if (current.orderStatus !== order.status) return respond({ error: changed }, 409);
     if (current.status === "COMPLETED") return command.action === "view" ? respond({ state: "completed" }) : respond({ error: changed }, 409);
-    if (order.status !== "READY_FOR_HANDOVER" || !current.sessionId || !["CREATED", "EXPIRED", "VERIFIED"].includes(current.status)) {
-      return command.action === "view" ? respond({ state: "waiting" }) : respond({ error: changed }, 409);
-    }
     const appointment = current.appointment;
     const today = pickupStoreDay();
     const eligibleDate = appointment?.status === "SCHEDULED" && (pickup ? appointment.date === today : appointment.date >= today);
+    if (order.status !== "READY_FOR_HANDOVER" || !current.sessionId || !["CREATED", "EXPIRED", "VERIFIED"].includes(current.status)) {
+      if (command.action !== "view") return respond({ error: changed }, 409);
+      if (pickup) return respond({ state: "waiting" });
+      const reason = current.status === "RECOVERY_IN_PROGRESS" ? "RECOVERY_IN_PROGRESS"
+        : order.status !== "READY_FOR_HANDOVER" ? "ORDER_NOT_READY"
+          : !eligibleDate ? "NO_CURRENT_DELIVERY_DATE"
+            : current.status === "NOT_STARTED" && !current.sessionId ? "AWAITING_PUBLISHED_TRIP" : "SESSION_UNAVAILABLE";
+      return respond({ state: "waiting", reason });
+    }
     if (pickup && !eligibleDate) return command.action === "view" ? respond({ state: "waiting" }) : respond({ error: changed }, 409);
     let session: ReturnType<typeof deliverySession.parse>["data"] | undefined;
     if ((command.action === "view" && current.status === "CREATED") || current.status === "VERIFIED") {
@@ -144,7 +153,10 @@ export async function deliveryQrRoute(request: Request, scope: "account" | "gues
 
     if (current.status === "VERIFIED" && !canReplace) return respond({ state: "verified" });
     if (!session?.qrToken || Date.parse(session.expiresAt) <= Date.now()) {
-      return respond({ state: "waiting", ...(canReplace && { sessionId: current.sessionId }) });
+      const expired = current.status === "EXPIRED" || current.status === "VERIFIED" ||
+        (session && Date.parse(session.expiresAt) <= Date.now());
+      return respond({ state: "waiting", ...(canReplace && { sessionId: current.sessionId }),
+        ...(!pickup && { reason: expired ? "EXPIRED" : "SESSION_UNAVAILABLE" }) });
     }
     const latest = await readProgress();
     if (latest.status !== "CREATED" || latest.sessionId !== current.sessionId || latest.orderStatus !== order.status ||

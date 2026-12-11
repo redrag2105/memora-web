@@ -141,10 +141,11 @@ function PosterField({ layoutId, field, text, canvasWidth, onFit }: {
   }}>{text}</p>;
 }
 
-export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPhotoLabels, signature, signatureAccess }: {
+export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPhotoLabels, signature, signatureAccess, onSignatureReady, hideSignatureFallback }: {
   layout: MemoryLayout; data: MemoryPosterData; access?: MemoryPosterAccess; localPhotos?: Record<string, Photo | null>; onFit?: (id: string, fits: boolean) => void;
   emptyPhotoLabels?: boolean;
-  signature?: MemorySignatureView; signatureAccess?: MemoryPosterAccess;
+  signature?: MemorySignatureView; signatureAccess?: MemoryPosterAccess; hideSignatureFallback?: boolean;
+  onSignatureReady?: (ready: boolean | undefined) => void;
 }) {
   const path = `/memory-kit/v${layout.version}/${layout.id}`;
   const { width, height } = layout.canvas;
@@ -161,7 +162,8 @@ export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPh
     {layout.fields.map((field) => <div key={field.id} className="absolute" style={{ ...position(field.box), transform: `rotate(${field.rotation}deg)` }}>
       <PosterField layoutId={layout.id} field={field} text={data.text[field.id]?.normalize("NFC") ?? ""} canvasWidth={width} onFit={onFit} />
     </div>)}
-    <MemoryPosterSignature key={signature ? `${(signatureAccess ?? access)?.view}:${signature.kind}:${signature.expiresAt}` : "fallback"}
-      signature={signature} access={signatureAccess ?? access} fallback={`${path}/${layout.signature.asset}`} style={position(layout.signature.box)} />
+    {(signature || !hideSignatureFallback) && <MemoryPosterSignature key={signature ? `${(signatureAccess ?? access)?.view}:${signature.kind}:${signature.expiresAt}` : "fallback"}
+      signature={signature} access={signatureAccess ?? access} fallback={hideSignatureFallback ? undefined : `${path}/${layout.signature.asset}`}
+      style={position(layout.signature.box)} onReady={onSignatureReady} />}
   </div>;
 }

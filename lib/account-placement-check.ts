@@ -51,15 +51,16 @@ export const soundwavePlacementCheckViewSchema = z.object({
   waveStyle: soundwavePlacementCheckInput.shape.waveStyle,
   canSave: z.literal(true).optional(),
   hasPlacement: z.literal(true).optional(),
+  memoryEnabled: z.literal(true).optional(),
   arAdvice: arSuggestions.SOUNDWAVE.optional(),
   arVerdict: arVerdict.optional(),
   recording: privateRecording.optional(),
   preview: designPreview.optional(),
 }).refine(({ segmentStartMs, durationMs }) => segmentStartMs + 3000 <= durationMs);
 export const placementCheckViewSchema = accountRingConstraintsSchema.extend({
-  surface: z.object({ id: surfaceId, type: supportedSurface }), initial: coordinates, revision, canSave: z.literal(true).optional(),
+  surface: z.object({ id: surfaceId, type: supportedSurface }), initial: coordinates, datum: coordinates.optional(), revision, canSave: z.literal(true).optional(),
   ring: ringLabel, arAdvice: arSuggestions.FINGERPRINT.optional(),
-  hasPlacement: z.literal(true).optional(), preview: designPreview.optional(),
+  hasPlacement: z.literal(true).optional(), memoryEnabled: z.literal(true).optional(), preview: designPreview.optional(),
 });
 export const placementCheckResultSchema = z.discriminatedUnion("valid", [
   z.object({ valid: z.literal(true) }),
@@ -75,8 +76,8 @@ const physicalPlacement = z.object({
 const surfaceSchema = z.object({ surfaceId, surfaceType: z.enum(["PLANE", "CYLINDER", "UNROLLED_ARC"]) });
 const trustedPlacement = fingerprintPlacementReferenceSchema.extend({
   data: reference.extend({
-    editable: z.literal(true),
-    versionStatus: editablePlacementStatus,
+    editable: z.boolean().default(false),
+    versionStatus: z.union([editablePlacementStatus, z.enum(["SUBMITTED", "IN_REVIEW", "MANAGER_APPROVED", "CUSTOMER_CONFIRMED", "APPROVED", "LOCKED"])]),
     constraints: reference.shape.constraints.extend({
       surfaces: z.array(surfaceSchema).min(1),
       mappingVersion: z.string().max(120).default(""),
@@ -90,10 +91,10 @@ const trustedPlacement = fingerprintPlacementReferenceSchema.extend({
   }),
 });
 
-export function readPlacementCheckContext(payload: unknown, binding: { ringId: string; versionId: string; sourceId: string }) {
+export function readPlacementCheckContext(payload: unknown, binding: { ringId: string; versionId: string; sourceId: string }, allowReadOnly = false) {
   const data = trustedPlacement.safeParse(payload).data?.data;
   if (!data || data.ringItemId !== binding.ringId || data.ringItemVersionId !== binding.versionId ||
-      data.sourceId !== binding.sourceId) return null;
+      data.sourceId !== binding.sourceId || (!allowReadOnly && (!data.editable || !editablePlacementStatus.safeParse(data.versionStatus).success))) return null;
   const { surfaces, mappingVersion, constraintsHash, defaultPlacement, sizeMinMm, sizeMaxMm, rotationMinDeg, rotationMaxDeg } = data.constraints;
   if (new Set(surfaces.map((surface) => surface.surfaceId)).size !== surfaces.length) return null;
   const stored = data.placement;
@@ -108,13 +109,16 @@ export function readPlacementCheckContext(payload: unknown, binding: { ringId: s
   const view = placementCheckViewSchema.omit({ revision: true }).safeParse({
     surface: { id: surface.surfaceId, type: surface.surfaceType },
     initial: { center, heightMm: centerVMm, sizeMm, rotationDeg },
+    ...(surface.surfaceType === "PLANE" && defaultPlacement?.centerUMm !== undefined && { datum: {
+      center: defaultPlacement.centerUMm, heightMm: defaultPlacement.centerVMm, sizeMm: defaultPlacement.sizeMm, rotationDeg: defaultPlacement.rotationDeg,
+    } }),
     sizeMm: { min: sizeMinMm, max: sizeMaxMm },
     ...(rotationMinDeg !== undefined && rotationMaxDeg !== undefined && {
       rotationDeg: { min: rotationMinDeg, max: rotationMaxDeg },
     }),
   }).data;
   return view ? {
-    view, mappingVersion, constraintsHash, versionStatus: data.versionStatus,
+    view, mappingVersion, constraintsHash, versionStatus: data.versionStatus, editable: data.editable,
     ...(stored?.placementHash && stored.updatedAt && { saved: { hash: stored.placementHash, updatedAt: stored.updatedAt } }),
   } : null;
 }

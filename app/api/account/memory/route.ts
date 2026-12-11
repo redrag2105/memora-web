@@ -1,6 +1,6 @@
 import { fetchFromGateway } from "../../../../server/trusted-client-ip.ts";
 import { z } from "zod";
-import { readMemoryPage, readOwnedMemoryCard } from "../../../../lib/memory-cards.ts";
+import { memoryShelf, memoryShelfPage, readMemoryPage, readOwnedMemoryCard, type MemoryCard } from "../../../../lib/memory-cards.ts";
 import { collectionFailure } from "../../../../lib/customer-collection.ts";
 import { collectionAccessFailure, readCollectionGatewayReason } from "../../../../server/account/customer-collection-access.ts";
 import { findMemoryOrder, reviewMemoryEditAccess } from "../../../../server/account/memory-edit-access.ts";
@@ -12,7 +12,8 @@ const querySchema = z.strictObject({
   page: z.coerce.number().int().positive().optional(),
   card: z.uuid().optional(),
   order: z.uuid().optional(),
-}).refine(({ page, card, order }) => card ? page === undefined : order === undefined);
+  tab: memoryShelf.optional(),
+}).refine(({ page, card, order, tab }) => card ? page === undefined && tab === undefined : order === undefined);
 
 const unavailable = "Memory cards are temporarily unavailable. Please try again.";
 const notFound = { error: "This Memory card is unavailable." };
@@ -35,8 +36,9 @@ export async function GET(request: Request) {
   if (!selection.success || query.size !== new Set(query.keys()).size) {
     return respond({ error: "Choose a valid page or Memory card." }, 400);
   }
-  const { card, order, page = 1 } = selection.data;
-  const path = card ? `/memory/cards/${card}` : `/memory/cards?page=${page}&limit=12`;
+  const { card, order, page = 1, tab } = selection.data;
+  const shelfPath = (index: number) => `/memory/cards?page=${index}&limit=100`;
+  const path = card ? `/memory/cards/${card}` : tab ? shelfPath(1) : `/memory/cards?page=${page}&limit=12`;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(card && !order ? 10_000 : 8_000)]);
   const read = (endpoint: string) => fetchFromGateway(`${config.baseUrl}${endpoint}`, {
     headers: { Accept: "application/json", Authorization: `Bearer ${session.accessToken}` },
@@ -68,7 +70,25 @@ export async function GET(request: Request) {
     const payload: unknown = await response.json().catch(() => undefined);
     if (!card) {
       try {
-        return respond(readMemoryPage(payload, page));
+        if (!tab) return respond(readMemoryPage(payload, page));
+        // The Gateway paginates all statuses together. Apply the shelf filter before paginating the result.
+        const first = readMemoryPage(payload, 1);
+        if (first.totalPages > 50) throw new Error("Memory shelf exceeds the read limit");
+        const cards = new Map<string, MemoryCard>();
+        for (const entry of first.cards) cards.set(entry.id.toLowerCase(), entry);
+        for (let index = 2; index <= first.totalPages; index++) {
+          const next = await read(shelfPath(index));
+          if (next.status === 401) return respond({ error: "Sign in to see your Memory cards." }, 401);
+          if (!next.ok) return respond({ code: collectionFailure.network, error: unavailable }, 502);
+          const result = readMemoryPage(await next.json(), index);
+          if (result.totalPages !== first.totalPages) throw new Error("Memory shelf changed during pagination");
+          for (const entry of result.cards) {
+            const id = entry.id.toLowerCase();
+            if (cards.has(id)) throw new Error("Memory shelf changed during pagination");
+            cards.set(id, entry);
+          }
+        }
+        return respond(memoryShelfPage([...cards.values()], tab, page));
       } catch {
         return respond({ code: collectionFailure.invalid, error: unavailable }, 502);
       }

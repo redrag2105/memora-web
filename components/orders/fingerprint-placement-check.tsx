@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,10 +8,16 @@ import { StorefrontLink } from "@/components/ui/storefront-link";
 import { accountSignInHref } from "@/lib/account-destination";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { placementCheckInput, placementCheckResultSchema, placementCheckViewSchema } from "@/lib/account-placement-check";
+import { studioEngravingReviewHref } from "@/lib/orders/order-return";
 import { FingerprintArtwork } from "./fingerprint-artwork";
 import { PersonalizationWorkspace } from "./personalization-workspace";
-import { SavedEngravingPreview } from "./saved-engraving-preview";
 import { EngravingArAdvice } from "./engraving-ar-advice";
+import { PersonalizationRingStage } from "./soundwave-studio-layout";
+import { StudioConfiguration, studioGrid, studioWorkspace } from "@/components/shop/designer/editorial/studio-layout";
+import { StudioProgress } from "@/components/shop/designer/editorial/studio-navigation";
+import { useFingerprintStudioSvg } from "./use-soundwave-studio-artwork";
+import { StudioDesignReview } from "./studio-design-review";
+import type { StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
 
 type PlacementView = z.output<typeof placementCheckViewSchema>;
 type Field = keyof PlacementView["initial"];
@@ -21,13 +27,18 @@ const unavailable = "Placement is unavailable. Make sure your fingerprint artwor
 const errorSchema = z.object({ error: z.string().min(1).max(300) });
 const secondary = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
 const inputClass = "block min-h-11 w-full rounded-(--radius-action) border border-customer-border/55 bg-customer-surface px-3 text-base tabular-nums focus-visible:outline-2";
+const steps = [
+  { id: "artwork", label: "Artwork", guide: "Frame your fingerprint and check the rendered crop." },
+  { id: "placement", label: "Placement", guide: "Adjust the position, size and angle. Save when you are happy with the placement." },
+  { id: "review", label: "Review", guide: "Check the saved engraving and send this ring to Memora for review." },
+] as const;
 
 function fromView(view: PlacementView) {
   return Object.fromEntries(fields.map((name) => [name, String(view.initial[name])])) as Record<Field, string>;
 }
 
-export function FingerprintPlacementCheck({ orderId, ringId, versionId, designHref }: {
-  orderId: string; ringId: string; versionId: string; designHref: string;
+export function FingerprintPlacementCheck({ orderId, ringId, versionId, designHref, initialReview }: {
+  orderId: string; ringId: string; versionId: string; designHref: string; initialReview?: boolean;
 }) {
   const [view, setView] = useState<PlacementView>();
   const [values, setValues] = useState<Record<Field, string>>();
@@ -37,12 +48,30 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId, designHr
   const [artworkDirty, setArtworkDirty] = useState(false);
   const [artworkWriting, setArtworkWriting] = useState(false);
   const [sessionGeneration, setSessionGeneration] = useState(0);
+  const [selectedStep, setSelectedStep] = useState<typeof steps[number]["id"] | undefined>(initialReview ? "review" : undefined);
+  const [artwork, setArtwork] = useState<{ svg?: string; image?: string; accepted: boolean }>();
+  const [reviewBusy, setReviewBusy] = useState(false);
   const active = useRef<AbortController>(null);
   const dirty = Boolean(view && values && fields.some((field) => !values[field].trim() || Number(values[field]) !== view.initial[field]));
-  const candidate = view && values ? placementCheckInput.safeParse({ orderId, ringId, versionId, surfaceId: view.surface.id, revision: view.revision,
-    ...Object.fromEntries(fields.map((field) => [field, values[field].trim() ? Number(values[field]) : NaN])) }).data : undefined;
+  const candidate = useMemo(() => view && values ? placementCheckInput.safeParse({ orderId, ringId, versionId, surfaceId: view.surface.id, revision: view.revision,
+    ...Object.fromEntries(fields.map((field) => [field, values[field].trim() ? Number(values[field]) : NaN])) }).data : undefined,
+  [orderId, ringId, versionId, view, values]);
   const valid = Boolean(view && candidate && candidate.sizeMm >= view.sizeMm.min && candidate.sizeMm <= view.sizeMm.max &&
     (!view.rotationDeg || (candidate.rotationDeg >= view.rotationDeg.min && candidate.rotationDeg <= view.rotationDeg.max)));
+  const live = useDeferredValue(candidate);
+  const svg = useFingerprintStudioSvg(locked ? undefined : artwork?.svg);
+  const engraving = useMemo<StudioEngravingPreview | undefined>(() => {
+    if (!svg || locked) return;
+    const datum = view?.datum;
+    const placement = live && datum && view?.surface.type === "PLANE" && artwork?.accepted ? {
+      offsetUMm: live.center - datum.center, offsetVMm: live.heightMm - datum.heightMm,
+      sizeMm: live.sizeMm, rotationDeltaDeg: live.rotationDeg - datum.rotationDeg,
+    } : undefined;
+    return { kind: "fingerprint", status: "ready", artwork: { kind: "fingerprint", code: "CURRENT", name: "Your fingerprint", sampleSvg: svg, placement } };
+  }, [artwork?.accepted, live, locked, svg, view]);
+  const step = selectedStep ?? (artwork?.accepted ? "placement" : "artwork");
+  const stepIndex = steps.findIndex(({ id }) => id === step);
+  const canReview = Boolean(view?.hasPlacement && !dirty && !locked && !artworkDirty && !artworkWriting && !pending);
 
   const load = useCallback(async () => {
     active.current?.abort();
@@ -83,6 +112,8 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId, designHr
       setValues(undefined);
       setArtworkDirty(false);
       setArtworkWriting(false);
+      setSelectedStep(initialReview ? "review" : undefined);
+      setArtwork(undefined);
       setSessionGeneration((current) => current + 1);
       void load();
     };
@@ -99,7 +130,7 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId, designHr
       window.removeEventListener("pageshow", restored);
       channel?.removeEventListener("message", sessionChanged);
     };
-  }, [load]);
+  }, [initialReview, load]);
 
   async function save(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
@@ -154,18 +185,38 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId, designHr
 
   const titles = { center: view?.surface.type === "CYLINDER" ? "Around the ring (°)" : "Horizontal position (mm)",
     heightMm: "Vertical position (mm)", sizeMm: "Engraving size (mm)", rotationDeg: "Rotation (°)" };
-  const signInHref = accountSignInHref(`/orders/${orderId}/personalize?${new URLSearchParams({ ring: ringId, version: versionId, return: designHref })}`);
-  return <PersonalizationWorkspace backHref={designHref} title="Fingerprint engraving" ring={view?.ring}
-    description="Review your fingerprint, then adjust how it sits on the ring." dirty={dirty || artworkDirty || artworkWriting || pending === "save"}
+  const signInHref = accountSignInHref(step === "review" ? studioEngravingReviewHref(orderId, ringId, versionId, "FINGERPRINT", designHref)
+    : `/orders/${orderId}/personalize?${new URLSearchParams({ ring: ringId, version: versionId, return: designHref })}`);
+  return <PersonalizationWorkspace studio backHref={designHref} title="Fingerprint Studio" ringLabel={view?.ring ? `Ring ${String(view.ring.itemNo).padStart(2, "0")}` : undefined}
+    dirty={dirty || artworkDirty || artworkWriting || pending === "save" || reviewBusy}
     onSave={dirty && valid && view?.canSave && !pending && !locked && !artworkDirty && !artworkWriting ? async () => Boolean(await save()) : undefined}>
-    {feedback?.signIn ? <StorefrontLink className={`${secondary} mt-5`} href={signInHref}>Sign in to continue</StorefrontLink> :
+    <div className={`flex-1 ${studioGrid} ${studioWorkspace}`}>
+      <StudioProgress current={step} steps={steps} onSelect={setSelectedStep}
+        disabled={(id) => reviewBusy || artworkWriting || pending === "save" ||
+          (id === "placement" && !artwork?.accepted) || (id === "review" && !canReview) || (id !== "artwork" && artworkDirty)}
+        values={{ artwork: artwork?.accepted ? "Fingerprint confirmed" : "Choose your frame", placement: view?.hasPlacement && !dirty ? "Placement saved" : "Position, size and rotation",
+          review: "Saved engraving and submission" }} />
+      <PersonalizationRingStage {...{ orderId, ringId, version: versionId }} revision={sessionGeneration} fingerprint engraving={engraving}
+        engravingLabel={dirty && view?.datum ? "Live placement preview" : "Fingerprint artwork"} />
+      <StudioConfiguration ringId={ringId} step={{ index: stepIndex, total: steps.length, ...steps[stepIndex] }}>
+    {feedback?.signIn ? <StorefrontLink className={secondary} href={signInHref}>Sign in to continue</StorefrontLink> :
+      <div hidden={step !== "artwork"}>
       <FingerprintArtwork key={sessionGeneration} order={orderId} ring={ringId} version={versionId} buttonClass={secondary}
-        onAccepted={() => void load()} onDirty={setArtworkDirty} onWriting={setArtworkWriting} />}
-    <section className="mt-6 min-w-0 border-t border-customer-border/45 pt-5" aria-label="Engraving placement">
-      <h2 className="font-serif text-3xl">Placement</h2>
+        onAccepted={() => { setSelectedStep("placement"); void load(); }} onDirty={setArtworkDirty} onWriting={setArtworkWriting} onPreview={setArtwork} />
+      </div>}
+    {step === "placement" && <section className="min-w-0" aria-label="Engraving placement">
       {pending === "load" && <Skeleton className="mt-3 h-40 w-full" />}
-      {view && values && <div className="mt-3 grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <SavedEngravingPreview asset={view.preview?.ringItemVersionId === versionId ? view.preview : undefined} dirty={dirty || locked} pending={pending === "save"} />
+      {view && values && <div className="grid gap-4">
+        {!locked && artwork?.image && <figure className="m-0 grid gap-2">
+          <div className="relative grid h-32 place-items-center overflow-hidden rounded-lg border border-customer-border/40 bg-ring-background-warm/65">
+            <span className="absolute h-px w-full bg-customer-border/60" /><span className="absolute h-full w-px bg-customer-border/60" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={artwork.image} alt="" referrerPolicy="no-referrer" className="absolute size-[64%] object-contain" style={candidate ? {
+              transform: `translate(${candidate.center * (view.surface.type === "CYLINDER" ? 0.5 : 9)}%, ${-candidate.heightMm * 9}%) rotate(${-candidate.rotationDeg}deg) scale(${candidate.sizeMm / view.sizeMm.max})`,
+            } : undefined} />
+          </div>
+          <figcaption className="text-xs text-customer-muted">Placement guide · final fit is checked when you save</figcaption>
+        </figure>}
         <form onSubmit={(event) => void save(event)} className="min-w-0 space-y-3">
           <fieldset disabled={Boolean(pending || locked || !view.canSave || artworkWriting)} className="grid min-w-0 gap-3 sm:grid-cols-2">
             <legend className="mb-3 text-sm text-customer-muted">{view.surface.type === "CYLINDER" ? "Curved engraving surface" : "Flat engraving surface"}</legend>
@@ -186,12 +237,16 @@ export function FingerprintPlacementCheck({ orderId, ringId, versionId, designHr
               pendingLabel="Saving placement…" disabled={!valid || locked || artworkWriting || (!dirty && view.hasPlacement)}>Save placement</Button>}
             {dirty && !locked && <Button type="button" variant="customer-tertiary" size="customer" disabled={Boolean(pending)} onClick={() => setValues(fromView(view))}>Reset placement</Button>}
             {locked && <Button type="button" variant="customer-secondary" size="customer" onClick={() => void load()}>Check saved placement</Button>}
-            {view.hasPlacement && !dirty && !locked && <StorefrontLink href={`${designHref}#engraving-review`} className={secondary}>Review saved engraving</StorefrontLink>}
+            {canReview && <Button type="button" variant="customer-secondary" size="customer" onClick={() => setSelectedStep("review")}>Review saved engraving</Button>}
+            {view.memoryEnabled && view.hasPlacement && !dirty && !locked && <StorefrontLink href={`${designHref}#ring-memory`} className={secondary}>Open Digital Memory</StorefrontLink>}
           </div>
         </form>
       </div>}
       {feedback && <p role={feedback.error ? "alert" : "status"} className="mt-3 text-sm">{feedback.text}</p>}
       {!view && !pending && !feedback?.signIn && <Button type="button" variant="customer-secondary" size="customer" className="mt-3" onClick={() => void load()}>Check placement again</Button>}
-    </section>
+    </section>}
+    {step === "review" && !feedback?.signIn && <StudioDesignReview orderId={orderId} ringId={ringId} versionId={versionId} kind="FINGERPRINT" backHref={designHref} onWriting={setReviewBusy} />}
+      </StudioConfiguration>
+    </div>
   </PersonalizationWorkspace>;
 }

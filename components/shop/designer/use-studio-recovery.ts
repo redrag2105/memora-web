@@ -34,9 +34,9 @@ export function useStudioRecovery({ owner, workspace, dirty, writing }: {
     return () => { cancelled = true; };
   }, [scope]);
 
-  const persist = useCallback((snapshot?: StudioDraftWorkspace) => {
+  const persist = useCallback((snapshot?: StudioDraftWorkspace, keepSavedRings = false) => {
     let success = false;
-    try { success = Boolean(scope && writeStudioDraft(window.localStorage, scope, snapshot)); } catch { /* storage unavailable */ }
+    try { success = Boolean(scope && writeStudioDraft(window.localStorage, scope, snapshot, Date.now(), keepSavedRings)); } catch { /* storage unavailable */ }
     setStorageFailed(!success);
     if (success) {
       setPreserved(snapshot ? studioWorkspaceKey(snapshot) : undefined);

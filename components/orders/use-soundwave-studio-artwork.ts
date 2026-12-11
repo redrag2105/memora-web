@@ -32,6 +32,20 @@ async function readSvg(response: Response) {
   } finally { reader.releaseLock(); }
 }
 
+export function useFingerprintStudioSvg(url?: string) {
+  const [result, setResult] = useState<{ url: string; svg: string }>();
+  useEffect(() => {
+    if (!url) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => { controller.abort(); setResult(undefined); }, 295_000);
+    void fetch(url, { credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]) })
+      .then(readSvg).then((svg) => { if (!controller.signal.aborted) setResult({ url, svg }); }).catch(() => undefined);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [url]);
+  return url && result?.url === url ? result.svg : undefined;
+}
+
 export function useSoundwaveStudioArtwork(style: SoundwaveStyle, saved?: SignedPreview) {
   const [loaded, setLoaded] = useState<{ url: string; hash: string; version: string; svg?: string }>();
   const url = saved?.svgUrl;

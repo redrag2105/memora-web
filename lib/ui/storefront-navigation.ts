@@ -4,7 +4,7 @@ const sharedFooterPages = new Set([
 const accountFooterPages = new Set(["/order-status", "/profile", "/profile/guest-orders", "/account/claims", "/account/memory"]);
 const overlayPages = new Set(["/", "/collection", "/about", "/blog", "/sizing", "/design/shared"]);
 const focusedPages = new Set([
-  "/checkout", "/forgot-password", "/account/reset-password", "/auth/error", "/memory/invitation",
+  "/checkout", "/forgot-password", "/account/reset-password", "/auth/error", "/memory/invitation", "/demo/webar",
 ]);
 const redirectPages = new Set([
   "/demo", "/experts", "/account", "/account/orders", "/account/consultation",

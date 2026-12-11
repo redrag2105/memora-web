@@ -38,12 +38,12 @@ function TemplateImage({ item, large, eager }: { item: GalleryItem; large?: bool
   </div>;
 }
 
-export function MemoryTemplatePicker({ cardId, orderId, current, locked, getDraft, onSaved }: {
-  cardId: string; orderId?: string; current: MemoryTemplate | null; locked?: boolean;
+export function MemoryTemplatePicker({ cardId, orderId, current, locked, initiallyOpen = false, getDraft, onSaved }: {
+  cardId: string; orderId?: string; current: MemoryTemplate | null; locked?: boolean; initiallyOpen?: boolean;
   getDraft: () => PosterDraft | undefined;
   onSaved: (template: MemoryTemplate | null, draft?: PosterDraft) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [reload, setReload] = useState(0);
   const [tab, setTab] = useState<"available" | "preview">("available");
   const [options, setOptions] = useState<Options>({ state: "loading" });

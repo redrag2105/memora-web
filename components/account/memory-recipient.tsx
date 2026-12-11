@@ -267,7 +267,7 @@ export function MemoryRecipient() {
           style={screen.template ? { backgroundColor: screen.template.theme.backgroundColor,
             color: screen.template.theme.textColor, border: `1px solid ${screen.template.theme.primaryColor}` } : undefined}>
           {screen.arScan
-            ? <MemoryArScanner key={screen.arScan.view} scan={screen.arScan} onReveal={(view) => void send("view", view)}
+            ? <MemoryArScanner key={screen.arScan.view} scan={screen.arScan}
               onReopen={(view) => void send("view", view, true)} />
             : <p className="mb-3 text-sm">Scanning is unavailable for this memory.</p>}
           {screen.poster && posterLayout && <div ref={poster} tabIndex={-1} role="region" aria-label="Memory poster"

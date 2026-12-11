@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   finalQuoteAwaitingConfirmation, finalQuoteAwaitingP1, finalQuoteAwaitingP2, finalQuoteConfigurationSchema, finalQuoteFulfillmentSchema,
   finalQuoteOrderStatusSchema, finalQuotePackageSchema, finalQuoteReceiptSchema,
+  finalQuotePaymentReviewSchema,
 } from "../../lib/account-final-confirmation.ts";
 import type { accountQuoteDetailSchema } from "../../lib/account-order-quote.ts";
 import { readAccountOrderDetail, readOrderRings } from "../../lib/account-orders.ts";
@@ -79,7 +80,7 @@ function currentFinalQuote(payload: unknown, orderId: string, quote: QuoteDetail
   const personalized = order.items.some(({ personalizationPackage }) => personalizationPackage !== "NONE");
   if (!status || (personalized && !allowPersonalized) ||
       (status === finalQuoteAwaitingP2 && !personalized) || (status === finalQuoteAwaitingP1 && personalized) ||
-      (current.status === "ISSUED" && status !== finalQuoteAwaitingConfirmation) ||
+      (current.status === "ISSUED" && status !== finalQuoteAwaitingConfirmation && !(personalized && status === finalQuoteAwaitingP2)) ||
       (current.status === "ACCEPTED" && personalized && status === finalQuoteAwaitingConfirmation) ||
       order.items.some(({ personalizationPackage, memoryEnabled }) => personalizationPackage === "NONE" && memoryEnabled) ||
       current.quoteId !== quote.id || current.quoteNo !== quote.quoteNo || current.quoteType !== quote.quoteType ||
@@ -102,11 +103,23 @@ function completePriceBreakdown({ quote, lines }: QuoteDetail) {
     BigInt(quote.subtotalAmount) + BigInt(quote.deliveryAmount) + BigInt(quote.adjustmentAmount) === BigInt(quote.totalAmount);
 }
 
+export function reviewFinalQuoteProductionPayment(orderId: string, payload: unknown, detail: QuoteDetail) {
+  const current = currentFinalQuote(payload, orderId, detail.quote, true);
+  const order = readAccountOrderDetail(payload, orderId);
+  const due = order?.nextPayment?.state === "ready" ? order.nextPayment.value : undefined;
+  if (current?.status !== finalQuoteAwaitingP2 || !current.personalized || detail.quote.status !== "ISSUED" ||
+      due?.stage !== "MILESTONE_P2" || due.orderTotal !== detail.quote.totalAmount || due.currency !== detail.quote.currency ||
+      !completePriceBreakdown(detail)) return;
+  return finalQuotePaymentReviewSchema.safeParse({ rings: current.rings, fulfillment: current.fulfillment,
+    amountDue: due.amountDue, canPay: due.canPay }).data;
+}
+
 export function reviewFinalQuote({ orderId, orderPayload, quotePayload, detail, secret }: QuoteReviewInput,
   allowPersonalized = false, reviewedGemstones?: ReviewedGemstones) {
   const { quote, lines } = detail;
   const current = currentFinalQuote(orderPayload, orderId, quote, allowPersonalized);
   if (!current || !nonExpiringQuoteEnvelope.safeParse(quotePayload).success || !completePriceBreakdown(detail)) return null;
+  if (quote.status === "ISSUED" && current.status !== finalQuoteAwaitingConfirmation) return null;
   if (current.personalized) {
     const allowed = new Set(["RING_BLANK", "PERSONALIZATION", "RESIZE", "MAINTENANCE_PLAN"]);
     const components = new Set<string>();

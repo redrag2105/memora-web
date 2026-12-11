@@ -58,7 +58,7 @@ export function QuoteBreakdown({ detail }: { detail: QuoteDetail }) {
   );
 }
 
-export function ReviewConfiguration({ review }: { review: z.output<typeof finalQuoteReviewSchema> }) {
+export function ReviewConfiguration({ review }: { review: Pick<z.output<typeof finalQuoteReviewSchema>, "rings" | "fulfillment"> }) {
   return (
     <div className="grid gap-3">
       <ul className="grid gap-2 sm:grid-cols-2">

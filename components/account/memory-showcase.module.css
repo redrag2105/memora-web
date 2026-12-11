@@ -1,0 +1,179 @@
+.showcase {
+  scroll-margin-top: 6rem;
+}
+
+.toolbar, .toolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem 1rem;
+}
+
+.toolbar { justify-content: space-between; margin-bottom: .85rem; }
+
+.toolbarLink {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  color: var(--color-ring-primary);
+  font-size: .875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.toolbarLink:hover { color: #7b5c32; }
+.toolbarLink:focus-visible { outline: 2px solid #7b5c32; outline-offset: 3px; }
+
+.gallery {
+  --poster-width: min(34rem, max(21rem, calc((100svh - 13rem) * .75)));
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  min-height: min(48rem, 76svh);
+  padding: clamp(1rem, 4vw, 3rem);
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid #45534c;
+  border-radius: 1.1rem;
+  background:
+    radial-gradient(ellipse at 47% 9%, #344948 0%, #1d3033 44%, #101f25 75%, #0d1a1e 100%);
+}
+
+.gallery::before {
+  position: absolute;
+  z-index: -1;
+  inset: .6rem;
+  border: 1px solid #e0c99a30;
+  border-radius: .72rem;
+  pointer-events: none;
+  content: "";
+}
+
+.display {
+  position: relative;
+  width: min(100%, var(--poster-width));
+  margin: 0;
+}
+
+.paper {
+  width: 100%;
+  max-width: var(--poster-width);
+  overflow: hidden;
+  border-radius: .22rem;
+  outline: 1px solid #f0d6aa40;
+  box-shadow: 0 .9rem 2.8rem #060c10b0, 0 .2rem .4rem #060c10a0;
+}
+
+.recordMount {
+  --record-size: clamp(5rem, 10vw, 8.4rem);
+  width: max-content;
+  max-width: 100%;
+  margin: .9rem auto 0;
+}
+
+.vinyl {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(5.3rem, 1fr);
+  align-items: center;
+  gap: .3rem .7rem;
+  width: fit-content;
+  max-width: 100%;
+  color: #fff0d4;
+  font-family: var(--font-sans), sans-serif;
+}
+
+.record {
+  position: relative;
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  width: var(--record-size, 3.75rem);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid #b59b6d;
+  border-radius: 50%;
+  background: #11191a;
+  box-shadow: 0 .35rem .65rem #080d10aa;
+  color: #291d12;
+  cursor: pointer;
+  transition: scale 170ms ease, box-shadow 170ms ease;
+}
+
+.record:hover:enabled { scale: 1.035; box-shadow: 0 .48rem .85rem #080d10cf; }
+.record:active:enabled { scale: .96; }
+.record:disabled { cursor: wait; }
+.record:focus-visible { outline: 2px solid #f6db9d; outline-offset: 4px; }
+
+.grooves {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    conic-gradient(from 23deg, #ffdfa200, #debd8b42 35deg, transparent 67deg 164deg, #debd8b42 205deg, transparent 238deg),
+    repeating-radial-gradient(circle, #242f30 0 1px, #0d1619 1.3px 2.6px);
+  animation: vinyl-spin 5s linear infinite paused;
+}
+
+.vinyl[data-playing] .grooves { animation-play-state: running; }
+
+.recordLabel {
+  display: grid;
+  place-items: center;
+  width: 43%;
+  min-width: 28px;
+  aspect-ratio: 1;
+  border: 1px solid #fae0ac;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 20%, #f7e4bd, #c89d62);
+  box-shadow: 0 0 0 .12rem #13191b, 0 0 0 .19rem #dec192b0;
+}
+
+.recordCaption {
+  display: grid;
+  gap: .13rem;
+  min-width: 0;
+  align-self: end;
+  color: #fff4df;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.recordDetail { color: #e5d5b9; font-size: .75rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.seek { width: 100%; min-width: 0; accent-color: #eed8a9; cursor: pointer; }
+.recordError { grid-column: 1 / -1; max-width: 15rem; color: #ffe0c5; font-size: .75rem; }
+.notice {
+  display: grid;
+  justify-items: start;
+  gap: .85rem;
+  max-width: 28rem;
+  padding: clamp(1.2rem, 4vw, 2.5rem);
+  border: 1px solid #e4c99550;
+  border-radius: .9rem;
+  background: #192c30;
+  color: #fff1db;
+}
+
+.notice h2 { font-family: var(--font-serif), Georgia, serif; font-size: 2rem; line-height: 1.1; }
+.pin { min-height: 2.75rem; width: 10rem; padding: .5rem .75rem; border: 1px solid #dfc499; border-radius: .35rem; }
+@media (min-width: 70rem) {
+  .recordMount {
+    position: absolute;
+    z-index: 1;
+    right: 0;
+    bottom: 2.5%;
+    transform: translateX(calc(100% + .5rem));
+    margin: 0;
+  }
+}
+@keyframes vinyl-spin { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) {
+  .grooves { animation: none; }
+  .record, .toolbarLink { transition: none; }
+}

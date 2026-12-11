@@ -115,3 +115,19 @@ export function updateMemoryPosterRows(contents: Contents, change: MemoryPosterC
   if (rows.length > 50 || order > 2147483647) return;
   return rows.sort((left, right) => left.sortOrder - right.sortOrder);
 }
+
+export function matchesMemoryPosterChanges(contents: Contents, change: MemoryPosterChange, expected: readonly Row[]) {
+  const cleanText = (value: string) => value.normalize("NFC").trim();
+  const text = projectMemoryPoster(contents, new Set())?.text;
+  if (!text || Object.entries(change.text).some(([field, value]) => cleanText(text[field] ?? "") !== cleanText(value))) return false;
+  const photoAt = (rows: readonly (Pick<Row, "contentType" | "status" | "sortOrder"> & { layoutJson?: unknown; assetKey?: unknown })[], slot: string) =>
+    rows.filter((row) => row.contentType === "IMAGE" && row.status === "ACTIVE" && readLayout(row.layoutJson)?.slot === slot)
+      .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+  return Object.entries(change.photos).every(([slot, changePhoto]) => {
+    const actual = photoAt(contents.items, slot);
+    if (!changePhoto) return !actual;
+    const planned = photoAt(expected, slot);
+    return Boolean(actual && planned?.assetKey && actual.assetKey === planned.assetKey &&
+      JSON.stringify(readLayout(actual.layoutJson)?.crop) === JSON.stringify(changePhoto.crop));
+  });
+}

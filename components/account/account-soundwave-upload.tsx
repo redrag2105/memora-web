@@ -55,8 +55,10 @@ async function readAcceptedUpload(orderId: string, ringId: string, signal: Abort
   return context.hasSource && context.rings.some(({ id }) => id === ringId);
 }
 
-export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAccepted }: {
+export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAccepted, replaceRecording, onBusy }: {
   orderId: string; scope: SoundwaveUploadScope; refresh: () => void; onDirty: (value: boolean) => void; onAccepted: () => void;
+  replaceRecording?: boolean;
+  onBusy?: (busy: boolean) => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const [anchor, sibling] = scope.rings;
@@ -101,6 +103,7 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
           initiated = true;
           const offer = soundwaveOfferSchema.parse(await submit({
             action: "initiate", orderId, ringId: anchor.id, contentType, sizeBytes: file.size, sha256, durationMs, origin,
+            ...(replaceRecording && { replaceRecording: true }),
           }, signal));
           pending = { file: file.slice(0, file.size, contentType), offer, stored: false };
           attempt.current = pending;
@@ -141,7 +144,7 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
       const unknownInitiation = initiated && !pending && (!failure || failure.status >= 500);
       const refreshOrder = unknownInitiation || failure?.code === "SOURCE_LOCKED_BY_RING" || Boolean(pending && !chooseNewFile &&
         (pending.offer.expiresAt <= Date.now() || (failure && [400, 401, 409].includes(failure.status))));
-      if (refreshOrder || pending?.stored) {
+      if (!replaceRecording && (refreshOrder || pending?.stored)) {
         if (await readAcceptedUpload(orderId, anchor.id, signal).catch(() => false)) { accept(); return; }
         if (signal.aborted) return;
       }
@@ -156,12 +159,13 @@ export function AccountSoundwaveUpload({ orderId, scope, refresh, onDirty, onAcc
   }
 
   const pending = status !== "idle" && status !== "accepted";
+  useEffect(() => { onBusy?.(pending); return () => onBusy?.(false); }, [pending, onBusy]);
   return (
     <div>
       {status !== "accepted" && (
         <>
           {sibling && <p className="mb-4 text-sm text-customer-muted">Rings {anchor.itemNo} and {sibling.itemNo} share this recording. You’ll choose each engraving separately after processing.</p>}
-          <SoundWaveSourceInput pending={pending || canRetry || writesBlocked} onDirty={onDirty}
+          <SoundWaveSourceInput pending={pending || canRetry || writesBlocked} onDirty={onDirty} onInputChange={() => setError("")}
             onConfirm={({ durationMs, file, origin }) => void upload(file, durationMs, origin)} />
         </>
       )}

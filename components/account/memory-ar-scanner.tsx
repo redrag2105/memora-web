@@ -5,14 +5,32 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { memoryArReadiness, type MemoryArScan } from "@/lib/memory-recipient";
+import { memoryArModel, type MemoryArModel } from "@/lib/memory-ar-model";
+import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { webArQaTargetPath, type WebArQaTarget } from "@/lib/webar-qa-fixtures";
 import type { z } from "zod";
 import { MemoryLensEntry, MemoryLensStatus, MemoryLensViewport, type LensPoint, type LensStatus } from "./memory-lens-view";
+import { MemoryArRingModel } from "./memory-ar-ring-model";
 import styles from "./memory-lens.module.css";
 
 type WorkerResponse = { kind: "ready" | "unavailable" } | { kind: "frame"; corners?: LensPoint[] };
+type FixtureScan = { expiresAt: number; fixture: WebArQaTarget; slow: boolean };
+type LensScan = MemoryArScan | FixtureScan;
+const recipientEndpoint = "/api/memory/invitation";
 
-function CameraScan({ scan, release, expired, onReveal, onReopen, onAccessChanged }: {
-  scan: MemoryArScan; release: RefObject<(() => void) | null>; expired: boolean; onReveal: () => void;
+function readScanner(scan: LensScan, endpoint: string, view: "ar-status" | "ar-access" | "ar-target", signal: AbortSignal) {
+  const options = { cache: "no-store", redirect: "error", signal } as const;
+  if ("fixture" in scan) {
+    const delay = scan.slow && view === "ar-target" ? "&delay=1" : "";
+    return fetch(`${webArQaTargetPath(scan.fixture)}?view=${view}${delay}`, { ...options, credentials: "omit" });
+  }
+  const url = `${endpoint}${endpoint.includes("?") ? "&" : "?"}view=${view}`;
+  return fetch(url, { ...options, credentials: "same-origin", headers: { "X-Memory-AR-View": scan.view } });
+}
+
+function CameraScan({ scan, release, expired, endpoint, onReopen, onAccessChanged }: {
+  scan: LensScan; release: RefObject<(() => void) | null>; expired: boolean;
+  endpoint: string;
   onReopen: () => void; onAccessChanged: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -20,6 +38,9 @@ function CameraScan({ scan, release, expired, onReveal, onReopen, onAccessChange
   const [status, setStatus] = useState<LensStatus>("preparing");
   const [corners, setCorners] = useState<LensPoint[]>();
   const [aspect, setAspect] = useState(4 / 3);
+  const [model, setModel] = useState<MemoryArModel>();
+  const [modelFailed, setModelFailed] = useState(false);
+  const modelAccess = "fixture" in scan ? undefined : scan.model;
   const loseAccess = useEffectEvent(onAccessChanged);
 
   useEffect(() => {
@@ -32,21 +53,25 @@ function CameraScan({ scan, release, expired, onReveal, onReopen, onAccessChange
     let expiry: number | undefined;
     let timeout: number | undefined;
     let hits = 0;
-    let matched = false;
     let openingCamera = false;
     let last: LensPoint[] | undefined;
     let displayedAspect = 0;
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d", { willReadFrequently: true });
+    function stopCamera() {
+      window.clearTimeout(nextFrame);
+      window.clearTimeout(timeout);
+      worker?.terminate();
+      worker = undefined;
+      stream?.getTracks().forEach((track) => track.stop());
+      stream = undefined;
+      if (camera) camera.srcObject = null;
+    }
     function stop() {
       if (signal.aborted) return;
       controller.abort();
-      window.clearTimeout(nextFrame);
       window.clearTimeout(expiry);
-      window.clearTimeout(timeout);
-      worker?.terminate();
-      stream?.getTracks().forEach((track) => track.stop());
-      if (camera) camera.srcObject = null;
+      stopCamera();
     }
     release.current = stop;
     function fail(reason: LensStatus) {
@@ -54,6 +79,32 @@ function CameraScan({ scan, release, expired, onReveal, onReopen, onAccessChange
       stop();
       setCorners(undefined);
       setStatus(reason);
+    }
+    function complete() {
+      if (signal.aborted) return;
+      if (Date.now() >= scan.expiresAt) { fail("expired"); return; }
+      stopCamera();
+      setCorners(undefined);
+      setStatus("complete");
+    }
+    function loadModel(ringId: string) {
+      canvas.toBlob(async (frame) => {
+        if (signal.aborted) return;
+        try {
+          if (!frame) throw new Error("Camera frame unavailable");
+          const response = await fetch("/api/memory/ar-scan", {
+            method: "POST", body: frame, headers: { "X-Memory-Ring": ringId },
+            credentials: "omit", cache: "no-store", redirect: "error",
+            signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+          });
+          if (!response.ok) throw new Error("Ring model unavailable");
+          const display = memoryArModel.parse(await response.json());
+          if (display.ringId !== ringId) throw new Error("Unexpected ring");
+          if (!signal.aborted) setModel(display);
+        } catch {
+          if (!signal.aborted) setModelFailed(true);
+        }
+      }, "image/jpeg", 0.86);
     }
     function capture() {
       if (signal.aborted || !camera || !context) return;
@@ -106,10 +157,7 @@ function CameraScan({ scan, release, expired, onReveal, onReopen, onAccessChange
       expiry = window.setTimeout(() => fail("expired"), Math.max(0, scan.expiresAt - Date.now()));
       timeout = window.setTimeout(() => fail("unavailable"), 25_000);
       try {
-        const response = await fetch("/api/memory/invitation?view=ar-target", {
-          cache: "no-store", credentials: "same-origin", redirect: "error", signal,
-          headers: { "X-Memory-AR-View": scan.view },
-        });
+        const response = await readScanner(scan, endpoint, "ar-target", signal);
         if (!response.ok || response.headers.get("Content-Type") !== "image/png") {
           if ([401, 403, 410].includes(response.status)) {
             fail("access");
@@ -138,13 +186,19 @@ function CameraScan({ scan, release, expired, onReveal, onReopen, onAccessChange
           const stable = previous && next?.every((point, index) => Math.hypot(point.x - previous[index].x, point.y - previous[index].y) < 0.1);
           hits = stable ? hits + 1 : next ? 1 : 0;
           last = next;
-          if (hits >= 2 && !matched) {
-            matched = true;
+          if (hits >= 2) {
             window.clearTimeout(timeout);
-            timeout = window.setTimeout(() => fail("complete"), 20_000);
-            setStatus("matched");
+            worker?.terminate();
+            worker = undefined;
+            if (modelAccess?.state === "enabled") loadModel(modelAccess.ringId);
+            if (prefersReducedMotion()) complete();
+            else {
+              setCorners(next);
+              setStatus("matched");
+              timeout = window.setTimeout(complete, 340);
+            }
+            return;
           }
-          if (matched) setCorners(hits >= 2 ? next : undefined);
           nextFrame = window.setTimeout(capture, 150);
         };
         worker.postMessage({ kind: "reference", frame }, [frame.data.buffer]);
@@ -160,46 +214,59 @@ function CameraScan({ scan, release, expired, onReveal, onReopen, onAccessChange
       if (release.current === stop) release.current = null;
       stop();
     };
-  }, [run, scan, release]);
+  }, [run, scan, release, endpoint, modelAccess]);
 
   const current = expired ? "expired" : status;
-  const retry = ["camera", "denied", "unrecognized", "unavailable"].includes(current) ? () => {
+  const retry = (modelFailed && current === "complete") || ["camera", "denied", "unrecognized", "unavailable"].includes(current) ? () => {
     if (Date.now() >= scan.expiresAt) return;
+    setModel(undefined);
+    setModelFailed(false);
+    setCorners(undefined);
     setStatus("preparing");
     setRun((previous) => previous + 1);
   } : undefined;
+  const showingModel = current === "complete" && modelAccess?.state === "enabled" && !modelFailed;
+  const detail = current === "complete" ? modelAccess?.state === "pin-required"
+    ? "A Memory PIN must be set before this ring can be shown in 3D."
+    : modelFailed ? "We could not load this ring in 3D. Try scanning it again." : undefined : undefined;
   return <>
-    <MemoryLensViewport video={video} aspect={aspect} status={current} corners={corners} />
-    <MemoryLensStatus status={current} retry={retry} reveal={onReveal} reopen={onReopen} />
+    {showingModel ? <div className="grid min-h-0"><MemoryArRingModel model={model} /></div> :
+      <MemoryLensViewport video={video} aspect={aspect} status={current} corners={corners} />}
+    <MemoryLensStatus status={current} retry={retry} reopen={onReopen} detail={detail} />
   </>;
 }
 
-export function MemoryArScanner({ scan, onReveal, onReopen }: {
-  scan: MemoryArScan; onReveal: (view: string) => void; onReopen: (view?: string) => void;
+export function MemoryArScanner({ scan, endpoint = recipientEndpoint, onReopen }: {
+  scan: LensScan; onReopen: (view?: string) => void;
+  endpoint?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [expired, setExpired] = useState(false);
   const [availability, setAvailability] = useState<"checking" | "access" | "unavailable" | z.output<typeof memoryArReadiness>>("checking");
   const release = useRef<(() => void) | null>(null);
-  const revalidateMemory = useEffectEvent(() => {
+  function revalidateMemory() {
     release.current?.();
-    onReopen(scan.view);
-  });
+    setOpen(false);
+    onReopen("view" in scan ? scan.view : undefined);
+  }
+  const accessChanged = useEffectEvent(revalidateMemory);
+  const reopen = () => {
+    release.current?.();
+    setOpen(false);
+    onReopen("view" in scan && Date.now() < scan.expiresAt ? scan.view : undefined);
+  };
   useEffect(() => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       release.current?.();
       setExpired(true);
     }, Math.max(0, scan.expiresAt - Date.now()));
-    fetch("/api/memory/invitation?view=ar-status", {
-      cache: "no-store", credentials: "same-origin", redirect: "error", signal: controller.signal,
-      headers: { "X-Memory-AR-View": scan.view },
-    }).then(async (response) => {
+    readScanner(scan, endpoint, "ar-status", controller.signal).then(async (response) => {
       const status = response.ok ? memoryArReadiness.safeParse((await response.json()).status).data : undefined;
       if (!controller.signal.aborted) setAvailability(status ?? ([401, 403].includes(response.status) ? "access" : "unavailable"));
     }).catch(() => { if (!controller.signal.aborted) setAvailability("unavailable"); });
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [scan]);
+  }, [endpoint, scan]);
   useEffect(() => {
     if (!open || expired) return;
     const controller = new AbortController();
@@ -208,26 +275,22 @@ export function MemoryArScanner({ scan, onReveal, onReopen }: {
     const check = async () => {
       if (controller.signal.aborted || document.hidden || Date.now() >= scan.expiresAt) return;
       try {
-        const response = await fetch("/api/memory/invitation?view=ar-access", {
-          cache: "no-store", credentials: "same-origin", redirect: "error",
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
-          headers: { "X-Memory-AR-View": scan.view },
-        });
+        const response = await readScanner(scan, endpoint, "ar-access", AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]));
         controller.signal.throwIfAborted();
         if (Date.now() >= scan.expiresAt) return;
         // A missing binding can have several causes. Ask the ordinary Memory flow for its current state.
-        if ([401, 403, 404, 410].includes(response.status)) { revalidateMemory(); return; }
+        if ([401, 403, 404, 410].includes(response.status)) { accessChanged(); return; }
         if (!response.ok || (await response.json()).status !== "ready") throw new Error("Access check unavailable");
         failures = 0;
       } catch {
         if (controller.signal.aborted) return;
-        if (++failures >= 2) { revalidateMemory(); return; }
+        if (++failures >= 2) { accessChanged(); return; }
       }
       if (!controller.signal.aborted) timer = window.setTimeout(check, failures ? 10_000 : 30_000);
     };
     timer = window.setTimeout(check, 30_000);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [open, expired, scan]);
+  }, [endpoint, open, expired, scan]);
   if (availability === "checking" && !expired) return <MemoryLensEntry checking />;
   if (!open && (expired || availability !== "ready")) {
     const text = {
@@ -241,12 +304,8 @@ export function MemoryArScanner({ scan, onReveal, onReopen }: {
       checking: "Checking scanner availability…",
       ready: "",
     };
-    return <div className="mb-3 flex flex-wrap items-center gap-x-3">
-      <p className="text-sm" role="status">{text[expired ? "expired" : availability]}</p>
-      {(expired || ["expired", "access", "unavailable"].includes(availability)) &&
-        <Button variant="customer-tertiary" size="customer"
-          onClick={() => onReopen(Date.now() < scan.expiresAt ? scan.view : undefined)}>Reopen memory</Button>}
-    </div>;
+    return <MemoryLensEntry message={text[expired ? "expired" : availability]}
+      onRetry={expired || ["expired", "access", "unavailable", "pending"].includes(availability) ? reopen : undefined} />;
   }
   return <Dialog open={open} onOpenChange={(next) => {
     if (next && (availability !== "ready" || Date.now() >= scan.expiresAt)) return;
@@ -256,19 +315,18 @@ export function MemoryArScanner({ scan, onReveal, onReopen }: {
     <MemoryLensEntry />
     <DialogContent appearance="customer" showCloseButton={false} overlayClassName="bg-black/65"
       className={`${styles.dialog} duration-250 data-closed:duration-180`}>
-      <header className={`${styles.header} flex min-w-0 items-center justify-between gap-2 pb-2`}>
-        <DialogTitle className="font-serif text-2xl leading-snug">Scan your ring</DialogTitle>
-        <DialogDescription className="sr-only">Camera images stay on this device.</DialogDescription>
+      <header className={`${styles.header} flex min-w-0 items-center justify-between gap-3 pb-2`}>
+        <div className="min-w-0">
+          <DialogTitle className="font-serif text-2xl leading-snug">Scan your ring</DialogTitle>
+          {!("fixture" in scan) && scan.model?.state === "enabled" ?
+            <DialogDescription className="mt-0.5 text-xs leading-snug text-ring-background/75">One matched camera frame is sent to load the 3D preview.</DialogDescription> :
+            <DialogDescription className="sr-only">Camera images stay on this device.</DialogDescription>}
+        </div>
         <DialogClose asChild><Button size="customer-icon" variant="customer-icon" aria-label="Close scanner"
           className="text-ring-background hover:bg-white/10 focus-visible:outline-ring-accent-soft"><X aria-hidden /></Button></DialogClose>
       </header>
-      {open && <CameraScan scan={scan} release={release} expired={expired}
-        onReopen={() => onReopen(Date.now() < scan.expiresAt ? scan.view : undefined)}
-        onAccessChanged={() => onReopen(scan.view)} onReveal={() => {
-        release.current?.();
-        if (Date.now() >= scan.expiresAt) { setExpired(true); return; }
-        onReveal(scan.view);
-      }} />}
+      {open && <CameraScan scan={scan} release={release} expired={expired} endpoint={endpoint}
+        onReopen={reopen} onAccessChanged={revalidateMemory} />}
     </DialogContent>
   </Dialog>;
 }

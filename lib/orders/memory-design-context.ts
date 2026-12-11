@@ -6,3 +6,7 @@ const postDeposit = new Set([
 export function isMemoryOrderAfterDeposit(status: string) {
   return postDeposit.has(status);
 }
+
+export function memoryPosterHref(cardId: string, orderId: string) {
+  return `/account/memory?${new URLSearchParams({ card: cardId, order: orderId, mode: "edit" })}`;
+}

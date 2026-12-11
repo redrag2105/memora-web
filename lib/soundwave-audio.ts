@@ -59,6 +59,7 @@ export function identifyAudioContainer(bytes: ArrayBuffer) {
   const data = new Uint8Array(bytes);
   const has = (start: number, tag: string) => [...tag].every((letter, index) => data[start + index] === letter.charCodeAt(0));
   if (has(0, "RIFF") && has(8, "WAVE")) return "audio/wav";
+  if (has(0, "OggS")) return "audio/ogg";
   if (has(4, "ftyp")) return "audio/mp4";
   // The Gateway accepts an ID3 header. The browser decoder verifies the audio,
   // so optional tag footers or padding need not end on the very first frame.

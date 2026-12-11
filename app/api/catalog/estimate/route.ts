@@ -24,6 +24,10 @@ export async function POST(request: Request) {
     );
     return respond(estimate, 200);
   } catch (cause) {
+    if ((cause instanceof DOMException && cause.name === "TimeoutError") ||
+        (cause instanceof MemoraPublicApiError && cause.status === 504)) {
+      return respond({ error: "Checking the price took too long. Try the estimate again in a moment." }, 504);
+    }
     if (cause instanceof MemoraPublicApiError && cause.code === "plan-unpriced") {
       return respond({ code: cause.code, error: "There is no current price for the 3-year polishing plan." }, 422);
     }

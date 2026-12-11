@@ -17,18 +17,19 @@ import { useCheckoutMotion } from "./use-checkout-motion";
 
 export const checkoutLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" });
 
-export function CheckoutFrame({ items = [], quote, children, origin, scope, loading, stage = "notice" }: {
+export function CheckoutFrame({ items = [], quote, children, origin, scope, loading, stage = "notice", studioReturnHref }: {
   items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio"; scope?: "guest" | "account";
-  loading?: boolean; stage?: "notice" | "account" | "details";
+  loading?: boolean; stage?: "notice" | "account" | "details"; studioReturnHref?: string;
 }) {
   const motion = useCheckoutMotion(stage, !loading);
   const singleStudioRing = origin === "studio" && scope && items.length === 1;
-  const back = singleStudioRing ? `/design/edit/${items[0].draftId}?scope=${scope}` : studioCartHref(items.map(({ draftId }) => draftId));
+  const back = studioReturnHref ?? (singleStudioRing ? `/design/edit/${items[0].draftId}?scope=${scope}`
+    : studioCartHref(items.map(({ draftId }) => draftId)));
   return <main className="flex min-h-dvh flex-col bg-customer-page text-customer-ink" data-route-loading={loading ? "Checkout" : undefined}>
     <header className="border-b border-customer-border/35">
       <div className={cn(customerUi.container, "grid min-h-15 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 sm:min-h-19")}>
         <Link href={back} className={cn(checkoutLink, "h-auto min-h-11 max-w-full justify-start gap-1.5 px-0 text-left text-xs whitespace-normal sm:text-sm")}>
-          <ArrowLeft aria-hidden className="shrink-0" /> {singleStudioRing ? "Back to design" : "Back to cart"}
+          <ArrowLeft aria-hidden className="shrink-0" /> {studioReturnHref || singleStudioRing ? "Back to design" : "Back to cart"}
         </Link>
         <MemoraLogo size="sm" />
       </div>

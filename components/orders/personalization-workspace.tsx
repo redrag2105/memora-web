@@ -12,13 +12,14 @@ import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { studioViewport } from "@/components/shop/designer/editorial/studio-layout";
 
-export function PersonalizationWorkspace({ backHref, title, description, dirty, children, ringLabel, ring, onSave, studio }: {
+export function PersonalizationWorkspace({ backHref, title, description, dirty, children, ringLabel, ring, onSave, studio, ringNavigation }: {
   backHref: string; title: string; description?: string; dirty?: boolean; children: ReactNode; ringLabel?: string;
   ring?: { itemNo: number; templateName: string };
   onSave?: () => Promise<boolean>;
   studio?: boolean;
+  ringNavigation?: (select: (proceed: () => void) => void) => ReactNode;
 }) {
-  const [leave, setLeave] = useState<{ proceed: () => void }>();
+  const [leave, setLeave] = useState<{ proceed: () => void; switchRing?: boolean }>();
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const content = useRef<HTMLDivElement>(null);
@@ -45,7 +46,10 @@ export function PersonalizationWorkspace({ backHref, title, description, dirty, 
         <ArrowLeft aria-hidden /><span className="hidden min-[390px]:inline">Back</span>
       </StorefrontLink>
       <MemoraLogo showMark={false} className="[&_.font-serif]:text-2xl [&_.font-serif]:text-ring-primary" />
-      {(ringLabel || ring) && <span className="justify-self-end text-right text-xs text-customer-muted sm:text-sm">
+      {ringNavigation ? <div className="justify-self-end">{ringNavigation((proceed) => {
+        if (dirty) { setSaveFailed(false); setLeave({ proceed, switchRing: true }); }
+        else proceed();
+      })}</div> : (ringLabel || ring) && <span className="justify-self-end text-right text-xs text-customer-muted sm:text-sm">
         {ringLabel ?? `Ring ${String(ring?.itemNo).padStart(2, "0")}`}
       </span>}
     </header>
@@ -58,7 +62,7 @@ export function PersonalizationWorkspace({ backHref, title, description, dirty, 
     <AlertDialog open={Boolean(leave)} onOpenChange={(open) => { if (!open && !saving) setLeave(undefined); }}>
       <AlertDialogContent appearance="customer" className="data-open:duration-180 data-closed:duration-150 motion-reduce:animate-none">
         <AlertDialogHeader>
-          <AlertDialogTitle>Leave this workspace?</AlertDialogTitle>
+          <AlertDialogTitle>{leave?.switchRing ? "Switch rings?" : "Leave this workspace?"}</AlertDialogTitle>
           <AlertDialogDescription>{onSave || saving
             ? "Save your changes or leave the last saved design in your order."
             : "Leaving discards the changes in progress."}</AlertDialogDescription>
@@ -68,7 +72,7 @@ export function PersonalizationWorkspace({ backHref, title, description, dirty, 
           <AlertDialogCancel disabled={saving}>Stay here</AlertDialogCancel>
           <AlertDialogAction variant="customer-destructive" disabled={saving} onClick={() => { if (leave) allow(leave.proceed); }}>Discard changes</AlertDialogAction>
           {(onSave || saving) && <Button type="button" variant="customer-primary" size="customer" pending={saving}
-            pendingLabel="Saving…" onClick={() => void saveAndLeave()}>Save and leave</Button>}
+            pendingLabel="Saving…" onClick={() => void saveAndLeave()}>{leave?.switchRing ? "Save and switch" : "Save and leave"}</Button>}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

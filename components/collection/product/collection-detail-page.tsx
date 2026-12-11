@@ -88,7 +88,7 @@ export function CollectionDetailPage({ slide, count, children }: CollectionDetai
       <section
         id="pieces"
         data-products
-        className={cn(tw.silkContent, "scroll-mt-16")}
+        className={cn(tw.silkContent, "scroll-mt-14 md:scroll-mt-[-3.5rem]")}
         aria-label={`${slide.title} pieces`}
         style={
           {

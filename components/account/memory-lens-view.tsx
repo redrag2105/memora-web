@@ -25,8 +25,8 @@ const copy: Record<LensStatus, { title: string; detail?: string }> = {
   unrecognized: { title: "Engraving not recognized", detail: "Try again in softer light." },
 };
 
-export function MemoryLensEntry({ checking }: { checking?: boolean }) {
-  return <div className="relative isolate mb-4 grid min-h-36 content-center overflow-hidden rounded-xl bg-ring-secondary px-4 py-4 text-ring-background sm:px-6">
+export function MemoryLensEntry({ checking, message, onRetry }: { checking?: boolean; message?: string; onRetry?: () => void }) {
+  return <div className="relative isolate mb-4 grid min-h-36 w-full content-center overflow-hidden rounded-xl bg-ring-secondary px-4 py-4 text-ring-background sm:px-6">
     <Image src="/image/memory-portal-ring.png" width={176} height={152} alt="" aria-hidden
       className="pointer-events-none absolute -right-8 bottom-0 -z-10 h-full w-40 object-cover object-center opacity-45 sm:right-2 sm:w-52 sm:opacity-65" />
     <h2 className="mb-2 max-w-[10.5rem] font-serif text-xl leading-tight sm:max-w-none sm:text-2xl">
@@ -34,6 +34,12 @@ export function MemoryLensEntry({ checking }: { checking?: boolean }) {
     </h2>
     {checking ? <span role="status"><span className="sr-only">Checking scanner availability…</span>
       <Skeleton tone="inverse" className="mt-1 h-11 w-32" /></span> :
+      message ? <div className="max-w-[70%] text-sm">
+        <p role="status">{message}</p>
+        {onRetry && <Button type="button" variant="customer-inverse" size="customer-sm" className="mt-2" onClick={onRetry}>
+          Check WebAR again
+        </Button>}
+      </div> :
       <DialogTrigger asChild><Button variant="customer-inverse" size="customer" className="w-fit">
         <ScanLine aria-hidden /> Open WebAR
       </Button></DialogTrigger>}
@@ -75,20 +81,21 @@ export function MemoryLensViewport({ video, aspect, status, corners }: {
   </div>;
 }
 
-export function MemoryLensStatus({ status, retry, reveal, reopen }: {
-  status: LensStatus; retry?: () => void; reveal: () => void; reopen: () => void;
+export function MemoryLensStatus({ status, retry, reopen, detail }: {
+  status: LensStatus; retry?: () => void; reopen: () => void; detail?: string;
 }) {
   const successful = status === "matched" || status === "complete";
   const fallback = !successful && !["preparing", "permission", "scanning"].includes(status);
-  const { title, detail } = copy[status];
+  const { title } = copy[status];
+  const description = detail ?? copy[status].detail;
   const canReopen = status === "expired" || status === "access";
   let action: ReactNode;
-  if (successful) action = <Button variant="customer-inverse" size="customer" className="sm:min-w-28" onClick={reveal}>View memory</Button>;
   if (fallback) action = <>
     {canReopen ? <Button variant="customer-inverse" size="customer" onClick={reopen}>Reopen memory</Button> :
       retry && <Button variant="customer-inverse" size="customer" onClick={retry}>Try again</Button>}
     <DialogClose asChild><Button variant="customer-inverse-secondary" size="customer">Back to memory</Button></DialogClose>
   </>;
+  if (successful && retry) action = <Button variant="customer-inverse" size="customer" onClick={retry}>Scan again</Button>;
   return <footer data-lens-success={successful ? "" : undefined}
     className={`${styles.footer} grid min-w-0 gap-2 pt-2 sm:grid-cols-[1fr_auto] sm:items-center sm:px-5 sm:pt-3`}>
     <div role="status" aria-atomic="true" className="min-w-0">
@@ -96,7 +103,7 @@ export function MemoryLensStatus({ status, retry, reveal, reopen }: {
         {successful && <Check aria-hidden className={`${styles.check} size-4 shrink-0 text-ring-accent-soft`} />}
         <p className="text-sm font-semibold leading-snug">{title}</p>
       </div>
-      {detail && <p className="mt-1 text-xs leading-normal text-ring-background/75">{detail}</p>}
+      {description && <p className="mt-1 text-xs leading-normal text-ring-background/75">{description}</p>}
     </div>
     {action && <div className="flex flex-wrap gap-2">{action}</div>}
   </footer>;

@@ -14,8 +14,8 @@ import { OrderDetailSkeleton } from "./orders/order-detail-layout";
 import { AccountOrderTask, useOrderTask } from "./orders/order-task";
 import { actionClass } from "./orders/account-order-records";
 import { OrderGallery } from "@/components/account/orders/order-gallery";
-import { OrderGalleryLoading } from "@/components/account/orders/order-gallery-loading";
-import { fetchOrderView } from "@/components/account/orders/order-gallery-client";
+import { OrderGalleryLoading, RingFolioLoading } from "@/components/account/orders/order-gallery-loading";
+import { fetchOrderView, readOrderSnapshots } from "@/components/account/orders/order-gallery-client";
 import { OrdersHeading } from "@/components/account/orders/order-gallery-controls";
 import { backToOrderGallery, navigateAccountOrderSubview, writeGalleryQuery } from "@/components/account/orders/order-gallery-navigation";
 import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
@@ -34,6 +34,8 @@ import { OrderWriteBoundary } from "./orders/order-write-scope";
 import { isCollectionAccessIssue, readCollectionIssue, type CollectionIssue } from "@/lib/customer-collection";
 import { AccountCollectionState } from "./account-collection-state";
 import { Button } from "@/components/ui/button";
+import { orderProgressChanged, watchesOrderReview } from "@/lib/orders/order-status-invalidation";
+import { useVisibleStatusCheck } from "./use-visible-status-check";
 
 type View = { state: "loading" | "signed-out" } | { state: "list-issue"; issue: CollectionIssue } |
   { state: "error"; message: string; status?: number; code?: string } |
@@ -101,6 +103,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   const moveFocus = useRef(false);
   const requestedRingId = initialSelection.ringId;
   const ringSwitch = view.state === "ring" && requestedRingId && requestedRingId !== view.result.ring.id ? requestedRingId : undefined;
+  const watchReview = view.state === "order" && watchesOrderReview(view.result.order.status);
 
   const load = useCallback(async (target: Selection, background = false) => {
     activeRequest.current?.abort();
@@ -112,7 +115,8 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
           next.state === "error" && ![401, 403, 404, 409, 410].includes(next.status ?? 0));
         if (controller.signal.aborted) return;
         setRefreshFailed(retain);
-        if (!retain) setView((previous) => previous.state === "list" && next.state === "list" &&
+        if (!retain) setView((previous) => ((previous.state === "list" && next.state === "list") ||
+          (previous.state === "order" && next.state === "order")) &&
           JSON.stringify(previous.result) === JSON.stringify(next.result) ? previous : next);
         return retain ? undefined : next;
       },
@@ -152,6 +156,25 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     return () => controller.abort();
   }, [canWatchPayment, load, selection]);
 
+  useVisibleStatusCheck(selection.orderId ?? "", Boolean(selection.orderId && watchReview), async () => {
+    if (!selection.orderId || activeRequest.current || view.state !== "order") return;
+    const current = view.result;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    try {
+      const [snapshot] = await readOrderSnapshots(selection.orderId, controller.signal);
+      if (!snapshot || snapshot.id !== current.order.id || controller.signal.aborted) return;
+      const ringChanged = snapshot.rings.some((ring) => {
+        const before = current.rings.find(({ id }) => id === ring.id);
+        return !before || ring.currentVersionId !== before.currentVersionId ||
+          (ring.review && (ring.review.status !== before.review?.status || ring.review.customerConfirmedAt !== before.review?.customerConfirmedAt));
+      });
+      if (snapshot.status !== current.order.status || ringChanged) await load(selection, true);
+    } finally {
+      if (activeRequest.current === controller) activeRequest.current = null;
+    }
+  }, { delay: 30_000, interval: 45_000, maximum: 60_000 });
+
   useEffect(() => {
     function recheck() {
       if (activeRequest.current) return;
@@ -167,6 +190,9 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
       setSelection({ page: 1 });
       writeGalleryQuery(defaultGalleryQuery, false, true);
     }
+    function onOrderProgress() {
+      if (watchReview && !document.hidden) recheck();
+    }
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) {
         setRefreshFailed(false);
@@ -177,13 +203,15 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     const channel = getAccountSessionChannel();
     channel?.addEventListener("message", onMessage);
     window.addEventListener("focus", recheck);
+    window.addEventListener(orderProgressChanged, onOrderProgress);
     window.addEventListener("pageshow", onPageShow);
     return () => {
       channel?.removeEventListener("message", onMessage);
       window.removeEventListener("focus", recheck);
+      window.removeEventListener(orderProgressChanged, onOrderProgress);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [load, selection, view]);
+  }, [load, selection, view, watchReview]);
 
   useEffect(() => {
     if (view.state !== "loading" && moveFocus.current) {
@@ -251,7 +279,9 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
     <>
     {!initialSelection.orderId && <OrdersHeading />}
     <section className="mt-2" aria-busy={view.state === "loading"}>
-      {view.state === "loading" && <OrderDetailSkeleton />}
+      {view.state === "loading" && (selection.ringId && !selection.claim
+        ? <RingFolioLoading back={backButton()} />
+        : <OrderDetailSkeleton back={backButton()} account={!back.target.orderId} />)}
       {view.state === "signed-out" && <>
         <CustomerAccess titleRef={heading} title={selection.orderId ? "Open your order" : "Sign in to view your orders"}
           description="Sign in to view your order details, payments and delivery updates."

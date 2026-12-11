@@ -10,7 +10,7 @@ import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 import { designThumbnailScene } from "@/lib/catalog/design-thumbnail-scene";
 import { cn } from "@/lib/utils";
 
-export function ConfiguredDesignThumbnail({ design, className }: { design?: DesignPreviewDescriptor; className?: string }) {
+export function ConfiguredDesignThumbnail({ design, fallbackImage, className }: { design?: DesignPreviewDescriptor; fallbackImage?: string; className?: string }) {
   const element = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   const [result, setResult] = useState<{ key: string; url?: string }>();
@@ -58,10 +58,11 @@ export function ConfiguredDesignThumbnail({ design, className }: { design?: Desi
 
   const pending = Boolean(design && !visible) || request.loading || Boolean(sceneKey && result?.key !== sceneKey);
   const url = sceneKey && result?.key === sceneKey ? result.url : undefined;
-  return <div ref={element} data-design-thumbnail={url ? "ready" : pending ? "loading" : "placeholder"}
+  return <div ref={element} data-design-thumbnail={url ? "ready" : fallbackImage ? "catalog" : pending ? "loading" : "placeholder"}
     className={cn("relative grid aspect-square shrink-0 place-items-center overflow-hidden bg-ring-background-warm", className)}>
-    <Gem className="size-7 text-customer-secondary/55" strokeWidth={1.25} aria-hidden />
-    {pending && <Skeleton className="absolute inset-0 h-full w-full rounded-none" />}
+    {!url && (fallbackImage ? <Image src={fallbackImage} alt="Catalog ring preview" sizes="112px" fill unoptimized className="object-contain" />
+      : <Gem className="size-7 text-customer-secondary/55" strokeWidth={1.25} aria-hidden />)}
+    {pending && !fallbackImage && <Skeleton className="absolute inset-0 h-full w-full rounded-none" />}
     {url && sceneKey && <Image key={url} src={url} alt="Configured ring preview" sizes="112px" fill unoptimized
       onError={() => setResult((current) => current?.url === url ? { key: sceneKey } : current)}
       className="bg-ring-background-warm object-contain motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200" />}

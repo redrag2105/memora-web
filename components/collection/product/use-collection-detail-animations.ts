@@ -40,6 +40,7 @@ export function useCollectionDetailAnimations(
       const productsHead = root.querySelectorAll<HTMLElement>("[data-products-head]");
       const productsSection = root.querySelector<HTMLElement>("[data-products]");
       const piecesLink = root.querySelector<HTMLAnchorElement>('a[href="#pieces"]');
+      const piecesOffset = () => window.matchMedia("(min-width: 768px)").matches ? 56 : -56;
 
       // Soften Lenis for this page; restore defaults on cleanup.
       const prev = {
@@ -52,7 +53,7 @@ export function useCollectionDetailAnimations(
       const refreshId = requestAnimationFrame(() => {
         ScrollTrigger.refresh();
         if (window.location.hash === "#pieces" && productsSection) {
-          lenis.scrollTo(productsSection, { immediate: true, force: true });
+          lenis.scrollTo(productsSection, { immediate: true, force: true, offset: piecesOffset() });
         }
       });
 
@@ -133,7 +134,7 @@ export function useCollectionDetailAnimations(
         if (!productsSection) return;
         event.preventDefault();
         lenis.scrollTo(productsSection, {
-          offset: 0,
+          offset: piecesOffset(),
           duration: 0.55,
           easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
         });

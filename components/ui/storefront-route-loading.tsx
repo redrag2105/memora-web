@@ -101,11 +101,13 @@ export function StorefrontRouteLoading({ pathname, search }: { pathname: string;
   if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <CatalogRouteLoading page="piece" path={pathname} />;
   if (pathname.startsWith("/collection/")) return <CatalogRouteLoading page="collection" path={pathname} />;
   if (pathname === "/design/shared") return <CatalogRouteLoading page="shared" />;
-  if (pathname.startsWith("/design/")) return <CatalogRouteLoading page="studio" path={pathname} studioCollection={search?.get("collection")} />;
+  if (pathname.startsWith("/design/")) return <CatalogRouteLoading page="studio" path={pathname} studioCollection={search?.get("collection")} studioFrom={search?.get("from")} />;
   if (pathname === "/cart") return <CartSkeleton studioReturn={search?.get("studio")} />;
   if (pathname === "/checkout") return <CheckoutLoading />;
-  if (pathname === "/order-status") return <OrdersRouteLoading guest={search?.get("view") === "guest"} />;
-  if (pathname === "/account/memory") return <MemoryRouteLoading detail={Boolean(search?.get("card"))} />;
+  if (pathname === "/order-status") return <OrdersRouteLoading guest={search?.get("view") === "guest"}
+    ringOrderId={search?.get("ring") && !search.get("claim") ? search.get("order") ?? undefined : undefined} />;
+  if (pathname === "/account/memory") return <MemoryRouteLoading detail={Boolean(search?.get("card"))}
+    showcase={!search?.get("mode") && !search?.get("tab")} />;
   if (pathname === "/account/claims") return <ClaimsRouteLoading detail={Boolean(search?.get("claim"))} guest={search?.get("view") === "guest"} />;
   if (pathname === "/profile") return <AccountWorkspaceLoading />;
   if (pathname === "/profile/guest-orders") return <CustomerRouteLoading label="Guest orders" />;

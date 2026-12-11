@@ -39,13 +39,13 @@ export function memoryMediaItems(contents: ReturnType<typeof readMemoryContents>
 }
 
 export async function openPrivateMemoryMedia(media: NonNullable<ReturnType<typeof sharedMemoryMedia>>,
-  rawRange: string | null, signal: AbortSignal) {
+  rawRange: string | null, signal: AbortSignal, limit = maxBytes) {
   const range = rawRange ? /^bytes=(\d{1,9})-(\d{1,9})?$/.exec(rawRange) : null;
-  if (rawRange && (!range || Number(range[1]) >= maxBytes || (range[2] && Number(range[2]) < Number(range[1])))) {
+  if (rawRange && (!range || Number(range[1]) >= limit || (range[2] && Number(range[2]) < Number(range[1])))) {
     return new Response(null, { status: 416, headers: { "Cache-Control": "private, no-store" } });
   }
   const start = range ? Number(range[1]) : 0;
-  const end = Math.min(start + chunkBytes - 1, range?.[2] ? Number(range[2]) : maxBytes - 1, maxBytes - 1);
+  const end = Math.min(start + chunkBytes - 1, range?.[2] ? Number(range[2]) : limit - 1, limit - 1);
   const response = await fetch(media.url.href, { headers: range ? { Range: `bytes=${start}-${end}` } : undefined,
     credentials: "omit", redirect: "error", cache: "no-store", signal });
   const length = Number(response.headers.get("Content-Length"));
@@ -53,8 +53,8 @@ export async function openPrivateMemoryMedia(media: NonNullable<ReturnType<typeo
   const contentRange = response.headers.get("Content-Range");
   const segment = contentRange && /^bytes (\d+)-(\d+)\/(\d+)$/.exec(contentRange);
   const rangeMatches = !range || (segment && Number(segment[1]) === start && Number(segment[2]) === start + length - 1 &&
-    Number(segment[2]) <= end && Number(segment[3]) > Number(segment[2]) && Number(segment[3]) <= maxBytes);
-  if (response.status !== (range ? 206 : 200) || !response.body || !Number.isSafeInteger(length) || length <= 0 || length > maxBytes ||
+    Number(segment[2]) <= end && Number(segment[3]) > Number(segment[2]) && Number(segment[3]) <= limit);
+  if (response.status !== (range ? 206 : 200) || !response.body || !Number.isSafeInteger(length) || length <= 0 || length > limit ||
       response.headers.has("Content-Encoding") || (upstreamType !== media.contentType && upstreamType !== "application/octet-stream") || !rangeMatches) {
     void response.body?.cancel().catch(() => undefined);
     return;

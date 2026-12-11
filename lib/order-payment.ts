@@ -5,8 +5,8 @@ const id = z.uuid().transform((value) => value.toLowerCase());
 const snapshot = z.string().regex(/^[a-f0-9]{64}$/);
 const fields = { stage: payableOrderStage, amount: z.int().positive() };
 const checkout = z.object({ url: payOsCheckoutUrl, expiresAt: z.iso.datetime({ offset: true }), qrCode: payOsQrPayload.optional(), attemptId: id.optional() });
-export const orderPaymentQuery = z.strictObject({ order: id, attempt: id.optional() });
-export const orderPaymentInput = z.strictObject({ orderId: id, snapshot });
+export const orderPaymentQuery = z.strictObject({ order: id, attempt: id.optional(), quote: id.optional() });
+export const orderPaymentInput = z.strictObject({ orderId: id, snapshot, quote: id.optional() });
 export const orderPaymentReceipt = z.object({ statusCode: z.literal(201), data: z.object({
   transactionId: id, paymentStage: fields.stage, amount: fields.amount, currency: z.literal("VND"), status: z.literal("PENDING"),
   checkoutUrl: payOsCheckoutUrl, expiresAt: z.iso.datetime({ offset: true }), qrCode: z.unknown().optional(),

@@ -61,7 +61,7 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
   const key = galleryHref(query, guest);
   const ready = Boolean(page && maximumPage === query.page);
   const busy = state === "loading" || Boolean(page && !ready);
-  const designs = useOrderJournalDesigns(!guest && ready ? page : undefined);
+  const { orders: designs, loading: loadingDesigns } = useOrderJournalDesigns(!guest && ready ? page : undefined);
   const firstTime = ready && !count && query.page === 1 && query.tab === "all" && !needsOrderHistory(query);
 
   useEffect(() => {
@@ -138,7 +138,7 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
           </CustomerState>}
           {ready && page && (count ? (
             <ul aria-label={guest ? "Guest orders" : "Account orders"}>
-              {page.orders.map((order) => <OrderJournalRow key={order.id} order={order} design={designs?.get(order.id.toLowerCase())} href={galleryHref(query, guest, order.id)}
+              {page.orders.map((order) => <OrderJournalRow key={order.id} order={order} design={designs?.get(order.id.toLowerCase())} pending={loadingDesigns} href={galleryHref(query, guest, order.id)}
                 open={() => openGalleryOrder(query, guest, order.id)} />)}
             </ul>
           ) : <EmptyOrders query={query} clear={clear} firstTime={firstTime} guest={guest} guestOrdersEnabled={guestOrdersEnabled} />)}

@@ -5,10 +5,12 @@ import { AccountClaimHandback } from "@/components/account/account-claim-handbac
 import { AccountClaimQuoteAcceptance } from "@/components/account/account-claim-quote-acceptance";
 import { ClaimPayment } from "@/components/account/claim-payment";
 import { ClaimQuoteDecline } from "@/components/account/claim-quote-decline";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  accountClaimEligibilitySchema, canDeclineUnpaidServiceQuote, canPayServiceQuote, canReadSettledServicePayment, claimWorkspacePath,
+  accountClaimEligibilitySchema, canDeclineServiceQuote, canPayServiceQuote, canReadSettledServicePayment, claimWorkspacePath,
   type AccountClaimView, type ClaimAudience, type ClaimStatus,
 } from "@/lib/account-claims";
+import { retailCarePlanCode, retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { secondaryAction } from "./orders/order-actions";
 import { accountClient } from "@/lib/account-client";
 
@@ -16,6 +18,10 @@ const panelClass = "min-w-0 rounded-2xl border border-ring-primary/12 bg-white/7
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
+const dayFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
+const planStatuses = {
+  PENDING: "Pending activation", ACTIVE: "Active", SUSPENDED: "Suspended", CANCELLED: "Cancelled", EXPIRED: "Expired",
+};
 const serviceMoney = new Intl.NumberFormat("en-GB", { style: "currency", currency: "VND" });
 export const claimTypes = { WARRANTY: "Warranty", MAINTENANCE: "Maintenance", RETURN: "Return" };
 export const claimStatuses = {
@@ -32,6 +38,10 @@ export function ClaimTime({ value }: { value: string }) {
   return <time dateTime={value}>{dateFormat.format(new Date(value))}</time>;
 }
 
+function ClaimDay({ value }: { value: string }) {
+  return <time dateTime={value}>{dayFormat.format(new Date(value))}</time>;
+}
+
 export function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, onCancelOutcome, audience }: {
   result: AccountClaimView; retry: () => Promise<boolean>; page: number; listStatus?: ClaimStatus;
   onCancelAttempt: (active: boolean) => void;
@@ -46,6 +56,12 @@ export function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, 
         <p className="mt-2 font-semibold">{claimTypes[detail.summary.claimType]} · {claimStatuses[detail.summary.status]}</p>
         <p className="mt-2 text-sm">Submitted <ClaimTime value={detail.summary.submittedAt} /></p>
         <p className="mt-1 text-sm">Original handover <ClaimTime value={detail.handedOverAt} /></p>
+        {detail.estimatedCompletionDate && (
+          <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-lg bg-ring-primary/5 p-3 text-sm">
+            <span className="font-medium">Estimated completion</span>
+            <ClaimDay value={detail.estimatedCompletionDate} />
+          </div>
+        )}
         {detail.summary.status === "NEED_MORE_INFO" && (
           <div className="mt-3 rounded-lg border border-ring-primary/15 p-3 text-sm">
             <p className="font-semibold">What we need from you</p>
@@ -92,7 +108,7 @@ export function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, 
                 <p className="mt-1">Issued <ClaimTime value={quote.issuedAt} /></p>
                 {quote.validUntil && <p className="mt-1">Valid until <ClaimTime value={quote.validUntil} /></p>}
                 {quote.acceptedAt && <p className="mt-1">Accepted <ClaimTime value={quote.acceptedAt} /></p>}
-                {quote.balance && (
+                {quote.balance && quote.status !== "DECLINED" && (
                   <dl className="mt-3 grid gap-x-4 gap-y-2 rounded-lg border border-ring-primary/12 p-3 sm:grid-cols-2">
                     <div className="min-w-0">
                       <dt>{quote.status === "ISSUED" ? "Balance if accepted" : "Remaining balance"}</dt>
@@ -112,7 +128,12 @@ export function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, 
                     </div>}
                   </dl>
                 )}
-                {canDeclineUnpaidServiceQuote(quote, quotes.items) &&
+                {quote.status === "DECLINED" && !!quote.balance?.pendingRefundAmount && (
+                  <p className="mt-3 rounded-lg bg-ring-primary/5 p-3">
+                    Service fee refund pending · {serviceMoney.format(quote.balance.pendingRefundAmount)}
+                  </p>
+                )}
+                {canDeclineServiceQuote(quote, quotes.items) &&
                   detail.summary.claimType === "MAINTENANCE" && detail.summary.status === "RESOLUTION_IN_PROGRESS" && (
                     <ClaimQuoteDecline claimId={detail.summary.claimId} quoteId={quote.id} audience={audience}
                       buttonClass={secondaryAction} refresh={retry} />
@@ -140,6 +161,41 @@ export function ClaimDetail({ result, retry, page, listStatus, onCancelAttempt, 
 }
 
 type Eligibility = ReturnType<typeof accountClaimEligibilitySchema.parse>["eligibility"];
+
+function ClaimPlanCoverage({ plan }: { plan: NonNullable<Eligibility["plan"]> }) {
+  const { coverage, currentPeriod } = plan;
+  const serviceList = (services: string[]) => services.map((code) => {
+    const label = code.toLowerCase().replaceAll("_", " ");
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  }).join(", ");
+  return (
+    <div className="mt-3 rounded-lg border border-ring-primary/12 p-3">
+      <p className="font-semibold capitalize">{plan.planCode === retailCarePlanCode ? retailCarePlanLabel : "Lifetime polishing"}</p>
+      <p className="mt-1 text-sm">
+        {plan.status && `${planStatuses[plan.status]} · `}
+        {plan.usableAtSubmission ? "Usable at submission" : "Unavailable at submission"}
+      </p>
+      <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+        {plan.endsAt && <div><dt className="font-medium">Plan expires</dt><dd><ClaimDay value={plan.endsAt} /></dd></div>}
+        {currentPeriod && (
+          <div><dt className="font-medium">Benefit period for this claim</dt>
+            <dd><ClaimDay value={currentPeriod.startsAt} /> – <ClaimDay value={currentPeriod.endsAt} /></dd>
+            <dd>{currentPeriod.used} of {currentPeriod.limit} visits used or reserved</dd>
+          </div>
+        )}
+        {coverage?.availableVisits !== undefined && (
+          <div><dt className="font-medium">Visits remaining</dt><dd>{coverage.availableVisits}</dd></div>
+        )}
+        {!!coverage?.coveredServices.length && (
+          <div><dt className="font-medium">Covered services</dt><dd>{serviceList(coverage.coveredServices)}</dd></div>
+        )}
+        {!!coverage?.excludedServices.length && (
+          <div><dt className="font-medium">Excluded services</dt><dd>{serviceList(coverage.excludedServices)}</dd></div>
+        )}
+      </dl>
+    </div>
+  );
+}
 
 function ClaimEligibility({ claimId, page, status, audience }: { claimId: string; page: number; status?: ClaimStatus; audience: ClaimAudience }) {
   const [view, setView] = useState<{ state: "idle" | "loading" | "error" } | { state: "ready"; result: Eligibility }>({ state: "idle" });
@@ -179,18 +235,27 @@ function ClaimEligibility({ claimId, page, status, audience }: { claimId: string
       <h3 id="claim-eligibility-heading" className="text-lg font-semibold">Coverage at submission</h3>
       {view.state === "error" && <p className="mt-2 text-sm" role="status">Coverage could not be loaded.</p>}
       {view.state === "ready" ? (
-        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-          <div><dt className="font-medium">Warranty window</dt>
-            <dd>{availability(view.result.warranty.coveredAtSubmission)} · Ends <ClaimTime value={view.result.warranty.until} /></dd></div>
-          <div><dt className="font-medium">Direct return window</dt>
-            <dd>{availability(view.result.directReturn.openAtSubmission)} · Ends <ClaimTime value={view.result.directReturn.until} /></dd></div>
-          <div><dt className="font-medium">Maintenance plan</dt>
-            <dd>{view.result.plan ? (view.result.plan.usableAtSubmission ? "Usable at submission" : "Unavailable at submission") : "No purchased plan"}</dd></div>
-        </dl>
+        <>
+          <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+            <div><dt className="font-medium">Warranty window</dt>
+              <dd>{availability(view.result.warranty.coveredAtSubmission)} · Ends <ClaimTime value={view.result.warranty.until} /></dd></div>
+            <div><dt className="font-medium">Direct return window</dt>
+              <dd>{availability(view.result.directReturn.openAtSubmission)} · Ends <ClaimTime value={view.result.directReturn.until} /></dd></div>
+          </dl>
+          {view.result.plan ? <ClaimPlanCoverage plan={view.result.plan} /> : <p className="mt-3 text-sm">No purchased maintenance plan.</p>}
+        </>
+      ) : view.state === "loading" ? (
+        <div className="mt-3" role="status">
+          <span className="sr-only">Loading coverage</span>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Skeleton className="h-10 w-full max-w-52" />
+            <Skeleton className="h-10 w-full max-w-52" />
+          </div>
+          <Skeleton className="mt-3 h-20 w-full rounded-lg" />
+        </div>
       ) : (
-        <button type="button" className={`${secondaryAction} mt-3`}
-          disabled={view.state === "loading"} onClick={() => void load()}>
-          {view.state === "loading" ? "Loading coverage…" : "View coverage"}
+        <button type="button" className={`${secondaryAction} mt-3`} onClick={() => void load()}>
+          {view.state === "error" ? "Try coverage again" : "View coverage"}
         </button>
       )}
     </section>

@@ -13,9 +13,10 @@ import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleto
 import { CollectionDetailHero } from "./product/collection-detail-hero";
 import { PublicRingPreviewLoading } from "./public-ring-preview";
 import { tw } from "@/lib/ui/memora-tw";
+import { studioCartEditBack } from "@/lib/catalog/studio-retail";
 
-export function CatalogRouteLoading({ page, path, studioCollection }: {
-  page: "collection" | "piece" | "studio" | "shared"; path?: string; studioCollection?: string | null;
+export function CatalogRouteLoading({ page, path, studioCollection, studioFrom }: {
+  page: "collection" | "piece" | "studio" | "shared"; path?: string; studioCollection?: string | null; studioFrom?: string | null;
 }) {
   const pathname = usePathname();
   const destination = path ?? pathname;
@@ -27,7 +28,9 @@ export function CatalogRouteLoading({ page, path, studioCollection }: {
   const action = buttonVariants({ variant: "customer-tertiary", size: "customer" });
   if (page === "studio") {
     const studioChapter = studioCollection ? getCollectionChapterById(studioCollection) : undefined;
-    return <StudioRouteLoading editing={editing} collectionHref={studioChapter ? `/collection/${studioChapter.id}#pieces` : "/collection"} />;
+    return <StudioRouteLoading editing={editing} back={editing ? studioCartEditBack(studioFrom) : {
+      href: studioChapter ? `/collection/${studioChapter.id}#pieces` : "/collection", label: "Collection",
+    }} />;
   }
   return (
     <main
@@ -67,9 +70,9 @@ export function CatalogRouteLoading({ page, path, studioCollection }: {
   );
 }
 
-function StudioRouteLoading({ editing, collectionHref }: { editing: boolean; collectionHref: string }) {
+function StudioRouteLoading({ editing, back }: { editing: boolean; back: { href: string; label: string } }) {
   return <main data-catalog-loading="studio" className={cn("studio-interactive flex flex-col bg-ring-background text-ring-primary", studioViewport)}>
-    <StudioHeader back={editing ? { href: "/cart", label: "Back to cart" } : { href: collectionHref, label: "Collection" }}
+    <StudioHeader back={back}
       cart="/cart" count={0} activeId="ring" busy showRings={!editing} loading rings={[{ id: "ring", name: "", status: "", saved: false }]} />
     <div className={cn("flex-1", studioGrid, studioWorkspace)}>
       <StudioNavigation current="material" locked={false} busy />

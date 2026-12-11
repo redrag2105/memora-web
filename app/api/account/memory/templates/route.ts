@@ -56,7 +56,8 @@ async function readTemplates(request: Request) {
     if (signatureOnly && change.templateId !== card.template?.id) {
       return respond({ error: "The selected template changed. Refresh the card before changing its signature." }, 409);
     }
-    const result = await send(path + "/template", change);
+    const applied = change.templateVersion !== undefined ? { ...change, signatureVisible: true } : change;
+    const result = await send(path + "/template", applied);
     if (!result.ok) {
       if (result.status === 409) {
         const error = z.object({ code: z.string().optional(), message: z.string().optional() })
@@ -73,7 +74,7 @@ async function readTemplates(request: Request) {
     const expectedVersion = change.templateVersion ?? (signatureOnly ? card.template?.templateVersion : undefined);
     if (data.cardId !== cardId || (data.template?.id ?? null) !== change.templateId ||
         (expectedVersion !== undefined && data.template?.templateVersion !== expectedVersion) ||
-        (change.signatureVisible !== undefined && signatureVisible !== change.signatureVisible) ||
+        (applied.signatureVisible !== undefined && signatureVisible !== applied.signatureVisible) ||
         (data.signatureVisible !== undefined && data.template?.signatureVisible !== undefined &&
           data.signatureVisible !== data.template.signatureVisible)) throw new Error("Unexpected template receipt");
     return respond({ template: data.template, signatureVisible });

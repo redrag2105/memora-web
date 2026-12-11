@@ -1,5 +1,11 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { memoryMediaViewToken } from "../../lib/memory-photo.ts";
+import { z } from "zod";
+
+export const memoryPosterViewScope = "memora-memory-poster:v1";
+export const memoryPosterProof = z.object({
+  cardId: z.uuid(), sessionHash: z.string(), expiresAt: z.int(), unlockToken: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+});
 
 export function sealMemoryView(record: object, secret: Buffer, scope: string) {
   const nonce = randomBytes(12);

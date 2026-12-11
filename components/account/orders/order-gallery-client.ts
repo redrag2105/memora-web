@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useState } from "react";
 import { accountClient } from "@/lib/account-client";
-import { accountOrdersPageSchema, orderDesignPhase, orderDesignSnapshotsSchema, orderListLimit,
+import { accountOrdersPageSchema, orderDesignSnapshotsSchema, orderListLimit,
   type AccountOrdersPage, type OrderDesignSnapshot, type OrderListStatus } from "@/lib/account-orders";
 import { validateAccountOrderPage } from "@/lib/orders/account-order-list-page";
 import { guestOrdersPageSchema } from "@/lib/guest-orders";
@@ -10,6 +10,7 @@ import { upstreamOrderStatus } from "@/lib/orders/order-customer-status";
 import { orderHistoryIncomplete, orderHistorySchema, orderPageTotal } from "@/lib/orders/order-history";
 import { filterOrderHistory, needsOrderHistory, type GalleryQuery } from "@/lib/orders/order-gallery-query";
 import { isCollectionAccessIssue, readCollectionIssue, type CollectionIssue } from "@/lib/customer-collection";
+import { orderProgressChanged, watchesOrderReview } from "@/lib/orders/order-status-invalidation";
 
 export async function fetchOrderView(guest: boolean, query: URLSearchParams, signal: AbortSignal) {
   const path = guest ? "/api/guest/orders" : "/api/account/orders";
@@ -24,49 +25,75 @@ export async function fetchOrderView(guest: boolean, query: URLSearchParams, sig
   return session?.state === "signed-in" ? request().catch(() => response) : response;
 }
 
+export async function readOrderSnapshots(ids: string, signal: AbortSignal) {
+  const response = await fetchOrderView(false, new URLSearchParams({ designOrders: ids }), signal);
+  return response.ok ? orderDesignSnapshotsSchema.parse(await response.json()) : [];
+}
+
 export function useOrderJournalDesigns(page: AccountOrdersPage | undefined) {
-  const key = page?.orders.filter(({ status }) => status === orderDesignPhase).map(({ id }) => id.toLowerCase()).sort().join(",");
+  const key = page?.orders.map(({ id }) => id.toLowerCase()).sort().join(",");
+  const baseline = page?.orders.map(({ id, status }) => `${id.toLowerCase()}:${status}`).sort().join(",");
+  const designKey = page?.orders.filter(({ status }) => watchesOrderReview(status)).map(({ id }) => id.toLowerCase()).sort().join(",");
   const [data, setData] = useState<{ key: string; orders: Map<string, OrderDesignSnapshot> }>();
 
   useEffect(() => {
-    if (!key) return;
+    if (!key || !baseline) return;
     const requestKey = key;
+    const statusBaseline = baseline;
     const controller = new AbortController();
-    const query = new URLSearchParams({ designOrders: requestKey });
     const requested = new Set(requestKey.split(","));
+    const tracked = new Set(designKey?.split(",").filter(Boolean));
     let pending = false;
     let lastCheck = 0;
 
-    async function read() {
+    async function read(ids: string) {
       if (pending || controller.signal.aborted) return;
       pending = true;
       lastCheck = Date.now();
       try {
-        const response = await fetchOrderView(false, query, controller.signal);
-        if (!response.ok) return;
-        const snapshots = orderDesignSnapshotsSchema.parse(await response.json());
+        const snapshots = await readOrderSnapshots(ids, controller.signal);
         if (!controller.signal.aborted) {
-          const orders = new Map(snapshots.filter(({ id }) => requested.has(id)).map((order) => [order.id, order]));
-          setData({ key: requestKey, orders });
+          for (const snapshot of snapshots) {
+            if (!requested.has(snapshot.id)) continue;
+            if (watchesOrderReview(snapshot.status)) tracked.add(snapshot.id);
+            else tracked.delete(snapshot.id);
+          }
+          setData((current) => {
+            const orders = new Map(current?.key === statusBaseline ? current.orders : undefined);
+            for (const snapshot of snapshots) if (requested.has(snapshot.id)) orders.set(snapshot.id, snapshot);
+            return { key: statusBaseline, orders };
+          });
         }
       } catch { /* A failed enrichment should leave the verified order page usable. */ }
-      finally { pending = false; }
+      finally {
+        pending = false;
+        if (!controller.signal.aborted) setData((current) => current?.key === statusBaseline ? current : { key: statusBaseline, orders: new Map() });
+      }
     }
 
+    function recheck() {
+      if (!document.hidden && tracked.size) void read([...tracked].join(","));
+    }
     function onFocus() {
-      if (lastCheck && Date.now() - lastCheck >= 15_000) void read();
+      if (Date.now() - lastCheck >= 15_000) recheck();
     }
 
-    const initialCheck = window.setTimeout(read, 0);
+    const initialCheck = window.setTimeout(() => void read(requestKey), 0);
+    const followUp = window.setInterval(recheck, 45_000);
     window.addEventListener("focus", onFocus);
+    window.addEventListener(orderProgressChanged, recheck);
+    document.addEventListener("visibilitychange", onFocus);
     return () => {
       window.clearTimeout(initialCheck);
+      window.clearInterval(followUp);
       controller.abort();
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener(orderProgressChanged, recheck);
+      document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [key]);
+  }, [baseline, designKey, key]);
 
-  return data?.key === key ? data?.orders : undefined;
+  return { orders: data?.key === baseline ? data?.orders : undefined, loading: Boolean(key && data?.key !== baseline) };
 }
 
 type PageSource = { page: number; status?: OrderListStatus };
