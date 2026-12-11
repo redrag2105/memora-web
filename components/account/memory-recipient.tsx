@@ -6,12 +6,15 @@ import { AccountField, accountPrimaryButton, accountTextButton } from "@/compone
 import { MemoryPhotos } from "@/components/account/memory-photos";
 import { MemoryPoster } from "@/components/account/memory-poster";
 import { memoryLayout } from "@/lib/memory-kit";
+import { Skeleton } from "@/components/ui/skeleton";
+import lens from "./memory-lens.module.css";
 import { MemoryMedia } from "@/components/account/memory-media";
 import { MemoryArScanner } from "@/components/account/memory-ar-scanner";
 import { memoryRecipientView } from "@/lib/memory-recipient";
 
 type Recipient = z.output<typeof memoryRecipientView>;
-type Screen = Recipient | { state: "loading" | "check" | "concealed" | "expired" | "content-changed" | "end-failed" };
+type Screen = Recipient | { state: "loading" | "check" | "concealed" | "expired" | "content-changed" | "end-failed" } |
+  { state: "revealing"; contentHeight: number };
 type Action = { action: "challenge" | "dismiss-invitation" } | { action: "redeem"; otp: string } | { action: "unlock"; pin: string };
 const endpoint = "/api/memory/invitation";
 const issue = z.object({ error: z.string().min(1).max(240), code: z.string().optional() });
@@ -26,8 +29,11 @@ export function MemoryRecipient() {
   const [pending, setPending] = useState<"check" | Action["action"] | "end" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [revealed, setRevealed] = useState(false);
   const active = useRef<AbortController | null>(null);
   const notes = useRef<HTMLElement | null>(null);
+  const poster = useRef<HTMLDivElement>(null);
+  const revealRequested = useRef(false);
   const channel = useRef<BroadcastChannel | null>(null);
 
   const conceal = useCallback((state: "check" | "concealed" | "expired" | "unavailable" | "content-changed" = "concealed") => {
@@ -37,10 +43,12 @@ export function MemoryRecipient() {
     setPending(null);
     setError("");
     setNotice("");
+    revealRequested.current = false;
+    setRevealed(false);
     setScreen({ state });
   }, []);
 
-  const send = useCallback(async (action?: Action | "view" | "end") => {
+  const send = useCallback(async (action?: Action | "view" | "end", arView?: string) => {
     if (active.current || document.hidden) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -49,6 +57,14 @@ export function MemoryRecipient() {
     setPending(typeof action === "object" ? action.action : action === "end" ? "end" : "check");
     setError("");
     setNotice("");
+    if (action === "view" && arView) {
+      revealRequested.current = true;
+      setRevealed(false);
+      const previous = poster.current ?? notes.current;
+      const contentHeight = Math.min(680, Math.max(160, previous?.offsetHeight ?? 160));
+      if (notes.current) notes.current.hidden = true;
+      setScreen({ state: "revealing", contentHeight });
+    }
     if (action === "end") {
       if (notes.current) notes.current.hidden = true;
       setScreen({ state: "concealed" });
@@ -59,6 +75,7 @@ export function MemoryRecipient() {
         credentials: "same-origin", cache: "no-store", redirect: "error", signal,
         method: action === "end" ? "DELETE" : typeof action === "object" ? "POST" : "GET",
         ...(typeof action === "object" && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) }),
+        ...(action === "view" && arView && { headers: { "X-Memory-AR-View": arView } }),
       });
       const payload: unknown = await response.json().catch(() => null);
       signal.throwIfAborted();
@@ -78,6 +95,13 @@ export function MemoryRecipient() {
       const value = memoryRecipientView.parse(payload);
       const now = Date.now();
       setClock(now);
+      if (value.state === "ready" && value.expiresAt > now && revealRequested.current) {
+        revealRequested.current = false;
+        setRevealed(true);
+      } else if (value.state !== "locked") {
+        revealRequested.current = false;
+        setRevealed(false);
+      }
       setScreen(value.state === "ready" && value.expiresAt <= now ? { state: "expired" } : value);
       if (action === "end") channel.current?.postMessage("ended");
       if (typeof action === "object" && value.state === "verified") {
@@ -127,6 +151,20 @@ export function MemoryRecipient() {
       document.removeEventListener("visibilitychange", visibility);
     };
   }, [conceal, send]);
+
+  useEffect(() => {
+    if (screen.state === "locked" && revealRequested.current) {
+      document.querySelector<HTMLInputElement>('input[name="pin"]')?.focus();
+    }
+    if (screen.state !== "ready" || !revealed) return;
+    const frame = requestAnimationFrame(() => {
+      const destination = poster.current ?? notes.current;
+      if (!destination || screen.expiresAt <= Date.now()) return;
+      destination.focus({ preventScroll: true });
+      destination.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [revealed, screen]);
 
   const deadline = screen.state === "ready" || screen.state === "code" ? screen.expiresAt : undefined;
   const retryAt = screen.state === "code" ? screen.retryAt : undefined;
@@ -212,20 +250,27 @@ export function MemoryRecipient() {
           Show memory
         </button>
       </>}
+      {screen.state === "revealing" && <div role="status" className="mt-5 grid gap-3">
+        <span className="text-sm">Opening your memory…</span>
+        <div className="grid min-w-0" style={{ minHeight: screen.contentHeight }}>
+          <Skeleton className="h-full w-full rounded-lg" />
+        </div>
+      </div>}
       {screen.state === "ready" && (
-        <section ref={notes} className="mt-5 min-w-0 rounded-2xl p-4" aria-label="Shared memory contents"
+        <section ref={notes} tabIndex={-1} className={`mt-5 min-w-0 scroll-mt-4 rounded-2xl p-4 ${revealed ? lens.reveal : ""}`} aria-label="Shared memory contents"
           style={screen.template ? { backgroundColor: screen.template.theme.backgroundColor,
             color: screen.template.theme.textColor, border: `1px solid ${screen.template.theme.primaryColor}` } : undefined}>
-          {screen.poster && memoryLayout(screen.template) && <div className="mx-auto mb-5 max-w-lg overflow-hidden rounded-md border border-current/15">
+          {screen.poster && memoryLayout(screen.template) && <div ref={poster} tabIndex={-1} role="region" aria-label="Memory poster"
+            className="mx-auto mb-5 max-w-lg scroll-mt-4 overflow-hidden rounded-md border border-current/15">
             <MemoryPoster layout={memoryLayout(screen.template)!} data={screen.poster} access={screen.photos && {
               endpoint, header: "X-Memory-Photo-View", view: screen.photos.view, expiresAt: screen.expiresAt,
             }} />
           </div>}
           {screen.arScan && screen.arScan.expiresAt > clock
-            ? <MemoryArScanner key={screen.arScan.view} scan={screen.arScan} />
+            ? <MemoryArScanner key={screen.arScan.view} scan={screen.arScan} onReveal={(view) => void send("view", view)} />
             : <p className="mb-3 text-sm">{screen.arScan
-              ? "The AR link expired. Reopen the memory for a fresh link."
-              : "An AR target is not available for this memory yet."}</p>}
+              ? "Scanner link expired. Reopen the memory for a fresh link."
+              : "Scanning is unavailable for this memory."}</p>}
           {screen.notes.length > 0 && <ul className="grid gap-3">
             {screen.notes.map(({ id, title, text }) => <li key={id} className="min-w-0 rounded-2xl border border-current/15 p-4">
               {title && <h2 className="font-serif text-2xl wrap-anywhere">{title}</h2>}

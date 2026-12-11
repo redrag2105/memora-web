@@ -2,6 +2,11 @@
 
 Updated 2026-12-11. Scope `memora-web`. Use [Portal main flows](../../memora-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../memora-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
+## WebAR · Memory Lens
+
+- Shared Memory opens a responsive scanner after readiness. View memory stops camera and worker, conceals the previous content, and reads the authorized view again before revealing the existing poster. The browser worker initializes OpenCV without dynamic-import namespace assimilation.
+- Scoped lint, TypeScript, 563 domain tests, Webpack and controlled Chromium QA passed. The real OpenCV worker matched a synthetic target through a simulated camera. Physical-ring and live protected Gateway acceptance remain open. [Memory Lens report and screenshots](MEMORY_LENS_REPORT.md)
+
 ## Digital Memory Kit · Gateway `a06fcfb0`
 
 - The Memory editor uses a larger poster on a dark stage. Sample shows the intact artwork and Your poster shows the editable version. The large template sample fits between the dialog header and footer without scrolling. The gallery scrolls separately. Luminance masks clip rotated photos to their authored frames. Photo upload validates the format from file contents and applies the 8 MiB limit per photo.

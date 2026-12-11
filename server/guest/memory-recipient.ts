@@ -102,6 +102,11 @@ export async function memoryRecipient(request: Request) {
   const pending = readCookie(invitationCookie, cookies, secret);
   const access = current?.kind === "access" ? current : undefined;
   const invitation = pending && pending.kind !== "access" ? pending : undefined;
+  function currentArView() {
+    const view = arView.safeParse(openMemoryView(request.headers.get("X-Memory-AR-View"), secret, arViewScope)).data;
+    return access && !invitation && view && view.expiresAt > Date.now() &&
+      view.accessSessionId === access.accessSessionId && view.cardId === access.cardId ? view : undefined;
+  }
   if (openApp) {
     const location = invitation ? `memora://memory/invitations/${invitation.token}` : "/memory/invitation";
     return new Response(null, { status: 303, headers: { ...privateHeaders, Location: location } });
@@ -125,9 +130,8 @@ export async function memoryRecipient(request: Request) {
   }
 
   if (arTarget || arStatus) {
-    const view = arView.safeParse(openMemoryView(request.headers.get("X-Memory-AR-View"), secret, arViewScope)).data;
-    if (!access || invitation || !view || view.expiresAt <= Date.now() ||
-        view.accessSessionId !== access.accessSessionId || view.cardId !== access.cardId) return respond(unavailable, 404);
+    const view = currentArView();
+    if (!access || !view) return respond(unavailable, 404);
     const selected = { access, view };
     async function currentTarget() {
       const response = await send(`/access/${selected.access.accessSessionId}`, undefined, selected.view.unlockToken);
@@ -255,7 +259,9 @@ export async function memoryRecipient(request: Request) {
 
   if (reading && !invitation) {
     if (!access || !notes) return respond(previousView);
-    try { return await show(access); } catch { return respond({ error: offline }, 502); }
+    // Reuse the exact, unexpired recipient proof from the open scanner for an authorized Memory read.
+    const view = currentArView();
+    try { return await show(access, view?.unlockToken, view?.expiresAt); } catch { return respond({ error: offline }, 502); }
   }
   if (reading && invitation) {
     if (invitation.kind === "code" && invitation.codeExpiresAt > Date.now()) {
