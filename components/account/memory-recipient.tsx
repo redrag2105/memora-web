@@ -207,7 +207,8 @@ export function MemoryRecipient() {
       <h1 id="invited-memory-title" className="font-serif text-4xl leading-tight sm:text-5xl">Shared memory</h1>
       {error && <p className="mt-4 wrap-anywhere text-sm text-red-800" role="alert">{error}</p>}
       {notice && <p className="mt-4 text-sm" role="status">{notice}</p>}
-      {pending === "check" || screen.state === "loading" ? <p className="mt-4 text-sm" role="status">Checking access…</p> : null}
+      {screen.state !== "revealing" && (pending === "check" || screen.state === "loading") &&
+        <p className="mt-4 text-sm" role="status">Checking access…</p>}
       {screen.state === "unavailable" && <p className="mt-4 text-sm" role="status">{noAccess}</p>}
       {screen.state === "check" && <button type="button" className={`${accountPrimaryButton} mt-5`} disabled={pending !== null} onClick={() => void send()}>
         Check access
