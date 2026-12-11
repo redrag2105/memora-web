@@ -26,7 +26,7 @@ const unlockToken = z.string().regex(/^[0-9a-f]{64}$/);
 const proof = z.object({ cardId: z.uuid(), sessionHash: z.string(), expiresAt: z.int(), orderId: z.uuid().optional(), unlock: unlockToken.optional() });
 const unlockReceipt = z.object({ data: z.object({ unlockToken, expiresInSeconds: z.int().positive().max(900) }) });
 const rawAudioTypes = { wav: "audio/wav", mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac" } as const;
-const cardTarget = z.object({ data: z.object({ arTarget: memoryArTarget.nullish().catch(undefined) }) });
+const cardTarget = z.object({ data: z.object({ arTarget: z.unknown(), arTargetAssetKey: z.string().min(1).optional().catch(undefined) }) });
 const unavailable = { error: "This Memory experience is unavailable." };
 
 async function experience(request: Request) {
@@ -67,7 +67,9 @@ async function experience(request: Request) {
     const detail = await payload(path);
     const card = readOwnedMemoryCard(detail, cardId);
     if (!card || card.isLocked || !["ACTIVE", "PENDING"].includes(card.status)) return json(unavailable, 404);
-    const target = card.status === "ACTIVE" ? memoryArStoragePair(cardTarget.safeParse(detail).data?.data.arTarget) : undefined;
+    const rawTarget = cardTarget.safeParse(detail).data?.data;
+    const target = card.status === "ACTIVE"
+      ? memoryArStoragePair(memoryArTarget.safeParse(rawTarget?.arTarget).data) : undefined;
     const ar = target?.ringItemId === card.ringItemId && (!selection.order || selection.order === target.orderId) ? target : undefined;
     let orderId = access?.orderId ?? selection.order ?? ar?.orderId;
     if (selection.order && access?.orderId && selection.order !== access.orderId) return json(unavailable, 403);
@@ -134,8 +136,14 @@ async function experience(request: Request) {
     const audio = await recording().catch(() => undefined);
     if (expiresAt <= Date.now()) return json(unavailable, 403);
     const view = sealMemoryView({ cardId, sessionHash, expiresAt, orderId, unlock }, config.secret, scope);
+    const scan = ar && ar.expiresAt > Date.now() ? {
+      view, expiresAt: Math.min(expiresAt, ar.expiresAt),
+      model: card.hasPin ? { state: "enabled", ringId: ar.ringItemId } : { state: "pin-required" },
+    } : undefined;
+    const scanUnavailable = card.status !== "ACTIVE" ? "pending" :
+      rawTarget?.arTarget || rawTarget?.arTargetAssetKey ? "unavailable" : "missing";
     return json({ state: "ready", audio: Boolean(audio), view: { view, expiresAt },
-      ...(ar && ar.expiresAt > Date.now() && { scan: { view, expiresAt: Math.min(expiresAt, ar.expiresAt) } }) });
+      ...(scan ? { scan } : { scanUnavailable }) });
   } catch (status) {
     return json(unavailable, status === 401 ? 401 : status === 403 || status === 404 ? 404 : 502);
   }

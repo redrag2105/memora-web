@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { isOrderProgressNotification, orderProgressChanged } from "@/lib/orders/order-status-invalidation";
+import { cn } from "@/lib/utils";
 
 type Notification = {
   notificationId: string; notificationType: string; title: string; body: string; createdAt: string;
@@ -202,10 +203,12 @@ export function NotificationInbox({ renew, onOpen, className }: {
 
   return <Dialog open={open} onOpenChange={(value) => { if (value) onOpen?.(); setOpen(value); }}>
     <DialogTrigger asChild>
-      <Button type="button" size="sm" variant="ghost" className={className} aria-label={count ? `Notifications, ${count} unread` : "Notifications"}>
+      <button type="button" className={cn(className,
+        "relative h-11 w-9 shrink-0 border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:before:outline-2 focus-visible:before:outline-offset-2 focus-visible:before:outline-ring-accent")}
+        aria-label={count ? `Notifications, ${count} unread` : "Notifications"}>
         <Bell aria-hidden="true" className="size-4" />{count > 0 && <span aria-hidden="true"
-          className="min-w-4 rounded-full bg-red-700 px-0.5 text-center text-[10px] leading-4 text-white">{count > 99 ? "99+" : count}</span>}
-      </Button>
+          className="pointer-events-none absolute -right-1 top-0.5 min-w-4 rounded-full bg-red-700 px-0.5 text-center text-[10px] leading-4 tracking-normal text-white">{count > 99 ? "99+" : count}</span>}
+      </button>
     </DialogTrigger>
     <DialogContent appearance="customer" className="sm:max-w-xl" aria-describedby={undefined}>
       <DialogTitle>Notifications</DialogTitle>

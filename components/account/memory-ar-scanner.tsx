@@ -5,10 +5,12 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { memoryArReadiness, type MemoryArScan } from "@/lib/memory-recipient";
+import { memoryArModel, type MemoryArModel } from "@/lib/memory-ar-model";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { webArQaTargetPath, type WebArQaTarget } from "@/lib/webar-qa-fixtures";
 import type { z } from "zod";
 import { MemoryLensEntry, MemoryLensStatus, MemoryLensViewport, type LensPoint, type LensStatus } from "./memory-lens-view";
+import { MemoryArRingModel } from "./memory-ar-ring-model";
 import styles from "./memory-lens.module.css";
 
 type WorkerResponse = { kind: "ready" | "unavailable" } | { kind: "frame"; corners?: LensPoint[] };
@@ -36,6 +38,9 @@ function CameraScan({ scan, release, expired, endpoint, onReopen, onAccessChange
   const [status, setStatus] = useState<LensStatus>("preparing");
   const [corners, setCorners] = useState<LensPoint[]>();
   const [aspect, setAspect] = useState(4 / 3);
+  const [model, setModel] = useState<MemoryArModel>();
+  const [modelFailed, setModelFailed] = useState(false);
+  const modelAccess = "fixture" in scan ? undefined : scan.model;
   const loseAccess = useEffectEvent(onAccessChanged);
 
   useEffect(() => {
@@ -53,15 +58,20 @@ function CameraScan({ scan, release, expired, endpoint, onReopen, onAccessChange
     let displayedAspect = 0;
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d", { willReadFrequently: true });
+    function stopCamera() {
+      window.clearTimeout(nextFrame);
+      window.clearTimeout(timeout);
+      worker?.terminate();
+      worker = undefined;
+      stream?.getTracks().forEach((track) => track.stop());
+      stream = undefined;
+      if (camera) camera.srcObject = null;
+    }
     function stop() {
       if (signal.aborted) return;
       controller.abort();
-      window.clearTimeout(nextFrame);
       window.clearTimeout(expiry);
-      window.clearTimeout(timeout);
-      worker?.terminate();
-      stream?.getTracks().forEach((track) => track.stop());
-      if (camera) camera.srcObject = null;
+      stopCamera();
     }
     release.current = stop;
     function fail(reason: LensStatus) {
@@ -73,9 +83,28 @@ function CameraScan({ scan, release, expired, endpoint, onReopen, onAccessChange
     function complete() {
       if (signal.aborted) return;
       if (Date.now() >= scan.expiresAt) { fail("expired"); return; }
-      stop();
+      stopCamera();
       setCorners(undefined);
       setStatus("complete");
+    }
+    function loadModel(ringId: string) {
+      canvas.toBlob(async (frame) => {
+        if (signal.aborted) return;
+        try {
+          if (!frame) throw new Error("Camera frame unavailable");
+          const response = await fetch("/api/memory/ar-scan", {
+            method: "POST", body: frame, headers: { "X-Memory-Ring": ringId },
+            credentials: "omit", cache: "no-store", redirect: "error",
+            signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+          });
+          if (!response.ok) throw new Error("Ring model unavailable");
+          const display = memoryArModel.parse(await response.json());
+          if (display.ringId !== ringId) throw new Error("Unexpected ring");
+          if (!signal.aborted) setModel(display);
+        } catch {
+          if (!signal.aborted) setModelFailed(true);
+        }
+      }, "image/jpeg", 0.86);
     }
     function capture() {
       if (signal.aborted || !camera || !context) return;
@@ -161,6 +190,7 @@ function CameraScan({ scan, release, expired, endpoint, onReopen, onAccessChange
             window.clearTimeout(timeout);
             worker?.terminate();
             worker = undefined;
+            if (modelAccess?.state === "enabled") loadModel(modelAccess.ringId);
             if (prefersReducedMotion()) complete();
             else {
               setCorners(next);
@@ -184,18 +214,25 @@ function CameraScan({ scan, release, expired, endpoint, onReopen, onAccessChange
       if (release.current === stop) release.current = null;
       stop();
     };
-  }, [run, scan, release, endpoint]);
+  }, [run, scan, release, endpoint, modelAccess]);
 
   const current = expired ? "expired" : status;
-  const retry = ["camera", "denied", "unrecognized", "unavailable"].includes(current) ? () => {
+  const retry = (modelFailed && current === "complete") || ["camera", "denied", "unrecognized", "unavailable"].includes(current) ? () => {
     if (Date.now() >= scan.expiresAt) return;
+    setModel(undefined);
+    setModelFailed(false);
+    setCorners(undefined);
     setStatus("preparing");
     setRun((previous) => previous + 1);
   } : undefined;
+  const showingModel = current === "complete" && modelAccess?.state === "enabled" && !modelFailed;
+  const detail = current === "complete" ? modelAccess?.state === "pin-required"
+    ? "A Memory PIN must be set before this ring can be shown in 3D."
+    : modelFailed ? "We could not load this ring in 3D. Try scanning it again." : undefined : undefined;
   return <>
-    <MemoryLensViewport video={video} aspect={aspect} status={current} corners={corners} />
-    <MemoryLensStatus status={current} retry={retry} reopen={onReopen}
-      detail={current === "complete" && !("fixture" in scan) ? "The 3D preview is unavailable." : undefined} />
+    {showingModel ? <div className="grid min-h-0"><MemoryArRingModel model={model} /></div> :
+      <MemoryLensViewport video={video} aspect={aspect} status={current} corners={corners} />}
+    <MemoryLensStatus status={current} retry={retry} reopen={onReopen} detail={detail} />
   </>;
 }
 
@@ -267,11 +304,8 @@ export function MemoryArScanner({ scan, endpoint = recipientEndpoint, onReopen }
       checking: "Checking scanner availability…",
       ready: "",
     };
-    return <div className="mb-3 flex flex-wrap items-center gap-x-3">
-      <p className="text-sm" role="status">{text[expired ? "expired" : availability]}</p>
-      {(expired || ["expired", "access", "unavailable"].includes(availability)) &&
-        <Button variant="customer-tertiary" size="customer" onClick={reopen}>Reopen memory</Button>}
-    </div>;
+    return <MemoryLensEntry message={text[expired ? "expired" : availability]}
+      onRetry={expired || ["expired", "access", "unavailable", "pending"].includes(availability) ? reopen : undefined} />;
   }
   return <Dialog open={open} onOpenChange={(next) => {
     if (next && (availability !== "ready" || Date.now() >= scan.expiresAt)) return;
@@ -281,9 +315,13 @@ export function MemoryArScanner({ scan, endpoint = recipientEndpoint, onReopen }
     <MemoryLensEntry />
     <DialogContent appearance="customer" showCloseButton={false} overlayClassName="bg-black/65"
       className={`${styles.dialog} duration-250 data-closed:duration-180`}>
-      <header className={`${styles.header} flex min-w-0 items-center justify-between gap-2 pb-2`}>
-        <DialogTitle className="font-serif text-2xl leading-snug">Scan your ring</DialogTitle>
-        <DialogDescription className="sr-only">Camera images stay on this device.</DialogDescription>
+      <header className={`${styles.header} flex min-w-0 items-center justify-between gap-3 pb-2`}>
+        <div className="min-w-0">
+          <DialogTitle className="font-serif text-2xl leading-snug">Scan your ring</DialogTitle>
+          {!("fixture" in scan) && scan.model?.state === "enabled" ?
+            <DialogDescription className="mt-0.5 text-xs leading-snug text-ring-background/75">One matched camera frame is sent to load the 3D preview.</DialogDescription> :
+            <DialogDescription className="sr-only">Camera images stay on this device.</DialogDescription>}
+        </div>
         <DialogClose asChild><Button size="customer-icon" variant="customer-icon" aria-label="Close scanner"
           className="text-ring-background hover:bg-white/10 focus-visible:outline-ring-accent-soft"><X aria-hidden /></Button></DialogClose>
       </header>

@@ -26,6 +26,8 @@ Không đề nghị thay đổi OTP hoặc Access Grant của invitation flow tr
 
 ### P0 — Trải nghiệm AR sau khi nhận diện
 
+Cập nhật sau khi BE merge `4870a98f`: response match đã có `ring` với phiên bản sản xuất, thông tin đá và placement kèm SVG đã ký khi có. Customer Web dùng contract này cho phần dựng 3D sau nhận diện. Tọa độ UV cho bề mặt trụ và số vị trí đá trong receipt vẫn quyết định mức chi tiết có thể hiển thị chính xác.
+
 Theo [video WebAR](../public/video/webar-demo.mp4) và xác nhận của đội FE, khi nhận diện thành công, scanner chuyển cảnh và tự hiện model 3D của nhẫn, có thể xoay để xem. Digital Memory là phần riêng. Người xem nhập PIN để mở poster và nội dung riêng. Video không yêu cầu gọi API nhận diện liên tục để bám theo nhẫn sau khi đã hiện model.
 
 Đối chiếu BE `main` tại `420789ce`: response match hiện có `scanToken`, thời hạn, `quad` và kích thước frame. API đọc sau PIN trả nội dung Memory và `arTarget` nếu có. `arTarget` gồm ảnh tham chiếu PNG và manifest nhận diện, chưa có dữ liệu để xác định model 3D của đúng nhẫn.

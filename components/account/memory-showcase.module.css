@@ -162,8 +162,6 @@
 
 .notice h2 { font-family: var(--font-serif), Georgia, serif; font-size: 2rem; line-height: 1.1; }
 .pin { min-height: 2.75rem; width: 10rem; padding: .5rem .75rem; border: 1px solid #dfc499; border-radius: .35rem; }
-.scan { display: grid; min-width: 0; margin-top: .65rem; color: var(--color-customer-muted); font-size: .875rem; }
-
 @media (min-width: 70rem) {
   .recordMount {
     position: absolute;

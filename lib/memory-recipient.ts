@@ -8,7 +8,13 @@ import { memoryPoster } from "./memory-kit.ts";
 
 export const memoryInvitationToken = z.string().regex(/^[a-f0-9]{64}$/);
 export const memoryArScan = z.object({ expiresAt: z.int().positive(), view: z.string().min(40).max(2048) });
-export type MemoryArScan = z.infer<typeof memoryArScan>;
+export const memoryArScanWithModel = memoryArScan.extend({
+  model: z.discriminatedUnion("state", [
+    z.object({ state: z.literal("enabled"), ringId: z.uuid() }),
+    z.object({ state: z.literal("pin-required") }),
+  ]).optional(),
+});
+export type MemoryArScan = z.infer<typeof memoryArScanWithModel>;
 export const memoryArReadiness = z.enum(["ready", "missing", "pending", "quality", "invalid", "expired"]);
 export const memoryRecipientView = z.discriminatedUnion("state", [
   z.object({ state: z.enum(["unavailable", "invitation", "verified", "locked"]) }),
@@ -21,7 +27,7 @@ export const memoryRecipientView = z.discriminatedUnion("state", [
     poster: memoryPoster.optional(),
     posterTextIds: z.array(z.uuid()).max(200).optional(),
     signature: memorySignatureView.extend({ view: memoryMediaViewToken }).optional(),
-    arScan: memoryArScan.optional(),
+    arScan: memoryArScanWithModel.optional(),
   }),
 ]);
 export const memoryRecipientCommand = z.discriminatedUnion("action", [

@@ -24,7 +24,7 @@ export type EngravingPreviewFailure = "MISSING_ENGRAVING_ANCHOR" | "MISSING_ENGR
 
 export type EngravingPreviewResult = { status: "shown" } | { status: "unavailable"; reason: EngravingPreviewFailure; retained?: boolean };
 type Surface = { mesh: Mesh; center: readonly [number, number]; size: readonly [number, number]; rotation: number;
-  bounds: readonly [number, number, number, number]; mmPerUvUnit: number };
+  bounds: readonly [number, number, number, number]; mmPerUvUnit: number; uvOriginMm?: readonly [number, number] };
 
 export function engravingNodeMatches(node: Object3D, nodeName: string) {
   // GLTFLoader retains the authored name separately from its unique scene name.
@@ -72,7 +72,8 @@ export function inspectStudioEngraving(scene: Object3D, templateCode: string, ki
   }
   if (!(minU >= -0.001 && minV >= -0.001 && maxU <= 1.001 && maxV <= 1.001 &&
       center[0] > minU && center[0] < maxU && center[1] > minV && center[1] < maxV && size[0] <= 1 && size[1] <= 1)) return { reason: "INVALID_UV_PLACEMENT" };
-  return { surface: { mesh, center, size, rotation: -design.rotation_deg * Math.PI / 180, bounds: [minU, minV, maxU, maxV], mmPerUvUnit: unit } };
+  const uvOriginMm = origin ?? (mm ? [mm[0] - point[0] * unit, mm[1] - point[1] * unit] as const : undefined);
+  return { surface: { mesh, center, size, rotation: -design.rotation_deg * Math.PI / 180, bounds: [minU, minV, maxU, maxV], mmPerUvUnit: unit, uvOriginMm } };
 }
 
 export function fitEngravingFootprint({ center, size, rotation, bounds }: Omit<Surface, "mesh">, aspect: number) {

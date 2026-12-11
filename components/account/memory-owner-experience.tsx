@@ -13,7 +13,8 @@ import styles from "./memory-showcase.module.css";
 type Ready = Extract<z.output<typeof memoryOwnerExperience>, { state: "ready" }>;
 
 export function useMemoryExperience(cardId: string, orderId: string | undefined, posterView: string | undefined) {
-  const [media, setMedia] = useState<Ready>();
+  const [result, setResult] = useState<{ endpoint: string; posterView: string; media?: Ready }>();
+  const [checking, setChecking] = useState(false);
   const active = useRef<AbortController>(null);
   const endpoint = `/api/account/memory/experience?${new URLSearchParams({ card: cardId, ...(orderId && { order: orderId }) })}`;
   const read = useCallback(async (): Promise<Ready | undefined> => {
@@ -21,6 +22,7 @@ export function useMemoryExperience(cardId: string, orderId: string | undefined,
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
+    setChecking(true);
     const request = () => fetch(endpoint, {
       cache: "no-store", credentials: "same-origin", redirect: "error",
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]),
@@ -29,15 +31,19 @@ export function useMemoryExperience(cardId: string, orderId: string | undefined,
     try {
       let response = await request();
       if (response.status === 401 && (await accountClient.recoverSession()).state === "signed-in") response = await request();
-      if (!response.ok) return;
-      const result = memoryOwnerExperience.parse(await response.json());
+      if (!response.ok) throw new Error("Memory tools unavailable");
+      const payload = memoryOwnerExperience.parse(await response.json());
       if (controller.signal.aborted) return;
-      if (result.state === "ready") { setMedia(result); return result; }
-      setMedia(undefined);
+      if (payload.state !== "ready") throw new Error("Memory tools require access");
+      setResult({ endpoint, posterView, media: payload });
+      return payload;
     } catch {
-      // The poster remains readable even if its optional media is unavailable.
+      if (!controller.signal.aborted) setResult({ endpoint, posterView });
     } finally {
-      if (active.current === controller) active.current = null;
+      if (active.current === controller) {
+        active.current = null;
+        if (!controller.signal.aborted) setChecking(false);
+      }
     }
   }, [endpoint, posterView]);
 
@@ -46,7 +52,8 @@ export function useMemoryExperience(cardId: string, orderId: string | undefined,
     return () => { window.clearTimeout(id); active.current?.abort(); };
   }, [read]);
 
-  return { endpoint, media: posterView ? media : undefined, read };
+  const current = result?.endpoint === endpoint && result.posterView === posterView ? result : undefined;
+  return { endpoint, media: current?.media, checking, unavailable: Boolean(current && !current.media), read };
 }
 
 export function MemoryVinyl({ endpoint, view, renew }: {

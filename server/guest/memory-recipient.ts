@@ -268,6 +268,7 @@ export async function memoryRecipient(request: Request) {
     const arScan = visible.arTarget && arExpiresAt && arExpiresAt > Date.now() && {
       expiresAt: arExpiresAt, view: sealMemoryView({ cardId: access.cardId, accessSessionId: access.accessSessionId,
         expiresAt: arExpiresAt, unlockToken, key: visible.arTarget.key }, secret, arViewScope),
+      model: unlockToken ? { state: "enabled", ringId: visible.arTarget.ringItemId } : { state: "pin-required" },
     };
     const projected = projectMemoryPresentation(visible, new Set(photos.map(({ id }) => id)));
     const signature = projected && memorySignatureAsset(visible.template, visible.signatureArtwork, viewExpiresAt)?.view;

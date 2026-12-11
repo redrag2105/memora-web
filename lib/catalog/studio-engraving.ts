@@ -29,7 +29,9 @@ export const studioSampleResponse = z.object({ sampleSvg: z.string().min(1).max(
 
 export type StudioEngravingStyle = z.infer<typeof styleOption>;
 export type StudioEngravingArtwork = StudioEngravingStyle & { kind: EngravingExampleKind; sampleSvg: string;
-  placement?: { offsetUMm: number; offsetVMm: number; sizeMm: number; rotationDeltaDeg: number } };
+  placement?: { offsetUMm: number; offsetVMm: number; sizeMm: number; rotationDeltaDeg: number };
+  lockedPlacement?: { centerUMm: number; centerVMm: number; widthMm: number; heightMm: number; rotationDeg: number };
+};
 export type StudioEngravingPreview = { kind: EngravingExampleKind } &
   ({ status: "loading" } | { status: "unavailable"; reason?: "styles" | "stored-style" | "sample" }
     | { status: "ready"; artwork: StudioEngravingArtwork });

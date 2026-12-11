@@ -11,12 +11,18 @@ import type { MemoryCard } from "@/lib/memory-cards";
 import { memoryLayout, memoryPosterView, memoryPosterViewHeader, type ReadyMemoryPoster } from "@/lib/memory-kit";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { MemoryArScanner } from "./memory-ar-scanner";
+import { MemoryLensEntry } from "./memory-lens-view";
 import { MemoryPoster } from "./memory-poster";
 import { MemoryVinyl, useMemoryExperience } from "./memory-owner-experience";
 import styles from "./memory-showcase.module.css";
 
 const endpoint = "/api/account/memory/poster";
 type PosterState = ReadyMemoryPoster | { state: "loading" | "locked" | "signed-out" | "error" | "empty" };
+const scanMessages = {
+  missing: "The scan target hasn’t been added to this ring yet.",
+  pending: "The scan target is still getting ready.",
+  unavailable: "WebAR couldn’t verify the scan target. Try checking again.",
+};
 
 export function MemoryShowcase({ card, orderId, backHref, backLabel, editHref, settingsHref }: {
   card: MemoryCard; orderId?: string; backHref: string; backLabel: string; editHref?: string; settingsHref: string;
@@ -99,6 +105,7 @@ export function MemoryShowcase({ card, orderId, backHref, backLabel, editHref, s
     Object.keys(current.poster.photos).length > 0 || current.signature);
   const paperRatio = layout ? `${layout.canvas.width} / ${layout.canvas.height}` : "3 / 4";
   const signInHref = accountSignInHref(`/account/memory?${query}`);
+  const scanUnavailable = media.media?.scanUnavailable ?? (media.unavailable ? "unavailable" : "missing");
 
   function unlock(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -114,6 +121,13 @@ export function MemoryShowcase({ card, orderId, backHref, backLabel, editHref, s
       </div>
     </header>
     <h1 className="sr-only">{title}</h1>
+    {view.state === "loading" && <MemoryLensEntry checking />}
+    {view.state === "locked" && <MemoryLensEntry message="Unlock your Memory below to check WebAR." />}
+    {current && (media.media?.scan ?
+      <MemoryArScanner key={media.media.scan.view} scan={media.media.scan} endpoint={media.endpoint} onReopen={() => void media.read()} /> :
+      !media.checking && (media.media || media.unavailable) ?
+        <MemoryLensEntry message={scanMessages[scanUnavailable]} onRetry={() => void media.read()} /> :
+        <MemoryLensEntry checking />)}
     <div className={styles.gallery} aria-busy={view.state === "loading"}>
       {hasPoster && <figure className={styles.display}>
         <div className={styles.paper} style={{ aspectRatio: paperRatio }}>
@@ -154,10 +168,5 @@ export function MemoryShowcase({ card, orderId, backHref, backLabel, editHref, s
         {editHref && <Button asChild variant="customer-secondary" size="customer"><StorefrontLink href={editHref}>Design poster</StorefrontLink></Button>}
       </div>}
     </div>
-    {current && <div className={styles.scan}>
-      {media.media?.scan ? <MemoryArScanner key={media.media.scan.view} scan={media.media.scan} endpoint={media.endpoint}
-        onReopen={() => void media.read()} />
-        : media.media && <p>WebAR will be available when your ring’s scan target is ready.</p>}
-    </div>}
   </div>;
 }
