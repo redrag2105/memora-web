@@ -77,6 +77,7 @@ export function Navbar({ pathname }: { pathname: string }) {
     <div ref={frameRef} className="pointer-events-none fixed inset-x-0 top-0 z-50 flex h-16 items-start justify-center">
       <div
         ref={shellRef}
+        data-luminous={pathname === "/" ? "" : undefined}
         data-nav-state={isOpen ? "open" : panelExpanded ? "closing" : isFlat ? "flat" : "compact"}
         className={cn(
           styles.shell,

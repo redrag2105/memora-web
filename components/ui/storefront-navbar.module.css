@@ -12,6 +12,24 @@
   height: calc(var(--nav-height) - 2px);
 }
 
+.shell[data-luminous] {
+  background: var(--luminous-header);
+  border-color: #dce5ed38;
+  font-family: var(--luminous-sans);
+}
+
+.shell[data-luminous] .primary a {
+  font-size: 14px;
+  letter-spacing: .01em;
+  text-transform: none;
+}
+
+.shell[data-luminous] .action {
+  min-inline-size: 44px;
+  font-size: 12px;
+  letter-spacing: .035em;
+}
+
 .primary {
   transition: opacity 240ms var(--memora-ease-out), visibility 0s;
 }

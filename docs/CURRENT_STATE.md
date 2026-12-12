@@ -1,5 +1,12 @@
 # Memora web handoff
 
+## Renaissance · 2026-12-12
+
+- Work is on `dev` at baseline `13b523a` per the latest user instruction. The homepage entry now renders Luminous Identity. See [direction and assets](redesign/ART_DIRECTION.md), [reference research](redesign/REFERENCE_RESEARCH.md), [route impact map](redesign/ROUTE_INVENTORY.md) and [skill registry](skills/REGISTRY.md).
+- The campaign serves independent desktop and mobile WebP crops. Fingerprint and SoundWave in the engraving reveal are illustrative. Catalog, Orders, Checkout, Studio and private Memory retain their normal routes and Gateway ownership.
+- Pruned Taste Skill's starter and demo asset library from the project after checking application references. Removed the two temporary QA checkouts and archived intermediate screenshots outside the workspace. The original baseline and final QA evidence remain available. See the [skill registry](skills/REGISTRY.md) for restore behavior.
+- [Milestone QA](redesign/QA_REPORT.md) tracks browser evidence and open gates. Continue with the Collection and Product showroom after the flagship is verified. Follow the route map for subsequent Studio and protected workflows.
+
 Updated 2026-12-11. Scope `memora-web`. Use [Portal main flows](../../memora-portal/docs/new-flow/) for the product baseline and `DECISIONS.md` for customer web context. The [BE review guide](../../memora-portal/docs/implementation/WEB_REVIEW.md) lists route coverage and environment settings.
 
 ## My Orders and direct Memory editing
