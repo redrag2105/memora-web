@@ -1,6 +1,7 @@
 "use client";
 
 import { MemoraLogo } from "@/components/ui/memora-logo";
+import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import { NotificationInbox } from "@/components/shared/notification-inbox";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { preloadStudioCart } from "@/lib/catalog/studio-picker-cart";
@@ -71,13 +72,14 @@ export function Navbar({ pathname }: { pathname: string }) {
   }, []);
 
   const isFlat = isAtTop && !isOpen && !panelExpanded;
+  const isHome = pathname === "/";
   const accountLabel = profileInitial === null ? "Sign in" : profileInitial === undefined ? "Account" : "Profile";
 
   return (
     <div ref={frameRef} className="pointer-events-none fixed inset-x-0 top-0 z-50 flex h-16 items-start justify-center">
       <div
         ref={shellRef}
-        data-luminous={pathname === "/" ? "" : undefined}
+        data-luminous={isHome ? "" : undefined}
         data-nav-state={isOpen ? "open" : panelExpanded ? "closing" : isFlat ? "flat" : "compact"}
         className={cn(
           styles.shell,
@@ -97,9 +99,8 @@ export function Navbar({ pathname }: { pathname: string }) {
                 window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" }));
             }}
           >
-            <MemoraLogo
-              className="max-[379px]:[&>span:last-child]:hidden"
-            />
+            {isHome ? <MemoraBrandLogo className={styles.homeBrand} decorative />
+              : <MemoraLogo className="max-[379px]:[&>span:last-child]:hidden" />}
           </Link>
 
           <nav
@@ -162,7 +163,7 @@ export function Navbar({ pathname }: { pathname: string }) {
               {profileInitial
                 ? <span aria-hidden className="text-[13px] font-medium text-ring-accent">{profileInitial}</span>
                 : <UserRound size={14} strokeWidth={1.65} aria-hidden />}
-              {profileInitial === null && <span>Sign in</span>}
+              {profileInitial === null && <span className={isHome ? styles.signInText : undefined}>Sign in</span>}
             </Link>
 
             <button
@@ -209,7 +210,7 @@ export function Navbar({ pathname }: { pathname: string }) {
             ))}
           </div>
 
-          {pathname === "/" ? (
+          {isHome ? (
             <div data-nav-aside="" className={styles.luminousMenuAside}>
               <div className={styles.luminousMenuImage} aria-hidden="true" />
               <Link href="/#capabilities" onNavigate={closeMenu}>Discover the engraving <ArrowUpRight size={16} aria-hidden /></Link>

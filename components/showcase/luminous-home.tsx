@@ -1,12 +1,13 @@
 import Image from "next/image";
-import { ArrowDown, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 import { isGuestConsultationEnabled } from "@/server/guest/config";
 import { AtelierPreview } from "./atelier-preview";
 import { CollectionShowroom } from "./collection-showroom";
 import { EngravingPreview } from "./engraving-preview";
-import { FlagshipHeroImage, FlagshipMotion } from "./flagship-motion";
+import { FirstEncounter } from "./first-encounter";
 import styles from "./luminous-home.module.css";
 
 const journey = [
@@ -20,23 +21,9 @@ export function LuminousHome() {
 
   return (
     <main id="top" className={styles.home}>
-      <section className={styles.hero} data-flagship-hero aria-labelledby="luminous-title">
-        <div className={styles.atmosphere} data-hero-atmosphere aria-hidden="true" />
-        <div className={styles.foreground} data-hero-foreground aria-hidden="true" />
-        <div className={styles.heroArt} aria-hidden="true">
-          <div data-hero-object className={styles.heroObject}>
-            <FlagshipHeroImage />
-          </div>
-        </div>
-        <h1 id="luminous-title" className={styles.heroTitle}>Memory <em data-hero-accent>into matter.</em></h1>
-        <div className={styles.heroActions}>
-          <p>Personalized rings, engraved with a fingerprint or a voice that means something to you.</p>
-          <StorefrontLink href="/collection" className={styles.primaryLink}>Explore the collection <ArrowUpRight size={18} aria-hidden /></StorefrontLink>
-        </div>
-        <a href="#capabilities" className={styles.heroJump}>Discover the engraving <ArrowDown size={17} aria-hidden /></a>
-      </section>
+      <FirstEncounter />
 
-      <section id="capabilities" className={styles.traceChapter} aria-labelledby="engraving-title">
+      <section id="capabilities" tabIndex={-1} className={styles.traceChapter} aria-labelledby="engraving-title">
         <div className={styles.traceIntro}>
           <h2 id="engraving-title">A trace becomes<br /> a treasure.</h2>
           <p>A fingerprint. A voice. A moment that belongs to no one else. Move the slider to follow the mark into metal.</p>
@@ -118,11 +105,13 @@ export function LuminousHome() {
           </div>
         </div>
         <div className={styles.footerBar}>
-          <p>© 2026 Memora</p>
+          <div className={styles.footerIdentity}>
+            <MemoraBrandLogo variant="metallic" layout="stacked" size="sm" decorative />
+            <p>© 2026 Memora</p>
+          </div>
           <a href="#top">Back to top <ArrowUpRight size={15} aria-hidden /></a>
         </div>
       </footer>
-      <FlagshipMotion />
     </main>
   );
 }

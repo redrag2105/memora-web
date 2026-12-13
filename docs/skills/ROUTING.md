@@ -1,5 +1,7 @@
 # Renaissance skill routing
 
+V3 applies Awwwards and Taste to two rendered art studies, UI/UX Pro Max to the copy group and adaptive logo, and Scroll Craft to the portrait–macro–trace progression. The GSAP Core, React, Timeline, ScrollTrigger, Plugins, Utils and Performance guidance governs a scoped timeline with reversible progress and cleanup. Impeccable rendered scans and manual critique cover voice and hierarchy. Vercel React guidance keeps semantic content server-rendered. Web Design Guidelines, Webapp Testing, A11y Debugging, Debug Optimize LCP, Chrome DevTools and Memory Leak Debugging guide the keyboard, contrast, LCP and lifecycle checks recorded in QA.
+
 | Task | Load | Applied here |
 | --- | --- | --- |
 | Reference research and judging | Awwwards Web Design direction, jury, image, motion and casebook references | Select a single object-led direction and compare 25 source cases. Use the owned engraving process to drive the interaction. |

@@ -1,0 +1,45 @@
+.logo {
+  --brand-width: 170px;
+  --brand-ink: var(--luminous-porcelain);
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--brand-width) * .052);
+  flex: none;
+}
+
+.logo[data-brand-size="sm"] { --brand-width: 114px; }
+.logo[data-brand-size="lg"] { --brand-width: 250px; }
+.logo[data-brand-tone="gold"] { --brand-ink: var(--luminous-gold); }
+.logo[data-brand-tone="ocean"] { --brand-ink: var(--luminous-ocean); }
+
+.logo > span {
+  display: block;
+  flex: none;
+  background-color: var(--brand-ink);
+  mask: var(--brand-art) center / contain no-repeat;
+}
+
+.logo[data-brand-tone="metallic"] > span {
+  background: var(--brand-art) center / contain no-repeat;
+  mask: none;
+}
+
+.stacked {
+  --brand-art: url('/brand/memora-lockup.webp');
+  width: var(--brand-width);
+  aspect-ratio: 720 / 366;
+}
+
+.symbol {
+  --brand-art: url('/brand/memora-symbol.webp');
+  width: calc(var(--brand-width) * .37);
+  aspect-ratio: 350 / 205;
+}
+
+.wordmark {
+  --brand-art: url('/brand/memora-wordmark.webp');
+  width: var(--brand-width);
+  aspect-ratio: 520 / 60;
+}
+
+.logo[data-brand-layout="horizontal"] .wordmark { width: calc(var(--brand-width) * .578); }

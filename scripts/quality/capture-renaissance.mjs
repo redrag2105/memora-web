@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
 const [origin, destination, profile = "flagship"] = process.argv.slice(2);
-if (!origin || !destination || !["baseline", "flagship", "flagship-v2"].includes(profile)) {
-  throw new Error("Usage: node scripts/quality/capture-renaissance.mjs <local URL> <capture directory> [baseline|flagship|flagship-v2]");
+if (!origin || !destination || !["baseline", "flagship", "flagship-v2", "flagship-v3"].includes(profile)) {
+  throw new Error("Usage: node scripts/quality/capture-renaissance.mjs <local URL> <capture directory> [baseline|flagship|flagship-v2|flagship-v3]");
 }
 const base = new URL(origin);
 if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Use a local QA server.");
@@ -17,7 +17,7 @@ const browser = await chromium.launch({ channel: process.env.RENAISSANCE_BROWSER
 const results = [];
 const sizes = profile === "baseline" ? [[1440, 900], [390, 844]] :
   [[1440, 900], [390, 844], [320, 760], [375, 812], [430, 932], [768, 1024], [1024, 768], [1280, 800], [1920, 1080],
-    ...(profile === "flagship-v2" ? [[844, 390], [1440, 480]] : [])];
+    ...(["flagship-v2", "flagship-v3"].includes(profile) ? [[844, 390], [1440, 480]] : [])];
 const routes = [["home", "/"], ["collection", "/collection"], ["cart", "/cart"], ["checkout", "/checkout"],
   ["sign-in", "/profile"], ["orders", "/order-status"], ["claims", "/account/claims"], ["memory", "/account/memory"],
   ["shared-design", "/design/shared"], ["consultation", "/consultation"], ["about", "/about"],
@@ -244,6 +244,108 @@ async function captureFlagshipV2(page, width, height) {
   }
 }
 
+async function captureFlagshipV3(page, width, height) {
+  const result = { name: `v3-${width}x${height}`, frames: [], errors: [], checks: [], failedResponses: [] };
+  results.push(result);
+  page.on("pageerror", (error) => result.errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && /hydration|hydrated/i.test(message.text())) result.errors.push(message.text());
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400) result.failedResponses.push([new URL(response.url()).pathname, response.status()]);
+  });
+  const file = (name) => `${width}x${height}-${name}.png`;
+  async function frame(name) {
+    await page.screenshot({ path: join(output, file(name)), caret: "initial" });
+    result.frames.push(file(name));
+  }
+  const chapter = page.locator("#capabilities");
+  const match = page.locator("[data-flagship-hero]");
+  const open = page.getByRole("button", { name: "Open menu" });
+  const detailed = width === 1440 && height === 900 || width === 390;
+  try {
+    const response = await page.goto(base.href, { waitUntil: "domcontentloaded" });
+    assert.equal(response.status(), 200);
+    const portrait = page.locator("[data-hero-object] img");
+    if (detailed) await frame("first");
+    await portrait.evaluate((image) => image.decode());
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(850);
+    await frame("hero-flat");
+    result.vitals = await page.evaluate(() => window.renaissanceVitals);
+    result.geometry = await page.evaluate(() => {
+      const title = document.querySelector("#luminous-title");
+      const accent = title.querySelector("em");
+      const copy = title.nextElementSibling;
+      const action = copy.nextElementSibling;
+      const brand = document.querySelector("[data-nav-brand] [data-brand-layout]");
+      const section = title.closest("section");
+      return {
+        heroHeight: section.offsetHeight,
+        portrait: document.querySelector("[data-hero-object] img").currentSrc,
+        title: [getComputedStyle(title).fontFamily, getComputedStyle(title).fontSize, getComputedStyle(title).fontWeight, getComputedStyle(title).lineHeight],
+        accent: [getComputedStyle(accent).fontFamily, getComputedStyle(accent).lineHeight],
+        copyGap: copy.getBoundingClientRect().top - title.getBoundingClientRect().bottom,
+        cta: action.getBoundingClientRect().toJSON(),
+        logo: brand.getBoundingClientRect().toJSON(),
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    assert.equal(result.geometry.overflow, 0);
+    assert(result.geometry.cta.bottom <= height);
+    assert(result.geometry.logo.width >= 40);
+
+    if (detailed) {
+      await match.locator("[data-macro-photo] img").waitFor({ state: "attached" });
+      const span = await match.evaluate((section, desktop) => {
+        const stage = section.querySelector("[data-hero-stage]");
+        return desktop ? section.offsetHeight - stage.offsetHeight + Math.min(265, innerHeight * .3) : stage.offsetHeight * .69;
+      }, width >= 901);
+      for (const step of width === 390 ? [45, 70, 90] : [20, 45, 75, 90]) {
+        await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), Math.round(span * step / 100));
+        await page.waitForTimeout(180);
+        await frame(`match-${step}`);
+      }
+      assert(Number(await match.locator("[data-match-mark]").evaluate((node) => getComputedStyle(node).opacity)) > .5);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-hero-macro]")).visibility === "hidden");
+      await page.evaluate((top) => window.scrollTo(0, top), Math.round(span * .5));
+      await page.waitForTimeout(700);
+      await frame("navbar-compact");
+      await open.click();
+      await page.getByRole("navigation", { name: "Store menu" }).waitFor();
+      await page.waitForTimeout(1060);
+      await frame("menu-open");
+      await page.keyboard.press("Escape");
+      assert(await open.evaluate((node) => node === document.activeElement));
+      await page.waitForFunction(() => document.querySelector("[data-luminous]").dataset.navState === "compact");
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const jump = page.getByRole("link", { name: "Discover the engraving", exact: true });
+      if (width === 390) await jump.tap();
+      else await jump.click();
+      await page.waitForURL("**/#capabilities");
+      await page.waitForFunction(() => Math.abs(document.querySelector("#capabilities").getBoundingClientRect().top - 84) < 8);
+      await frame("trace-entry");
+      const slider = chapter.getByRole("slider", { name: "Engraving reveal" });
+      await slider.focus();
+      await slider.press("Home");
+      assert.equal(await slider.inputValue(), "0");
+      await slider.press("End");
+      assert.equal(await slider.inputValue(), "100");
+      await page.reload();
+      await page.waitForFunction(() => Math.abs(document.querySelector("#capabilities").getBoundingClientRect().top - 84) < 8);
+      result.checks.push("Scrub forward and back, menu and Escape, native Trace range, anchor reload");
+      await page.locator("#contact").evaluate((node) => node.scrollIntoView({ behavior: "instant" }));
+      await page.waitForTimeout(450);
+      await frame("footer-brand");
+    }
+  } catch (error) {
+    result.error = error.message;
+  }
+  process.stdout.write(`${result.name}: ${result.error ?? result.checks.join(", ")} (${result.frames.length} screenshots)\n`);
+}
+
 async function verifyV2Fallbacks() {
   const result = { name: "v2-fallbacks", checks: [], errors: [], frames: [] };
   results.push(result);
@@ -332,7 +434,9 @@ try {
     const page = await context.newPage();
     const heroFrames = width === 390 || width === 1440 ? [["top", 0], ["scroll-25", .25],
       ["scroll-50", .5], ["scroll-75", .75], ["end", 1]] : [["top", 0]];
-    if (profile === "flagship-v2") {
+    if (profile === "flagship-v3") {
+      await captureFlagshipV3(page, width, height);
+    } else if (profile === "flagship-v2") {
       await captureFlagshipV2(page, width, height);
     } else if (profile === "baseline") {
       for (const [name, url] of routes) await capture(page, `${name}-${width}`, url, name === "home" ? heroFrames : [["top", 0]]);

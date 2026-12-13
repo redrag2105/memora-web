@@ -14,20 +14,55 @@
 
 .shell[data-luminous] {
   background: var(--luminous-header);
-  border-color: #dce5ed38;
+  border-color: #dce5ed30;
   font-family: var(--luminous-sans);
+  color: var(--luminous-porcelain);
+}
+
+.shell[data-luminous]:not([data-nav-state="flat"]) { border-radius: 4px !important; }
+.shell[data-luminous] .header { max-width: 1920px; margin-inline: auto; }
+.shell[data-luminous]:is([data-nav-state="flat"], [data-nav-state="open"]) .header {
+  padding-inline: var(--luminous-gutter);
+}
+.shell[data-luminous] .homeBrand { --brand-width: 169px; }
+.shell[data-luminous][data-nav-state="compact"] [data-brand-wordmark] { display: none; }
+
+@media (max-width: 767px) {
+  .shell[data-luminous] .homeBrand { --brand-width: 136px; }
+  .shell[data-luminous]:is([data-nav-state="flat"], [data-nav-state="open"]) .header { padding-inline: clamp(13px, 4vw, 30px); }
+}
+
+@media (max-width: 430px) {
+  .shell[data-luminous] .signInText { display: none; }
+}
+
+@media (max-width: 360px) {
+  .shell[data-luminous] .homeBrand { --brand-width: 152px; }
+  .shell[data-luminous] [data-brand-wordmark] { display: none; }
 }
 
 .shell[data-luminous] .primary a {
   font-size: 14px;
-  letter-spacing: .01em;
+  font-weight: 650;
+  color: var(--luminous-porcelain);
+  letter-spacing: 0;
   text-transform: none;
 }
 
 .shell[data-luminous] .action {
   min-inline-size: 44px;
   font-size: 12px;
-  letter-spacing: .035em;
+  letter-spacing: .015em;
+  color: var(--luminous-porcelain);
+}
+
+.shell[data-luminous] .action::before {
+  border-radius: 3px;
+  background: transparent;
+}
+
+.shell[data-luminous] .action:is(:hover, :focus-visible, [aria-current], [aria-expanded="true"])::before {
+  background: #dce5ed20;
 }
 
 .shell[data-luminous] [data-nav-link] {
@@ -46,7 +81,7 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  width: min(100%, 450px);
+  width: min(100%, 520px);
   padding-top: 12px;
   color: var(--luminous-porcelain);
 }
@@ -73,7 +108,8 @@
   .shell[data-luminous][data-nav-state="open"] .luminousMenuImage {
     display: block;
     flex: 1;
-    background: url("/showcase/v2-signet-mobile.webp") center / contain no-repeat;
+    background: url("/showcase/v3-portrait.webp") 92% 37% / 158% auto no-repeat;
+    margin-bottom: 16px;
   }
 }
 

@@ -1,5 +1,31 @@
 # Renaissance · Luminous Identity
 
+## V3 · Intimate Luminous Campaign
+
+The First Encounter revision works from `4aa202674b049c8bab8b5a1d3f77b846f147de3e` on `dev`. Two browser-rendered studies use the same new typeset and CTA with the human portrait and the V2 sculptural signet. The portrait puts the hand and engraved ring in the same frame as the person, in line with the brief's fashion direction. The sculptural study remains a comparison in the QA evidence. Reference 03 was supplied as a written art direction.
+
+At 1440 px the copy aligns to a 77 px gutter and sits in a single group. Manrope 680 leads at 84 px with a 1.045 line height. Newsreader italic sits on its own 1.08 line with a measured line gap. The supporting paragraph precedes a 260 × 58 px Porcelain CTA. The compact layout uses the art-directed phone crop above the group, with about 42 px type and a 54 px control at 390 px. The short-height landscape layout puts copy and jewelry on the same horizontal field.
+
+### Adaptive brand identity
+
+`MemoraBrandLogo` renders artwork by tone and lockup. Use `porcelain` on the navy navigation gradient, `ocean` on Porcelain or Glacier, `gold` for the flat Brushed Gold tone and `metallic` for the source finish. `horizontal`, `stacked`, `symbol` and `wordmark` use proportionate crops of the same asset. The standalone mark includes the original four-point star. CSS masks apply the semantic color to the three shared alpha assets. Metallic retains the original color channels. Brand links give the artwork a name through the link itself.
+
+Home uses the Porcelain horizontal lockup in the initial header and expanded menu where it fits, and the original symbol in compact navigation and at 360 px and below. Footer uses the stacked metallic signature. The favicon puts the original symbol on Deep Ocean at 16, 32 and 48 px. The Home header shares its grid with the hero and reveals rectangular backgrounds for action feedback. Existing legacy logo consumers on utility headers, checkout, Studio and documents retain their current migration boundary. The old `public/image/logo.png` remains outside the V3 brand asset pipeline.
+
+| Asset | Provenance and runtime use |
+| --- | --- |
+| `public/brand/memora-logo-master.png` | User-supplied 4096 × 2048 RGBA PNG, preserved byte for byte, 1,281,061 bytes. Its SHA-256 starts `3BA0B50E28B781FC`. Production lockups use derivatives. |
+| `memora-lockup.webp`, `memora-symbol.webp`, `memora-wordmark.webp` | Transparent bounds cropped directly from the PNG. The three WebPs measure 720 × 366, 350 × 205 and 520 × 60. Approximately 48 KB, 17 KB and 17 KB. The master artwork keeps its original margins. |
+| `app/favicon.ico` | Three raster sizes from the original symbol alpha. Porcelain ink on Deep Ocean supplies stable contrast. |
+| `public/showcase/v3-portrait.webp`, `v3-portrait-mobile.webp` | ImageGen concept portrait, natural warm skin, cobalt rim and one champagne-gold oval signet with curved grooves. The portrait crop preserves the same hand and ring. Desktop WebP is 59 KB and the 760 px phone crop is 39 KB. |
+| `public/showcase/v3-macro.webp` | ImageGen edit derived from the portrait, with the same finger, plate orientation, warm grazing highlight and lower-right engraving grooves. 97 KB at 1440 × 960. These plates are illustrative campaign imagery. |
+
+### Motion and scene boundary
+
+The photographic plane keeps the face, fingers and ring together. A distinct backdrop and foreground floor shade shift at different rates. Native scrolling advances a sticky artwork stage for an additional 59% of the desktop viewport when the macro decodes, while the copy scrolls away in normal document coordinates. Mobile uses a shorter unpinned sequence. The initial campaign sits in server-rendered markup and the entrance only settles its photo, light and accent line.
+
+At 0–20% the layers separate. At 20–45% the portrait closes toward the ring. At 45–75% the matched macro takes over. From 66% the light follows the visible grooves, then the synthetic Fingerprint path appears against the same deep blue as the incoming Trace chapter. The interactive Trace uses those same authored paths and retains its controls. The motion is scoped to one ScrollTrigger. The static campaign and chapter link remain available with reduced motion, JavaScript disabled or media failure. The portrait fallback uses the existing product photograph and the macro request starts at low priority after the portrait decodes. The homepage creates zero WebGL canvases.
+
 ## V2 · Flagship landing
 
 The active homepage follows the [seven-scene plan](V2_SCENES.md) on top of `84bfcd4676bccd8668a39d214ef704e4bbba89b3`. Manrope leads the display, controls and reading copy. Newsreader italic carries the hero's second line. The cutout ring and slate contact move as one physical plane. The cobalt atmosphere and foreground light drift independently with a single desktop ScrollTrigger. Narrow portrait layouts frame a separate crop, and short landscape layouts keep the primary action above the bottom of the first viewport. The heading and CTA start visible. Live reduced motion reverts the GSAP context.

@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Renaissance V3 · 2026-12-13
+
+- V3 is in the `dev` working tree at `4aa202674b049c8bab8b5a1d3f77b846f147de3e`. The active homepage uses the human-led First Encounter, the supplied MEMORA logo and a scoped portrait-to-macro-to-Fingerprint sequence into `#capabilities`.
+- [Art direction and brand system](redesign/ART_DIRECTION.md) record the reusable lockups, art provenance and motion score. [QA](redesign/QA_REPORT.md) records actual browser runs and runtime acceptance still open. This phase adds no Gateway requirement or commerce and personalization writes.
+
 ## Renaissance V2 · 2026-12-13
 
 - `dev` baseline is `84bfcd4676bccd8668a39d214ef704e4bbba89b3`. The active homepage now covers the layered hero, trace-to-metal experience, four-chapter showroom, illustrative Ring Studio finishes, customer journey, Digital Memory and support closing.

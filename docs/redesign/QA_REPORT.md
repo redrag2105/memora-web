@@ -1,5 +1,28 @@
 # Renaissance milestone QA
 
+## Renaissance V3 · 2026-12-13
+
+Baseline `4aa202674b049c8bab8b5a1d3f77b846f147de3e` was captured from the clean `dev` checkout. V3 remains in the same working tree. [Art direction and adaptive brand](ART_DIRECTION.md) record the two studies, type and spacing, official logo treatments, assets and scroll score.
+
+[Baseline evidence](../../../memora-renaissance-evidence/v3-before/manifest.json) · [V3 browser manifest](../../../memora-renaissance-evidence/v3-after/manifest.json) · [Logo contact sheet](../../../memora-renaissance-evidence/v3-after/logo-contact-sheet.png) · [Composition studies](../../../memora-renaissance-evidence/v3-after-studies-sheet.png)
+
+[Before](../../../memora-renaissance-evidence/v3-before-baseline-sheet.png) · [Desktop](../../../memora-renaissance-evidence/v3-after-desktop-sheet.png) · [Phone](../../../memora-renaissance-evidence/v3-after-phone-sheet.png) · [Other viewports](../../../memora-renaissance-evidence/v3-after-viewports-sheet.png) · [PNG verification](../../../memora-renaissance-evidence/v3-after/png-verification.json)
+
+```powershell
+node scripts/quality/capture-renaissance.mjs http://localhost:5176 ../memora-renaissance-evidence/v3-after flagship-v3
+```
+
+- The capture covers 11 viewports, initial and settled art, desktop match-cut timing, the short phone cut, compact and expanded navigation, Trace entry and footer branding. Manual inspection moved the mobile macro focal point lower, kept the wordmark at 390 px and saved the symbol-only treatment for the narrowest header. The first desktop anchor reload restored the extended hero's prior scroll coordinate. The rerun resolves the actual chapter with the 84 px offset. The capture harness preserves caret styles during early frames to avoid adding attributes to inputs while React hydrates.
+- Browser-only ScrollTrigger instrumentation recorded one instance on Home and zero on Collection across three round trips. Browser Forward/Back, delayed route pending, resize to portrait and landscape, live reduced motion, still-image fallback, failed and delayed macro, JavaScript-disabled navigation and a failed symbol image all ran. Frame intervals in the Edge development probe had a median of about 16.5 ms over 24 scroll steps. The homepage created zero canvases. [Lifecycle and fallback evidence](../../../memora-renaissance-evidence/v3-after/runtime.json)
+- The signed-in 320 px browser fixture checked Profile, Cart, unread count, notification dialog and Escape with controlled read responses. The actual local account session returned HTTP 503 with the Gateway unconfigured. [Browser console](../../../memora-renaissance-evidence/v3-after/console.json)
+- Narrow and low-height expanded menus kept all six links reachable at 320 × 760, 844 × 390 and 1440 × 480. Escape restored focus, and the browser served the 16, 32 and 48 px favicon frames. [Navbar and favicon checks](../../../memora-renaissance-evidence/v3-after/logo-nav.json)
+- Axe reported zero violations on flat and expanded menus at 1440 and 390 px and requested manual color review on image backgrounds. Spot checks across the moving hero measured 13.40:1 or higher for the sampled text and CTA. Porcelain on the lightest navbar stop measured 8.64:1, Flat Gold on Deep Ocean 5.11:1, and Deep Ocean on Glacier 11.37:1. These spot checks supplement the rendered review. [Axe results](../../../memora-renaissance-evidence/v3-after/accessibility.json) · [Contrast samples](../../../memora-renaissance-evidence/v3-after/contrast.json)
+- The Impeccable method used manual visual review and rendered detector scans at both main viewports. The detector retained the brief's Newsreader accent, eyebrow and warm palette, and reported a narrow heading in the existing Journey chapter. The art review compared the importance of the ring, face, caption placement and CTA between the two photos. [Desktop detector](../../../memora-renaissance-evidence/v3-after/impeccable-1440x900.json) · [Mobile detector](../../../memora-renaissance-evidence/v3-after/impeccable-390x844.json)
+- Scoped ESLint, TypeScript and 12 focused storefront and account-client tests passed. [Regression log](../../../memora-renaissance-evidence/v3-regression.log) · [Webpack build](../../../memora-renaissance-evidence/v3-webpack.log)
+- Individual unthrottled Edge development runs measured desktop LCP at 1.21 s before and 2.18 s after, with CLS 0.0010 → 0.0006. Phone LCP was 1.18 s before and 1.24 s after, with CLS 0.0031 → 0.0005. The extra desktop scroll space begins beyond the initial viewport. These runs are local lab samples.
+
+The changed runtime files cover the First Encounter component, its scoped motion and CSS, the shared synthetic Fingerprint paths, the Home presentation of the existing navbar, the reusable logo, favicon, local imagery and the footer signature. The capture profile and design handoff record this revision. The milestone does not require new backend fields. Production performance, field CWV, screen-reader coverage and authenticated service acceptance remain separate checks.
+
 ## Renaissance V2 · 2026-12-13
 
 V2 was implemented in the `dev` working tree at baseline `84bfcd4676bccd8668a39d214ef704e4bbba89b3`. The [scene plan](V2_SCENES.md) records the seven scenes and their destinations. [Art direction](ART_DIRECTION.md) records asset provenance and the implementation choices. The [backend handoff](BE_HANDOFF.md) covers the existing routes and data required for a future live preview.
