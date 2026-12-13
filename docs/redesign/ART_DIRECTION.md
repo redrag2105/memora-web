@@ -1,5 +1,40 @@
 # Renaissance · Luminous Identity
 
+## Chapter II · The Art of Becoming
+
+The V6 silk lift uncovers the first Signet pose on Porcelain. While the lift is in progress, Chapter II holds that pose. Its own scroll score then moves the ring, box and van through a centered camera composition. The small Manrope and Newsreader heading occupies the top-left corner. On narrow screens the two finished rings share a diagonal composition within the center of the stage.
+
+The motion score maps native scroll travel to authored model poses. The Signet settles at roughly 20% of the scroll range, the fingerprint transfers near 37%, the Bar waveform near 55%, the ring reaches the velvet near 73%, the lid closes near 80% and the box loads near 89%. The mappings reserve space around those contacts. Each label appears at its beat, follows a point projected from the model, and fades before the next beat. The dock is chosen from available space around the subject, including the other ring during the SoundWave beat and the open cargo door.
+
+| Published model | Showcase binding |
+| --- | --- |
+| SIGNET_001_FP | Mapping 1.0, Yellow Gold 18K, GEM_SLOT_MAIN_LEFT and the NATURAL Fingerprint sample on the published planar ENGRAVE_SURFACE. The visible sapphire uses the GLB’s authored seat dimensions for preview. |
+| BAR_001_SW | Mapping 1.0, Yellow Gold 18K and the CLASSIC SoundWave sample on the separate fixed ENGRAVE_SURFACE. |
+
+The box and vehicle are conceptual 3D objects with the supplied MEMORA lockup. The static storyboard uses six images of the assembly assets. The chapter uses the existing catalog and engraving-sample reads, the Studio binding and relief utilities and one demand-rendered canvas. [Published-geometry handoff](BE_HANDOFF.md)
+
+## V6 · Luminous Silk Fold
+
+Soft Radiance remains the campaign. The desktop crop brings the ring and hand into the first read alongside the portrait. The separately framed phone photo keeps the ring visible as the copy settles beneath it. The description reads “Your fingerprint. Your voice. A ring unlike any other.” The primary CTA opens Collection. “Discover how it’s made” takes the visitor to the existing Trace to Metal chapter.
+
+At 1440 px the Manrope H1 is 84 px, the framing gutter is 77 px and the headline group is at most 550 px wide. The H1 starts at 56 px and caps at 88 px, with weight 680 and an italic Newsreader second line. The description has 24 px above it and a 425 px maximum width. The desktop CTA is 260 × 58 px with a 5 px radius. At 390 px the H1 is about 42 px, the gutter is 20 px and the CTA is 244 × 54 px.
+
+The selected Layered Silk Lift uses one broad shallow fold, shoulder shading, a changing hem highlight and a contact shadow on the next scene. The Sculptural Fabric Fold study added a second traveling bend. Its deeper creases crossed the product area for longer. The selected form gives the outgoing ring and the incoming product distinct beats. The portrait moves as one plane, starting at a slower pace than the hem so the face and ring remain readable at the start. The headline, description and CTA retreat together. The current Trace stage lets the product enter before its controls come forward.
+
+| Scroll | Visible action |
+| --- | --- |
+| 0–15% | The composition begins its upward exit. A low highlight forms along the seam. |
+| 15–45% | The silk folds upward and the real Trace stage enters beneath its shadow. |
+| 45–80% | The next product dominates as the outgoing photograph clears and the fold contracts. |
+| 80–100% | The silk clears the chapter and interaction transfers to the visible incoming plane. |
+
+### Incoming scene contract
+
+- The shared grid contains the outgoing hero, one incoming plane and the fixed anchor target for the end of the lift. The fabric occupies the same sticky grid area and takes no input. The current DOM anchor remains capabilities.
+- The outgoing controller reads the plane’s readiness at initialization. Use data-curtain-readiness=ready for an immediately usable scene, poster for an authored initial still, and pending for a normal-flow fallback without a pinned runway. Supply the poster before enhancement when a renderer loads asynchronously.
+- The parent exposes data-curtain-state as covered, revealing or revealed and exposes normalized --curtain-progress. The incoming plane remains inert through the lift. At handoff it becomes interactive. Reversing the scroll restores the previous state and focus gating.
+- A future assembly should reserve its own runway in the same grid, hold its initial composition through the reveal and measure its scroll start from the anchor. The curtain measures only the anchor distance. The incoming renderer owns its progress, resources and fallback. This arrangement lets both scenes share one overlapping layout.
+
 ## V5 · Soft Radiance
 
 First Encounter uses a gently smiling portrait, champagne silk and a visible gold signet on the right. Navy silk continues across the left reading area. The two headline lines retain Manrope and Newsreader. The display group puts the description and the Collection link directly below them. Phone photography reframes the same campaign concept around the smile, hand and ring, with copy below the photo. The editorial comparison used the saved V4 scroll recording and the earlier Soft Human study, which informed the expression and warm light.

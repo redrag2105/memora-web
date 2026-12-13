@@ -1,5 +1,7 @@
 # Renaissance skill routing
 
+V6 uses Awwwards, Taste and Scroll Craft to compare the two rendered fabric contours, maintain the photographic hierarchy and tune the mobile handoff. GSAP Core, React, Timeline, ScrollTrigger and Performance guidance drives a scoped score and cached geometry. Impeccable and the browser testing, accessibility, Chrome DevTools, LCP and lifecycle guidance cover the rendered comparison and live handoff checks.
+
 V5 uses Scroll Craft and Awwwards to choreograph a layered curtain with a single incoming scene. Taste and Impeccable guide the portrait hierarchy and the paused copy review. GSAP Timeline, ScrollTrigger, React and Performance guidance keeps the crop, portrait and focus gating in one reversible progress mapping. Webapp Testing and Chrome DevTools supply the forward and reverse frames, pixel-area measurements, live rendered scans and frame timings.
 
 V4 uses Scroll Craft and Awwwards to reduce the signature to one photographic plane and an editorial crop, Taste and Impeccable to compare the real studies and paused frames, and the GSAP Core, Timeline, ScrollTrigger, React and Performance guidance for a reversible, bounded timeline with stable scroll geometry. Web Design Guidelines, Webapp Testing and Chrome DevTools guide the control, contrast, timing and layout checks. No skills were reinstalled.

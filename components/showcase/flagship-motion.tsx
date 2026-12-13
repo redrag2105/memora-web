@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
+import { foldGeometry } from "./silk-fold";
 
 let openingPlayed = false;
 
@@ -36,14 +37,16 @@ export function FlagshipMotion() {
     const incoming = scene?.querySelector<HTMLElement>("[data-curtain-incoming]");
     const anchor = scene?.querySelector<HTMLElement>("#capabilities");
     const path = scene?.querySelector<SVGPathElement>("[data-curtain-path]");
-    const campaign = hero?.querySelector<HTMLElement>("[data-hero-object]");
+    const fabric = scene?.querySelector<SVGSVGElement>("[data-curtain-fabric]");
+    const shadow = fabric?.querySelector("[data-silk-shadow]");
+    const silk = fabric?.querySelector("[data-silk-material]");
+    const light = fabric?.querySelector("[data-silk-light]");
+    const hem = fabric?.querySelector("[data-silk-hem]");
     const portrait = hero?.querySelector("[data-hero-entrance]");
     const lines = hero?.querySelectorAll("[data-hero-line]");
-    const traceControls = incoming?.querySelector("[data-trace-controls]");
-    const traceCopy = incoming?.querySelector<HTMLElement>("[data-curtain-copy]");
-    const traceHeading = traceCopy?.querySelector("h2");
-    if (!scene || !hero || !incoming || !anchor || !path || !campaign || !portrait || !lines || !traceControls || !traceCopy || !traceHeading) return;
-
+    const copy = hero?.querySelector<HTMLElement>("[data-curtain-outgoing-copy]");
+    const controls = Array.from(hero?.querySelectorAll<HTMLElement>("a[href]") ?? []);
+    if (!scene || !hero || !incoming || !anchor || !path || !fabric || !shadow || !silk || !light || !hem || !portrait || !lines || !copy) return;
     const initialHash = location.hash;
     const target = initialHash && initialHash !== "#top" ? document.getElementById(initialHash.slice(1)) : null;
     if (target && scene.parentElement?.contains(target)) {
@@ -53,7 +56,6 @@ export function FlagshipMotion() {
           if (location.hash === initialHash) target.scrollIntoView({ block: "start", behavior: "instant" });
         });
       };
-      // A reload may restore the saved coordinate from the enhanced layout instead of the anchor.
       if (document.readyState === "complete") restore();
       else window.addEventListener("load", restore, { once: true });
       return () => {
@@ -62,43 +64,42 @@ export function FlagshipMotion() {
       };
     }
 
-    const heroCopy = [...hero.querySelectorAll<HTMLElement>("[data-hero-copy], a")];
     const media = gsap.matchMedia();
     media.add({
       desktop: "(min-width: 901px) and (min-height: 690px)",
-      portrait: "(max-width: 900px) and (min-height: 690px)",
+      narrow: "(max-width: 900px) and (min-height: 690px)",
       motion: "(prefers-reduced-motion: no-preference)",
     }, ({ conditions }) => {
       if (!conditions?.motion) return;
-      const { desktop, portrait: narrow } = conditions;
-
+      let opening: gsap.core.Timeline | undefined;
       if (!openingPlayed) {
         openingPlayed = true;
         const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
         if (window.scrollY < 35 && navigation?.type !== "back_forward") {
-          gsap.timeline({ defaults: { ease: "power3.out" } })
-            .from(portrait, { scale: 1.058, y: 16, duration: .95 }, 0)
-            .from(lines, { y: 26, opacity: .76, duration: .71, stagger: .11 }, .09);
+          opening = gsap.timeline({ defaults: { ease: "power3.out" } })
+            .from(portrait, { scale: 1.037, y: 12, duration: .84 }, 0)
+            .from(lines, { y: 19, opacity: .84, duration: .60, stagger: .09 }, .075);
         }
       }
 
-      if (!(desktop || narrow) || !CSS.supports("clip-path", "url(#memora-curtain)")) return;
+      if (!(conditions.desktop || conditions.narrow) || !CSS.supports("clip-path", "url(#memora-curtain)") ||
+        incoming.dataset.curtainReadiness === "pending") return;
 
       const clear = () => {
         hero.inert = false;
         incoming.inert = false;
-        for (const item of heroCopy) {
-          item.inert = false;
-          item.style.removeProperty("opacity");
-        }
-        campaign.style.removeProperty("translate");
-        traceCopy.style.removeProperty("opacity");
+        controls.forEach((link) => { link.inert = false; });
+        hero.style.removeProperty("--curtain-shift");
+        hero.style.removeProperty("--curtain-photo-shift");
+        copy.style.removeProperty("opacity");
         hero.removeAttribute("data-curtain-removed");
         scene.removeAttribute("data-curtain-active");
         scene.removeAttribute("data-curtain-covered");
-        path.setAttribute("d", "M0 0H1V1H0Z");
+        scene.removeAttribute("data-curtain-state");
+        scene.style.removeProperty("--curtain-progress");
+        fabric.style.removeProperty("opacity");
+        path.setAttribute("d", "M0 0H1000V1000H0Z");
       };
-
       scene.setAttribute("data-curtain-covered", "");
       scene.setAttribute("data-curtain-active", "");
       if (Math.max(hero.scrollHeight, incoming.scrollHeight) > hero.clientHeight + 2) {
@@ -107,67 +108,75 @@ export function FlagshipMotion() {
       }
 
       const lift = { progress: 0 };
-      let copyBottoms: number[] = [];
-      let traceTop = 1;
-      let headingTop = 0;
-      let headingRight = 0;
       const unit = gsap.utils.clamp(0, 1);
+      let height = hero.offsetHeight;
+      let shift = 0;
+      let copyTop = 0;
+      let linkBounds: Array<{ top: number; bottom: number }> = [];
       const measure = () => {
         const frame = hero.getBoundingClientRect();
-        const chapter = incoming.getBoundingClientRect();
-        const heading = document.createRange();
-        heading.selectNodeContents(traceHeading);
-        const ink = heading.getBoundingClientRect();
-        copyBottoms = heroCopy.map((item) => (item.getBoundingClientRect().bottom - frame.top) / frame.height);
-        traceTop = (traceControls.getBoundingClientRect().top - chapter.top) / frame.height;
-        headingTop = (ink.top - chapter.top) / frame.height;
-        headingRight = (ink.right - chapter.left) / chapter.width;
+        height = frame.height;
+        copyTop = copy.getBoundingClientRect().top - frame.top + shift;
+        linkBounds = controls.map((link) => {
+          const rect = link.getBoundingClientRect();
+          return { top: rect.top - frame.top + shift, bottom: rect.bottom - frame.top + shift };
+        });
+      };
+      const setInert = (node: HTMLElement, value: boolean) => {
+        if (node.inert === value) return;
+        if (value && node.contains(document.activeElement)) anchor.focus({ preventScroll: true });
+        node.inert = value;
       };
       const paint = () => {
-        const edge = 1 - lift.progress;
-        const fold = edge ? Math.sin(Math.PI * lift.progress) * (desktop ? .12 : .062) : 0;
-        const left = edge - fold;
-        const right = edge + fold * .82;
-        // A continuous edge across the photograph and copy uncovers the real chapter behind it.
-        path.setAttribute("d", `M0 0H1V${right}C.85 ${edge + fold} .73 ${edge + fold * .67} .60 ${edge + fold * .30}S.21 ${edge - fold * .48} 0 ${left}Z`);
-        // Leave the portrait framed through the midpoint, then lift the whole plate with the retreating edge.
-        const retreat = unit((lift.progress - .48) / .47);
-        campaign.style.translate = `0 ${-retreat * (desktop ? 44 : 65)}%`;
-        // Fade complete copy blocks just before the edge would cut through their text.
-        for (const [index, item] of heroCopy.entries()) {
-          const bottom = copyBottoms[index];
-          const clarity = unit((left - bottom) / Math.min(.038, Math.max(.004, 1 - bottom)));
-          item.style.opacity = String(clarity);
-          const obscured = clarity < 1;
-          if (item.inert !== obscured) item.inert = obscured;
+        const progress = lift.progress;
+        if (opening?.isActive() && progress > .007) opening.timeScale(7);
+        // The front of the campaign retreats with the seam. The hem and its shadow have separate profiles.
+        const narrow = Boolean(conditions.narrow);
+        const fold = foldGeometry(progress, height, narrow);
+        const follow = narrow ? unit((progress - .37) / .43) : unit((progress - .18) / .46);
+        const pace = follow * follow * (3 - 2 * follow);
+        const bodyTravel = fold.travel + fold.foldDepth / 1000 * .68;
+        shift = bodyTravel * height;
+        const photoTravel = bodyTravel * gsap.utils.interpolate(narrow ? .42 : .46, 1, pace);
+        hero.style.setProperty("--curtain-shift", -shift + "px");
+        hero.style.setProperty("--curtain-photo-shift", -photoTravel * height + "px");
+        path.setAttribute("d", fold.clip);
+        shadow.setAttribute("d", fold.shadow);
+        silk.setAttribute("d", fold.cloth);
+        light.setAttribute("d", fold.cloth);
+        hem.setAttribute("d", fold.hem);
+        fabric.style.opacity = String(unit(progress / .075) * unit((1 - progress) / .12));
+        const copyClarity = unit((copyTop - shift - 55) / 59);
+        copy.style.opacity = String(copyClarity);
+        for (const [index, link] of controls.entries()) {
+          const { top, bottom } = linkBounds[index];
+          const hiddenCopy = copy.contains(link) && copyClarity < .65;
+          setInert(link, hiddenCopy || top - shift < 85 || bottom - shift > height * (1 - fold.travel) - 5);
         }
-        const headingEdge = edge + fold * (2 * headingRight - .8);
-        traceCopy.style.opacity = String(unit((headingTop - headingEdge) / .044));
-        const fullyLifted = lift.progress >= .999;
-        const traceObscured = !fullyLifted && edge + fold > traceTop;
-        scene.toggleAttribute("data-curtain-covered", lift.progress < .001);
-        if (incoming.inert !== traceObscured) incoming.inert = traceObscured;
-        if (hero.inert !== fullyLifted) hero.inert = fullyLifted;
-        hero.toggleAttribute("data-curtain-removed", fullyLifted);
+        const covered = progress < .001;
+        const revealed = progress >= .997;
+        scene.toggleAttribute("data-curtain-covered", covered);
+        scene.dataset.curtainState = covered ? "covered" : revealed ? "revealed" : "revealing";
+        scene.style.setProperty("--curtain-progress", progress.toFixed(4));
+        setInert(incoming, !revealed);
+        setInert(hero, revealed);
+        hero.toggleAttribute("data-curtain-removed", revealed);
       };
 
       measure();
       try {
         const timeline = gsap.timeline({
-          defaults: { ease: "none" },
           onUpdate: paint,
           scrollTrigger: {
             id: "memora-flagship-hero",
             trigger: scene,
             start: "top top",
-            // The two overlapping grid items share this exact amount of sticky travel.
-            end: () => `+=${scene.offsetHeight - hero.offsetHeight}`,
+            end: () => "+=" + (anchor.offsetTop - parseFloat(getComputedStyle(anchor).scrollMarginTop)),
             scrub: true,
             invalidateOnRefresh: true,
             onRefresh: () => { measure(); paint(); },
           },
-        }).to(lift, { progress: 1, duration: 1 });
-
+        }).to(lift, { progress: 1, ease: "none", duration: 1 });
         if (!timeline.scrollTrigger) {
           timeline.kill();
           clear();
@@ -184,7 +193,6 @@ export function FlagshipMotion() {
         clear();
       }
     }, scene);
-
     return () => media.revert();
   }, { scope: marker });
 

@@ -3,11 +3,11 @@ import { resolve, join } from "node:path";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { captureCurtain, recordCurtain } from "./curtain-capture.mjs";
+import { captureCurtain, recordCurtain, verifyCurtainHandoff } from "./curtain-capture.mjs";
 
 const [origin, destination, profile = "flagship"] = process.argv.slice(2);
-if (!origin || !destination || !["baseline", "flagship", "flagship-v2", "flagship-v3", "flagship-v4", "flagship-v5"].includes(profile)) {
-  throw new Error("Usage: node scripts/quality/capture-renaissance.mjs <local URL> <capture directory> [baseline|flagship|flagship-v2|flagship-v3|flagship-v4|flagship-v5]");
+if (!origin || !destination || !["baseline", "flagship", "flagship-v2", "flagship-v3", "flagship-v4", "flagship-v5", "flagship-v6"].includes(profile)) {
+  throw new Error("Usage: node scripts/quality/capture-renaissance.mjs <local URL> <capture directory> [baseline|flagship|flagship-v2|flagship-v3|flagship-v4|flagship-v5|flagship-v6]");
 }
 const base = new URL(origin);
 if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Use a local QA server.");
@@ -18,7 +18,8 @@ const browser = await chromium.launch({ channel: process.env.RENAISSANCE_BROWSER
 const results = [];
 const sizes = profile === "baseline" ? [[1440, 900], [390, 844]] :
   [[1440, 900], [390, 844], [320, 760], [375, 812], [430, 932], [768, 1024], [1024, 768], [1280, 800], [1920, 1080],
-    ...(["flagship-v2", "flagship-v3", "flagship-v4", "flagship-v5"].includes(profile) ? [[844, 390], [1440, 480]] : [])];
+    ...(["flagship-v2", "flagship-v3", "flagship-v4", "flagship-v5", "flagship-v6"].includes(profile) ? [[844, 390], [1440, 480]] : []),
+    ...(profile === "flagship-v6" ? [[375, 667]] : [])];
 const routes = [["home", "/"], ["collection", "/collection"], ["cart", "/cart"], ["checkout", "/checkout"],
   ["sign-in", "/profile"], ["orders", "/order-status"], ["claims", "/account/claims"], ["memory", "/account/memory"],
   ["shared-design", "/design/shared"], ["consultation", "/consultation"], ["about", "/about"],
@@ -582,8 +583,8 @@ try {
     const page = await context.newPage();
     const heroFrames = width === 390 || width === 1440 ? [["top", 0], ["scroll-25", .25],
       ["scroll-50", .5], ["scroll-75", .75], ["end", 1]] : [["top", 0]];
-    if (profile === "flagship-v5") {
-      results.push(await captureCurtain(page, { width, height }, base, output));
+    if (profile === "flagship-v5" || profile === "flagship-v6") {
+      results.push(await captureCurtain(page, { width, height }, base, output, profile.slice(-2)));
     } else if (profile === "flagship-v4") {
       await captureFlagshipV4(page, width, height);
     } else if (profile === "flagship-v3") {
@@ -604,6 +605,13 @@ try {
   }
   if (profile === "flagship-v2") await verifyV2Fallbacks();
   if (profile === "flagship-v4") await recordFlagshipV4();
+  if (profile === "flagship-v6") {
+    results.push(await verifyCurtainHandoff(browser, base, output));
+    const desktop = { width: 1440, height: 900 };
+    for (const fast of [false, true]) results.push(await recordCurtain(browser, desktop, base, output, fast, { version: "v6" }));
+    for (const input of ["wheel", "trackpad"]) results.push(await recordCurtain(browser, desktop, base, output, false, { version: "v6", input }));
+    results.push(await recordCurtain(browser, { width: 390, height: 844 }, base, output, false, { version: "v6", input: "touch" }));
+  }
   if (profile === "flagship-v5") {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       for (const fast of [false, true]) results.push(await recordCurtain(browser, viewport, base, output, fast));

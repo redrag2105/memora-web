@@ -1,5 +1,15 @@
 # Memora web handoff
 
+## Renaissance Chapter II · 2026-12-13
+
+- The Art of Becoming is restored behind the V6 silk curtain. The title sits at the top left. The shared camera centers the two rings, the packaging and the delivery van through their contact beats.
+- Annotations follow their projected contact points, sit outside the rendered product bounds where space permits and fade when the beat ends. The chapter reserves 395 viewport-height units of travel on desktop and 350 on mobile. The poster sequence remains available in normal flow for reduced motion and rendering failure. [Art direction](redesign/ART_DIRECTION.md) · [Browser QA](redesign/QA_REPORT.md)
+
+## Renaissance V6 · 2026-12-13
+
+- First Encounter on dev uses Luminous Silk Fold. The Soft Radiance photo and copy leave above a separately shaded silk hem. The existing Trace to Metal controls become available at the handoff. Direct chapter links, reduced motion and short viewports keep normal flow.
+- The hero accepts a generic incoming plane marked ready or poster. The plane and its initial presentation are owned by the incoming chapter. [Art direction and integration contract](redesign/ART_DIRECTION.md) · [Rendered evidence](redesign/QA_REPORT.md)
+
 ## Renaissance V5 · 2026-12-13
 
 - First Encounter on `dev` uses Soft Radiance from baseline `8b4087d1dbed008b9c43adb384b676ea124e3b14`. A bounded native-scroll curtain reveals the single, actual Trace to Metal section. Direct chapter links and reduced-motion layouts use normal flow. The approved navbar and adaptive MEMORA mark use their existing presentation.

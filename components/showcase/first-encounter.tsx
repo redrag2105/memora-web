@@ -12,15 +12,15 @@ export function FirstEncounter() {
         </div>
       </div>
       <div className={styles.frame}>
-        <div className={styles.content}>
-          <h1 id="luminous-title" className={styles.title} data-hero-copy>
+        <div className={styles.content} data-curtain-outgoing-copy>
+          <h1 id="luminous-title" className={styles.title}>
             <span className={styles.titleLine}><span data-hero-line>Your story.</span></span>{" "}
             <span className={styles.titleLine}><em data-hero-line>Made tangible.</em></span>
           </h1>
-          <p className={styles.description} data-hero-copy>A touch, a voice, a memory. Made into a ring you can wear.</p>
+          <p className={styles.description}>Your fingerprint. Your voice. A ring unlike any other.</p>
           <StorefrontLink href="/collection" className={styles.action}>Explore the collection <ArrowUpRight size={20} aria-hidden /></StorefrontLink>
         </div>
-        <a href="#capabilities" className={styles.jump}>Discover the engraving <ArrowDown size={17} aria-hidden /></a>
+        <a href="#capabilities" className={styles.jump}>Discover how it’s made <ArrowDown size={17} aria-hidden /></a>
       </div>
     </section>
   );

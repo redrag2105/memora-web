@@ -6,9 +6,10 @@ import { isAccountConsultationEnabled } from "@/server/account/consultation-conf
 import { isGuestConsultationEnabled } from "@/server/guest/config";
 import { AtelierPreview } from "./atelier-preview";
 import { CollectionShowroom } from "./collection-showroom";
-import { EngravingPreview } from "./engraving-preview";
+import { AssemblySection, AssemblyStoryboard } from "./assembly/assembly-section";
 import { FirstEncounter } from "./first-encounter";
 import { FlagshipMotion } from "./flagship-motion";
+import { SilkFold } from "./silk-fold";
 import styles from "./luminous-home.module.css";
 
 const journey = [
@@ -25,20 +26,17 @@ export function LuminousHome() {
       <div className={styles.curtainScene} data-curtain-scene>
         <FirstEncounter />
         <div id="capabilities" role="group" tabIndex={-1} className={styles.traceAnchor} aria-labelledby="engraving-title" />
-        <section className={styles.traceChapter} data-curtain-incoming aria-labelledby="engraving-title">
-          <div className={styles.traceIntro} data-curtain-copy>
-            <h2 id="engraving-title">A trace becomes<br /> a treasure.</h2>
-            <p>A fingerprint. A voice. A moment that belongs to no one else. Move the slider to follow the mark into metal.</p>
-          </div>
-          <EngravingPreview />
-        </section>
+        <AssemblySection />
+        <span className={styles.assemblyEnd} data-assembly-end aria-hidden="true" />
         <svg width="0" height="0" className={styles.curtainDefinition} aria-hidden="true">
           <defs><clipPath id="memora-curtain" clipPathUnits="objectBoundingBox">
-            <path data-curtain-path d="M0 0H1V1H0Z" />
+            <path data-curtain-path d="M0 0H1000V1000H0Z" transform="scale(.001)" />
           </clipPath></defs>
         </svg>
+        <SilkFold />
         <FlagshipMotion />
       </div>
+      <AssemblyStoryboard />
 
       <section id="showroom" className={styles.showroom} aria-labelledby="showroom-title">
         <div className={styles.chapterHead}>

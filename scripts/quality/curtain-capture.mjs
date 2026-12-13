@@ -42,11 +42,12 @@ function uncovered(frame, hero, trace, viewport, region) {
   return Number((tracePixels / identified).toFixed(3));
 }
 
-export async function captureCurtain(page, viewport, base, output) {
+export async function captureCurtain(page, viewport, base, output, version = "v5") {
   const { width, height } = viewport;
   const name = `${width}x${height}`;
-  const result = { name: `v5-${name}`, frames: [], errors: [], checks: [], geometry: [] };
-  const detailed = name === "1440x900" || name === "390x844";
+  const result = { name: version + "-" + name, frames: [], errors: [], checks: [], geometry: [] };
+  const detailed = name === "1440x900" || name === "390x844" || (version === "v6" && name === "1920x1080");
+  const points = version === "v6" ? Array.from({ length: 21 }, (_, index) => index * 5) : stops;
   const hero = page.locator(heroSelector);
   const trace = page.locator(traceSelector);
   const scene = page.locator(sceneSelector);
@@ -74,7 +75,16 @@ export async function captureCurtain(page, viewport, base, output) {
     assert(action.y + action.height <= height + 2);
     result.active = (await scene.getAttribute("data-curtain-active")) !== null;
     if (!detailed) {
-      await frame("start");
+      if (version === "v6" && name === "375x667") {
+        assert.equal(result.active, false);
+        const distance = await page.locator("#capabilities").evaluate((node) => node.getBoundingClientRect().top + scrollY - 84);
+        for (const progress of points) {
+          await page.evaluate((top) => scrollTo({ top, behavior: "instant" }), distance * progress / 100);
+          await page.waitForTimeout(125);
+          await frame("fallback-" + String(progress).padStart(2, "0"));
+        }
+        result.checks.push("Native scroll on the short mobile viewport");
+      } else await frame("start");
       return result;
     }
 
@@ -83,12 +93,12 @@ export async function captureCurtain(page, viewport, base, output) {
     assert(await trace.evaluate((node) => node.inert));
     await trace.locator("[data-trace-stage] img").evaluate((image) => image.decode());
     const travel = await scene.evaluate((el) => el.offsetHeight - el.querySelector("[data-flagship-hero]").offsetHeight);
-    assert(travel >= height * .48 && travel <= height * .8);
+    assert(travel >= height * (version === "v6" ? .46 : .48) && travel <= height * (version === "v6" ? .66 : .8));
     const plate = await trace.locator("[data-trace-stage]").evaluate((el) => el.getBoundingClientRect().toJSON());
     const frames = { forward: [], reverse: [] };
 
-    for (const [direction, points] of [["forward", stops], ["reverse", [...stops].reverse()]]) {
-      for (const progress of points) {
+    for (const [direction, positions] of [["forward", points], ["reverse", [...points].reverse()]]) {
+      for (const progress of positions) {
         await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), Math.ceil(travel * progress / 100));
         await page.waitForTimeout(160);
         const pose = await scene.evaluate((el) => {
@@ -100,6 +110,7 @@ export async function captureCurtain(page, viewport, base, output) {
             sceneHeight: el.offsetHeight,
             clipped: hero.hasAttribute("data-curtain-removed"),
             mask: el.querySelector("[data-curtain-path]").getAttribute("d"),
+            handoff: el.getAttribute("data-curtain-state"),
           };
         });
         result.geometry.push({ direction, progress, ...pose });
@@ -112,8 +123,13 @@ export async function captureCurtain(page, viewport, base, output) {
     assert(result.geometry.every((pose) => Math.abs(pose.traceTop - first.traceTop) < 2));
     assert(new Set(result.geometry.map((pose) => pose.mask)).size >= 11);
     assert(result.geometry.filter((pose) => pose.progress === 100).every((pose) => pose.clipped));
+    if (version === "v6") {
+      assert(result.geometry.filter(({ progress }) => progress === 0).every(({ handoff }) => handoff === "covered"));
+      assert(result.geometry.filter(({ progress }) => progress === 100).every(({ handoff }) => handoff === "revealed"));
+      assert(result.geometry.filter(({ progress }) => progress === 50).every(({ handoff }) => handoff === "revealing"));
+    }
     const [start, end] = [frames.forward[0], frames.forward[100]];
-    result.pixelEvidence = stops.map((progress) => ({
+    result.pixelEvidence = points.map((progress) => ({
       progress,
       forward: uncovered(frames.forward[progress], start, end, viewport),
       reverse: uncovered(frames.reverse[progress], start, end, viewport),
@@ -130,7 +146,7 @@ export async function captureCurtain(page, viewport, base, output) {
     assert(await cta.isVisible());
     result.checks.push("Physical overlap, pixel-confirmed uncovering and reverse reconstruction");
 
-    const chapterLink = hero.getByRole("link", { name: "Discover the engraving" });
+    const chapterLink = hero.getByRole("link", { name: version === "v6" ? "Discover how it’s made" : "Discover the engraving" });
     await chapterLink.click();
     await page.waitForURL("**/#capabilities");
     await page.waitForFunction(() => document.querySelector("[data-flagship-hero]").hasAttribute("data-curtain-removed"));
@@ -157,10 +173,115 @@ export async function captureCurtain(page, viewport, base, output) {
   return result;
 }
 
-export async function recordCurtain(browser, viewport, base, output, fast) {
-  const name = `${viewport.width}x${viewport.height}-${fast ? "fast" : "slow"}`;
-  const result = { name: `v5-video-${name}`, errors: [] };
-  const context = await browser.newContext({ viewport, recordVideo: { dir: output, size: viewport } });
+export async function verifyCurtainHandoff(browser, base, output) {
+  const viewport = { width: 1440, height: 900 };
+  const result = { name: "v6-handoff", errors: [], checks: [], navbar: [] };
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  const active = page.locator(sceneSelector + "[data-curtain-active]");
+  const trace = page.locator(traceSelector);
+  const nav = page.locator("[data-luminous][data-nav-state]");
+  const move = (top) => page.evaluate((value) => scrollTo({ top: value, behavior: "instant" }), top);
+  const curtainEnd = () => page.locator("#capabilities").evaluate((node) => node.offsetTop - 84);
+  const readRadius = async (state, radius) => {
+    await page.waitForFunction(([expected, corners]) => {
+      const node = document.querySelector("[data-luminous][data-nav-state]");
+      return node?.getAttribute("data-nav-state") === expected &&
+        Math.abs(parseFloat(getComputedStyle(node).borderTopLeftRadius) - corners) < .75;
+    }, [state, radius]);
+    result.navbar.push({ state, radius: await nav.evaluate((node) => getComputedStyle(node).borderTopLeftRadius) });
+  };
+  try {
+    await page.goto(base.href);
+    await active.waitFor({ state: "attached" });
+    await readRadius("flat", 0);
+    await move(210);
+    await readRadius("compact", 32);
+    await page.getByRole("button", { name: "Open menu", exact: true }).click();
+    await readRadius("open", 24);
+    await page.keyboard.press("Escape");
+    await readRadius("compact", 32);
+    await page.locator("[data-nav-brand] a, a[data-nav-brand]").first().click();
+    await page.waitForFunction(() => scrollY < 4);
+    await readRadius("flat", 0);
+    result.checks.push("Navbar radii and logo return");
+
+    await move(150);
+    await page.evaluate(() => { location.hash = "capabilities"; });
+    await page.waitForFunction(() => document.querySelector("[data-curtain-state]")?.dataset.curtainState === "revealed");
+    assert.equal(await trace.evaluate((node) => node.inert), false);
+    await page.evaluate(() => { location.hash = "showroom"; });
+    await page.waitForFunction(() => Math.abs(document.querySelector("#showroom").getBoundingClientRect().top - 84) < 5);
+    await page.goBack();
+    await page.waitForURL("**/#capabilities");
+    await page.goForward();
+    await page.waitForURL("**/#showroom");
+    await page.goto(new URL("#capabilities", base).href);
+    await page.reload();
+    await active.waitFor({ state: "detached" });
+    assert.equal(await trace.evaluate((node) => node.inert), false);
+    result.checks.push("Mid-lift hash, Showroom, history and direct Trace reload");
+
+    await page.goto(base.href);
+    await page.reload();
+    await active.waitFor({ state: "attached" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await move(Math.round(await curtainEnd() * .52));
+    await page.waitForFunction(() => document.querySelector("[data-curtain-state]")?.dataset.curtainState === "revealing");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await active.waitFor({ state: "detached" });
+    assert.equal(await trace.evaluate((node) => node.inert), false);
+    result.checks.push("Responsive midpoint and live reduced-motion reset");
+
+    await page.setViewportSize(viewport);
+    await move(0);
+    await trace.evaluate((fixture) => {
+      fixture.removeAttribute("class");
+      fixture.removeAttribute("aria-labelledby");
+      fixture.setAttribute("aria-label", "Generic product chapter");
+      fixture.dataset.curtainReadiness = "pending";
+      fixture.style.cssText = "grid-area:trace;background:#f8f6f1;color:#142b40;min-height:600px;display:grid;place-items:center";
+      const caption = document.createElement("p");
+      caption.textContent = "Generic product poster";
+      fixture.replaceChildren(caption);
+    });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForTimeout(180);
+    assert.equal(await active.count(), 0);
+    assert.equal(await trace.evaluate((node) => node.inert), false);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await trace.evaluate((node) => {
+      node.dataset.curtainReadiness = "poster";
+      node.style.removeProperty("grid-area");
+    });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await active.waitFor({ state: "attached" });
+    const travel = await curtainEnd();
+    await move(Math.ceil(travel * .5));
+    await page.waitForFunction(() => document.querySelector("[data-curtain-state]")?.dataset.curtainState === "revealing");
+    assert.equal(await trace.locator("input, [data-trace-controls], h2").count(), 0);
+    assert.equal(await trace.evaluate((node) => node.inert), true);
+    await page.screenshot({ path: join(output, "porcelain-fixture-midpoint.png") });
+    await move(Math.ceil(travel));
+    await page.waitForFunction(() => document.querySelector("[data-curtain-state]")?.dataset.curtainState === "revealed");
+    assert.equal(await trace.evaluate((node) => node.inert), false);
+    await move(0);
+    await page.waitForFunction(() => document.querySelector("[data-curtain-state]")?.dataset.curtainState === "covered");
+    assert.equal(await trace.evaluate((node) => node.inert), true);
+    result.checks.push("Pending normal flow, generic Porcelain poster, no Trace internals, reversible focus gate");
+  } catch (error) {
+    result.error = error.message;
+  } finally {
+    await context.close();
+  }
+  return result;
+}
+
+export async function recordCurtain(browser, viewport, base, output, fast, { version = "v5", input } = {}) {
+  const name = `${viewport.width}x${viewport.height}-${input ?? (fast ? "fast" : "slow")}`;
+  const result = { name: `${version}-video-${name}`, errors: [] };
+  const context = await browser.newContext({ viewport, hasTouch: input === "touch", recordVideo: { dir: output, size: viewport } });
   const page = await context.newPage();
   try {
     await page.goto(base.href);
@@ -169,7 +290,33 @@ export async function recordCurtain(browser, viewport, base, output, fast) {
     await page.waitForTimeout(1000);
     const cdp = await context.newCDPSession(page);
     await cdp.send("Performance.enable");
-    result.timing = await page.evaluate(async (fast) => {
+    if (input === "wheel" || input === "trackpad") {
+      await page.mouse.move(viewport.width * .72, viewport.height * .53);
+      const delta = input === "wheel" ? 92 : 16;
+      const steps = Math.ceil(viewport.height * .66 / delta);
+      for (let step = 0; step < steps; step += 1) {
+        await page.mouse.wheel(0, delta);
+        await page.waitForTimeout(input === "wheel" ? 220 : 36);
+      }
+      await page.waitForTimeout(550);
+      for (let step = 0; step < steps; step += 1) {
+        await page.mouse.wheel(0, -delta);
+        await page.waitForTimeout(input === "wheel" ? 170 : 32);
+      }
+    } else if (input === "touch") {
+      const x = Math.round(viewport.width * .78);
+      const gesture = async (from, to) => {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from }] });
+        for (let step = 1; step <= 14; step += 1) {
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: Math.round(from + (to - from) * step / 14) }] });
+          await page.waitForTimeout(30);
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await page.waitForTimeout(500);
+      };
+      await gesture(680, 180);
+      await gesture(180, 750);
+    } else result.timing = await page.evaluate(async (fast) => {
       const scene = document.querySelector("[data-curtain-scene]");
       const end = scene.offsetHeight - scene.querySelector("[data-flagship-hero]").offsetHeight;
       const intervals = [];

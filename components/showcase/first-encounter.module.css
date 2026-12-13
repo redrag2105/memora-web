@@ -17,19 +17,23 @@
   pointer-events: none;
 }
 
+.stage { translate: 0 var(--curtain-photo-shift, 0px); }
+.frame { translate: 0 var(--curtain-shift, 0px); }
+
 .campaign {
   position: absolute;
   inset: -14px 0 -6px;
 }
 
 .entrance { position: absolute; inset: 0; transform-origin: 75% 48%; }
-.campaign img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 57% 51%; }
+.campaign img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 61% 49%; }
 .campaign [data-hero-fallback] img { object-position: 76% 50%; }
 .stage::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, #0b1525b0, #0b152575 24%, #0b152544 42%, transparent 64%);
+  background: linear-gradient(0deg, #0b1525, transparent 16%),
+    linear-gradient(90deg, #0b1525b0, #0b152575 24%, #0b152544 42%, transparent 64%);
 }
 
 .frame {
@@ -52,7 +56,7 @@
   font: italic 500 .98em/1.08 var(--luminous-emphasis);
   letter-spacing: -.017em;
 }
-.description { max-width: 400px; margin-top: 23px; color: #dce5ed; font-size: clamp(16px, 1.23vw, 18px); line-height: 1.62; }
+.description { max-width: 425px; margin-top: 24px; color: #dce5ed; font-size: clamp(16px, 1.23vw, 18px); line-height: 1.62; }
 .content .description { text-wrap: balance; }
 .action, .jump { display: inline-flex; align-items: center; font-weight: 650; pointer-events: auto; }
 .action {
@@ -62,7 +66,7 @@
   width: min(260px, 100%);
   margin-top: 25px;
   padding: 11px 23px;
-  border-radius: 3px;
+  border-radius: 5px;
   color: var(--luminous-ocean);
   background: var(--luminous-porcelain);
   font-size: 16px;
@@ -73,10 +77,11 @@
 .action:hover svg { translate: 4px -2px; }
 .jump {
   position: absolute;
-  inset: auto auto 19px var(--luminous-gutter);
+  inset: auto auto 34px var(--luminous-gutter);
   gap: 13px;
   min-height: 44px;
   font-size: 14px;
+  font-weight: 600;
   color: var(--luminous-glacier);
 }
 .jump:hover { text-decoration: underline; text-underline-offset: .3em; }
@@ -85,7 +90,7 @@
 @media (max-width: 900px) {
   .hero { --stage-height: max(625px, 100svh); }
   .stage { height: clamp(365px, 64svh, 610px); }
-  .campaign img { object-position: 51% 39%; }
+  .campaign img { object-position: 52% 43%; }
   .stage::after { background: linear-gradient(0deg, #0b1525 0%, #0b1525b0 13%, transparent 39%); }
   .frame { align-content: end; padding: clamp(333px, 53svh, 490px) clamp(20px, 5vw, 40px) 20px; }
   .content { max-width: 540px; }

@@ -57,6 +57,8 @@ const surfaceGradient = /* glsl */ `
   varying vec2 vMemoraEngravingUv;
   uniform sampler2D memoraGroove;
   uniform float memoraDepthUv;
+  uniform float memoraEngravingEdge;
+  uniform float memoraEngravingContrast;
 
   vec3 memoraSurfaceGradient( vec2 texelSlope, vec3 surfaceNormal ) {
     vec3 px = dFdx( -vViewPosition );
@@ -85,10 +87,13 @@ export function bindStudioRelief(mesh: Mesh) {
   material.color = base.color;
   const groove = { value: null as DataTexture | null };
   const depth = { value: 0 };
-  material.customProgramCacheKey = () => "memora-studio-recessed-v2";
+  const edge = { value: 1.04 }, contrast = { value: 0.18 };
+  material.customProgramCacheKey = () => "memora-studio-recessed-v3";
   material.onBeforeCompile = (shader) => {
     shader.uniforms.memoraGroove = groove;
     shader.uniforms.memoraDepthUv = depth;
+    shader.uniforms.memoraEngravingEdge = edge;
+    shader.uniforms.memoraEngravingContrast = contrast;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vMemoraEngravingUv;")
       .replace("#include <uv_vertex>", "#include <uv_vertex>\nvMemoraEngravingUv = uv;");
@@ -96,11 +101,13 @@ export function bindStudioRelief(mesh: Mesh) {
       .replace("#include <common>", `#include <common>\n${surfaceGradient}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
         vec3 engravingSample = texture2D( memoraGroove, vMemoraEngravingUv ).rgb;
-        diffuseColor.rgb *= 1.0 - 0.18 * engravingSample.b;
+        float engravingReveal = 1.0 - smoothstep( memoraEngravingEdge - 0.025, memoraEngravingEdge, vMemoraEngravingUv.x );
+        engravingSample.b *= engravingReveal;
+        diffuseColor.rgb *= 1.0 - memoraEngravingContrast * engravingSample.b;
         roughnessFactor = mix( roughnessFactor, min( 1.0, roughnessFactor + 0.26 ), engravingSample.b );
       `)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-        vec2 engravingSlope = ( engravingSample.rg * 255.0 - ${neutralSlope}.0 ) / 127.0;
+        vec2 engravingSlope = ( engravingSample.rg * 255.0 - ${neutralSlope}.0 ) * engravingReveal / 127.0;
         vec3 engravingGradient = memoraSurfaceGradient( engravingSlope, nonPerturbedNormal );
         normal = normalize( normal - engravingGradient );
       `)
@@ -112,6 +119,10 @@ export function bindStudioRelief(mesh: Mesh) {
   };
   let disposed = false;
   return {
+    reveal(uvEdge: number, inkContrast: number) {
+      edge.value = uvEdge;
+      contrast.value = inkContrast;
+    },
     apply(texture: DataTexture, depthUv: number) {
       if (disposed) return;
       groove.value = texture;

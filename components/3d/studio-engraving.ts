@@ -205,5 +205,5 @@ export async function makeStudioEngraving(svg: string, surface: Surface, signal:
   signal.throwIfAborted();
   const texture = engravingReliefTexture(pixels, textureSize, textureSize);
   const depthUv = engravingDepthUv(surface.mmPerUvUnit, Math.min(fit.width, fit.height) * surface.mmPerUvUnit);
-  return { reason: undefined, texture, depthUv, dispose: () => texture.dispose() };
+  return { reason: undefined, texture, depthUv, footprint: fit, dispose: () => texture.dispose() };
 }
