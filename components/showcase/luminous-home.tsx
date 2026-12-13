@@ -38,13 +38,7 @@ export function LuminousHome() {
       </div>
       <AssemblyStoryboard />
 
-      <section id="showroom" className={styles.showroom} aria-labelledby="showroom-title">
-        <div className={styles.chapterHead}>
-          <h2 id="showroom-title">Find your form.</h2>
-          <StorefrontLink href="/collection" className={styles.textLink}>View all collections <ArrowUpRight size={17} aria-hidden /></StorefrontLink>
-        </div>
-        <CollectionShowroom />
-      </section>
+      <CollectionShowroom />
 
       <section id="atelier" className={styles.atelier} aria-labelledby="atelier-title">
         <div className={styles.atelierCopy}>

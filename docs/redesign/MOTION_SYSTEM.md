@@ -40,6 +40,8 @@ Use `app/motion.css` for CSS and `lib/motion.ts` for TypeScript. Keep press scal
 
 ## Patterns
 
+Chapter III starts inside the sticky assembly score, then continues in normal document flow. The same score publishes the handoff to the actual showroom. Raw scroll, settled score, 3D model pose and exhibit masks own separate properties. Use the art wrapper for the directional reveal, the inner image for hover scale, and the label for direct navigation. Leave product images and links usable in their static layout for reduced motion, keyboard, touch and loading failure.
+
 - Use the existing shared slots (`button`, `dialog-content`, `sheet-content`, `select-content`, and similar). Keep the primitive's state and focus behavior, and define motion through the slot styles. Radix controls its own focus and scroll lock. Use `useDialogScrollLock(open)` for the custom menu or a custom modal with a separate focus owner. The shared lock supports overlap and a Lenis instance created during an open lock.
 - Use `StorefrontLink` for route changes and ordinary destination anchors for meaningful same-page scroll. Leave route forms and actions stable during loading, retain useful content, render the actual async state and use matched skeleton dimensions. Set `data-loading-region` and `data-loaded-region` on discovery content when crossfading a known region.
 - Keep the scroll handler lightweight and scoped. Design rails use native overflow and proximity snap. Canvas and inner scroll regions own only their gestures. Preserve browser zoom and keyboard movement.

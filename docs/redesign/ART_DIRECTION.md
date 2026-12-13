@@ -174,3 +174,20 @@ The hero has a photographic product plane, a gradient for text legibility, and s
 | `public/showcase/memory-handover.webp` | Digital Memory handoff | Existing `ring-finished.png` optimized as a WebP. The navy tray and hands bring the last scene back to the person receiving the ring. |
 
 Campaign and engraving samples are illustrative. The ring renders in product detail and Studio depend on published catalog assets. The new homepage requires no additional backend endpoint, privacy permission or public data write.
+## Chapter III · The Gallery of Identities
+
+The homepage showroom follows Chapter II's delivery exit with three rooms. At 1440 px the grid gives seven columns to Aurelia and five to a stacked pair. Aurelia occupies a warm stone hall with a large Signet and an open product label below it. Nocturne puts the Bar ring in a Deep Ocean recess with a side-set label. Roseraie places the Bypass ring on a rounded stone plinth against Rose Mist. At phone widths the exhibits form a vertical sequence with their own crops and the same direct collection links.
+
+Manrope carries “Find your” at 680 weight and approximately 85 px at 1440 px. Newsreader italic carries “form.” at 500 weight. The type scales down to approximately 42 px at 390 px. The Glacier floor bridges Chapter II and the gallery. The closing row leads into the existing Porcelain Atelier through normal document flow.
+
+| Exhibit | Verified product | Published finish and variant | Campaign art |
+| --- | --- | --- | --- |
+| Aurelia | Signet Fingerprint Classic, `SIGNET_002_FP` | Yellow Gold 18K, `4a6c71db-779a-4183-833e-06e4da3c2181` | Warm angled daylight, rectangular stone hall, three-quarter orthographic view |
+| Nocturne | Bar Soundwave Edition, `BAR_001_SW` | White Gold 18K, `fdc2800e-9cb4-414c-b1c3-632d12487b27` | Cool directional light, stepped stone and a dark recess |
+| Roseraie | Bypass Soundwave Edition, `BYPASS_001_SW` | Rose Gold 18K, `1651b29e-318b-4df2-ac05-e79923f83373` | Warm pink light, cylindrical stone plinth and diagonal architecture |
+
+All nine WebPs come from the published GLBs at mapping version 1.0. The render script records exact asset keys, geometry hashes, camera vectors, framing and byte sizes. The overview triplet is approximately 56 kB, the mobile triplet 39 kB, and the optional details 60 kB. The render preserves the authored shape, mount and round stone meshes. The matching slots accept a round catalog option, and the campaign does not label a stone species, carat, engrave state or configured price. The architecture and lighting are authored campaign art. [Asset report](../../../memora-renaissance-evidence/chapter-iii/assets.json)
+
+The gallery uses the existing published membership and exact material/variant checks. An authored campaign image requires a matching template, asset key and mapping version. A changed campaign can resolve to a verified catalog photograph. A verified collection with no media retains its linked exhibit, and the availability surface keeps the Collection entry visible during a catalog outage.
+
+Chapter II still owns departure and the handoff to the real gallery. The wheels follow traveled distance as the van arcs to the right. The architectural edge rises from the left while the van clears the right side. The main heading resolves once the edge passes it. The display rooms add bounded directional image reveals and decode the corresponding macro after key focus or pointer inspection.

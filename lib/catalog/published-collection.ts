@@ -26,10 +26,11 @@ export function isCollectionChapter(id: string): id is keyof typeof codeByChapte
 export type PublishedCollectionPieces =
   | { state: "ready"; material: PublicCatalogMaterial; matches: PublicRingTemplate[]; uncheckedCount: number }
   | { state: "unmapped" }
-  | { state: "unavailable" };
+  | { state: "unavailable"; reason?: "no-published-designs" };
 
 export async function readPublishedCollectionPieceMaterial(
   id: string, ring: PublicRingTemplate, read: (path: string) => Promise<unknown>,
+  expected?: { variantId: string; materialCode: PublicCatalogMaterial["materialCode"] },
 ) {
   const code = isCollectionChapter(id) && codeByChapter[id];
   if (!code) return { state: "unmapped" as const };
@@ -42,7 +43,10 @@ export async function readPublishedCollectionPieceMaterial(
     const member = collection.templates.find(({ templateId, templateCode }) => templateId === ring.id && templateCode === ring.templateCode);
     if (!member) return { state: "unmapped" as const };
     const [variants, materials] = await Promise.all([readPublicRingVariants(ring.id, read), listPublicCatalogMaterials(read)]);
-    const material = materials.find(({ id }) => variants.some((variant) => variant.materialId === id && member.variantIds.includes(variant.id)));
+    const material = materials.find(({ id, materialCode }) =>
+      (!expected || expected.materialCode === materialCode) &&
+      variants.some((variant) => variant.materialId === id && member.variantIds.includes(variant.id) &&
+        (!expected || variant.id === expected.variantId)));
     return material ? { state: "ready" as const, material } : { state: "unmapped" as const };
   } catch (error) {
     return error instanceof Error && "status" in error && error.status === 404 ? { state: "unmapped" as const }
@@ -69,6 +73,7 @@ export async function readPublishedCollectionPieces(
     if (collection.code !== code || new Set(collection.templates.map(({ templateId }) => templateId)).size !== collection.templates.length) {
       return { state: "unavailable" };
     }
+    if (!collection.templates.length) return { state: "unavailable", reason: "no-published-designs" };
     const outcomes = await Promise.allSettled(templates.flatMap((ring) => {
       const member = collection.templates.find(({ templateId, templateCode }) => templateId === ring.id && templateCode === ring.templateCode);
       if (!member) return [];

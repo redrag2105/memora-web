@@ -3,7 +3,7 @@
 import { Component, lazy, Suspense, useCallback, useRef, useState, type ReactNode } from "react";
 import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
 import { homeScrollProfile } from "@/lib/motion";
-import { assemblyNotes, assemblyPacing, assemblyPhase, assemblyPhases, showroomRevealProgress, type AssemblyNote } from "./assembly-score";
+import { assemblyNotes, assemblyPacing, assemblyPhase, assemblyPhases, showroomRevealProgress, showroomRevealStart, type AssemblyNote } from "./assembly-score";
 import type { AssemblyModels } from "./assembly-models";
 import type { AssemblyFrame, ScreenFootprint } from "./assembly-stage";
 import styles from "./assembly.module.css";
@@ -176,6 +176,7 @@ export function AssemblySection() {
       const end = () => start() + (stickyEnd() - start()) / showroomRevealProgress;
       scene.setAttribute("data-assembly-active", "");
       const score = { pose: 0, scroll: 0 };
+      let raw = 0;
       const paint = () => {
         const progress = score.pose;
         const index = assemblyPhase(progress);
@@ -184,11 +185,9 @@ export function AssemblySection() {
         surface.style.setProperty("--glacier-amount", String(gsap.utils.clamp(0, 1, (progress - .866) / .134)));
         surface.style.setProperty("--heading-amount", String(1 - smooth((score.scroll - .082) / .073)));
         surface.style.setProperty("--disclosure-amount", String(1 - smooth((score.scroll - .947) / .041)));
-        const reveal = smooth((score.scroll - .955) / .033);
+        const reveal = raw >= 1 ? 1 : smooth((score.scroll - showroomRevealStart) / (showroomRevealProgress - showroomRevealStart));
         if (showroom) {
           showroom.style.setProperty("--showroom-entry", String(reveal));
-          const coveredByDeparture = score.scroll > .955 && score.scroll < showroomRevealProgress;
-          if (showroom.inert !== coveredByDeparture) showroom.inert = coveredByDeparture;
         }
         surface.dataset.assemblyProgress = progress.toFixed(4);
         surface.dataset.assemblyScroll = score.scroll.toFixed(4);
@@ -204,7 +203,8 @@ export function AssemblySection() {
         scrollTrigger: {
           id: "memora-art-of-becoming", trigger: scene,
           start, end, scrub: homeScrollProfile().assemblyScrub, invalidateOnRefresh: true,
-          onRefresh: () => { measure(); paint(); },
+          onUpdate: ({ progress }) => { raw = progress; surface.dataset.assemblyRaw = progress.toFixed(4); },
+          onRefresh: ({ progress }) => { raw = progress; measure(); paint(); },
         },
       });
       assemblyPacing.slice(1).forEach(([scroll, pose], index) => {
@@ -283,7 +283,7 @@ export function AssemblySection() {
         surface?.style.removeProperty("--heading-amount");
         surface?.style.removeProperty("--disclosure-amount");
         showroom?.style.removeProperty("--showroom-entry");
-        if (showroom) showroom.inert = false;
+        surface?.removeAttribute("data-assembly-raw");
         hideNote();
         delete sharedFrame.readout;
         lastPhase.current = 0;
@@ -346,7 +346,7 @@ export function AssemblySection() {
             if (node) annotations.current.set(id, node);
             else annotations.current.delete(id);
           }}>
-            <strong className={styles.noteTitle}>{title}</strong><p>{copy}</p>
+            <strong className={styles.noteTitle}>{title}</strong>{copy && <p>{copy}</p>}
           </div>
         ))}
         <p className={styles.disclosure}>Illustrative design journey · Sample traces</p>

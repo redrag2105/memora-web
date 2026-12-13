@@ -1,5 +1,11 @@
 # Flagship V2 · API handoff
 
+## Chapter III · Public collection and media coverage
+
+The public list and collection detail verify Aurelia, Nocturne and Roseraie. Each has five published templates and complete membership verification in the 2026-12-13 capture. No `LAVENDER`/Lumiere mapping is present in the storefront adapter. The current showroom therefore presents three published groups. To publish Lumiere, supply the public collection code, active member templates and their assigned variants in the existing collection endpoints. Once verified, map the chapter, confirm its destination and render its representative asset. [Catalog capture](../../../memora-renaissance-evidence/chapter-iii/catalog.json)
+
+The selected Nocturne Bar publishes generic gallery images and the selected Roseraie Bypass has no gallery images. The homepage uses their validated GLBs and collection-specific finishes. A durable model mapping revision should change when the geometry associated with the asset key changes. That lets the existing catalog projection retire older campaign renders. Keep lighting and architectural art in the frontend. The product API already supplies the template, variant and model identity required here.
+
 ## Chapter II · Published preview dimensions
 
 The Catalog Studio BFF provides both published models, the finish variants and mapped anchors. The public engraving-sample route provides the artwork.

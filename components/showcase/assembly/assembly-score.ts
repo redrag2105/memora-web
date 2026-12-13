@@ -28,6 +28,7 @@ export const assemblyPacing = [
 ] as const;
 
 export const showroomRevealProgress = .988;
+export const showroomRevealStart = .951;
 
 export const assemblyNotes = [
   { id: "blank", start: .020, inBy: .044, fade: .074, end: .101, title: "The blank form", copy: "Polished metal, ready to make personal.", dock: "right" },
@@ -37,6 +38,7 @@ export const assemblyNotes = [
   { id: "ring-seat", start: .732, inBy: .754, fade: .798, end: .817, title: "Seated in velvet", copy: "The finished Signet rests inside the box.", dock: "left" },
   { id: "latch", start: .826, inBy: .839, fade: .859, end: .874, title: "Ready to give", copy: "The lid closes over the finished ring.", dock: "right" },
   { id: "cargo", start: .896, inBy: .924, fade: .939, end: .954, title: "Ready to go", copy: "The box enters through the rear door.", dock: "left" },
+  { id: "departure", start: .954, inBy: .959, fade: .970, end: .979, title: "On its way to you", copy: "", dock: "left" },
 ] as const;
 
 export type AssemblyNote = (typeof assemblyNotes)[number];

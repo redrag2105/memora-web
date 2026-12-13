@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Renaissance Chapter III · 2026-12-13
+
+- The homepage showroom presents Aurelia, Nocturne and Roseraie as architectural exhibits. Each uses an offline render of a published model and an active finish. The homepage resolves the catalog on the server and links directly to existing collection routes.
+- Chapter II's departure opens the actual Glacier gallery. Showroom scroll, keyboard and touch stay native, and the closing row leads into the existing Digital Atelier. [Art and assets](redesign/ART_DIRECTION.md#chapter-iii--the-gallery-of-identities) · [Browser and catalog QA](redesign/QA_REPORT.md#chapter-iii--the-gallery-of-identities)
+
 ## Customer Web Global Motion · 2026-12-13
 
 - The root layout applies four motion policies. Home and discovery use one Lenis wheel owner with native touch. Studio, forms, account and transaction routes use native scrolling. Collection chapters and the design rail share the document with the rest of the page.

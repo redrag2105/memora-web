@@ -1,5 +1,7 @@
 # Renaissance skill routing
 
+Chapter III uses Scroll Craft and GSAP ScrollTrigger to continue the delivery score into the actual gallery, then return to native document flow. Awwwards, Taste and Impeccable guide the asymmetric exhibition and responsive art direction. Three.js lighting, materials and asset guidance drive the offline renders from the verified GLBs. Browser, accessibility and performance workflows check continuous motion, direct navigation, media and static fallbacks.
+
 Global Motion uses Scroll Craft to compare desktop wheel physics against native touch and identify where scene timing belongs. GSAP React, ScrollTrigger, Timeline and Performance guide context ownership, reversible scores and the reusable velocity tween. Impeccable, Taste and Awwwards guide the rendered distinction between scene-led Home, product discovery and task-led Studio. Browser testing, accessibility, DevTools, LCP and memory skills guide the route, focus, frame and lifecycle tests. The existing Three.js model and published catalog remain the authority for Studio and product fit.
 
 V7 applies Scroll Craft to an anticipation, contact and hold score. GSAP drives deterministic poses and the shared navigation geometry. Three.js geometry, materials and lighting inform the measured seat, separate loading lane and three catalog-model lighting studies. R3F demand rendering and the browser performance, accessibility and visual review workflows verify the rendered handoff and fallback.

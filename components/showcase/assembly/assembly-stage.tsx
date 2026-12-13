@@ -28,7 +28,7 @@ const ease = (p: number, start: number, end: number) => {
 };
 const vanAt = new Vector3(1.72, 0, -.40);
 const road = new CatmullRomCurve3([
-  vanAt, new Vector3(2.5, 0, -.40), new Vector3(4.65, 0, .07), new Vector3(7.4, 0, .78), new Vector3(13.2, 0, 1.54),
+  vanAt, new Vector3(2.5, 0, -.40), new Vector3(4.65, 0, .19), new Vector3(7.4, 0, 1.12), new Vector3(13.2, 0, 2.55),
 ]);
 const entrance = new Vector3(7.6, 0, -.40);
 const focus = new Vector3(), sight = new Vector3(), world = new Vector3(), direction = new Vector3();
@@ -192,7 +192,7 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
     const depth = mix(5.3, 6.0, pack);
     const boxReveal = ease(p, .650, .725);
     const closedBox = ease(p, .772, .813) * (1 - vanEntry);
-    const wide = .77 * second * (1 - out) + .90 * boxReveal * (1 - pack) + 1.55 * pack;
+    const wide = .77 * second * (1 - out) + .90 * boxReveal * (1 - pack) + 1.55 * pack + .28 * ease(p, .884, .928);
     const macro = ease(p, .307, .415) * (1 - ease(p, .451, .493));
     const cargoAngle = ease(p, .831, .858) * (1 - ease(p, .885, .931));
     const viewSpan = mobile ? (3.19 + wide - .36 * macro - .41 * stoneRoom + .30 * cargoAngle) / (size.width / size.height)
@@ -255,6 +255,11 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
           subject = vanObject;
           bounds = vanFootprint;
           vanObject.localToWorld(world.set(-1.56, .70, .12));
+          break;
+        case "departure":
+          subject = vanObject;
+          bounds = vanFootprint;
+          vanObject.localToWorld(world.set(-.85, .47, .69));
           break;
       }
       world.project(camera);
