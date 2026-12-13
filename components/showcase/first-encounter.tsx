@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUpRight } from "lucide-react";
 import { StorefrontLink } from "@/components/ui/storefront-link";
-import { FlagshipHeroImage, FlagshipMotion } from "./flagship-motion";
+import { FlagshipHeroImage } from "./flagship-motion";
 import styles from "./first-encounter.module.css";
 
 export function FirstEncounter() {
@@ -13,14 +13,15 @@ export function FirstEncounter() {
       </div>
       <div className={styles.frame}>
         <div className={styles.content}>
-          <p className={styles.eyebrow}>Personal by design</p>
-          <h1 id="luminous-title" className={styles.title}>Your story. <em data-hero-accent>Made tangible.</em></h1>
-          <p className={styles.description}>A touch, a voice, a memory. Made into a ring you can wear.</p>
+          <h1 id="luminous-title" className={styles.title} data-hero-copy>
+            <span className={styles.titleLine}><span data-hero-line>Your story.</span></span>{" "}
+            <span className={styles.titleLine}><em data-hero-line>Made tangible.</em></span>
+          </h1>
+          <p className={styles.description} data-hero-copy>A touch, a voice, a memory. Made into a ring you can wear.</p>
           <StorefrontLink href="/collection" className={styles.action}>Explore the collection <ArrowUpRight size={20} aria-hidden /></StorefrontLink>
         </div>
         <a href="#capabilities" className={styles.jump}>Discover the engraving <ArrowDown size={17} aria-hidden /></a>
       </div>
-      <FlagshipMotion />
     </section>
   );
 }

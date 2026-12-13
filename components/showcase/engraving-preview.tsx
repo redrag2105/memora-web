@@ -41,7 +41,7 @@ export function EngravingPreview() {
         </div>
         {!objectUnavailable && <div className={styles.traceStageLabel} aria-hidden="true">{label}</div>}
       </div>
-      <div className={styles.traceControls}>
+      <div className={styles.traceControls} data-trace-controls>
         <fieldset className={styles.modeChoices}>
           <legend className="sr-only">Engraving example</legend>
           {samples.map((choice) => (

@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Renaissance V5 · 2026-12-13
+
+- First Encounter on `dev` uses Soft Radiance from baseline `8b4087d1dbed008b9c43adb384b676ea124e3b14`. A bounded native-scroll curtain reveals the single, actual Trace to Metal section. Direct chapter links and reduced-motion layouts use normal flow. The approved navbar and adaptive MEMORA mark use their existing presentation.
+- [Art direction](redesign/ART_DIRECTION.md) covers the imagery and curtain score. [Browser QA](redesign/QA_REPORT.md) links both scroll directions, videos, measured reveal coverage and remaining environment limits.
+
 ## Renaissance V4 · 2026-12-13
 
 - First Encounter on `dev` uses the Warm Luminous Luxury campaign based on `d1d9c4794a036bbb3b7965a83b5f0148591b75ed`. The native Silk Reveal enters the existing Trace to Metal chapter directly. The navbar uses its original rounded geometry and the official adaptive MEMORA artwork.

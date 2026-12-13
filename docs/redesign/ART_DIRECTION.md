@@ -1,5 +1,22 @@
 # Renaissance · Luminous Identity
 
+## V5 · Soft Radiance
+
+First Encounter uses a gently smiling portrait, champagne silk and a visible gold signet on the right. Navy silk continues across the left reading area. The two headline lines retain Manrope and Newsreader. The display group puts the description and the Collection link directly below them. Phone photography reframes the same campaign concept around the smile, hand and ring, with copy below the photo. The editorial comparison used the saved V4 scroll recording and the earlier Soft Human study, which informed the expression and warm light.
+
+| Asset | Art direction and delivery |
+| --- | --- |
+| `public/showcase/v5-soft-radiance.webp` | ImageGen landscape with a real-texture portrait, relaxed hand by the face, warm signet and champagne silk. An ImageGen retouch increased the readability of the signet. 1536 × 1024, 56 KB. |
+| `public/showcase/v5-soft-radiance-mobile.webp` | Independently composed portrait from the same visual reference, with its own localized jewelry retouch. 800 × 1200, 52 KB. |
+
+The WebPs contain campaign art only. The previous V4 hand portraits were retired. The existing menu detail still serves the rounded storefront navbar. The silver signet remains the real Trace to Metal demonstration. It is presented as a separate chapter from the campaign's conceptual gold ring.
+
+### Curtain score
+
+The hero and the actual Trace section share one sticky grid area. The native scroll range is 68% of the viewport on desktop and 52% on supported portrait layouts. The initial hero is fully readable, and its opening settles the photograph and reveals the two headline lines over about one second. The photo stays framed through the midpoint of the curtain. An asymmetric SVG crop then carries the full image upward along with the retreating edge. The incoming chapter uses Glacier-influenced illumination within its own blue composition.
+
+At about 15% the lower edge reveals the actual Trace surface. By 35% the product stage is partially exposed. At 50% the curtain splits the visible area between the two chapters. Around 75% the engraving example dominates as the portrait clears the edge. At completion the hero leaves the interaction plane and the sticky pair releases into normal document scroll. One instance of Trace owns the Fingerprint, SoundWave and range controls. The jump target maps to complete reveal in the enhanced scene, and direct links, reduced motion and short viewports use the normal-flow chapter.
+
 ## V4 · Warm Luminous Luxury
 
 Starting from `d1d9c4794a036bbb3b7965a83b5f0148591b75ed`, First Encounter uses **The Intimacy of Touch**. In the rendered Soft Human study, the smile adds warmth and the face draws the eye first. In the selected study, the hands express the relationship while the champagne-gold signet is the brightest, sharpest point. A single continuous navy silk setting gives the left-hand copy room and connects the artwork to the section edge. Manrope and Newsreader, the official MEMORA lockup and the Luminous palette carry through the hero and menu.
