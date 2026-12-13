@@ -40,14 +40,7 @@ export function LuminousHome() {
 
       <CollectionShowroom />
 
-      <section id="atelier" className={styles.atelier} aria-labelledby="atelier-title">
-        <div className={styles.atelierCopy}>
-          <h2 id="atelier-title">Designed<br /> around you.</h2>
-          <p>Explore form, material and the details that make a ring yours. Ring Studio lets you configure the options available for the design you choose.</p>
-          <StorefrontLink href="/collection" className={styles.textLink}>Find a design for Studio <ArrowUpRight size={17} aria-hidden /></StorefrontLink>
-        </div>
-        <AtelierPreview />
-      </section>
+      <AtelierPreview />
 
       <section id="journey" className={styles.journey} aria-labelledby="journey-title">
         <h2 id="journey-title">From your idea to your ring.</h2>

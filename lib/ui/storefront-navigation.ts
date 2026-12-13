@@ -37,6 +37,12 @@ export function storefrontNavSection(pathname: string) {
   return pathname;
 }
 
+export function usesLuminousNavbar(pathname: string) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  return storefrontPolicy(path).navbar !== "none" &&
+    (path === "/" || /^\/collection(?:\/[^/]+){0,2}$/.test(path));
+}
+
 export function storefrontFooterDestination(href: string, landing: boolean) {
   if (href === "#atelier") return "/about";
   if (!landing && href === "#capabilities") return "/collection";

@@ -19,13 +19,21 @@
     linear-gradient(134deg, #eee8de -5%, #f8f6f1 57%, #e9e5de 107%);
 }
 
-.glacier, .canvas, .leader, .poster { position: absolute; inset: 0; pointer-events: none; }
+.glacier, .canvas, .poster { position: absolute; inset: 0; pointer-events: none; }
 .glacier { background: var(--luminous-glacier); opacity: var(--glacier-amount); }
 .canvas { visibility: hidden; }
 .chapter[data-assembly-live] .canvas { visibility: visible; }
 .chapter[data-assembly-live] .poster { visibility: hidden; }
-:global([data-curtain-state="revealing"]) > .chapter[data-assembly-live] .canvas { visibility: hidden; }
-:global([data-curtain-state="revealing"]) > .chapter[data-assembly-live] .poster { visibility: visible; }
+.posterCaption {
+  position: absolute;
+  z-index: 1;
+  inset: auto auto max(46px, 8svh) var(--gutter);
+  max-width: min(65vw, 290px);
+  padding: .7rem 1rem;
+  background: var(--luminous-porcelain);
+}
+.posterCaption strong { display: block; font: italic 500 1.65rem/1.1 var(--luminous-emphasis); }
+.posterCaption p { margin-top: .35rem; font-size: .875rem; }
 .poster {
   background-size: min(66vw, 850px) auto;
   background-position: center 51%;
@@ -75,8 +83,19 @@
   visibility: hidden;
   pointer-events: none;
 }
-.chapter[data-assembly-live] .annotation[data-active],
-.chapter[data-assembly-live] .leader[data-active] { visibility: visible; }
+.chapter[data-assembly-live] .annotation[data-active] { visibility: visible; }
+.annotation::before {
+  content: "";
+  display: block;
+  width: 30px;
+  height: 1.5px;
+  margin-bottom: 12px;
+  border-radius: 2px;
+  background: #8c6d4b;
+  opacity: var(--note-mark, 0);
+  scale: var(--note-mark, 0) 1;
+  transform-origin: left;
+}
 .noteTitle { display: block; margin: 0 0 8px; }
 .chapter .noteTitle, .storyboard .noteTitle {
   font: italic 500 clamp(27px, 2.2vw, 34px)/1.07 var(--luminous-emphasis);
@@ -93,11 +112,6 @@
   font-size: 11px;
   letter-spacing: .03em;
 }
-.leader { width: 100%; height: 100%; visibility: hidden; z-index: 1; }
-.leader path { fill: none; stroke: #805d3a; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
-.leader path:first-child { stroke-dasharray: 1; stroke-dashoffset: 1; }
-.leader .tip { opacity: var(--arrow-tip, 0); }
-.chapter:not([data-assembly-live]) .leader { display: none; }
 
 .storyboard {
   margin: 0;
@@ -125,7 +139,8 @@
   .chapter .heading h2 { font-size: clamp(31px, 8.6vw, 37px); }
   .poster { background-size: min(112vw, 700px) auto; }
   .poster[data-foundation] { background-image: url("/showcase/assembly/form-mobile.webp"); background-size: 100% auto; }
-  .annotation { width: min(201px, 51vw); }
+  .annotation { width: min(218px, calc(100vw - 48px)); }
+  .annotation::before { width: 24px; margin-bottom: 9px; }
   .chapter .noteTitle { font-size: 24px; }
   .annotation p { font-size: 14px; }
   .disclosure { left: 20px; }

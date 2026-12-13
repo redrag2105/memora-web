@@ -5,7 +5,7 @@ Source baseline is `13b523a93e1f2204b57bc975d06b637410e2d34f`. Routes originate 
 | Route group | Presentation | Business ownership and QA needs |
 | --- | --- | --- |
 | `/` | `components/showcase/luminous-home.tsx`, `engraving-preview.tsx` and Luminous CSS. Navbar uses the existing shell and state machine. The legacy `components/landing/landing-shell.tsx` leaves the homepage entry point. | Server-rendered campaign. Range and radios own local UI state only. Retain `#capabilities`, `#journey`, `#memory`, `#atelier`, `#contact` and the orders entry. |
-| `/collection`, `/collection/[id]`, `/collection/[id]/[productId]` | Collection chapter list, native horizontal design rail, and product components under `components/collection/`. | Published collection mappings and price remain in `lib/catalog/published-collection.ts` and Gateway reads. Use issued template IDs for live detail and Studio QA. |
+| `/collection`, `/collection/[id]`, `/collection/[id]/[productId]` | The Anthology Cabinet links to chapter anchors in document flow. Chapter CTAs open the existing Salon and its design grid. Product Detail retains its components and shares Luminous navigation. | Published collection membership comes from `lib/catalog/published-collection.ts`. The server exhibition projection selects verified media. Product pricing and Studio read through the existing catalog and Gateway adapters. |
 | `/design/[productId]`, `/design/edit/[draftId]`, `/design/shared` | Published Ring Designer, review and continuation. | Property choices, models, prices and draft revision retention use the catalog adapters. Shared design requires the existing link contract. |
 | `/cart`, `/checkout` | Customer Cart and focused checkout. | Exact draft IDs, checkout review, privacy and PayOS remain Gateway-owned. Compare authenticated and verified guest fixtures. |
 | `/profile`, `/profile/guest-orders`, `/forgot-password`, `/account/reset-password`, `/auth/error` | Identity, account entry and guest verification. | Keep approved redirects, PKCE, OTP, safe intended destination and session renewal. |
@@ -16,6 +16,12 @@ Source baseline is `13b523a93e1f2204b57bc975d06b637410e2d34f`. Routes originate 
 | `/experts`, `/demo`, `/product/[productId]`, `/collection/catalog`, `/collection/guest-cart`, `/account`, `/account/orders`, `/auth/callback`, `/reset-password`, `/memory/redeem` | Compatibility entries and route handlers. The final destination owns its motion policy. | Verify the redirect or safe destination using public inputs. Issued query parameters and protected receipts require authorized test data. |
 
 The motion audit and route coverage are recorded in [milestone QA](QA_REPORT.md). [Motion policies and ownership](MOTION_SYSTEM.md) cover allowed scroll behavior, overlays and shared feedback.
+
+### Cabinet and Salon source audit
+
+The brief named `2f0a77d` as the reviewed baseline. The actual `dev` checkout was at `d0ff574` with staged and in-progress Homepage and shared motion work. The captured Cabinet entry still mounted `CollectionSplitSlider`; the Salon used the older masthead and `DesignCoverflowCarousel`. The new route entry points bypass both legacy animation trees. They share `CabinetReserve` and the Salon skeleton with the existing pending-route owner. The compatibility redirect, Product Detail and public Studio stay on their existing entry points.
+
+The catalog path runs from the route through [the exhibition projection](../../server/catalog/collection-exhibition.ts), [the published collection resolver](../../lib/catalog/published-collection.ts) and the [public API adapter](../../lib/memora-public-api.ts). The renderer uses the validated GLB, variant and compatible stone layout offline. The public ring canvas, pointer controls, asset normalization, gemstone and engraving resources stay with Product Detail, Studio and Homepage.
 
 ## Legacy visual causes
 

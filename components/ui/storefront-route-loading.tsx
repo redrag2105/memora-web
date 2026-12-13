@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { CustomerMasthead, CustomerPageHeading } from "./customer-page";
 import { Skeleton } from "./skeleton";
 import { CatalogRouteLoading } from "@/components/collection/catalog-route-loading";
-import { CollectionSplitLoading } from "@/components/collection/collection-split-loading";
+import { Cabinet, CabinetReserve } from "@/components/collection/collection-exhibition";
 import { CartSkeleton } from "@/components/cart/cart-layout";
 import { CheckoutLoading } from "@/components/cart/checkout-loading";
 import { OrdersRouteLoading } from "@/components/account/orders/order-gallery-loading";
@@ -97,7 +97,7 @@ function EditorialRouteLoading({ pathname }: { pathname: string }) {
 
 export function StorefrontRouteLoading({ pathname, search }: { pathname: string; search?: Pick<URLSearchParams, "get"> }) {
   if (pathname === "/") return null;
-  if (pathname === "/collection") return <CollectionSplitLoading />;
+  if (pathname === "/collection") return <Cabinet loading><CabinetReserve /></Cabinet>;
   if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <CatalogRouteLoading page="piece" path={pathname} />;
   if (pathname.startsWith("/collection/")) return <CatalogRouteLoading page="collection" path={pathname} />;
   if (pathname === "/design/shared") return <CatalogRouteLoading page="shared" />;

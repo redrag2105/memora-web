@@ -28,8 +28,9 @@ export function SilkFold() {
         </linearGradient>
         <linearGradient id="memora-silk-glint">
           <stop stopColor="#7996b4" stopOpacity="0" />
-          <stop offset=".42" stopColor="#bccfe0" stopOpacity=".36" />
-          <stop offset=".77" stopColor="#6c8aaa" stopOpacity=".19" />
+          <stop offset=".37" stopColor="#bccfe0" stopOpacity=".18" />
+          <stop offset=".53" stopColor="#d5e5f4" stopOpacity=".44" />
+          <stop offset=".71" stopColor="#6c8aaa" stopOpacity=".13" />
           <stop offset="1" stopColor="#7592ad" stopOpacity="0" />
         </linearGradient>
       </defs>
@@ -68,7 +69,9 @@ function ribbon(top: number[], bottom: number[]) {
   return "M0 " + top[0] + contour(top) + "L1000 " + bottom[bottom.length - 1] + contour(bottom, true) + "Z";
 }
 
-export function foldGeometry(progress: number, height: number, narrow: boolean, momentum = 0) {
+export type SilkMotion = { tension: number; hem: number };
+
+export function foldGeometry(progress: number, height: number, narrow: boolean, motion: SilkMotion = { tension: 0, hem: 0 }) {
   const travel = .16 * smooth(progress / .35) +
     .71 * smooth((progress - .12) / .71) + .13 * smooth((progress - .73) / .235);
   const wave = smooth(progress / .22) * (1 - smooth((progress - .63) / .34));
@@ -78,18 +81,25 @@ export function foldGeometry(progress: number, height: number, narrow: boolean, 
   const upper = crossSection.map((x) => {
     const t = x / 1000;
     return boundary + foldDepth * (.66 * waveAt(t, -.65) + .23 * Math.sin(t * 13.6 + progress * 6) +
-      .28 * (t - .5) + momentum * .15 * Math.sin(t * Math.PI * 2));
+      .28 * (t - .5));
   });
-  const lower = upper.map((y, index) => y + foldDepth * (drape[index] + .20 * waveAt(crossSection[index] / 1000, 2.2)));
-  const shadow = lower.map((y, index) => y + foldDepth * (.18 + .39 * drape[index]));
-  const hem = lower.map((y, index) => y - foldDepth * (.09 + .15 * drape[index]));
-  const highlight = upper.map((y, index) => y + (lower[index] - y) * (.35 + .11 * waveAt(crossSection[index] / 1000, -1.3)));
+  const amplitude = narrow ? .075 : .13;
+  const lower = upper.map((y, index) => {
+    const across = crossSection[index] / 1000;
+    const trailing = Math.sin(across * Math.PI) * motion.hem;
+    const tension = waveAt(across, .75) * motion.tension;
+    return y + foldDepth * Math.max(.24, drape[index] + .20 * waveAt(across, 2.2) + amplitude * (trailing + tension));
+  });
+  const shadow = lower.map((y, index) => y + foldDepth * (.18 + .39 * drape[index] + .045 * motion.hem));
+  const hem = lower.map((y, index) => y - foldDepth * (.09 + .15 * drape[index] + .04 * motion.hem));
+  const highlight = upper.map((y, index) => y + (lower[index] - y) *
+    (.35 + .11 * waveAt(crossSection[index] / 1000, -1.3) + .05 * motion.tension));
   return {
     travel, foldDepth,
     clip: "M0 0H1000V" + upper[upper.length - 1] + contour(upper, true) + "Z",
     cloth: ribbon(upper, lower),
     shadow: ribbon(upper, shadow),
     hem: ribbon(hem, lower),
-    glint: ribbon(highlight, highlight.map((y, index) => y + foldDepth * (.045 + drape[index] * .038))),
+    glint: ribbon(highlight, highlight.map((y, index) => y + foldDepth * (.032 + drape[index] * .025))),
   };
 }

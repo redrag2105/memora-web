@@ -14,6 +14,7 @@ import {
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { storefrontFooterDestination } from "@/lib/ui/storefront-navigation";
+import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 
 /** Light tongue that dips for “Back to top” — also used as a knockout hole. */
 const CURVE_PATH =
@@ -37,6 +38,7 @@ export function SiteFooter({
   ambientGlow = true,
   landing = false,
   animate = true,
+  luminous = false,
 }: {
   className?: string;
   curveFill?: string;
@@ -45,6 +47,7 @@ export function SiteFooter({
   ambientGlow?: boolean;
   landing?: boolean;
   animate?: boolean;
+  luminous?: boolean;
 }) {
   const footerRef = useRef<HTMLElement>(null);
   const maskId = `footer-curve-mask-${useId().replace(/:/g, "")}`;
@@ -157,7 +160,8 @@ export function SiteFooter({
           />
           {!hasSurfaceOverride && (
             <div
-              className="pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,#071114_0%,#050707_100%)]"
+              className={cn("pointer-events-none absolute inset-0 z-0",
+                luminous ? "bg-(image:--luminous-footer)" : "bg-[linear-gradient(180deg,#071114_0%,#050707_100%)]")}
               aria-hidden="true"
             />
           )}
@@ -190,9 +194,10 @@ export function SiteFooter({
       <a
         href="#storefront-content"
         className={cn(
-          tw.label,
+          luminous ? "text-xs font-semibold tracking-wide" : tw.label,
           "footer-back-top absolute top-[clamp(3.9rem,7.2vw,5.5rem)] left-1/2 z-30 -translate-x-1/2 transition-colors duration-300",
-          darkCurve ? "text-txt-inverse/75 hover:text-txt-inverse" : "text-ring-primary/58 hover:text-ring-primary",
+          darkCurve ? "text-txt-inverse/75 hover:text-txt-inverse"
+            : luminous ? "text-(color:--luminous-ocean) hover:underline" : "text-ring-primary/58 hover:text-ring-primary",
           animate && "motion-safe:opacity-0",
         )}
       >
@@ -207,15 +212,16 @@ export function SiteFooter({
         animate && "will-change-[transform,opacity] motion-safe:opacity-0")}>
         <div className="grid items-center gap-12 text-center md:grid-cols-2">
           <div className="mx-auto max-w-xs md:mx-0 md:text-left">
-            <p className={tw.footerMark}>Memora</p>
-            <p className="mt-5 font-sans text-xs leading-[1.85] font-light tracking-[0.08em] text-txt-inverse/48 uppercase">
+            {luminous ? <MemoraBrandLogo /> : <p className={tw.footerMark}>Memora</p>}
+            <p className={cn("mt-5 font-sans text-xs leading-[1.85]",
+              luminous ? "font-medium text-(color:--luminous-glacier)" : "font-light tracking-[0.08em] text-txt-inverse/48 uppercase")}>
               Private memory jewelry crafted for one recipient, one secret, and
               one ring.
             </p>
           </div>
 
           <div className="flex flex-col items-center gap-5 md:items-end">
-            <p className={cn(tw.label, "text-ring-accent/42")}>Explore</p>
+            {!luminous && <p className={cn(tw.label, "text-ring-accent/42")}>Explore</p>}
             <nav
               className="grid w-full max-w-sm grid-cols-2 gap-x-12 gap-y-4 text-center md:text-right"
               aria-label="Footer"
@@ -241,9 +247,9 @@ export function SiteFooter({
 
         <div className="flex flex-col items-center gap-5 text-center md:flex-row md:justify-between">
           <p className="font-sans text-sm text-txt-inverse/60">© 2026 Memora</p>
-          <p className={cn(tw.label, "text-ring-accent/34")}>
+          {!luminous && <p className={cn(tw.label, "text-ring-accent/34")}>
             Secret QR / Biometric Engraving / Atelier Finish
-          </p>
+          </p>}
         </div>
       </div>
     </footer>

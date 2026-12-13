@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { isOrderProgressNotification, orderProgressChanged } from "@/lib/orders/order-status-invalidation";
+import { useDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
 import { cn } from "@/lib/utils";
 
 type Notification = {
@@ -42,6 +43,7 @@ export function NotificationInbox({ renew, onOpen, className }: {
   renew: () => Promise<boolean>; onOpen?: () => void; className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  useDialogScrollLock(open);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [rows, setRows] = useState<Notification[]>();
   const [cursor, setCursor] = useState<string | null>();

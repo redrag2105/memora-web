@@ -1,5 +1,5 @@
-import { CollectionSplitLoading } from "@/components/collection/collection-split-loading";
+import { Cabinet, CabinetReserve } from "@/components/collection/collection-exhibition";
 
 export default function Loading() {
-  return <CollectionSplitLoading />;
+  return <Cabinet loading><CabinetReserve /></Cabinet>;
 }

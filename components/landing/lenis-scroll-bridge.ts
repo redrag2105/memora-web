@@ -86,6 +86,11 @@ export function scrollToPageTop() {
   window.scrollTo({ top: 0, left: 0, behavior: "instant" });
 }
 
+export function restorePageScroll(top: number) {
+  lenisInstance?.scrollTo(top, { immediate: true, force: true });
+  window.scrollTo({ top, behavior: "instant" });
+}
+
 export function acquireScrollPause() {
   if (++pauseCount === 1) lenisInstance?.stop();
   return () => {

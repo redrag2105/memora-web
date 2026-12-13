@@ -7,7 +7,7 @@ Movement gives a piece of jewelry weight, shows a change of state or confirms an
 | Policy | Routes and surfaces | Behavior |
 | --- | --- | --- |
 | Showcase | Home and its sections | Wheel inertia through Lenis. Curtain and assembly own independent, reversible GSAP timelines. Native touch, keyboard and scrollbar. Static storyboard for reduced motion and short viewports. |
-| Discovery | Collection chapter index, chapter and piece detail, About, Blog, Sizing | Responsive wheel profile. Vertical document flow. The chapter design gallery has a native horizontal rail, visible controls and normal tab order. |
+| Discovery | Collection anthology, chapter and piece detail, About, Blog, Sizing | Responsive wheel profile, vertical document flow and normal tab order. Collection animates local artwork inside fixed gallery frames. |
 | Precision | Ring Studio, recovery/edit and shared model preview, personalized order editor, WebAR demo | Native page and panel scrolling. Model canvas handles evidenced local drag, zoom, pinch and keyboard commands. Identity and selection remain with the published catalog and existing editor. |
 | Transaction | Cart, checkout, identity, guest verification, Orders, delivery, claims, My Memories, invitation, consultation, privacy and unknown routes | Native scrolling with immediate input and navigation, short local feedback and content-matched loading. Access gates and route redirects remain server-owned. |
 
@@ -16,6 +16,49 @@ Movement gives a piece of jewelry weight, shows a change of state or confirms an
 Next and the browser retain history placement. Link actions begin navigation immediately. Same-page hashes preserve URL and useful focus, then use the shared anchor bridge. Home's existing no-hash hard-reload reset leaves history traversal and direct hashes intact.
 
 Home and discovery use lerp `.10` and wheel multiplier `.90`. Only Home uses the .15 s curtain and .30 s assembly scrub. The browser comparison selected the responsive document input after small deltas reached the first visible frame faster and settled sooner. Lenis stays lerp-only in production. [Profile measurements](QA_REPORT.md)
+
+## The Moving Anthology
+
+The Cabinet settles the product posters in 720 ms with 80 ms between objects. Hover and keyboard focus raise the selected ring and shift its arrow. The same-page index uses the shared anchor bridge and moves focus to the destination chapter. Its outgoing history entry records scroll position and keyboard focus so an interrupted scroll can return to the previous reading point. The shared route owner handles Explore and browser history.
+
+Each chapter owns one reversible ScrollTrigger spanning its own passage through the viewport. Arrival opens at the 91% viewport line. The image planes settle in roughly the first 28% of the score, hold through 77%, then travel a smaller distance in the opposite direction. Aurelia moves vertically with its champagne fold. Nocturne moves across a panorama as its ocean-blue crest drifts right. Roseraie reverses direction with its rose-gold fabric. The .30 s scrub follows the shared Lenis document. Mobile reduces displacement, and reduced motion keeps the same artwork and controls in their settled positions. The wide score has no pin, extra scroll runway or separate ticker.
+
+The chapter wrapper owns its match-media context and reverts inline transforms and triggers when the route or preference changes. Font readiness requests one geometry refresh. The Cabinet and gallery share offline image assets, so the anthology releases with no GPU scene.
+
+## Storefront navbar
+
+The signature Storefront Menu follows the timeline approved at `2f0a77d`. Width uses its original CustomEase for 610 ms. The 500 ms drop starts with width. Height starts at 150 ms and runs for 870 ms with its own original CustomEase. At 210 ms the masked links start their 50 px rise, with 360 ms per link and 50 ms spacing. The aside moves horizontally by 20 px over 500 ms from the same offset. The total duration is 1,020 ms, with both directions at 1× and reversals beginning at the current playhead. Preserve this score unless a replacement has visual approval.
+
+The modern shell interpolates its header between 64 and 54 px and uses the geometry's compact value for emblem, wordmark and header padding. A closed compact shell has a 27 px radius and the expanded shell has a 24 px radius. Panel focus becomes available at the open boundary. Ordinary dismissal retains the shared scroll lock through reverse completion. A navigation action releases its lock before starting the destination. Reduced motion applies the destination immediately. [Comparative verification](QA_REPORT.md)
+
+## V8 showcase choreography
+
+The curtain samples primary scroll once per GSAP tick. The opening blends from its current transform into the canonical pose when scroll takes over. Tension and trailing hem settle at different rates, with bounded movement from velocity. An idle curtain resolves back to the same geometry at any scroll position.
+
+The assembly scrubs one scalar and maps it to local poses with a monotone cubic interpolation. Flat intervals hold the model, and adjacent intervals share a velocity at their joins. `assembly-camera.ts` sets deliberate camera positions and look targets. The model and camera sample the same pose, with camera cuts authored as transitions between holds. The initial still and demand-rendered Canvas share a foundation composition.
+
+The enclosing scroll measures the actual Gallery entry. Its clip uses the structural scroll position, while the product remains on the eased score until the stage reaches its sticky boundary. At release the score reaches its terminal pose, one final frame invalidates the Canvas, and the real Gallery leaves its temporary inert state. Scrolling upward restores the same state in reverse. [Measured geometry and transitions](QA_REPORT.md)
+
+Chapter III uses the assembly's single structural clip through the `.913`–`.988` window. The road edge clears most of the overlap during the middle of that window, giving the heading and artwork time to appear within the same plane. The art stays stable on hover, focus and native scroll. The root document and the full-page route loading cover hide their scrollbar indicators through CSS. Horizontal rails, local panel controls and the document's native scroll behavior keep their own affordances.
+
+## Gallery of Identities · Scroll journey
+
+The gallery has a single native sticky viewport and one scoped ScrollTrigger. Assembly writes its incoming reveal to the visual stage inside that viewport. The Gallery trigger starts when the section itself reaches the top, after Assembly has released and the Gallery has arrived. The final Gallery hold flows directly into Atelier as the sticky container ends.
+
+| Three-exhibit score | Normalized travel |
+| --- | --- |
+| Overview hold | 0–12% |
+| Architecture opens into Aurelia | 12–25% |
+| Aurelia hold | 25–39% |
+| Nocturne opens | 39–52% |
+| Nocturne hold | 52–66% |
+| Roseraie opens | 66–80% |
+| Roseraie hold | 80–94% |
+| Natural release | 94–100% |
+
+Three exhibits use 277 svh of vertical travel. The score adapts to the count from the published catalog. ScrollTrigger samples the existing document scroller and Lenis continues as the wheel owner. The visual bays interpolate measured rectangles with a bounded quintic curve. Each hold has a canonical fixed geometry. The image aperture, label and copy use independent offsets within the same score. Resize recomputes the rectangles at the current scroll progress. A rail activation moves the document directly to its hold and transfers focus into the visible story.
+
+The immersive stage starts at `64em` wide and `40em` high for visitors who allow motion. Other sizes and reduced motion see the same stories in normal flow. Only the currently accessible label, rail or story receives focus. [Verification](QA_REPORT.md)
 
 ## Tokens
 
@@ -60,3 +103,10 @@ Target input onset within the first two rendered frames on capable hardware, con
 Use the same inputs for profile comparisons. Check wheel pulses, trackpad-like pixel deltas, reverse and stop, keyboard, scrollbar and native touch. Exercise rapid toggle, resize, reduced-motion change, route exit, Back/Forward and no-JS content. Confirm a public Home → Collection → Piece → Studio path and accessible guest Cart, Checkout and Orders states. Use authorized synthetic data and approved integrations for the protected states. Use screen recordings and intermediate frames, plus focused lint, TypeScript and relevant regression tests.
 
 Run `node scripts/quality/capture-global-motion.mjs http://localhost:5176 <output> all` for the route and motion audit. Run `node scripts/quality/capture-renaissance.mjs http://localhost:5176 <output> flagship-v7` for the chapter score and fallbacks. See [the verification results](QA_REPORT.md).
+## Chapter IV · The Living Atelier
+
+The Gallery releases into the Atelier in document flow. One scoped entrance reveals the copy and sculpture. The Atelier stays interactive without pinning or adding a scroll interval. The next scroll passes a single edge into Customer Journey.
+
+The material radio updates immediately. The 660 ms sweep moves a reflection across the metal, blends color and roughness and settles the small turn back to the chosen view. A new choice starts from the current surface and stops the previous tween. Mouse drag and two rotation buttons share a bounded view angle. Wheel and vertical touch remain available for page scroll.
+
+The scene mounts near the viewport, renders on demand and releases its owned scene on exit or document hide. The matched posters support reduced motion and failed live rendering while retaining the catalog controls and Studio link.

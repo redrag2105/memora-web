@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { subscribeScroll } from "@/components/landing/lenis-scroll-bridge";
 import { CustomEase, gsap, useGSAP } from "@/lib/gsap-setup";
-import { useDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
-import { motionTiming, reducedMotionQuery } from "@/lib/motion";
+import { acquireDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
+import { reducedMotionQuery } from "@/lib/motion";
 
 const flat = { compact: 0, inset: 0, drop: 0, reveal: 0, radius: 0 };
 const compact = { compact: 1, inset: 1, drop: 1, reveal: 0, radius: 27 };
@@ -20,8 +20,10 @@ export function useStorefrontMenu(pathname: string) {
   const panelRef = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const driveMenu = useRef<(open: boolean) => void>(null);
+  const unlockForNavigation = useRef<() => void>(null);
   const [isAtTop, setAtTop] = useState(true);
   const [panelExpanded, setPanelExpanded] = useState(false);
+  const [panelReady, setPanelReady] = useState(false);
   const [menu, setMenu] = useState({ pathname, open: false });
   if (menu.pathname !== pathname) setMenu({ pathname, open: false });
   const isOpen = menu.pathname === pathname && menu.open;
@@ -29,6 +31,11 @@ export function useStorefrontMenu(pathname: string) {
   const closeMenu = useCallback(() => {
     setMenu((previous) => previous.open ? { ...previous, open: false } : previous);
   }, []);
+
+  const navigateFromMenu = useCallback(() => {
+    unlockForNavigation.current?.();
+    closeMenu();
+  }, [closeMenu]);
 
   function toggleMenu() {
     setMenu((previous) => ({ pathname, open: !previous.open }));
@@ -46,8 +53,7 @@ export function useStorefrontMenu(pathname: string) {
 
     const reduced = window.matchMedia(reducedMotionQuery);
     const geometry = { ...flat };
-    const widthEase = CustomEase.create("", menuWidthCurve);
-    const widthMotion = { duration: motionTiming.cinematic / 1000, ease: widthEase };
+    const widthMotion = { duration: .61, ease: CustomEase.create("", menuWidthCurve) };
     const links = panel.querySelectorAll("[data-nav-link]");
     const aside = panel.querySelectorAll("[data-nav-aside]");
     let viewportWidth = 0;
@@ -61,6 +67,12 @@ export function useStorefrontMenu(pathname: string) {
     let wantedOpen = false;
     let menuEngaged = false;
     let scrollMotion: gsap.core.Tween | undefined;
+    let releaseScroll: (() => void) | undefined;
+    const unlock = () => {
+      releaseScroll?.();
+      releaseScroll = undefined;
+    };
+    unlockForNavigation.current = unlock;
 
     // Measure only on resize. The menu content keeps its open dimensions throughout the reveal.
     const draw = () => {
@@ -74,6 +86,7 @@ export function useStorefrontMenu(pathname: string) {
       }
       const height = headerHeight - (headerHeight - 54) * geometry.compact;
       shell.style.setProperty("--nav-drawn-height", height + "px");
+      shell.style.setProperty("--nav-compact-progress", String(geometry.compact));
       shell.style.height = height + panelHeight * geometry.reveal + "px";
       shell.style.translate = `0 ${gutter * geometry.drop}px`;
       shell.style.borderRadius = `${geometry.radius}px`;
@@ -93,6 +106,7 @@ export function useStorefrontMenu(pathname: string) {
     measure();
     setAtTop(atTop);
     setPanelExpanded(false);
+    setPanelReady(false);
     const resize = new ResizeObserver(measure);
     resize.observe(wrapper);
     resize.observe(panel);
@@ -113,6 +127,7 @@ export function useStorefrontMenu(pathname: string) {
 
     const finishClose = () => {
       menuEngaged = false;
+      unlock();
       panel.style.visibility = "hidden";
       setPanelExpanded(false);
       const next = atTop ? flat : compact;
@@ -132,15 +147,18 @@ export function useStorefrontMenu(pathname: string) {
       geometry.radius = gsap.utils.interpolate(start.radius, 24, cornerProgress);
       draw();
     };
-    const menuMotion = gsap.timeline({ paused: true, onUpdate: drawMenu, onReverseComplete: finishClose })
-      .to(phase, { width: 1, duration: motionTiming.expressive / 1000, ease: widthEase }, 0)
-      .to(phase, { drop: 1, duration: motionTiming.normal / 1000, ease: "power2.inOut" }, 0)
-      .to(phase, { height: 1, duration: motionTiming.expressive / 1000, ease: CustomEase.create("", menuHeightCurve) }, 0)
-      .fromTo(links, { y: 8, opacity: .75 }, { y: 0, opacity: 1, stagger: .012, duration: .16, ease: "power2.out" }, 0)
-      .fromTo(aside, { y: 8, opacity: .75 }, { y: 0, opacity: 1, duration: motionTiming.normal / 1000, ease: "power2.out" }, 0);
+    const menuMotion = gsap.timeline({ paused: true, onUpdate: drawMenu,
+      onComplete: () => setPanelReady(true), onReverseComplete: finishClose })
+      .to(phase, { width: 1, ...widthMotion }, 0)
+      .to(phase, { drop: 1, duration: .5, ease: "power2.inOut" }, 0)
+      .to(phase, { height: 1, duration: .87, ease: CustomEase.create("", menuHeightCurve) }, .15)
+      .fromTo(links, { y: 50, opacity: 0 }, { y: 0, opacity: 1, stagger: .05, duration: .36, ease: "power2.out" }, .21)
+      .fromTo(aside, { x: 20, opacity: 0 }, { x: 0, opacity: 1, duration: .5, ease: "power2.out" }, .21);
 
     driveMenu.current = contextSafe((open: boolean) => {
       wantedOpen = open;
+      if (open) releaseScroll ??= acquireDialogScrollLock();
+      else setPanelReady(false);
       if (open && !menuEngaged) {
         scrollMotion?.kill();
         Object.assign(start, geometry);
@@ -151,11 +169,13 @@ export function useStorefrontMenu(pathname: string) {
       if (!menuEngaged) return;
       if (reduced.matches) {
         menuMotion.pause().progress(open ? 1 : 0);
-        if (!open && menuEngaged) finishClose();
+        if (open) setPanelReady(true);
+        else if (menuEngaged) finishClose();
       } else if (open) {
+        if (menuMotion.progress() === 1) setPanelReady(true);
         menuMotion.timeScale(1).play();
       } else if (menuMotion.time() > 0) {
-        menuMotion.timeScale(1.7).reverse();
+        menuMotion.timeScale(1).reverse();
       } else {
         finishClose();
       }
@@ -179,9 +199,11 @@ export function useStorefrontMenu(pathname: string) {
       resize.disconnect();
       reduced.removeEventListener("change", updateMotion);
       driveMenu.current = null;
+      unlockForNavigation.current = null;
+      unlock();
       panel.style.removeProperty("visibility");
       shell.removeAttribute("data-primary-ready");
-      for (const property of ["width", "height", "translate", "border-radius", "--nav-drawn-height"]) {
+      for (const property of ["width", "height", "translate", "border-radius", "--nav-drawn-height", "--nav-compact-progress"]) {
         shell.style.removeProperty(property);
       }
     };
@@ -191,14 +213,18 @@ export function useStorefrontMenu(pathname: string) {
     driveMenu.current?.(isOpen);
   }, [isOpen, pathname]);
 
-  useDialogScrollLock(isOpen);
+  useLayoutEffect(() => {
+    if (isOpen && panelReady && (document.activeElement === menuButton.current || document.activeElement === document.body)) {
+      panelRef.current?.querySelector<HTMLElement>("[data-nav-link]")?.focus({ preventScroll: true });
+    }
+  }, [isOpen, panelReady]);
+
   useEffect(() => {
     const shell = shellRef.current;
-    const panel = panelRef.current;
-    if (!isOpen || !shell || !panel) return;
-    panel.querySelector<HTMLElement>("[data-nav-link]")?.focus({ preventScroll: true });
+    if (!isOpen || !shell) return;
 
     const keydown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
         closeMenu();
@@ -219,5 +245,5 @@ export function useStorefrontMenu(pathname: string) {
     return () => window.removeEventListener("keydown", keydown);
   }, [isOpen, closeMenu]);
 
-  return { frameRef, shellRef, panelRef, menuButton, isOpen, isAtTop, panelExpanded, closeMenu, toggleMenu };
+  return { frameRef, shellRef, panelRef, menuButton, isOpen, isAtTop, panelExpanded, panelReady, closeMenu, navigateFromMenu, toggleMenu };
 }

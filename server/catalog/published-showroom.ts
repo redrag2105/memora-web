@@ -12,9 +12,10 @@ export type PublishedExhibition = {
   href: string;
   tone: string;
   description?: string;
+  story?: string;
   image?: string;
   mobile?: string;
-  detail?: string;
+  journey?: string;
   alt?: string;
 };
 
@@ -55,8 +56,8 @@ export const loadPublishedShowroom = cache(async () => {
       if (selection.state === "ready" && model?.mappingVersion === campaign.mappingVersion) {
         const base = "/showcase/gallery/" + campaign.slug;
         return {
-          exhibition: { ...exhibition, description: campaign.line, image: base + "-overview.webp",
-            mobile: base + "-mobile.webp", detail: base + "-detail.webp",
+          exhibition: { ...exhibition, description: campaign.line, story: campaign.story, image: base + "-exhibition.webp",
+            mobile: base + "-exhibition-mobile.webp", journey: base + "-view.webp",
             alt: ring.name + " in " + selection.material.name },
           unavailable: result.uncheckedCount > 0,
         };

@@ -46,7 +46,7 @@ export async function captureCurtain(page, viewport, base, output, version = "v5
   const { width, height } = viewport;
   const name = `${width}x${height}`;
   const result = { name: version + "-" + name, frames: [], errors: [], checks: [], geometry: [] };
-  const assembly = version === "v7";
+  const assembly = version === "v7" || version === "v8";
   const detailed = name === "1440x900" || name === "390x844" || (version !== "v5" && name === "1920x1080");
   const points = version !== "v5" ? Array.from({ length: 21 }, (_, index) => index * 5) : stops;
   const hero = page.locator(heroSelector);
@@ -111,7 +111,13 @@ export async function captureCurtain(page, viewport, base, output, version = "v5
     for (const [direction, positions] of [["forward", points], ["reverse", [...points].reverse()]]) {
       for (const progress of positions) {
         await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), Math.ceil(travel * progress / 100));
-        await page.waitForTimeout(160);
+        await page.waitForFunction((expected) => {
+          const scene = document.querySelector("[data-curtain-scene]");
+          if (expected === 0) return scene?.dataset.curtainState === "covered";
+          if (expected === 100) return scene?.dataset.curtainState === "revealed";
+          return Math.abs(Number(scene?.style.getPropertyValue("--curtain-progress")) - expected / 100) < .004;
+        }, progress);
+        await page.waitForTimeout(75);
         const pose = await scene.evaluate((el) => {
           const hero = el.querySelector("[data-flagship-hero]");
           const incoming = el.querySelector("[data-curtain-incoming]");

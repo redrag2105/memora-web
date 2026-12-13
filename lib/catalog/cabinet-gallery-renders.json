@@ -1,0 +1,52 @@
+[
+  {
+    "chapter": "aurelia",
+    "templateId": "41274f34-cbce-4ae4-8adc-c1ea0b67bf48",
+    "templateCode": "BYPASS_001_SW",
+    "variantId": "52ada25b-7ffc-4656-827a-8f14452783c6",
+    "material": "YG18K",
+    "assetKey": "models/BYPASS_001_SW.glb",
+    "mappingVersion": "1.0",
+    "image": "aurelia-bypass_001_sw.webp"
+  },
+  {
+    "chapter": "aurelia",
+    "templateId": "8ce54c55-a35b-4e12-9150-b8281d17c0fb",
+    "templateCode": "SIGNET_003_FP",
+    "variantId": "ff35ca69-ad8b-4316-8aac-967d11c0f707",
+    "material": "YG18K",
+    "assetKey": "models/SIGNET_003_FP.glb",
+    "mappingVersion": "1.0",
+    "image": "aurelia-signet_003_fp.webp"
+  },
+  {
+    "chapter": "nocturne",
+    "templateId": "41274f34-cbce-4ae4-8adc-c1ea0b67bf48",
+    "templateCode": "BYPASS_001_SW",
+    "variantId": "f6a0632b-433e-4ad3-85b7-87c3517fb859",
+    "material": "WG18K",
+    "assetKey": "models/BYPASS_001_SW.glb",
+    "mappingVersion": "1.0",
+    "image": "nocturne-bypass_001_sw.webp"
+  },
+  {
+    "chapter": "nocturne",
+    "templateId": "8ce54c55-a35b-4e12-9150-b8281d17c0fb",
+    "templateCode": "SIGNET_003_FP",
+    "variantId": "7d848613-30cb-4ab4-9a1d-a5617248ed6c",
+    "material": "WG18K",
+    "assetKey": "models/SIGNET_003_FP.glb",
+    "mappingVersion": "1.0",
+    "image": "nocturne-signet_003_fp.webp"
+  },
+  {
+    "chapter": "rose-memory",
+    "templateId": "8ce54c55-a35b-4e12-9150-b8281d17c0fb",
+    "templateCode": "SIGNET_003_FP",
+    "variantId": "4ace0e3b-f3b3-4e85-a2c1-8485d4b14c00",
+    "material": "RG18K",
+    "assetKey": "models/SIGNET_003_FP.glb",
+    "mappingVersion": "1.0",
+    "image": "roseraie-signet_003_fp.webp"
+  }
+]

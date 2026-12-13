@@ -158,9 +158,9 @@ async function prepareRing(trace: Trace, signal: AbortSignal) {
       for (const material of [node.material].flat()) {
         if (!(material instanceof MeshStandardMaterial)) continue;
         material.color.set(metalPreviewColor(ring.finish.materialName, "YG18K")).lerp(new Color("#ead5ae"), .48);
-        material.roughness = Math.max(material.roughness * .88, .145);
+        material.roughness = Math.max(material.roughness * .9, /face|engrave/i.test(node.name) ? .175 : .195);
         material.metalness = .97;
-        material.envMapIntensity = 1.04;
+        material.envMapIntensity = 1.12;
       }
     });
     if (trace === "fingerprint") {

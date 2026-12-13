@@ -1,9 +1,9 @@
 import { useTexture } from "@react-three/drei";
 import { extend, type ThreeElement } from "@react-three/fiber";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { DoubleSide, Shape, type Group } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { boxInteriorCeiling, boxSize, cargoFloor, cargoRear, seatElevation } from "./assembly-blocking";
+import { boxInteriorCeiling, boxSize, cargoDoorHinge, cargoDoorPanel, cargoFloor, cargoWalls, lidHinge, lidParts, seatElevation } from "./assembly-blocking";
 
 const ocean = "#142b40", brass = "#b99362", velvet = "#cfb48d";
 const cabin = new Shape();
@@ -51,7 +51,7 @@ function Shell({ size, at = [0, 0, 0], radius = .055, color = ocean, metalness =
 }
 
 // Concept packaging and vehicle are native geometry, separate from the catalog meshes.
-export function RingBox({ box, lid }: { box: RefObject<Group | null>; lid: RefObject<Group | null> }) {
+export function RingBox({ box, lid, children }: { box: RefObject<Group | null>; lid: RefObject<Group | null>; children?: ReactNode }) {
   const logo = useTexture("/brand/memora-lockup.webp");
   return (
     <group ref={box}>
@@ -61,6 +61,7 @@ export function RingBox({ box, lid }: { box: RefObject<Group | null>; lid: RefOb
       <Shell size={[.14, .26, 1.72]} at={[-.938, .254, 0]} />
       <Shell size={[.14, .26, 1.72]} at={[.938, .254, 0]} />
       <Shell size={[1.78, .064, 1.71]} at={[0, seatElevation - .032, 0]} radius={.031} color={velvet} metalness={0} roughness={1} />
+      {children}
       <Shell size={[1.77, .11, .18]} at={[0, .237, -.757]} radius={.046} color="#dbc5a6" metalness={0} roughness={1} />
       <Shell size={[1.77, .11, .18]} at={[0, .237, .757]} radius={.046} color="#dbc5a6" metalness={0} roughness={1} />
       <Shell size={[.28, .065, .033]} at={[0, .33, .989]} color={brass} metalness={.63} />
@@ -70,13 +71,10 @@ export function RingBox({ box, lid }: { box: RefObject<Group | null>; lid: RefOb
           <meshStandardMaterial color="#a78455" metalness={.71} roughness={.35} />
         </mesh>
       ))}
-      <group ref={lid} position={[0, .384, -.965]}>
-        <Shell size={[2.06, .13, 1.96]} at={[0, boxSize[1] - .449, .965]} radius={.063} metalness={.08} roughness={.66} />
-        <Shell size={[2.02, .45, .12]} at={[0, .233, .06]} />
-        <Shell size={[2.02, .45, .12]} at={[0, .233, 1.87]} />
-        <Shell size={[.12, .45, 1.78]} at={[-.954, .233, .965]} />
-        <Shell size={[.12, .45, 1.78]} at={[.954, .233, .965]} />
-        <Shell size={[1.82, .053, 1.73]} at={[0, boxInteriorCeiling - .3575, .965]} radius={.025} color="#e0cba7" metalness={0} roughness={.91} />
+      <group ref={lid} position={[...lidHinge]}>
+        <Shell {...lidParts[0]} radius={.063} metalness={.08} roughness={.66} />
+        {lidParts.slice(1, 5).map((part) => <Shell key={part.at.join(",")} {...part} />)}
+        <Shell {...lidParts[5]} radius={.025} color="#e0cba7" metalness={0} roughness={.91} />
         <mesh position={[0, boxInteriorCeiling - .390, 1.03]} rotation={[Math.PI / 2, 0, 0]}>
           <planeGeometry args={[.59, .305]} />
           <meshBasicMaterial map={logo} alphaTest={.09} transparent opacity={.78} toneMapped={false} />
@@ -99,10 +97,10 @@ export function AssemblyVehicle({ van, door, wheels }: {
     <group ref={van}>
       <Shell size={[3.14, .115, 1.22]} at={[-.02, .404, 0]} color="#172127" />
       <Shell size={[2.2, .16, 1.26]} at={[-.473, cargoFloor - .08, 0]} />
-      <Shell size={[2.19, .145, 1.24]} at={[-.475, 1.463, 0]} />
-      <Shell size={[2.16, 1.01, .12]} at={[-.48, 1.006, .568]} />
-      <Shell size={[2.16, 1.01, .12]} at={[-.48, 1.006, -.568]} />
-      <Shell size={[.105, .9, 1.03]} at={[.58, 1.01, 0]} color="#2e4050" />
+      <Shell size={[2.19, cargoWalls.roofThickness, 1.24]} at={[-.475, cargoWalls.roof, 0]} />
+      <Shell size={[2.16, 1.01, cargoWalls.sideThickness]} at={[-.48, 1.006, cargoWalls.side]} />
+      <Shell size={[2.16, 1.01, cargoWalls.sideThickness]} at={[-.48, 1.006, -cargoWalls.side]} />
+      <Shell size={[cargoWalls.bulkheadThickness, .9, 1.03]} at={[cargoWalls.bulkhead, 1.01, 0]} color="#2e4050" />
       <mesh position={[0, 0, -.565]}>
         <extrudeGeometry args={[cabin, { depth: 1.13, bevelSize: .035, bevelThickness: .032, bevelSegments: 3, steps: 1 }]} />
         <meshPhysicalMaterial color="#192f47" clearcoat={.57} clearcoatRoughness={.29} metalness={.49} roughness={.32} />
@@ -138,10 +136,10 @@ export function AssemblyVehicle({ van, door, wheels }: {
         <planeGeometry args={[.93, .464]} />
         <meshBasicMaterial map={logo} alphaTest={.08} transparent toneMapped={false} />
       </mesh>
-      <group ref={door} position={[cargoRear, .58, .571]}>
-        <Shell size={[.092, .88, 1.14]} at={[-.039, .428, -.571]} />
-        <Shell size={[.016, .116, .43]} at={[-.09, .33, -.571]} color="#1e303e" />
-        <Shell size={[.022, .036, .14]} at={[-.102, .338, -.57]} color={brass} metalness={.65} />
+      <group ref={door} position={[...cargoDoorHinge]}>
+        <Shell size={[...cargoDoorPanel.size]} at={[...cargoDoorPanel.at]} />
+        <Shell size={[.016, .116, .43]} at={[-.09, .33, .571]} color="#1e303e" />
+        <Shell size={[.022, .036, .14]} at={[-.102, .338, .57]} color={brass} metalness={.65} />
       </group>
       <Shell size={[.034, .16, .079]} at={[-1.597, .747, -.599]} color="#793641" />
       <Shell size={[.034, .16, .079]} at={[-1.597, .747, .599]} color="#793641" />

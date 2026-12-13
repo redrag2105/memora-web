@@ -10,7 +10,7 @@ import { getCollectionChapterById } from "./collection-data";
 import { StudioConfiguration, StudioHeader, StudioPreviewCaption, studioActionsFrame, studioCanvas, studioGrid, studioStage, studioViewport, studioWorkspace } from "@/components/shop/designer/editorial/studio-layout";
 import { StudioNavigation } from "@/components/shop/designer/editorial/studio-navigation";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
-import { CollectionDetailHero } from "./product/collection-detail-hero";
+import { DesignsReserve, Salon } from "./collection-exhibition";
 import { PublicRingPreviewLoading } from "./public-ring-preview";
 import { tw } from "@/lib/ui/memora-tw";
 import { studioCartEditBack } from "@/lib/catalog/studio-retail";
@@ -20,9 +20,9 @@ export function CatalogRouteLoading({ page, path, studioCollection, studioFrom }
 }) {
   const pathname = usePathname();
   const destination = path ?? pathname;
-  const collection = page === "collection";
   const shared = page === "shared";
   const chapter = destination.startsWith("/collection/") ? getCollectionChapterById(destination.split("/")[2]) : undefined;
+  if (page === "collection") return <Salon chapter={chapter} pieces={<DesignsReserve />} loading />;
   const collectionLink = chapter ? `/collection/${chapter.id}#pieces` : "/collection";
   const editing = destination.startsWith("/design/edit/");
   const action = buttonVariants({ variant: "customer-tertiary", size: "customer" });
@@ -39,11 +39,9 @@ export function CatalogRouteLoading({ page, path, studioCollection, studioFrom }
       data-catalog-loading={page}
     >
       <span className="sr-only" role="status">
-        {collection ? "Loading collection…" : shared ? "Loading shared design…" : "Loading ring details…"}
+        {shared ? "Loading shared design…" : "Loading ring details…"}
       </span>
-      {collection ? (chapter && <CollectionDetailHero slide={chapter} loading count={
-        <span data-loading-region><Skeleton className="h-3 w-20" /></span>
-      } />) : <section className={cn(tw.silkContent, "mx-auto grid w-full max-w-[100rem] grid-cols-1",
+      <section className={cn(tw.silkContent, "mx-auto grid w-full max-w-[100rem] grid-cols-1",
         shared ? "lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]" : "lg:grid-cols-[minmax(0,1.08fr)_minmax(26rem,0.92fr)]")}>
         {shared ? <PublicRingPreviewLoading /> : <div className={cn(tw.silkOverlay, "relative isolate h-[65svh] min-h-[23rem] overflow-hidden lg:h-svh lg:min-h-[28rem]")}
           style={chapter ? { backgroundColor: chapter.tone } : undefined}>
@@ -65,7 +63,7 @@ export function CatalogRouteLoading({ page, path, studioCollection, studioFrom }
           {shared ? <StorefrontLink href="/collection" className={cn(action, "mt-8")}>Browse the collection</StorefrontLink> :
             <button type="button" disabled className={buttonVariants({ variant: "editorial-midnight", size: "customer-lg", className: "mt-8" })}>Design this piece</button>}
         </div>
-      </section>}
+      </section>
     </main>
   );
 }

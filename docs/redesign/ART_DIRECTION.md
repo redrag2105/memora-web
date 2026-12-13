@@ -1,5 +1,59 @@
 # Renaissance · Luminous Identity
 
+## The Moving Anthology
+
+The Cabinet becomes an index to three rooms. On desktop, Manrope leads from the left and a single line of Newsreader sits on the opposite edge of the same rule. The three catalog models share an architectural light. Plinth height, width and finish move the eye between the silhouettes. Each label names the collection and uses a down arrow for its in-page destination. At 390 px, Aurelia leads above two smaller objects so all three chapters can be located in the first screen.
+
+Aurelia opens with a left-hand gallery. Nocturne pairs a left-hand reading column with a right-hand panorama. Roseraie returns the gallery to the left and places its main portrait at the right edge of the image group. Each chapter pairs its title and emotional line with a short description and editorial rows for style preferences and occasions. The phone layout places the title above the gallery and the details and CTA below it. The full collection inventory remains in each Salon.
+
+Champagne silk crosses the Cabinet and Aurelia seam like a low dune. An ocean-blue satin swell leads into Nocturne. A pale rose-gold drape bridges the transition to Roseraie. The fabric straddles the junction of two solid section colors. Its motion stays within a reserved band clear of the jewelry, copy and controls. Cartier's product-focused staging and Indigo Laboratory's in-flow visual rhythm informed the study. [Cartier Watches & Wonders](https://www.awwwards.com/sites/cartier-watches-wonders-2025) · [Indigo Laboratory](https://www.awwwards.com/sites/indigo-laboratory)
+
+The three decorative assets were refined with the built-in ImageGen tool and encoded as transparent 1920 × 640 WebP files. The edit prompt preserves each cloth's hue and direction while giving the fine brushed silk broader, softer lighting and fuller folds that extend through both side edges. The artwork overscans the viewport inside a clipped band so horizontal motion keeps the edges covered. Jewelry imagery comes from verified models. [Champagne dune](../../public/showcase/anthology/silk-descent-soft.webp) · [Ocean swell](../../public/showcase/anthology/ocean-swell-soft.webp) · [Rose drape](../../public/showcase/anthology/rose-drape-soft.webp) · [Catalog evidence](../../coverage/renaissance/anthology/live-catalog.json)
+
+## Chapter III · Full-viewport Gallery of Identities
+
+The gallery opens as a Glacier exhibition hall. Aurelia leads on the left while Nocturne and Roseraie sit in two smaller bays. The primary Collection link shares the heading row and stays there through each scroll beat. At desktop sizes the heading uses 56–78 px Manrope with a Newsreader italic ending. Active collection names use approximately 40–66 px Manrope. Statements use Newsreader at about 24–34 px, with body copy beginning at 15 px. The stage leaves 82 px above the heading and uses 16–24 px between exhibits.
+
+The two smaller bays split laterally before extending to full height. The same Aurelia exhibit opens the first introduction, followed by Nocturne and Roseraie. The active bay uses about 74% of the available width and divides it into a 49% image and 51% story. The other bays keep their title, chapter number and an explicit navigation button against their own color. The portrait and copy cadence belong to the gallery composition in every settled pose.
+
+Three grade-matched 1440 × 800 WebPs share the exact overview and introduction framing. Each uses a safe central crop around the published ring and its architectural plinth. Aurelia uses a warm stone hall, Nocturne uses a navy environment and Roseraie uses muted rose stone. Pointer and keyboard feedback comes from the link and arrow. Mobile has native vertical chapters and retains its own campaign crops. [Verified models and browser evidence](QA_REPORT.md)
+
+## Jewelry Cabinet and Collection Salon
+
+The Cabinet puts confirmed jewelry in one architectural room. Shared Porcelain light, a common floor and consistent label baselines hold the room together. Each low stone plinth has its own finish and height. The metal and silhouettes supply the contrast. At 1440 px the centered title is 75 px in Manrope, with a single Newsreader line below. The 390 px layout gives each object a full-width stage in a vertical sequence and retains the same short, left-aligned labels.
+
+The Salon puts a compact, two-part portrait above an open grid. The 1440 px masthead is up to 378 px tall. The grid begins after 40 px, uses a 24 px column gap and gives product names a persistent 16–19 px label. At 390 px the portrait stacks and the grid uses two columns. Widths under 380 px use one column to protect long design names. Gallery media uses catalog photos and exact-variant offline renders. Product copy makes no price, stock or finish claim outside the published contract.
+
+The opening settles the model posters over 720 ms with 80 ms between objects. Only the inner image and its localized lighting respond to attention. The ring moves up 8 px and its arrow shifts diagonally by 3 px. Keyboard focus uses the same pose with a visible outline. Reduced motion keeps every image in its settled position. Navigation uses the shared pending view and short route reveal. The Cabinet and Salon use the same verified representative image where available. The approach to product-centered staging draws on Cartier’s exhibition framing and product interaction studies. [Cartier Watches & Wonders](https://www.awwwards.com/sites/cartier-watches-wonders-2025)
+
+[Representative contact sheet](../../coverage/renaissance/collection/representatives.png) · [Browser evidence](QA_REPORT.md#jewelry-cabinet-and-collection-salon--2026-12-13)
+
+## Chapter III refinement · The Gallery of Identities
+
+Aurelia leads in a tall exhibition bay. Nocturne and Roseraie share a lower caption grammar beneath full-width artwork. The white-gold band has an edge reflection against navy. Aurelia uses a warm key over a champagne plinth. Roseraie's three-quarter view brings its open silhouette and stone forward against muted rose architecture. Each finish has its own desktop and phone composition. The renderer keeps its exact published model and finish bindings.
+
+The artwork holds its position on pointer and keyboard interaction. The label surface responds and the arrow moves 2 px up and across. A visible outline marks keyboard focus. The primary Collection CTA sits opposite the underlined Digital Atelier link.
+
+The road mask carries the heading and the leading display into view during the van's departure. The artwork and label share the same entrance and settle as a single composition. [Rendered review and measurements](QA_REPORT.md)
+
+## V8 · Motion craftsmanship and physical continuity
+
+Soft Radiance keeps its separate desktop and phone crops. The copy retreats with the portrait through the first part of the lift. The tension in the fabric responds first, followed by the thicker hem and its highlight. The shadow follows the fold across the incoming Porcelain plane. An early scroll blends the opening to its composed pose. The foundation poster uses the same framing and light as the blank live Signet.
+
+The camera settles before the sapphire descends. It follows the authored product poses between the fingerprint macro, the Bar waveform and the centered pair. The heading occupies the upper left and the callouts move to clear space around their physical targets. Pressure spreads across the Signet surface; the waveform resolves along the Bar's fixed engraving surface.
+
+Each live annotation starts with a short horizontal brass rule. Labels hold at the outer edge or upper and lower corners, using the projected product footprints for clearance. SoundWave favors the upper corners and measures clearance from both rings independently.
+
+| Beat | Physical action and framing |
+| --- | --- |
+| Foundation and stone | The ring holds through the curtain. The camera settles ahead of the descending sapphire, then holds through contact. |
+| Fingerprint and SoundWave | The Signet receives a pressure-driven transfer. The Bar receives a directional sweep. The two finished rings get a centered hold. |
+| Open and closed box | The ring lands on the velvet insert under a fixed camera. The hinged lid eases into its seat while the box maintains its scale. |
+| Van and cargo | The van stops with the rear accessible. The hatch opens to the far side of the camera. The box lifts to the floor height, crosses the sill and slides inside. The door closes before the van moves. |
+| Arrival at Gallery | The van clears the right edge as the real Glacier Gallery enters from below. The revealed Gallery takes over the next scroll. |
+
+Packaging and van geometry are crafted showcase objects. The Ring Studio mappings, published ring meshes and live Gallery catalog supply the jewelry. The fingerprint and voice samples used in the assembly are synthetic. [Geometry and browser evidence](QA_REPORT.md)
+
 ## V7 · Motion craftsmanship and continuity
 
 First Encounter keeps Soft Radiance. The 84 svh desktop lift and 64 svh narrow lift start with a short anticipation. The fabric crest and the thickness of the lower hem travel across the cloth. A narrower shifting reflection follows the curve. The outgoing campaign and copy exit while the real foundation ring holds still underneath.
@@ -176,9 +230,9 @@ The hero has a photographic product plane, a gradient for text legibility, and s
 Campaign and engraving samples are illustrative. The ring renders in product detail and Studio depend on published catalog assets. The new homepage requires no additional backend endpoint, privacy permission or public data write.
 ## Chapter III · The Gallery of Identities
 
-The homepage showroom follows Chapter II's delivery exit with three rooms. At 1440 px the grid gives seven columns to Aurelia and five to a stacked pair. Aurelia occupies a warm stone hall with a large Signet and an open product label below it. Nocturne puts the Bar ring in a Deep Ocean recess with a side-set label. Roseraie places the Bypass ring on a rounded stone plinth against Rose Mist. At phone widths the exhibits form a vertical sequence with their own crops and the same direct collection links.
+The homepage showroom follows Chapter II's delivery exit with three displays. At 1440 px the grid gives seven columns to Aurelia and five to a stacked pair. Aurelia occupies a warm stone hall with a large Signet. Nocturne puts the Bar ring in a Deep Ocean recess. Roseraie places the Bypass ring on a rounded stone plinth against Rose Mist. Each label sits below its artwork. At phone widths the displays form a vertical sequence with their own crops and the same direct collection links.
 
-Manrope carries “Find your” at 680 weight and approximately 85 px at 1440 px. Newsreader italic carries “form.” at 500 weight. The type scales down to approximately 42 px at 390 px. The Glacier floor bridges Chapter II and the gallery. The closing row leads into the existing Porcelain Atelier through normal document flow.
+Manrope carries “Find your” at 680 weight and approximately 79 px at 1440 px. Newsreader italic carries “form.” at 500 weight. The type scales down to approximately 41 px at 390 px. The Glacier floor bridges Chapter II and the gallery. The closing row leads into the existing Porcelain Atelier through normal document flow.
 
 | Exhibit | Verified product | Published finish and variant | Campaign art |
 | --- | --- | --- | --- |
@@ -186,8 +240,13 @@ Manrope carries “Find your” at 680 weight and approximately 85 px at 1440 px
 | Nocturne | Bar Soundwave Edition, `BAR_001_SW` | White Gold 18K, `fdc2800e-9cb4-414c-b1c3-632d12487b27` | Cool directional light, stepped stone and a dark recess |
 | Roseraie | Bypass Soundwave Edition, `BYPASS_001_SW` | Rose Gold 18K, `1651b29e-318b-4df2-ac05-e79923f83373` | Warm pink light, cylindrical stone plinth and diagonal architecture |
 
-All nine WebPs come from the published GLBs at mapping version 1.0. The render script records exact asset keys, geometry hashes, camera vectors, framing and byte sizes. The overview triplet is approximately 56 kB, the mobile triplet 39 kB, and the optional details 60 kB. The render preserves the authored shape, mount and round stone meshes. The matching slots accept a round catalog option, and the campaign does not label a stone species, carat, engrave state or configured price. The architecture and lighting are authored campaign art. [Asset report](../../../memora-renaissance-evidence/chapter-iii/assets.json)
+The nine WebPs come from the published GLBs at mapping version 1.0. The render script records exact asset keys, geometry hashes, camera vectors, framing and byte sizes. The current desktop triplet is approximately 52 kB and the phone triplet 46 kB. The optional detail art remains available for product pages. The render preserves the authored shape, mount and round stone meshes. The matching slots accept a round catalog option. The architecture and lighting are authored campaign art. [Current asset report](../../../memora-renaissance-evidence/chapter-iii-refinement/catalog-and-lighting.json)
 
 The gallery uses the existing published membership and exact material/variant checks. An authored campaign image requires a matching template, asset key and mapping version. A changed campaign can resolve to a verified catalog photograph. A verified collection with no media retains its linked exhibit, and the availability surface keeps the Collection entry visible during a catalog outage.
 
-Chapter II still owns departure and the handoff to the real gallery. The wheels follow traveled distance as the van arcs to the right. The architectural edge rises from the left while the van clears the right side. The main heading resolves once the edge passes it. The display rooms add bounded directional image reveals and decode the corresponding macro after key focus or pointer inspection.
+Chapter II owns departure and the handoff to the real gallery. The wheels follow traveled distance as the van moves to the right. The architectural edge rises in a shallow diagonal and reveals the heading ahead of the artwork. One clip reveals the entire chapter. Pointer and keyboard interaction leave the overview artwork still.
+## Chapter IV · The Living Atelier
+
+The full-width studio runs from Midnight to Deep Ocean. The Manrope and Newsreader headline and Porcelain Studio CTA stand to the left of an unframed Signet. The metal samples sit on a single lower rail. The phone layout keeps the CTA ahead of the model and the rail directly after it.
+
+A broad warm key light, narrow cool edge and dark reflection areas distinguish the brushed face from the polished body. The three transparent WebP posters under `public/showcase/atelier` use the same published mesh, camera and finishes as the scene. The asset retains its inset and inside wordmark. The chapter invites visitors to personalize further in Studio.

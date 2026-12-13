@@ -3,7 +3,7 @@
 import { Component, lazy, Suspense, useCallback, useRef, useState, type ReactNode } from "react";
 import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
 import { homeScrollProfile } from "@/lib/motion";
-import { assemblyNotes, assemblyPacing, assemblyPhase, assemblyPhases, showroomRevealProgress, showroomRevealStart, type AssemblyNote } from "./assembly-score";
+import { assemblyNotes, assemblyPhase, assemblyPhases, sampleAssemblyPose, showroomRevealProgress, showroomRevealStart, type AssemblyNote } from "./assembly-score";
 import type { AssemblyModels } from "./assembly-models";
 import type { AssemblyFrame, ScreenFootprint } from "./assembly-stage";
 import styles from "./assembly.module.css";
@@ -16,28 +16,35 @@ const smooth = (value: number) => {
   return t * t * (3 - 2 * t);
 };
 
-function notePosition(note: AssemblyNote, anchorX: number, anchorY: number, object: ScreenFootprint,
+function clearsProduct({ x, y }: { x: number; y: number }, object: ScreenFootprint, width: number, height: number, gap: number) {
+  return x + width + gap <= object.left || x - gap >= object.right ||
+    y + height + gap <= object.top || y - gap >= object.bottom;
+}
+
+function notePosition(note: AssemblyNote, object: ScreenFootprint, companion: ScreenFootprint | undefined,
   width: number, height: number, noteWidth: number, noteHeight: number): { x: number; y: number } | undefined {
   const narrow = width <= 720;
-  const margin = narrow ? 17 : 38, gap = narrow ? 14 : 24;
-  const floor = narrow ? 185 : 178, ceiling = height - noteHeight - 54;
-  const limitX = width - noteWidth - margin;
-  const fitX = gsap.utils.clamp(margin, limitX), fitY = gsap.utils.clamp(floor, ceiling);
-  const left = { x: object.left - noteWidth - gap, y: fitY(anchorY - noteHeight * .42) };
-  const right = { x: object.right + gap, y: fitY(anchorY - noteHeight * .42) };
-  const above = { x: fitX(anchorX - noteWidth * .42), y: object.top - noteHeight - gap };
-  const below = { x: fitX(anchorX - noteWidth * .42), y: object.bottom + gap };
-  const sides = note.dock === "left" ? [left, right] : [right, left];
-  const choices = narrow ? [below, ...sides, above] : [sides[0], below, sides[1], above];
-  const available = choices.filter(({ x, y }) => x >= margin && x <= limitX && y >= floor && y <= ceiling);
-  if (narrow && available.length > 1) {
-    const distance = ({ x, y }: { x: number; y: number }) => Math.hypot(
-      anchorX - gsap.utils.clamp(x, x + noteWidth, anchorX),
-      anchorY - gsap.utils.clamp(y, y + noteHeight, anchorY),
-    );
-    return available.reduce((nearest, position) => distance(position) < distance(nearest) ? position : nearest);
-  }
-  return available[0];
+  const inset = narrow ? 24 : gsap.utils.clamp(42, 76, width * .052);
+  const right = width - noteWidth - inset;
+  const x = note.dock === "right" && !narrow ? right : inset;
+  const top = note.id === "blank" ? (narrow ? 224 : 262) : (narrow ? 101 : 124);
+  const bottom = height - noteHeight - (narrow ? 64 : 76);
+  const middle = gsap.utils.clamp(top, bottom, height * .54 - noteHeight / 2);
+  const otherSide = x === inset ? right : inset;
+  const edges = [{ x, y: middle }, { x: otherSide, y: middle }];
+  const corners = [{ x, y: top }, { x, y: bottom }];
+  const alternateCorners = [{ x: otherSide, y: top }, { x: otherSide, y: bottom }];
+  const choices = narrow ? [...(note.id === "soundwave" ? corners : [...corners].reverse()), ...alternateCorners, ...edges]
+    : note.id === "soundwave" ? [corners[0], ...edges, corners[1], ...alternateCorners] : [...edges, ...corners, ...alternateCorners];
+  const fits = ({ x, y }: { x: number; y: number }) => x >= inset && x <= right && y >= top && y <= bottom;
+  const available = choices.filter(fits);
+  const clears = (position: { x: number; y: number }, gap: number) => clearsProduct(position, object, noteWidth, noteHeight, gap) &&
+    (!companion || clearsProduct(position, companion, noteWidth, noteHeight, gap));
+  const edgesWithClearance = [x, otherSide].flatMap((left) => [
+    { x: left, y: note.id === "blank" ? top : 87 }, { x: left, y: bottom + 14 },
+  ]);
+  return available.find((position) => clears(position, narrow ? 34 : 48)) ?? available.find((position) => clears(position, 20)) ??
+    edgesWithClearance.find((position) => position.x >= inset && position.x <= right && clears(position, 20));
 }
 
 class StageBoundary extends Component<{ onFailure: () => void; children: ReactNode }, { failed: boolean }> {
@@ -66,7 +73,6 @@ export function AssemblySection() {
   const container = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const annotations = useRef(new Map<AssemblyNote["id"], HTMLDivElement>());
-  const leader = useRef<SVGSVGElement>(null), line = useRef<SVGPathElement>(null), tip = useRef<SVGPathElement>(null);
   const frame = useRef<AssemblyFrame>({ progress: 0, scroll: 0 });
   const cancelMotion = useRef<(() => void) | undefined>(undefined);
   const [models, setModels] = useState<AssemblyModels>();
@@ -79,7 +85,9 @@ export function AssemblySection() {
     // A late renderer can take over at the matching foundation or after the stage
     // has left the screen. Keep the still sequence through a fast first pass.
     const stageFrame = frame.current;
-    if (rendererReady.current && !presented.current && (stageFrame.scroll <= .088 || stageFrame.scroll >= .99)) {
+    const curtain = Number(container.current?.parentElement?.style.getPropertyValue("--curtain-progress") || 0);
+    const matchingFoundation = stageFrame.scroll <= .088 && (curtain <= .08 || curtain >= .997);
+    if (rendererReady.current && !presented.current && (matchingFoundation || stageFrame.scroll >= .99)) {
       presented.current = true;
       setLive(true);
       stageFrame.invalidate?.();
@@ -121,51 +129,38 @@ export function AssemblySection() {
       };
       const hideNote = () => {
         shown?.removeAttribute("data-active");
-        leader.current?.removeAttribute("data-active");
         shown = undefined;
         dock = undefined;
       };
-      sharedFrame.readout = (note, x = -1, y = -1, bounds) => {
-        if (!note || !bounds || x < 8 || x > width - 8 || y < 71 || y > height - 14) {
+      sharedFrame.readout = (note, bounds, companion) => {
+        if (!note || !bounds || bounds.right < 0 || bounds.left > width || bounds.bottom < 0 || bounds.top > height) {
           hideNote();
           return;
         }
         const node = annotations.current.get(note.id), size = dimensions.get(note.id);
-        if (!node || !size || !leader.current || !line.current || !tip.current) return;
+        if (!node || !size) return;
         if (shown !== node) {
           hideNote();
         }
-        const collides = dock && dock.x < bounds.right + 10 && dock.x + size.width > bounds.left - 10 &&
-          dock.y < bounds.bottom + 10 && dock.y + size.height > bounds.top - 10;
-        if (!dock || collides) dock = notePosition(note, x, y, bounds, width, height, size.width, size.height);
+        if (!dock || !clearsProduct(dock, bounds, size.width, size.height, 20) ||
+          (companion && !clearsProduct(dock, companion, size.width, size.height, 20))) {
+          dock = notePosition(note, bounds, companion, width, height, size.width, size.height);
+        }
         if (!dock) {
           hideNote();
           return;
         }
         shown = node;
         node.setAttribute("data-active", "");
-        leader.current.setAttribute("data-active", "");
         const p = sharedFrame.scroll;
-        const opacity = smooth((p - note.start) / (note.inBy - note.start)) * smooth((note.end - p) / (note.end - note.fade));
+        const opacity = smooth((p - note.start - (note.inBy - note.start) * .16) / ((note.inBy - note.start) * .84)) *
+          smooth((note.end - p) / (note.end - note.fade));
         const draw = smooth((p - note.start) / ((note.inBy - note.start) * .7)) *
           smooth((note.end - p) / ((note.end - note.fade) * .8));
         node.style.setProperty("--note-title", String(opacity));
         node.style.setProperty("--note-copy", String(opacity * smooth((p - note.start - .006) / (note.inBy - note.start))));
-        line.current.style.strokeDashoffset = String(1 - draw);
-        leader.current.style.setProperty("--arrow-tip", String(smooth((draw - .86) / .14)));
-        const { x: noteX, y: noteY } = dock;
-        node.style.translate = noteX + "px " + noteY + "px";
-        leader.current.style.opacity = String(opacity);
-        const labelX = gsap.utils.clamp(noteX - 7, noteX + size.width + 7, x);
-        const labelY = gsap.utils.clamp(noteY - 7, noteY + size.height + 7, y);
-        const dx = x - labelX, dy = y - labelY;
-        const bend = Math.min(42, Math.hypot(dx, dy) * .18);
-        line.current.setAttribute("d", "M" + labelX + " " + labelY + " C" +
-          (labelX + dx * .42) + " " + (labelY + dy * .10 - bend) + "," + (x - dx * .21) + " " +
-          (y - dy * .34 + bend * .28) + "," + x + " " + y);
-        const angle = Math.atan2(dy * .34 - bend * .28, dx * .21) * 180 / Math.PI;
-        tip.current.setAttribute("transform", "translate(" + x + " " + y + ") rotate(" + angle + ")");
-        leader.current.dataset.anchor = x.toFixed(1) + "," + y.toFixed(1);
+        node.style.setProperty("--note-mark", String(draw));
+        node.style.translate = `${dock.x}px ${dock.y}px`;
       };
       const endMarker = scene.querySelector<HTMLElement>("[data-assembly-end]");
       const showroom = scene.parentElement?.querySelector<HTMLElement>("#showroom");
@@ -175,43 +170,46 @@ export function AssemblySection() {
       const stickyEnd = () => sceneTop() + (endMarker?.offsetTop ?? scene.offsetHeight) - windowStage.offsetHeight;
       const end = () => start() + (stickyEnd() - start()) / showroomRevealProgress;
       scene.setAttribute("data-assembly-active", "");
-      const score = { pose: 0, scroll: 0 };
+      const score = { scroll: 0 };
       let raw = 0;
       const paint = () => {
-        const progress = score.pose;
+        const phaseScroll = raw >= showroomRevealProgress ? Math.max(score.scroll, showroomRevealProgress) : score.scroll;
+        const progress = sampleAssemblyPose(phaseScroll);
         const index = assemblyPhase(progress);
         sharedFrame.progress = progress;
-        sharedFrame.scroll = score.scroll;
+        sharedFrame.scroll = phaseScroll;
         surface.style.setProperty("--glacier-amount", String(gsap.utils.clamp(0, 1, (progress - .866) / .134)));
         surface.style.setProperty("--heading-amount", String(1 - smooth((score.scroll - .082) / .073)));
         surface.style.setProperty("--disclosure-amount", String(1 - smooth((score.scroll - .947) / .041)));
-        const reveal = raw >= 1 ? 1 : smooth((score.scroll - showroomRevealStart) / (showroomRevealProgress - showroomRevealStart));
+        const reveal = smooth((raw - showroomRevealStart) / (showroomRevealProgress - showroomRevealStart));
         if (showroom) {
           showroom.style.setProperty("--showroom-entry", String(reveal));
+          showroom.inert = raw > showroomRevealStart && raw < showroomRevealProgress;
         }
         surface.dataset.assemblyProgress = progress.toFixed(4);
-        surface.dataset.assemblyScroll = score.scroll.toFixed(4);
+        surface.dataset.assemblyScroll = phaseScroll.toFixed(4);
         if (index !== lastPhase.current) {
           lastPhase.current = index;
           setPhase(index);
         }
         offerLive();
-        if (!document.hidden && presented.current && score.scroll < 1) sharedFrame.invalidate?.();
+        if (!document.hidden && rendererReady.current) sharedFrame.invalidate?.();
       };
       const timeline = gsap.timeline({
         onUpdate: paint,
         scrollTrigger: {
           id: "memora-art-of-becoming", trigger: scene,
           start, end, scrub: homeScrollProfile().assemblyScrub, invalidateOnRefresh: true,
-          onUpdate: ({ progress }) => { raw = progress; surface.dataset.assemblyRaw = progress.toFixed(4); },
+          onUpdate: ({ progress }) => {
+            const crossedRelease = (raw < showroomRevealProgress) !== (progress < showroomRevealProgress);
+            raw = progress;
+            surface.dataset.assemblyRaw = progress.toFixed(4);
+            if (crossedRelease) paint();
+          },
           onRefresh: ({ progress }) => { raw = progress; measure(); paint(); },
         },
       });
-      assemblyPacing.slice(1).forEach(([scroll, pose], index) => {
-        const [from, fromPose] = assemblyPacing[index];
-        timeline.fromTo(score, { scroll: from, pose: fromPose },
-          { scroll, pose, duration: scroll - from, ease: "none", immediateRender: false }, from);
-      });
+      timeline.to(score, { scroll: 1, duration: 1, ease: "none" });
 
       const prepare = () => {
         if (started || !running) return;
@@ -245,7 +243,10 @@ export function AssemblySection() {
       remeasure.observe(windowStage);
       annotations.current.forEach((node) => remeasure.observe(node));
       const handoff = new MutationObserver(() => {
-        if (scene.dataset.curtainState === "revealed") sharedFrame.invalidate?.();
+        if (scene.dataset.curtainState === "revealed") {
+          offerLive();
+          sharedFrame.invalidate?.();
+        }
       });
       handoff.observe(scene, { attributes: true, attributeFilter: ["data-curtain-state"] });
       window.addEventListener("load", prime);
@@ -283,6 +284,7 @@ export function AssemblySection() {
         surface?.style.removeProperty("--heading-amount");
         surface?.style.removeProperty("--disclosure-amount");
         showroom?.style.removeProperty("--showroom-entry");
+        if (showroom) showroom.inert = false;
         surface?.removeAttribute("data-assembly-raw");
         hideNote();
         delete sharedFrame.readout;
@@ -337,10 +339,9 @@ export function AssemblySection() {
             </Suspense>
           </StageBoundary>}
         </div>
-        <svg ref={leader} className={styles.leader} data-assembly-leader aria-hidden="true">
-          <path ref={line} pathLength="1" />
-          <path ref={tip} className={styles.tip} d="M-8 -4Q-4 -1 0 0Q-4 1 -8 4" />
-        </svg>
+        {!live && phase > 0 && <div className={styles.posterCaption}>
+          <strong>{item.title}</strong><p>{item.copy}</p>
+        </div>}
         {assemblyNotes.map(({ id, title, copy }) => (
           <div className={styles.annotation} key={id} aria-hidden="true" data-assembly-annotation={id} ref={(node) => {
             if (node) annotations.current.set(id, node);

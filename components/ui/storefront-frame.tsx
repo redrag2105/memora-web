@@ -64,7 +64,7 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
     {pendingPath === "/" && <div className="pointer-events-none fixed inset-x-0 top-0 z-[51] h-0.5 bg-ring-accent" role="status">
       <span className="sr-only">Opening home…</span>
     </div>}
-    {coverPath && <div key={cover} id="storefront-loading" tabIndex={-1}
+    {coverPath && <div key={cover} id="storefront-loading" tabIndex={-1} data-page-scroll
       data-route-pending={skeleton} data-storefront-cover={skeleton ? "enter" : "exit"}
       aria-hidden={!skeleton || undefined} inert={!skeleton} className={cn(
       "fixed inset-0 z-[45] overflow-y-auto overscroll-contain",

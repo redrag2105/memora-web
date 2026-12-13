@@ -50,7 +50,7 @@ async function read(page) {
       note: active?.dataset.assemblyAnnotation,
       heading: getComputedStyle(node.querySelector("h2")).fontSize,
       noteAlpha: active && parseFloat(active.style.getPropertyValue("--note-title")),
-      anchor: node.querySelector("[data-assembly-leader]").dataset.anchor,
+      noteMark: active && getComputedStyle(active, "::before").width,
       metrics: inspection && JSON.parse(inspection),
       showcase: document.querySelector("#showroom-title").getBoundingClientRect().top,
     };
@@ -102,6 +102,7 @@ export async function captureAssembly(page, viewport, base, output) {
       if (note) {
         assert.equal(row.note, note, name);
         assert(row.noteAlpha > .66, name + " annotation is readable");
+        assert.equal(row.noteMark, width <= 720 ? "24px" : "30px");
       }
       await capture(name);
     }
@@ -140,10 +141,10 @@ export async function captureAssembly(page, viewport, base, output) {
   return result;
 }
 
-export async function recordAssembly(browser, viewport, base, output, mode) {
+export async function recordAssembly(browser, viewport, base, output, mode, version = "v7") {
   const context = await browser.newContext({ viewport, hasTouch: mode === "touch", recordVideo: { dir: output, size: viewport } });
   const page = await context.newPage();
-  const result = { name: "v7-full-" + mode, errors: [] };
+  const result = { name: `${version}-full-${mode}`, errors: [] };
   try {
     await page.goto(base.href);
     await page.locator("[data-assembly-active]").waitFor({ state: "attached" });
@@ -202,7 +203,7 @@ export async function recordAssembly(browser, viewport, base, output, mode) {
       ["LayoutCount", "ScriptDuration", "TaskDuration", "JSHeapUsedSize"].includes(name));
     const original = await page.video().path();
     await context.close();
-    result.file = "v7-full-" + mode + ".webm";
+    result.file = `${result.name}.webm`;
     await rename(original, join(output, result.file));
   } catch (error) {
     result.error = error.stack;

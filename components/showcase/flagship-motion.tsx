@@ -83,6 +83,8 @@ export function FlagshipMotion() {
             .from(lines, { y: 19, opacity: .84, duration: .60, stagger: .09 }, .075);
         }
       }
+      const openingSettle = opening && gsap.to(opening, { timeScale: 1.55, duration: .18, ease: "power1.inOut", paused: true });
+      let openingInterrupted = false;
 
       if (!(conditions.desktop || conditions.narrow) || !CSS.supports("clip-path", "url(#memora-curtain)") ||
         incoming.dataset.curtainReadiness === "pending") return;
@@ -110,7 +112,7 @@ export function FlagshipMotion() {
       }
 
       const lift = { progress: 0 };
-      const fabricMotion = { bias: 0 };
+      const fabricMotion = { tension: 0, hem: 0 };
       const unit = gsap.utils.clamp(0, 1);
       let height = hero.offsetHeight;
       let shift = 0;
@@ -132,15 +134,18 @@ export function FlagshipMotion() {
       };
       const paint = () => {
         const progress = lift.progress;
-        if (opening?.isActive() && progress > .007) opening.timeScale(7);
+        if (!openingInterrupted && opening?.isActive() && progress > .025) {
+          openingInterrupted = true;
+          openingSettle?.play();
+        }
         // The front of the campaign retreats with the seam. The hem and its shadow have separate profiles.
         const narrow = Boolean(conditions.narrow);
-        const fold = foldGeometry(progress, height, narrow, fabricMotion.bias);
+        const fold = foldGeometry(progress, height, narrow, fabricMotion);
         const follow = narrow ? unit((progress - .37) / .43) : unit((progress - .18) / .46);
         const pace = follow * follow * (3 - 2 * follow);
         const bodyTravel = fold.travel + fold.foldDepth / 1000 * .68;
         shift = bodyTravel * height;
-        const photoTravel = bodyTravel * gsap.utils.interpolate(narrow ? .42 : .46, 1, pace);
+        const photoTravel = bodyTravel * gsap.utils.interpolate(narrow ? .61 : .66, 1, pace);
         hero.style.setProperty("--curtain-shift", -shift + "px");
         hero.style.setProperty("--curtain-photo-shift", -photoTravel * height + "px");
         path.setAttribute("d", fold.clip);
@@ -150,7 +155,8 @@ export function FlagshipMotion() {
         hem.setAttribute("d", fold.hem);
         glint.setAttribute("d", fold.glint);
         fabric.style.opacity = String(unit(progress / .075) * unit((1 - progress) / .12));
-        const copyClarity = unit((copyTop - shift - 49) / 87);
+        const copyScore = unit((progress - .21) / .51);
+        const copyClarity = (1 - copyScore * copyScore * (3 - 2 * copyScore)) * unit((copyTop - shift - 43) / 74);
         copy.style.opacity = String(copyClarity);
         for (const [index, link] of controls.entries()) {
           const { top, bottom } = linkBounds[index];
@@ -167,12 +173,20 @@ export function FlagshipMotion() {
         hero.toggleAttribute("data-curtain-removed", revealed);
       };
 
+      let paintPending = false;
+      const flush = () => { paintPending = false; paint(); };
+      const schedulePaint = () => {
+        if (paintPending) return;
+        paintPending = true;
+        gsap.ticker.add(flush, true);
+      };
       measure();
       try {
-        const drawBias = gsap.quickTo(fabricMotion, "bias", { duration: .18, ease: "power2.out", onUpdate: paint });
-        const settle = gsap.delayedCall(.085, () => drawBias(0)).pause();
+        const tension = gsap.quickTo(fabricMotion, "tension", { duration: .14, ease: "power2.out", onUpdate: schedulePaint });
+        const hemFollow = gsap.quickTo(fabricMotion, "hem", { duration: .25, ease: "power2.out", onUpdate: schedulePaint });
+        const settle = gsap.delayedCall(.08, () => { tension(0); hemFollow(0); }).pause();
         const timeline = gsap.timeline({
-          onUpdate: paint,
+          onUpdate: schedulePaint,
           scrollTrigger: {
             id: "memora-flagship-hero",
             trigger: scene,
@@ -182,7 +196,8 @@ export function FlagshipMotion() {
             invalidateOnRefresh: true,
             onUpdate: (trigger) => {
               const velocity = gsap.utils.clamp(-1, 1, trigger.getVelocity() / 2100);
-              drawBias(trigger.isActive ? velocity : 0);
+              tension(trigger.isActive ? velocity : 0);
+              hemFollow(trigger.isActive ? velocity : 0);
               settle.restart(true);
             },
             onRefresh: () => { measure(); paint(); },
@@ -195,12 +210,14 @@ export function FlagshipMotion() {
         }
         paint();
         return () => {
+          gsap.ticker.remove(flush);
           const focused = document.activeElement;
           const keepChapter = focused === anchor || incoming.contains(focused);
           clear();
           if (keepChapter && scene.isConnected) focused?.scrollIntoView({ block: "nearest", behavior: "instant" });
         };
       } catch {
+        gsap.ticker.remove(flush);
         clear();
       }
     }, scene);

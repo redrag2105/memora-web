@@ -3,9 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
-import { scrollToElement, scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
+import { restorePageScroll, scrollToElement, scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
 
 type NavigationOptions = { replace?: boolean; scroll?: boolean };
+type ChapterAnchorHistory = { href: string; top: number; focusId?: string };
 const PendingNavigationContext = createContext<string | null>(null);
 const NavigateContext = createContext<((href: string, options?: NavigationOptions) => void) | null>(null);
 type LeaveBlocker = (href: string, proceed: () => void) => boolean;
@@ -38,7 +39,17 @@ export function followLocalAnchor(url: URL, replace = false) {
   if (!target) return false;
   if (location.hash !== url.hash) {
     if (replace) history.replaceState(history.state, "", url.hash);
-    else history.pushState(history.state, "", url.hash);
+    else if (target.hasAttribute("data-anthology-chapter")) {
+      const state = { ...history.state };
+      const focusId = document.activeElement?.id;
+      const anthologyAnchor: ChapterAnchorHistory = {
+        href: location.href, top: window.scrollY,
+        focusId: focusId?.startsWith("cabinet-anchor-") ? focusId : undefined,
+      };
+      history.replaceState({ ...state, anthologyAnchor }, "");
+      delete state.anthologyAnchor;
+      history.pushState(state, "", url.hash);
+    } else history.pushState(history.state, "", url.hash);
   }
   if (target.hasAttribute("tabindex")) target.focus({ preventScroll: true });
   scrollToAnchor(target);
@@ -90,10 +101,29 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
   }, [pathname]);
 
   useEffect(() => {
-    const restoreHistory = () => {
-      historyPath.current = window.location.pathname === previousPath.current ? undefined : window.location.pathname;
+    let frame = 0;
+    const restoreHistory = (event: PopStateEvent) => {
+      const samePage = location.pathname === previousPath.current;
+      historyPath.current = samePage ? undefined : location.pathname;
       setDestination(null);
       destinationAnchor.current = undefined;
+      cancelAnimationFrame(frame);
+      if (!samePage) return;
+      const href = location.href;
+      const snapshot = (event.state as { anthologyAnchor?: ChapterAnchorHistory } | null)?.anthologyAnchor;
+      const target = anchorTarget(location.hash);
+      if (snapshot?.href !== href && !target?.hasAttribute("data-anthology-chapter")) return;
+      frame = requestAnimationFrame(() => {
+        if (location.href !== href) return;
+        if (snapshot?.href === href && Number.isFinite(snapshot.top)) {
+          if (snapshot.focusId) document.getElementById(snapshot.focusId)?.focus({ preventScroll: true });
+          restorePageScroll(snapshot.top);
+        } else if (target?.hasAttribute("data-anthology-chapter")) {
+          target.focus({ preventScroll: true });
+          const offset = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+          restorePageScroll(target.getBoundingClientRect().top + window.scrollY - offset);
+        }
+      });
     };
     const clickAnchor = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
@@ -105,6 +135,7 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
     document.addEventListener("click", clickAnchor);
     window.addEventListener("popstate", restoreHistory);
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("popstate", restoreHistory);
       document.removeEventListener("click", clickAnchor);
     };

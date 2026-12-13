@@ -1,5 +1,42 @@
 # Memora web handoff
 
+## Chapter IV · The Living Atelier · 2026-12-13
+
+- The homepage now opens a Midnight studio between the Gallery and Customer Journey. The published Signet fills the right side of the desktop layout. On phones the copy, sculpture and metal samples stack in document flow.
+- Three verified 18K gold finishes drive the 3D preview and the matching Ring Studio route. When the live scene is unavailable the same model is shown as a render in the selected finish. [Art direction](redesign/ART_DIRECTION.md#chapter-iv--the-living-atelier) · [Motion](redesign/MOTION_SYSTEM.md#chapter-iv--the-living-atelier) · [Catalog](redesign/BE_HANDOFF.md#the-living-atelier-catalog-and-studio-handoff) · [Verification](redesign/QA_REPORT.md#chapter-iv--the-living-atelier)
+
+## The Moving Anthology · 2026-12-13
+
+- The Cabinet on `/collection` is the in-page index for Aurelia, Nocturne and Roseraie. The next sections use a warm portrait, a Deep Ocean panorama and a reverse Warm Porcelain portrait. The Explore links still open the existing Salon routes.
+- Champagne, ocean-blue and rose-gold fabric overlap the three chapter boundaries. The Gallery Relay animates the artwork over normal scrolling. The Cabinet and chapter jewelry imagery remain bound to confirmed catalog membership. [Art direction](redesign/ART_DIRECTION.md#the-moving-anthology) · [Motion score](redesign/MOTION_SYSTEM.md#the-moving-anthology) · [Catalog and pricing](redesign/BE_HANDOFF.md#moving-anthology-pricing-and-provenance) · [Verification](redesign/QA_REPORT.md#the-moving-anthology--2026-12-13)
+
+## Chapter II annotations · 2026-12-13
+
+- Live assembly annotations use a short horizontal brass rule. The text keeps a clear margin around the product and retains its scroll-based entrance and exit. [Art direction](redesign/ART_DIRECTION.md) · [QA](redesign/QA_REPORT.md)
+
+## Chapter III full-viewport journey · 2026-12-13
+
+- The homepage Gallery holds its complete architectural overview, then unfolds Aurelia, Nocturne and Roseraie with the document scroll. The primary Collection action stays in the header. Three shared campaign plates use verified catalog geometry. Tablet portrait, phone, short viewports and reduced motion present the same stories in normal flow. [Art direction](redesign/ART_DIRECTION.md) · [Motion score](redesign/MOTION_SYSTEM.md) · [Verification](redesign/QA_REPORT.md)
+
+## Jewelry Cabinet and Collection Salon · 2026-12-13
+
+- `/collection` presents the confirmed collection exhibits in one Porcelain room. `/collection/[id]` puts the published designs directly below a compact portrait. Both routes use the Luminous navbar and scroll in document flow. Product Detail shares the brand treatment and retains its product and Studio entry.
+- Three representative and five supplemental images come from published MEMORA GLBs. Each local poster requires an exact collection variant and matching asset version at runtime. The Salon uses catalog images where available and reserves the image area for designs without suitable media. [Art direction](redesign/ART_DIRECTION.md#jewelry-cabinet-and-collection-salon) · [Catalog handoff](redesign/BE_HANDOFF.md#collection-cabinet-and-salon) · [Verification](redesign/QA_REPORT.md#jewelry-cabinet-and-collection-salon--2026-12-13)
+
+## Navbar motion restoration · 2026-12-13
+
+- The Storefront Menu restores the `2f0a77d` 1,020 ms reversible score, including the delayed height and staggered link reveal. Its current compact header remains 54 px and the page scrollbar stays hidden across Customer Web. [Motion contract](redesign/MOTION_SYSTEM.md) · [QA](redesign/QA_REPORT.md)
+
+## Chapter III Gallery refinement · 2026-12-13
+
+- The Gallery uses newly lit desktop and phone views of the three verified rings. Aurelia leads the composition, and Nocturne and Roseraie place their labels below full-width art. Hover and keyboard focus leave the artwork in place.
+- The delivery transition uses one structural reveal. The document and full-page loading cover hide scrollbar indicators. Scroll policies, nested controls and links keep their current ownership. [Art direction](redesign/ART_DIRECTION.md) · [Verification](redesign/QA_REPORT.md)
+
+## Renaissance V8 · 2026-12-13
+
+- First Encounter blends early scroll into the silk lift and resolves onto the same Signet composition across the poster and live renderer. The existing global wheel and native touch policies govern the sequence.
+- The Art of Becoming uses a monotone scroll score, deliberate camera holds and measured packaging contacts. The ring reaches the velvet before the lid moves, and the van leaves after its hatch closes. Its departure opens the actual Gallery of Identities. [Art direction](redesign/ART_DIRECTION.md) · [Motion system](redesign/MOTION_SYSTEM.md) · [Evidence and validation](redesign/QA_REPORT.md)
+
 ## Renaissance Chapter III · 2026-12-13
 
 - The homepage showroom presents Aurelia, Nocturne and Roseraie as architectural exhibits. Each uses an offline render of a published model and an active finish. The homepage resolves the catalog on the server and links directly to existing collection routes.

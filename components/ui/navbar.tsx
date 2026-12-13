@@ -8,7 +8,7 @@ import { preloadStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
-import { storefrontNavSection } from "@/lib/ui/storefront-navigation";
+import { storefrontNavSection, usesLuminousNavbar } from "@/lib/ui/storefront-navigation";
 import { useStorefrontMenu } from "./use-storefront-menu";
 import styles from "./storefront-navbar.module.css";
 import {
@@ -39,7 +39,8 @@ export function Navbar({ pathname }: { pathname: string }) {
   const ordersPath = "/order-status";
   const cartPath = "/cart";
   const accountPath = "/profile";
-  const { frameRef, shellRef, panelRef, menuButton, isOpen, isAtTop, panelExpanded, closeMenu, toggleMenu } = useStorefrontMenu(pathname);
+  const { frameRef, shellRef, panelRef, menuButton, isOpen, isAtTop, panelExpanded, panelReady,
+    closeMenu, navigateFromMenu, toggleMenu } = useStorefrontMenu(pathname);
   const section = storefrontNavSection(pathname);
   const current = (href: string) => section === href ? (pathname === href ? "page" : "location") : undefined;
   const [profileInitial, setProfileInitial] = useState<string | null>();
@@ -73,13 +74,15 @@ export function Navbar({ pathname }: { pathname: string }) {
 
   const isFlat = isAtTop && !isOpen && !panelExpanded;
   const isHome = pathname === "/";
+  const luminous = usesLuminousNavbar(pathname);
   const accountLabel = profileInitial === null ? "Sign in" : profileInitial === undefined ? "Account" : "Profile";
 
   return (
     <div ref={frameRef} className="pointer-events-none fixed inset-x-0 top-0 z-50 flex h-16 items-start justify-center">
       <div
         ref={shellRef}
-        data-luminous={isHome ? "" : undefined}
+        data-luminous={luminous ? "" : undefined}
+        data-nav-signed-in={typeof profileInitial === "string" || undefined}
         data-nav-state={isOpen ? "open" : panelExpanded ? "closing" : isFlat ? "flat" : "compact"}
         className={cn(
           styles.shell,
@@ -94,11 +97,11 @@ export function Navbar({ pathname }: { pathname: string }) {
             aria-label="Memora home"
             aria-current={current("/")}
             onNavigate={() => {
-              closeMenu();
+              navigateFromMenu();
               if (pathname === "/") requestAnimationFrame(scrollToPageTop);
             }}
           >
-            {isHome ? <MemoraBrandLogo className={styles.homeBrand} decorative />
+            {luminous ? <MemoraBrandLogo className={styles.homeBrand} decorative />
               : <MemoraLogo className="max-[379px]:[&>span:last-child]:hidden" />}
           </Link>
 
@@ -136,7 +139,7 @@ export function Navbar({ pathname }: { pathname: string }) {
 
           <div data-nav-actions="" className="flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]">
             <Link href={ordersPath} aria-current={current(ordersPath)} aria-label="Orders" title="Orders"
-              className={cn(navAction, isFlat && "lg:invisible lg:pointer-events-none")} onNavigate={closeMenu}>
+              className={cn(navAction, isFlat && "lg:invisible lg:pointer-events-none")} onNavigate={navigateFromMenu}>
               <PackageSearch size={15} strokeWidth={1.65} aria-hidden />
             </Link>
             <Link
@@ -145,7 +148,7 @@ export function Navbar({ pathname }: { pathname: string }) {
               aria-current={current(cartPath)}
               title="Cart"
               className={navAction}
-              onNavigate={closeMenu}
+              onNavigate={navigateFromMenu}
             >
               <ShoppingBag size={15} strokeWidth={1.65} aria-hidden />
             </Link>
@@ -157,12 +160,12 @@ export function Navbar({ pathname }: { pathname: string }) {
               aria-current={current(accountPath)}
               title={accountLabel}
               className={cn(navAction, profileInitial === null && "gap-1.5 px-3")}
-              onNavigate={closeMenu}
+              onNavigate={navigateFromMenu}
             >
               {profileInitial
                 ? <span aria-hidden className="text-[13px] font-medium text-ring-accent">{profileInitial}</span>
                 : <UserRound size={14} strokeWidth={1.65} aria-hidden />}
-              {profileInitial === null && <span className={isHome ? styles.signInText : undefined}>Sign in</span>}
+              {profileInitial === null && <span className={luminous ? styles.signInText : undefined}>Sign in</span>}
             </Link>
 
             <button
@@ -188,8 +191,8 @@ export function Navbar({ pathname }: { pathname: string }) {
           ref={panelRef}
           aria-label="Store menu"
           data-lenis-prevent=""
-          aria-hidden={!isOpen}
-          inert={!isOpen}
+          aria-hidden={!isOpen || !panelReady}
+          inert={!isOpen || !panelReady}
           className={cn(styles.menu, "flex flex-col gap-6 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6 sm:pb-6 md:flex-row md:gap-8")}
         >
           <div className={cn(styles.menuLinks, "flex flex-1 flex-col gap-2 md:gap-4 md:pl-12")}>
@@ -201,7 +204,7 @@ export function Navbar({ pathname }: { pathname: string }) {
                   data-nav-link=""
                   aria-current={current(link.href)}
                   className="block font-serif text-4xl leading-[1.1] text-txt-inverse transition-colors hover:text-ring-accent aria-[current]:text-ring-accent focus-visible:-outline-offset-2 focus-visible:outline-ring-accent md:text-6xl"
-                  onNavigate={closeMenu}
+                  onNavigate={navigateFromMenu}
                 >
                   {link.label}
                 </Link>
@@ -212,7 +215,7 @@ export function Navbar({ pathname }: { pathname: string }) {
           {isHome ? (
             <div data-nav-aside="" className={styles.luminousMenuAside}>
               <div className={styles.luminousMenuImage} aria-hidden="true" />
-              <Link href="/#capabilities" onNavigate={closeMenu}>Discover the engraving <ArrowUpRight size={16} aria-hidden /></Link>
+              <Link href="/#capabilities" onNavigate={navigateFromMenu}>Discover the engraving <ArrowUpRight size={16} aria-hidden /></Link>
             </div>
           ) : <>
           <div data-nav-aside="" className="hidden w-1/3 flex-col justify-between rounded-3xl border border-ring-accent/15 bg-ring-primary/25 p-6 md:flex [@media(max-height:32rem)]:hidden">
@@ -238,7 +241,7 @@ export function Navbar({ pathname }: { pathname: string }) {
                 href={collectionPath}
                 prefetch={false}
                 className="block w-full rounded-full border border-ring-accent/45 bg-txt-inverse/90 px-4 py-3 text-center text-[10px] font-semibold tracking-[0.25em] text-ring-primary uppercase transition-colors hover:bg-txt-inverse focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-accent"
-                onNavigate={closeMenu}
+                onNavigate={navigateFromMenu}
               >
                 Collection
               </Link>

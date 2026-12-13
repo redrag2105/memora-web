@@ -15,8 +15,10 @@ import { optionalCertifiedSlots } from "@/lib/catalog/public-certified-stones";
 import { studioChapters, type StudioChapter, type StudioCollection, type StudioRing } from "@/lib/catalog/studio-retail";
 import { getCollectionChapterById } from "@/components/collection/collection-data";
 
+export const readPublishedCatalog = cache(readCachedMemoraCatalog);
+
 export const loadPublishedCollection = cache((id: string) =>
-  readPublishedCollectionPieces(id, readCachedMemoraCatalog),
+  readPublishedCollectionPieces(id, readPublishedCatalog),
 );
 export const loadPublishedCollectionPieceMaterial = cache((id: string, ring: PublicRingTemplate) =>
   readPublishedCollectionPieceMaterial(id, ring, readCachedMemoraCatalog));

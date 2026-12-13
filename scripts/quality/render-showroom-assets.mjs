@@ -10,6 +10,9 @@ import { readPublishedCollectionPieceMaterial, readPublishedCollectionPieces } f
 
 const output = resolve(process.argv[2] ?? "public/showcase/gallery");
 await mkdir(output, { recursive: true });
+const journeyOnly = process.argv.includes("--journey");
+const studies = process.argv[4] && process.argv[4] !== "--journey" && resolve(process.argv[4]);
+if (studies) await mkdir(studies, { recursive: true });
 const pending = new Map();
 function read(path) {
   if (!pending.has(path)) {
@@ -73,19 +76,29 @@ try {
     });
     await page.goto(studio);
     await page.waitForFunction(() => window.showroomStage);
-    const views = [
-      { name: "overview", width: piece.slug === "aurelia" ? 1440 : 1320, height: piece.slug === "aurelia" ? 1220 : 750 },
-      { name: "mobile", width: 850, height: piece.slug === "aurelia" ? 1120 : 710 },
+    const journey = { name: "journey", width: 1440, height: 800 };
+    const views = journeyOnly ? [journey] : [
+      { name: "overview", width: piece.slug === "aurelia" ? 1440 : 1350, height: piece.slug === "aurelia" ? 1134 : 600 },
+      { name: "mobile", width: 850, height: piece.slug === "aurelia" ? 1063 : 680 },
       { name: "detail", width: 1024, height: piece.slug === "aurelia" ? 960 : 670 },
+      journey,
     ];
     const files = [];
     for (const view of views) {
       const result = await page.evaluate(async (view) => window.renderShowroom(window.showroomStage, view), view);
-      const file = piece.slug + "-" + view.name + ".webp";
+      const suffix = { overview: "exhibition", mobile: "exhibition-mobile", detail: "detail", journey: "view" }[view.name];
+      const file = piece.slug + "-" + suffix + ".webp";
       const image = await page.locator("canvas").screenshot();
       const info = await sharp(image).webp({ quality: view.name === "detail" ? 82 : 84, effort: 5 }).toFile(join(output, file));
       files.push({ file, width: info.width, height: info.height, bytes: info.size, ...result });
       console.log(file, info.width, info.height, info.size);
+    }
+    if (studies) {
+      for (const lighting of ["soft", "directional"]) {
+        const view = { name: "overview", width: 720, height: piece.slug === "aurelia" ? 566 : 320, lighting };
+        await page.evaluate((view) => window.renderShowroom(window.showroomStage, view), view);
+        await page.locator("canvas").screenshot({ path: join(studies, piece.slug + "-" + lighting + ".png") });
+      }
     }
     report.push({ ...piece, packages: specifications.packages, authoredRoundStones: stones,
       mappingVersion: asset.mappingVersion, sha256: createHash("sha256").update(bytes).digest("hex"),
@@ -98,9 +111,9 @@ if (process.argv[3]) await writeFile(resolve(process.argv[3]), JSON.stringify(re
 
 function render({ T, ring, scene, RoomEnvironment, piece }, view) {
   const looks = {
-    aurelia: { wall: 0xe8ddd0, floor: 0xd8c7b1, block: 0xe7dbcb, side: 0xb19b83, key: 0xffedda, angle: [.48, -.48, -.20], camera: [3.15, 2.72, 6.9] },
-    nocturne: { wall: 0x182d42, floor: 0x1b3044, block: 0x394f63, side: 0x0e2135, key: 0xcee7ff, angle: [.55, .47, .13], camera: [2.7, 2.18, 6.8] },
-    roseraie: { wall: 0xe5cec4, floor: 0xd1afa1, block: 0xe5cfc3, side: 0xb78b7f, key: 0xffe8dd, angle: [.69, -.52, .29], camera: [2.55, 2.5, 6.9] },
+    aurelia: { wall: 0xddd1c0, floor: 0xbda68b, block: 0xd7c4ae, side: 0x947c63, key: 0xffe7ce, metal: 0xe6c58e, roughness: .21, angle: [.51, -.46, -.20], camera: [3.0, 2.56, 6.9], target: [0, 1.52, 0], span: 4.06 },
+    nocturne: { wall: 0x122439, floor: 0x15283d, block: 0x30485e, side: 0x102136, key: 0xe3efff, metal: 0xc5d1df, roughness: .16, angle: [.53, .48, .11], camera: [3.2, 2.12, 6.8], target: [0, 1.62, 0], span: 3.64 },
+    roseraie: { wall: 0xd8b5a6, floor: 0xb68679, block: 0xdbb8a9, side: 0x98665d, key: 0xffe6d8, metal: 0xe5aa94, roughness: .19, angle: [.70, -.43, .23], camera: [2.74, 2.0, 6.9], target: [0, 1.50, 0], span: 3.18 },
   };
   const look = looks[piece.slug];
   const previous = document.querySelector("canvas");
@@ -108,7 +121,7 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
   const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(view.width, view.height);
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.03;
+  renderer.toneMappingExposure = 1.00;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   document.body.append(renderer.domElement);
@@ -116,9 +129,22 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
   stage.background = new T.Color(look.wall);
   const pmrem = new T.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
+  const soft = view.lighting === "soft";
+  const reflection = (width, height, position, color, intensity) => {
+    const panel = new T.Mesh(new T.PlaneGeometry(width, height), new T.MeshBasicMaterial({
+      color: new T.Color(color).multiplyScalar(intensity), toneMapped: false,
+    }));
+    panel.position.set(...position);
+    panel.lookAt(0, 1.4, 0);
+    room.add(panel);
+  };
+  // Broad key and slim edge reflections define the polished band through its turn.
+  reflection(5.1, 3.5, [-3.6, 3.4, 4], look.key, soft ? 2.25 : 3.4);
+  reflection(1.25, 4.1, [3.9, 2.1, .4], 0xe5eeff, soft ? 1.4 : 2.5);
+  reflection(3.25, 4.8, [.95, 1.75, 4.8], 0x151721, .14);
   const environment = pmrem.fromScene(room, .04);
   stage.environment = environment.texture;
-  stage.environmentIntensity = .8;
+  stage.environmentIntensity = soft ? .64 : .76;
   room.dispose();
   stage.add(ring);
   const bounds = new T.Box3();
@@ -132,9 +158,9 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
     node.receiveShadow = true;
     for (const material of [node.material].flat()) {
       if (!material.isMeshStandardMaterial || /gem|stone|diamond/i.test(node.name)) continue;
-      material.color.set(piece.metal);
-      material.metalness = .96;
-      material.roughness = .19;
+      material.color.set(look.metal);
+      material.metalness = .98;
+      material.roughness = look.roughness;
       material.side = T.DoubleSide;
     }
   });
@@ -145,6 +171,37 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
   ring.rotation.set(...look.angle);
   bounds.setFromObject(ring, true);
   ring.position.y = .60 - bounds.min.y;
+  ring.updateWorldMatrix(true, true);
+  const contact = new T.Vector3();
+  const vertex = new T.Vector3();
+  let contactCount = 0;
+  scene.traverse((node) => {
+    if (!node.isMesh) return;
+    const position = node.geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) {
+      vertex.fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld);
+      if (vertex.y > .64) continue;
+      contact.add(vertex);
+      contactCount++;
+    }
+  });
+  const shadowMap = document.createElement("canvas");
+  shadowMap.width = shadowMap.height = 96;
+  const paint = shadowMap.getContext("2d");
+  const falloff = paint.createRadialGradient(48, 48, 0, 48, 48, 48);
+  falloff.addColorStop(0, "rgba(16, 13, 12, .35)");
+  falloff.addColorStop(.52, "rgba(16, 13, 12, .14)");
+  falloff.addColorStop(1, "rgba(16, 13, 12, 0)");
+  paint.fillStyle = falloff;
+  paint.fillRect(0, 0, 96, 96);
+  const contactTexture = new T.CanvasTexture(shadowMap);
+  const softContact = new T.Mesh(new T.PlaneGeometry(.68, .55), new T.MeshBasicMaterial({
+    map: contactTexture, transparent: true, depthWrite: false,
+  }));
+  contact.divideScalar(Math.max(1, contactCount));
+  softContact.position.set(contact.x, .601, contact.z);
+  softContact.rotation.x = -Math.PI / 2;
+  stage.add(softContact);
   const ground = (w, h, d, x, y, z, color) => {
     const mesh = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshStandardMaterial({ color, roughness: .87, envMapIntensity: .30 }));
     mesh.position.set(x, y, z);
@@ -169,21 +226,24 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
   pillar.rotation.y = -.32;
   const backStep = ground(9, .26, 2.8, -4.8, .13, -3.5, look.side);
   if (piece.slug === "nocturne") backStep.rotation.y = -.34;
-  const light = new T.DirectionalLight(look.key, 2.9);
+  const light = new T.DirectionalLight(look.key, soft ? 1.65 : 2.35);
   light.position.set(-3.7, 5.8, 3.1);
   light.castShadow = true;
   light.shadow.mapSize.set(2048, 2048);
   light.shadow.camera.left = light.shadow.camera.bottom = -4;
   light.shadow.camera.right = light.shadow.camera.top = 4;
-  light.shadow.normalBias = .025;
-  stage.add(light, new T.HemisphereLight(0xdde9fa, 0x998674, .56));
-  const rim = new T.DirectionalLight(0xe4edff, 1.8);
+  light.shadow.normalBias = .009;
+  light.shadow.radius = 2;
+  stage.add(light, new T.HemisphereLight(0xdde9fa, 0x8d7565, .52));
+  const rim = new T.DirectionalLight(0xe4edff, 1.25);
   rim.position.set(3, 3, -3);
   stage.add(rim);
   const aspect = view.width / view.height;
-  const span = view.name === "detail" ? Math.max(1.92, 2.35 / aspect) : Math.max(3.84, 4.52 / aspect);
+  const framing = view.name === "journey" ? .26 : view.name === "mobile" ? .13 : 0;
+  const span = view.name === "detail" ? Math.max(1.92, 2.35 / aspect) : Math.max(look.span + framing, 3.42 / aspect);
   const camera = new T.OrthographicCamera(-span * aspect / 2, span * aspect / 2, span / 2, -span / 2, .1, 70);
-  const target = new T.Vector3(view.name === "detail" ? .27 : 0, view.name === "detail" ? 1.92 : 1.48, 0);
+  const target = new T.Vector3(...(view.name === "detail" ? [.27, 1.92, 0] : look.target));
+  if (view.name === "journey") target.y += .16;
   camera.position.set(...look.camera).add(target);
   camera.lookAt(target);
   renderer.render(stage, camera);
@@ -191,6 +251,7 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
   renderer.getContext().finish();
   // The screenshot can read the preserved pixels after these scene resources are released.
   environment.dispose();
+  contactTexture.dispose();
   pmrem.dispose();
   renderer.dispose();
   return details;
