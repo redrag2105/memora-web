@@ -1,5 +1,5 @@
 .hero {
-  --stage-height: max(690px, 100svh);
+  --stage-height: max(670px, 94svh);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -11,40 +11,30 @@
 }
 
 .stage {
-  position: sticky;
-  top: 0;
-  grid-area: 1 / 1;
-  height: var(--stage-height);
+  --silk-edge: 128%;
+  position: absolute;
+  inset: 0;
   overflow: clip;
   pointer-events: none;
-  background: #0a1525;
-}
-
-.atmosphere, .campaign, .entrance, .foreground, .macro, .macroPhoto, .matchTrace { position: absolute; inset: 0; }
-.atmosphere {
-  inset: -10% 0;
-  background: linear-gradient(118deg, #0b1727 6%, #101f36 56%, #263d66 100%);
+  clip-path: ellipse(155% var(--silk-edge) at 65% -17%);
 }
 
 .campaign {
-  transform-origin: 74% 62%;
-  mask-image: linear-gradient(90deg, transparent 5%, #000 43%);
+  position: absolute;
+  inset: -16px 0 0;
+  transform-origin: 72% 54%;
 }
 
-.campaign img, .macroPhoto img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.campaign img { object-position: 50% 51%; }
+.entrance { position: absolute; inset: 0; }
+.campaign img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 52% 52%; }
 .campaign [data-hero-fallback] img { object-position: 76% 50%; }
-.foreground {
-  inset: 0 0 -20%;
-  background: linear-gradient(0deg, #101f33 9%, #101f33a1 17%, transparent 38%);
+.stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, #101f33 1%, #101f3366 10%, transparent 29%),
+    linear-gradient(90deg, #0b1525eb, #0b1525af 22%, #0b15256b 40%, transparent 66%);
 }
-
-.macro { visibility: hidden; opacity: 0; background: #101f33; }
-.macroPhoto { opacity: 1; }
-.macroPhoto::after { position: absolute; inset: 0; content: ""; background: linear-gradient(0deg, #101f33 0%, transparent 28%); }
-.matchTrace { width: 100%; height: 100%; fill: none; stroke-linecap: round; }
-.matchTrace [data-macro-grooves] { stroke: #f4dcad; stroke-width: 3.4; opacity: 0; }
-.matchTrace [data-match-mark] { stroke: #c2d9f8; stroke-width: 1.9; opacity: 0; }
 
 .frame {
   position: relative;
@@ -65,7 +55,8 @@
   font: italic 500 .98em/1.08 var(--luminous-emphasis);
   letter-spacing: -.017em;
 }
-.description { max-width: 305px; margin-top: 23px; color: #dce5ed; font-size: clamp(16px, 1.23vw, 18px); line-height: 1.62; }
+.description { max-width: 400px; margin-top: 23px; color: #dce5ed; font-size: clamp(16px, 1.23vw, 18px); line-height: 1.62; }
+.content .description { text-wrap: balance; }
 .action, .jump { display: inline-flex; align-items: center; font-weight: 650; pointer-events: auto; }
 .action {
   justify-content: space-between;
@@ -94,34 +85,26 @@
 .jump:hover { text-decoration: underline; text-underline-offset: .3em; }
 .hero :is(.action, .jump):focus-visible { outline: 2px solid var(--luminous-porcelain); outline-offset: 5px; }
 
-@media (min-width: 901px) and (min-height: 541px) {
-  .hero[data-match-ready] { min-height: calc(var(--stage-height) + 59svh); }
-}
-
 @media (max-width: 900px) {
-  .hero { --stage-height: clamp(366px, 106vw, 590px); background: #0b1727; }
-  .stage { position: relative; }
-  .campaign { mask-image: none; transform-origin: 69% 63%; }
-  .campaign img, .macroPhoto img { object-position: 100% 48%; }
-  .foreground { inset: 0; background: linear-gradient(0deg, #0b1727 0%, #0b1727bf 9%, transparent 30%); }
-  .macro { background: #0b1727; }
-  .macro::after { position: absolute; inset: 0; content: ""; background: linear-gradient(0deg, #0b1727, transparent 25%); }
-  .matchTrace { width: auto; height: 100%; left: auto; right: 0; aspect-ratio: 1.5; }
-  .macroPhoto, .matchTrace { translate: 0 26%; }
-  .frame { min-height: 0; padding: clamp(293px, 90vw, 510px) clamp(20px, 5vw, 40px) 18px; }
+  .hero { --stage-height: auto; }
+  .stage { height: clamp(345px, 97vw, 560px); clip-path: none; }
+  .campaign img { object-position: 52% 22%; }
+  .stage::after { background: linear-gradient(0deg, #101f33 1%, #101f33ad 13%, transparent 38%); }
+  .frame { padding: clamp(271px, 82vw, 468px) clamp(20px, 5vw, 40px) 18px; }
   .content { max-width: 540px; }
   .eyebrow { margin-bottom: 13px; font-size: 11px; }
   .title { font-size: clamp(41px, 10.7vw, 66px); }
-  .description { margin-top: 15px; font-size: 15px; }
+  .description { max-width: 365px; margin-top: 15px; font-size: 15px; }
   .action { margin-top: 17px; min-height: 54px; font-size: 15px; width: min(244px, 100%); }
   .jump { position: static; justify-self: start; margin-top: 10px; }
 }
 
 @media (min-width: 600px) and (max-height: 540px) {
   .hero { --stage-height: max(366px, 100svh); }
-  .stage { position: relative; }
-  .campaign { mask-image: linear-gradient(90deg, transparent 8%, #000 50%); }
-  .campaign img { object-position: 75% 55%; }
+  .stage { height: 100%; }
+  .stage::after { background: linear-gradient(0deg, #101f33 0%, transparent 29%),
+    linear-gradient(90deg, #0b1525fa, #0b1525a8 38%, transparent 70%); }
+  .campaign img { object-position: 63% 56%; }
   .frame { min-height: var(--stage-height); padding: 76px var(--luminous-gutter) 51px; }
   .content { max-width: 48%; }
   .title { font-size: clamp(35px, 5.6vw, 66px); }

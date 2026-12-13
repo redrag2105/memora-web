@@ -1,5 +1,28 @@
 # Renaissance · Luminous Identity
 
+## V4 · Warm Luminous Luxury
+
+Starting from `d1d9c4794a036bbb3b7965a83b5f0148591b75ed`, First Encounter uses **The Intimacy of Touch**. In the rendered Soft Human study, the smile adds warmth and the face draws the eye first. In the selected study, the hands express the relationship while the champagne-gold signet is the brightest, sharpest point. A single continuous navy silk setting gives the left-hand copy room and connects the artwork to the section edge. Manrope and Newsreader, the official MEMORA lockup and the Luminous palette carry through the hero and menu.
+
+| Art | Use and provenance |
+| --- | --- |
+| `v4-silk-touch.webp` | ImageGen landscape of two hands touching over silk. Warm skin, one oval signet and fan-shaped engraving. 1536 × 1024, 62 KB. |
+| `v4-silk-touch-mobile.webp` | Independently framed ImageGen portrait of the same gesture. The fan-shaped engraving was matched to the desktop reference in a targeted edit. 800 × 1200, 62 KB. |
+| `v4-silk-detail.webp` | ImageGen study of the same conceptual signet on silk, framed for the expanded menu. 1050 × 700, 46 KB. |
+
+The three images are illustrative, and only one responsive campaign plate is requested in the hero. The menu detail is a separate still. The photographic fallback uses the existing signet plate. The V3 portrait and macro files were retired from the runtime. Trace to Metal begins with its distinct silver demonstration ring and the existing authored Fingerprint and SoundWave examples.
+
+### Unfold the Memory
+
+| Scroll beat | Composition |
+| --- | --- |
+| Opening | The complete campaign and CTA paint together. A 5 px opening settle moves the photo and the Newsreader line on their own wrappers. |
+| 0–58% | The copy scrolls with the document. Desktop art has a slight counter-travel with up to 1.045 scale. The hands and ring stay in the same photographed plane. |
+| 58–100% | The curved lower crop moves a short distance through the photographed silk. Trace to Metal's heading and stage come into view together as the campaign scrolls away. |
+| Phone and short landscape | The artwork follows native scroll with up to 7 px of counter-travel. Portrait uses its own composition. The crop and section height remain stable. |
+
+One responsive ScrollTrigger owns the photo and crop. Normal-flow geometry carries the transition, with zero added scroll runway and no duplicate portrait or engraving overlay. The reduced-motion view uses the full static campaign with direct chapter access. The navbar draws its original 0, 32 and 24 px radii using the existing state machine. Expanded navigation uses lighter type, a closer two-column arrangement and one jewelry detail.
+
 ## V3 · Intimate Luminous Campaign
 
 The First Encounter revision works from `4aa202674b049c8bab8b5a1d3f77b846f147de3e` on `dev`. Two browser-rendered studies use the same new typeset and CTA with the human portrait and the V2 sculptural signet. The portrait puts the hand and engraved ring in the same frame as the person, in line with the brief's fashion direction. The sculptural study remains a comparison in the QA evidence. Reference 03 was supplied as a written art direction.

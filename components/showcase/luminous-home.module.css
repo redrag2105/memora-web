@@ -48,9 +48,9 @@
 .traceChapter {
   display: grid;
   grid-template-columns: minmax(235px, .75fr) minmax(0, 1.35fr);
-  align-items: center;
+  align-items: start;
   gap: clamp(30px, 5vw, 74px);
-  padding: var(--chapter) var(--gutter);
+  padding: clamp(30px, 4.5vw, 65px) var(--gutter) var(--chapter);
   color: var(--luminous-porcelain);
   background: #101f33;
 }

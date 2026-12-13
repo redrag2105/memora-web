@@ -1,12 +1,12 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 
 const [origin, destination, profile = "flagship"] = process.argv.slice(2);
-if (!origin || !destination || !["baseline", "flagship", "flagship-v2", "flagship-v3"].includes(profile)) {
-  throw new Error("Usage: node scripts/quality/capture-renaissance.mjs <local URL> <capture directory> [baseline|flagship|flagship-v2|flagship-v3]");
+if (!origin || !destination || !["baseline", "flagship", "flagship-v2", "flagship-v3", "flagship-v4"].includes(profile)) {
+  throw new Error("Usage: node scripts/quality/capture-renaissance.mjs <local URL> <capture directory> [baseline|flagship|flagship-v2|flagship-v3|flagship-v4]");
 }
 const base = new URL(origin);
 if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Use a local QA server.");
@@ -17,7 +17,7 @@ const browser = await chromium.launch({ channel: process.env.RENAISSANCE_BROWSER
 const results = [];
 const sizes = profile === "baseline" ? [[1440, 900], [390, 844]] :
   [[1440, 900], [390, 844], [320, 760], [375, 812], [430, 932], [768, 1024], [1024, 768], [1280, 800], [1920, 1080],
-    ...(["flagship-v2", "flagship-v3"].includes(profile) ? [[844, 390], [1440, 480]] : [])];
+    ...(["flagship-v2", "flagship-v3", "flagship-v4"].includes(profile) ? [[844, 390], [1440, 480]] : [])];
 const routes = [["home", "/"], ["collection", "/collection"], ["cart", "/cart"], ["checkout", "/checkout"],
   ["sign-in", "/profile"], ["orders", "/order-status"], ["claims", "/account/claims"], ["memory", "/account/memory"],
   ["shared-design", "/design/shared"], ["consultation", "/consultation"], ["about", "/about"],
@@ -346,6 +346,154 @@ async function captureFlagshipV3(page, width, height) {
   process.stdout.write(`${result.name}: ${result.error ?? result.checks.join(", ")} (${result.frames.length} screenshots)\n`);
 }
 
+async function captureFlagshipV4(page, width, height) {
+  const result = { name: `v4-${width}x${height}`, frames: [], checks: [], errors: [], progress: [] };
+  results.push(result);
+  page.on("pageerror", (error) => result.errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && /hydrat/i.test(message.text())) result.errors.push(message.text());
+  });
+  const hero = page.locator("[data-flagship-hero]");
+  const chapter = page.locator("#capabilities");
+  const full = width === 390 || width === 1440 && height === 900;
+  async function frame(name) {
+    const file = `${width}x${height}-${name}.png`;
+    await page.screenshot({ path: join(output, file), caret: "initial" });
+    result.frames.push(file);
+  }
+  async function radius(expected) {
+    await page.waitForFunction((value) => {
+      const shell = document.querySelector("[data-luminous]");
+      return shell.style.borderTopLeftRadius !== "" && parseFloat(getComputedStyle(shell).borderTopLeftRadius) === value;
+    }, expected);
+  }
+  try {
+    const response = await page.goto(base.href, { waitUntil: "domcontentloaded" });
+    assert.equal(response.status(), 200);
+    const photo = hero.locator("[data-hero-object] img");
+    await photo.evaluate((image) => image.decode());
+    await page.evaluate(() => document.fonts.ready);
+    await radius(0);
+    await page.waitForTimeout(680);
+    result.vitals = await page.evaluate(() => window.renaissanceVitals);
+    result.overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.equal(result.overflow, 0);
+    assert((await hero.getByRole("link", { name: "Explore the collection" }).boundingBox()).y < height - 48);
+    await frame("silk-00");
+
+    if (full) {
+      const layout = await hero.evaluate((el) => ({ height: el.offsetHeight, scrollHeight: document.documentElement.scrollHeight }));
+      const distance = layout.height - height * (width >= 901 ? .22 : .34);
+      for (let progress = 10; progress <= 100; progress += 10) {
+        await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), Math.round(distance * progress / 100));
+        await page.waitForTimeout(170);
+        result.progress.push(await page.evaluate((percent) => {
+          const stage = document.querySelector("[data-hero-stage]");
+          return {
+            percent,
+            scroll: window.scrollY,
+            heroHeight: stage.parentElement.offsetHeight,
+            art: getComputedStyle(stage).position,
+            traceHeading: document.querySelector("#engraving-title").getBoundingClientRect().top,
+            tracePlate: document.querySelector("[data-trace-stage]").getBoundingClientRect().top,
+          };
+        }, progress));
+        await frame(`silk-${progress}`);
+      }
+      assert(result.progress.every((step) => step.heroHeight === layout.height && step.art !== "sticky"));
+      assert(result.progress.at(-1).traceHeading < height && result.progress.at(-1).tracePlate < height);
+      await radius(32);
+      await frame("navbar-compact");
+      const open = page.getByRole("button", { name: "Open menu" });
+      await open.click();
+      await radius(24);
+      await page.waitForTimeout(1000);
+      await frame("navbar-expanded");
+      await page.keyboard.press("Escape");
+      await radius(32);
+      assert(await open.evaluate((el) => el === document.activeElement));
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await radius(0);
+      result.checks.push("Stable hero height, both incoming elements, flat 0 → compact 32 → expanded 24 → compact 32 → flat 0");
+
+      const jump = hero.getByRole("link", { name: "Discover the engraving" });
+      if (width === 390) await jump.tap();
+      else await jump.click();
+      await page.waitForURL("**/#capabilities");
+      await page.waitForFunction(() => Math.abs(document.querySelector("#capabilities").getBoundingClientRect().top - 84) < 8);
+      await frame("trace-entry");
+      await page.reload();
+      await page.waitForFunction(() => Math.abs(document.querySelector("#capabilities").getBoundingClientRect().top - 84) < 8);
+      const slider = chapter.getByRole("slider", { name: "Engraving reveal" });
+      await slider.focus();
+      await slider.press("Home");
+      assert.equal(await slider.inputValue(), "0");
+      await slider.press("End");
+      assert.equal(await slider.inputValue(), "100");
+      result.checks.push("Native anchor reload and untouched keyboard engraving controls");
+    }
+  } catch (error) {
+    result.error = error.message;
+  }
+  process.stdout.write(`${result.name}: ${result.error ?? result.checks.join(", ")} (${result.frames.length} screenshots)\n`);
+}
+
+async function recordFlagshipV4() {
+  const result = { name: "v4-continuous-scroll", errors: [], checks: [] };
+  results.push(result);
+  const viewport = { width: 1440, height: 900 };
+  const context = await browser.newContext({ viewport, recordVideo: { dir: output, size: viewport } });
+  const page = await context.newPage();
+  try {
+    await page.goto(base.href);
+    await page.locator("[data-hero-object] img").evaluate((image) => image.decode());
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(760);
+    const devtools = await context.newCDPSession(page);
+    await devtools.send("Performance.enable");
+    const metrics = async () => (await devtools.send("Performance.getMetrics")).metrics.filter((metric) =>
+      ["LayoutCount", "RecalcStyleCount", "ScriptDuration"].includes(metric.name));
+    result.before = await metrics();
+    result.intervals = await page.evaluate(async () => {
+      const interval = [];
+      const end = document.querySelector("#capabilities").offsetTop - 84;
+      function travel(from, to, duration) {
+        return new Promise((resolve) => {
+          let last = performance.now();
+          const start = last;
+          function tick(now) {
+            interval.push(now - last);
+            last = now;
+            const progress = Math.min(1, (now - start) / duration);
+            window.scrollTo({ top: Math.round(from + (to - from) * progress), behavior: "instant" });
+            if (progress < 1) requestAnimationFrame(tick);
+            else resolve();
+          }
+          requestAnimationFrame(tick);
+        });
+      }
+      await travel(0, end * .52, 2600);
+      await new Promise((resolve) => setTimeout(resolve, 630));
+      await travel(end * .52, end, 2400);
+      await new Promise((resolve) => setTimeout(resolve, 780));
+      await travel(end, 0, 1100);
+      return interval;
+    });
+    result.after = await metrics();
+    await devtools.detach();
+    await page.waitForTimeout(730);
+    const video = await page.video().path();
+    await context.close();
+    await rename(video, join(output, "silk-reveal-scroll.webm"));
+    result.recording = "silk-reveal-scroll.webm";
+    result.checks.push("Continuous forward and reverse browser recording with middle and chapter holds");
+  } catch (error) {
+    result.error = error.message;
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyV2Fallbacks() {
   const result = { name: "v2-fallbacks", checks: [], errors: [], frames: [] };
   results.push(result);
@@ -434,7 +582,9 @@ try {
     const page = await context.newPage();
     const heroFrames = width === 390 || width === 1440 ? [["top", 0], ["scroll-25", .25],
       ["scroll-50", .5], ["scroll-75", .75], ["end", 1]] : [["top", 0]];
-    if (profile === "flagship-v3") {
+    if (profile === "flagship-v4") {
+      await captureFlagshipV4(page, width, height);
+    } else if (profile === "flagship-v3") {
       await captureFlagshipV3(page, width, height);
     } else if (profile === "flagship-v2") {
       await captureFlagshipV2(page, width, height);
@@ -451,6 +601,7 @@ try {
     await context.close();
   }
   if (profile === "flagship-v2") await verifyV2Fallbacks();
+  if (profile === "flagship-v4") await recordFlagshipV4();
 } finally {
   await browser.close();
   const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();

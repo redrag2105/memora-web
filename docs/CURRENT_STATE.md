@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Renaissance V4 · 2026-12-13
+
+- First Encounter on `dev` uses the Warm Luminous Luxury campaign based on `d1d9c4794a036bbb3b7965a83b5f0148591b75ed`. The native Silk Reveal enters the existing Trace to Metal chapter directly. The navbar uses its original rounded geometry and the official adaptive MEMORA artwork.
+- [Art direction](redesign/ART_DIRECTION.md) records the campaign studies, imagery and scroll beats. [Browser QA](redesign/QA_REPORT.md) records the intermediate frames, continuous recording and interaction results. Runtime work covers First Encounter, its incoming Trace boundary and homepage navigation presentation.
+
 ## Renaissance V3 · 2026-12-13
 
 - V3 is in the `dev` working tree at `4aa202674b049c8bab8b5a1d3f77b846f147de3e`. The active homepage uses the human-led First Encounter, the supplied MEMORA logo and a scoped portrait-to-macro-to-Fingerprint sequence into `#capabilities`.

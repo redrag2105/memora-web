@@ -19,7 +19,6 @@
   color: var(--luminous-porcelain);
 }
 
-.shell[data-luminous]:not([data-nav-state="flat"]) { border-radius: 4px !important; }
 .shell[data-luminous] .header { max-width: 1920px; margin-inline: auto; }
 .shell[data-luminous]:is([data-nav-state="flat"], [data-nav-state="open"]) .header {
   padding-inline: var(--luminous-gutter);
@@ -57,7 +56,6 @@
 }
 
 .shell[data-luminous] .action::before {
-  border-radius: 3px;
   background: transparent;
 }
 
@@ -69,8 +67,8 @@
   display: flex;
   min-height: 48px;
   align-items: center;
-  font: 720 clamp(28px, 4.5vw, 66px)/1.04 var(--luminous-sans);
-  letter-spacing: -.045em;
+  font: 620 clamp(29px, 3.7vw, 54px)/1.12 var(--luminous-sans);
+  letter-spacing: -.035em;
 }
 
 .shell[data-luminous] [data-nav-link]:is(:hover, [aria-current]) {
@@ -81,7 +79,7 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  width: min(100%, 520px);
+  width: min(100%, 470px);
   padding-top: 12px;
   color: var(--luminous-porcelain);
 }
@@ -105,11 +103,15 @@
 }
 
 @media (min-width: 768px) and (min-height: 540px) {
-  .shell[data-luminous][data-nav-state="open"] .luminousMenuImage {
+  .shell[data-luminous] .menu { justify-content: center; column-gap: clamp(30px, 4vw, 66px); align-items: center; }
+  .shell[data-luminous] .menuLinks { flex: 0 1 clamp(250px, 25vw, 420px); padding-inline-start: 0; }
+  .luminousMenuAside { width: min(43%, 470px); }
+  .shell[data-luminous]:is([data-nav-state="open"], [data-nav-state="closing"]) .luminousMenuImage {
     display: block;
-    flex: 1;
-    background: url("/showcase/v3-portrait.webp") 92% 37% / 158% auto no-repeat;
-    margin-bottom: 16px;
+    aspect-ratio: 1.38;
+    max-height: 43dvh;
+    background: url("/showcase/v4-silk-detail.webp") center / cover no-repeat;
+    margin-bottom: 12px;
   }
 }
 

@@ -1,5 +1,7 @@
 # Renaissance skill routing
 
+V4 uses Scroll Craft and Awwwards to reduce the signature to one photographic plane and an editorial crop, Taste and Impeccable to compare the real studies and paused frames, and the GSAP Core, Timeline, ScrollTrigger, React and Performance guidance for a reversible, bounded timeline with stable scroll geometry. Web Design Guidelines, Webapp Testing and Chrome DevTools guide the control, contrast, timing and layout checks. No skills were reinstalled.
+
 V3 applies Awwwards and Taste to two rendered art studies, UI/UX Pro Max to the copy group and adaptive logo, and Scroll Craft to the portrait–macro–trace progression. The GSAP Core, React, Timeline, ScrollTrigger, Plugins, Utils and Performance guidance governs a scoped timeline with reversible progress and cleanup. Impeccable rendered scans and manual critique cover voice and hierarchy. Vercel React guidance keeps semantic content server-rendered. Web Design Guidelines, Webapp Testing, A11y Debugging, Debug Optimize LCP, Chrome DevTools and Memory Leak Debugging guide the keyboard, contrast, LCP and lifecycle checks recorded in QA.
 
 | Task | Load | Applied here |
