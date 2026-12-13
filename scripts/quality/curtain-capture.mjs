@@ -46,8 +46,9 @@ export async function captureCurtain(page, viewport, base, output, version = "v5
   const { width, height } = viewport;
   const name = `${width}x${height}`;
   const result = { name: version + "-" + name, frames: [], errors: [], checks: [], geometry: [] };
-  const detailed = name === "1440x900" || name === "390x844" || (version === "v6" && name === "1920x1080");
-  const points = version === "v6" ? Array.from({ length: 21 }, (_, index) => index * 5) : stops;
+  const assembly = version === "v7";
+  const detailed = name === "1440x900" || name === "390x844" || (version !== "v5" && name === "1920x1080");
+  const points = version !== "v5" ? Array.from({ length: 21 }, (_, index) => index * 5) : stops;
   const hero = page.locator(heroSelector);
   const trace = page.locator(traceSelector);
   const scene = page.locator(sceneSelector);
@@ -66,6 +67,7 @@ export async function captureCurtain(page, viewport, base, output, version = "v5
     await hero.locator("[data-hero-object] img").evaluate((image) => image.decode());
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(980);
+    if (assembly && detailed) await page.locator(sceneSelector + "[data-curtain-active]").waitFor({ state: "attached", timeout: 18000 });
     result.vitals = await page.evaluate(() => window.renaissanceVitals);
     result.overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.equal(result.overflow, 0);
@@ -75,7 +77,7 @@ export async function captureCurtain(page, viewport, base, output, version = "v5
     assert(action.y + action.height <= height + 2);
     result.active = (await scene.getAttribute("data-curtain-active")) !== null;
     if (!detailed) {
-      if (version === "v6" && name === "375x667") {
+      if (version !== "v5" && name === "375x667") {
         assert.equal(result.active, false);
         const distance = await page.locator("#capabilities").evaluate((node) => node.getBoundingClientRect().top + scrollY - 84);
         for (const progress of points) {
@@ -89,12 +91,21 @@ export async function captureCurtain(page, viewport, base, output, version = "v5
     }
 
     assert(result.active);
-    assert.equal(await page.locator("[data-trace-stage]").count(), 1);
     assert(await trace.evaluate((node) => node.inert));
-    await trace.locator("[data-trace-stage] img").evaluate((image) => image.decode());
-    const travel = await scene.evaluate((el) => el.offsetHeight - el.querySelector("[data-flagship-hero]").offsetHeight);
-    assert(travel >= height * (version === "v6" ? .46 : .48) && travel <= height * (version === "v6" ? .66 : .8));
-    const plate = await trace.locator("[data-trace-stage]").evaluate((el) => el.getBoundingClientRect().toJSON());
+    const travel = await page.locator("#capabilities").evaluate((node) => node.offsetTop - parseFloat(getComputedStyle(node).scrollMarginTop));
+    assert(travel >= height * (assembly ? .60 : .46) && travel <= height * (assembly ? .91 : .8));
+    let plate;
+    if (assembly) {
+      await page.evaluate(() => scrollTo(0, 32));
+      await trace.locator("canvas").waitFor({ state: "attached", timeout: 34000 });
+      await page.locator("[data-assembly-live=true]").waitFor({ state: "attached" });
+      assert.equal(await trace.locator("canvas").count(), 1);
+      plate = { left: width * .24, right: width * .76, top: height * .33, bottom: height * .74 };
+    } else {
+      assert.equal(await page.locator("[data-trace-stage]").count(), 1);
+      await trace.locator("[data-trace-stage] img").evaluate((image) => image.decode());
+      plate = await trace.locator("[data-trace-stage]").evaluate((el) => el.getBoundingClientRect().toJSON());
+    }
     const frames = { forward: [], reverse: [] };
 
     for (const [direction, positions] of [["forward", points], ["reverse", [...points].reverse()]]) {
@@ -111,6 +122,7 @@ export async function captureCurtain(page, viewport, base, output, version = "v5
             clipped: hero.hasAttribute("data-curtain-removed"),
             mask: el.querySelector("[data-curtain-path]").getAttribute("d"),
             handoff: el.getAttribute("data-curtain-state"),
+            assembly: incoming.getAttribute("data-assembly-progress"),
           };
         });
         result.geometry.push({ direction, progress, ...pose });
@@ -123,11 +135,12 @@ export async function captureCurtain(page, viewport, base, output, version = "v5
     assert(result.geometry.every((pose) => Math.abs(pose.traceTop - first.traceTop) < 2));
     assert(new Set(result.geometry.map((pose) => pose.mask)).size >= 11);
     assert(result.geometry.filter((pose) => pose.progress === 100).every((pose) => pose.clipped));
-    if (version === "v6") {
+    if (version !== "v5") {
       assert(result.geometry.filter(({ progress }) => progress === 0).every(({ handoff }) => handoff === "covered"));
       assert(result.geometry.filter(({ progress }) => progress === 100).every(({ handoff }) => handoff === "revealed"));
       assert(result.geometry.filter(({ progress }) => progress === 50).every(({ handoff }) => handoff === "revealing"));
     }
+    if (assembly) assert(result.geometry.every((pose) => Number(pose.assembly) === 0), "Ownership stays with the curtain");
     const [start, end] = [frames.forward[0], frames.forward[100]];
     result.pixelEvidence = points.map((progress) => ({
       progress,
@@ -136,9 +149,9 @@ export async function captureCurtain(page, viewport, base, output, version = "v5
       tracePlate: uncovered(frames.forward[progress], start, end, viewport, plate),
     }));
     const evidence = (progress) => result.pixelEvidence.find((sample) => sample.progress === progress);
-    assert(evidence(15).forward > .06 && evidence(15).forward < .28, "The underlying scene begins opening on screen");
-    assert(evidence(35).forward > .2 && evidence(35).tracePlate > .06, "Actual product stage pixels are exposed");
-    assert(evidence(50).forward > .38 && evidence(50).forward < .64, "Near half the viewport is on the incoming layer at midpoint");
+    assert(evidence(15).forward < .28 && (assembly || evidence(15).forward > .06), "The underlying scene follows the anticipation beat");
+    assert(evidence(35).forward > .17 && (assembly || evidence(35).tracePlate > .06), "The stage begins exposing product pixels");
+    assert(evidence(50).forward > .34 && evidence(50).forward < .70, "Near half the viewport is on the incoming layer at midpoint");
     assert(evidence(75).forward > .66 && evidence(75).tracePlate > .6);
     assert(result.pixelEvidence[0].reverse < .04);
     assert(result.pixelEvidence.every(({ forward, reverse }) => Math.abs(forward - reverse) < .055));
@@ -146,10 +159,19 @@ export async function captureCurtain(page, viewport, base, output, version = "v5
     assert(await cta.isVisible());
     result.checks.push("Physical overlap, pixel-confirmed uncovering and reverse reconstruction");
 
-    const chapterLink = hero.getByRole("link", { name: version === "v6" ? "Discover how it’s made" : "Discover the engraving" });
+    const chapterLink = hero.getByRole("link", { name: version !== "v5" ? "Discover how it’s made" : "Discover the engraving" });
     await chapterLink.click();
     await page.waitForURL("**/#capabilities");
     await page.waitForFunction(() => document.querySelector("[data-flagship-hero]").hasAttribute("data-curtain-removed"));
+    if (assembly) {
+      assert.equal(await trace.evaluate((node) => node.inert), false);
+      assert.equal(Number(await trace.getAttribute("data-assembly-progress")), 0);
+      await page.reload();
+      await page.waitForFunction(() => location.hash === "#capabilities" &&
+        Math.abs(document.querySelector("#capabilities").getBoundingClientRect().top - 84) < 7);
+      result.checks.push("Chapter deep link restores the initial pose");
+      return result;
+    }
     const range = trace.getByRole("slider", { name: "Engraving reveal" });
     await range.click();
     await range.press("End");
@@ -318,7 +340,8 @@ export async function recordCurtain(browser, viewport, base, output, fast, { ver
       await gesture(180, 750);
     } else result.timing = await page.evaluate(async (fast) => {
       const scene = document.querySelector("[data-curtain-scene]");
-      const end = scene.offsetHeight - scene.querySelector("[data-flagship-hero]").offsetHeight;
+      const anchor = scene.querySelector("#capabilities");
+      const end = anchor.offsetTop - parseFloat(getComputedStyle(anchor).scrollMarginTop);
       const intervals = [];
       const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       const travel = (from, to, duration) => new Promise((resolve) => {

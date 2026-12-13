@@ -2,8 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useGSAP } from "@gsap/react";
-import gsap from "gsap";
+import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
 import type { EngravingPreviewResult } from "@/components/3d/studio-engraving";
@@ -15,12 +14,11 @@ import type { GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemst
 import type { StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
 import { studioAssetSchema, type StudioRing } from "@/lib/catalog/studio-retail";
 import { needsStudioAsset, studioModelResource, type StudioModelAsset } from "@/lib/catalog/studio-model-resource";
-import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { motionTiming, reducedMotionQuery } from "@/lib/motion";
 import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
 import { StudioPreviewCaption, studioCanvas, studioStage } from "./studio-layout";
 
-gsap.registerPlugin(useGSAP);
 const StudioRingCanvas = dynamic(() => import("@/components/collection/public-ring-canvas").then(({ StudioRingCanvas }) => StudioRingCanvas), { ssr: false });
 const keyboardOrbit = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" } as const;
 
@@ -87,8 +85,8 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
       : results.flatMap((result) => result.status === "unavailable" ? [`${result.slotNumber}:${result.reason}`] : []).join(",") || undefined
     : undefined;
   useGSAP(() => {
-    if (ready && preview.current && !prefersReducedMotion()) {
-      gsap.fromTo(preview.current, { opacity: 0.6 }, { opacity: 1, duration: 0.28, ease: "power2.out", clearProps: "opacity" });
+    if (ready && preview.current && !window.matchMedia(reducedMotionQuery).matches) {
+      gsap.from(preview.current, { opacity: .92, duration: motionTiming.fast / 1000, ease: "power1.out", clearProps: "opacity" });
     }
   }, { scope: preview, dependencies: [ready, modelUrl], revertOnUpdate: true });
 

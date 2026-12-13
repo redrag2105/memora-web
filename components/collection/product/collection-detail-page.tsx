@@ -1,7 +1,7 @@
 "use client";
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { CollectionChapter } from "@/components/collection/collection-data";
 import { useCollectionDetailAnimations } from "@/components/collection/product/use-collection-detail-animations";
 import { LocalImage } from "@/components/ui/local-image";
@@ -84,17 +84,12 @@ export function CollectionDetailPage({ slide, count, children }: CollectionDetai
         </div>
       </section>
 
-      {/* —— Products: dual-track masked slider —— */}
       <section
         id="pieces"
         data-products
-        className={cn(tw.silkContent, "scroll-mt-14 md:scroll-mt-[-3.5rem]")}
+        tabIndex={-1}
+        className={cn(tw.silkContent, "scroll-mt-16")}
         aria-label={`${slide.title} pieces`}
-        style={
-          {
-            ["--cover-tone"]: slide.tone,
-          } as CSSProperties
-        }
       >
         <div className="mx-auto w-full max-w-[94rem] px-[clamp(1.25rem,5vw,4.5rem)] pt-[clamp(3rem,8vw,5rem)]">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-4">

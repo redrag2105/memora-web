@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { usePendingStorefrontRoute } from "@/components/page-transition-layer";
 import { StorefrontRouteLoading } from "./storefront-route-loading";
 import { CustomerUtilityFooter } from "./customer-utility-footer";
+import { motionTiming, reducedMotionQuery, storefrontMotion } from "@/lib/motion";
 
 export function StorefrontFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -33,9 +34,9 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
     const exiting = transition.exiting;
     const timeout = window.setTimeout(() => setTransition((current) =>
       current.exiting === exiting ? { ...current, exiting: null } : current),
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
+    window.matchMedia(reducedMotionQuery).matches || storefrontMotion(pathname) === "transaction" ? 0 : motionTiming.fast);
     return () => window.clearTimeout(timeout);
-  }, [transition.exiting]);
+  }, [pathname, transition.exiting]);
   const policy = storefrontPolicy(pathname);
   const { navbar, footer } = policy;
   const hasFrameFooter = footer === "frame" || footer === "utility";

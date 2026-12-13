@@ -1,27 +1,12 @@
 "use client";
 
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import type { ScrollTrigger } from "@/lib/gsap-setup";
 
-/** Scroller đồng bộ với Lenis proxy trong landing-orchestrator */
+/** The document remains the scroller for the legacy landing sequences. */
 export const LANDING_SCROLLER =
   typeof document !== "undefined"
     ? document.documentElement
     : (null as unknown as HTMLElement);
-
-let configured = false;
-
-export function configureLandingScroll() {
-  if (configured || typeof window === "undefined") return;
-  configured = true;
-
-  ScrollTrigger.config({
-    limitCallbacks: true,
-    ignoreMobileResize: true,
-    autoRefreshEvents: "visibilitychange,DOMContentLoaded,load",
-  });
-
-  // Lenis owns wheel/touch inertia. Avoid intercepting input twice.
-}
 
 type ScrollDefaults = ScrollTrigger.Vars;
 

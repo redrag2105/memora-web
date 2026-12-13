@@ -1,5 +1,24 @@
 # Renaissance · Luminous Identity
 
+## V7 · Motion craftsmanship and continuity
+
+First Encounter keeps Soft Radiance. The 84 svh desktop lift and 64 svh narrow lift start with a short anticipation. The fabric crest and the thickness of the lower hem travel across the cloth. A narrower shifting reflection follows the curve. The outgoing campaign and copy exit while the real foundation ring holds still underneath.
+
+The assembly keeps the 395 svh desktop and 350 svh mobile runways. Its eased object movements are separated by constant model poses. The annotation draws its line before its supporting copy settles, holds within the beat and fades with scroll. Its docking position is retained while it has clearance, and its endpoint follows the projected model.
+
+| Scroll range | Key frame |
+| --- | --- |
+| 0–9% | Blank Signet and full chapter heading |
+| 9–26% | Sapphire descent, seating and held macro |
+| 26–47% | UV-aligned fingerprint transfer and held Signet macro |
+| 47–65% | Bar SoundWave and held finished pair |
+| 65–81% | Ring lowered onto the measured velvet insert and held open-box view |
+| 81–87% | Lid closure and held branded box |
+| 87–95% | Van parked at the neighboring lane, cargo loaded and door closed |
+| 95–100% | Car travels toward the right as the actual Glacier showroom enters from its lower edge |
+
+The real Signet and Bar use the Yellow Gold 18K variant and their independent Fingerprint and SoundWave surface mappings. The showcase retains the authored sapphire seat and uses camera framing to emphasize it. A warmer key and Glacier reflection give the gold a darker middle range, with the UV relief and edge highlights carrying the engraving. The van is an illustrative branded miniature with a custom-profile cab, wheel arches, rims and a separate cargo door. Its wheel turn follows travel; the box lifts to the cargo floor only after the van has parked.
+
 ## Chapter II · The Art of Becoming
 
 The V6 silk lift uncovers the first Signet pose on Porcelain. While the lift is in progress, Chapter II holds that pose. Its own scroll score then moves the ring, box and van through a centered camera composition. The small Manrope and Newsreader heading occupies the top-left corner. On narrow screens the two finished rings share a diagonal composition within the center of the stage.

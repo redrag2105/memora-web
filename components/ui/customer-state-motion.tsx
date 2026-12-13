@@ -2,6 +2,7 @@
 
 import { useRef, type ReactNode } from "react";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
+import { motionTiming } from "@/lib/motion";
 
 export function CustomerStateMotion({ children, className }: { children: ReactNode; className: string }) {
   const root = useRef<HTMLDivElement>(null);
@@ -13,17 +14,9 @@ export function CustomerStateMotion({ children, className }: { children: ReactNo
     motion.add("(prefers-reduced-motion: no-preference)", (context) => {
       const frame = requestAnimationFrame(() => context.add(() => {
         if (element.closest("[data-route-content]")?.getAnimations().some(({ playState }) => playState === "running")) return;
-        const timeline = gsap.timeline({ defaults: { ease: "power2.out", clearProps: "opacity,transform" } });
-        const parts = [
-          ["illustration", 6, 0.28, 0],
-          ["heading", 4, 0.22, 0.01],
-          ["description", 0, 0.20, 0.02],
-          ["actions", 3, 0.22, 0.03],
-        ] as const;
-        for (const [part, y, duration, start] of parts) {
-          const target = element.querySelector(`[data-state-part="${part}"]`);
-          if (target) timeline.from(target, { opacity: 0, y, duration }, start);
-        }
+        gsap.from(element.querySelectorAll("[data-state-part]"), {
+          opacity: .92, duration: motionTiming.fast / 1000, ease: "power1.out", clearProps: "opacity",
+        });
       }));
       return () => cancelAnimationFrame(frame);
     });

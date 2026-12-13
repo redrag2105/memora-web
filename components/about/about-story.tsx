@@ -1,13 +1,5 @@
-"use client";
-
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
-
-import { useRef, useEffect } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-
-gsap.registerPlugin(ScrollTrigger);
 
 const storyContent = [
   {
@@ -33,58 +25,8 @@ const storyContent = [
 ];
 
 export function AboutStory() {
-  const sectionRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (!sectionRef.current) return;
-
-    const ctx = gsap.context(() => {
-      // Fade in text paragraphs
-      const paragraphs = sectionRef.current?.querySelectorAll(".story-text");
-      paragraphs?.forEach((p) => {
-        gsap.fromTo(
-          p,
-          { opacity: 0, y: 40 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.8,
-            ease: "power2.out",
-            scrollTrigger: {
-              trigger: p,
-              start: "top 85%",
-              toggleActions: "play none none reverse",
-            },
-          },
-        );
-      });
-
-      // Animate year numbers
-      const years = sectionRef.current?.querySelectorAll(".year-display");
-      years?.forEach((year) => {
-        gsap.fromTo(
-          year,
-          { opacity: 0, x: -30 },
-          {
-            opacity: 1,
-            x: 0,
-            duration: 0.6,
-            ease: "power2.out",
-            scrollTrigger: {
-              trigger: year,
-              start: "top 80%",
-              toggleActions: "play none none reverse",
-            },
-          },
-        );
-      });
-    }, sectionRef);
-
-    return () => ctx.revert();
-  }, []);
-
   return (
-    <section ref={sectionRef} className="relative bg-white py-24 lg:py-32">
+    <section className="relative bg-white py-24 lg:py-32">
       <div className="mx-auto max-w-5xl px-6 lg:px-8">
         {/* Section header */}
         <div className="mb-20 lg:mb-32">

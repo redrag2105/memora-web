@@ -1,5 +1,15 @@
 # Memora web handoff
 
+## Customer Web Global Motion · 2026-12-13
+
+- The root layout applies four motion policies. Home and discovery use one Lenis wheel owner with native touch. Studio, forms, account and transaction routes use native scrolling. Collection chapters and the design rail share the document with the rest of the page.
+- Storefront navigation starts immediately. Feedback comes from the existing destination and local loading state. Shared control and overlay timings, menu focus, scrollbar access and reduced motion apply across the Customer Web. [Usage and ownership](redesign/MOTION_SYSTEM.md) · [Verification and environment limits](redesign/QA_REPORT.md)
+
+## Renaissance V7 · 2026-12-13
+
+- The homepage silk, assembly and Showroom now share a continuous scroll sequence. The 3D score holds the blank ring, the seated sapphire, the finished traces and the packaging before the next movement. The cargo floor, door and presentation insert use measured model-space coordinates.
+- The floating homepage bar measures 54 px at compact, with the original 64 px flat and expanded header heights. An unanchored hard reload of the homepage returns to First Encounter. Explicit chapter links and history retain browser navigation. [Motion and art direction](redesign/ART_DIRECTION.md) · [V7 verification](redesign/QA_REPORT.md)
+
 ## Renaissance Chapter II · 2026-12-13
 
 - The Art of Becoming is restored behind the V6 silk curtain. The title sits at the top left. The shared camera centers the two rings, the packaging and the delivery van through their contact beats.

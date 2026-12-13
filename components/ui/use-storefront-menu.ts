@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { startLenis, stopLenis, subscribeScroll } from "@/components/landing/lenis-scroll-bridge";
+import { subscribeScroll } from "@/components/landing/lenis-scroll-bridge";
 import { CustomEase, gsap, useGSAP } from "@/lib/gsap-setup";
 import { useDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
+import { motionTiming, reducedMotionQuery } from "@/lib/motion";
 
 const flat = { compact: 0, inset: 0, drop: 0, reveal: 0, radius: 0 };
-const compact = { compact: 1, inset: 1, drop: 1, reveal: 0, radius: 32 };
+const compact = { compact: 1, inset: 1, drop: 1, reveal: 0, radius: 27 };
 const compactWidth = 440;
 
-// Match the rendered OrchidPal dimensions, including the effect of its 500 ms CSS transition.
+// Shape the width and height separately so interrupted morphs keep a continuous edge.
 const menuWidthCurve = "M0,0 C0.036,0 0.28,0 0.328,0.024 C0.429,0.076 0.461,0.221 0.566,0.542 C0.572,0.562 0.693,1 1,1";
 const menuHeightCurve = "M0,0 C0.169,0 0.216,0 0.42,0.015 C0.539,0.023 0.575,0.398 0.621,0.552 C0.668,0.71 0.725,1 1,1";
 
@@ -43,9 +44,10 @@ export function useStorefrontMenu(pathname: string) {
     const actions = header?.querySelector<HTMLElement>("[data-nav-actions]");
     if (!contextSafe || !wrapper || !shell || !panel || !header || !brand || !primary || !actions) return;
 
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const reduced = window.matchMedia(reducedMotionQuery);
     const geometry = { ...flat };
-    const widthMotion = { duration: 0.61, ease: CustomEase.create("", menuWidthCurve) };
+    const widthEase = CustomEase.create("", menuWidthCurve);
+    const widthMotion = { duration: motionTiming.cinematic / 1000, ease: widthEase };
     const links = panel.querySelectorAll("[data-nav-link]");
     const aside = panel.querySelectorAll("[data-nav-aside]");
     let viewportWidth = 0;
@@ -70,7 +72,9 @@ export function useStorefrontMenu(pathname: string) {
         primaryVisible = fits;
         shell.toggleAttribute("data-primary-ready", fits);
       }
-      shell.style.height = `${headerHeight + panelHeight * geometry.reveal}px`;
+      const height = headerHeight - (headerHeight - 54) * geometry.compact;
+      shell.style.setProperty("--nav-drawn-height", height + "px");
+      shell.style.height = height + panelHeight * geometry.reveal + "px";
       shell.style.translate = `0 ${gutter * geometry.drop}px`;
       shell.style.borderRadius = `${geometry.radius}px`;
     };
@@ -78,7 +82,7 @@ export function useStorefrontMenu(pathname: string) {
     const measure = () => {
       viewportWidth = wrapper.clientWidth;
       gutter = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--nav-gutter"));
-      headerHeight = header.offsetHeight + 2;
+      headerHeight = wrapper.clientHeight;
       panelHeight = panel.offsetHeight;
       const padding = parseFloat(getComputedStyle(header).paddingInlineStart);
       primaryWidth = primary.offsetWidth;
@@ -129,11 +133,11 @@ export function useStorefrontMenu(pathname: string) {
       draw();
     };
     const menuMotion = gsap.timeline({ paused: true, onUpdate: drawMenu, onReverseComplete: finishClose })
-      .to(phase, { width: 1, ...widthMotion }, 0)
-      .to(phase, { drop: 1, duration: 0.5, ease: "power2.inOut" }, 0)
-      .to(phase, { height: 1, duration: 0.87, ease: CustomEase.create("", menuHeightCurve) }, 0.15)
-      .fromTo(links, { y: 50, opacity: 0 }, { y: 0, opacity: 1, stagger: 0.05, duration: 0.36, ease: "power2.out" }, 0.21)
-      .fromTo(aside, { x: 20, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: "power2.out" }, 0.21);
+      .to(phase, { width: 1, duration: motionTiming.expressive / 1000, ease: widthEase }, 0)
+      .to(phase, { drop: 1, duration: motionTiming.normal / 1000, ease: "power2.inOut" }, 0)
+      .to(phase, { height: 1, duration: motionTiming.expressive / 1000, ease: CustomEase.create("", menuHeightCurve) }, 0)
+      .fromTo(links, { y: 8, opacity: .75 }, { y: 0, opacity: 1, stagger: .012, duration: .16, ease: "power2.out" }, 0)
+      .fromTo(aside, { y: 8, opacity: .75 }, { y: 0, opacity: 1, duration: motionTiming.normal / 1000, ease: "power2.out" }, 0);
 
     driveMenu.current = contextSafe((open: boolean) => {
       wantedOpen = open;
@@ -149,9 +153,9 @@ export function useStorefrontMenu(pathname: string) {
         menuMotion.pause().progress(open ? 1 : 0);
         if (!open && menuEngaged) finishClose();
       } else if (open) {
-        menuMotion.play();
+        menuMotion.timeScale(1).play();
       } else if (menuMotion.time() > 0) {
-        menuMotion.reverse();
+        menuMotion.timeScale(1.7).reverse();
       } else {
         finishClose();
       }
@@ -177,7 +181,7 @@ export function useStorefrontMenu(pathname: string) {
       driveMenu.current = null;
       panel.style.removeProperty("visibility");
       shell.removeAttribute("data-primary-ready");
-      for (const property of ["width", "height", "translate", "border-radius"]) {
+      for (const property of ["width", "height", "translate", "border-radius", "--nav-drawn-height"]) {
         shell.style.removeProperty(property);
       }
     };
@@ -189,20 +193,30 @@ export function useStorefrontMenu(pathname: string) {
 
   useDialogScrollLock(isOpen);
   useEffect(() => {
-    if (!isOpen) return;
-    document.body.classList.add("memora-scroll-locked");
-    stopLenis();
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      closeMenu();
-      menuButton.current?.focus({ preventScroll: true });
+    const shell = shellRef.current;
+    const panel = panelRef.current;
+    if (!isOpen || !shell || !panel) return;
+    panel.querySelector<HTMLElement>("[data-nav-link]")?.focus({ preventScroll: true });
+
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu();
+        menuButton.current?.focus({ preventScroll: true });
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = Array.from(shell.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), [tabindex="0"]'))
+        .filter((item) => !item.closest("[inert]") && item.getClientRects().length && getComputedStyle(item).visibility === "visible");
+      const index = items.indexOf(document.activeElement as HTMLElement);
+      const boundary = event.shiftKey ? index <= 0 : index === -1 || index === items.length - 1;
+      if (items.length && boundary) {
+        event.preventDefault();
+        items[event.shiftKey ? items.length - 1 : 0].focus({ preventScroll: true });
+      }
     };
-    window.addEventListener("keydown", escape);
-    return () => {
-      document.body.classList.remove("memora-scroll-locked");
-      startLenis();
-      window.removeEventListener("keydown", escape);
-    };
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
   }, [isOpen, closeMenu]);
 
   return { frameRef, shellRef, panelRef, menuButton, isOpen, isAtTop, panelExpanded, closeMenu, toggleMenu };

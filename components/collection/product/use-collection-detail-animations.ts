@@ -1,152 +1,35 @@
 "use client";
 
 import type { RefObject } from "react";
-import {
-  gsap,
-  prefersReducedMotion,
-  ScrollTrigger,
-  useGSAP,
-} from "@/lib/gsap-setup";
-import {
-  LANDING_SCRUB,
-  landingScrollTrigger,
-} from "@/components/landing/landing-scroll-config";
-import { useLenis } from "@/components/landing/lenis-context";
+import { gsap, useGSAP } from "@/lib/gsap-setup";
 
-/** Softer Lenis feel while browsing a collection chapter. */
-const DETAIL_SCROLL = {
-  duration: 0.85,
-  lerp: 0.115,
-  wheelMultiplier: 0.92,
-  syncTouchLerp: 0.07,
-} as const;
+export function useCollectionDetailAnimations(rootRef: RefObject<HTMLElement | null>) {
+  useGSAP(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const hero = root.querySelector("[data-collection-hero]");
+    const media = root.querySelectorAll("[data-hero-media], [data-hero-frame]");
+    const story = root.querySelector("[data-story]");
+    const storyMedia = root.querySelector("[data-story-media]");
+    const queries = gsap.matchMedia();
 
-export function useCollectionDetailAnimations(
-  rootRef: RefObject<HTMLElement | null>,
-) {
-  const lenis = useLenis();
-
-  useGSAP(
-    () => {
-      const root = rootRef.current;
-      if (!root || !lenis) return;
-
-      const heroMedia = root.querySelector<HTMLElement>("[data-hero-media]");
-      const heroFrame = root.querySelector<HTMLElement>("[data-hero-frame]");
-      const heroSection = root.querySelector<HTMLElement>("section");
-      const storyCopy = root.querySelectorAll<HTMLElement>("[data-story-copy]");
-      const storyMedia = root.querySelector<HTMLElement>("[data-story-media]");
-      const storySection = root.querySelector<HTMLElement>("[data-story]");
-      const productsHead = root.querySelectorAll<HTMLElement>("[data-products-head]");
-      const productsSection = root.querySelector<HTMLElement>("[data-products]");
-      const piecesLink = root.querySelector<HTMLAnchorElement>('a[href="#pieces"]');
-      const piecesOffset = () => window.matchMedia("(min-width: 768px)").matches ? 56 : -56;
-
-      // Soften Lenis for this page; restore defaults on cleanup.
-      const prev = {
-        duration: lenis.options.duration,
-        lerp: lenis.options.lerp,
-        wheelMultiplier: lenis.options.wheelMultiplier,
-        syncTouchLerp: lenis.options.syncTouchLerp,
-      };
-      Object.assign(lenis.options, DETAIL_SCROLL);
-      const refreshId = requestAnimationFrame(() => {
-        ScrollTrigger.refresh();
-        if (window.location.hash === "#pieces" && productsSection) {
-          lenis.scrollTo(productsSection, { immediate: true, force: true, offset: piecesOffset() });
-        }
-      });
-
-      if (prefersReducedMotion()) {
-        gsap.set(
-          [
-            heroMedia,
-            heroFrame,
-            ...storyCopy,
-            storyMedia,
-            ...productsHead,
-          ],
-          { clearProps: "all" },
-        );
-        return () => {
-          cancelAnimationFrame(refreshId);
-          Object.assign(lenis.options, prev);
-        };
-      }
-
-      // Gentle hero drift as the page leaves the first viewport.
-      if (heroSection && heroMedia) {
-        gsap.to([heroMedia, heroFrame].filter(Boolean), {
-          yPercent: 12,
+    queries.add("(min-width: 768px) and (pointer: fine) and (prefers-reduced-motion: no-preference)", () => {
+      if (hero && media.length) {
+        gsap.to(media, {
+          yPercent: 7,
           ease: "none",
-          scrollTrigger: landingScrollTrigger({
-            trigger: heroSection,
-            start: "top top",
-            end: "bottom top",
-            scrub: LANDING_SCRUB.luxury,
-          }),
+          scrollTrigger: { trigger: hero, start: "top top", end: "bottom top", scrub: true },
         });
       }
-
-      if (storySection && storyMedia) {
-        gsap.set(storyMedia, { clipPath: "inset(14% 10% 14% 10%)", y: 48 });
-        gsap.set(storyCopy, { autoAlpha: 0, y: 36 });
-
-        gsap
-          .timeline({
-            scrollTrigger: landingScrollTrigger({
-              trigger: storySection,
-              start: "top 82%",
-              end: "top 28%",
-              scrub: LANDING_SCRUB.luxury,
-            }),
-          })
-          .to(
-            storyMedia,
-            { clipPath: "inset(0% 0% 0% 0%)", y: 0, duration: 1 },
-            0,
-          )
-          .to(
-            storyCopy,
-            { autoAlpha: 1, y: 0, duration: 0.85, stagger: 0.1 },
-            0.1,
-          );
-      }
-
-      if (productsSection && productsHead.length) {
-        gsap.set(productsHead, { autoAlpha: 0, y: 32 });
-        gsap.to(productsHead, {
-          autoAlpha: 1,
+      if (story && storyMedia) {
+        gsap.fromTo(storyMedia, { y: 15, clipPath: "inset(6% 4% 6% 4%)" }, {
           y: 0,
-          duration: 0.95,
-          stagger: 0.08,
-          ease: "power3.out",
-          scrollTrigger: landingScrollTrigger({
-            trigger: productsSection,
-            start: "top 80%",
-            toggleActions: "play none none none",
-          }),
+          clipPath: "inset(0%)",
+          ease: "none",
+          scrollTrigger: { trigger: story, start: "top 90%", end: "top 43%", scrub: true },
         });
       }
-
-      // Anchor CTA uses Lenis instead of a hard jump.
-      const onPiecesClick = (event: MouseEvent) => {
-        if (!productsSection) return;
-        event.preventDefault();
-        lenis.scrollTo(productsSection, {
-          offset: piecesOffset(),
-          duration: 0.55,
-          easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-        });
-      };
-      piecesLink?.addEventListener("click", onPiecesClick);
-
-      return () => {
-        cancelAnimationFrame(refreshId);
-        piecesLink?.removeEventListener("click", onPiecesClick);
-        Object.assign(lenis.options, prev);
-      };
-    },
-    { scope: rootRef, dependencies: [lenis], revertOnUpdate: true },
-  );
+    });
+    return () => queries.revert();
+  }, { scope: rootRef });
 }

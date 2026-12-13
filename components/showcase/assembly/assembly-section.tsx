@@ -2,12 +2,14 @@
 
 import { Component, lazy, Suspense, useCallback, useRef, useState, type ReactNode } from "react";
 import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
+import { homeScrollProfile } from "@/lib/motion";
 import { assemblyNotes, assemblyPacing, assemblyPhase, assemblyPhases, showroomRevealProgress, type AssemblyNote } from "./assembly-score";
 import type { AssemblyModels } from "./assembly-models";
 import type { AssemblyFrame, ScreenFootprint } from "./assembly-stage";
 import styles from "./assembly.module.css";
 
-const Stage = lazy(() => import("./assembly-stage"));
+const loadStage = () => import("./assembly-stage");
+const Stage = lazy(loadStage);
 const unit = gsap.utils.clamp(0, 1);
 const smooth = (value: number) => {
   const t = unit(value);
@@ -15,10 +17,10 @@ const smooth = (value: number) => {
 };
 
 function notePosition(note: AssemblyNote, anchorX: number, anchorY: number, object: ScreenFootprint,
-  width: number, height: number, noteWidth: number, noteHeight: number) {
+  width: number, height: number, noteWidth: number, noteHeight: number): { x: number; y: number } | undefined {
   const narrow = width <= 720;
   const margin = narrow ? 17 : 38, gap = narrow ? 14 : 24;
-  const floor = narrow ? 169 : 151, ceiling = height - noteHeight - 54;
+  const floor = narrow ? 185 : 178, ceiling = height - noteHeight - 54;
   const limitX = width - noteWidth - margin;
   const fitX = gsap.utils.clamp(margin, limitX), fitY = gsap.utils.clamp(floor, ceiling);
   const left = { x: object.left - noteWidth - gap, y: fitY(anchorY - noteHeight * .42) };
@@ -35,7 +37,7 @@ function notePosition(note: AssemblyNote, anchorX: number, anchorY: number, obje
     );
     return available.reduce((nearest, position) => distance(position) < distance(nearest) ? position : nearest);
   }
-  return available[0] ?? { x: fitX(below.x), y: fitY(below.y) };
+  return available[0];
 }
 
 class StageBoundary extends Component<{ onFailure: () => void; children: ReactNode }, { failed: boolean }> {
@@ -53,7 +55,7 @@ export function AssemblyStoryboard() {
           {/* The stills already match the stage crop and are served at their authored size. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={image} alt={alt} width={960} height={600} loading="lazy" />
-          <div><h3>{title}</h3><p>{copy}</p></div>
+          <div><strong className={styles.noteTitle}>{title}</strong><p>{copy}</p></div>
         </li>
       ))}
     </ol>
@@ -64,14 +66,26 @@ export function AssemblySection() {
   const container = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const annotations = useRef(new Map<AssemblyNote["id"], HTMLDivElement>());
-  const leader = useRef<SVGSVGElement>(null), line = useRef<SVGPathElement>(null), dot = useRef<SVGCircleElement>(null);
-  const frame = useRef<AssemblyFrame>({ progress: 0 });
+  const leader = useRef<SVGSVGElement>(null), line = useRef<SVGPathElement>(null), tip = useRef<SVGPathElement>(null);
+  const frame = useRef<AssemblyFrame>({ progress: 0, scroll: 0 });
   const cancelMotion = useRef<(() => void) | undefined>(undefined);
   const [models, setModels] = useState<AssemblyModels>();
   const [live, setLive] = useState(false);
   const [phase, setPhase] = useState(0);
   const lastPhase = useRef(0);
-  const ready = useCallback(() => setLive(true), []);
+  const rendererReady = useRef(false);
+  const presented = useRef(false);
+  const offerLive = useCallback(() => {
+    // A late renderer can take over at the matching foundation or after the stage
+    // has left the screen. Keep the still sequence through a fast first pass.
+    const stageFrame = frame.current;
+    if (rendererReady.current && !presented.current && (stageFrame.scroll <= .088 || stageFrame.scroll >= .99)) {
+      presented.current = true;
+      setLive(true);
+      stageFrame.invalidate?.();
+    }
+  }, []);
+  const ready = useCallback(() => { rendererReady.current = true; offerLive(); }, [offerLive]);
   const failed = useCallback(() => { cancelMotion.current?.(); }, []);
   const onInvalidate = useCallback((invalidate?: () => void) => { frame.current.invalidate = invalidate; }, []);
 
@@ -96,17 +110,20 @@ export function AssemblySection() {
       let pulse = 0;
       let shown: HTMLDivElement | undefined;
       const dimensions = new Map<AssemblyNote["id"], { width: number; height: number }>();
+      let dock: ReturnType<typeof notePosition>;
       const measure = () => {
         width = windowStage.clientWidth;
         height = windowStage.clientHeight;
         annotations.current.forEach((node, id) => {
           dimensions.set(id, { width: node.offsetWidth, height: node.offsetHeight });
         });
+        dock = undefined;
       };
       const hideNote = () => {
         shown?.removeAttribute("data-active");
         leader.current?.removeAttribute("data-active");
         shown = undefined;
+        dock = undefined;
       };
       sharedFrame.readout = (note, x = -1, y = -1, bounds) => {
         if (!note || !bounds || x < 8 || x > width - 8 || y < 71 || y > height - 14) {
@@ -114,30 +131,44 @@ export function AssemblySection() {
           return;
         }
         const node = annotations.current.get(note.id), size = dimensions.get(note.id);
-        if (!node || !size || !leader.current || !line.current || !dot.current) return;
+        if (!node || !size || !leader.current || !line.current || !tip.current) return;
         if (shown !== node) {
           hideNote();
-          shown = node;
-          node.setAttribute("data-active", "");
-          leader.current.setAttribute("data-active", "");
         }
-        const p = sharedFrame.progress;
+        const collides = dock && dock.x < bounds.right + 10 && dock.x + size.width > bounds.left - 10 &&
+          dock.y < bounds.bottom + 10 && dock.y + size.height > bounds.top - 10;
+        if (!dock || collides) dock = notePosition(note, x, y, bounds, width, height, size.width, size.height);
+        if (!dock) {
+          hideNote();
+          return;
+        }
+        shown = node;
+        node.setAttribute("data-active", "");
+        leader.current.setAttribute("data-active", "");
+        const p = sharedFrame.scroll;
         const opacity = smooth((p - note.start) / (note.inBy - note.start)) * smooth((note.end - p) / (note.end - note.fade));
-        const { x: noteX, y: noteY } = notePosition(note, x, y, bounds, width, height, size.width, size.height);
+        const draw = smooth((p - note.start) / ((note.inBy - note.start) * .7)) *
+          smooth((note.end - p) / ((note.end - note.fade) * .8));
+        node.style.setProperty("--note-title", String(opacity));
+        node.style.setProperty("--note-copy", String(opacity * smooth((p - note.start - .006) / (note.inBy - note.start))));
+        line.current.style.strokeDashoffset = String(1 - draw);
+        leader.current.style.setProperty("--arrow-tip", String(smooth((draw - .86) / .14)));
+        const { x: noteX, y: noteY } = dock;
         node.style.translate = noteX + "px " + noteY + "px";
-        node.style.opacity = String(opacity);
         leader.current.style.opacity = String(opacity);
         const labelX = gsap.utils.clamp(noteX - 7, noteX + size.width + 7, x);
         const labelY = gsap.utils.clamp(noteY - 7, noteY + size.height + 7, y);
         const dx = x - labelX, dy = y - labelY;
-        const bend = Math.min(23, Math.abs(dx) * .12);
+        const bend = Math.min(42, Math.hypot(dx, dy) * .18);
         line.current.setAttribute("d", "M" + labelX + " " + labelY + " C" +
           (labelX + dx * .42) + " " + (labelY + dy * .10 - bend) + "," + (x - dx * .21) + " " +
           (y - dy * .34 + bend * .28) + "," + x + " " + y);
-        dot.current.setAttribute("cx", String(x));
-        dot.current.setAttribute("cy", String(y));
+        const angle = Math.atan2(dy * .34 - bend * .28, dx * .21) * 180 / Math.PI;
+        tip.current.setAttribute("transform", "translate(" + x + " " + y + ") rotate(" + angle + ")");
+        leader.current.dataset.anchor = x.toFixed(1) + "," + y.toFixed(1);
       };
       const endMarker = scene.querySelector<HTMLElement>("[data-assembly-end]");
+      const showroom = scene.parentElement?.querySelector<HTMLElement>("#showroom");
       const sceneTop = () => scene.getBoundingClientRect().top + window.scrollY;
       const start = () => sceneTop() + marker.offsetTop - (scene.hasAttribute("data-curtain-active")
         ? parseFloat(getComputedStyle(marker).scrollMarginTop) : 0);
@@ -149,21 +180,30 @@ export function AssemblySection() {
         const progress = score.pose;
         const index = assemblyPhase(progress);
         sharedFrame.progress = progress;
+        sharedFrame.scroll = score.scroll;
         surface.style.setProperty("--glacier-amount", String(gsap.utils.clamp(0, 1, (progress - .866) / .134)));
-        surface.style.setProperty("--heading-amount", String(1 - smooth((progress - .953) / .037)));
+        surface.style.setProperty("--heading-amount", String(1 - smooth((score.scroll - .082) / .073)));
+        surface.style.setProperty("--disclosure-amount", String(1 - smooth((score.scroll - .947) / .041)));
+        const reveal = smooth((score.scroll - .955) / .033);
+        if (showroom) {
+          showroom.style.setProperty("--showroom-entry", String(reveal));
+          const coveredByDeparture = score.scroll > .955 && score.scroll < showroomRevealProgress;
+          if (showroom.inert !== coveredByDeparture) showroom.inert = coveredByDeparture;
+        }
         surface.dataset.assemblyProgress = progress.toFixed(4);
         surface.dataset.assemblyScroll = score.scroll.toFixed(4);
         if (index !== lastPhase.current) {
           lastPhase.current = index;
           setPhase(index);
         }
-        if (!document.hidden) sharedFrame.invalidate?.();
+        offerLive();
+        if (!document.hidden && presented.current && score.scroll < 1) sharedFrame.invalidate?.();
       };
       const timeline = gsap.timeline({
         onUpdate: paint,
         scrollTrigger: {
           id: "memora-art-of-becoming", trigger: scene,
-          start, end, scrub: .62, invalidateOnRefresh: true,
+          start, end, scrub: homeScrollProfile().assemblyScrub, invalidateOnRefresh: true,
           onRefresh: () => { measure(); paint(); },
         },
       });
@@ -177,7 +217,12 @@ export function AssemblySection() {
         if (started || !running) return;
         started = true;
         deadline = window.setTimeout(() => cancelMotion.current?.(), 20000);
-        void import("./assembly-models").then(({ prepareAssembly }) => prepareAssembly(request.signal)).then((result) => {
+        const modelsTask = import("./assembly-models").then(({ prepareAssembly }) => prepareAssembly(request.signal));
+        void Promise.allSettled([modelsTask, loadStage()]).then(([result, renderer]) => {
+          if (result.status === "rejected") throw result.reason;
+          if (renderer.status === "rejected") { result.value.dispose(); throw renderer.reason; }
+          return result.value;
+        }).then((result) => {
           if (!running) { result.dispose(); return; }
           window.clearTimeout(deadline);
           resources = result;
@@ -199,6 +244,10 @@ export function AssemblySection() {
       const remeasure = new ResizeObserver(measure);
       remeasure.observe(windowStage);
       annotations.current.forEach((node) => remeasure.observe(node));
+      const handoff = new MutationObserver(() => {
+        if (scene.dataset.curtainState === "revealed") sharedFrame.invalidate?.();
+      });
+      handoff.observe(scene, { attributes: true, attributeFilter: ["data-curtain-state"] });
       window.addEventListener("load", prime);
       window.addEventListener("scroll", prime, { passive: true });
       document.addEventListener("visibilitychange", paint);
@@ -213,7 +262,6 @@ export function AssemblySection() {
         if (!running) return;
         running = false;
         const wasInStage = window.scrollY >= start() && window.scrollY < end();
-        const showroom = scene?.parentElement?.querySelector("#showroom");
         const showroomTop = showroom?.getBoundingClientRect().top;
         const wasPastStage = window.scrollY >= end();
         request.abort();
@@ -222,6 +270,7 @@ export function AssemblySection() {
         cancelAnimationFrame(pulse);
         visible.disconnect();
         remeasure.disconnect();
+        handoff.disconnect();
         window.removeEventListener("load", prime);
         window.removeEventListener("scroll", prime);
         document.removeEventListener("visibilitychange", paint);
@@ -232,10 +281,16 @@ export function AssemblySection() {
         surface?.removeAttribute("data-assembly-scroll");
         surface?.style.removeProperty("--glacier-amount");
         surface?.style.removeProperty("--heading-amount");
+        surface?.style.removeProperty("--disclosure-amount");
+        showroom?.style.removeProperty("--showroom-entry");
+        if (showroom) showroom.inert = false;
         hideNote();
         delete sharedFrame.readout;
         lastPhase.current = 0;
         sharedFrame.progress = 0;
+        sharedFrame.scroll = 0;
+        rendererReady.current = false;
+        presented.current = false;
         setPhase(0);
         setLive(false);
         setModels(undefined);
@@ -271,7 +326,9 @@ export function AssemblySection() {
           <p>The Art of Becoming</p>
           <h2 id="engraving-title">Made personal.<br /><em>Piece by piece.</em></h2>
         </header>
-        <div className={styles.poster} style={{ backgroundImage: "url(" + item.image + ")" }} aria-hidden="true" />
+        <div className={styles.poster} data-foundation={phase === 0 || undefined}
+          style={phase === 0 ? undefined : { backgroundImage: "url(" + item.image + ")" }}
+          role="img" aria-label={item.alt} aria-hidden={live} />
         <div className={styles.canvas} role="img" aria-hidden={!live}
           aria-label="3D illustration of two published Memora rings, one with Fingerprint and one with SoundWave, followed by packaging and delivery.">
           {models && <StageBoundary onFailure={failed}>
@@ -280,19 +337,16 @@ export function AssemblySection() {
             </Suspense>
           </StageBoundary>}
         </div>
-        <svg ref={leader} className={styles.leader} aria-hidden="true">
-          <path ref={line} markerEnd="url(#memora-assembly-arrow)" />
-          <circle ref={dot} r="3.5" />
-          <defs><marker id="memora-assembly-arrow" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto">
-            <path d="M1 1L7 4L1 7" />
-          </marker></defs>
+        <svg ref={leader} className={styles.leader} data-assembly-leader aria-hidden="true">
+          <path ref={line} pathLength="1" />
+          <path ref={tip} className={styles.tip} d="M-8 -4Q-4 -1 0 0Q-4 1 -8 4" />
         </svg>
         {assemblyNotes.map(({ id, title, copy }) => (
           <div className={styles.annotation} key={id} aria-hidden="true" data-assembly-annotation={id} ref={(node) => {
             if (node) annotations.current.set(id, node);
             else annotations.current.delete(id);
           }}>
-            <h3>{title}</h3><p>{copy}</p>
+            <strong className={styles.noteTitle}>{title}</strong><p>{copy}</p>
           </div>
         ))}
         <p className={styles.disclosure}>Illustrative design journey · Sample traces</p>

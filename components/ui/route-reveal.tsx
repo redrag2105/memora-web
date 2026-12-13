@@ -2,9 +2,9 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { motionEasing, motionTiming, reducedMotionQuery, storefrontMotion } from "@/lib/motion";
 
 const fallbackSelector = "[data-route-loading], [data-catalog-loading], [data-loading-region]";
-const easing = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 function captureFallback(element: HTMLElement) {
   const copy = element.cloneNode(true) as HTMLElement;
@@ -22,7 +22,9 @@ function fadeFallback(copy: HTMLElement, layer: HTMLElement, bounds: DOMRect) {
   });
   visual.append(copy);
   layer.append(visual);
-  const fade = visual.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing, fill: "forwards" });
+  const fade = visual.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration: motionTiming.fast, easing: motionEasing.enter, fill: "forwards",
+  });
   fade.addEventListener("finish", () => visual.remove(), { once: true });
 }
 
@@ -42,8 +44,10 @@ export function RouteReveal({ pathname, children, className, covered }: {
     if (!root || !leaving) return;
     const routeChanged = previousPath.current !== pathname;
     previousPath.current = pathname;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const motion = window.matchMedia(reducedMotionQuery);
     if (motion.matches || typeof root.animate !== "function") return;
+    const policy = storefrontMotion(pathname);
+    if (policy === "transaction") return;
     const tracked = new Map<HTMLElement, { copy: HTMLElement; bounds: DOMRect }>();
     const currentFallbacks = () => Array.from(root.querySelectorAll<HTMLElement>(fallbackSelector))
       .filter((element) => !leaving.contains(element) && !element.parentElement?.closest(fallbackSelector));
@@ -72,12 +76,12 @@ export function RouteReveal({ pathname, children, className, covered }: {
         fadeFallback(copy, leaving, bounds);
         const key = element.dataset.loadingRegion;
         if (key) root.querySelector(`[data-loaded-region="${CSS.escape(key)}"]`)
-          ?.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 180, easing });
+          ?.animate([{ opacity: .72 }, { opacity: 1 }], { duration: motionTiming.fast, easing: motionEasing.enter });
       }
     }
 
-    const enter = routeChanged && !covered && !currentFallbacks().length && pathname !== "/"
-      ? root.animate([{ opacity: 0.88 }, { opacity: 1 }], { duration: 180, easing }) : undefined;
+    const enter = routeChanged && !covered && !currentFallbacks().length && policy === "discovery"
+      ? root.animate([{ opacity: .88 }, { opacity: 1 }], { duration: motionTiming.fast, easing: motionEasing.enter }) : undefined;
     reconcile();
     const observer = new MutationObserver((changes) => {
       if (changes.some(({ type, target: changed, addedNodes, removedNodes }) => !leaving.contains(changed) &&

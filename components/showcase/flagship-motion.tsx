@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
+import { homeScrollProfile } from "@/lib/motion";
 import { foldGeometry } from "./silk-fold";
 
 let openingPlayed = false;
@@ -42,11 +43,12 @@ export function FlagshipMotion() {
     const silk = fabric?.querySelector("[data-silk-material]");
     const light = fabric?.querySelector("[data-silk-light]");
     const hem = fabric?.querySelector("[data-silk-hem]");
+    const glint = fabric?.querySelector("[data-silk-glint]");
     const portrait = hero?.querySelector("[data-hero-entrance]");
     const lines = hero?.querySelectorAll("[data-hero-line]");
     const copy = hero?.querySelector<HTMLElement>("[data-curtain-outgoing-copy]");
     const controls = Array.from(hero?.querySelectorAll<HTMLElement>("a[href]") ?? []);
-    if (!scene || !hero || !incoming || !anchor || !path || !fabric || !shadow || !silk || !light || !hem || !portrait || !lines || !copy) return;
+    if (!scene || !hero || !incoming || !anchor || !path || !fabric || !shadow || !silk || !light || !hem || !glint || !portrait || !lines || !copy) return;
     const initialHash = location.hash;
     const target = initialHash && initialHash !== "#top" ? document.getElementById(initialHash.slice(1)) : null;
     if (target && scene.parentElement?.contains(target)) {
@@ -108,6 +110,7 @@ export function FlagshipMotion() {
       }
 
       const lift = { progress: 0 };
+      const fabricMotion = { bias: 0 };
       const unit = gsap.utils.clamp(0, 1);
       let height = hero.offsetHeight;
       let shift = 0;
@@ -132,7 +135,7 @@ export function FlagshipMotion() {
         if (opening?.isActive() && progress > .007) opening.timeScale(7);
         // The front of the campaign retreats with the seam. The hem and its shadow have separate profiles.
         const narrow = Boolean(conditions.narrow);
-        const fold = foldGeometry(progress, height, narrow);
+        const fold = foldGeometry(progress, height, narrow, fabricMotion.bias);
         const follow = narrow ? unit((progress - .37) / .43) : unit((progress - .18) / .46);
         const pace = follow * follow * (3 - 2 * follow);
         const bodyTravel = fold.travel + fold.foldDepth / 1000 * .68;
@@ -145,8 +148,9 @@ export function FlagshipMotion() {
         silk.setAttribute("d", fold.cloth);
         light.setAttribute("d", fold.cloth);
         hem.setAttribute("d", fold.hem);
+        glint.setAttribute("d", fold.glint);
         fabric.style.opacity = String(unit(progress / .075) * unit((1 - progress) / .12));
-        const copyClarity = unit((copyTop - shift - 55) / 59);
+        const copyClarity = unit((copyTop - shift - 49) / 87);
         copy.style.opacity = String(copyClarity);
         for (const [index, link] of controls.entries()) {
           const { top, bottom } = linkBounds[index];
@@ -165,6 +169,8 @@ export function FlagshipMotion() {
 
       measure();
       try {
+        const drawBias = gsap.quickTo(fabricMotion, "bias", { duration: .18, ease: "power2.out", onUpdate: paint });
+        const settle = gsap.delayedCall(.085, () => drawBias(0)).pause();
         const timeline = gsap.timeline({
           onUpdate: paint,
           scrollTrigger: {
@@ -172,8 +178,13 @@ export function FlagshipMotion() {
             trigger: scene,
             start: "top top",
             end: () => "+=" + (anchor.offsetTop - parseFloat(getComputedStyle(anchor).scrollMarginTop)),
-            scrub: true,
+            scrub: homeScrollProfile().curtainScrub,
             invalidateOnRefresh: true,
+            onUpdate: (trigger) => {
+              const velocity = gsap.utils.clamp(-1, 1, trigger.getVelocity() / 2100);
+              drawBias(trigger.isActive ? velocity : 0);
+              settle.restart(true);
+            },
             onRefresh: () => { measure(); paint(); },
           },
         }).to(lift, { progress: 1, ease: "none", duration: 1 });

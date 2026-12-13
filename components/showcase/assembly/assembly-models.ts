@@ -1,5 +1,5 @@
 import {
-  Box3, Group, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, Triangle, Vector3, DoubleSide,
+  Box3, Color, Group, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, Triangle, Vector3, DoubleSide,
   type BufferGeometry, type Material, type Object3D,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -51,6 +51,29 @@ function disposeModel(scene: Object3D) {
   });
   geometries.forEach((geometry) => geometry.dispose());
   materials.forEach((material) => material.dispose());
+}
+
+function silhouettePoints(scene: Object3D) {
+  const directions = [-1, 0, 1].flatMap((x) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((z) => new Vector3(x, y, z))))
+    .filter((direction) => direction.lengthSq());
+  const points = directions.map(() => new Vector3());
+  const furthest = directions.map(() => -Infinity);
+  const vertex = new Vector3();
+  scene.updateMatrixWorld(true);
+  scene.traverse((node) => {
+    if (!(node instanceof Mesh) || !node.visible) return;
+    const position = node.geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i += Math.max(1, Math.floor(position.count / 3500))) {
+      vertex.fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld);
+      directions.forEach((direction, index) => {
+        const distance = vertex.dot(direction);
+        if (distance <= furthest[index]) return;
+        furthest[index] = distance;
+        points[index].copy(vertex);
+      });
+    }
+  });
+  return points;
 }
 
 function readUvPoint(surface: Surface, u: number, v: number) {
@@ -134,10 +157,10 @@ async function prepareRing(trace: Trace, signal: AbortSignal) {
       if (!(node instanceof Mesh) || /^GEMSTONE/i.test(node.name)) return;
       for (const material of [node.material].flat()) {
         if (!(material instanceof MeshStandardMaterial)) continue;
-        material.color.set(metalPreviewColor(ring.finish.materialName, "YG18K"));
-        material.roughness = Math.max(material.roughness, .19);
-        material.metalness = Math.min(material.metalness, .91);
-        material.envMapIntensity = 1.05;
+        material.color.set(metalPreviewColor(ring.finish.materialName, "YG18K")).lerp(new Color("#ead5ae"), .48);
+        material.roughness = Math.max(material.roughness * .88, .145);
+        material.metalness = .97;
+        material.envMapIntensity = 1.04;
       }
     });
     if (trace === "fingerprint") {
@@ -160,11 +183,12 @@ async function prepareRing(trace: Trace, signal: AbortSignal) {
     const source = makeSourceArt(inspected.surface, engraving);
     cleanupEngraving = () => { source.mesh.geometry.dispose(); source.mesh.material.dispose(); relief.dispose(); engraving.dispose(); };
     const bounds = new Box3().setFromObject(scene);
+    const silhouette = silhouettePoints(scene);
     const stone = selected && { ...selected, seat: selected.stone.position.clone(), scale: selected.anchor.getWorldScale(new Vector3()).y };
     const group = new Group();
     group.name = ring.templateCode;
     group.add(scene, source.mesh);
-    return { group, source, relief, stone, bounds, dispose };
+    return { group, source, relief, stone, bounds, silhouette, dispose };
   } catch (error) {
     dispose();
     throw error;

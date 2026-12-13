@@ -7,14 +7,18 @@ import { Box3, CatmullRomCurve3, MathUtils, PerspectiveCamera, Vector3, type Gro
 import type { AssemblyModels } from "./assembly-models";
 import { RingBox, AssemblyVehicle } from "./assembly-props";
 import { assemblyCues as cues, assemblyNote, type AssemblyNote } from "./assembly-score";
+import { boxInteriorCeiling, boxRingAngle, boxRingScale, cargoBoxScale, cargoDepth, cargoFloor, cargoRear, fitSeat } from "./assembly-blocking";
 
 export type ScreenFootprint = { left: number; right: number; top: number; bottom: number };
 
 export type AssemblyFrame = {
   progress: number;
+  scroll: number;
   invalidate?: () => void;
   readout?: (note?: AssemblyNote, x?: number, y?: number, bounds?: ScreenFootprint) => void;
 };
+
+type AssemblyLab = Window & { memoraAssemblyLighting?: "warm" | "neutral" | "glacier"; memoraAssemblyInspect?: boolean };
 
 const mix = MathUtils.lerp;
 const between = (p: number, start: number, end: number) => MathUtils.clamp((p - start) / (end - start), 0, 1);
@@ -22,43 +26,59 @@ const ease = (p: number, start: number, end: number) => {
   const t = between(p, start, end);
   return t * t * (3 - 2 * t);
 };
-const vanAt = new Vector3(1.17, 0, -.32);
+const vanAt = new Vector3(1.72, 0, -.40);
 const road = new CatmullRomCurve3([
-  vanAt, new Vector3(2.3, 0, -.22), new Vector3(4.45, 0, -.75), new Vector3(8.2, 0, -3.65), new Vector3(13.6, 0, -7.2),
+  vanAt, new Vector3(2.5, 0, -.40), new Vector3(4.65, 0, .07), new Vector3(7.4, 0, .78), new Vector3(13.2, 0, 1.54),
 ]);
-const entrance = new Vector3(7.3, 0, .85);
+const entrance = new Vector3(7.6, 0, -.40);
 const focus = new Vector3(), sight = new Vector3(), world = new Vector3(), direction = new Vector3();
 const up = new Vector3(0, 1, 0);
 const corner = new Vector3();
-const boxFootprint = new Box3(new Vector3(-1.05, 0, -1.02), new Vector3(1.05, .81, 1.02));
+const boxFootprint = new Box3(new Vector3(-1.05, 0, -1.02), new Vector3(1.05, .965, 1.02));
 const openBoxFootprint = new Box3(new Vector3(-1.05, 0, -1.6), new Vector3(1.05, 2.27, 1.02));
 const vanFootprint = new Box3(new Vector3(-1.66, 0, -.71), new Vector3(1.65, 1.57, .71));
 const doorFootprint = new Box3(new Vector3(-.112, -.02, -1.16), new Vector3(.025, .89, .02));
 const projection: ScreenFootprint = { left: 0, right: 0, top: 0, bottom: 0 };
+const jewelryLighting = {
+  glacier: { backdrop: "#786f69", key: "#fff3df", fill: "#dce8fa", keyIntensity: 4.4, fillIntensity: 2.3 },
+  neutral: { backdrop: "#878787", key: "#fffaf3", fill: "#eaeff3", keyIntensity: 4.0, fillIntensity: 2.7 },
+  warm: { backdrop: "#9c7860", key: "#ffebcc", fill: "#f3e4d3", keyIntensity: 4.5, fillIntensity: 1.7 },
+};
 
 function projectFootprint(object: Group, bounds: Box3, camera: PerspectiveCamera, width: number, height: number) {
   const { min, max } = bounds;
   object.updateWorldMatrix(true, false);
   for (let index = 0; index < 8; index += 1) {
     corner.set(index & 1 ? min.x : max.x, index & 2 ? min.y : max.y, index & 4 ? min.z : max.z);
-    corner.applyMatrix4(object.matrixWorld).project(camera);
-    const x = (corner.x + 1) * width / 2, y = (1 - corner.y) * height / 2;
-    projection.left = Math.min(projection.left, x);
-    projection.top = Math.min(projection.top, y);
-    projection.right = Math.max(projection.right, x);
-    projection.bottom = Math.max(projection.bottom, y);
+    expandProjection(corner.applyMatrix4(object.matrixWorld).project(camera), width, height);
   }
 }
 
-function tracePose(ring: AssemblyModels["signet"], p: number, draw: number, approach: number, contact: number, finish: number) {
+function expandProjection(point: Vector3, width: number, height: number) {
+  const x = (point.x + 1) * width / 2, y = (1 - point.y) * height / 2;
+  projection.left = Math.min(projection.left, x);
+  projection.top = Math.min(projection.top, y);
+  projection.right = Math.max(projection.right, x);
+  projection.bottom = Math.max(projection.bottom, y);
+}
+
+function projectRing(ring: AssemblyModels["signet"], camera: PerspectiveCamera, width: number, height: number) {
+  ring.group.updateWorldMatrix(true, false);
+  for (const point of ring.silhouette) {
+    expandProjection(corner.copy(point).applyMatrix4(ring.group.matrixWorld).project(camera), width, height);
+  }
+}
+function tracePose(ring: AssemblyModels["signet"], p: number, draw: number, approach: number, contact: number, finish: number, wave = false) {
   const { source, relief } = ring;
   const inFlight = p > draw && p < finish;
   const reveal = ease(p, contact, finish);
   source.mesh.visible = inFlight;
-  source.mesh.position.copy(source.center).addScaledVector(source.normal, mix(.69, .006, ease(p, approach, contact)));
+  const descent = ease(p, approach, contact);
+  source.mesh.position.copy(source.center).addScaledVector(source.normal, mix(wave ? .38 : .59, .007, descent));
+  if (wave) source.mesh.position.x -= .28 * (1 - descent);
   source.mesh.material.uniforms.edge.value = mix(source.left, source.right + .03, ease(p, draw, approach));
   source.mesh.material.uniforms.strength.value = 1 - reveal;
-  relief.reveal(mix(source.left, source.right + .027, reveal), .41);
+  relief.reveal(mix(source.left, source.right + .027, reveal), wave ? .28 : .24);
 }
 
 function SoftShadow({ shadow }: { shadow: RefObject<Group | null> }) {
@@ -78,7 +98,10 @@ function SoftShadow({ shadow }: { shadow: RefObject<Group | null> }) {
 function Sculpture({ frame, models, ready, onInvalidate }: {
   frame: RefObject<AssemblyFrame>; models: AssemblyModels; ready: () => void; onInvalidate: (invalidate?: () => void) => void;
 }) {
+  const lightingName = process.env.NODE_ENV === "development" ? (window as AssemblyLab).memoraAssemblyLighting : undefined;
+  const lighting = lightingName === "neutral" || lightingName === "warm" ? jewelryLighting[lightingName] : jewelryLighting.glacier;
   const objects = useRef(models);
+  const seat = useMemo(() => fitSeat(models.signet.bounds), [models]);
   const signetShadow = useRef<Group>(null), secondShadow = useRef<Group>(null);
   const box = useRef<Group>(null), lid = useRef<Group>(null), van = useRef<Group>(null), door = useRef<Group>(null);
   const wheels = useRef<(Group | null)[]>([]);
@@ -93,7 +116,7 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
     readyFrame.current = null;
   }, []);
 
-  useFrame(({ camera, size }) => {
+  useFrame(({ camera, size, gl }) => {
     if (!box.current || !lid.current || !van.current || !door.current || !(camera instanceof PerspectiveCamera)) return;
     const { signet, bar } = objects.current;
     const p = frame.current.progress, mobile = size.width <= 720;
@@ -101,31 +124,37 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
     const engrave = ease(p, .26, .40);
     const second = ease(p, .474, .525);
     const pair = ease(p, .573, .642);
-    const usher = ease(p, .695, .745);
-    const lower = ease(p, .731, .748);
+    const usher = ease(p, .682, .727);
+    const lower = ease(p, .719, cues["ring-placement"]);
     const pack = ease(p, .784, .831);
-    const vanEntry = ease(p, .831, .851);
-    const approach = ease(p, .855, .870);
-    const load = ease(p, .868, cues["cargo-loaded"]);
-    const leave = ease(p, cues["vehicle-depart"], .937);
+    const vanEntry = ease(p, .831, .853);
+    const dock = ease(p, .835, .855);
+    const liftBox = ease(p, .855, .864);
+    const load = ease(p, .864, cues["cargo-loaded"]);
+    const departure = between(p, cues["vehicle-depart"], .937);
+    const leave = departure * departure;
     const out = ease(p, .641, .711);
-    const stoneRoom = ease(p, .084, .135) * (1 - ease(p, .209, .262));
+    const stoneRoom = ease(p, .084, .142) * (1 - ease(p, .249, .289));
 
-    signet.group.rotation.set(mix(mix(.23, .41, engrave), 1.36, usher), mix(-.29, -.48, turn) * (1 - usher), mix(-.15, .055, turn) * (1 - usher));
-    signet.group.scale.setScalar(mix(1 - .10 * second, .318, usher));
+    signet.group.rotation.set(mix(mix(.23, .49, engrave), boxRingAngle, usher), mix(-.29, -.48, turn) * (1 - usher), mix(-.15, .055, turn) * (1 - usher));
+    signet.group.scale.setScalar(mix(1 - .10 * second, boxRingScale, usher));
+    const boxHeading = mix(-.16, 0, ease(p, .813, .854));
+    const seatWorld = world.copy(seat.anchor).applyAxisAngle(up, boxHeading);
     signet.group.position.set(
-      mix(mobile ? -.64 * second - .18 * pair : -1.14 * second - .29 * pair + .61 * out, boxX(p), usher),
-      mix(.03 + .10 * engrave + (mobile ? .69 : .22) * second, boxY(p) + mix(1.12, .38, lower), usher),
-      mix(-.49 * second + pair * .12, .09, usher),
+      mix(mobile ? -.64 * second - .18 * pair : -1.14 * second - .29 * pair + .61 * out, boxX(p) + seatWorld.x, usher),
+      mix(.03 + .10 * engrave + (mobile ? .69 : .22) * second, boxY(p) + seatWorld.y + .70 * (1 - lower), usher),
+      mix(-.49 * second + pair * .12, .09 + seatWorld.z, usher),
     );
-    // Once seated, inherit exactly the box displacement until the lid covers the ring.
-    if (p >= cues["ring-placement"]) signet.group.position.set(boxX(p), boxY(p) + .38, .09);
-    signet.group.visible = p < cues["box-close"] + .006;
+    signet.group.rotation.order = "YXZ";
+    signet.group.rotation.y += boxHeading * usher;
+    // Keep the actual ring visible through the complete lid sweep.
+    signet.group.visible = p <= cues["box-close"];
     const stone = signet.stone;
     if (stone) {
       stone.stone.visible = p > .10;
       stone.stone.position.copy(stone.seat);
-      stone.stone.position.y += mix(.81, 0, ease(p, .126, cues["stone-seat"])) / stone.scale;
+      const contact = between(p, .124, cues["stone-seat"]);
+      stone.stone.position.y += .76 * (1 - contact) ** 2.65 / stone.scale;
     }
 
     bar.group.visible = p > .469 && p < .732;
@@ -135,44 +164,46 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
     bar.group.scale.setScalar(mix(.89, .82, pair));
 
     tracePose(signet, p, .291, .371, cues["fingerprint-transfer"], cues["fingerprint-finished"]);
-    tracePose(bar, p, .501, .531, cues["soundwave-transfer"], .585);
+    tracePose(bar, p, .495, .531, cues["soundwave-transfer"], .585, true);
 
     const packaging = box.current;
     packaging.visible = p >= .646 && p < .937;
-    const boxScale = mix(1, .47, pack);
-    const turnBox = ease(p, .813, .853);
-    lid.current.rotation.x = -1.98 * ease(p, .663, .700) * (1 - ease(p, .763, cues["box-close"]));
+    const boxScale = mix(1, cargoBoxScale, pack);
+    lid.current.rotation.x = -1.94 * ease(p, .655, .695) * (1 - ease(p, .77, cues["box-close"]));
     const vanObject = van.current;
     vanObject.visible = p > .828 && p < .937;
     vanObject.position.copy(road.getPointAt(leave, world)).lerp(entrance, 1 - vanEntry);
     road.getTangentAt(leave, direction);
-    vanObject.rotation.y = mix(.03, -Math.atan2(direction.z, direction.x), ease(p, .895, .923));
+    vanObject.rotation.y = -Math.atan2(direction.z, direction.x) * ease(p, .894, .923);
     const wheelDistance = entrance.distanceTo(vanAt) * vanEntry + road.getLength() * leave;
-    wheels.current.forEach((wheel) => { if (wheel) wheel.rotation.z = -wheelDistance / .322; });
-    door.current.rotation.y = 1.83 * ease(p, .849, .857) * (1 - ease(p, .879, .894));
-    if (p < .868) {
-      packaging.position.set(mix(boxX(p), vanAt.x - 2.22, approach), mix(boxY(p), .612, approach), mix(.09, -.32, approach));
-      packaging.rotation.y = mix(-.16, .03, turnBox);
-      packaging.scale.setScalar(boxScale);
+    wheels.current.forEach((wheel) => { if (wheel) wheel.rotation.z = (entrance.distanceTo(vanAt) * vanEntry * 2 - wheelDistance) / .322; });
+    door.current.rotation.y = 2.08 * ease(p, .852, .862) * (1 - ease(p, .879, .894));
+    const approachX = cargoRear - .60;
+    if (p < .864) {
+      packaging.position.set(mix(boxX(p), vanAt.x + approachX, dock), mix(mix(boxY(p), .015, dock), cargoFloor, liftBox), mix(.09, vanAt.z, dock));
+      packaging.rotation.y = boxHeading;
     } else {
-      world.set(mix(-2.22, -.92, load), .612, 0).applyAxisAngle(up, vanObject.rotation.y);
+      world.set(mix(approachX, cargoDepth, load), cargoFloor, 0).applyAxisAngle(up, vanObject.rotation.y);
       packaging.position.copy(vanObject.position).add(world);
       packaging.rotation.y = vanObject.rotation.y;
-      packaging.scale.setScalar(.47);
     }
+    packaging.scale.setScalar(boxScale);
 
     const depth = mix(5.3, 6.0, pack);
     const boxReveal = ease(p, .650, .725);
     const closedBox = ease(p, .772, .813) * (1 - vanEntry);
-    const wide = .77 * second * (1 - out) + .76 * boxReveal * (1 - pack) + 1.24 * pack;
-    const macro = ease(p, .315, .438) * (1 - ease(p, .456, .49));
-    const viewSpan = mobile ? (3.19 + wide - .17 * macro) / (size.width / size.height) : 3.62 + wide - .28 * macro;
+    const wide = .77 * second * (1 - out) + .90 * boxReveal * (1 - pack) + 1.55 * pack;
+    const macro = ease(p, .307, .415) * (1 - ease(p, .451, .493));
+    const cargoAngle = ease(p, .831, .858) * (1 - ease(p, .885, .931));
+    const viewSpan = mobile ? (3.19 + wide - .36 * macro - .41 * stoneRoom + .30 * cargoAngle) / (size.width / size.height)
+      : 3.69 + wide - .67 * macro - .38 * stoneRoom;
     focus.set(
-      -.045 + .08 * second + .43 * boxReveal + .59 * vanEntry + 1.15 * ease(p, .894, .946),
-      .10 + .16 * engrave + .51 * boxReveal - .57 * closedBox - .06 * vanEntry + .29 * stoneRoom,
+      -.045 + .08 * second + .43 * boxReveal + .31 * vanEntry - .43 * cargoAngle + .62 * leave,
+      .10 + .20 * engrave + .40 * macro + .46 * boxReveal - .54 * closedBox - .06 * vanEntry + .49 * stoneRoom,
       .05 - .35 * boxReveal,
     );
-    sight.set(1.55 - .72 * engrave - 3.27 * vanEntry, 2.18 + 1.68 * engrave - 1.80 * vanEntry, 5.0).setLength(depth);
+    sight.set(1.55 - .72 * engrave - 1.88 * vanEntry - 3.65 * cargoAngle,
+      2.18 + 1.68 * engrave + .80 * macro + .41 * stoneRoom - 1.68 * vanEntry, 5.0).setLength(depth);
     camera.position.copy(focus).add(sight);
     camera.lookAt(focus);
     camera.fov = MathUtils.radToDeg(2 * Math.atan(viewSpan / (2 * depth)));
@@ -182,7 +213,7 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
     if (signetShadow.current) {
       signetShadow.current.visible = p < .94;
       const object = p < .682 ? signet.group : packaging;
-      signetShadow.current.position.set(object.position.x, p < .682 ? -1.12 : -.035, object.position.z);
+      signetShadow.current.position.set(object.position.x, p < .682 ? -1.12 : Math.min(-.012, object.position.y - .012), object.position.z);
       signetShadow.current.scale.set(mix(3.3, 2.9, boxReveal), 1, 2.1);
     }
     if (secondShadow.current) {
@@ -192,7 +223,7 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
       secondShadow.current.scale.set(p < .8 ? 2.5 : 4.4, 1, p < .8 ? 1.8 : 2.45);
     }
 
-    const note = assemblyNote(p);
+    const note = assemblyNote(frame.current.scroll);
     if (note) {
       let subject = signet.group, bounds = signet.bounds;
       switch (note.id) {
@@ -200,7 +231,7 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
           signet.group.localToWorld(world.set(signet.bounds.min.x + .14, -.34, .13));
           break;
         case "stone":
-          stone?.stone.getWorldPosition(world);
+          if (stone) stone.anchor.getWorldPosition(world);
           break;
         case "fingerprint":
           signet.group.localToWorld(world.copy(signet.source.center));
@@ -229,27 +260,45 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
       world.project(camera);
       projection.left = projection.top = Infinity;
       projection.right = projection.bottom = -Infinity;
-      projectFootprint(subject, bounds, camera, size.width, size.height);
-      if (note.id === "soundwave") projectFootprint(signet.group, signet.bounds, camera, size.width, size.height);
+      if (subject === signet.group || subject === bar.group) {
+        projectRing(signet, camera, size.width, size.height);
+        if (subject === bar.group) projectRing(bar, camera, size.width, size.height);
+      } else projectFootprint(subject, bounds, camera, size.width, size.height);
       if (note.id === "cargo") projectFootprint(door.current, doorFootprint, camera, size.width, size.height);
       frame.current.readout?.(note, (world.x + 1) * size.width / 2, (1 - world.y) * size.height / 2, projection);
     } else {
       frame.current.readout?.();
     }
     if (readyFrame.current === null) readyFrame.current = requestAnimationFrame(ready);
+    if (process.env.NODE_ENV === "development" && (window as AssemblyLab).memoraAssemblyInspect) {
+      gl.domElement.dataset.assemblyInspection = JSON.stringify({
+        stoneLift: stone && (stone.stone.position.y - stone.seat.y) * stone.scale,
+        seatClearance: boxInteriorCeiling - seat.bounds.max.y,
+        lidAngle: lid.current.rotation.x,
+        boxVisible: packaging.visible,
+        vanVisible: vanObject.visible,
+        cargo: load,
+        doorAngle: door.current.rotation.y,
+        wheelTravel: wheelDistance,
+        departure: leave,
+        calls: gl.info.render.calls,
+        triangles: gl.info.render.triangles,
+        textures: gl.info.memory.textures,
+      });
+    }
   });
 
   return (
     <>
       <Environment resolution={128} frames={1}>
-        <color attach="background" args={["#b7aa9b"]} />
-        <Lightformer form="rect" intensity={4.0} color="#fff3de" position={[1, 4, 3]} rotation={[Math.PI / 3, 0, -.25]} scale={[6, 3, 1]} />
-        <Lightformer form="rect" intensity={3} color="#dde8fb" position={[-3, 2, -2]} rotation={[0, -.95, -.25]} scale={[4, 6, 1]} />
-        <Lightformer form="rect" intensity={2.2} color="#fff8ee" position={[2, 1, -4]} rotation={[0, .4, 0]} scale={[7, 1.1, 1]} />
-        <Lightformer form="rect" intensity={1.05} color="#f4d7b4" position={[1, -2, 1]} rotation={[-Math.PI / 2, 0, 0]} scale={[8, 5, 1]} />
+        <color attach="background" args={[lighting.backdrop]} />
+        <Lightformer form="rect" intensity={lighting.keyIntensity} color={lighting.key} position={[1, 4, 3]} rotation={[Math.PI / 3, 0, -.25]} scale={[5.5, 2.5, 1]} />
+        <Lightformer form="rect" intensity={lighting.fillIntensity} color={lighting.fill} position={[-3, 2, -2]} rotation={[0, -.95, -.25]} scale={[3.4, 6, 1]} />
+        <Lightformer form="rect" intensity={2.8} color="#fff8ee" position={[2, 1, -4]} rotation={[0, .4, 0]} scale={[6.5, .82, 1]} />
+        <Lightformer form="rect" intensity={1.1} color="#f0d5b3" position={[1, -2, 1]} rotation={[-Math.PI / 2, 0, 0]} scale={[6, 4, 1]} />
       </Environment>
-      <hemisphereLight args={["#faf3e7", "#c0abb0", 1.08]} />
-      <directionalLight position={[3, 5, 4]} intensity={1.76} color="#fff6e1" />
+      <hemisphereLight args={["#faf3e7", "#c0abb0", .9]} />
+      <directionalLight position={[3, 5, 4]} intensity={1.42} color="#fff6e1" />
       <SoftShadow shadow={signetShadow} />
       <SoftShadow shadow={secondShadow} />
       <primitive object={models.signet.group} dispose={null} />

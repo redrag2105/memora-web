@@ -5,6 +5,7 @@
   background: var(--luminous-porcelain);
   --glacier-amount: 0;
   --heading-amount: 1;
+  --disclosure-amount: 1;
 }
 
 .frame {
@@ -23,14 +24,27 @@
 .canvas { visibility: hidden; }
 .chapter[data-assembly-live] .canvas { visibility: visible; }
 .chapter[data-assembly-live] .poster { visibility: hidden; }
+:global([data-curtain-state="revealing"]) > .chapter[data-assembly-live] .canvas { visibility: hidden; }
+:global([data-curtain-state="revealing"]) > .chapter[data-assembly-live] .poster { visibility: visible; }
 .poster {
   background-size: min(66vw, 850px) auto;
   background-position: center 51%;
   background-repeat: no-repeat;
 }
+.poster[data-foundation] {
+  background-image: url("/showcase/assembly/form.webp");
+  background-size: auto 100%;
+  background-position: center;
+}
 
 .heading, .annotation, .disclosure { position: absolute; z-index: 1; }
-.heading { left: var(--gutter); top: max(106px, 12%); opacity: var(--heading-amount); pointer-events: none; }
+.heading {
+  left: var(--gutter);
+  top: max(105px, 12%);
+  opacity: var(--heading-amount);
+  translate: 0 calc((var(--heading-amount) - 1) * 25px);
+  pointer-events: none;
+}
 .heading > p {
   color: #594834;
   font-size: 11px;
@@ -41,9 +55,9 @@
 }
 .chapter .heading h2 {
   font-family: var(--luminous-sans);
-  font-size: clamp(24px, 2.25vw, 34px);
+  font-size: clamp(40px, 3.78vw, 64px);
   font-weight: 700;
-  letter-spacing: -.045em;
+  letter-spacing: -.032em;
   line-height: 1.04;
   margin: 0;
 }
@@ -56,30 +70,33 @@
 }
 .annotation {
   inset: 0 auto auto 0;
-  width: clamp(156px, 17vw, 210px);
+  width: clamp(190px, 18vw, 254px);
   color: var(--luminous-ocean);
   visibility: hidden;
   pointer-events: none;
 }
 .chapter[data-assembly-live] .annotation[data-active],
 .chapter[data-assembly-live] .leader[data-active] { visibility: visible; }
-.annotation h3, .storyboard h3 { margin: 0 0 5px; }
-.chapter .annotation h3, .storyboard li h3 {
-  font: italic 500 23px/1.06 var(--luminous-emphasis);
+.noteTitle { display: block; margin: 0 0 8px; }
+.chapter .noteTitle, .storyboard .noteTitle {
+  font: italic 500 clamp(27px, 2.2vw, 34px)/1.07 var(--luminous-emphasis);
   letter-spacing: -.025em;
 }
-.annotation p, .storyboard p { font-size: 13px; color: #435164; line-height: 1.45; margin: 0; }
+.annotation p, .storyboard p { font-size: 15px; color: #435164; line-height: 1.48; margin: 0; }
+.annotation .noteTitle { opacity: var(--note-title, 0); }
+.annotation p { opacity: var(--note-copy, 0); }
 .disclosure {
   bottom: max(24px, env(safe-area-inset-bottom));
   left: var(--gutter);
   color: #526073;
-  opacity: var(--heading-amount);
+  opacity: var(--disclosure-amount);
   font-size: 11px;
   letter-spacing: .03em;
 }
 .leader { width: 100%; height: 100%; visibility: hidden; z-index: 1; }
-.leader path, .leader circle { fill: none; stroke: #866038; stroke-width: 1.05; }
-.leader circle { fill: #f9f5ed; }
+.leader path { fill: none; stroke: #805d3a; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
+.leader path:first-child { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.leader .tip { opacity: var(--arrow-tip, 0); }
 .chapter:not([data-assembly-live]) .leader { display: none; }
 
 .storyboard {
@@ -104,12 +121,13 @@
 .storyboard li > div { padding: 14px 0; border-bottom: 1px solid #d6cdc0; }
 
 @media (max-width: 720px) {
-  .heading { top: 93px; left: 20px; }
-  .chapter .heading h2 { font-size: 23px; }
+  .heading { top: 88px; left: 20px; }
+  .chapter .heading h2 { font-size: clamp(31px, 8.6vw, 37px); }
   .poster { background-size: min(112vw, 700px) auto; }
-  .annotation { width: min(158px, 46vw); }
-  .chapter .annotation h3 { font-size: 21px; }
-  .annotation p { font-size: 12px; }
+  .poster[data-foundation] { background-image: url("/showcase/assembly/form-mobile.webp"); background-size: 100% auto; }
+  .annotation { width: min(201px, 51vw); }
+  .chapter .noteTitle { font-size: 24px; }
+  .annotation p { font-size: 14px; }
   .disclosure { left: 20px; }
   .storyboard { grid-template-columns: 1fr 1fr; }
 }

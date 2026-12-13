@@ -1,27 +1,14 @@
 "use client";
 
 import Lenis, { type LenisOptions } from "lenis";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { configureLandingScroll } from "@/components/landing/landing-scroll-config";
+import { gsap, ScrollTrigger } from "@/lib/gsap-setup";
 import { registerLenis } from "@/components/landing/lenis-scroll-bridge";
 
-gsap.registerPlugin(ScrollTrigger);
-
-const LUXURY_EASE = (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t));
-
 export const SMOOTH_SCROLL_OPTIONS = {
-  duration: 1.26,
-  easing: LUXURY_EASE,
-  lerp: 0.078,
+  lerp: .075,
   smoothWheel: true,
-  syncTouch: true,
-  syncTouchLerp: 0.09,
-  touchInertiaExponent: 30,
-  wheelMultiplier: 0.74,
-  touchMultiplier: 1,
-  gestureOrientation: "vertical",
-  orientation: "vertical",
+  syncTouch: false,
+  wheelMultiplier: .80,
   overscroll: false,
   autoResize: true,
   autoRaf: false,
@@ -35,64 +22,56 @@ type SmoothScrollController = {
 export function createSmoothScroll(
   options: Partial<LenisOptions> = {},
 ): SmoothScrollController {
-  configureLandingScroll();
-
-  const root = document.documentElement;
   const lenis = new Lenis({
     ...SMOOTH_SCROLL_OPTIONS,
     ...options,
+    virtualScroll: (data) => {
+      const { deltaX, deltaY, event } = data;
+      if (Math.abs(deltaX) > Math.abs(deltaY) && event.target instanceof Element &&
+          event.target.closest("[data-lenis-prevent-horizontal]")) return false;
+      return options.virtualScroll?.(data) ?? true;
+    },
     prevent: (node) =>
       Boolean(
         node.closest("[data-ai-chat-root]") ||
-          node.closest("[data-lenis-prevent]"),
+          node.closest("[data-lenis-prevent], [role='dialog'], [role='menu'], [role='listbox']"),
       ) || Boolean(options.prevent?.(node)),
   });
 
   registerLenis(lenis);
 
-  ScrollTrigger.scrollerProxy(root, {
-    scrollTop(value) {
-      if (typeof value === "number") {
-        lenis.scrollTo(value, { immediate: true });
-      }
-
-      return lenis.scroll;
-    },
-    getBoundingClientRect() {
-      return {
-        top: 0,
-        left: 0,
-        width: window.innerWidth,
-        height: window.innerHeight,
-      };
-    },
-    pinType: "fixed",
-  });
-
+  // Lenis writes to the real document scroller. ScrollTrigger observes that
+  // same scroll position with its native listener and refreshes measurement.
   const onRefresh = () => lenis.resize();
   const onTicker = (time: number) => {
     lenis.raf(time * 1000);
   };
 
-  lenis.on("scroll", ScrollTrigger.update);
   ScrollTrigger.addEventListener("refresh", onRefresh);
   gsap.ticker.add(onTicker);
-  gsap.ticker.lagSmoothing(0);
 
-  lenis.start();
-
-  const refreshId = window.setTimeout(() => ScrollTrigger.refresh(), 120);
-  const loadRefresh = () => ScrollTrigger.refresh();
-  window.addEventListener("load", loadRefresh, { once: true });
+  const study = window as Window & { memoraReadScroll?: typeof readScroll; memoraResetScroll?: typeof resetScroll };
+  function readScroll(inspect = false) {
+    return {
+      position: lenis.scroll, target: lenis.targetScroll, velocity: lenis.velocity, scrolling: lenis.isScrolling,
+      triggers: inspect ? ScrollTrigger.getAll().map((trigger) => trigger.vars.id ?? null) : undefined,
+    };
+  }
+  function resetScroll() {
+    lenis.scrollTo(0, { immediate: true, force: true });
+  }
+  if (process.env.NODE_ENV === "development") {
+    study.memoraReadScroll = readScroll;
+    study.memoraResetScroll = resetScroll;
+  }
 
   return {
     lenis,
     destroy() {
-      window.clearTimeout(refreshId);
-      window.removeEventListener("load", loadRefresh);
       ScrollTrigger.removeEventListener("refresh", onRefresh);
-      ScrollTrigger.scrollerProxy(root, {});
       gsap.ticker.remove(onTicker);
+      if (study.memoraReadScroll === readScroll) delete study.memoraReadScroll;
+      if (study.memoraResetScroll === resetScroll) delete study.memoraResetScroll;
       registerLenis(null);
       lenis.destroy();
     },

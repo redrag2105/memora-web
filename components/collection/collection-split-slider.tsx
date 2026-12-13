@@ -1,5 +1,3 @@
-"use client";
-
 import Image from "next/image";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ArrowUpRight } from "lucide-react";
@@ -7,201 +5,58 @@ import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { collectionSlides } from "@/components/collection/collection-data";
 import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
-import { useCollectionSlider } from "@/components/collection/use-collection-slider";
 import { tw } from "@/lib/ui/memora-tw";
 import { collectionSplit } from "./collection-split-layout";
 
 const exploreAction = buttonVariants({ variant: "editorial-ivory", size: "customer-lg", className: "mt-7" });
 
 export function CollectionSplitSlider() {
-  const {
-    activeIndex,
-    rootRef,
-    toneRef,
-    setPanelRef,
-    setLeftImageRef,
-    setTitleRef,
-    setProductRef,
-    setCopyRef,
-  } = useCollectionSlider(collectionSlides);
-
-  const activeSlide = collectionSlides[activeIndex];
-
   return (
-    <main
-      ref={rootRef}
-      className={collectionSplit.frame}
-      aria-label="Memora collection split-screen slider"
-    >
-      <section className={collectionSplit.grid}>
-        <div className={collectionSplit.left}>
-          {collectionSlides.map((slide, index) => (
-            <div
-              key={slide.id}
-              ref={(node) => setLeftImageRef(node, index)}
-              className={cn("absolute inset-0 will-change-[transform,opacity]", index > 0 && "invisible")}
-            >
-              <Image
-                src={slide.leftImage}
-                alt={`${slide.title} ring editorial image`}
-                fill
-                priority={index === 0}
-                sizes="(min-width: 768px) 50vw, 100vw"
-                className={cn("object-cover", slide.leftObject)}
-              />
-              <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.64)_0%,rgba(0,0,0,0.14)_46%,rgba(0,0,0,0.56)_100%)]" />
-              <div className="absolute inset-0 bg-[radial-gradient(ellipse_58%_34%_at_50%_48%,rgba(255,255,255,0.14)_0%,transparent_42%,rgba(0,0,0,0.6)_100%)]" />
-              <div className="absolute inset-0 bg-[linear-gradient(132deg,rgba(250,248,245,0.2)_0%,transparent_24%,transparent_62%,rgba(201,173,122,0.16)_100%)] mix-blend-screen" />
-              <div className="absolute inset-x-0 bottom-0 h-[38%] bg-linear-to-t from-black/72 to-transparent" />
-            </div>
-          ))}
-
-          <div className="absolute inset-0 z-10 flex items-center justify-center px-[clamp(1.25rem,6vw,5.5rem)] text-center">
-            {collectionSlides.map((slide, index) => (
-              <h1
-                key={slide.id}
-                ref={(node) => setTitleRef(node, index)}
-                className={cn("absolute max-w-[10.5ch] px-[0.06em] font-serif text-[clamp(3.05rem,9.2vw,7.9rem)] leading-[0.86] font-medium tracking-normal whitespace-nowrap text-txt-inverse drop-shadow-[0_18px_48px_rgba(0,0,0,0.45)] will-change-[transform,opacity,clip-path]", index > 0 && "invisible")}
-              >
+    <main className="relative bg-ring-secondary text-ring-primary" aria-labelledby="collection-heading">
+      <h1 id="collection-heading" className="sr-only">Memora collections</h1>
+      {collectionSlides.map((slide, index) => (
+        <section key={slide.id} id={slide.id} aria-labelledby={"collection-" + slide.id}
+          className={cn(collectionSplit.grid, "h-auto w-full scroll-mt-16 md:min-h-[max(660px,100svh)]")}>
+          <div className={collectionSplit.left}>
+            <Image src={slide.leftImage} alt={slide.title + " ring editorial image"} fill priority={index === 0}
+              sizes="(min-width: 768px) 50vw, 100vw" className={cn("object-cover", slide.leftObject)} />
+            <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(0,0,0,0.64)_0%,rgba(0,0,0,0.14)_46%,rgba(0,0,0,0.56)_100%)]" />
+            <div className="absolute inset-x-0 bottom-0 h-[38%] bg-linear-to-t from-black/72 to-transparent" />
+            <div className="absolute inset-0 z-10 grid place-items-center px-[clamp(1.25rem,6vw,5.5rem)] text-center">
+              <h2 id={"collection-" + slide.id}
+                className="font-serif text-[clamp(3.05rem,9.2vw,7.9rem)] leading-[0.9] font-medium text-txt-inverse">
                 {slide.title}
-              </h1>
-            ))}
-          </div>
-
-          <div className="absolute bottom-10 left-[clamp(1.25rem,4vw,3.5rem)] z-20 hidden md:block">
-            <p className={cn(tw.label, "text-ring-accent-soft/78")}>
-              {activeSlide.eyebrow}
-            </p>
-            <div className="mt-4 h-px w-24 bg-linear-to-r from-ring-accent/80 to-transparent" />
-          </div>
-        </div>
-
-        <div
-          ref={toneRef}
-          className={collectionSplit.right}
-        >
-          {collectionSlides.map((slide, index) => (
-            <div
-              key={slide.id}
-              ref={(node) => setPanelRef(node, index)}
-              className={cn("absolute inset-0 will-change-transform", index > 0 && "invisible")}
-              style={{ backgroundColor: slide.tone }}
-              aria-hidden="true"
-            />
-          ))}
-          {/* Wrinkled silk — multiplies into whatever tone panel is active. */}
-          <div
-            className="pointer-events-none absolute inset-0 z-[4] bg-[url('/image/silk-background.webp')] bg-cover bg-center opacity-[0.35] mix-blend-multiply"
-            aria-hidden="true"
-          />
-          <div className="pointer-events-none absolute inset-0 z-[5] bg-[radial-gradient(ellipse_54%_36%_at_46%_24%,rgba(255,255,255,0.92),transparent_72%),radial-gradient(ellipse_44%_28%_at_72%_66%,rgba(201,173,122,0.2),transparent_74%),radial-gradient(ellipse_40%_28%_at_18%_78%,rgba(23,56,68,0.12),transparent_78%),linear-gradient(180deg,rgba(255,255,255,0.48),transparent_62%)]" />
-          <div className="pointer-events-none absolute inset-0 z-[5] bg-[linear-gradient(122deg,rgba(255,255,255,0.56)_0%,transparent_28%,transparent_60%,rgba(10,21,25,0.08)_100%)]" />
-          <div className="pointer-events-none absolute inset-x-[12%] top-[12%] z-[6] h-32 bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.72),transparent_72%)] blur-2xl" />
-          <div className="pointer-events-none absolute inset-y-0 left-0 z-[6] hidden w-px bg-ring-primary/10 md:block" />
-
-          <div className={collectionSplit.body}>
-            <div className="relative mx-auto flex w-full max-w-[27rem] flex-1 items-center justify-center">
-              {collectionSlides.map((slide, index) => (
-                <div
-                  key={slide.id}
-                  className="absolute inset-0 flex items-center justify-center"
-                >
-                  <div
-                    ref={(node) => setProductRef(node, index)}
-                    className={cn(collectionSplit.art, "relative transform-gpu will-change-[transform,opacity]", index > 0 && "invisible")}
-                  >
-                    {/* Frame clips on its own node (synced with media) so offset border isn't parent-clipped */}
-                    <div
-                      data-product-frame
-                      className={cn(
-                        "pointer-events-none absolute inset-0 rounded-t-full border border-ring-primary/28 will-change-[clip-path]",
-                        slide.frameOffset,
-                      )}
-                      aria-hidden="true"
-                    />
-                    <div
-                      data-product-media
-                      className="relative h-full w-full overflow-hidden rounded-t-full bg-white/12 will-change-[clip-path]"
-                    >
-                      <Image
-                        src={slide.productImage}
-                        alt={`${slide.title} ring close-up`}
-                        fill
-                        priority={index === 0}
-                        sizes="(min-width: 768px) 17vw, 34vw"
-                        className={cn("object-cover", slide.productObject)}
-                      />
-                      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.18)_0%,transparent_40%,rgba(10,21,25,0.18)_100%)]" />
-                      <div className="absolute inset-0 bg-[radial-gradient(ellipse_72%_38%_at_50%_18%,rgba(255,255,255,0.24),transparent_68%)]" />
-                    </div>
-                  </div>
-                </div>
-              ))}
+              </h2>
             </div>
-
-            <div className="relative mx-auto mt-7 w-full max-w-[31rem] md:mt-10">
-              {collectionSlides.map((slide, index) => (
-                <div
-                  key={slide.id}
-                  ref={(node) => setCopyRef(node, index)}
-                  className={cn("absolute -inset-x-2 -bottom-6 transform-gpu px-2 pb-6 will-change-[transform,opacity,clip-path]", index > 0 && "invisible")}
-                >
-                  <div className="mb-4 flex items-center justify-between gap-5">
-                    <p className={cn(tw.label, slide.accent)}>
-                      {slide.chapter}
-                    </p>
-                    <div className="h-px flex-1 bg-linear-to-r from-ring-primary/10 to-transparent" />
-                  </div>
-                  <h2 className="font-serif text-[clamp(2rem,3.8vw,3.65rem)] leading-[0.94] font-medium tracking-normal text-ring-primary italic">
-                    {slide.title} Collection
-                  </h2>
-                  <p className="mt-4 max-w-[28rem] font-serif text-[clamp(1.08rem,1.45vw,1.32rem)] leading-[1.55] font-normal text-ring-primary/62 italic">
-                    {slide.description}
-                  </p>
-                  <Link
-                    href={`/collection/${slide.id}`}
-                    tabIndex={index === activeIndex ? undefined : -1}
-                    className={exploreAction}
-                  >
-                    Explore now
-                    <CollectionLinkProgress><ArrowUpRight className="size-4 [--editorial-arrow-y:-2px]" data-editorial-arrow /></CollectionLinkProgress>
-                  </Link>
+            <p className={cn(tw.label, "absolute bottom-10 left-[clamp(1.25rem,4vw,3.5rem)] z-20 hidden text-[11px] text-ring-accent-soft md:block")}>{slide.eyebrow}</p>
+          </div>
+          <div className={collectionSplit.right} style={{ backgroundColor: slide.tone }}>
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[url('/image/silk-background.webp')] bg-cover bg-center opacity-[0.35] mix-blend-multiply" />
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_54%_36%_at_46%_24%,rgba(255,255,255,0.92),transparent_72%),linear-gradient(180deg,rgba(255,255,255,0.48),transparent_62%)]" />
+            <div className={cn(collectionSplit.body, "translate-y-0 justify-center pt-10 pb-11 md:translate-y-0 md:pt-20 md:pb-16")}>
+              <figure className={cn(collectionSplit.art, "relative mx-auto mb-9")}>
+                <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 rounded-t-full border border-ring-primary/28", slide.frameOffset)} />
+                <div className="motion-artwork relative h-full w-full overflow-hidden rounded-t-full bg-white/12">
+                  <Image src={slide.productImage} alt={slide.title + " ring close-up"} fill priority={index === 0}
+                    sizes="(min-width: 768px) 17vw, 34vw" className={cn("object-cover motion-product-image", slide.productObject)} />
                 </div>
-              ))}
-              <div className="invisible">
-                <div className="mb-4 h-4" />
-                <h2 className="font-serif text-[clamp(1.8rem,3.5vw,3.4rem)] leading-[0.95]">
-                  {activeSlide.title} Collection
-                </h2>
-                <p
-                  className={cn(
-                    tw.bodySm,
-                    "mt-4 md:text-base md:leading-[1.72]",
-                  )}
-                >
-                  {activeSlide.description}
+              </figure>
+              <div className="mx-auto w-full max-w-[31rem]">
+                <p className="font-serif text-[clamp(2rem,3.8vw,3.65rem)] leading-[0.94] font-medium text-ring-primary italic">
+                  {slide.title} Collection
                 </p>
-                <span className={exploreAction}>Explore now <span className="size-4" /></span>
+                <p className="mt-4 max-w-[28rem] font-serif text-[clamp(1.08rem,1.45vw,1.32rem)] leading-[1.55] text-ring-primary/80 italic">
+                  {slide.description}
+                </p>
+                <Link href={"/collection/" + slide.id} aria-label={"Explore " + slide.title} className={exploreAction}>
+                  Explore now
+                  <CollectionLinkProgress><ArrowUpRight className="size-4 [--editorial-arrow-y:-2px]" data-editorial-arrow /></CollectionLinkProgress>
+                </Link>
               </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      <div className="pointer-events-none fixed top-1/2 right-[clamp(1.25rem,4vw,3.5rem)] z-40 hidden -translate-y-1/2 items-center gap-3 md:flex">
-        <span className={cn(tw.label, "text-ring-primary/38")}>
-          {String(activeIndex + 1).padStart(2, "0")}
-        </span>
-        <div className="h-28 w-px overflow-hidden bg-ring-primary/12">
-          <div
-            className="w-full origin-top bg-ring-accent transition-[height] duration-700"
-            style={{
-              height: `${((activeIndex + 1) / collectionSlides.length) * 100}%`,
-            }}
-          />
-        </div>
-        <ArrowUpRight size={15} className="text-ring-primary/28" />
-      </div>
+        </section>
+      ))}
     </main>
   );
 }

@@ -26,10 +26,8 @@ export function StorefrontLink({ href, replace, scroll, onNavigate, ref, ...prop
           return;
         }
         if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
-        const animateCollection = link.dataset.pageTransition === "collection" &&
-          url.pathname === "/collection" && window.location.pathname === "/";
         event.preventDefault();
-        navigation(url.pathname + url.search + url.hash, { replace, scroll, source: animateCollection ? link : undefined });
+        navigation(url.pathname + url.search + url.hash, { replace, scroll });
       }}
     />
   );

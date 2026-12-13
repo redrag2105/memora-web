@@ -26,7 +26,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           <HugeiconsIcon icon={MultiplicationSignCircleIcon} strokeWidth={2} className="size-4" />
         ),
         loading: (
-          <HugeiconsIcon icon={Loading03Icon} strokeWidth={2} className="size-4 animate-spin" />
+          <HugeiconsIcon icon={Loading03Icon} strokeWidth={2} className="size-4 motion-safe:animate-spin" />
         ),
       }}
       style={

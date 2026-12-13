@@ -1,13 +1,7 @@
-"use client";
-
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
 import Image from "next/image";
-import {
-  useTeamGridAnimation,
-  useSectionHeadingAnimation,
-} from "./use-about-animations";
 
 const luxuryFrame =
   "rounded-[20px] border border-ring-accent/28 shadow-[0_28px_72px_color-mix(in_srgb,var(--color-ring-secondary)_42%,transparent)]";
@@ -64,16 +58,12 @@ const processSteps = [
 ];
 
 export function AboutTeam() {
-  const { gridRef } = useTeamGridAnimation();
-  const { headingRef } = useSectionHeadingAnimation();
-
   return (
     <section className="bg-ring-background py-32">
       <div className={tw.container}>
         <div className="mb-20 max-w-2xl">
           <span className={cn(tw.label, "text-ring-primary/45")}>The team</span>
           <h2
-            ref={headingRef}
             className="mt-4 font-serif text-4xl leading-tight font-medium text-ring-primary lg:text-5xl"
           >
             Craftsmen, engineers, and storytellers.
@@ -81,7 +71,6 @@ export function AboutTeam() {
         </div>
 
         <div
-          ref={gridRef}
           className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4"
         >
           {teamMembers.map((member, index) => (
@@ -96,14 +85,8 @@ export function AboutTeam() {
                   src={member.image}
                   alt={member.name}
                   fill
-                  className="object-cover transition-transform duration-700 group-hover:scale-105"
+                  className="object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-ring-secondary/70 via-transparent to-transparent opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
-                <div className="absolute right-0 bottom-0 left-0 translate-y-4 p-6 opacity-0 transition-all duration-500 group-hover:translate-y-0 group-hover:opacity-100">
-                  <p className={cn(tw.bodySm, "text-txt-inverse/90")}>
-                    {member.bio}
-                  </p>
-                </div>
               </div>
 
               <div className="mt-4">
@@ -118,6 +101,7 @@ export function AboutTeam() {
                 >
                   {member.role}
                 </p>
+                <p className={cn(tw.bodySm, "mt-2 text-ring-primary/75")}>{member.bio}</p>
               </div>
             </div>
           ))}
@@ -128,9 +112,6 @@ export function AboutTeam() {
 }
 
 export function AboutProcess() {
-  const { gridRef } = useTeamGridAnimation();
-  const { headingRef } = useSectionHeadingAnimation();
-
   return (
     <section className={cn(tw.surfaceLight, "py-32")}>
       <div className={tw.container}>
@@ -139,14 +120,13 @@ export function AboutProcess() {
             Our process
           </span>
           <h2
-            ref={headingRef}
             className="mt-4 font-serif text-4xl leading-tight font-medium text-ring-primary lg:text-5xl"
           >
             From screen to atelier to memory.
           </h2>
         </div>
 
-        <div ref={gridRef} className="grid grid-cols-1 gap-12 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-12 md:grid-cols-3">
           {processSteps.map((step, index) => (
             <div key={index} className="team-item">
               <div className="mb-6 flex items-center gap-4">

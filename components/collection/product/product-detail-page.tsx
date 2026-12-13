@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { Suspense, use, useCallback, useRef, useState } from "react";
+import { Suspense, use, useCallback, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -15,7 +15,6 @@ import type {
   CollectionSlide,
 } from "@/components/collection/collection-data";
 import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
-import { useProductDetailAnimations } from "@/components/collection/product/use-product-detail-animations";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { SiteFooter } from "@/components/ui/site-footer";
@@ -63,7 +62,8 @@ function ProductStage({ modelUrl, color }: { modelUrl: string; color: string }) 
   const unavailable = useCallback(() => setStatus("unavailable"), []);
   if (status === "unavailable") return <UnavailablePreview />;
   return <RingCanvasErrorBoundary fallback={<UnavailablePreview />}>
-    <div className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-primary"
+    <div className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-primary [&_canvas]:touch-none"
+      data-lenis-prevent-wheel={status === "ready" ? "" : undefined}
       role="group" tabIndex={status === "ready" ? 0 : undefined}
       aria-label="3D ring preview. Drag or use arrows to rotate. Scroll, pinch or use plus and minus to zoom."
       onKeyDown={(event) => {
@@ -103,8 +103,6 @@ export function ProductDetailPage({
   model,
   published,
 }: ProductDetailPageProps) {
-  const rootRef = useRef<HTMLElement>(null);
-  useProductDetailAnimations(rootRef);
   const [material, setMaterial] = useState(published.initialMaterial);
 
   const gallery = product.gallery.length ? product.gallery : product.image ? [product.image] : [];
@@ -138,7 +136,6 @@ export function ProductDetailPage({
 
   return (
     <main
-      ref={rootRef}
       className={cn(tw.silkShell, "w-full text-ring-primary")}
       style={{ backgroundColor: slide.tone }}
       aria-label={`${product.name} — product details`}
@@ -154,8 +151,7 @@ export function ProductDetailPage({
       >
         <aside
           data-pdp-stage
-          data-lenis-prevent-wheel
-          className="relative z-20 h-[65svh] min-h-[23rem] touch-none contain-[layout_paint] lg:sticky lg:top-0 lg:h-svh lg:min-h-[28rem]"
+          className="relative z-20 h-[65svh] min-h-[23rem] contain-[layout_paint] lg:sticky lg:top-0 lg:h-svh lg:min-h-[28rem]"
         >
           <div
             className={cn(
@@ -176,10 +172,11 @@ export function ProductDetailPage({
                     <button
                       key={option.code}
                       type="button"
+                      data-slot="button"
                       aria-pressed={material.code === option.code}
                       onClick={() => selectMaterial(option)}
                       className={cn(
-                        "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium leading-tight text-ring-primary transition-[background-color,border-color,scale] duration-150 hover:border-ring-primary/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary motion-safe:active:scale-95 sm:min-h-10 sm:px-3",
+                        "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium leading-tight text-ring-primary hover:border-ring-primary/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary sm:px-3",
                         material.code === option.code ? "border-ring-primary/75 bg-white" : "border-ring-primary/20 bg-ring-background/90 hover:bg-white",
                       )}
                     >
@@ -303,7 +300,7 @@ export function ProductDetailPage({
                 <li
                   key={src}
                   data-pdp-film
-                  className="mb-8 break-inside-avoid will-change-[clip-path] sm:mb-10"
+                  className="mb-8 break-inside-avoid sm:mb-10"
                 >
                   <div
                     className={cn(

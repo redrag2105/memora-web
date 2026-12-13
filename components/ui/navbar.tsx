@@ -7,7 +7,7 @@ import { accountClient, accountSessionChanged, getAccountSessionChannel } from "
 import { preloadStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
-import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
 import { storefrontNavSection } from "@/lib/ui/storefront-navigation";
 import { useStorefrontMenu } from "./use-storefront-menu";
 import styles from "./storefront-navbar.module.css";
@@ -95,8 +95,7 @@ export function Navbar({ pathname }: { pathname: string }) {
             aria-current={current("/")}
             onNavigate={() => {
               closeMenu();
-              if (pathname === "/") requestAnimationFrame(() =>
-                window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" }));
+              if (pathname === "/") requestAnimationFrame(scrollToPageTop);
             }}
           >
             {isHome ? <MemoraBrandLogo className={styles.homeBrand} decorative />
@@ -137,7 +136,7 @@ export function Navbar({ pathname }: { pathname: string }) {
 
           <div data-nav-actions="" className="flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]">
             <Link href={ordersPath} aria-current={current(ordersPath)} aria-label="Orders" title="Orders"
-              className={cn(navAction, "min-w-9", isFlat && "lg:invisible lg:pointer-events-none")} onNavigate={closeMenu}>
+              className={cn(navAction, isFlat && "lg:invisible lg:pointer-events-none")} onNavigate={closeMenu}>
               <PackageSearch size={15} strokeWidth={1.65} aria-hidden />
             </Link>
             <Link
@@ -145,7 +144,7 @@ export function Navbar({ pathname }: { pathname: string }) {
               aria-label="Cart"
               aria-current={current(cartPath)}
               title="Cart"
-              className={cn(navAction, "min-w-9")}
+              className={navAction}
               onNavigate={closeMenu}
             >
               <ShoppingBag size={15} strokeWidth={1.65} aria-hidden />
@@ -157,7 +156,7 @@ export function Navbar({ pathname }: { pathname: string }) {
               aria-label={accountLabel}
               aria-current={current(accountPath)}
               title={accountLabel}
-              className={cn(navAction, "min-w-9", profileInitial === null && "gap-1.5 px-3")}
+              className={cn(navAction, profileInitial === null && "gap-1.5 px-3")}
               onNavigate={closeMenu}
             >
               {profileInitial
@@ -173,7 +172,7 @@ export function Navbar({ pathname }: { pathname: string }) {
               aria-label={isOpen ? "Close menu" : "Open menu"}
               aria-controls="storefront-menu"
               aria-expanded={isOpen}
-              className={cn(navAction, "min-w-9 sm:gap-1.5 sm:px-3")}
+              className={cn(navAction, "sm:gap-1.5 sm:px-3")}
             >
               <span className="hidden min-w-9 text-center sm:inline">{isOpen ? "Close" : "Menu"}</span>
               <span aria-hidden className="relative grid size-4 place-items-center">
@@ -259,5 +258,5 @@ export function Navbar({ pathname }: { pathname: string }) {
 }
 
 const primaryNavLink = "inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent aria-[current]:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent";
-const navAction = cn(styles.action, "inline-flex h-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-full text-[10px] font-semibold tracking-[0.11em] text-txt-inverse/85 uppercase transition-[color,scale] duration-150 hover:text-ring-accent active:scale-95 aria-[current]:text-ring-accent aria-expanded:text-ring-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-accent motion-reduce:transition-none motion-reduce:active:scale-100");
+const navAction = cn(styles.action, "inline-flex h-11 min-w-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-full text-[11px] font-semibold tracking-[0.11em] text-txt-inverse/85 uppercase transition-[color,scale] duration-(--motion-micro) hover:text-ring-accent active:scale-[.985] aria-[current]:text-ring-accent aria-expanded:text-ring-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-accent motion-reduce:transition-none motion-reduce:active:scale-100");
 const menuIconMotion = "transition-[rotate,opacity] duration-200 motion-reduce:transition-none";

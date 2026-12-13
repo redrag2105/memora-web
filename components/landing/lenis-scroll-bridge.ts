@@ -1,6 +1,7 @@
 import type Lenis from "lenis";
 
 let lenisInstance: Lenis | null = null;
+let pauseCount = 0;
 const scrollListeners = new Set<(scroll: number) => void>();
 let lenisScrollHandler: ((payload: { scroll: number }) => void) | null = null;
 
@@ -27,9 +28,7 @@ export function registerLenis(instance: Lenis | null) {
   lenisInstance = instance;
 
   if (instance) {
-    if (document.body.classList.contains("memora-scroll-locked")) {
-      instance.stop();
-    }
+    if (pauseCount) instance.stop();
     bindLenisScroll(instance);
   }
 }
@@ -68,13 +67,13 @@ export function scrollToElement(selector: string, offset = 96) {
 
   if (lenisInstance) {
     lenisInstance.scrollTo(y, {
-      duration: 1.35,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      duration: .52,
+      easing: (t) => 1 - (1 - t) ** 3,
     });
     return;
   }
 
-  window.scrollTo({ top: y, behavior: "smooth" });
+  window.scrollTo({ top: y, behavior: "instant" });
 }
 
 export function scrollToPageTop() {
@@ -87,10 +86,9 @@ export function scrollToPageTop() {
   window.scrollTo({ top: 0, left: 0, behavior: "instant" });
 }
 
-export function stopLenis() {
-  lenisInstance?.stop();
-}
-
-export function startLenis() {
-  lenisInstance?.start();
+export function acquireScrollPause() {
+  if (++pauseCount === 1) lenisInstance?.stop();
+  return () => {
+    if (--pauseCount === 0) lenisInstance?.start();
+  };
 }

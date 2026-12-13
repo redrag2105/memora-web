@@ -3,6 +3,7 @@
 @import "shadcn/tailwind.css";
 @import "./editorial-actions.css";
 @import "./luminous-tokens.css";
+@import "./motion.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -214,14 +215,8 @@
   }
 }
 
-::-webkit-scrollbar {
-  display: none;
-}
-
-html,
-body {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+html {
+  scrollbar-width: thin;
 }
 
 html.lenis,
@@ -243,27 +238,25 @@ html.lenis body {
 
 @media (prefers-reduced-motion: no-preference) {
   [data-storefront-cover="exit"] {
-    animation: storefront-loading-out 180ms var(--memora-ease-out) both;
+    animation: storefront-loading-out var(--motion-fast) var(--motion-enter) both;
   }
 
   [data-storefront-cover="enter"] [data-loading-region],
   [data-route-content] [data-loading-region],
   [data-route-content]:not([data-route-covered]) :is([data-route-loading], [data-catalog-loading]) :where(h1, nav[aria-label="Breadcrumb"]),
   [data-storefront-cover="enter"] :where(h1, nav[aria-label="Breadcrumb"], [data-loading-heading]) {
-    animation: storefront-loading-in 180ms var(--memora-ease-out) both;
+    animation: storefront-loading-in var(--motion-fast) var(--motion-enter) both;
   }
 
   [data-collection-hero] :is([data-hero-reveal], [data-hero-media], [data-hero-frame]) {
-    animation: collection-hero-in 500ms var(--memora-ease-out) backwards;
+    animation: collection-hero-in var(--motion-expressive) var(--motion-enter) backwards;
   }
 
   [data-route-content]:not([data-route-covered]) [data-product-eyebrow] {
     animation: storefront-loading-in 250ms var(--memora-ease-out) both;
   }
 
-  [data-collection-hero] [data-hero-reveal]:nth-child(2) { animation-delay: 45ms; }
-  [data-collection-hero] [data-hero-reveal]:nth-child(3) { animation-delay: 90ms; }
-  [data-collection-hero] [data-hero-reveal]:nth-child(4) { animation-delay: 125ms; }
+  [data-scroll-policy="transaction"] [data-route-content] :is([data-loading-region], [data-loading-heading]) { animation: none; }
   [data-route-covered] [data-collection-hero] :is([data-hero-reveal], [data-hero-media], [data-hero-frame]) {
     animation: none;
   }

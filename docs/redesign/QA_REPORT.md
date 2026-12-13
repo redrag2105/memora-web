@@ -1,5 +1,62 @@
 # Renaissance milestone QA
 
+## Global Motion · 2026-12-13
+
+The working baseline was `dev` at `2f0a77db52ef3ccbe42a66d9bce9e6f9a551b6d3` with the in-progress V7 scenes. Source review covered engine ownership, navigation, CSS and WAAPI transitions, RAF, locks, 3D, state visibility and loading across the [Customer Web route inventory](ROUTE_INVENTORY.md). The local browser comparison started with the live working checkout. [Early route walkthrough](../../../memora-renaissance-evidence/global-motion/route-baseline.json)
+
+| Priority | Observed behavior | Change |
+| --- | --- | --- |
+| P0 | Home was native. Marketing initialized Lenis with 1.26 s duration, exponential easing, lerp, simulated touch and a synthetic scroller proxy. The installed Lenis 1.3.17 uses duration and easing ahead of lerp when both are present. | One wheel owner in the root. One ticker. The document remains the actual scroller; responsive, balanced, cinematic and duration-based profiles are measurable in development. |
+| P0 | Collection and chapter designs canceled vertical wheel, key and touch events. The chapter pinned a stage, stopped Lenis and advanced on wheel thresholds. Some pages modified Lenis options after mount. | Natural vertical chapter flow and native horizontal design overflow. Gallery links, buttons and anchors stay independently available. |
+| P1 | Discovery waited for an outgoing page effect before route activation. Menu expansion and close were long. Body overflow could be released by the wrong overlay. | Start route activation immediately, use local loading states and short replacements, and allow menu animation to reverse. Gate focus and use reference-counted custom locks. |
+| P1 | About ran a perpetual marquee, staged headings and zero-to-value counters. Product Detail covered information and media with long scroll reveals. | About and ready product content are readable at render. Retain bounded jewelry artwork movement in discovery and keep Studio input local to its existing controls. |
+| P2 | Shared states had separate curves and indefinite shimmer. The scrollbar was hidden globally. | Shared timing, overlay states, limited skeleton shimmer and a visible native desktop scrollbar. |
+
+Existing browser history, protected route contracts, published model identities, precise camera controls and server-owned progress provided the baseline for these changes. The [motion system](MOTION_SYSTEM.md) records route ownership and accepted motion ranges.
+
+### Wheel profile measurements
+
+Edge on Windows, 1440 × 900, local Next development. All candidates started at the top with the assembly assets already warmed. The timings report the first visible movement ≥1 px and reaching 95% of the commanded distance. Small deltas are synthetic precision-trackpad-like wheel events. The duration candidate used a .52 s cubic ease-out and the balanced multiplier.
+
+| Profile | Single 160 px onset | Single 95% | Small delta onset / 95% | First reverse frame | Single destination |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Responsive | 13 ms | 497 ms | 16 / 149 ms | 21 ms | 144 px |
+| Balanced | 12 ms | 680 ms | 48 / 359 ms | 4 ms | 128 px |
+| Cinematic | 14 ms | 897 ms | 79 / 527 ms | 99 ms | 112 px |
+| Duration | 13 ms | 330 ms | 31 / 87 ms | 33 ms | 128 px |
+
+The smaller input latency and lower peak speed on fine deltas favored responsive lerp over the duration candidate. Home still uses the balanced scene scrub to keep the fabric and assembly legible after reversal. Browser frame p95 was 17–34 ms across the measured patterns. These observations are local and include browser, development and software-rendering load. [Raw inputs, positions, targets, velocities and render samples](../../../memora-renaissance-evidence/global-motion/profiles.json)
+
+The selected combination reproduced 15 ms single-input onset, 499 ms to 95% of the single input, 16 ms onset on small deltas and 16 ms reversal. Every sample in this last run had a frame-interval p95 of about 17 ms. [Selected profile rerun](../../../memora-renaissance-evidence/global-motion/profile-selected.json)
+
+### Route and interaction coverage
+
+The matrix covers 41 Customer Web entries on desktop, a 390 px emulated phone and a reduced-motion desktop context, including redirects, a public published Signet design and isolated missing identifiers. Each result records the actual destination, status, engine, heading/loading region, canvas, overflow and page errors. Isolated rechecks cleared initial redirect timing and hydration errors. The WebAR demo returned its expected 404 outside the QA gate. Nine primary surfaces also rendered at 320 px with zero horizontal overflow. [Desktop matrix](../../../memora-renaissance-evidence/global-motion/routes-desktop.json) · [Phone matrix](../../../memora-renaissance-evidence/global-motion/routes-mobile-390.json) · [Reduced-motion matrix](../../../memora-renaissance-evidence/global-motion/routes-reduced.json) · [Isolated rechecks](../../../memora-renaissance-evidence/global-motion/route-rechecks.json)
+
+| Surfaces | Scroll and navigation exercised | Component and loading state reached | Responsive and reduced-motion evidence |
+| --- | --- | --- | --- |
+| Home | Wheel, reverse, Page Up/Down and other keyboard paths through discovery, menu route action, reload and scene cleanup | Curtain and canvas handoff, projected notes, menu interruption, focus trap, Escape and focus restoration | Desktop, 390 px touch, short static viewport, live reduced-motion switch and static alternatives |
+| Collection, chapter and published Product Detail | Vertical scroll, keyboard, scrollbar thumb drag, native horizontal swipe and buttons, chapter anchor, Back and Forward | Ring links, available gallery and immediate selected material; actual catalog read | Desktop recording, phone touch recording, 320 px and reduced-motion route renders |
+| Studio and design URLs | Native canvas and panel ownership, no Lenis on Studio | Verified model zoom, material selection with canvas identity retained, Add second ring dialog, Save menu and unavailable shared design link | Desktop recording and 320/390 px and reduced-motion route renders; mobile canvas gestures require a device pass |
+| Cart, checkout, identity, Orders, delivery, personalizing, claims, consultation, privacy and memory | Native route rendering, guard/recovery or redirect, read-only guest navigation | Public, missing-record, session and service fallback states; issued invites, validated guest checkout, order detail, uploads and payment paths require authorized fixtures | Route renders on desktop, at 390 px and in reduced motion; 320 px on selected transaction destinations |
+| About, Blog, Sizing, compatibility routes and 404 | Discovery policy on content pages, final-route policy on redirects and native 404 | Readable marketing text, actual redirect destination, browser error fallback | Desktop, 390 px and reduced-motion route renders |
+
+The desktop journey reached Studio from the menu through the actual Collection, chapter and Signet listing. Cart, checkout and Orders used the local guest flow. The account and cart service returned an unavailable state during the run. Existing payment, consent, custody, account and order writes therefore remain unverified here. [Desktop journey](../../../memora-renaissance-evidence/global-motion/desktop-navigation.webm) · [Desktop assertions](../../../memora-renaissance-evidence/global-motion/desktop-navigation.json) · [Studio dropdown, dialog and material](../../../memora-renaissance-evidence/global-motion/studio-controls-and-overlays.webm) · [Cart, Checkout and Orders evidence](../../../memora-renaissance-evidence/global-motion/cart-checkout-order-guards.webm) · [Phone swipe](../../../memora-renaissance-evidence/global-motion/mobile-touch.webm)
+
+The manual rendered review covered the curtain midpoint, box cargo hold, Collection artwork/CTA, the Studio control groups and the narrow chapter boundary. The review moved the gallery controls above the cards and matched the skeleton to the rail. The initial Impeccable scan also led to larger navigation labels, higher-contrast Collection copy and a simpler heading outline. Home retains the brand serif and porcelain palette. Headless Chromium supplies touch and delta simulation. Physical trackpad, touch hardware, Safari and WebAR camera remain outside this local evidence. [Design scan](../../../memora-renaissance-evidence/global-motion/impeccable-desktop.json)
+
+### Runtime and code verification
+
+The final Home lifecycle run measured 1.428 s LCP and 0.00104 CLS in the local browser. Five long tasks reached 207 ms in development. Each of three client route round trips recreated exactly two owned Home triggers and one chapter canvas, then removed them on Collection. Collected JS heap after leaving Home was 31.25, 32.31 and 33.15 MB. That short series confirms the lifecycle assertions and leaves long-session heap, GPU retention, field INP and hardware frame pacing open. [Runtime checks](../../../memora-renaissance-evidence/global-motion/journey.json)
+
+Scoped ESLint, TypeScript after route-type regeneration, Git whitespace checks and all 581 Node regression tests passed. The local profile logs and recordings include no real customer payload.
+
+### V7 chapter evidence
+
+- The supplied reference video was unavailable in the local files searched. The comparisons use newly captured V6 and restored Chapter II frames. [V7 baseline](../../../memora-renaissance-evidence/v7-before/) · [Story and blocking](ART_DIRECTION.md)
+- The V7 score was rendered at 390 × 844 and 1440 × 900. The checks covered ring and cargo holds, readable and fading annotations, glass/stone contact, reverse, anchors, reload and Showroom. The separate 1920 × 1080 check measured the intermediate curtain overlap in pixels and verified reverse reconstruction. [Final V7 checks](../../../memora-renaissance-evidence/v7-suite/final-checks.json) · [First Encounter to Showroom](../../../memora-renaissance-evidence/v7-suite/v7-full-slow.webm) · [Reverse](../../../memora-renaissance-evidence/v7-suite/v7-full-reverse.webm) · [Emulated touch](../../../memora-renaissance-evidence/v7-suite/v7-full-touch.webm)
+- Additional V7 recordings cover [fast scroll](../../../memora-renaissance-evidence/v7-suite/v7-full-fast.webm), [wheel](../../../memora-renaissance-evidence/v7-suite/v7-full-wheel.webm) and [small trackpad-like deltas](../../../memora-renaissance-evidence/v7-suite/v7-full-trackpad.webm). The V7-only lifecycle run measured LCP 1.476 s and CLS 0.00103, with no-JS, reduced motion, unavailable WebGL and forced model-failure fallbacks. [V7 lifecycle](../../../memora-renaissance-evidence/v7-after/lifecycle.json)
+
 ## Chapter II · Restored scene · 2026-12-13
 
 The archived assembly source, engraving helpers and six fallback stills were restored behind the V6 curtain. Desktop and mobile kept the initial model pose throughout the silk lift and used a single canvas for the chapter. The restored live reads supplied both published templates.

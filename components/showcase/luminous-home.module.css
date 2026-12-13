@@ -82,7 +82,7 @@
 .note { margin-top: 9px; color: var(--luminous-muted); font-size: 13px; }
 
 .curtainScene[data-curtain-active] {
-  --curtain-travel: 58svh;
+  --curtain-travel: 84svh;
   grid-template-areas: none;
   grid-template-rows: 100svh var(--curtain-travel);
 }
@@ -131,13 +131,28 @@
 .curtainScene[data-assembly-active][data-curtain-active] .traceAnchor { grid-area: 1 / 1; }
 
 @media (max-width: 900px) {
-  .curtainScene[data-curtain-active] { --curtain-travel: 48svh; }
+  .curtainScene[data-curtain-active] { --curtain-travel: 64svh; }
 }
 @media (max-width: 720px) {
   .curtainScene[data-assembly-active] { --assembly-travel: 350svh; }
 }
 
 .showroom { padding: var(--chapter) var(--gutter); background: var(--luminous-glacier); }
+.curtainScene[data-assembly-active] ~ .showroom {
+  --showroom-entry: 0;
+  --road-overlap: 43svh;
+  --road-edge: calc((1 - var(--showroom-entry)) * var(--road-overlap));
+  margin-top: calc(-1 * var(--road-overlap));
+  position: relative;
+  clip-path: polygon(0 calc(var(--road-edge) * 1.13), 100% calc(var(--road-edge) * .78), 100% 100%, 0 100%);
+}
+.curtainScene[data-assembly-active] ~ .showroom .chapterHead {
+  translate: 0 calc((1 - var(--showroom-entry)) * 64px);
+  opacity: var(--showroom-entry);
+}
+@media (max-width: 720px) {
+  .curtainScene[data-assembly-active] ~ .showroom { --road-overlap: 46svh; }
+}
 .chapterHead { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: clamp(24px, 4vw, 48px); }
 .showroomLayout { display: grid; grid-template-columns: minmax(185px, .55fr) minmax(0, 1.65fr); gap: clamp(24px, 5vw, 78px); }
 .showroomIndex { padding-top: 8px; }

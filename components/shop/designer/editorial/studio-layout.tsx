@@ -2,18 +2,15 @@
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useId, useRef, type ReactNode, type Ref } from "react";
-import { useGSAP } from "@gsap/react";
-import gsap from "gsap";
+import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { ArrowLeft, Ellipsis, Orbit, Plus, RotateCcw, ShoppingBag, ZoomIn, ZoomOut } from "lucide-react";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { motionTiming, reducedMotionQuery } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { PublicRingStudioStep } from "@/components/collection/public-ring-estimate";
 import { studioSelection } from "./studio-controls";
-
-gsap.registerPlugin(useGSAP);
 
 export const studioSteps = [
   { id: "material", label: "Material", guide: "Choose the metal for your ring." },
@@ -138,9 +135,8 @@ export function StudioConfiguration({ step, ringId, children, actions, loading =
   const total = typeof step === "string" ? studioSteps.length : step.total;
   useGSAP(() => {
     if (body.current) body.current.scrollTop = 0;
-    if (!loading && !prefersReducedMotion()) {
-      gsap.fromTo(content.current, { opacity: 0.55, y: 6 }, { opacity: 1, y: 0, duration: 0.2, ease: "power2.out", clearProps: "transform,opacity" });
-    }
+    if (loading || !content.current || window.matchMedia(reducedMotionQuery).matches) return;
+    gsap.from(content.current, { opacity: .94, duration: motionTiming.micro / 1000, ease: "power1.out", clearProps: "opacity" });
   }, { scope: body, dependencies: [current.label, ringId, loading], revertOnUpdate: true });
 
   return <section aria-labelledby={titleId} className="flex min-h-0 min-w-0 flex-col border-t border-ring-primary/15 bg-white/50 min-[768px]:border-t-0 min-[768px]:border-l min-[768px]:border-ring-primary/8">

@@ -12,6 +12,7 @@ import { ConsultationLauncher } from "@/components/account/consultation-launcher
 import { Toaster } from "@/components/ui/sonner";
 import { StorefrontFrame } from "@/components/ui/storefront-frame";
 import { NavigationFeedbackProvider } from "@/components/page-transition-layer";
+import { MarketingScrollProvider } from "@/components/shared/marketing-scroll-provider";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 import { isGuestConsultationEnabled } from "@/server/guest/config";
 
@@ -50,6 +51,32 @@ export const metadata: Metadata = {
     "Explore Memora rings and learn how Fingerprint and SoundWave personalization preserve a memory.",
 };
 
+// Limit early scroll restoration to an unanchored homepage reload.
+const restoreHomeOnReload = `
+  if (location.pathname === "/" && !location.hash &&
+      performance.getEntriesByType("navigation")[0]?.type === "reload") {
+    const previous = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    const atHome = () => location.pathname === "/" && !location.hash;
+    const reset = () => {
+      if (atHome()) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    };
+    window.__memoraHomeReload = previous;
+    reset();
+    document.addEventListener("DOMContentLoaded", reset, { once: true });
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted || window.__memoraHomeReload === undefined) return;
+      reset();
+      requestAnimationFrame(() => {
+        if (window.__memoraHomeReload === undefined) return;
+        reset();
+        history.scrollRestoration = previous;
+        delete window.__memoraHomeReload;
+      });
+    }, { once: true });
+  }
+`;
+
 export default async function RootLayout({
   children,
 }: Readonly<{
@@ -63,13 +90,14 @@ export default async function RootLayout({
       lang="en"
       className={`${sans.variable} ${gretha.variable} ${articulat.variable} ${geistMono.variable}`}
     >
+      <head><script dangerouslySetInnerHTML={{ __html: restoreHomeOnReload }} /></head>
       <body suppressHydrationWarning className="antialiased">
-        <NavigationFeedbackProvider>
+        <MarketingScrollProvider><NavigationFeedbackProvider>
           <NuqsAdapter><StorefrontFrame>{children}</StorefrontFrame></NuqsAdapter>
           {accountConsultation || guestConsultation
             ? <ConsultationLauncher accountEnabled={accountConsultation} guestEnabled={guestConsultation} />
             : null}
-        </NavigationFeedbackProvider>
+        </NavigationFeedbackProvider></MarketingScrollProvider>
         <Toaster />
       </body>
     </html>

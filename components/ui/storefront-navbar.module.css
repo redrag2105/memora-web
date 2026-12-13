@@ -9,7 +9,7 @@
 }
 
 .header {
-  height: calc(var(--nav-height) - 2px);
+  height: calc(var(--nav-drawn-height, var(--nav-height)) - 2px);
 }
 
 .shell[data-luminous] {
@@ -19,7 +19,10 @@
   color: var(--luminous-porcelain);
 }
 
-.shell[data-luminous] .header { max-width: 1920px; margin-inline: auto; }
+.shell[data-luminous] .header {
+  max-width: 1920px;
+  margin-inline: auto;
+}
 .shell[data-luminous]:is([data-nav-state="flat"], [data-nav-state="open"]) .header {
   padding-inline: var(--luminous-gutter);
 }
@@ -58,6 +61,8 @@
 .shell[data-luminous] .action::before {
   background: transparent;
 }
+.action > svg { width: 17px; height: 17px; }
+.shell[data-luminous][data-nav-state="compact"] .homeBrand { --brand-width: 151px; }
 
 .shell[data-luminous] .action:is(:hover, :focus-visible, [aria-current], [aria-expanded="true"])::before {
   background: #dce5ed20;
@@ -162,7 +167,7 @@
   border-radius: 999px;
   background: color-mix(in oklab, var(--color-txt-inverse) 7%, transparent);
   content: "";
-  transition: background-color 180ms ease;
+  transition: background-color var(--motion-micro) var(--motion-precise);
 }
 
 .action:is(:hover, [aria-current], [aria-expanded="true"])::before {

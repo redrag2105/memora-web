@@ -5,7 +5,6 @@ import { getCollectionChapterById } from "@/components/collection/collection-dat
 import { CollectionDetailPage } from "@/components/collection/product/collection-detail-page";
 import { loadPublishedCollection } from "@/server/catalog/published-ring";
 import { DesignCoverflowCarousel } from "@/components/collection/product/design-coverflow-carousel";
-import { collectionPiecesStage, collectionPieceWidth } from "@/components/collection/product/collection-pieces-layout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { publicRingGallery } from "@/lib/catalog/public-catalog";
 import { tw } from "@/lib/ui/memora-tw";
@@ -42,9 +41,13 @@ export default async function CollectionDetailRoute({ params }: PageProps) {
     </Suspense>
   }>
     <Suspense fallback={
-      <div data-loading-region="collection-pieces" className={cn("grid place-items-center", collectionPiecesStage)} role="status">
+      <div data-loading-region="collection-pieces" className="motion-design-gallery grid justify-items-center pb-12" role="status">
         <span className="sr-only">Loading ring designs…</span>
-        <Skeleton className={cn("aspect-3/4 rounded-none", collectionPieceWidth)} />
+        <Skeleton className="mb-4 h-11 w-36 rounded-full" />
+        <div className="motion-design-slide">
+          <Skeleton className="aspect-3/4 rounded-none" />
+          <Skeleton className="h-14 rounded-none" />
+        </div>
       </div>
     }>
       <PublishedPieces chapterId={id} published={published} />
