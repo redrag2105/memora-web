@@ -1,0 +1,15 @@
+# Memory Into Matter · Scene plan
+
+Baseline `84bfcd4676bccd8668a39d214ef704e4bbba89b3` on `dev`. The isolated Edge baseline includes nine editorial views and the contact footer across desktop and phone. The first image relies on one photograph and the first interactive chapter places unrelated image crops on either side of a mask. The new page follows the movement of a single trace from source to material, then from the physical ring to a private memory.
+
+| Scene | Visitor question and copy | Image and motion | Small-screen composition and destination |
+| --- | --- | --- | --- |
+| First encounter | “Memory into matter.” What makes a Memora ring personal? | Silver subject and its stone contact stay attached. Cobalt atmosphere, anchored object, and foreground shadow/light each have a separate scroll rate. The type and CTA are readable from first paint. | Stacked copy, independent image framing, immediate link to `/collection`. |
+| Trace to metal | “A trace becomes a treasure.” How does my mark become part of a ring? | The same synthetic linework moves from a large luminous source to an aligned recess on one blank signet cutout. A range gives deliberate control of the emotional peak. | Native range and radios, full-width stage, no pinned scroll or camera access. |
+| Showroom | “Find your form.” What directions can I explore? | User-controlled index with one full-size campaign plate. A decoded incoming image masks over the outgoing plate. | Large plate and visible choices, each with its existing chapter link. Campaign studies present no SKU or availability. |
+| Atelier | “Designed around you.” What can I change in Studio? | Local photo-based finish demonstration, using one still and two lighting treatments. | Tap or keyboard selection. Poster only, no Canvas, draft or cart writes. Opens the valid Collection route. |
+| Journey | “From your idea to your ring.” When does personalization happen? | One short progression line connects design, protected personalization and fulfillment. | Ordered reading flow. `#journey` lands on actual content. |
+| Memory | “Beyond the ring.” What can be kept privately? | An existing Memory Kit example alongside the physical ring. Details explain eligible Memory Lens use. | Stacked art and readable copy. My Memories is the owner destination. No homepage camera or media autoplay. |
+| Closing | “Make it yours.” How do I start or get help? | Quiet navy callback and a single collection CTA. | `#contact` reaches real consultation when configured, with Order Status as the available order-support route. |
+
+The feeling curve moves from scale to intimacy, peaks when the trace lands on the metal, then moves through choice, confidence, service clarity and private meaning. Static markup and the image assets remain readable with motion disabled. The rendering choice for this milestone is photographic layers and an aligned illustrative engraving. The existing R3F catalog renderer remains the candidate for a model with a verified asset and interaction budget.

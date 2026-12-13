@@ -1,5 +1,24 @@
 # Renaissance · Luminous Identity
 
+## V2 · Flagship landing
+
+The active homepage follows the [seven-scene plan](V2_SCENES.md) on top of `84bfcd4676bccd8668a39d214ef704e4bbba89b3`. Manrope leads the display, controls and reading copy. Newsreader italic carries the hero's second line. The cutout ring and slate contact move as one physical plane. The cobalt atmosphere and foreground light drift independently with a single desktop ScrollTrigger. Narrow portrait layouts frame a separate crop, and short landscape layouts keep the primary action above the bottom of the first viewport. The heading and CTA start visible. Live reduced motion reverts the GSAP context.
+
+Trace to Metal holds one blank ring at the same camera angle throughout. The same authored SVG path changes scale and position as it aligns with the ring face, then gains an engraved shadow and a progressively drawn stroke. Fingerprint and SoundWave use synthetic paths. The catalog's four distinct chapter plates now share one user-controlled stage, which keeps the last decoded image through loading and retry.
+
+| V2 asset | Provenance and purpose |
+| --- | --- |
+| `v2-signet.webp` and `v2-signet-mobile.webp` | Built-in ImageGen isolated platinum signet engraved with curved grooves and resting on jagged slate, with a cobalt rim light. Both WebPs retain real alpha. The 1320-wide desktop plate is 142 KB and the 720-wide crop is 81 KB. The original V1 shot provides a fallback. |
+| `v2-blank-signet.webp` | Built-in ImageGen isolated front-facing blank platinum signet, with a flat oval face registered to the SVG artwork. Used as one image across Trace, Atelier and Memory. 96 KB at 880 square. |
+| `v2-roseraie.webp` and `v2-lumiere.webp` | Built-in ImageGen studies. Rose metal on blush limestone and a pale faceted signet with lavender reflection on grey porcelain. Compressed to 1120 px. |
+| `/memory-kit/v1/pocket-sunshine/thumbnail.webp` | Existing public Pocket Sunshine template sample. The poster gives a recognizable example of a private Digital Memory without accessing a saved card or initiating a camera session. |
+
+The Atelier prototype shows two illustrative lighting treatments of a single ring image. The public R3F catalog renderer was reviewed for reuse. Integrating a real model requires a validated public model and finish mapping, lazy activation, bounded DPR, accessible rotation and cleanup measurements. The image-based chapter keeps those costs off the flagship and leads to real designs through Collection.
+
+V2 retires the V1 fingerprint and SoundWave macro images and the Memory handover photo. The original hero photography remains the image-error fallback. The V1 provenance below records the archived composition.
+
+## V1 art direction and provenance
+
 The brief delegates creative direction across Memora Customer Web. It specifies the Luminous Identity palette and describes the visual reference raster. The attachment for this session contained the brief as text. Color and lighting decisions use its five exact colors and the supplied descriptions.
 
 ## Three compositions

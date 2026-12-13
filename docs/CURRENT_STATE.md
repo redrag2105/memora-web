@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Renaissance V2 · 2026-12-13
+
+- `dev` baseline is `84bfcd4676bccd8668a39d214ef704e4bbba89b3`. The active homepage now covers the layered hero, trace-to-metal experience, four-chapter showroom, illustrative Ring Studio finishes, customer journey, Digital Memory and support closing.
+- Follow the [scene plan](redesign/V2_SCENES.md), [art direction](redesign/ART_DIRECTION.md), [QA handoff](redesign/QA_REPORT.md) and [backend boundaries](redesign/BE_HANDOFF.md). This phase covers the flagship landing and its navbar presentation. Product, cart, checkout and account routes use their existing business integration.
+
 ## Renaissance · 2026-12-12
 
 - Work is on `dev` at baseline `13b523a` per the latest user instruction. The homepage entry now renders Luminous Identity. See [direction and assets](redesign/ART_DIRECTION.md), [reference research](redesign/REFERENCE_RESEARCH.md), [route impact map](redesign/ROUTE_INVENTORY.md) and [skill registry](skills/REGISTRY.md).

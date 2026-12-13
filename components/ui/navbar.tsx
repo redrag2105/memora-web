@@ -209,6 +209,12 @@ export function Navbar({ pathname }: { pathname: string }) {
             ))}
           </div>
 
+          {pathname === "/" ? (
+            <div data-nav-aside="" className={styles.luminousMenuAside}>
+              <div className={styles.luminousMenuImage} aria-hidden="true" />
+              <Link href="/#capabilities" onNavigate={closeMenu}>Discover the engraving <ArrowUpRight size={16} aria-hidden /></Link>
+            </div>
+          ) : <>
           <div data-nav-aside="" className="hidden w-1/3 flex-col justify-between rounded-3xl border border-ring-accent/15 bg-ring-primary/25 p-6 md:flex [@media(max-height:32rem)]:hidden">
             <div className="flex items-start justify-between">
               <div className={cn(tw.label, "text-ring-accent/70")}>
@@ -244,6 +250,7 @@ export function Navbar({ pathname }: { pathname: string }) {
             <span>Pinterest</span>
             <span>Contact</span>
           </div>
+          </>}
         </nav>
       </div>
     </div>

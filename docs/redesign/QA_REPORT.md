@@ -1,5 +1,33 @@
 # Renaissance milestone QA
 
+## Renaissance V2 · 2026-12-13
+
+V2 was implemented in the `dev` working tree at baseline `84bfcd4676bccd8668a39d214ef704e4bbba89b3`. The [scene plan](V2_SCENES.md) records the seven scenes and their destinations. [Art direction](ART_DIRECTION.md) records asset provenance and the implementation choices. The [backend handoff](BE_HANDOFF.md) covers the existing routes and data required for a future live preview.
+
+### Browser evidence
+
+Local Microsoft Edge ran against `http://localhost:5176`. The adjacent evidence directory contains [10 baseline PNGs and their manifest](../../../memora-renaissance-evidence/v2-before/manifest.json) and [54 V2 PNGs and their manifest](../../../memora-renaissance-evidence/v2-after/manifest.json). The V2 images include first and settled hero, three desktop scroll positions, trace stages and both modes, all collection selections, Atelier finishes, Journey, Memory Lens, footer and the expanded menu. The [PNG verification index](../../../memora-renaissance-evidence/v2-after/png-verification.json) records the decoded sizes.
+
+[Baseline contact sheet](../../../memora-renaissance-evidence/v2-before-sheet-1.png) · [Desktop scenes](../../../memora-renaissance-evidence/v2-after-sheet-1.png) · [Desktop motion and chapters](../../../memora-renaissance-evidence/v2-after-sheet-2.png) · [Phone scenes](../../../memora-renaissance-evidence/v2-after-sheet-3.png) · [Phone motion and chapters](../../../memora-renaissance-evidence/v2-after-sheet-4.png) · [Viewport and landscape checks](../../../memora-renaissance-evidence/v2-after-sheet-5.png)
+
+```powershell
+node scripts/quality/capture-renaissance.mjs http://localhost:5176 ../memora-renaissance-evidence/v2-after flagship-v2
+```
+
+- All 11 viewports returned HTTP 200 with zero horizontal overflow, page exceptions or hydration errors. Desktop and phone runs verified the engraving anchor, keyboard and touch reveal, all four collection selections, Atelier finishes, native Memory Lens details, menu focus restoration and Collection Back. [Route checks](../../../memora-renaissance-evidence/v2-after/routes-and-contrast.json) also verified the four collection destinations, Studio entry, My Memories and order-support entry. The local account session endpoint returned HTTP 503 with the Gateway unconfigured.
+- Fast and reverse scroll and three Home → Collection → Home cycles passed. Browser instrumentation counted one owned desktop ScrollTrigger on Home and zero on Collection, at tablet width and with reduced motion. Returning home, widening the viewport and restoring motion each recreated one trigger. The homepage created zero canvases. [Runtime probe](../../../memora-renaissance-evidence/v2-after/runtime.json)
+- Returning to an anchor, Back/Forward and the static presentation without JavaScript passed. Forced image failures verified the eager hero's photographic fallback and the engraving sequence's readable alternative. An artificially delayed and aborted showroom request preserved the previous collection and recovered on retry. Model-load failure applies to a future 3D Atelier. The current Atelier uses the photographic finish demo.
+- Manual review caught copy overlapping the stone near 1024 px, the clipped landscape ring and a cramped short-viewport menu. The revised crop, grid placement and menu spacing were recaptured. The gallery captures wait for the selected plate to finish revealing. Impeccable's rendered review retained the Newsreader italic and warm palette heuristics, both part of Luminous Identity. [Rendered critique](../../../memora-renaissance-evidence/v2-after/impeccable.json)
+- Axe reported 27 passes and zero violations at 1440 and 390 px, with image-background contrast marked for manual review. Palette spot checks for hero and Memory text and the primary CTA yielded ratios of 8.85–15.94. The signed-in read fixture verified Profile, unread notification, inbox, Escape and Cart. [Accessibility evidence](../../../memora-renaissance-evidence/v2-after/accessibility.json)
+
+### Build, local performance and open checks
+
+- Scoped ESLint passed. The production build and its TypeScript pass completed with 103 generated routes. Turbopack warned about the existing gated WebAR target's broad file pattern. The existing domain and BFF suite passed 581 tests. [Production build](../../../memora-renaissance-evidence/v2-production-build.log) · [Test log](../../../memora-renaissance-evidence/v2-domain-tests.log)
+- In unthrottled Edge development, desktop LCP moved from 3.47 s to 1.34 s and CLS from 0.0033 to 0.0009. Phone LCP moved from 1.18 s to 1.24 s and CLS from 0.0045 to 0.0031. The baseline desktop sample includes cold compilation. These are individual development timings. Hero crops are 142 KB and 81 KB, below-fold media is lazy and the Atelier adds no WebGL work to the homepage.
+- The standalone production guard rejected startup because the HTTPS Gateway bases, account origin and session secret are missing in this environment. Production lab measurements, field LCP/INP/CLS, authenticated checkout and write workflows, screen-reader testing and physical-ring WebAR remain open. Local fixtures were isolated to the browser checks. [Startup check](../../../memora-renaissance-evidence/v2-production-start.log)
+
+## Renaissance V1 archive
+
 Scope is the Luminous Identity foundation and flagship homepage on `dev`, based on `13b523a`. The redesign covers Home and its shared-navbar treatment. Collection, Product, Studio and the protected surfaces follow the phase order in [the route inventory](ROUTE_INVENTORY.md). [Art direction and asset provenance](ART_DIRECTION.md) document the selected composition.
 
 ## Evidence

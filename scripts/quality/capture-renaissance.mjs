@@ -2,10 +2,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 
 const [origin, destination, profile = "flagship"] = process.argv.slice(2);
-if (!origin || !destination || !["baseline", "flagship"].includes(profile)) {
-  throw new Error("Usage: node scripts/quality/capture-renaissance.mjs <local URL> <capture directory> [baseline|flagship]");
+if (!origin || !destination || !["baseline", "flagship", "flagship-v2"].includes(profile)) {
+  throw new Error("Usage: node scripts/quality/capture-renaissance.mjs <local URL> <capture directory> [baseline|flagship|flagship-v2]");
 }
 const base = new URL(origin);
 if (!["localhost", "127.0.0.1"].includes(base.hostname)) throw new Error("Use a local QA server.");
@@ -15,7 +16,8 @@ await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ channel: process.env.RENAISSANCE_BROWSER || "msedge" });
 const results = [];
 const sizes = profile === "baseline" ? [[1440, 900], [390, 844]] :
-  [[1440, 900], [390, 844], [320, 760], [375, 812], [430, 932], [768, 1024], [1024, 768], [1280, 800], [1920, 1080]];
+  [[1440, 900], [390, 844], [320, 760], [375, 812], [430, 932], [768, 1024], [1024, 768], [1280, 800], [1920, 1080],
+    ...(profile === "flagship-v2" ? [[844, 390], [1440, 480]] : [])];
 const routes = [["home", "/"], ["collection", "/collection"], ["cart", "/cart"], ["checkout", "/checkout"],
   ["sign-in", "/profile"], ["orders", "/order-status"], ["claims", "/account/claims"], ["memory", "/account/memory"],
   ["shared-design", "/design/shared"], ["consultation", "/consultation"], ["about", "/about"],
@@ -123,6 +125,195 @@ async function checkHomepage(page, width) {
   process.stdout.write(`${result.name}: ${result.error ?? result.checks.join(", ")}\n`);
 }
 
+async function captureFlagshipV2(page, width, height) {
+  const result = { name: `v2-${width}x${height}`, errors: [], checks: [], frames: [] };
+  results.push(result);
+  page.on("pageerror", (error) => result.errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error" && /hydrat/i.test(message.text())) result.errors.push(message.text());
+  });
+  async function frame(name, selector) {
+    if (selector) {
+      await page.locator(selector).evaluate((node) => node.scrollIntoView({ block: "start", behavior: "instant" }));
+    }
+    await page.waitForTimeout(160);
+    await page.evaluate(() => Promise.race([
+      Promise.allSettled([...document.images].filter((image) => {
+        const { top, bottom } = image.getBoundingClientRect();
+        return top < innerHeight && bottom > 0;
+      }).map((image) => image.decode())),
+      new Promise((resolve) => setTimeout(resolve, 1800)),
+    ]));
+    const file = `${width}x${height}-${name}.png`;
+    await page.screenshot({ path: join(output, file), caret: "initial" });
+    result.frames.push(file);
+  }
+  try {
+    const response = await page.goto(base.href, { waitUntil: "domcontentloaded", timeout: 90_000 });
+    result.status = response.status();
+    assert.equal(result.status, 200);
+    const detailed = height === 900 || height === 844;
+    if (detailed) await frame("first");
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(detailed ? 900 : 250);
+    await frame("hero");
+    result.vitals = await page.evaluate(() => window.renaissanceVitals);
+    for (const [name, selector] of [["trace", "#capabilities"], ["gallery", "#showroom"], ["atelier", "#atelier"],
+      ["journey", "#journey"], ["memory", "#memory"], ["closing", "#contact"]]) {
+      assert.equal(await page.locator(selector).count(), 1, selector);
+      if (detailed) await frame(name, selector);
+    }
+    result.overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    assert.equal(result.overflow, 0);
+
+    if (detailed) {
+      if (width >= 901) {
+        await page.evaluate(() => window.scrollTo(0, 140));
+        await frame("hero-scroll-140");
+      }
+      await page.evaluate(() => window.scrollTo(0, 320));
+      await frame("hero-scroll");
+      if (width >= 901) {
+        await page.evaluate(() => window.scrollTo(0, 560));
+        await frame("hero-scroll-560");
+      }
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.getByRole("link", { name: "Discover the engraving", exact: true }).click();
+      await page.waitForURL("**/#capabilities");
+      const range = page.getByRole("slider", { name: "Engraving reveal" });
+      await range.focus();
+      await range.press("Home");
+      assert.equal(await range.inputValue(), "0");
+      await frame("trace-start", "#capabilities");
+      const bounds = await range.boundingBox();
+      const midpoint = { x: bounds.width / 2, y: bounds.height / 2 };
+      if (width < 500) await range.tap({ position: midpoint });
+      else await range.click({ position: midpoint });
+      assert(Number(await range.inputValue()) > 35 && Number(await range.inputValue()) < 65);
+      await frame("trace-midpoint", "#capabilities");
+      await range.press("End");
+      assert.equal(await range.getAttribute("aria-valuetext"), "Engraving the metal, 100%");
+      await frame("fingerprint", "#capabilities");
+      const radio = page.getByRole("radio", { name: "Fingerprint" });
+      if (width < 500) await page.getByText("SoundWave", { exact: true }).tap();
+      else { await radio.focus(); await radio.press("ArrowRight"); }
+      assert(await page.getByRole("radio", { name: "SoundWave" }).isChecked());
+      await frame("soundwave", "#capabilities");
+
+      for (const name of ["Nocturne", "Roseraie", "Lumiere", "Aurelia"]) {
+        const option = page.getByRole("button", { name, exact: true });
+        await option.click();
+        await page.getByRole("link", { name: `Explore ${name}`, exact: true }).waitFor();
+        assert.equal(await option.getAttribute("aria-pressed"), "true");
+        await page.getByRole("img", { name: `Illustrative ring for ${name}` }).evaluate((image) =>
+          Promise.allSettled(image.getAnimations().map((animation) => animation.finished)));
+        await frame(`collection-${name.toLowerCase()}`, "#showroom");
+      }
+      await page.getByText("Warm metal", { exact: true }).click();
+      assert(await page.getByRole("radio", { name: "Warm metal" }).isChecked());
+      await frame("atelier-warm", "#atelier");
+      await page.getByText("How Memory Lens works", { exact: true }).click();
+      await frame("memory-lens", "#memory");
+    }
+
+    if (detailed || height < 500 || width === 320) {
+      const open = page.getByRole("button", { name: "Open menu" });
+      await open.click();
+      await page.getByRole("navigation", { name: "Store menu" }).waitFor();
+      await page.waitForFunction(() => document.querySelector("#storefront-menu").getBoundingClientRect().height > 160
+        && document.querySelector("[data-nav-state='open']").getBoundingClientRect().height > 200);
+      await page.waitForTimeout(420);
+      await frame("menu");
+      await page.keyboard.press("Escape");
+      await open.waitFor();
+      assert(await open.evaluate((node) => node === document.activeElement));
+      result.checks.push("Menu and Escape focus restoration");
+    }
+    if (detailed) {
+      await page.getByRole("link", { name: "Explore the collection" }).click();
+      await page.waitForURL("**/collection", { timeout: 65_000 });
+      await page.goBack({ waitUntil: "domcontentloaded", timeout: 65_000 });
+      assert.equal(new URL(page.url()).pathname, "/");
+      result.checks.push("Native trace input, both sample modes, four collections, studio finish, Memory Lens, and Collection Back");
+    }
+  } catch (error) {
+    result.error = error.message;
+  } finally {
+    process.stdout.write(`${result.name}: ${result.error ?? result.checks.join(", ")} (${result.frames.length} screenshots)\n`);
+  }
+}
+
+async function verifyV2Fallbacks() {
+  const result = { name: "v2-fallbacks", checks: [], errors: [], frames: [] };
+  results.push(result);
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+  try {
+    const page = await context.newPage();
+    await page.route("**/v2-signet.webp", (route) => route.abort());
+    await page.route((url) => url.searchParams.get("url") === "/showcase/v2-blank-signet.webp", (route) => route.abort());
+    await page.goto(base.href, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.querySelector("[data-hero-object] img")?.currentSrc.endsWith("/luminous-signet.webp"));
+    result.checks.push("Eager hero image failure uses the photographic fallback");
+    const scrollTransform = () => document.querySelector("[data-hero-object]")?.parentElement?.style.transform;
+    await page.evaluate(() => window.scrollTo(0, 320));
+    await page.waitForFunction(scrollTransform);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => !document.querySelector("[data-hero-object]")?.parentElement?.style.transform);
+    await page.locator("#capabilities").evaluate((node) => node.scrollIntoView({ behavior: "instant" }));
+    await page.getByText("The metal preview is unavailable.", { exact: false }).waitFor();
+    assert(await page.getByRole("slider", { name: "Engraving reveal" }).isDisabled());
+    result.checks.push("Hero fallback, unavailable engraving plate, and live reduced-motion cleanup");
+
+    const slowAsset = "**/v2-roseraie.webp";
+    await page.route(slowAsset, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      await route.abort();
+    });
+    await page.getByRole("button", { name: "Roseraie" }).click();
+    assert(await page.getByRole("link", { name: "Explore Aurelia" }).isVisible());
+    await page.getByText("That image couldn’t load.", { exact: false }).waitFor();
+    assert(await page.getByRole("img", { name: "Illustrative ring for Aurelia" }).isVisible());
+    await page.unroute(slowAsset);
+    await page.getByRole("button", { name: "Roseraie" }).click();
+    await page.getByRole("link", { name: "Explore Roseraie" }).waitFor();
+    result.checks.push("Slow/failed collection image preserves the current plate and supports retry");
+
+    await page.goto(new URL("#journey", base).href);
+    await page.reload();
+    await page.waitForFunction(() => {
+      const heading = document.querySelector("#journey").getBoundingClientRect().top;
+      return heading >= 60 && heading < 150;
+    });
+    await page.getByRole("link", { name: "Explore the collection" }).click();
+    await page.waitForURL("**/collection");
+    await page.goBack();
+    await page.waitForURL("**/#journey");
+    await page.goForward();
+    await page.waitForURL("**/collection");
+    result.checks.push("Anchor reload and browser Back/Forward");
+  } catch (error) {
+    result.error = error.message;
+  } finally {
+    await context.close();
+  }
+  const noScript = await browser.newContext({ viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
+  try {
+    const page = await noScript.newPage();
+    await page.goto(base.href);
+    assert(await page.getByRole("heading", { level: 1 }).isVisible());
+    assert(await page.getByRole("link", { name: "Explore the collection" }).isVisible());
+    assert(await page.locator("[data-hero-object] img").evaluate((image) => image.complete && image.naturalWidth > 0));
+    assert.equal(await page.locator("main canvas").count(), 0);
+    result.checks.push("Static hero and collection link with JavaScript disabled, zero homepage canvases");
+  } catch (error) {
+    result.errors.push(error.message);
+  } finally {
+    await noScript.close();
+  }
+  process.stdout.write(`${result.name}: ${result.error ?? result.checks.join(", ")}\n`);
+}
+
 try {
   for (const [width, height] of sizes) {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: width < 500 });
@@ -141,7 +332,9 @@ try {
     const page = await context.newPage();
     const heroFrames = width === 390 || width === 1440 ? [["top", 0], ["scroll-25", .25],
       ["scroll-50", .5], ["scroll-75", .75], ["end", 1]] : [["top", 0]];
-    if (profile === "baseline") {
+    if (profile === "flagship-v2") {
+      await captureFlagshipV2(page, width, height);
+    } else if (profile === "baseline") {
       for (const [name, url] of routes) await capture(page, `${name}-${width}`, url, name === "home" ? heroFrames : [["top", 0]]);
     } else {
       await capture(page, `home-${width}`, "/", heroFrames);
@@ -153,12 +346,14 @@ try {
     }
     await context.close();
   }
+  if (profile === "flagship-v2") await verifyV2Fallbacks();
 } finally {
   await browser.close();
-  await writeFile(join(output, "manifest.json"), JSON.stringify({ base: base.origin, profile, results }, null, 2));
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  await writeFile(join(output, "manifest.json"), JSON.stringify({ base: base.origin, profile, head, browser: "Edge, unthrottled", results }, null, 2));
 }
 
 if (results.some(({ error, errors, overflow }) =>
-  error || errors?.length || (profile === "flagship" && overflow > 0))) {
+  error || errors?.length || (profile !== "baseline" && overflow > 0))) {
   process.exitCode = 1;
 }
