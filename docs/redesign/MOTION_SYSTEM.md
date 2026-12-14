@@ -15,7 +15,7 @@ Movement gives a piece of jewelry weight, shows a change of state or confirms an
 
 Next and the browser retain history placement. Link actions begin navigation immediately. Same-page hashes preserve URL and useful focus, then use the shared anchor bridge. Home's existing no-hash hard-reload reset leaves history traversal and direct hashes intact.
 
-Home and discovery use lerp `.10` and wheel multiplier `.90`. Only Home uses the .15 s curtain and .30 s assembly scrub. The browser comparison selected the responsive document input after small deltas reached the first visible frame faster and settled sooner. Lenis stays lerp-only in production. [Profile measurements](QA_REPORT.md)
+Home and discovery use lerp `.10` and wheel multiplier `.90`. Only Home uses the .15 s curtain and 1 s assembly scrub. Inside the pinned assembly the score is the only moving surface, so the scrub sets its weight while the document wheel stays responsive. The browser comparison selected the responsive document input after small deltas reached the first visible frame faster and settled sooner. Lenis stays lerp-only in production. [Profile measurements](QA_REPORT.md)
 
 ## The Moving Anthology
 
@@ -35,7 +35,7 @@ The modern shell interpolates its header between 64 and 54 px and uses the geome
 
 The curtain samples primary scroll once per GSAP tick. The opening blends from its current transform into the canonical pose when scroll takes over. Tension and trailing hem settle at different rates, with bounded movement from velocity. An idle curtain resolves back to the same geometry at any scroll position.
 
-The assembly scrubs one scalar and maps it to local poses with a monotone cubic interpolation. Flat intervals hold the model, and adjacent intervals share a velocity at their joins. `assembly-camera.ts` sets deliberate camera positions and look targets. The model and camera sample the same pose, with camera cuts authored as transitions between holds. The initial still and demand-rendered Canvas share a foundation composition.
+The assembly scrubs one scalar through eight beats in `assembly-score.ts`. Each beat has an eased onset with zero acceleration, a steady glide and a longer settle (32% / 24% / 44%). Its scroll budget follows the beat's visible movement. Short rests sit between beats, and velocity stays continuous at every join. `assembly-camera.ts` sets deliberate camera positions and look targets, and each move spans most of the beat that motivates it. During a rest the camera keeps a scroll-driven orbit (.42 rad per unit of score) and push-in (26%). The orbit leans toward the next shot, and the following move blends from the drifted pose. The opening shot holds still until the first beat, so the poster and live foundation still match. A note's rule, title and copy share one amount: they rise into place as a block and continue upward as it leaves. Later changes of dock travel over 720 ms. The pose follows the scrubbed score through release, so the van carries its remaining momentum as the Gallery rises.
 
 The enclosing scroll measures the actual Gallery entry. Its clip uses the structural scroll position, while the product remains on the eased score until the stage reaches its sticky boundary. At release the score reaches its terminal pose, one final frame invalidates the Canvas, and the real Gallery leaves its temporary inert state. Scrolling upward restores the same state in reverse. [Measured geometry and transitions](QA_REPORT.md)
 
@@ -110,3 +110,8 @@ The Gallery releases into the Atelier in document flow. One scoped entrance reve
 The material radio updates immediately. The 660 ms sweep moves a reflection across the metal, blends color and roughness and settles the small turn back to the chosen view. A new choice starts from the current surface and stops the previous tween. Mouse drag and two rotation buttons share a bounded view angle. Wheel and vertical touch remain available for page scroll.
 
 The scene mounts near the viewport, renders on demand and releases its owned scene on exit or document hide. The matched posters support reduced motion and failed live rendering while retaining the catalog controls and Studio link.
+## Chapter IV refinement · The Personal Atelier
+
+One demand-rendered canvas owns the prepared model. Form changes keep the current ring visible until the target loads, then seat the new silhouette in the same camera. Metal blends its PBR response under a short light sweep. Gemstones hold their seat while a facet light peaks and settles. Sample engravings reveal through the shared UV relief shader.
+
+Pointer drag and keyboard arrows control an unrestricted azimuth and bounded pitch. A short inertia pass decays after release. Vertical touch and wheel input continue to scroll the page. Reduced motion keeps interaction available with immediate updates. The offscreen observer releases the canvas, and the current preview survives within the browser tab.

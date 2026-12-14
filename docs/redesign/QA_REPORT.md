@@ -1,5 +1,9 @@
 # Renaissance milestone QA
 
+## Chapter IV refinement · The Personal Atelier
+
+The selector and lighting refinement was reviewed in Edge at 1920 × 1040, 1280 × 720, and 390 × 844. The three frames had no horizontal overflow or page errors. The CTA was visible in the first view at both desktop sizes and reachable by normal scroll on the phone. The browser exercised gemstone selection, cancellation of an incompatible metal change, Fingerprint, and explicit confirmation to switch to the SoundWave Bar with both gemstone seats visible. [Desktop](../../../memora-renaissance-evidence/personal-atelier/polish/atelier-1920.png) · [Compact desktop](../../../memora-renaissance-evidence/personal-atelier/polish/atelier-1280.png) · [Phone controls](../../../memora-renaissance-evidence/personal-atelier/polish/atelier-mobile-options.png) · [Browser measurements](../../../memora-renaissance-evidence/personal-atelier/polish/browser.json)
+
 ## The Moving Anthology · 2026-12-13
 
 The softer fabric revision extends the three bands to both viewport edges. The reserved area measures 246 px at a 1920 px viewport and 94 px at 390 px. The next chapter keeps 18 px and 13 px of additional clearance, respectively. [Desktop fabric](../../coverage/renaissance/anthology/soft-fabric/seams/nocturne-1920.png) · [Phone fabric](../../coverage/renaissance/anthology/soft-fabric/seams/aurelia-390.png) · [Browser results](../../coverage/renaissance/anthology/soft-fabric/browser.json)

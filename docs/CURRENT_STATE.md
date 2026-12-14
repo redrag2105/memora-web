@@ -1,5 +1,34 @@
 # Memora web handoff
 
+## Chapter II weighted score · 2026-12-14
+
+- The Art of Becoming moves in eight weighted beats: an eased onset, a steady glide and a long settle, with short rests between them. Each beat's scroll budget follows its visible movement. The cargo sequence now has about three times its former travel, and sticky travel is 470 svh on desktop and 420 svh at 720 px and below. The camera keeps a slow scroll-driven orbit and push-in during rests. Camera moves span their beats, and a 1 s assembly scrub carries momentum after the wheel stops. Annotation rule, title and copy enter and leave as one rising block. The heading, notes and captions are larger. [Motion system](redesign/MOTION_SYSTEM.md#v8-showcase-choreography)
+- Verified 2026-12-14 on local `next dev` (Edge, catalog via the dev API): `capture-v8.mjs stage` and `interruptions` pass at 1440×900 and 390×844, ESLint and `tsc --noEmit` are clean, and the GPU wheel trace runs at 60 fps with the camera drifting through holds. `assembly-capture.mjs` now enters at the foundation, as V8 requires, and passes at 390, 320, 1024 and 1920 widths and in the short-viewport storyboard. At 1440 every pose, note, hold and reverse check passes. The final `#showroom` check expects an 84 px offset, but the desktop Gallery journey lands at 0 (`scroll-margin-top: 0`). That stale V7 expectation is still open.
+
+## Chapter IV · The Creative Atelier · 2026-12-14
+
+- Later on 2026-12-14 the section became a Mini Studio:
+  - **Layout.** The ring fills the left of the room. The right column holds, in order: the "Mini Studio · Try it" badge, the title, the prompt composer (now the main act, with prompt dots and a slow light along its edge), short Metal / Gemstone / Engraving tabs with a short indicator, and the "Design your ring" link.
+  - **Copy.** Visible text was cut back to names and one handoff line.
+  - **Lighting switch.** A sun/moon switch changes the lighting between Daylight (Porcelain) and Night (Midnight, lit from above). The choice is kept per session, and both lightings share one structure and one Canvas.
+
+- `#atelier` has been redesigned as a daylight jewellery studio. Above sits the heading "Designed around you." with the line "Every ring begins with an idea." The left 62% holds the 3D ring, the concept name and the 360° hint, with the "Try a sample prompt" composer ("Surprise me" and "Try this idea") floating just below. The right column is a guide line, then a Metal / Gemstone / Engraving dock sharing one panel, the supporting message and the "Design your ring" link. Desktop fits one viewport at 1440×900 and 1366×768, with no scaling and no inner scroll. Mobile puts the ring first.
+- There are seven prompts written for the five published GLBs: Signet 001, 002 and 003, Bar and Bypass. They involve no free text, no runtime AI and no simulated processing. The dock shows only the metals, stones and engraving packages the catalog confirms for that model. [Prompts, missing models and the Studio handoff contract](redesign/ATELIER_CONCEPTS.md)
+- Studio: neutral tone mapping with one large warm softbox, an overhead strip, a cool rim, a floor bounce and two dark negative-fill flags, plus a soft contact shadow and a gemstone accent light. Metal uses the alloy reflectance with authored roughness offsets, and models are cached for the session.
+- Motion:
+  - A new idea dims the room, swaps the model and brings the light back across it in a sweep.
+  - Metal changes blend under the sweep light.
+  - Stones settle with a facet glint.
+  - Engraving turns the face toward the viewer and draws the sample across it.
+  - A drag carries momentum for about 1.25 s.
+- Studio receives only the template and the variant. Gemstone and engraving still need the query contract described in the doc linked above, and the UI says this next to the link.
+- The navbar's `/api/account/session` returns 503 on local dev; this is unrelated to the Atelier.
+
+## Chapter IV refinement · The Personal Atelier
+
+- Home presents a wide Midnight studio with an upper editorial header, an unframed ring on the left, and configuration controls on the right. The phone stacks the header, ring, controls and design link in document flow.
+- Published Signet, Bar and Bypass forms offer three 18K finishes where active. The selected variant determines the supported gemstone seats. Fingerprint and SoundWave use the corresponding published form and sample placement. [Art direction](redesign/ART_DIRECTION.md#chapter-iv-refinement--the-personal-atelier) · [Motion](redesign/MOTION_SYSTEM.md#chapter-iv-refinement--the-personal-atelier) · [Catalog](redesign/BE_HANDOFF.md#the-personal-atelier-preview-contract) · [QA](redesign/QA_REPORT.md#chapter-iv-refinement--the-personal-atelier)
+
 ## Chapter IV · The Living Atelier · 2026-12-13
 
 - The homepage now opens a Midnight studio between the Gallery and Customer Journey. The published Signet fills the right side of the desktop layout. On phones the copy, sculpture and metal samples stack in document flow.

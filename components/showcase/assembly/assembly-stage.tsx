@@ -221,7 +221,7 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
       shadowOpacity(seatShadow.current, mix(.09, .32, lower));
     }
 
-    positionAssemblyCamera(camera, p, size.width / size.height, mobile, focus, sight);
+    positionAssemblyCamera(camera, p, size.width / size.height, mobile, focus, sight, frame.current.scroll);
     resetProjection();
     projectFootprint(vanObject, vanFootprint, camera, size.width, size.height);
     const vanOutside = projection.left > size.width + 4 || projection.right < -4;

@@ -98,7 +98,7 @@
 }
 .assemblyEnd { display: none; }
 .curtainScene[data-assembly-active] {
-  --assembly-travel: 395svh;
+  --assembly-travel: 470svh;
   grid-template-areas: none;
   grid-template-rows: auto 100svh var(--assembly-travel);
   overflow-anchor: none;
@@ -121,7 +121,7 @@
   .curtainScene[data-curtain-active] { --curtain-travel: 64svh; }
 }
 @media (max-width: 720px) {
-  .curtainScene[data-assembly-active] { --assembly-travel: 350svh; }
+  .curtainScene[data-assembly-active] { --assembly-travel: 420svh; }
 }
 
 .curtainScene[data-assembly-active] ~ :global(#showroom) {

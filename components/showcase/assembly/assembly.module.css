@@ -5,6 +5,7 @@
   background: var(--luminous-porcelain);
   --glacier-amount: 0;
   --heading-amount: 1;
+  --heading-shift: 0px;
   --disclosure-amount: 1;
 }
 
@@ -32,8 +33,8 @@
   padding: .7rem 1rem;
   background: var(--luminous-porcelain);
 }
-.posterCaption strong { display: block; font: italic 500 1.65rem/1.1 var(--luminous-emphasis); }
-.posterCaption p { margin-top: .35rem; font-size: .875rem; }
+.posterCaption strong { display: block; font: italic 500 2rem/1.08 var(--luminous-emphasis); }
+.posterCaption p { margin-top: .4rem; font-size: 1rem; }
 .poster {
   background-size: min(66vw, 850px) auto;
   background-position: center 51%;
@@ -50,23 +51,23 @@
   left: var(--gutter);
   top: max(105px, 12%);
   opacity: var(--heading-amount);
-  translate: 0 calc((var(--heading-amount) - 1) * 25px);
+  translate: 0 var(--heading-shift);
   pointer-events: none;
 }
 .heading > p {
   color: #594834;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
-  letter-spacing: .15em;
+  letter-spacing: .17em;
   text-transform: uppercase;
-  margin-bottom: 9px;
+  margin-bottom: 14px;
 }
 .chapter .heading h2 {
   font-family: var(--luminous-sans);
-  font-size: clamp(40px, 3.78vw, 64px);
+  font-size: clamp(46px, 4.65vw, 84px);
   font-weight: 700;
-  letter-spacing: -.032em;
-  line-height: 1.04;
+  letter-spacing: -.036em;
+  line-height: 1.02;
   margin: 0;
 }
 .chapter .heading h2 em {
@@ -76,12 +77,17 @@
   font: italic 500 1.075em/.91 var(--luminous-emphasis);
   letter-spacing: -.045em;
 }
+/* The dock is the `translate` property and travels when the product forces a new side.
+   The entrance rise is `transform`, written every frame and never transitioned. */
 .annotation {
   inset: 0 auto auto 0;
-  width: clamp(190px, 18vw, 254px);
+  width: clamp(224px, 21vw, 318px);
   color: var(--luminous-ocean);
   visibility: hidden;
   pointer-events: none;
+  opacity: var(--note-amount, 0);
+  transform: translate3d(0, var(--note-rise, 0px), 0);
+  transition: translate 720ms cubic-bezier(.22, .83, .31, 1);
 }
 .chapter[data-assembly-live] .annotation[data-active] { visibility: visible; }
 .annotation::before {
@@ -89,27 +95,24 @@
   display: block;
   width: 30px;
   height: 1.5px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
   border-radius: 2px;
   background: #8c6d4b;
-  opacity: var(--note-mark, 0);
-  scale: var(--note-mark, 0) 1;
+  scale: var(--note-draw, 0) 1;
   transform-origin: left;
 }
-.noteTitle { display: block; margin: 0 0 8px; }
+.noteTitle { display: block; margin: 0 0 10px; }
 .chapter .noteTitle, .storyboard .noteTitle {
-  font: italic 500 clamp(27px, 2.2vw, 34px)/1.07 var(--luminous-emphasis);
+  font: italic 500 clamp(31px, 2.8vw, 44px)/1.04 var(--luminous-emphasis);
   letter-spacing: -.025em;
 }
-.annotation p, .storyboard p { font-size: 15px; color: #435164; line-height: 1.48; margin: 0; }
-.annotation .noteTitle { opacity: var(--note-title, 0); }
-.annotation p { opacity: var(--note-copy, 0); }
+.annotation p, .storyboard p { font-size: 17px; color: #435164; line-height: 1.45; margin: 0; }
 .disclosure {
   bottom: max(24px, env(safe-area-inset-bottom));
   left: var(--gutter);
   color: #526073;
   opacity: var(--disclosure-amount);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: .03em;
 }
 
@@ -135,14 +138,15 @@
 .storyboard li > div { padding: 14px 0; border-bottom: 1px solid #d6cdc0; }
 
 @media (max-width: 720px) {
-  .heading { top: 88px; left: 20px; }
-  .chapter .heading h2 { font-size: clamp(31px, 8.6vw, 37px); }
+  .heading { top: 96px; left: 20px; }
+  .heading > p { font-size: 12px; margin-bottom: 10px; }
+  .chapter .heading h2 { font-size: clamp(34px, 9.8vw, 42px); }
   .poster { background-size: min(112vw, 700px) auto; }
   .poster[data-foundation] { background-image: url("/showcase/assembly/form-mobile.webp"); background-size: 100% auto; }
-  .annotation { width: min(218px, calc(100vw - 48px)); }
-  .annotation::before { width: 24px; margin-bottom: 9px; }
-  .chapter .noteTitle { font-size: 24px; }
-  .annotation p { font-size: 14px; }
+  .annotation { width: min(236px, calc(100vw - 48px)); }
+  .annotation::before { width: 24px; margin-bottom: 10px; }
+  .chapter .noteTitle { font-size: 27px; }
+  .annotation p { font-size: 15px; }
   .disclosure { left: 20px; }
   .storyboard { grid-template-columns: 1fr 1fr; }
 }

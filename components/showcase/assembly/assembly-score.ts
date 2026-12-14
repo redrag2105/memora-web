@@ -26,50 +26,74 @@ export const assemblyCues = {
   "vehicle-clear": .970,
 } as const;
 
-// Each pair is [scroll, model pose]. Repeated model poses are deliberate holds.
-export const assemblyPacing = [
-  [0, 0], [.088, 0], [.125, .095], [.203, .241], [.263, .241],
-  [.297, .326], [.391, .448], [.467, .448], [.565, .585], [.593, .642], [.653, .642],
-  [.750, .748], [.803, .748], [.830, .809], [.854, .809],
-  [.877, .852], [.892, .865], [.910, .879], [.928, .896],
-  [.947, .914], [.952, .919], [.988, .970], [1, 1],
+// Each beat glides the model pose from the previous beat's pose to its own across
+// [from, to] of the scroll. Gaps between beats are short rests: the model settles
+// while the camera keeps a slow drift, so scrolling never meets a dead stage.
+// Budgets follow the amount of visible movement in each beat.
+export const assemblyBeats = [
+  { from: .052, to: .170, pose: .241 }, // turn, sapphire align and seat
+  { from: .201, to: .319, pose: .448 }, // fingerprint engraving
+  { from: .351, to: .477, pose: .642 }, // SoundWave Bar and the pair
+  { from: .509, to: .609, pose: .748 }, // box arrives, Signet lowered into velvet
+  { from: .640, to: .695, pose: .809 }, // lid closes
+  { from: .719, to: .819, pose: .852 }, // wide camera swing, van arrives
+  { from: .819, to: .925, pose: .914 }, // door, lift, load, door
+  { from: .925, to: 1, pose: 1 }, // departure
 ] as const;
 
 export const showroomRevealProgress = .988;
 export const showroomRevealStart = .913;
 
-const rates = assemblyPacing.slice(1).map(([scroll, pose], i) =>
-  (pose - assemblyPacing[i][1]) / (scroll - assemblyPacing[i][0]));
-const tangents = assemblyPacing.map(([scroll], i) => {
-  const left = rates[i - 1], right = rates[i];
-  if (!left || !right) return 0;
-  const before = scroll - assemblyPacing[i - 1][0], after = assemblyPacing[i + 1][0] - scroll;
-  // Weighted harmonic mean keeps the cubic shape-preserving. Holds force both adjoining slopes to zero.
-  return 3 * (before + after) / ((2 * after + before) / left + (after + 2 * before) / right);
-});
+// Velocity profile of one beat: an eased onset with zero acceleration, a steady
+// glide, then a longer settle that carries the object's momentum into its rest.
+const onset = .32, settle = .44, cruise = 1 / (1 - (onset + settle) / 2);
+export function weightedGlide(value: number) {
+  const t = Math.min(1, Math.max(0, value));
+  if (t <= onset) {
+    const u = t / onset;
+    return cruise * onset * u ** 3 * (1 - u / 2);
+  }
+  if (t >= 1 - settle) {
+    const w = (1 - t) / settle;
+    return 1 - cruise * settle * w ** 3 * (1 - w / 2);
+  }
+  return cruise * (onset / 2 + t - onset);
+}
 
 export function sampleAssemblyPose(scroll: number) {
   if (scroll <= 0) return 0;
   if (scroll >= 1) return 1;
-  const end = assemblyPacing.findIndex(([key]) => key >= scroll);
-  const [start, a] = assemblyPacing[end - 1];
-  const [stop, b] = assemblyPacing[end];
-  const width = stop - start;
-  const t = (scroll - start) / width;
-  const s = t * t;
-  return a + (b - a) * s * (3 - 2 * t) +
-    width * (t * (1 - t) ** 2 * tangents[end - 1] + s * (t - 1) * tangents[end]);
+  let pose = 0;
+  for (const beat of assemblyBeats) {
+    if (scroll <= beat.from) return pose;
+    if (scroll < beat.to) return pose + (beat.pose - pose) * weightedGlide((scroll - beat.from) / (beat.to - beat.from));
+    pose = beat.pose;
+  }
+  return pose;
 }
 
+/** The first scroll position whose pose reaches the given pose. */
+export function assemblyScrollAt(pose: number) {
+  let low = 0, high = 1;
+  for (let step = 0; step < 32; step++) {
+    const middle = (low + high) / 2;
+    if (sampleAssemblyPose(middle) >= pose) high = middle;
+    else low = middle;
+  }
+  return high;
+}
+
+// Each note enters as one block while its beat settles, stays through the rest,
+// and leaves once the following beat is under way.
 export const assemblyNotes = [
-  { id: "blank", start: .020, inBy: .044, fade: .074, end: .101, title: "The blank form", copy: "Polished metal, ready to make personal.", dock: "right" },
-  { id: "stone", start: .182, inBy: .205, fade: .255, end: .276, title: "Sapphire seated", copy: "The stone settles into the Signet’s prongs.", dock: "right" },
-  { id: "fingerprint", start: .367, inBy: .396, fade: .449, end: .477, title: "A touch, kept", copy: "The sample fingerprint is engraved in metal.", dock: "left" },
-  { id: "soundwave", start: .552, inBy: .581, fade: .633, end: .659, title: "A voice, held", copy: "The waveform settles onto a separate Bar ring.", dock: "right" },
-  { id: "ring-seat", start: .732, inBy: .754, fade: .798, end: .817, title: "Seated in velvet", copy: "The finished Signet rests inside the box.", dock: "left" },
-  { id: "latch", start: .826, inBy: .836, fade: .853, end: .865, title: "Ready to give", copy: "The lid closes over the finished ring.", dock: "right" },
-  { id: "cargo", start: .891, inBy: .905, fade: .930, end: .945, title: "Ready to go", copy: "The box enters through the rear door.", dock: "left" },
-  { id: "departure", start: .947, inBy: .954, fade: .968, end: .977, title: "On its way to you", copy: "", dock: "left" },
+  { id: "blank", start: .004, inBy: .021, fade: .049, end: .075, title: "The blank form", copy: "Polished metal, ready to make personal.", dock: "right" },
+  { id: "stone", start: .123, inBy: .158, fade: .219, end: .241, title: "Sapphire seated", copy: "The stone settles into the Signet’s prongs.", dock: "right" },
+  { id: "fingerprint", start: .272, inBy: .307, fade: .369, end: .391, title: "A touch, kept", copy: "The sample fingerprint is engraved in metal.", dock: "left" },
+  { id: "soundwave", start: .419, inBy: .452, fade: .527, end: .547, title: "A voice, held", copy: "The waveform settles onto a separate Bar ring.", dock: "right" },
+  { id: "ring-seat", start: .578, inBy: .604, fade: .651, end: .669, title: "Seated in velvet", copy: "The finished Signet rests inside the box.", dock: "left" },
+  { id: "latch", start: .672, inBy: .692, fade: .735, end: .753, title: "Ready to give", copy: "The lid closes over the finished ring.", dock: "right" },
+  { id: "cargo", start: .841, inBy: .861, fade: .907, end: .923, title: "Ready to go", copy: "The box enters through the rear door.", dock: "left" },
+  { id: "departure", start: .937, inBy: .949, fade: .970, end: .983, title: "On its way to you", copy: "", dock: "left" },
 ] as const;
 
 export type AssemblyNote = (typeof assemblyNotes)[number];

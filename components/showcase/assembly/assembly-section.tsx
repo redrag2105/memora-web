@@ -3,7 +3,7 @@
 import { Component, lazy, Suspense, useCallback, useRef, useState, type ReactNode } from "react";
 import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
 import { homeScrollProfile } from "@/lib/motion";
-import { assemblyNotes, assemblyPhase, assemblyPhases, sampleAssemblyPose, showroomRevealProgress, showroomRevealStart, type AssemblyNote } from "./assembly-score";
+import { assemblyBeats, assemblyNotes, assemblyPhase, assemblyPhases, sampleAssemblyPose, showroomRevealProgress, showroomRevealStart, weightedGlide, type AssemblyNote } from "./assembly-score";
 import type { AssemblyModels } from "./assembly-models";
 import type { AssemblyFrame, ScreenFootprint } from "./assembly-stage";
 import styles from "./assembly.module.css";
@@ -86,7 +86,7 @@ export function AssemblySection() {
     // has left the screen. Keep the still sequence through a fast first pass.
     const stageFrame = frame.current;
     const curtain = Number(container.current?.parentElement?.style.getPropertyValue("--curtain-progress") || 0);
-    const matchingFoundation = stageFrame.scroll <= .088 && (curtain <= .08 || curtain >= .997);
+    const matchingFoundation = stageFrame.scroll <= assemblyBeats[0].from && (curtain <= .08 || curtain >= .997);
     if (rendererReady.current && !presented.current && (matchingFoundation || stageFrame.scroll >= .99)) {
       presented.current = true;
       setLive(true);
@@ -139,7 +139,8 @@ export function AssemblySection() {
         }
         const node = annotations.current.get(note.id), size = dimensions.get(note.id);
         if (!node || !size) return;
-        if (shown !== node) {
+        const entering = shown !== node;
+        if (entering) {
           hideNote();
         }
         if (!dock || !clearsProduct(dock, bounds, size.width, size.height, 20) ||
@@ -152,15 +153,24 @@ export function AssemblySection() {
         }
         shown = node;
         node.setAttribute("data-active", "");
+        // Mark, title and copy share one amount: the note arrives and leaves as a single block,
+        // rising into place and continuing upward as it clears.
         const p = sharedFrame.scroll;
-        const opacity = smooth((p - note.start - (note.inBy - note.start) * .16) / ((note.inBy - note.start) * .84)) *
-          smooth((note.end - p) / (note.end - note.fade));
-        const draw = smooth((p - note.start) / ((note.inBy - note.start) * .7)) *
-          smooth((note.end - p) / ((note.end - note.fade) * .8));
-        node.style.setProperty("--note-title", String(opacity));
-        node.style.setProperty("--note-copy", String(opacity * smooth((p - note.start - .006) / (note.inBy - note.start))));
-        node.style.setProperty("--note-mark", String(draw));
-        node.style.translate = `${dock.x}px ${dock.y}px`;
+        const enter = weightedGlide((p - note.start) / (note.inBy - note.start));
+        const exit = weightedGlide((note.end - p) / (note.end - note.fade));
+        node.style.setProperty("--note-amount", String(enter * exit));
+        node.style.setProperty("--note-draw", String(enter));
+        node.style.setProperty("--note-rise", ((1 - enter) * 30 - (1 - exit) * 18).toFixed(2) + "px");
+        const position = `${dock.x}px ${dock.y}px`;
+        if (entering) {
+          // A note appears at its dock. Only a later change of dock travels.
+          node.style.transition = "none";
+          node.style.translate = position;
+          void node.offsetWidth;
+          node.style.removeProperty("transition");
+        } else if (node.style.translate !== position) {
+          node.style.translate = position;
+        }
       };
       const endMarker = scene.querySelector<HTMLElement>("[data-assembly-end]");
       const showroom = scene.parentElement?.querySelector<HTMLElement>("#showroom");
@@ -173,13 +183,16 @@ export function AssemblySection() {
       const score = { scroll: 0 };
       let raw = 0;
       const paint = () => {
-        const phaseScroll = raw >= showroomRevealProgress ? Math.max(score.scroll, showroomRevealProgress) : score.scroll;
+        // The pose follows the weighted score through the release as well; the stage
+        // carries its remaining momentum while the Gallery rises over it.
+        const phaseScroll = score.scroll;
         const progress = sampleAssemblyPose(phaseScroll);
         const index = assemblyPhase(progress);
         sharedFrame.progress = progress;
         sharedFrame.scroll = phaseScroll;
         surface.style.setProperty("--glacier-amount", String(gsap.utils.clamp(0, 1, (progress - .866) / .134)));
-        surface.style.setProperty("--heading-amount", String(1 - smooth((score.scroll - .082) / .073)));
+        surface.style.setProperty("--heading-amount", String(1 - weightedGlide((score.scroll - .026) / .064)));
+        surface.style.setProperty("--heading-shift", (-56 * weightedGlide(score.scroll / .1)).toFixed(2) + "px");
         surface.style.setProperty("--disclosure-amount", String(1 - smooth((score.scroll - .947) / .041)));
         const reveal = smooth((raw - showroomRevealStart) / (showroomRevealProgress - showroomRevealStart));
         if (showroom) {
@@ -282,6 +295,7 @@ export function AssemblySection() {
         surface?.removeAttribute("data-assembly-scroll");
         surface?.style.removeProperty("--glacier-amount");
         surface?.style.removeProperty("--heading-amount");
+        surface?.style.removeProperty("--heading-shift");
         surface?.style.removeProperty("--disclosure-amount");
         showroom?.style.removeProperty("--showroom-entry");
         if (showroom) showroom.inert = false;

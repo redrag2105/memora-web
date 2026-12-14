@@ -1,5 +1,13 @@
 # Renaissance · Luminous Identity
 
+## Chapter IV refinement · The Personal Atelier
+
+The Manrope and Newsreader header sits above a shared Midnight and Deep Ocean studio. The ring commands the left side while four groups of controls and the design link occupy the right. On phones the figure and its view actions lead into the controls in document order.
+
+A warm overhead key and narrow cool rim separate the brushed faces, polished bands and gemstone settings. Controlled dark reflections give the metal depth. The stage uses transparent posters cut from the owned scene for each of the three forms and finishes. Gemstone and engraving previews use the positions authored into those same published models.
+
+A soft diagonal wash crosses the ring from above, with darker edges and a light reflection near the stage floor. Form and personalization use compact segmented controls. Individual metal swatches and a matching native gemstone selector carry the same warm selection accent.
+
 ## The Moving Anthology
 
 The Cabinet becomes an index to three rooms. On desktop, Manrope leads from the left and a single line of Newsreader sits on the opposite edge of the same rule. The three catalog models share an architectural light. Plinth height, width and finish move the eye between the silhouettes. Each label names the collection and uses a down arrow for its in-page destination. At 390 px, Aurelia leads above two smaller objects so all three chapters can be located in the first screen.

@@ -4,19 +4,20 @@ import { rename } from "node:fs/promises";
 
 const chapter = "[data-curtain-incoming]";
 const live = chapter + "[data-assembly-live=true]";
+// Scroll positions follow the beats in assembly-score.ts. Named holds sit inside the rest between beats.
 const samples = [
-  ["foundation", .052, "blank"],
-  ["stone-standing", .171],
-  ["stone-contact", .225, "stone"],
-  ["fingerprint-transfer", .372],
-  ["fingerprint-macro", .422, "fingerprint"],
-  ["soundwave-transfer", .55],
-  ["finished-pair", .612, "soundwave"],
-  ["seated-ring", .778, "ring-seat"],
-  ["branded-box", .849, "latch"],
-  ["cargo-approach", .912],
-  ["loaded-cargo", .935, "cargo"],
-  ["departure", .974],
+  ["foundation", .035, "blank"],
+  ["stone-standing", .134],
+  ["stone-contact", .186, "stone"],
+  ["fingerprint-transfer", .298],
+  ["fingerprint-macro", .335, "fingerprint"],
+  ["soundwave-transfer", .415],
+  ["finished-pair", .493, "soundwave"],
+  ["seated-ring", .625, "ring-seat"],
+  ["branded-box", .707, "latch"],
+  ["cargo-approach", .866],
+  ["loaded-cargo", .89, "cargo"],
+  ["departure", .955],
   ["showroom", 1.075],
 ];
 
@@ -49,7 +50,7 @@ async function read(page) {
       progress: Number(node.dataset.assemblyProgress),
       note: active?.dataset.assemblyAnnotation,
       heading: getComputedStyle(node.querySelector("h2")).fontSize,
-      noteAlpha: active && parseFloat(active.style.getPropertyValue("--note-title")),
+      noteAlpha: active && parseFloat(active.style.getPropertyValue("--note-amount")),
       noteMark: active && getComputedStyle(active, "::before").width,
       metrics: inspection && JSON.parse(inspection),
       showcase: document.querySelector("#showroom-title").getBoundingClientRect().top,
@@ -84,7 +85,8 @@ export async function captureAssembly(page, viewport, base, output) {
     await page.locator("[data-assembly-active]").waitFor({ state: "attached" });
     const coords = await assemblyGeometry(page);
     result.geometry = coords;
-    await page.evaluate((y) => scrollTo(0, y), Math.round(coords.start * .60));
+    // The renderer takes over at the foundation, after the curtain has released (see capture-v8 `ready`).
+    await page.evaluate((y) => scrollTo(0, y), Math.round(coords.start + coords.travel * .028));
     await page.locator(live).waitFor({ state: "attached", timeout: 34000 });
     assert.equal((await read(page)).progress, 0);
     assert.equal(await page.locator(chapter + " canvas").count(), 1);
@@ -107,11 +109,11 @@ export async function captureAssembly(page, viewport, base, output) {
       await capture(name);
     }
     result.poses = rows;
-    await seek(page, coords, .248);
+    await seek(page, coords, .198);
     assert.equal((await read(page)).progress, rows["stone-contact"].progress);
-    await seek(page, coords, .454);
+    await seek(page, coords, .348);
     assert.equal((await read(page)).progress, rows["fingerprint-macro"].progress);
-    await seek(page, coords, .798);
+    await seek(page, coords, .637);
     assert.equal((await read(page)).progress, rows["seated-ring"].progress);
     if (rows["stone-contact"].metrics) {
       assert(rows["stone-standing"].metrics.stoneLift > 0);

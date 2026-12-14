@@ -98,6 +98,12 @@ function readSeat({ memora_base_diameter_mm: base, memora_allowed_diameters_mm: 
     ? { base, sizes } : "INVALID_ALLOWED_DIAMETERS";
 }
 
+/** The swatch color the 3D preview uses for a stone's catalog color grade, if it has one. */
+export function gemstoneSwatchColor(color: string | undefined) {
+  if (!color) return;
+  return /^[D-J]$/.test(color) ? gemstoneColors.COLORLESS : Object.hasOwn(gemstoneColors, color) ? gemstoneColors[color] : undefined;
+}
+
 export function fitGemstonePreview(stone: GemstonePreview, metadata: Record<string, unknown>, keepDefaultFootprint = false) {
   const { shape, color, dimensionLengthMm: length, dimensionWidthMm: width } = stone;
   if (!shape || !color || length === undefined || width === undefined) return "MISSING_APPEARANCE";

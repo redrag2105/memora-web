@@ -1,5 +1,19 @@
 # Flagship V2 · API handoff
 
+## The Personal Atelier preview contract
+
+Home uses the current public Studio read for `SIGNET_002_FP`, `BAR_001_SW` and `BYPASS_001_SW`. The preview verifies the template identity, exact CDN key and mapping version before it prepares each model. It offers the three verified 18K metals, using the available variant UUID for each actual form.
+
+| Form | Sample package | Standard gemstone positions in the verified data |
+| --- | --- | --- |
+| Signet | Fingerprint | Seat 1 on Yellow Gold 18K |
+| Bar | SoundWave | Seats 1 and 2 on Yellow Gold 18K |
+| Bypass | SoundWave | Seat 1 on Yellow Gold 18K |
+
+Each verified seat offered Blue Sapphire, Lab-Grown Diamond and Moissanite. The shared renderer fits the material and shape at the authored seat scale. The other verified 18K variants currently return no standard options. Changing away from a selected stone or requesting a package that needs a different form requires confirmation.
+
+The design link passes only the template and the variant supported by the existing route. The chapter labels stones and samples as previews and explains that their choices are made again in Studio. Browser-tab preview preferences are revalidated against the current catalog. The homepage sends read requests for the catalog, model and sample.
+
 ## Moving Anthology pricing and provenance
 
 The public list, collection detail and member variant endpoints returned the three mapped marketed collections with five checked designs each and no partial verification. All three selected variant/material/GLB bindings resolved with mapping version `1.0` and HTTP 200 model downloads. The live catalog also includes `LUMIERE`, which still has no storefront route mapping. The separate chapter anchor `#roseraie` keeps the existing `/collection/rose-memory` destination. [Membership and model check](../../coverage/renaissance/anthology/live-catalog.json)

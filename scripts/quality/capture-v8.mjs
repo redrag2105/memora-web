@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
-import { assemblyCues, assemblyPacing, sampleAssemblyPose, showroomRevealProgress } from "../../components/showcase/assembly/assembly-score.ts";
+import { assemblyBeats, assemblyCues, sampleAssemblyPose, showroomRevealProgress } from "../../components/showcase/assembly/assembly-score.ts";
 import { cargoClearances } from "../../components/showcase/assembly/assembly-blocking.ts";
 import { assemblyGeometry, recordAssembly } from "./assembly-capture.mjs";
 import { captureCurtain, recordCurtain } from "./curtain-capture.mjs";
@@ -66,11 +66,11 @@ async function ready(page, record = false) {
 }
 
 const keyframes = [
-  ["foundation", .043], ["stone-alignment", .154], ["stone-descent", .181], ["stone-contact", .231],
-  ["fingerprint-transfer", .366], ["fingerprint-macro", .424], ["soundwave-transfer", .546], ["finished-pair", .622],
-  ["ring-insertion", .732], ["open-box", .780], ["lid-sweep", .815], ["closed-box", .846],
-  ["vehicle-arrival", .866], ["door-open", .892], ["cargo-lift", .907], ["cargo-crossing", .918], ["cargo-loaded", .930],
-  ["door-closure", .950], ["vehicle-departure", .970], ["vehicle-clear", showroomRevealProgress], ["gallery-arrival", 1.055],
+  ["foundation", .035], ["stone-alignment", .121], ["stone-descent", .143], ["stone-contact", .186],
+  ["fingerprint-transfer", .294], ["fingerprint-macro", .335], ["soundwave-transfer", .412], ["finished-pair", .493],
+  ["ring-insertion", .584], ["open-box", .625], ["lid-sweep", .663], ["closed-box", .707],
+  ["vehicle-arrival", .763], ["door-open", .85], ["cargo-lift", .862], ["cargo-crossing", .872], ["cargo-loaded", .885],
+  ["door-closure", .935], ["vehicle-departure", .952], ["vehicle-clear", showroomRevealProgress], ["gallery-arrival", 1.055],
 ];
 
 async function stage(page, viewport) {
@@ -106,7 +106,7 @@ async function stage(page, viewport) {
   assert(Math.abs(key("door-closure").doorAngle) < .05);
   assert.equal(key("vehicle-clear").vanVisible, false);
   assert(samples.every(({ state }) => state.geometryClearance.doorClear && state.geometryClearance.passageClear));
-  await seek(page, geometry, .780);
+  await seek(page, geometry, .625);
   const reverse = JSON.parse(await page.locator(live + " canvas").getAttribute("data-assembly-inspection"));
   assert.equal(reverse.boxScale, key("open-box").boxScale);
   assert(Math.abs(reverse.lidAngle - key("open-box").lidAngle) < .002);
@@ -188,13 +188,15 @@ function verifyScore() {
     assert(current >= previous && current >= 0 && current <= 1);
     previous = current;
   }
-  for (const [i, [scroll, pose]] of assemblyPacing.entries()) {
-    assert(Math.abs(sampleAssemblyPose(scroll) - pose) < 1e-9);
-    if (!i || i === assemblyPacing.length - 1) continue;
-    const delta = .00001;
-    const before = (pose - sampleAssemblyPose(scroll - delta)) / delta;
-    const after = (sampleAssemblyPose(scroll + delta) - pose) / delta;
-    assert(Math.abs(before - after) < .05);
+  for (const { from, to, pose } of assemblyBeats) {
+    assert(Math.abs(sampleAssemblyPose(to) - pose) < 1e-9);
+    for (const scroll of [from, to]) {
+      if (scroll <= 0 || scroll >= 1) continue;
+      const delta = .00001, current = sampleAssemblyPose(scroll);
+      const before = (current - sampleAssemblyPose(scroll - delta)) / delta;
+      const after = (sampleAssemblyPose(scroll + delta) - current) / delta;
+      assert(Math.abs(before - after) < .05);
+    }
   }
   const cargo = cargoClearances();
   assert(cargo.side > 0 && cargo.top > 0 && cargo.front > 0 && cargo.rear > 0 && cargo.doorClear && cargo.passageClear);
