@@ -13,16 +13,16 @@ A prompt appears only when the live studio catalog (`/api/catalog/studio`) confi
 
 | Prompt | Model | Metal | Stone / engraving |
 |---|---|---|---|
-| Crescent Tide | BYPASS_001_SW: open sweep closing on one seat | Yellow Gold 18K | Lab-Grown Diamond |
+| Crescent Tide | BYPASS_001_SW: open sweep closing on one seat | Yellow Gold 18K | Blue Sapphire |
 | Kept Voice | BYPASS_001_SW | Rose Gold 18K | SoundWave |
-| The Two of Us | SIGNET_003_FP: long geometric plate, two seats | Yellow Gold 18K | Lab-Grown Diamond + Blue Sapphire |
+| Two Stones | SIGNET_003_FP: long geometric plate, two seats | Yellow Gold 18K | Lab-Grown Diamond + Blue Sapphire |
 | Held Touch | SIGNET_001_FP: square face, corner seat | Yellow Gold 18K | Blue Sapphire + Fingerprint |
 | Quiet Seal | SIGNET_002_FP: rounded face | Rose Gold 18K | Fingerprint |
 | Pure Line | BAR_001_SW | White Gold 18K | None |
-| Heartbeat | BAR_001_SW | Yellow Gold 18K | SoundWave |
+| Gold Wave | BAR_001_SW | Yellow Gold 18K | SoundWave |
 
 Two catalog limits shape the deck:
-- Standard stones are listed only on the Yellow Gold 18K variant, so every prompt with a stone uses that metal. On other metals, the Gemstone tab offers a one-tap switch to yellow gold.
+- Standard stones are listed only on the Yellow Gold 18K variant, so every prompt with a stone uses that metal. When the same form has valid stone options on another finish, the Stone tray offers that finish.
 - Each model shows only the engraving packages it actually supports.
 
 ## Waiting for models
@@ -36,6 +36,7 @@ These ideas from the brief have no matching model in the catalog, so they are no
 | Climbing vine | A botanical, leaf-set band |
 | Interlaced bands | Two bands woven through each other |
 | Infinity | An infinity crossover band |
+| Ocean wave sculpture | A band modeled around a wave crest |
 
 To add one:
 1. Publish the GLB through the catalog with its template, variants, engraving anchor and gemstone anchors.
@@ -46,11 +47,6 @@ Label a prompt "AI-generated" only if its model really came from generation, and
 
 ## Ring Studio handoff contract
 
-"Design your ring" opens `/design/{templateId}?variant={variantId}`. Studio accepts only `variant`, `material` and `collection`, so the model and metal carry over, but the gemstone, engraving package and concept do not. The handoff line under the button says so, rather than dropping them silently.
+"Design your own ring" opens `/design/{templateId}` and passes the active concept's variant, stones and package. The server matches each comma-separated `{slotNumber}:{optionId}` against the published anchors and in-stock options for the selected variant. The personalization package must belong to the template, with a published engraving anchor for Fingerprint or SoundWave.
 
-To carry everything over, Studio needs:
-- `stones`: repeated `{slotNumber}:{optionId}`, validated against the variant's anchored, in-stock options.
-- `package`: `NONE`, `FINGERPRINT` or `SOUNDWAVE`, validated against the template's packages and engraving anchor.
-- `concept`: optional, for analytics only.
-
-Studio already stores this state in its draft, so the work is to parse and validate the parameters and seed the initial draft.
+These selections seed a new Studio configuration. Saved drafts and cart edits keep their existing precedence. The sample artwork stays in the homepage preview.

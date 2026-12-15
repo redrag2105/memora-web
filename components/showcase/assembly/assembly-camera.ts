@@ -7,6 +7,8 @@ type Shot = {
   eye: [number, number, number];
   desktop: number;
   narrow: number;
+  /** Phones carry the note below the stage, so the van is centred there instead of offset right. */
+  narrowTarget?: [number, number, number];
 };
 
 // Each move spans most of the beat that motivates it, so the camera travels with the
@@ -19,8 +21,8 @@ const shots: Shot[] = [
   { move: [.562, .641], target: [.015, .14, .10], eye: [1.03, 2.69, 5], desktop: 4.46, narrow: 3.96 },
   { move: [.644, .742], target: [.39, .60, -.28], eye: [1.32, 3.43, 5], desktop: 4.49, narrow: 3.81 },
   { move: [.750, .809], target: [.48, .17, -.21], eye: [1.37, 3.30, 5], desktop: 3.92, narrow: 3.36 },
-  { move: [.810, .864], target: [1.12, .50, -.12], eye: [-2.6, 1.91, 5.1], desktop: 5.75, narrow: 5.15 },
-  { move: [.893, .932], target: [1.43, .40, -.05], eye: [-.60, 1.88, 5.2], desktop: 6.04, narrow: 5.32 },
+  { move: [.810, .864], target: [1.12, .7, -.12], narrowTarget: [2.55, .7, -.12], eye: [-2.6, 1.91, 5.1], desktop: 4.3, narrow: 5.15 },
+  { move: [.893, .932], target: [1.43, .6, -.05], narrowTarget: [2.85, .6, -.05], eye: [-.60, 1.88, 5.2], desktop: 4.55, narrow: 5.32 },
 ];
 
 // While a shot holds, the camera keeps a slow orbit and push-in driven by scroll,
@@ -55,11 +57,9 @@ export function positionAssemblyCamera(camera: PerspectiveCamera, progress: numb
   for (let index = 1; index < shots.length && progress >= shots[index].move[0]; index++) active = index;
   const shot = shots[active], back = Math.max(0, active - 1), previous = shots[back];
   const blend = active === 0 ? 1 : MathUtils.smootherstep(progress, ...shot.move);
-  focus.set(
-    MathUtils.lerp(previous.target[0], shot.target[0], blend),
-    MathUtils.lerp(previous.target[1], shot.target[1], blend),
-    MathUtils.lerp(previous.target[2], shot.target[2], blend),
-  );
+  const from = narrow && previous.narrowTarget ? previous.narrowTarget : previous.target;
+  const to = narrow && shot.narrowTarget ? shot.narrowTarget : shot.target;
+  focus.set(MathUtils.lerp(from[0], to[0], blend), MathUtils.lerp(from[1], to[1], blend), MathUtils.lerp(from[2], to[2], blend));
   shotEye(back, scroll, eye).lerp(shotEye(active, scroll, drifted), blend);
   const distance = MathUtils.lerp(5.3, 6, MathUtils.smootherstep(progress, ...shots[7].move));
   const span = MathUtils.lerp(shotSpan(back, scroll, narrow, aspect), shotSpan(active, scroll, narrow, aspect), blend);

@@ -22,33 +22,33 @@ export type AtelierConcept = {
 
 export const atelierConcepts = [
   {
-    key: "crescent-tide", name: "Crescent Tide", form: "bypass", finish: "yellow", package: "NONE", stones: ["Lab-Grown Diamond"],
-    prompt: "An open band that sweeps like a crescent tide and comes to rest on a single point of light.",
+    key: "crescent-tide", name: "Crescent Tide", form: "bypass", finish: "yellow", package: "NONE", stones: ["Blue Sapphire"],
+    prompt: "An open gold band that sweeps to a point, with an oval blue sapphire near the tip.",
   },
   {
-    key: "two-of-us", name: "The Two of Us", form: "signet-geometric", finish: "yellow", package: "NONE",
+    key: "two-of-us", name: "Two Stones", form: "signet-geometric", finish: "yellow", package: "NONE",
     stones: ["Lab-Grown Diamond", "Blue Sapphire"],
-    prompt: "A long, architectural signet with a stone at either end. One for you, one for me.",
+    prompt: "A long geometric signet with a lab-grown diamond and a blue sapphire at opposite ends.",
   },
   {
     key: "held-touch", name: "Held Touch", form: "signet-gemstone", finish: "yellow", package: "FINGERPRINT", stones: ["Blue Sapphire"],
-    prompt: "A square seal that keeps the print of one hand, with a sapphire resting in its corner.",
+    prompt: "A square signet engraved with a fingerprint and set with a blue sapphire at the corner.",
   },
   {
     key: "kept-voice", name: "Kept Voice", form: "bypass", finish: "rose", package: "SOUNDWAVE", stones: [],
-    prompt: "A voice I never want to lose, traced along a curve where two ends almost meet.",
+    prompt: "A rose gold ring with two sweeping ends and a soundwave engraved along the curve.",
   },
   {
     key: "pure-line", name: "Pure Line", form: "bar", finish: "white", package: "NONE", stones: [],
-    prompt: "A clean bar of white gold, calm enough to wear every day.",
+    prompt: "A flat bar in white gold with a clean, unengraved face.",
   },
   {
     key: "quiet-seal", name: "Quiet Seal", form: "signet", finish: "rose", package: "FINGERPRINT", stones: [],
-    prompt: "A soft, rounded seal in rose gold, carrying nothing but a fingerprint.",
+    prompt: "A rounded rose gold signet with a fingerprint engraved across its face.",
   },
   {
-    key: "heartbeat", name: "Heartbeat", form: "bar", finish: "yellow", package: "SOUNDWAVE", stones: [],
-    prompt: "A heartbeat, drawn as a single wave across a quiet gold bar.",
+    key: "heartbeat", name: "Gold Wave", form: "bar", finish: "yellow", package: "SOUNDWAVE", stones: [],
+    prompt: "A yellow gold bar with a soundwave engraved across its flat face.",
   },
 ] as const satisfies readonly AtelierConcept[];
 

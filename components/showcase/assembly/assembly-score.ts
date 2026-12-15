@@ -105,3 +105,33 @@ export function assemblyNote(progress: number) {
 export function assemblyPhase(progress: number) {
   return assemblyPhases.findLastIndex(({ start }) => progress >= start);
 }
+
+// The step index under the stage. Touch and Voice start with their beats, when
+// the sample trace first appears; the other steps follow the phase poses.
+export const assemblySteps = [
+  { id: "form", label: "Form", from: 0 },
+  { id: "stone", label: "Stone", from: assemblyScrollAt(assemblyPhases[1].start) },
+  { id: "touch", label: "Touch", from: assemblyBeats[1].from },
+  { id: "voice", label: "Voice", from: assemblyBeats[2].from },
+  { id: "box", label: "Box", from: assemblyScrollAt(assemblyPhases[4].start) },
+  { id: "journey", label: "Journey", from: assemblyScrollAt(assemblyPhases[5].start) },
+] as const;
+
+export function assemblyStep(scroll: number) {
+  return Math.max(0, assemblySteps.findLastIndex(({ from }) => scroll >= from));
+}
+
+// The sample trace drawn as a flat specimen beside the ring before it becomes material.
+// `scan` is in scroll units: the specimen is drawn at the start of its beat while the
+// ring is still turning. `flight` is in pose units and matches the stage's tracePose
+// draw and approach cues: the specimen shrinks onto the floating source as that draws.
+export const assemblyTraces = [
+  { id: "fingerprint", label: "Sample fingerprint", scan: [assemblyBeats[1].from + .002, .232], flight: [.291, .371] },
+  { id: "soundwave", label: "Sample recording", scan: [assemblyBeats[2].from + .002, .384], flight: [.495, .531] },
+] as const;
+
+export type AssemblyTrace = (typeof assemblyTraces)[number];
+
+export function assemblyTrace(scroll: number, pose: number) {
+  return assemblyTraces.find(({ scan, flight }) => scroll >= scan[0] && pose < flight[1]);
+}

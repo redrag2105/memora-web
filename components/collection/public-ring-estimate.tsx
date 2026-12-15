@@ -15,7 +15,7 @@ import { gemstoneChoices, sameGemstoneChoice } from "@/lib/catalog/gemstone-sele
 import { publicRingPackageNames, type PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { retailCarePlanCode, retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { studioEstimateSchema, studioRingSchema, type StudioRing } from "@/lib/catalog/studio-retail";
-import { initialStudioConfiguration, restoredStudioStones, seedStudioStones, studioStoneChoices,
+import { initialStudioConfiguration, initialStudioStones, restoredStudioStones, studioStoneChoices,
   type StudioConfigurationSnapshot, type StudioDesignStone } from "@/lib/catalog/studio-draft";
 import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
 import { studioPriceBreakdown, type PriceLine } from "@/lib/catalog/studio-pricing";
@@ -75,7 +75,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const [variantId, setVariantId] = useState(initial.variantId);
   const [targetSize, setTargetSize] = useState(initial.size);
   const [personalizationPackage, setPackage] = useState(initial.package);
-  const [stones, setStones] = useState<StudioDesignStone[]>(() => restored ? restoredStudioStones(restored.stones) : seedStudioStones(seed));
+  const [stones, setStones] = useState<StudioDesignStone[]>(() => restored ? restoredStudioStones(restored.stones) : initialStudioStones(ring, seed));
   const [browsingSlot, setBrowsingSlot] = useState(stones[0]?.slotNumber);
   const [browsingCategory, setBrowsingCategory] = useState<StudioGemstoneCategory>(stones[0]?.kind ?? "standard");
   const [adjustmentNote, setAdjustmentNote] = useState("");

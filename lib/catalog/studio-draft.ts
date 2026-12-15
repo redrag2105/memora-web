@@ -92,6 +92,11 @@ export function seedStudioStones(seed?: CartDesignSeed): DesignStone[] {
     seed?.standard ? [{ kind: "standard", ...seed.standard }] : []);
 }
 
+export function initialStudioStones(ring: StudioRing, seed?: CartDesignSeed): DesignStone[] {
+  if (seed) return seedStudioStones(seed);
+  return ring.defaultStones?.map((stone) => ({ kind: "standard", ...stone })) ?? [];
+}
+
 export function restoredStudioStones(stones: StudioConfigurationSnapshot["stones"]): StudioDesignStone[] {
   return stones.map(({ optionId, slotNumber, certifiedGemstoneId, priceVersionId }) => certifiedGemstoneId && priceVersionId
     ? { kind: "certified", id: certifiedGemstoneId, optionId, slotNumber, priceVersionId } : { kind: "standard", optionId, slotNumber });
@@ -108,8 +113,9 @@ export function initialStudioConfiguration(ring: StudioRing, seed?: CartDesignSe
   const variant = ring.defaultVariantId === undefined ? ring.variants[0] : ring.variants.find(({ id }) => id === ring.defaultVariantId);
   return {
     variantId: seed?.variantId ?? variant?.id ?? "", size: String(seed?.targetSize ?? variant?.standardSize ?? ""),
-    package: seed?.personalizationPackage ?? (ring.packages.includes("NONE") ? "NONE" : ring.packages[0]),
-    stones: studioStoneChoices(seedStudioStones(seed)),
+    package: seed?.personalizationPackage ?? (ring.defaultPackage && ring.packages.includes(ring.defaultPackage)
+      ? ring.defaultPackage : (ring.packages.includes("NONE") ? "NONE" : ring.packages[0])),
+    stones: studioStoneChoices(initialStudioStones(ring, seed)),
     includeMemory: seed?.memoryEnabled ?? false, includeCare: seed?.carePlan ?? false, styles: {},
   };
 }

@@ -36,7 +36,7 @@ function withoutRing<T>(records: Record<string, T>, id: string) {
 function certificatesFor(selection?: StudioRingProgress["selection"]) {
   return selection ? gemstoneChoices(selection).flatMap(({ certifiedGemstoneId }) => certifiedGemstoneId ? [certifiedGemstoneId] : []) : [];
 }
-export function PublishedRingDesigner(props: { initialRing: StudioRing; collectionHref: string }) {
+export function PublishedRingDesigner(props: { initialRing: StudioRing; collectionHref: string; handoffNotice?: string }) {
   const { owner, generation, checking } = useStudioOwner();
   return <>{checking && <CatalogRouteLoading page="studio" />}
     {owner !== undefined && <div className={checking ? "hidden" : "contents"} inert={checking}>
@@ -44,9 +44,10 @@ export function PublishedRingDesigner(props: { initialRing: StudioRing; collecti
     </div>}</>;
 }
 
-export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner, edit, suspended = false, onReloadSavedDesign }: {
+export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner, edit, suspended = false, onReloadSavedDesign, handoffNotice }: {
   initialRing: StudioRing; collectionHref: string; owner: StudioOwner | null; suspended?: boolean;
   backLabel?: string;
+  handoffNotice?: string;
   edit?: { scope: "guest" | "account"; seed: CartDesignSeed };
   onReloadSavedDesign?: () => void;
 }) {
@@ -59,7 +60,9 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   const [confirmedEdit, setConfirmedEdit] = useState<{ revision: string; configuration: StudioConfigurationSnapshot }>();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [removal, setRemoval] = useState<StudioRemoval>();
-  const [localFeedback, setLocalFeedback] = useState<{ text: string; error?: boolean }>();
+  const [localFeedback, setLocalFeedback] = useState<{ text: string; error?: boolean } | undefined>(
+    handoffNotice ? { text: handoffNotice, error: true } : undefined,
+  );
   const [intent, setIntent] = useState<LeaveIntent>();
   const [leaveError, setLeaveError] = useState<string>();
   const [recovering, setRecovering] = useState(false);

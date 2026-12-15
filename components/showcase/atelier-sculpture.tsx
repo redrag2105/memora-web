@@ -2,10 +2,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { ContactShadows, Environment, Lightformer } from "@react-three/drei";
+import { ContactShadows } from "@react-three/drei";
 import {
-  Color, DirectionalLight, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, PerspectiveCamera,
-  SRGBColorSpace, Texture, type Material,
+  Color, DirectionalLight, Euler, Group, Matrix3, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
+  NeutralToneMapping, PerspectiveCamera, SRGBColorSpace, Texture, Vector3, type Material,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { normalizeRingObject } from "@/components/3d/prepare-ring-model";
@@ -14,17 +14,22 @@ import { inspectStudioEngraving, makeStudioEngraving } from "@/components/3d/stu
 import { bindStudioRelief } from "@/components/3d/studio-engraving-relief";
 import { studioSampleResponse } from "@/lib/catalog/studio-engraving";
 import { gsap } from "@/lib/gsap-setup";
+import { blend, useAtelierEnvironment } from "./atelier-lighting";
 import type { AtelierFinish, AtelierForm, AtelierSelection } from "./atelier-materials";
 
 export type AtelierOrbit = { yaw: number; pitch: number; dragging: boolean; invalidate?: () => void };
+export type AtelierFocus = { kind: "stone" | "engraving"; formId: string; slotNumber?: number };
 
 type SculptureProps = {
   selection: AtelierSelection;
   requested?: AtelierSelection;
   orbit: RefObject<AtelierOrbit>;
+  autoRotate: boolean;
   reduced: boolean;
   theme: "light" | "dark";
-  onReady: (formId: string) => void;
+  focus?: AtelierFocus;
+  onAim: (yaw: number, pitch: number, duration: number) => void;
+  onReady: (formId: string, incoming?: AtelierSelection) => void;
   onModelError: (formId: string) => void;
   onContextLoss: () => void;
   onDetail: (status: string) => void;
@@ -69,6 +74,7 @@ async function loadModel(form: AtelierForm, signal: AbortSignal) {
 }
 
 type Model = Awaited<ReturnType<typeof loadModel>>;
+type Presentation = { asset: Model; incoming?: AtelierSelection };
 
 const alloy = (finish: AtelierFinish) => new Color().setStyle(finish.reflectance, SRGBColorSpace);
 
@@ -83,78 +89,160 @@ function paintMetal(model: Model, finish: AtelierFinish) {
 }
 
 function fitCamera(camera: PerspectiveCamera, width: number, height: number) {
-  camera.zoom = Math.min(1.22, width / Math.max(height, 1) * 1.08);
+  camera.zoom = Math.min(1.30, width / Math.max(height, 1) * 1.08);
   camera.updateProjectionMatrix();
 }
 
 const settleEase = "power3.out";
 
-function Ring({ selection, requested, orbit, reduced, theme, onReady, onModelError, onContextLoss, onDetail, onInvalidate }: SculptureProps) {
+const studioColor = {
+  key: [new Color("#fffaf0"), new Color("#ffe7ca")],
+  rim: [new Color("#f1f7ff"), new Color("#a6ccfa")],
+  shadow: [new Color("#625c5a"), new Color("#090f1b")],
+} as const;
+
+function engravingNormal(surface: NonNullable<ReturnType<typeof inspectStudioEngraving>["surface"]>) {
+  const { mesh, center } = surface;
+  const uv = mesh.geometry.getAttribute("uv");
+  const normals = mesh.geometry.getAttribute("normal");
+  if (!normals) return;
+  let nearest = 0, distance = Infinity;
+  for (let index = 0; index < uv.count; index += 1) {
+    const next = (uv.getX(index) - center[0]) ** 2 + (uv.getY(index) - center[1]) ** 2;
+    if (next < distance) { nearest = index; distance = next; }
+  }
+  return new Vector3().fromBufferAttribute(normals, nearest).applyNormalMatrix(new Matrix3().getNormalMatrix(mesh.matrixWorld));
+}
+
+function aimOrbit(direction: Vector3, { yaw, pitch }: AtelierOrbit) {
+  const aim = { yaw, pitch };
+  const rotation = new Euler(0, 0, 0, "YXZ");
+  const trial = new Vector3();
+  let best = trial.copy(direction).applyEuler(rotation.set(pitch, yaw, 0)).z;
+  for (let x = -.6; x <= .6; x += .04) {
+    for (let delta = -1.35; delta <= 1.35; delta += .045) {
+      const y = yaw + delta;
+      const facing = trial.copy(direction).applyEuler(rotation.set(x, y, 0)).z;
+      const score = facing - .09 * ((x - pitch) ** 2 + delta ** 2);
+      if (score > best) { best = score; aim.yaw = y; aim.pitch = x; }
+    }
+  }
+  return aim;
+}
+
+function Ring({ selection, requested, orbit, autoRotate, reduced, theme, focus, onAim, onReady, onModelError, onContextLoss, onDetail, onInvalidate }: SculptureProps) {
   const { invalidate, size, gl, camera, scene } = useThree();
   const userView = useRef<Group>(null);
-  const heroView = useRef<Group>(null);
   const product = useRef<Group>(null);
   const sweep = useRef<DirectionalLight>(null);
   const key = useRef<DirectionalLight>(null);
+  const rim = useRef<DirectionalLight>(null);
+  const rake = useRef<DirectionalLight>(null);
+  const shadow = useRef<Group>(null);
   const gemLight = useRef<DirectionalLight>(null);
-  const cache = useRef(new Map<string, Promise<Model>>());
-  const [asset, setAsset] = useState<Model>();
-  const painted = useRef<Model | undefined>(undefined);
+  const cache = useRef(new Map<string, { model: Promise<Model>; controller: AbortController }>());
+  const [presentation, setPresentation] = useState<Presentation>();
+  const committed = useRef<Presentation | undefined>(undefined);
+  const painted = useRef<Presentation | undefined>(undefined);
+  const angularSpeed = useRef(0);
+  const asset = presentation?.asset;
   const target = requested?.form ?? selection.form;
-  const shown = requested?.form.templateId === asset?.form.templateId && requested ? requested : selection;
-  const artworkSurface = useRef<{ mesh: Mesh; base: Material } | undefined>(undefined);
-  const light = useRef({ studio: 1 });
+  const shown = requested && presentation?.incoming === requested ? requested : selection;
+  const artworkSurface = useRef<{ mesh: Mesh; base: MeshStandardMaterial } | undefined>(undefined);
+  const light = useRef({ studio: 1, night: theme === "dark" ? 1 : 0 });
+  const { environment, shade } = useAtelierEnvironment();
 
   useEffect(() => {
     const models = cache.current;
-    return () => { models.forEach((model) => void model.then(({ dispose }) => dispose(), () => undefined)); models.clear(); };
+    return () => {
+      models.forEach(({ model, controller }) => {
+        controller.abort();
+        void model.then(({ dispose }) => dispose(), () => undefined);
+      });
+      models.clear();
+    };
   }, []);
 
   // Studio level: the environment, key and rim follow one value so a change of form can dim
   // the room, swap the piece in the low light and bring the light back across it.
   const applyStudio = (value: number) => {
     light.current.studio = value;
-    scene.environmentIntensity = value;
-    if (key.current) key.current.intensity = 1.25 * value;
+    const t = light.current.night;
+    scene.environmentIntensity = blend(1.07, 1.10, t) * value;
+    gl.toneMappingExposure = blend(1.02, 1.06, t);
+    if (key.current) {
+      key.current.color.lerpColors(...studioColor.key, t);
+      key.current.position.set(blend(-3.8, -2.8, t), blend(3.8, 5.2, t), blend(4.1, 3.1, t));
+      key.current.intensity = blend(1.1, 1.53, t) * value;
+    }
+    if (rim.current) {
+      rim.current.color.lerpColors(...studioColor.rim, t);
+      rim.current.position.set(4, blend(2.3, 1.8, t), blend(-2.8, -4.4, t));
+      rim.current.intensity = blend(.66, 1.38, t) * value;
+    }
+    if (product.current) {
+      const retreat = 1 - value;
+      product.current.position.y = -.13 * retreat;
+      product.current.scale.setScalar(1 - .036 * retreat);
+    }
+    const plane = shadow.current?.children[0];
+    if (plane instanceof Mesh && plane.material instanceof MeshBasicMaterial) {
+      plane.material.color.lerpColors(...studioColor.shadow, t);
+      plane.material.opacity = blend(.22, .37, t) * blend(.45, 1, value);
+    }
     invalidate();
   };
 
+  useLayoutEffect(() => {
+    const apply = () => { shade(light.current.night); applyStudio(light.current.studio); };
+    const night = theme === "dark" ? 1 : 0;
+    if (reduced || light.current.night === night) { light.current.night = night; apply(); return; }
+    const transition = gsap.to(light.current, { night, duration: .6, ease: "power2.inOut", onUpdate: apply });
+    return () => { transition.kill(); };
+    // The shared stage lights and probe live in refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [theme, reduced]);
+
   useEffect(() => {
-    if (asset?.form.templateId === target.templateId) {
-      // A request withdrawn mid-dim returns the room to full light.
-      if (light.current.studio >= 1) return;
-      const restore = gsap.to(light.current, { studio: 1, duration: .6, ease: "power2.out", onUpdate: () => applyStudio(light.current.studio) });
-      if (product.current) gsap.to(product.current.scale, { x: 1, y: 1, z: 1, duration: .6, ease: settleEase });
-      return () => { restore.kill(); };
+    const alreadyShown = asset?.form.templateId === target.templateId && (!requested || presentation?.incoming === requested);
+    if (alreadyShown && presentation?.incoming === selection && committed.current !== presentation) {
+      committed.current = presentation;
+      return;
     }
+    // A superseded request restores the current piece while waiting for the next model.
+    const restore = light.current.studio < 1 && gsap.to(light.current, {
+      studio: 1, duration: reduced ? 0 : .42, ease: "power2.out", overwrite: "auto", onUpdate: () => applyStudio(light.current.studio),
+    });
+    if (alreadyShown) return () => { if (restore) restore.kill(); };
     const models = cache.current;
     let pending = models.get(target.templateId);
     if (!pending) {
-      pending = loadModel(target, AbortSignal.timeout(16000));
-      models.set(target.templateId, pending);
-      pending.catch(() => models.delete(target.templateId));
+      const controller = new AbortController();
+      const entry = { controller, model: loadModel(target, AbortSignal.any([controller.signal, AbortSignal.timeout(16000)])) };
+      pending = entry;
+      models.set(target.templateId, entry);
+      void entry.model.catch(() => { if (models.get(target.templateId) === entry) models.delete(target.templateId); });
     }
     let live = true;
-    const dim = asset && !reduced
-      ? gsap.to(light.current, { studio: .32, duration: .42, ease: "power2.inOut", onUpdate: () => applyStudio(light.current.studio) })
-      : undefined;
-    if (asset && product.current && !reduced) gsap.to(product.current.scale, { x: .985, y: .985, z: .985, duration: .42, ease: "power2.inOut" });
-    void pending.then((model) => {
+    let dim: gsap.core.Tween | undefined;
+    void pending.model.then((model) => {
       if (!live) return;
-      const swap = () => { if (live) setAsset(model); };
-      if (dim?.isActive()) dim.eventCallback("onComplete", swap);
-      else swap();
+      const swap = () => { if (live) setPresentation({ asset: model, incoming: requested }); };
+      if (!asset || reduced) { swap(); return; }
+      dim = gsap.to(light.current, {
+        studio: .24, duration: .29, ease: "power2.inOut", overwrite: "auto",
+        onUpdate: () => applyStudio(light.current.studio), onComplete: swap,
+      });
     }, () => { if (live) onModelError(target.templateId); });
-    return () => { live = false; dim?.kill(); };
+    return () => { live = false; dim?.kill(); if (restore) restore.kill(); };
     // applyStudio only writes refs and the scene; the effect follows the requested form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, onModelError, reduced]);
+  }, [target, requested, onModelError, reduced]);
 
-  useEffect(() => {
-    if (!asset) return;
-    const frame = requestAnimationFrame(() => onReady(asset.form.templateId));
-    return () => cancelAnimationFrame(frame);
-  }, [asset, onReady]);
+  useLayoutEffect(() => {
+    if (!presentation) return;
+    onReady(presentation.asset.form.templateId, presentation.incoming);
+  }, [presentation, onReady]);
 
   useEffect(() => {
     const canvas = gl.domElement;
@@ -173,54 +261,89 @@ function Ring({ selection, requested, orbit, reduced, theme, onReady, onModelErr
     invalidate();
   }, [camera, size.width, size.height, invalidate]);
 
-  useFrame(() => {
-    const { pitch, yaw } = orbit.current;
-    userView.current?.rotation.set(pitch, yaw, 0, "YXZ");
+  useEffect(() => { invalidate(); }, [autoRotate, invalidate]);
+  useFrame((_, delta) => {
+    const view = orbit.current;
+    if (autoRotate && !view.dragging) {
+      const elapsed = Math.min(delta, .045);
+      angularSpeed.current = blend(angularSpeed.current, .49, 1 - Math.exp(-4 * elapsed));
+      view.yaw += angularSpeed.current * elapsed;
+      invalidate();
+    } else {
+      angularSpeed.current = 0;
+    }
+    userView.current?.rotation.set(view.pitch, view.yaw, 0, "YXZ");
   });
+
+  useEffect(() => {
+    const view = userView.current;
+    if (!focus || !asset || asset.form.templateId !== focus.formId || !view || reduced || orbit.current.dragging) return;
+    view.rotation.set(orbit.current.pitch, orbit.current.yaw, 0, "YXZ");
+    view.updateWorldMatrix(true, true);
+    let direction: Vector3 | undefined;
+    if (focus.kind === "stone" && focus.slotNumber !== undefined) {
+      const slot = asset.gems.slots.get(focus.slotNumber);
+      direction = slot?.anchor.getWorldPosition(new Vector3()).sub(view.getWorldPosition(new Vector3())).normalize();
+    } else if (focus.kind === "engraving" && shown.package !== "NONE") {
+      const kind = shown.package === "FINGERPRINT" ? "fingerprint" : "soundwave";
+      const { surface } = inspectStudioEngraving(asset.scene, asset.form.templateCode, kind, asset.form.ring.engravingAnchor ?? undefined);
+      if (surface) direction = engravingNormal(surface);
+    }
+    if (!direction?.lengthSq()) return;
+    direction.transformDirection(view.matrixWorld.clone().invert());
+    const aim = aimOrbit(direction, orbit.current);
+    onAim(aim.yaw, aim.pitch, focus.kind === "stone" ? .62 : .78);
+  }, [asset, focus, onAim, orbit, reduced, shown.package]);
 
   // Reveal and Material Sweep. A new form arrives in the dimmed studio and the light returns
   // with a soft sweep across it; a new metal blends its color under the same sweep.
   const { finish } = shown;
   useLayoutEffect(() => {
-    if (!asset || !sweep.current || !product.current) return;
-    const beam = sweep.current, model = product.current;
+    if (!asset || !sweep.current) return;
+    const beam = sweep.current;
     const color = alloy(finish);
-    const changedForm = painted.current !== asset;
-    painted.current = asset;
-    if (changedForm || reduced) paintMetal(asset, finish);
+    const arriving = painted.current !== presentation;
+    painted.current = presentation;
+    if (arriving || reduced) paintMetal(asset, finish);
     if (reduced) {
-      model.scale.setScalar(1);
-      model.rotation.y = 0;
       beam.intensity = 0;
       applyStudio(1);
       return;
     }
-    const starts = Array.from(asset.metal.keys(), (material) => ({ material, color: material.color.clone() }));
+    const starts = Array.from(asset.metal, ([material, offset]) => ({
+      material, color: material.color.clone(), roughness: material.roughness, target: finish.roughness + offset,
+    }));
     beam.color.set(finish.reflection);
     const phase = { t: 0 };
     const timeline = gsap.timeline();
-    if (changedForm) {
-      model.scale.setScalar(.965);
-      model.rotation.y = -.34;
-      timeline.to(model.scale, { x: 1, y: 1, z: 1, duration: 1.15, ease: settleEase }, 0)
-        .to(model.rotation, { y: 0, duration: 1.3, ease: settleEase }, 0)
-        .to(light.current, { studio: 1, duration: 1.05, ease: "power2.out", onUpdate: () => applyStudio(light.current.studio) }, .08);
+    if (light.current.studio < 1) {
+      timeline.to(light.current, { studio: 1, duration: .79, ease: settleEase, onUpdate: () => applyStudio(light.current.studio) }, 0);
     }
-    timeline.to(phase, { t: 1, duration: changedForm ? 1.1 : .82, ease: "power2.inOut", onUpdate: () => {
+    timeline.to(phase, { t: 1, duration: arriving ? .88 : .73, ease: "power2.inOut", onUpdate: () => {
       const t = phase.t;
-      if (!changedForm) for (const start of starts) start.material.color.lerpColors(start.color, color, t);
+      if (!arriving) {
+        for (const start of starts) {
+          start.material.color.lerpColors(start.color, color, t);
+          start.material.roughness = blend(start.roughness, start.target, t);
+        }
+      }
+      const activeRelief = artworkSurface.current;
+      if (activeRelief?.mesh.material instanceof MeshStandardMaterial) {
+        activeRelief.mesh.material.color.copy(activeRelief.base.color);
+        activeRelief.mesh.material.roughness = activeRelief.base.roughness;
+      }
       beam.position.x = -3.8 + t * 7.6;
-      beam.intensity = Math.sin(Math.PI * t) * (changedForm ? 1.05 : 1.35);
+      beam.intensity = Math.sin(Math.PI * t) * (arriving ? 1.05 : .94);
       invalidate();
-    } }, changedForm ? .12 : 0);
-    return () => { timeline.kill(); };
+    } }, arriving ? .04 : 0);
+    return () => { timeline.kill(); beam.intensity = 0; };
     // applyStudio only writes refs and the scene.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asset, finish, reduced, invalidate]);
+  }, [asset, presentation, finish, reduced, invalidate]);
 
   // Facet Reveal: a new stone settles into its seat while a small accent light catches it.
   const { stones } = shown;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!asset || !gemLight.current) return;
     const accent = gemLight.current;
     const shownStones = stones.map((stone) => {
@@ -237,25 +360,23 @@ function Ring({ selection, requested, orbit, reduced, theme, onReady, onModelErr
     const tweens: gsap.core.Animation[] = [];
     if (!reduced && stones.length > 0) {
       const phase = { t: 0 };
-      tweens.push(gsap.to(phase, { t: 1, duration: .95, ease: "sine.inOut", onUpdate: () => {
-        accent.intensity = .3 + 1.5 * Math.sin(phase.t * Math.PI);
+      tweens.push(gsap.to(phase, { t: 1, duration: .68, ease: "sine.inOut", onUpdate: () => {
+        accent.intensity = .3 + 1.05 * Math.sin(phase.t * Math.PI);
         accent.position.x = .8 - 1.6 * phase.t;
         invalidate();
       } }));
       for (const { mesh } of shownStones) {
         if (!mesh || !(mesh.material instanceof MeshStandardMaterial)) continue;
         const material = mesh.material;
-        mesh.scale.setScalar(.84);
-        material.envMapIntensity = .5;
-        tweens.push(gsap.to(mesh.scale, { x: 1, y: 1, z: 1, duration: .7, ease: settleEase }),
-          gsap.to(material, { envMapIntensity: 2.3, duration: .9, ease: "power2.out", onUpdate: invalidate }));
+        material.envMapIntensity = 1.5;
+        tweens.push(gsap.to(material, { envMapIntensity: 2.3, duration: .63, ease: "power2.out", onUpdate: invalidate }));
       }
     }
     invalidate();
     return () => {
       tweens.forEach((tween) => tween.kill());
       accent.intensity = .3;
-      shownStones.forEach(({ result, mesh }) => { mesh?.scale.setScalar(1); result.clear?.(); });
+      shownStones.forEach(({ result }) => result.clear?.());
       invalidate();
     };
   }, [asset, stones, reduced, invalidate, onDetail]);
@@ -263,13 +384,8 @@ function Ring({ selection, requested, orbit, reduced, theme, onReady, onModelErr
   // Engraving: the face turns toward the viewer and the sample artwork is drawn across it.
   const packageChoice = shown.package;
   useEffect(() => {
-    if (!asset || !heroView.current) return;
-    const view = heroView.current;
-    if (packageChoice === "NONE") {
-      if (reduced) { view.rotation.x = 0; invalidate(); return; }
-      const settle = gsap.to(view.rotation, { x: 0, duration: .7, ease: settleEase, onUpdate: invalidate });
-      return () => { settle.kill(); };
-    }
+    if (!asset || packageChoice === "NONE") return;
+    const beam = rake.current;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]);
     const kind = packageChoice === "FINGERPRINT" ? "fingerprint" : "soundwave";
@@ -278,8 +394,6 @@ function Ring({ selection, requested, orbit, reduced, theme, onReady, onModelErr
     if (!surface) { onDetail("The sample artwork is unavailable for this surface."); return; }
     let clear: (() => void) | undefined;
     const tweens: gsap.core.Animation[] = [];
-    if (!reduced) tweens.push(gsap.to(view.rotation, { x: .23, duration: .85, ease: settleEase, onUpdate: invalidate }));
-    else view.rotation.x = .23;
     void fetch(`/api/engraving-examples/${kind}?sample=${sample}`, { signal }).then(async (response) => {
       if (!response.ok) throw new Error("Sample unavailable");
       const { sampleSvg } = studioSampleResponse.parse(await response.json());
@@ -288,17 +402,18 @@ function Ring({ selection, requested, orbit, reduced, theme, onReady, onModelErr
       if (signal.aborted) { artwork.dispose(); return; }
       const base = surface.mesh.material;
       const relief = bindStudioRelief(surface.mesh);
-      if (!relief || Array.isArray(base)) { artwork.dispose(); throw new Error("Sample material unavailable"); }
+      if (!relief || !(base instanceof MeshStandardMaterial)) { artwork.dispose(); throw new Error("Sample material unavailable"); }
       artworkSurface.current = { mesh: surface.mesh, base };
       relief.apply(artwork.texture, artwork.depthUv);
-      const edge = { value: surface.bounds[0] - .03 };
+      const edge = { value: surface.bounds[0] - .03, phase: 0 };
       const finalEdge = surface.bounds[2] + .04;
       const contrast = kind === "fingerprint" ? .35 : .43;
       if (reduced) relief.reveal(finalEdge, contrast);
       else {
         relief.reveal(edge.value, contrast);
-        tweens.push(gsap.to(edge, { value: finalEdge, duration: kind === "fingerprint" ? 1.05 : .9, ease: "power2.inOut", onUpdate: () => {
+        tweens.push(gsap.to(edge, { value: finalEdge, phase: 1, duration: .86, ease: "power2.inOut", onUpdate: () => {
           relief.reveal(edge.value, contrast);
+          if (beam) beam.intensity = .83 * Math.sin(Math.PI * edge.phase);
           invalidate();
         } }));
       }
@@ -309,40 +424,25 @@ function Ring({ selection, requested, orbit, reduced, theme, onReady, onModelErr
       controller.abort();
       tweens.forEach((tween) => tween.kill());
       clear?.();
+      if (beam) beam.intensity = 0;
       invalidate();
     };
   }, [asset, packageChoice, reduced, onDetail, invalidate]);
 
   return <>
-    {/* A jewellery studio: one large warm softbox, an overhead strip, a cool rim and a broad
-        back light, with the dark room itself as negative fill so polished metal keeps its depth. */}
-    <Environment resolution={256} frames={1}>
-      <color attach="background" args={["#5d6168"]} />
-      <Lightformer form="rect" intensity={2.4} position={[-3, 2.2, 3.4]} target={[0, 0, 0]} scale={[7, 5, 1]} color="#fff3e4" />
-      <Lightformer form="rect" intensity={3} position={[0, 5.2, .4]} target={[0, 0, 0]} scale={[8, 1.1, 1]} color="#ffffff" />
-      <Lightformer form="rect" intensity={2.2} position={[4, 1.1, -2.4]} target={[0, 0, 0]} scale={[1.2, 5.6, 1]} color="#dce8fb" />
-      <Lightformer form="rect" intensity={1.25} position={[0, 1.2, -5]} target={[0, 0, 0]} scale={[10, 3.6, 1]} color="#f1f2f4" />
-      <Lightformer form="rect" intensity={1.5} position={[0, -4, .6]} target={[0, 0, 0]} scale={[9, 4, 1]} color="#efe6da" />
-      <Lightformer form="rect" intensity={1.1} position={[3.4, -.6, 3.2]} target={[0, 0, 0]} scale={[3.2, 3.4, 1]} color="#fbf4ea" />
-      <Lightformer form="rect" intensity={.9} position={[-4.6, -.3, -1.4]} target={[0, 0, 0]} scale={[2, 4.8, 1]} color="#f4ebe0" />
-      {/* Negative fill: two dark flags keep a defined edge on the polished faces. */}
-      <Lightformer form="rect" intensity={1} position={[-4.2, 1.6, 1.2]} target={[0, 0, 0]} scale={[1.1, 3.6, 1]} color="#14181d" />
-      <Lightformer form="rect" intensity={1} position={[2.6, 3.4, 3.6]} target={[0, 0, 0]} scale={[2.6, .45, 1]} color="#14181d" />
-    </Environment>
-    <directionalLight ref={key} color="#fff1df" intensity={1.25} position={[-3.2, 4.4, 4]} />
-    <directionalLight color="#d9e6ff" intensity={.9} position={[3.6, 1.6, -3.4]} />
+    {environment}
+    <directionalLight ref={key} color="#fff9f0" intensity={.94} position={[-3.2, 4.4, 4]} />
+    <directionalLight ref={rim} color="#edf3ff" intensity={.46} position={[3.6, 1.6, -3.4]} />
     <directionalLight ref={sweep} intensity={0} position={[-3.8, 1.8, 3.4]} />
+    <directionalLight ref={rake} color="#ffe7c5" intensity={0} position={[-4.1, 1.4, 2.2]} />
     <directionalLight ref={gemLight} color="#f3f8ff" intensity={.3} position={[.8, 3.4, 4.2]} />
-    <group ref={userView} position={[0, -.08, 0]}>
-      <group ref={heroView}>
-        <group rotation={[.71, -.37, -.24]}>
-          <group ref={product}>{asset && <primitive object={asset.scene} dispose={null} />}</group>
-        </group>
+    <group ref={userView} position={[0, size.width > 500 ? -.22 : -.08, 0]}>
+      <group rotation={[.71, -.37, -.24]}>
+        <group ref={product}>{asset && <primitive object={asset.scene} dispose={null} />}</group>
       </group>
     </group>
-    {/* Daylight casts a soft grey ground shadow; the night studio a deeper one under the top light. */}
-    <ContactShadows position={[0, -1.62, 0]} scale={7.5} far={3.4} blur={3.1} resolution={512}
-      opacity={theme === "dark" ? .62 : .26} color={theme === "dark" ? "#000000" : "#2a3542"} />
+    <ContactShadows ref={shadow} position={[0, -1.35, 0]} scale={3.4} far={2.9} blur={4.5} resolution={256}
+      opacity={.18} color="#171717" />
   </>;
 }
 

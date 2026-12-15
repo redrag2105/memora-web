@@ -74,7 +74,6 @@ export const PROMO_FOOTER = {
   tagline: "Every ring holds a memory.",
   links: [
     { label: "Collection", href: "#capabilities" },
-    { label: "Journey", href: "#journey" },
     { label: "Memory", href: "#memory" },
     { label: "Atelier", href: "#atelier" },
     { label: "Biometric privacy", href: "/privacy/biometrics" },

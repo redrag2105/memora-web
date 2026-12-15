@@ -42,6 +42,8 @@ export const studioRingSchema = studioAssetSchema.partial().extend({
   name: z.string(),
   chapter: studioChapterSchema.optional(),
   defaultVariantId: z.uuid().nullable().optional(),
+  defaultPackage: publicRingPackageSchema.optional(),
+  defaultStones: z.array(z.object({ optionId: z.uuid(), slotNumber: z.int().nonnegative() })).max(gemstoneLimit).optional(),
   variants: z.array(z.object({
     id: z.uuid(),
     materialName: z.string(),

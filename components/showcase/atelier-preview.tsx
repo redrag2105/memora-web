@@ -2,47 +2,45 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { ArrowRight, ArrowUpRight, AudioWaveform, Ban, Fingerprint, Moon, RotateCcw, Rotate3D, Shuffle, Sparkles, Sun } from "lucide-react";
-import {
-  useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode,
-} from "react";
+import { ArrowRight, ArrowUp, ArrowUpRight, Moon, Pause, Play, RotateCcw, Rotate3D, Shuffle, Sparkle, Sun } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { gemstoneSwatchColor } from "@/lib/catalog/gemstone-preview";
 import { reducedMotionQuery } from "@/lib/motion";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { RingCanvasErrorBoundary } from "./ring-canvas-error-boundary";
-import { atelierConcepts, realizeConcept, stoneLabel, surpriseConcept, type AtelierConcept } from "./atelier-concepts";
+import { atelierConcepts, realizeConcept, stoneLabel, surpriseConcept } from "./atelier-concepts";
+import { observeAtelierCurtain } from "./atelier-curtain";
 import {
   allowsAtelierPackage, atelierForms, atelierGemstones, atelierPackageLabel, atelierPackages, atelierPoster, gemstoneFinish,
   readAtelierForm, reconcileAtelier, rememberAtelierSelection, restoreAtelierSelection,
   type AtelierFinish, type AtelierForm, type AtelierPackage, type AtelierSelection, type AtelierStone,
 } from "./atelier-materials";
-import type { AtelierOrbit } from "./atelier-sculpture";
+import type { AtelierFocus, AtelierOrbit } from "./atelier-sculpture";
 import styles from "./atelier-preview.module.css";
 
 const Sculpture = dynamic(() => import("./atelier-sculpture"), { ssr: false });
 const limitPitch = gsap.utils.clamp(-.64, .64);
 const fullTurn = 2 * Math.PI;
-const tabs = ["metal", "gemstone", "engraving"] as const;
-type Tab = typeof tabs[number];
-const tabLabel: Record<Tab, string> = { metal: "Metal", gemstone: "Gemstone", engraving: "Engraving" };
-const engravingIcon: Record<AtelierPackage, ReactNode> = {
-  NONE: <Ban size={19} strokeWidth={1.4} aria-hidden />,
-  FINGERPRINT: <Fingerprint size={21} strokeWidth={1.4} aria-hidden />,
-  SOUNDWAVE: <AudioWaveform size={21} strokeWidth={1.4} aria-hidden />,
-};
-
-const stoneName = (stone: Pick<AtelierStone, "name">) => stoneLabel(stone).replace("Lab-Grown Diamond", "Lab diamond").replace("Blue Sapphire", "Sapphire");
+const tools = ["metal", "stone", "engraving"] as const;
+type Tool = typeof tools[number];
+const toolLabel = { metal: "Metal", stone: "Stone", engraving: "Engraving" } as const;
+const markAsset = { NONE: "mark-blank", FINGERPRINT: "mark-fingerprint", SOUNDWAVE: "mark-soundwave" } as const;
+const dockHover = "(any-hover: hover) and (any-pointer: fine)";
 const themeKey = "memora.atelier.theme";
 type Theme = "light" | "dark";
-
 type Drag = { id: number; x: number; y: number; time: number; vx: number; vy: number; intent: boolean };
 type Proposal = { selection: AtelierSelection; message: string; confirm: string };
-type Offer = { concept: AtelierConcept; base: AtelierSelection };
+type Pending = { selection: AtelierSelection; concept: string };
+type Idea = { concept: { key: string }; base: AtelierSelection };
 
-const stoneKey = (stones: AtelierStone[]) => stones.map(({ slotNumber, name }) => `${slotNumber}:${name}`).toSorted().join();
-const sameDesign = (a: AtelierSelection, b: AtelierSelection) => a.form.templateId === b.form.templateId &&
-  a.finish.key === b.finish.key && a.package === b.package && stoneKey(a.stones) === stoneKey(b.stones);
+const stoneName = (stone: Pick<AtelierStone, "name">) => stoneLabel(stone).replace("Lab-Grown Diamond", "Lab diamond");
+
+function studioHref({ form, finish, package: pack, stones }: AtelierSelection) {
+  const options = new URLSearchParams({ variant: finish.variantId, package: pack });
+  if (stones.length) options.set("stones", stones.map(({ slotNumber, optionId }) => `${slotNumber}:${optionId}`).join(","));
+  return `/design/${form.templateId}?${options}`;
+}
 
 /** A cut stone seen from above: a table, star and kite facets over the stone's own color. */
 function GemGlyph({ color, oval }: { color: string; oval: boolean }) {
@@ -64,9 +62,12 @@ function GemGlyph({ color, oval }: { color: string; oval: boolean }) {
         <stop offset=".55" stopColor="#0b1928" stopOpacity="0" /><stop offset="1" stopColor="#0b1928" stopOpacity=".42" />
       </radialGradient>
     </defs>
-    <g transform={oval ? "translate(20 20) scale(.8 1) translate(-20 -20)" : undefined}>
+    <g transform={oval ? "translate(20 20) rotate(-18) scale(.76 1) translate(-20 -20)" : undefined}>
       <circle cx="20" cy="20" r="17" fill={color} />
       <circle cx="20" cy="20" r="17" fill={`url(#${id}-depth)`} />
+      {Array.from({ length: 8 }, (_, index) => <polygon key={index}
+        points={[point(8.4, index, 8), point(17, index, 8, .5), point(8.4, index + 1, 8)].join(" ")}
+        fill={index % 3 === 1 ? "#10263d" : "#f1f8ff"} opacity={[.26, .29, .52, .12, .17, .32, .43, .14][index]} />)}
       <polygon points={table} fill="#ffffff" fillOpacity=".18" stroke="#33465a" strokeOpacity=".32" strokeWidth=".7" />
       <path d={facets} fill="none" stroke="#33465a" strokeOpacity=".3" strokeWidth=".7" strokeLinejoin="round" />
       <path d={facets} fill="none" stroke="#fff" strokeOpacity=".55" strokeWidth=".45" strokeLinejoin="round" />
@@ -76,23 +77,82 @@ function GemGlyph({ color, oval }: { color: string; oval: boolean }) {
   </svg>;
 }
 
+function SurfaceSample({ asset }: { asset: string }) {
+  return <Image src={`/showcase/atelier/${asset}.webp`} alt="" width={192} height={192} unoptimized className={styles.sample} />;
+}
+
+function StoneSample({ stone }: { stone?: AtelierStone }) {
+  return stone
+    ? <GemGlyph color={gemstoneSwatchColor(stone.color) ?? "#c9d4df"} oval={/oval/i.test(stone.shape ?? stone.name)} />
+    : <span className={styles.emptySeat} aria-hidden />;
+}
+
+function PromptLine({ text, animate, reduced }: { text: string; animate: boolean; reduced: boolean }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  const typed = useRef<HTMLSpanElement>(null);
+  const remaining = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const row = line.current;
+    const visible = typed.current;
+    const hidden = remaining.current;
+    if (!animate || reduced || !row || !visible || !hidden) return;
+    const progress = { count: 0 };
+    let lastCount = -1;
+    const write = () => {
+      const count = Math.floor(progress.count);
+      if (count === lastCount) return;
+      // The invisible suffix keeps the final line breaks while the prompt is typed.
+      visible.textContent = text.slice(0, count);
+      hidden.textContent = text.slice(count);
+      lastCount = count;
+    };
+    const finish = () => {
+      row.removeAttribute("data-typing");
+      visible.textContent = text;
+      hidden.textContent = "";
+    };
+    row.setAttribute("data-typing", "");
+    write();
+    const typing = gsap.to(progress, {
+      count: text.length, duration: gsap.utils.clamp(.62, 1.15, text.length * .012),
+      ease: "none", onUpdate: write, onComplete: finish,
+    });
+    return () => { typing.kill(); finish(); };
+  }, [animate, reduced, text]);
+
+  return <p className={styles.promptLine} ref={line} aria-hidden="true">
+    <span className={styles.promptTyped} ref={typed}>{text}</span>
+    <span className={styles.promptRemaining} ref={remaining} />
+  </p>;
+}
+
 export function AtelierPreview() {
   const section = useRef<HTMLElement>(null);
+  const room = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
+  const sculpture = useRef<HTMLDivElement>(null);
   const orbit = useRef<AtelierOrbit>({ yaw: 0, pitch: 0, dragging: false });
   const drag = useRef<Drag | undefined>(undefined);
   const inertia = useRef<gsap.core.Tween | undefined>(undefined);
-  const pendingForm = useRef<AtelierSelection | undefined>(undefined);
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const pending = useRef<Pending | undefined>(undefined);
+  const toolRefs = useRef<Partial<Record<Tool, HTMLButtonElement | null>>>({});
+  const hoveredTool = useRef<Tool | undefined>(undefined);
+  const seenPrompts = useRef(new Set<string>());
   const [near, setNear] = useState(false);
   const [canRender, setCanRender] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [autoRotate, setAutoRotate] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [forms, setForms] = useState<AtelierForm[]>();
   const [selection, setSelection] = useState<AtelierSelection>();
-  const [requested, setRequested] = useState<AtelierSelection>();
+  const [request, setRequest] = useState<Pending>();
   const [conceptKey, setConceptKey] = useState<string>();
   const [draftKey, setDraftKey] = useState<string>();
-  const [tab, setTab] = useState<Tab>("metal");
+  const [typePrompt, setTypePrompt] = useState(false);
+  const [tool, setTool] = useState<Tool>();
   const [seat, setSeat] = useState<number>();
+  const [focus, setFocus] = useState<AtelierFocus>();
   const [proposal, setProposal] = useState<Proposal>();
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -102,36 +162,62 @@ export function AtelierPreview() {
   const baseId = useId();
   const onInvalidate = useCallback((invalidate?: () => void) => { orbit.current.invalidate = invalidate; }, []);
 
-  const onReady = useCallback((formId: string) => {
-    const next = pendingForm.current;
-    if (next?.form.templateId === formId) {
-      setSelection(next);
-      pendingForm.current = undefined;
-      setRequested(undefined);
+  const settle = useCallback((yaw: number, pitch: number, duration: number) => {
+    const view = orbit.current;
+    if (view.dragging || drag.current) return;
+    setAutoRotate(false);
+    inertia.current?.kill();
+    if (window.matchMedia(reducedMotionQuery).matches) {
+      view.yaw = yaw;
+      view.pitch = limitPitch(pitch);
+      view.invalidate?.();
+      return;
+    }
+    inertia.current = gsap.to(view, { yaw, pitch: limitPitch(pitch), duration, ease: "power3.out", onUpdate: () => view.invalidate?.() });
+  }, []);
+
+  const faceViewer = useCallback((duration = .8) => {
+    settle(Math.round(orbit.current.yaw / fullTurn) * fullTurn, 0, duration);
+  }, [settle]);
+
+  const onReady = useCallback((formId: string, incoming?: AtelierSelection) => {
+    const next = pending.current;
+    if (next && next.selection === incoming && next.selection.form.templateId === formId) {
+      setSelection(next.selection);
+      setConceptKey(next.concept);
+      pending.current = undefined;
+      setRequest(undefined);
+      if (next.selection.package === "NONE") faceViewer(.74);
+      else setFocus({ kind: "engraving", formId });
     }
     setReady(true);
-  }, []);
+  }, [faceViewer]);
+
   const onModelError = useCallback((formId: string) => {
-    const next = pendingForm.current;
-    if (next?.form.templateId === formId) {
-      pendingForm.current = undefined;
-      setRequested(undefined);
-      setNotice(`The ${next.form.title} could not be loaded. The current ring stays on display.`);
+    const next = pending.current;
+    if (next?.selection.form.templateId === formId) {
+      pending.current = undefined;
+      setRequest(undefined);
+      setNotice(`The ${next.selection.form.title} could not be opened. Select the arrow to retry.`);
     } else {
       setFailed(true);
       setReady(false);
     }
   }, []);
+
   const onContextLoss = useCallback(() => {
-    pendingForm.current = undefined;
-    setRequested(undefined);
+    pending.current = undefined;
+    setRequest(undefined);
     setFailed(true);
     setReady(false);
+    setAutoRotate(false);
   }, []);
 
   useEffect(() => {
     const node = section.current;
-    if (!node) return;
+    const studio = room.current;
+    const view = sculpture.current;
+    if (!node || !studio || !view) return;
     const preference = matchMedia(reducedMotionQuery);
     const sync = () => {
       setReduced(preference.matches);
@@ -146,13 +232,33 @@ export function AtelierPreview() {
       setNear(entry.isIntersecting);
       if (!entry.isIntersecting) {
         setReady(false);
+        setTool(undefined);
+        setProposal(undefined);
         inertia.current?.kill();
       }
     }, { rootMargin: "280px 0px" });
     observer.observe(node);
+    let inViewport = false;
+    let exposed = true;
+    const visibility = new IntersectionObserver(([entry]) => {
+      inViewport = entry.isIntersecting;
+      setInView(inViewport && exposed);
+    });
+    visibility.observe(view);
+    const fit = () => node.toggleAttribute("data-room-fits", studio.offsetHeight <= window.innerHeight + 1);
+    const resize = new ResizeObserver(fit);
+    resize.observe(studio);
+    fit();
+    const stopCurtain = observeAtelierCurtain(node, studio, view, (next) => {
+      exposed = next;
+      setInView(inViewport && exposed);
+    });
     return () => {
+      stopCurtain?.();
       inertia.current?.kill();
       observer.disconnect();
+      visibility.disconnect();
+      resize.disconnect();
       preference.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", sync);
     };
@@ -170,15 +276,20 @@ export function AtelierPreview() {
         const base = realizeConcept(concept, available);
         return base ? [{ concept, base }] : [];
       });
-      const memory = restoreAtelierSelection(available);
-      const opening = memory
-        ? offers.find(({ concept }) => concept.key === memory.concept && concept.form === memory.selection.form.slug)
+      const stored = restoreAtelierSelection(available);
+      const opening = stored
+        ? offers.find(({ concept }) => concept.key === stored.concept && concept.form === stored.selection.form.slug)
         : offers[0];
       const form = available[0];
       const fallback: AtelierSelection | undefined = form && { form, finish: form.finishes[0], stones: [], package: "NONE" };
-      setSelection(memory?.selection ?? opening?.base ?? fallback);
+      const first = stored?.selection ?? opening?.base ?? fallback;
+      setSelection(first);
       setConceptKey(opening?.concept.key);
-      setDraftKey(opening?.concept.key ?? offers[0]?.concept.key);
+      const invitation = offers.find(({ concept, base }) =>
+        concept.key !== opening?.concept.key && base.form.templateId !== first?.form.templateId)
+        ?? offers.find(({ concept }) => concept.key !== opening?.concept.key) ?? offers[0];
+      if (invitation) seenPrompts.current.add(invitation.concept.key);
+      setDraftKey(invitation?.concept.key);
     });
     return () => abort.abort();
   }, [near, forms]);
@@ -186,9 +297,30 @@ export function AtelierPreview() {
   useEffect(() => { if (selection) rememberAtelierSelection(selection, conceptKey); }, [selection, conceptKey]);
 
   useEffect(() => {
+    if (!tool) return;
+    const outside = (event: globalThis.PointerEvent) => {
+      if (event.target instanceof Node && !dock.current?.contains(event.target)) {
+        setTool(undefined);
+        setProposal(undefined);
+      }
+    };
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      setTool(undefined);
+      setProposal(undefined);
+      if (dock.current?.contains(document.activeElement)) toolRefs.current[tool]?.focus({ preventScroll: true });
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [tool]);
+
+  useEffect(() => {
     try {
       const saved = sessionStorage.getItem(themeKey);
-      // Read once after hydration so the server and first client render agree.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (saved === "dark" || saved === "light") setTheme(saved);
     } catch { /* Storage is optional. */ }
@@ -203,64 +335,69 @@ export function AtelierPreview() {
     if (!section.current) return;
     const media = gsap.matchMedia();
     media.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.timeline({ scrollTrigger: { id: "memora-atelier-entrance", trigger: section.current, start: "top 78%", once: true } })
-        .fromTo("[data-atelier-stage]", { opacity: .6, y: 14 }, { opacity: 1, y: 0, duration: .9, ease: "power3.out" })
-        .fromTo("[data-atelier-reveal]", { opacity: .7, y: 10 }, { opacity: 1, y: 0, duration: .8, ease: "power3.out" }, .12);
+      gsap.timeline({ scrollTrigger: { id: "memora-atelier-entrance", trigger: section.current, start: "top 72%", once: true } })
+        .fromTo("[data-atelier-stage]", { opacity: .62, y: 12 }, { opacity: 1, y: 0, duration: .78, ease: "power3.out" })
+        .fromTo("[data-atelier-reveal]", { opacity: .72, y: 7 }, { opacity: 1, y: 0, duration: .6, ease: "power3.out" }, .09);
     });
     return () => media.revert();
   }, { scope: section });
 
   const mount = Boolean(near && canRender && selection && !failed);
   const interactive = mount && ready;
+  const offered = forms ? atelierConcepts.flatMap((concept) => {
+    const base = realizeConcept(concept, forms);
+    return base ? [{ concept, base }] : [];
+  }) : [];
+  const active = offered.find(({ concept }) => concept.key === conceptKey && concept.form === selection?.form.slug);
+  const draft = offered.find(({ concept }) => concept.key === draftKey) ?? offered[0];
+  const promptText = draft?.concept.prompt ?? (forms ? "Sample prompts are temporarily unavailable." : "Opening the studio…");
 
   function apply(next: AtelierSelection) {
     setProposal(undefined);
     setNotice("");
-    if (mount && selection?.form.templateId !== next.form.templateId) {
-      pendingForm.current = next;
-      setRequested(next);
-      return;
-    }
-    pendingForm.current = undefined;
-    setRequested(undefined);
+    pending.current = undefined;
+    setRequest(undefined);
     setSelection(next);
   }
 
-  function settle(yaw: number, pitch: number, duration: number) {
-    inertia.current?.kill();
-    const view = orbit.current;
-    if (reduced) {
-      view.yaw = yaw;
-      view.pitch = pitch;
-      view.invalidate?.();
+  function surprise() {
+    const choices = offered.filter(({ concept }) => concept.key !== draft?.concept.key);
+    const otherIdeas = choices.filter(({ concept }) => concept.key !== conceptKey && concept.key !== request?.concept);
+    const differentForms = otherIdeas.filter(({ base }) => base.form.templateId !== selection?.form.templateId &&
+      base.form.templateId !== request?.selection.form.templateId);
+    const pool = differentForms.length ? differentForms : otherIdeas.length ? otherIdeas : choices;
+    const fresh = pool.filter(({ concept }) => !seenPrompts.current.has(concept.key));
+    if (!fresh.length) seenPrompts.current.clear();
+    const picked = surpriseConcept((fresh.length ? fresh : pool).map(({ concept }) => concept));
+    const next = pool.find(({ concept }) => concept === picked);
+    if (!next) return;
+    seenPrompts.current.add(next.concept.key);
+    setTypePrompt(true);
+    setDraftKey(next.concept.key);
+  }
+
+  function tryIdea(idea?: Idea) {
+    if (!idea || pending.current?.concept === idea.concept.key) return;
+    setTypePrompt(false);
+    setTool(undefined);
+    setSeat(undefined);
+    setFocus(undefined);
+    setNotice("");
+    if (idea.concept.key === conceptKey) {
+      if (selection) apply(selection);
       return;
     }
-    inertia.current = gsap.to(view, { yaw, pitch, duration, ease: "power3.out", onUpdate: () => view.invalidate?.() });
-  }
-
-  const faceViewer = (duration = .85) => settle(Math.round(orbit.current.yaw / fullTurn) * fullTurn, 0, duration);
-
-  const offered: Offer[] = forms ? atelierConcepts.flatMap((concept) => {
-    const base = realizeConcept(concept, forms);
-    return base ? [{ concept, base }] : [];
-  }) : [];
-  const shown = requested ?? selection;
-  const active = offered.find(({ concept }) => concept.key === conceptKey && concept.form === shown?.form.slug);
-  const draft = offered.find(({ concept }) => concept.key === draftKey) ?? offered[0];
-  const draftOnDisplay = Boolean(draft && selection && !requested && active?.concept.key === draft.concept.key && sameDesign(draft.base, selection));
-  const refined = Boolean(active && selection && !requested && !sameDesign(active.base, selection));
-
-  function surprise() {
-    const next = surpriseConcept(offered.map(({ concept }) => concept), draft?.concept.key);
-    if (next) setDraftKey(next.key);
-  }
-
-  function tryIdea() {
-    if (!draft) return;
-    setConceptKey(draft.concept.key);
-    setSeat(undefined);
-    apply(draft.base);
-    faceViewer(1.1);
+    setAutoRotate(false);
+    if (mount) {
+      const next = { selection: idea.base, concept: idea.concept.key };
+      pending.current = next;
+      setRequest(next);
+      return;
+    }
+    apply(idea.base);
+    setConceptKey(idea.concept.key);
+    if (idea.base.package !== "NONE") setFocus({ kind: "engraving", formId: idea.base.form.templateId });
+    else faceViewer(.72);
   }
 
   function chooseFinish(option: AtelierFinish) {
@@ -269,7 +406,7 @@ export function AtelierPreview() {
     if (next.lostStones.length) {
       setProposal({
         selection: next.selection,
-        message: `${option.short} has no gemstone seats on this ring, so ${next.lostStones.map(stoneLabel).join(" and ")} would be removed.`,
+        message: `This finish removes ${next.lostStones.map(stoneLabel).join(" and ")} from the ring.`,
         confirm: `Use ${option.short.toLowerCase()}`,
       });
       return;
@@ -281,23 +418,13 @@ export function AtelierPreview() {
     if (!selection) return;
     const stones = selection.stones.filter((item) => item.slotNumber !== slotNumber);
     apply({ ...selection, stones: stone ? [...stones, stone].toSorted((a, b) => a.slotNumber - b.slotNumber) : stones });
+    if (stone) setFocus({ kind: "stone", slotNumber, formId: selection.form.templateId });
   }
 
   function chooseEngraving(value: AtelierPackage) {
     if (!selection || value === selection.package) return;
     apply({ ...selection, package: value });
-    if (value !== "NONE") faceViewer();
-  }
-
-  function moveTab(event: KeyboardEvent<HTMLDivElement>, visible: Tab[]) {
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (!step && event.key !== "Home" && event.key !== "End") return;
-    event.preventDefault();
-    const index = visible.indexOf(tab);
-    const next = event.key === "Home" ? 0 : event.key === "End" ? visible.length - 1 : (index + step + visible.length) % visible.length;
-    setTab(visible[next]);
-    setProposal(undefined);
-    tabRefs.current[tabs.indexOf(visible[next])]?.focus();
+    setFocus(value === "NONE" ? undefined : { kind: "engraving", formId: selection.form.templateId });
   }
 
   function beginDrag(event: PointerEvent<HTMLDivElement>) {
@@ -305,6 +432,7 @@ export function AtelierPreview() {
     const intent = event.pointerType !== "touch";
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, vx: 0, vy: 0, intent };
     if (intent) {
+      setAutoRotate(false);
       inertia.current?.kill();
       orbit.current.dragging = true;
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -320,6 +448,7 @@ export function AtelierPreview() {
       if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) { drag.current = undefined; return; }
       if (Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
       current.intent = true;
+      setAutoRotate(false);
       inertia.current?.kill();
       orbit.current.dragging = true;
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -359,159 +488,217 @@ export function AtelierPreview() {
 
   const form = selection?.form;
   const finish = selection?.finish;
-  const poster = atelierPoster(form, finish);
+  const posterForm = form ?? atelierForms[4];
+  const poster = atelierPoster(posterForm, finish);
   const positions = selection ? atelierGemstones(selection.form, selection.finish.variantId).filter(({ standard }) => standard.length > 0) : [];
-  const stoneMetal = form && positions.length === 0 ? gemstoneFinish(form) : undefined;
-  const hasSeats = Boolean(positions.length || stoneMetal);
-  const engravings = form ? atelierPackages.filter((value) => allowsAtelierPackage(form, value)) : [];
-  const visibleTabs = tabs.filter((item) => (item !== "gemstone" || hasSeats) && (item !== "engraving" || engravings.length > 1));
-  const currentTab = visibleTabs.includes(tab) ? tab : "metal";
+  const stoneMetal = form && !positions.length ? gemstoneFinish(form) : undefined;
+  const engravingOptions = form ? atelierPackages.filter((option) => allowsAtelierPackage(form, option)) : [];
+  const visibleTools = tools.filter((item) => item === "metal" || (item === "stone"
+    ? positions.length > 0 || Boolean(stoneMetal) : engravingOptions.length > 1));
   const activeSeat = positions.find(({ slotNumber }) => slotNumber === seat) ?? positions[0];
-  const ctaHref = form && finish ? `/design/${form.templateId}?variant=${finish.variantId}` : "/collection";
-  const plaque = requested ? offered.find(({ concept }) => concept.key === conceptKey) : active;
-  const panelId = `${baseId}-panel`;
+  const selectedStone = activeSeat && selection?.stones.find(({ slotNumber }) => slotNumber === activeSeat.slotNumber);
+  const alloy = `metal-${finish?.key ?? "yellow"}`;
+  const selectedMark = selection?.package ?? "NONE";
+  const status = request ? `Opening ${request.selection.form.title}…` : notice ||
+    (failed || (near && !canRender) ? "Still preview. Rotate and inspect your design in Ring Studio." : "");
 
-  let panel: ReactNode = null;
-  if (selection && form && finish) {
-    if (currentTab === "metal") panel = <div className={styles.options}>
-      {form.finishes.map((option) => <button key={option.key} type="button" className={styles.option} aria-pressed={finish.key === option.key}
-        aria-label={option.name} data-metal={option.key} onClick={() => chooseFinish(option)}>
-        <i className={styles.alloy} style={{ "--alloy": option.swatch } as CSSProperties} aria-hidden />
-        <span>{option.short.replace(" gold", "")}</span>
-      </button>)}
+  function trayContent(item: Tool): ReactNode {
+    if (!selection || !form || !finish) return null;
+    if (proposal && item === tool) return (
+      <div className={styles.confirmation}>
+        <p>{proposal.message}</p>
+        <div>
+          <button type="button" onClick={() => apply(proposal.selection)}>{proposal.confirm}</button>
+          <button type="button" onClick={() => setProposal(undefined)}>Keep</button>
+        </div>
+      </div>
+    );
+    if (item === "metal") return <div className={styles.options}>
+      {form.finishes.map((option) => (
+        <button key={option.key} type="button" className={styles.option} data-metal={option.key}
+          aria-pressed={finish.key === option.key} aria-label={option.name} onClick={() => chooseFinish(option)}>
+          <span className={styles.optionSample}><SurfaceSample asset={`metal-${option.key}`} /></span>
+          <span>{option.name.replace(/\s+18K$/i, "")}</span>
+        </button>
+      ))}
     </div>;
-    if (currentTab === "gemstone") panel = activeSeat ? <>
+    if (item === "stone") return activeSeat ? <>
       {positions.length > 1 && <div className={styles.seats} role="group" aria-label="Gemstone seat">
-        {positions.map(({ slotNumber }) => <button key={slotNumber} type="button" aria-pressed={activeSeat.slotNumber === slotNumber}
-          onClick={() => setSeat(slotNumber)}>Seat {slotNumber}</button>)}
+        {positions.map(({ slotNumber }) => (
+          <button key={slotNumber} type="button" aria-pressed={activeSeat.slotNumber === slotNumber} onClick={() => {
+            setSeat(slotNumber);
+            setFocus({ kind: "stone", slotNumber, formId: selection.form.templateId });
+          }}>Seat {slotNumber}</button>
+        ))}
       </div>}
-      <div className={styles.options} role="group" aria-label={`Seat ${activeSeat.slotNumber}`} key={activeSeat.slotNumber}>
-        {!activeSeat.required && <button type="button" className={styles.option} aria-label="No stone"
-          aria-pressed={!selection.stones.some(({ slotNumber }) => slotNumber === activeSeat.slotNumber)}
-          onClick={() => chooseStone(activeSeat.slotNumber)}><i className={styles.noStone} aria-hidden /><span>None</span></button>}
-        {activeSeat.standard.map((stone) => <button key={stone.optionId} type="button" className={styles.option} aria-label={stone.name}
-          aria-pressed={selection.stones.some(({ slotNumber, optionId }) => slotNumber === activeSeat.slotNumber && optionId === stone.optionId)}
-          data-stone={stoneLabel(stone)} onClick={() => chooseStone(activeSeat.slotNumber, stone)}>
-          <GemGlyph color={gemstoneSwatchColor(stone.color) ?? "#c9d4df"} oval={/oval/i.test(stone.name)} />
-          <span>{stoneName(stone)}</span>
-        </button>)}
+      <div className={styles.options} role="group" aria-label={`Seat ${activeSeat.slotNumber}`}>
+        {!activeSeat.required && <button type="button" className={styles.option} aria-label="No stone" aria-pressed={!selectedStone}
+          onClick={() => chooseStone(activeSeat.slotNumber)}>
+          <span className={styles.optionSample}><StoneSample /></span><span>None</span>
+        </button>}
+        {activeSeat.standard.map((stone) => (
+          <button key={stone.optionId} type="button" className={styles.option} aria-label={stone.name}
+            aria-pressed={selectedStone?.optionId === stone.optionId} onClick={() => chooseStone(activeSeat.slotNumber, stone)}>
+            <span className={styles.optionSample}><StoneSample stone={stone} /></span><span>{stoneName(stone)}</span>
+          </button>
+        ))}
       </div>
     </> : stoneMetal && <button type="button" className={styles.switchMetal} onClick={() => chooseFinish(stoneMetal)}>
-      Stones are set in {stoneMetal.short.toLowerCase()} <ArrowRight size={14} aria-hidden />
+      View stones in {stoneMetal.short.toLowerCase()} <ArrowRight size={15} aria-hidden />
     </button>;
-    if (currentTab === "engraving") panel = <div className={styles.options}>
-      {engravings.map((value) => <button key={value} type="button" className={styles.option} aria-pressed={selection.package === value}
-        data-package={value} onClick={() => chooseEngraving(value)}>
-        <i className={styles.mark} aria-hidden>{engravingIcon[value]}</i><span>{atelierPackageLabel[value]}</span>
-      </button>)}
-    </div>;
-  }
-  const engravingNote = selection?.package === "FINGERPRINT" ? "Sample print. Yours is captured in store."
-    : selection?.package === "SOUNDWAVE" ? "Sample wave. Yours is added after payment." : "";
 
-  return <section className={styles.atelier} id="atelier" tabIndex={-1} ref={section} aria-labelledby="atelier-title"
-    data-theme={theme} data-atelier data-atelier-live={interactive || undefined} data-atelier-finish={finish?.key}
-    data-atelier-form={form?.slug} data-atelier-concept={active?.concept.key}>
-    <div className={styles.room}>
-      <div className={styles.stage} data-atelier-stage data-dimmed={requested ? true : undefined}>
-        <div className={styles.sculpture} data-atelier-sculpture onPointerDown={beginDrag} onPointerMove={moveDrag}
-          onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
-          <Image key={poster} src={failedPoster === poster ? form?.poster ?? atelierForms[0].poster : poster}
-            alt={interactive ? "" : `Memora ${form?.title ?? "Signet"}`} fill sizes="(max-width: 980px) 95vw, 58vw"
-            className={styles.poster} onError={() => setFailedPoster(poster)} />
-          {mount && selection && <RingCanvasErrorBoundary fallback={null} onError={onContextLoss}>
-            <div className={styles.live} role="img" aria-hidden={!interactive} aria-label={`3D Memora ${form?.title}, ${finish?.name}`}>
-              <Sculpture selection={selection} requested={requested} orbit={orbit} reduced={reduced} theme={theme}
-                onReady={onReady} onModelError={onModelError} onContextLoss={onContextLoss} onDetail={setNotice} onInvalidate={onInvalidate} />
-            </div>
-          </RingCanvasErrorBoundary>}
-        </div>
-        {plaque && <div className={styles.plaque} key={plaque.concept.key}>
-          <p className={styles.plaqueName}>{plaque.concept.name}</p>
-          <p className={styles.plaqueMeta}>{plaque.base.form.title}{refined ? " · Edited" : ""}</p>
-        </div>}
-        {interactive && <div className={styles.orbitControls}>
-          <div className={styles.orbitHint} role="group" tabIndex={0} aria-label="Ring rotation. Use the arrow keys to turn the ring." onKeyDown={keyboardOrbit}>
-            <Rotate3D size={16} strokeWidth={1.5} aria-hidden /> <span>Drag to rotate</span>
-          </div>
-          <button type="button" className={styles.reset} aria-label="Reset view" title="Reset view" onClick={() => faceViewer(.9)}>
-            <RotateCcw size={14} strokeWidth={1.6} aria-hidden />
+    return <>
+      <div className={styles.options}>
+        {engravingOptions.map((option) => (
+          <button key={option} type="button" className={styles.option} aria-pressed={selection.package === option}
+            data-package={option} onClick={() => chooseEngraving(option)}>
+            <span className={styles.optionSample}><SurfaceSample asset={markAsset[option]} /></span>
+            <span>{atelierPackageLabel[option]}</span>
           </button>
-        </div>}
+        ))}
       </div>
+      {selection.package !== "NONE" && <p className={styles.sampleNote}>Sample engraving</p>}
+    </>;
+  }
 
-      <div className={styles.panelColumn}>
+  return (
+    <section className={styles.atelier} id="atelier" tabIndex={-1} ref={section} aria-labelledby="atelier-title"
+      data-theme={theme} data-atelier data-atelier-live={interactive || undefined} data-atelier-finish={finish?.key}
+      data-atelier-form={form?.slug} data-atelier-concept={active?.concept.key}>
+      <div className={styles.room} ref={room}>
         <header className={styles.heading} data-atelier-reveal>
-          <div className={styles.badgeRow}>
-            <p className={styles.badge}><i aria-hidden /> Mini Studio <span>Try it</span></p>
-            <div className={styles.themes} role="group" aria-label="Studio lighting" style={{ "--index": theme === "dark" ? 1 : 0 } as CSSProperties}>
-              <button type="button" aria-pressed={theme === "light"} aria-label="Daylight studio" title="Daylight" onClick={() => switchTheme("light")}>
-                <Sun size={15} strokeWidth={1.7} aria-hidden />
-              </button>
-              <button type="button" aria-pressed={theme === "dark"} aria-label="Night studio" title="Night" onClick={() => switchTheme("dark")}>
-                <Moon size={14} strokeWidth={1.7} aria-hidden />
-              </button>
-              <span className={styles.themeThumb} aria-hidden />
-            </div>
-          </div>
+          <p className={styles.eyebrow}>Mini Studio</p>
           <h2 id="atelier-title" className={styles.title}>Designed <em>around you.</em></h2>
+          <p className={styles.lead}>Imagine it. Make it yours.</p>
+          <StorefrontLink href={selection ? studioHref(selection) : `/design/${posterForm.templateId}`} className={styles.cta} data-atelier-cta prefetch={false}>
+            Design your own ring <ArrowUpRight size={17} strokeWidth={1.65} aria-hidden />
+          </StorefrontLink>
         </header>
 
-        <div className={styles.composer} data-atelier-reveal>
-          <div className={styles.composerHead}>
-            <span className={styles.composerLabel}><Sparkles size={14} strokeWidth={1.7} aria-hidden /> Try a sample prompt</span>
-            {offered.length > 1 && <div className={styles.dots} role="group" aria-label="Sample prompts">
-              {offered.map(({ concept }, index) => <button key={concept.key} type="button" aria-pressed={draft?.concept.key === concept.key}
-                aria-label={`Prompt ${index + 1}: ${concept.name}`} title={concept.name} onClick={() => setDraftKey(concept.key)} />)}
-            </div>}
+        <div className={styles.lighting} role="group" aria-label="Studio lighting">
+          <button type="button" aria-pressed={theme === "light"} aria-label="Daylight" title="Daylight" onClick={() => switchTheme("light")}>
+            <span><Sun size={16} strokeWidth={1.55} aria-hidden /></span><span className={styles.lightLabel}>Daylight</span>
+          </button>
+          <button type="button" aria-pressed={theme === "dark"} aria-label="Midnight" title="Midnight" onClick={() => switchTheme("dark")}>
+            <span><Moon size={15} strokeWidth={1.55} aria-hidden /></span><span className={styles.lightLabel}>Midnight</span>
+          </button>
+        </div>
+
+        <div className={styles.stage} data-atelier-stage>
+          <div className={styles.sculpture} ref={sculpture} data-atelier-sculpture onPointerDown={beginDrag} onPointerMove={moveDrag}
+            onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}>
+            <Image key={poster} src={failedPoster === poster ? posterForm.poster : poster}
+              alt={interactive ? "" : `Memora ${posterForm.title}`} fill sizes="(max-width: 1099px) 96vw, 54vw"
+              loading="eager" fetchPriority="low" className={styles.poster} onError={() => setFailedPoster(poster)} />
+            {mount && selection && <RingCanvasErrorBoundary fallback={null} onError={onContextLoss}>
+              <div className={styles.live} role="img" aria-hidden={!interactive} aria-label={`3D Memora ${form?.title}, ${finish?.name}`}>
+                <Sculpture selection={selection} requested={request?.selection} orbit={orbit} reduced={reduced} theme={theme}
+                  autoRotate={interactive && inView && autoRotate && !request}
+                  focus={focus} onAim={settle} onReady={onReady} onModelError={onModelError} onContextLoss={onContextLoss}
+                  onDetail={setNotice} onInvalidate={onInvalidate} />
+              </div>
+            </RingCanvasErrorBoundary>}
           </div>
-          <p className={styles.prompt} aria-live="polite" key={draft?.concept.key ?? "waiting"}>
-            {draft ? draft.concept.prompt : forms ? "Sample prompts return when the catalog is available." : "Opening the studio…"}
-          </p>
-          <div className={styles.composerActions}>
-            <button type="button" className={styles.surprise} onClick={surprise} disabled={offered.length < 2}>
-              <Shuffle size={15} strokeWidth={1.7} aria-hidden /> Surprise me
-            </button>
-            <button type="button" className={styles.tryIdea} onClick={tryIdea} disabled={!draft || draftOnDisplay}
-              aria-busy={Boolean(requested) || undefined} data-atelier-try>
-              {draftOnDisplay ? "On display" : "Try this idea"} <ArrowRight size={16} strokeWidth={1.8} aria-hidden />
-            </button>
+          <div className={styles.stageMeta}>
+            <p className={styles.plaqueName} key={active?.concept.key ?? posterForm.slug}>{active?.concept.name ?? posterForm.title}</p>
+            <div className={styles.orbitControls} data-visible={interactive}>
+              <div className={styles.orbitHint} role="group" tabIndex={interactive ? 0 : -1}
+                aria-label="Ring rotation. Use the arrow keys to turn the ring." onKeyDown={keyboardOrbit}>
+                <Rotate3D size={15} strokeWidth={1.5} aria-hidden /> Drag 360°
+              </div>
+              <button type="button" className={styles.spin} aria-pressed={autoRotate} disabled={Boolean(request)} onClick={() => {
+                inertia.current?.kill();
+                setAutoRotate((active) => !active);
+              }}>
+                {autoRotate ? <Pause size={13} strokeWidth={1.65} aria-hidden /> : <Play size={13} strokeWidth={1.65} aria-hidden />}
+                Auto rotate
+              </button>
+              <button type="button" className={styles.reset} onClick={() => faceViewer()}>
+                <RotateCcw size={13} strokeWidth={1.6} aria-hidden /> Reset view
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className={styles.dock} data-atelier-reveal>
-          {selection && form && finish ? <>
-            <div className={styles.tabs} role="tablist" aria-label="Customize" onKeyDown={(event) => moveTab(event, visibleTabs)}
-              style={{ "--count": visibleTabs.length, "--index": visibleTabs.indexOf(currentTab) } as CSSProperties}>
-              {visibleTabs.map((item) => <button key={item} type="button" role="tab" id={`${baseId}-${item}`}
-                ref={(node) => { tabRefs.current[tabs.indexOf(item)] = node; }} aria-selected={currentTab === item} aria-controls={panelId}
-                tabIndex={currentTab === item ? 0 : -1} onClick={() => { setTab(item); setProposal(undefined); }}>{tabLabel[item]}</button>)}
-              <span className={styles.indicator} aria-hidden />
-            </div>
-            <div className={styles.panel} role="tabpanel" id={panelId} aria-labelledby={`${baseId}-${currentTab}`}
-              aria-busy={Boolean(requested) || undefined}>
-              <div className={styles.panelBody} key={`${currentTab}-${form.slug}`}>{panel}</div>
-              {proposal ? <div className={styles.confirmation} role="group" aria-label="Confirm change">
-                <p>{proposal.message}</p>
-                <div>
-                  <button type="button" onClick={() => apply(proposal.selection)}>{proposal.confirm}</button>
-                  <button type="button" onClick={() => setProposal(undefined)}>Keep</button>
+        <div className={styles.dock} ref={dock} role="group" aria-label="Customize the ring">
+          {visibleTools.map((item) => {
+            const open = tool === item;
+            const trayId = `${baseId}-${item}`;
+            return (
+              <div className={styles.toolGroup} key={item} data-tool={item} data-open={open}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "touch" || !window.matchMedia(dockHover).matches || !selection || request) return;
+                  hoveredTool.current = item;
+                  if (open) return;
+                  if (document.activeElement?.closest("[data-atelier-tray]") && tool) {
+                    toolRefs.current[tool]?.focus({ preventScroll: true });
+                  }
+                  setTool(item);
+                  setProposal(undefined);
+                }}
+                onPointerLeave={(event) => {
+                  if (event.pointerType === "touch" || hoveredTool.current !== item) return;
+                  hoveredTool.current = undefined;
+                  if (!open || event.currentTarget.contains(document.activeElement)) return;
+                  setTool(undefined);
+                  setProposal(undefined);
+                }}
+                onBlur={(event) => {
+                  if (!open || hoveredTool.current === item || event.currentTarget.contains(event.relatedTarget)) return;
+                  setTool(undefined);
+                  setProposal(undefined);
+                }}>
+                <button className={styles.tool} type="button" disabled={!selection || Boolean(request)}
+                  aria-expanded={open} aria-controls={trayId}
+                  aria-description={item === "engraving" ? `Current engraving: ${atelierPackageLabel[selectedMark]}` : undefined}
+                  ref={(node) => { toolRefs.current[item] = node; }}
+                  onClick={(event) => {
+                    const close = open && (event.detail === 0 || hoveredTool.current !== item);
+                    setTool(close ? undefined : item);
+                    setProposal(undefined);
+                  }}>
+                  <span className={styles.toolSample}>
+                    {item === "metal" && <SurfaceSample asset={alloy} />}
+                    {item === "stone" && <StoneSample stone={selectedStone} />}
+                    {item === "engraving" && <SurfaceSample asset={markAsset[selectedMark]} />}
+                  </span>
+                  <span>{toolLabel[item]}</span>
+                </button>
+                <div className={styles.tray} id={trayId} role="group" aria-label={`${toolLabel[item]} options`}
+                  data-atelier-tray inert={!open || Boolean(request)}>
+                  {trayContent(item)}
                 </div>
-              </div> : currentTab === "engraving" && engravingNote && <p className={styles.note}>{engravingNote}</p>}
-            </div>
-          </> : <p className={styles.status}>{forms ? "The design catalog is unavailable." : "Opening the studio…"}</p>}
-          <div className={styles.status} role="status">
-            {requested ? `Bringing in the ${requested.form.title}…` : notice || (failed || (near && !canRender) ? "Still preview. Rotation needs WebGL." : "")}
-          </div>
+              </div>
+            );
+          })}
         </div>
 
-        <div className={styles.close} data-atelier-reveal>
-          <StorefrontLink href={ctaHref} className={styles.cta} data-atelier-cta prefetch={false}>
-            Design your ring <ArrowUpRight size={18} strokeWidth={1.7} aria-hidden />
-          </StorefrontLink>
-          {form && <p className={styles.handoff}>Stone and engraving are confirmed in Studio.</p>}
+        <div className={styles.footer} data-atelier-reveal>
+          {draft && offered.length > 1 && <span className={styles.counter} aria-label={`Prompt ${offered.indexOf(draft) + 1} of ${offered.length}`}>
+            {String(offered.indexOf(draft) + 1).padStart(2, "0")} / {String(offered.length).padStart(2, "0")}
+          </span>}
+          <div className={styles.composer} role="group" aria-label="Try a sample prompt">
+            <Sparkle className={styles.sparkle} size={24} strokeWidth={1.35} aria-hidden />
+            <div className={styles.composerText}>
+              <span className={styles.composerLabel}>Try a sample prompt</span>
+              <div className={styles.prompt}>
+                <span className="sr-only" aria-live="polite" aria-atomic="true">{promptText}</span>
+                <PromptLine key={draft?.concept.key ?? "waiting"} text={promptText} animate={Boolean(draft && typePrompt)} reduced={reduced} />
+              </div>
+            </div>
+            <button type="button" className={styles.shuffle} onClick={surprise} disabled={offered.length < 2}
+              aria-label="Shuffle sample prompt" title="Shuffle sample prompt">
+              <Shuffle size={19} strokeWidth={1.6} aria-hidden />
+            </button>
+            <button type="button" className={styles.submit} onClick={() => tryIdea(draft)}
+              disabled={!draft || request?.concept === draft.concept.key} aria-busy={Boolean(request) || undefined}
+              aria-label="Explore this idea" title="Explore this idea" data-atelier-try>
+              <ArrowUp size={23} strokeWidth={1.65} aria-hidden />
+            </button>
+          </div>
+          <p className={styles.note} role="status">{status || "Explore a prepared concept."}</p>
         </div>
       </div>
-    </div>
-  </section>;
+    </section>
+  );
 }

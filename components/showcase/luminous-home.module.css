@@ -1,7 +1,7 @@
 .home {
   --gutter: clamp(24px, 5.2vw, 80px);
-  --chapter: clamp(48px, 7vw, 100px);
   --muted-light: #c4d2e1;
+  --atelier-memory-gutter: clamp(32px, 5.2vw, 80px);
   color: var(--luminous-ink);
   background: var(--luminous-porcelain);
   font: 500 16px/1.55 var(--luminous-sans);
@@ -17,7 +17,7 @@
   line-height: 1;
 }
 .home :focus-visible { outline: 2px solid var(--luminous-lapis); outline-offset: 4px; }
-.home :is(.memory, .footer) :focus-visible { outline-color: var(--luminous-porcelain); }
+.home .footer :focus-visible { outline-color: var(--luminous-porcelain); }
 
 .textLink, .primaryLink, .footerBar a {
   display: inline-flex;
@@ -65,8 +65,6 @@
 }
 .traceAnchor:focus { outline: none; }
 .traceAnchor:focus-visible + [data-curtain-incoming] h2 { outline: 2px solid var(--luminous-lapis); outline-offset: 6px; }
-.memoryCopy > p { max-width: 38ch; margin: 21px 0 13px; }
-.memoryCopy p { color: var(--muted-light); }
 
 .curtainScene[data-curtain-active] {
   --curtain-travel: 84svh;
@@ -140,40 +138,22 @@
 }
 
 
-.journey { padding: clamp(42px, 5vw, 68px) var(--gutter); background: #e8eef4; }
-.journey h2 { font-size: clamp(31px, 4.15vw, 60px); }
-.journey ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px; list-style: none; padding: 0; margin: 30px 0 0; }
-.journey li { border-top: 1px solid #879cb3; padding-top: 14px; }
-.stepNumber { color: #1b459d; font-size: 14px; font-weight: 800; }
-.journey h3 { font-size: clamp(19px, 2.05vw, 24px); font-weight: 750; margin: 5px 0; }
-.journey p { max-width: 40ch; color: #31495e; }
+@media (min-width: 1100px) and (min-height: 750px) and (prefers-reduced-motion: no-preference) {
+  .home {
+    --atelier-curtain-overlap: 100svh;
+  }
+  /* The incoming page uses the same scroll distance as the outgoing sticky track. */
+  .home > :global([data-atelier][data-room-fits] + #memory) {
+    margin-block-start: calc(-1 * var(--atelier-curtain-overlap));
+    z-index: 1;
+  }
+}
 
-.memory {
-  display: grid;
-  grid-template-columns: minmax(220px, .75fr) minmax(0, 1.25fr);
-  gap: clamp(25px, 5vw, 76px);
-  align-items: center;
-  padding: var(--chapter) var(--gutter);
-  color: var(--luminous-porcelain);
-  background: var(--luminous-ocean);
+@media (max-width: 1099px) {
+  .home { --atelier-memory-gutter: clamp(20px, 5vw, 44px); }
 }
-.memory .textLink:hover, .support .textLink:hover { color: #bdd6ff; }
-.lensDetails { max-width: 38ch; border-block: 1px solid #dce5ed53; margin: 17px 0 6px; }
-.lensDetails summary { min-height: 45px; padding: 10px 0; cursor: pointer; font-weight: 750; }
-.lensDetails p { padding-bottom: 13px; font-size: 15px; }
-.memoryArt {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  justify-items: end;
-  padding: clamp(16px, 3vw, 40px);
-  background: radial-gradient(ellipse at 44% 60%, #3b5b8b, #152e50 58%, #101e32 87%);
-}
-.memoryRing { position: absolute; inset: 26% auto 0 -5%; width: 57%; z-index: 1; pointer-events: none; }
-.memoryRing img { object-fit: contain; }
-.memoryPoster { width: min(72%, 330px); border: 5px solid #0a1a2a; box-shadow: 10px 11px 30px #050e1b80; }
-.memoryPoster img { display: block; width: 100%; height: auto; }
-.memoryArt figcaption { color: var(--muted-light); padding-top: 12px; font-size: 13px; }
+
+.support .textLink:hover { color: #bdd6ff; }
 
 .footer { padding: clamp(40px, 6vw, 82px) var(--gutter) 10px; background: var(--luminous-footer); color: var(--luminous-porcelain); }
 .footerLayout { display: grid; grid-template-columns: minmax(0, 1.1fr) auto minmax(175px, .7fr); gap: 24px clamp(21px, 6vw, 85px); padding-bottom: clamp(24px, 4vw, 48px); }
@@ -193,12 +173,7 @@
 }
 
 @media (max-width: 680px) {
-  .home { --chapter: 46px; }
-  .memory, .footerLayout { grid-template-columns: minmax(0, 1fr); }
-  .memory { gap: 24px; }
-  .memoryCopy > p { margin-top: 14px; }
-  .journey ol { grid-template-columns: 1fr; gap: 18px; margin-top: 23px; }
-  .journey li { padding-top: 10px; }
+  .footerLayout { grid-template-columns: minmax(0, 1fr); }
 }
 
 

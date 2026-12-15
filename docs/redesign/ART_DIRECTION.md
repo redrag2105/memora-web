@@ -1,5 +1,24 @@
 # Renaissance · Luminous Identity
 
+## Digital Memory · The Sealed Memory
+
+Manrope and Newsreader frame the existing Memory Kit artwork against warm Porcelain. On tall desktop layouts, the ivory page rises over the Atelier with a straight edge and carries the heading and sealed envelope with it. On compact layouts and with reduced motion, the two surfaces meet in a clean cut. The opening envelope is Rose Keepsake with Sweet Ribbon. Its first spread is Eternal Vow, Somewhere with You, Sweet Ribbon, Letters of a Lifetime and Pocket Sunshine, with Silent Moments next on the right.
+
+The five envelope kits (Midnight Signature, Ivory Vow, Sage Ripple, Rose Keepsake and Saigon Heritage) use the approved V3 layers. The aligned lossless WebPs are in `public/showcase/digital-memory/envelopes/`; `components/showcase/digital-memory/envelope-manifest.json` holds each style's own pocket, hinge and seal geometry. The supplied artwork includes the MEMORA branding. Source sheets, native masters and composite previews stay in the ZIP. The aligned artboards share a layout size of 1200 × 1400, while native layer detail is typically about 500–600 px wide. Replay uses an envelope paired editorially with the selected Memory Kit template.
+
+The flap changes faces at edge-on and its lining settles behind the pocket. The print starts sideways inside the registered body, clears the upper edge, and tips toward the viewer as it turns upright. The four neighbouring prints share one fan motion. On narrow and short viewports the envelope opens on tap, with a static state change in reduced motion.
+
+Four photo prompts supplied fictional imagery for the existing Kit layouts. The generated photos were placed in the Kit masks with sample messages and the Kit's synthetic signature artwork, then rendered with `MemoryPoster`. The landing page uses these 840 × 1120 WebPs.
+
+| Poster | Image prompt subject |
+| --- | --- |
+| [Eternal Vow](../../public/showcase/memory-archive/eternal-vow.webp) | A Vietnamese couple in wedding attire in a softly lit ivory room. |
+| [Maison des Souvenirs](../../public/showcase/memory-archive/maison-des-souvenirs.webp) | Two porcelain coffees beside an open window in a Hanoi apartment, with warm afternoon light. |
+| [Wildflower Wishes](../../public/showcase/memory-archive/wildflower-wishes.webp) | A Vietnamese woman holding a small bouquet of wildflowers in a sunlit meadow. |
+| [In Full Bloom](../../public/showcase/memory-archive/in-full-bloom.webp) | A Vietnamese woman arranging pink roses by a window. |
+
+Memory Lens closes the page with the archived Fingerprint ring render, a simulated scan and the existing Pocket Sunshine sample. The phone image uses a matte navy frame, with an angled silhouette and a muted studio wash.
+
 ## Chapter IV refinement · The Personal Atelier
 
 The Manrope and Newsreader header sits above a shared Midnight and Deep Ocean studio. The ring commands the left side while four groups of controls and the design link occupy the right. On phones the figure and its view actions lead into the controls in document order.

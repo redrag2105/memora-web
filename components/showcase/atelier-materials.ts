@@ -74,7 +74,7 @@ export function gemstoneFinish(form: AtelierForm) {
 
 const finishPosters = new Set<string>(["signet", "bar", "bypass"]);
 
-export function atelierPoster(form: AtelierForm | undefined, finish: AtelierFinish | undefined) {
+export function atelierPoster(form: Pick<AtelierForm, "slug" | "poster"> | undefined, finish: AtelierFinish | undefined) {
   if (form && !finishPosters.has(form.slug)) return form.poster;
   return `/showcase/atelier/${finish?.key ?? "yellow"}-${form?.slug ?? "signet"}.webp`;
 }

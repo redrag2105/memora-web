@@ -1,28 +1,77 @@
 # Memora web handoff
 
+## Digital Memory · The Sealed Memory · 2026-12-15
+
+- The Creative Atelier leads directly into Digital Memory. On desktops where the room fits, it holds for 25svh before the opaque Porcelain page scrolls over it. One shared 100svh overlap extends the sticky track and offsets the next section equally, keeping the document length stable. The reveal reverses with the existing scroll and uses a clean cut on narrower or shorter viewports and with reduced motion. The old `#journey` link lands at the start of Digital Memory.
+- `#memory` is now `components/showcase/digital-memory/`. It replaces the earlier Living Archive component and its CSS-drawn envelope (`memory-archive.tsx` and `memory-archive-motion.ts` are removed). The sample data, the full-size preview and the Memory Lens closing are reused.
+- **Envelope.** `EnvelopeScene` uses the five V3 styles: Midnight Signature, Ivory Vow, Sage Ripple, Rose Keepsake and Saigon Heritage. The opening sample is Sweet Ribbon in Rose Keepsake. The opening envelope and featured print use more of the available width and height.
+  - All five layers share the 1200 × 1400 artboard at one scale. Hinge, flap length, seal and pocket footprint are read from the pack's `manifest.json`.
+  - The scene is the only stacking context, so the poster can sit between the back and the pocket.
+  - The flap turns back on its hinge (`rotateX` 0 → −180°). The outer face gives way to the lining at edge-on. The open lining sits behind the body.
+  - The seal lifts and is set down on the pocket's lower right.
+  - The poster uses the rotated footprint and pocket bounds in each style's manifest. It slides out sideways before turning upright and moving to the gallery. Replay recalculates the footprint, seal position and clearance for the selected style.
+- **Score.** On desktop (≥ 981 × 700, motion allowed), the reversible score follows the shared Lenis scroll position across an 82svh sticky hold.
+  - The beats are: arrive and hold, seal, flap, extraction, fan, then the settled hold.
+  - The envelope and poster share a timed pose. The scene recalculates that pose against current stage geometry on resize.
+  - The opening flap tip is kept below the navbar.
+  - Phones, short viewports and reduced motion use document flow and "Open the envelope". This plays the same timeline by time, or jumps to the open state with reduced motion, and hands focus to the gallery.
+- **Gallery.** Prev/next, side-poster click, horizontal drag and arrow keys change the active memory. Gallery controls are inert until the score settles, and focus moves to the heading when they become inert.
+  - Selection survives scrolling back. "Replay opening" loads the selected template's own envelope and plays the same score on desktop, where scrolling can take over at any time. In document flow, Replay returns to the sealed state so the visitor can open it again.
+  - If an envelope layer fails, the gallery remains available. The full-size preview can fall back to the Kit thumbnail and then to the existing `MemoryPoster` renderer with public sample artwork.
+- Ten samples still use their 480 × 640 Kit thumbnails, which soften at the larger desktop display sizes on 2× screens. Higher-resolution renders would need their sample photos. [Art direction and assets](redesign/ART_DIRECTION.md#digital-memory--the-sealed-memory)
+- Viewed the curtain at 0%, 25%, 50%, 75% and 100% in Edge and checked reverse scroll, Mini Studio prompt retention, and the focus handoff. The cut and pink opening were checked at tablet and phone widths. Headless WebKit verified iPhone-sized reduced motion. Focused ESLint, TypeScript and the Webpack production build passed.
+
+## Chapter II stuck on the poster stills · 2026-12-15
+
+- **Symptom.** Sometimes after a reload, the chapter stayed on a still image ("A chosen detail" in a boxed caption) with no 3D, no notes and no motion.
+- **Root cause.** `offerLive()` let the late renderer take over only at the foundation (score ≤ .052) or after .99. A reader who entered the chapter while the GLBs and engraving textures were still loading passed the foundation first. Loading takes seconds on a cold dev compile or a slow connection. When the renderer then became ready it was refused, and the page stayed on the phase stills for the rest of the chapter, unless the reader scrolled back to the top of it.
+- **Fix.**
+  - The renderer now takes over as soon as it is ready, at any point of the score. The only thing that still holds the swap is a curtain in mid-reveal, and the handoff observer offers it again once the curtain is revealed.
+  - Poster and canvas crossfade over 480 ms instead of switching visibility, so a takeover mid-chapter does not pop. The live stage already shows the current pose.
+  - While the models load, the still's opaque frame is feathered at its sides and foot, and the caption uses the live note style (bronze rule, serif title, copy, no panel).
+- **Verified** on local `next dev` (Edge), with catalog, sample and GLB requests each delayed by 3.5 s and the reader at score .155 before loading finished. The stage took over at about 12 s without the reader scrolling back. Before the fix it stayed on the still. The normal path at 1440×900 and 390×844 and the reduced-motion storyboard are unchanged, and `tsc` and ESLint are clean.
+- The `bis_skin_checked` hydration warning seen in the same session comes from a browser extension (Bitdefender) rewriting the DOM before hydration. It is not an app mismatch.
+
+## Chapter II sample trace and step index · 2026-12-15
+
+- **Trace to material.** At the start of the Touch and Voice beats, the published sample (the same `/api/engraving-examples` SVG the relief uses) appears as a flat specimen in free space beside the ring. It is labelled "Sample fingerprint" or "Sample recording", and both labels sit under the existing "Sample traces" disclosure.
+  - The print is read top to bottom under a thin bronze capture line. The recording plays left to right under a playhead.
+  - The specimen then travels onto the floating source plane. An affine map from the plane's four projected corners brings it there in the plane's own perspective.
+  - Over the last part of that flight the stage fades the source in whole beneath it. The source's former left-to-right sweep is gone, so the trace is drawn once. Descent and relief reveal are unchanged.
+  - Timing is in `assemblyTraces` (`assembly-score.ts`): the scan is in scroll units, and the flight uses the existing `tracePose` draw and approach poses.
+  - Placement follows the note docking. Each specimen keeps clear of both rings and of the note on screen:
+    - The fingerprint goes on the side with more room.
+    - The recording stays on the left or top, because the Bar enters from the right.
+    - On phones both go above the ring.
+  - The specimen keeps its place once it is flying. The SVG is a mask on a blob URL, rasterized once and revoked on teardown.
+- **Step index.** "01 Form · 02 Stone · 03 Touch · 04 Voice · 05 Box · 06 Journey" sits on the bottom edge opposite the disclosure, with one hairline per step and the current step in ink.
+  - Touch and Voice start with their beats, so the step changes as the trace appears.
+  - On phones it becomes six ticks under the navigation, with the current step named below. It appears once the heading has faded.
+  - It renders only in the live 3D path. The reduced-motion storyboard is unchanged.
+- Verified on local `next dev` (Edge, catalog via the dev API) at 1440×900, 1366×768, 1920×1080, 390×844 and 320×700, through the scan, flight and hand-off frames of both beats and the van beats. There were no page errors. Reduced motion shows the storyboard with no specimen or index. `tsc` and ESLint are clean.
+
+## Chapter II type and van scale · 2026-12-15
+
+- The type is now larger, in the spirit of an editorial display headline, so it holds its own beside the 3D pieces:
+  - The heading is `clamp(46px, min(5vw, 8svh), 100px)`, 72 px at 1440×900 and about 86 px at 1920×1080. It follows the smaller of width and height because the opening poster's ring scales with viewport height, and the heading must stay clear of the ring's top face.
+  - Note titles are `clamp(36px, 3.6vw, 62px)` and note copy `clamp(17px, 1.3vw, 21px)`.
+  - The note column is `clamp(240px, 22vw, 380px)`, so every note still finds a clear dock.
+  - Mobile has a larger heading (38–50 px), titles of 30–36 px and copy of 16 px.
+- The van shots frame tighter on desktop (spans 4.3 and 4.55, previously 5.75 and 6.04), so the van grows from about 36% to 48% of the width and sits a little lower.
+- On phones the van shots gain a centred `narrowTarget`. The van used to be cut off at the right edge there, because the desktop target offsets it to make room for a left-hand note.
+- Verified on local `next dev` (Edge) at 1440×900, 1920×1080, 390×844 and 320×700. Every note that appeared before still appears, with no page errors, and `tsc` and ESLint are clean.
+
 ## Chapter II weighted score · 2026-12-14
 
 - The Art of Becoming moves in eight weighted beats: an eased onset, a steady glide and a long settle, with short rests between them. Each beat's scroll budget follows its visible movement. The cargo sequence now has about three times its former travel, and sticky travel is 470 svh on desktop and 420 svh at 720 px and below. The camera keeps a slow scroll-driven orbit and push-in during rests. Camera moves span their beats, and a 1 s assembly scrub carries momentum after the wheel stops. Annotation rule, title and copy enter and leave as one rising block. The heading, notes and captions are larger. [Motion system](redesign/MOTION_SYSTEM.md#v8-showcase-choreography)
 - Verified 2026-12-14 on local `next dev` (Edge, catalog via the dev API): `capture-v8.mjs stage` and `interruptions` pass at 1440×900 and 390×844, ESLint and `tsc --noEmit` are clean, and the GPU wheel trace runs at 60 fps with the camera drifting through holds. `assembly-capture.mjs` now enters at the foundation, as V8 requires, and passes at 390, 320, 1024 and 1920 widths and in the short-viewport storyboard. At 1440 every pose, note, hold and reverse check passes. The final `#showroom` check expects an 84 px offset, but the desktop Gallery journey lands at 0 (`scroll-margin-top: 0`). That stale V7 expectation is still open.
 
-## Chapter IV · The Creative Atelier · 2026-12-14
+## Chapter IV · The Creative Atelier · 2026-12-15
 
-- Later on 2026-12-14 the section became a Mini Studio:
-  - **Layout.** The ring fills the left of the room. The right column holds, in order: the "Mini Studio · Try it" badge, the title, the prompt composer (now the main act, with prompt dots and a slow light along its edge), short Metal / Gemstone / Engraving tabs with a short indicator, and the "Design your ring" link.
-  - **Copy.** Visible text was cut back to names and one handoff line.
-  - **Lighting switch.** A sun/moon switch changes the lighting between Daylight (Porcelain) and Night (Midnight, lit from above). The choice is kept per session, and both lightings share one structure and one Canvas.
-
-- `#atelier` has been redesigned as a daylight jewellery studio. Above sits the heading "Designed around you." with the line "Every ring begins with an idea." The left 62% holds the 3D ring, the concept name and the 360° hint, with the "Try a sample prompt" composer ("Surprise me" and "Try this idea") floating just below. The right column is a guide line, then a Metal / Gemstone / Engraving dock sharing one panel, the supporting message and the "Design your ring" link. Desktop fits one viewport at 1440×900 and 1366×768, with no scaling and no inner scroll. Mobile puts the ring first.
-- There are seven prompts written for the five published GLBs: Signet 001, 002 and 003, Bar and Bypass. They involve no free text, no runtime AI and no simulated processing. The dock shows only the metals, stones and engraving packages the catalog confirms for that model. [Prompts, missing models and the Studio handoff contract](redesign/ATELIER_CONCEPTS.md)
-- Studio: neutral tone mapping with one large warm softbox, an overhead strip, a cool rim, a floor bounce and two dark negative-fill flags, plus a soft contact shadow and a gemstone accent light. Metal uses the alloy reflectance with authored roughness offsets, and models are cached for the session.
-- Motion:
-  - A new idea dims the room, swaps the model and brings the light back across it in a sweep.
-  - Metal changes blend under the sweep light.
-  - Stones settle with a facet glint.
-  - Engraving turns the face toward the viewer and draws the sample across it.
-  - A drag carries momentum for about 1.25 s.
-- Studio receives only the template and the variant. Gemstone and engraving still need the query contract described in the doc linked above, and the UI says this next to the link.
-- The navbar's `/api/account/session` returns 503 on local dev; this is unrelated to the Atelier.
+- The central ring sits beneath a shared editorial heading and compact light switch. The filled Ring Studio CTA sits below the heading’s supporting copy. Floating Metal, Stone and Engraving controls open one adjacent tray at a time by hover, touch or keyboard. Desktop adds a 25svh hold when the room fits. Narrow and reduced-motion layouts follow the document.
+- Daylight opens with broad diffused reflection panels and a soft floor bounce. Midnight uses a warmer overhead strip and a stronger, cooler rim. One demand-rendered Canvas reuses the room’s reflection probe during rotation. The accessories use offline metal and synthetic engraving swatches, with faceted gemstone previews reflecting the catalog cut and color.
+- Shuffle types a different prepared prompt into the composer. Sending it loads the corresponding catalog model. The current ring stays visible during loading, then recedes into low light before the new ring arrives in a reflection sweep. Drag gives a full horizontal turn. Auto rotate runs on demand while the sculpture is visible and stops when the visitor drags or resets the view.
+- Ring Studio receives the active template, variant, compatible stones and personalization package. Existing drafts and cart edits keep precedence. [Prepared prompts and handoff](redesign/ATELIER_CONCEPTS.md)
 
 ## Chapter IV refinement · The Personal Atelier
 

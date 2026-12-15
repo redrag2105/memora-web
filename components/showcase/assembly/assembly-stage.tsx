@@ -6,17 +6,21 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, type RefObject }
 import { Box3, CatmullRomCurve3, MathUtils, PerspectiveCamera, Vector3, type Group, type Mesh, type PlaneGeometry, type ShaderMaterial } from "three";
 import type { AssemblyModels } from "./assembly-models";
 import { RingBox, AssemblyVehicle } from "./assembly-props";
-import { assemblyCues as cues, assemblyNote, type AssemblyNote } from "./assembly-score";
+import { assemblyCues as cues, assemblyNote, assemblyTrace, type AssemblyNote, type AssemblyTrace } from "./assembly-score";
 import { boxInteriorCeiling, boxRingAngle, boxRingScale, boxSize, cargoApproach, cargoBoxScale, cargoClearances, cargoDepth, cargoDoorOpen, cargoFloor, fitSeat, seatElevation } from "./assembly-blocking";
 import { positionAssemblyCamera } from "./assembly-camera";
 
 export type ScreenFootprint = { left: number; right: number; top: number; bottom: number };
+/** Screen corners of the floating source: top left, top right, bottom left, bottom right, as x, y pairs. */
+export type ScreenQuad = Float64Array;
 
 export type AssemblyFrame = {
   progress: number;
   scroll: number;
   invalidate?: () => void;
   readout?: (note?: AssemblyNote, bounds?: ScreenFootprint, companion?: ScreenFootprint) => void;
+  /** The active sample trace, the projected floating source it lands on, and the rings to keep clear. */
+  trace?: (trace?: AssemblyTrace, target?: ScreenQuad, subject?: ScreenFootprint, companion?: ScreenFootprint) => void;
 };
 
 type AssemblyLab = Window & { memoraAssemblyLighting?: "warm" | "neutral" | "glacier"; memoraAssemblyInspect?: boolean };
@@ -44,6 +48,7 @@ const vanFootprint = new Box3(new Vector3(-1.66, 0, -.71), new Vector3(1.65, 1.5
 const doorFootprint = new Box3(new Vector3(-.112, -.02, -.02), new Vector3(.025, .89, 1.16));
 const projection: ScreenFootprint = { left: 0, right: 0, top: 0, bottom: 0 };
 const companionProjection = { ...projection };
+const traceTarget: ScreenQuad = new Float64Array(8), traceSubject = { ...projection }, traceCompanion = { ...projection };
 const jewelryLighting = {
   glacier: { backdrop: "#8a827a", key: "#fff3df", fill: "#dce8fa", keyIntensity: 4.4, fillIntensity: 2.3 },
   neutral: { backdrop: "#878787", key: "#fffaf3", fill: "#eaeff3", keyIntensity: 4.0, fillIntensity: 2.7 },
@@ -78,6 +83,18 @@ function projectRing(ring: AssemblyModels["signet"], camera: PerspectiveCamera, 
     expandProjection(corner.copy(point).applyMatrix4(ring.group.matrixWorld).project(camera), width, height);
   }
 }
+// The source plane carries the whole sample artwork, so its corners are the artwork's corners.
+function projectSource(ring: AssemblyModels["signet"], camera: PerspectiveCamera, width: number, height: number) {
+  const { mesh } = ring.source;
+  const corners = mesh.geometry.getAttribute("position");
+  mesh.updateWorldMatrix(true, false);
+  for (let index = 0; index < 4; index += 1) {
+    const point = corner.fromBufferAttribute(corners, index).applyMatrix4(mesh.matrixWorld).project(camera);
+    traceTarget[index * 2] = (point.x + 1) * width / 2;
+    traceTarget[index * 2 + 1] = (1 - point.y) * height / 2;
+  }
+}
+
 function tracePose(ring: AssemblyModels["signet"], p: number, draw: number, approach: number, contact: number, finish: number, wave = false) {
   const { source, relief } = ring;
   const inFlight = p > draw && p < finish;
@@ -93,9 +110,10 @@ function tracePose(ring: AssemblyModels["signet"], p: number, draw: number, appr
     source.mesh.position.z += .13 * (1 - descent);
     source.mesh.rotation.z = .14 * (1 - descent);
   }
-  const revealEdge = wave ? drawing - .085 * Math.sin(2 * Math.PI * drawing) : MathUtils.smoothstep(drawing, 0, 1);
-  source.mesh.material.uniforms.edge.value = mix(source.left, source.right + .03, revealEdge);
-  source.mesh.material.uniforms.strength.value = 1 - reveal;
+  // The flat specimen in the section was already drawn beside the ring. It shrinks onto this
+  // floating source while the source fades in whole beneath it, so the trace is drawn once.
+  source.mesh.material.uniforms.edge.value = source.right + .03;
+  source.mesh.material.uniforms.strength.value = MathUtils.smoothstep(drawing, .62, 1) * (1 - reveal);
   relief.reveal(mix(source.left, source.right + .027, reveal), wave ? .28 : .24);
 }
 
@@ -286,6 +304,22 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
       frame.current.readout?.(note, projection, companion);
     } else {
       frame.current.readout?.();
+    }
+    const trace = frame.current.trace && assemblyTrace(frame.current.scroll, p);
+    if (trace) {
+      const ring = trace.id === "fingerprint" ? signet : bar;
+      projectSource(ring, camera, size.width, size.height);
+      resetProjection();
+      if (ring.group.visible) projectRing(ring, camera, size.width, size.height);
+      Object.assign(traceSubject, projection);
+      const other = ring === signet ? bar : signet;
+      resetProjection();
+      if (other.group.visible) projectRing(other, camera, size.width, size.height);
+      Object.assign(traceCompanion, projection);
+      frame.current.trace?.(trace, traceTarget, ring.group.visible ? traceSubject : undefined,
+        other.group.visible ? traceCompanion : undefined);
+    } else {
+      frame.current.trace?.();
     }
     if (readyFrame.current === null) readyFrame.current = requestAnimationFrame(ready);
     if (process.env.NODE_ENV === "development" && (window as AssemblyLab).memoraAssemblyInspect) {

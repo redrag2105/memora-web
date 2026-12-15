@@ -1,0 +1,679 @@
+{
+  "version": 3,
+  "description": "Native-resolution source cutouts and registered animation layers, extracted from the five approved concept sheets. No AI upscaling.",
+  "artboard": {
+    "width": 1200,
+    "height": 1400
+  },
+  "hinge": {
+    "x": 600,
+    "y": 490,
+    "transformOrigin": "50% 35%",
+    "rotationXOpen": -180
+  },
+  "stackBackToFront": [
+    "open flap inner",
+    "envelope-back",
+    "memory-poster",
+    "envelope-front",
+    "closed flap outer",
+    "wax-seal"
+  ],
+  "styles": [
+    {
+      "id": "midnight-signature",
+      "name": "Midnight Signature",
+      "sourceResolution": [
+        1122,
+        1402
+      ],
+      "suggestedTemplates": [
+        "Sobre mi",
+        "Nhung dieu dang nho"
+      ],
+      "animationPocketNote": "Native front retains source branding; aligned front omits duplicate baked wordmark where it would clash with the flap/seal.",
+      "body": {
+        "x": 70,
+        "y": 490,
+        "width": 1060,
+        "height": 645
+      },
+      "hinge": {
+        "x": 600,
+        "y": 490,
+        "transformOrigin": "50% 35%",
+        "innerFaceStoredClosedLocal": true
+      },
+      "flapHeight": 436,
+      "sealCenter": [
+        600,
+        926
+      ],
+      "posterInside": {
+        "orientationDegrees": -90,
+        "maxRotatedWidth": 812,
+        "maxRotatedHeight": 609,
+        "centerX": 600,
+        "centerY": 812.5,
+        "note": "For a 3:4 portrait poster, store it sideways, move fully out of the pocket, then rotate upright."
+      },
+      "rects": {
+        "envelope-back": {
+          "x": 70,
+          "y": 490,
+          "width": 1060,
+          "height": 645
+        },
+        "envelope-front": {
+          "x": 70,
+          "y": 589,
+          "width": 1060,
+          "height": 546
+        },
+        "flap-outer": {
+          "x": 70,
+          "y": 490,
+          "width": 1060,
+          "height": 436
+        },
+        "flap-inner": {
+          "x": 70,
+          "y": 486,
+          "width": 1060,
+          "height": 436
+        },
+        "wax-seal": {
+          "x": 511,
+          "y": 834,
+          "width": 179,
+          "height": 184
+        }
+      },
+      "layers": {
+        "envelope-back": "midnight-signature/webp/envelope-back.webp",
+        "envelope-front": "midnight-signature/webp/envelope-front.webp",
+        "flap-outer": "midnight-signature/webp/flap-outer.webp",
+        "flap-inner": "midnight-signature/webp/flap-inner.webp",
+        "wax-seal": "midnight-signature/webp/wax-seal.webp"
+      },
+      "pngLayers": {
+        "envelope-back": "midnight-signature/png/envelope-back.png",
+        "envelope-front": "midnight-signature/png/envelope-front.png",
+        "flap-outer": "midnight-signature/png/flap-outer.png",
+        "flap-inner": "midnight-signature/png/flap-inner.png",
+        "wax-seal": "midnight-signature/png/wax-seal.png"
+      },
+      "nativeLayers": {
+        "envelope-back": "midnight-signature/native/envelope-back.webp",
+        "envelope-front": "midnight-signature/native/envelope-front.webp",
+        "flap-outer": "midnight-signature/native/flap-outer.webp",
+        "flap-inner": "midnight-signature/native/flap-inner.webp",
+        "wax-seal": "midnight-signature/native/wax-seal.webp"
+      },
+      "nativeResolutions": {
+        "envelope-back": [
+          519,
+          316
+        ],
+        "envelope-front": [
+          516,
+          266
+        ],
+        "flap-outer": [
+          525,
+          216
+        ],
+        "flap-inner": [
+          525,
+          216
+        ],
+        "wax-seal": [
+          225,
+          231
+        ],
+        "reference-closed": [
+          517,
+          324
+        ],
+        "reference-open": [
+          517,
+          540
+        ]
+      },
+      "previews": {
+        "closed": "midnight-signature/preview/closed.webp",
+        "open": "midnight-signature/preview/open.webp"
+      },
+      "referencePreviews": {
+        "closed": "midnight-signature/native/reference-closed.webp",
+        "open": "midnight-signature/native/reference-open.webp"
+      }
+    },
+    {
+      "id": "ivory-vow",
+      "name": "Ivory Vow",
+      "sourceResolution": [
+        1448,
+        1086
+      ],
+      "suggestedTemplates": [
+        "Eternal Vow",
+        "Forever & Always",
+        "Maison des Souvenirs"
+      ],
+      "animationPocketNote": "Native front retains source branding; aligned front omits duplicate baked wordmark where it would clash with the flap/seal.",
+      "body": {
+        "x": 70,
+        "y": 490,
+        "width": 1060,
+        "height": 576
+      },
+      "hinge": {
+        "x": 600,
+        "y": 490,
+        "transformOrigin": "50% 35%",
+        "innerFaceStoredClosedLocal": true
+      },
+      "flapHeight": 415,
+      "sealCenter": [
+        600,
+        905
+      ],
+      "posterInside": {
+        "orientationDegrees": -90,
+        "maxRotatedWidth": 720,
+        "maxRotatedHeight": 540,
+        "centerX": 600,
+        "centerY": 778.0,
+        "note": "For a 3:4 portrait poster, store it sideways, move fully out of the pocket, then rotate upright."
+      },
+      "rects": {
+        "envelope-back": {
+          "x": 70,
+          "y": 490,
+          "width": 1060,
+          "height": 576
+        },
+        "envelope-front": {
+          "x": 70,
+          "y": 525,
+          "width": 1060,
+          "height": 541
+        },
+        "flap-outer": {
+          "x": 70,
+          "y": 490,
+          "width": 1060,
+          "height": 415
+        },
+        "flap-inner": {
+          "x": 70,
+          "y": 486,
+          "width": 1060,
+          "height": 415
+        },
+        "wax-seal": {
+          "x": 508,
+          "y": 815,
+          "width": 184,
+          "height": 181
+        }
+      },
+      "layers": {
+        "envelope-back": "ivory-vow/webp/envelope-back.webp",
+        "envelope-front": "ivory-vow/webp/envelope-front.webp",
+        "flap-outer": "ivory-vow/webp/flap-outer.webp",
+        "flap-inner": "ivory-vow/webp/flap-inner.webp",
+        "wax-seal": "ivory-vow/webp/wax-seal.webp"
+      },
+      "pngLayers": {
+        "envelope-back": "ivory-vow/png/envelope-back.png",
+        "envelope-front": "ivory-vow/png/envelope-front.png",
+        "flap-outer": "ivory-vow/png/flap-outer.png",
+        "flap-inner": "ivory-vow/png/flap-inner.png",
+        "wax-seal": "ivory-vow/png/wax-seal.png"
+      },
+      "nativeLayers": {
+        "envelope-back": "ivory-vow/native/envelope-back.webp",
+        "envelope-front": "ivory-vow/native/envelope-front.webp",
+        "flap-outer": "ivory-vow/native/flap-outer.webp",
+        "flap-inner": "ivory-vow/native/flap-inner.webp",
+        "wax-seal": "ivory-vow/native/wax-seal.webp"
+      },
+      "nativeResolutions": {
+        "envelope-back": [
+          512,
+          278
+        ],
+        "envelope-front": [
+          511,
+          261
+        ],
+        "flap-outer": [
+          509,
+          218
+        ],
+        "flap-inner": [
+          510,
+          215
+        ],
+        "wax-seal": [
+          196,
+          193
+        ],
+        "reference-closed": [
+          494,
+          330
+        ],
+        "reference-open": [
+          474,
+          494
+        ]
+      },
+      "previews": {
+        "closed": "ivory-vow/preview/closed.webp",
+        "open": "ivory-vow/preview/open.webp"
+      },
+      "referencePreviews": {
+        "closed": "ivory-vow/native/reference-closed.webp",
+        "open": "ivory-vow/native/reference-open.webp"
+      }
+    },
+    {
+      "id": "sage-ripple",
+      "name": "Sage Ripple",
+      "sourceResolution": [
+        1448,
+        1086
+      ],
+      "suggestedTemplates": [
+        "Mot chut nang thuong",
+        "Little Things",
+        "Wildflower Wishes",
+        "In Full Bloom"
+      ],
+      "animationPocketNote": "Original pocket artwork preserved.",
+      "body": {
+        "x": 70,
+        "y": 490,
+        "width": 1060,
+        "height": 528
+      },
+      "hinge": {
+        "x": 600,
+        "y": 490,
+        "transformOrigin": "50% 35%",
+        "innerFaceStoredClosedLocal": true
+      },
+      "flapHeight": 380,
+      "sealCenter": [
+        600,
+        870
+      ],
+      "posterInside": {
+        "orientationDegrees": -90,
+        "maxRotatedWidth": 656,
+        "maxRotatedHeight": 492,
+        "centerX": 600,
+        "centerY": 754.0,
+        "note": "For a 3:4 portrait poster, store it sideways, move fully out of the pocket, then rotate upright."
+      },
+      "rects": {
+        "envelope-back": {
+          "x": 70,
+          "y": 490,
+          "width": 1060,
+          "height": 528
+        },
+        "envelope-front": {
+          "x": 70,
+          "y": 550,
+          "width": 1060,
+          "height": 468
+        },
+        "flap-outer": {
+          "x": 70,
+          "y": 490,
+          "width": 1060,
+          "height": 380
+        },
+        "flap-inner": {
+          "x": 70,
+          "y": 486,
+          "width": 1060,
+          "height": 380
+        },
+        "wax-seal": {
+          "x": 508,
+          "y": 779,
+          "width": 184,
+          "height": 182
+        }
+      },
+      "layers": {
+        "envelope-back": "sage-ripple/webp/envelope-back.webp",
+        "envelope-front": "sage-ripple/webp/envelope-front.webp",
+        "flap-outer": "sage-ripple/webp/flap-outer.webp",
+        "flap-inner": "sage-ripple/webp/flap-inner.webp",
+        "wax-seal": "sage-ripple/webp/wax-seal.webp"
+      },
+      "pngLayers": {
+        "envelope-back": "sage-ripple/png/envelope-back.png",
+        "envelope-front": "sage-ripple/png/envelope-front.png",
+        "flap-outer": "sage-ripple/png/flap-outer.png",
+        "flap-inner": "sage-ripple/png/flap-inner.png",
+        "wax-seal": "sage-ripple/png/wax-seal.png"
+      },
+      "nativeLayers": {
+        "envelope-back": "sage-ripple/native/envelope-back.webp",
+        "envelope-front": "sage-ripple/native/envelope-front.webp",
+        "flap-outer": "sage-ripple/native/flap-outer.webp",
+        "flap-inner": "sage-ripple/native/flap-inner.webp",
+        "wax-seal": "sage-ripple/native/wax-seal.webp"
+      },
+      "nativeResolutions": {
+        "envelope-back": [
+          574,
+          286
+        ],
+        "envelope-front": [
+          584,
+          258
+        ],
+        "flap-outer": [
+          565,
+          224
+        ],
+        "flap-inner": [
+          568,
+          210
+        ],
+        "wax-seal": [
+          203,
+          201
+        ],
+        "reference-closed": [
+          548,
+          390
+        ],
+        "reference-open": [
+          529,
+          525
+        ]
+      },
+      "previews": {
+        "closed": "sage-ripple/preview/closed.webp",
+        "open": "sage-ripple/preview/open.webp"
+      },
+      "referencePreviews": {
+        "closed": "sage-ripple/native/reference-closed.webp",
+        "open": "sage-ripple/native/reference-open.webp"
+      }
+    },
+    {
+      "id": "rose-keepsake",
+      "name": "Rose Keepsake",
+      "sourceResolution": [
+        1448,
+        1086
+      ],
+      "suggestedTemplates": [
+        "Sweet Ribbon",
+        "To My Dearest"
+      ],
+      "animationPocketNote": "Native front retains source branding; aligned front omits duplicate baked wordmark where it would clash with the flap/seal.",
+      "body": {
+        "x": 70,
+        "y": 490,
+        "width": 1060,
+        "height": 496
+      },
+      "hinge": {
+        "x": 600,
+        "y": 490,
+        "transformOrigin": "50% 35%",
+        "innerFaceStoredClosedLocal": true
+      },
+      "flapHeight": 357,
+      "sealCenter": [
+        600,
+        847
+      ],
+      "posterInside": {
+        "orientationDegrees": -90,
+        "maxRotatedWidth": 613,
+        "maxRotatedHeight": 460,
+        "centerX": 600,
+        "centerY": 738.0,
+        "note": "For a 3:4 portrait poster, store it sideways, move fully out of the pocket, then rotate upright."
+      },
+      "rects": {
+        "envelope-back": {
+          "x": 70,
+          "y": 490,
+          "width": 1060,
+          "height": 496
+        },
+        "envelope-front": {
+          "x": 70,
+          "y": 532,
+          "width": 1060,
+          "height": 454
+        },
+        "flap-outer": {
+          "x": 70,
+          "y": 490,
+          "width": 1060,
+          "height": 357
+        },
+        "flap-inner": {
+          "x": 70,
+          "y": 486,
+          "width": 1060,
+          "height": 357
+        },
+        "wax-seal": {
+          "x": 508,
+          "y": 755,
+          "width": 184,
+          "height": 184
+        }
+      },
+      "layers": {
+        "envelope-back": "rose-keepsake/webp/envelope-back.webp",
+        "envelope-front": "rose-keepsake/webp/envelope-front.webp",
+        "flap-outer": "rose-keepsake/webp/flap-outer.webp",
+        "flap-inner": "rose-keepsake/webp/flap-inner.webp",
+        "wax-seal": "rose-keepsake/webp/wax-seal.webp"
+      },
+      "pngLayers": {
+        "envelope-back": "rose-keepsake/png/envelope-back.png",
+        "envelope-front": "rose-keepsake/png/envelope-front.png",
+        "flap-outer": "rose-keepsake/png/flap-outer.png",
+        "flap-inner": "rose-keepsake/png/flap-inner.png",
+        "wax-seal": "rose-keepsake/png/wax-seal.png"
+      },
+      "nativeLayers": {
+        "envelope-back": "rose-keepsake/native/envelope-back.webp",
+        "envelope-front": "rose-keepsake/native/envelope-front.webp",
+        "flap-outer": "rose-keepsake/native/flap-outer.webp",
+        "flap-inner": "rose-keepsake/native/flap-inner.webp",
+        "wax-seal": "rose-keepsake/native/wax-seal.webp"
+      },
+      "nativeResolutions": {
+        "envelope-back": [
+          603,
+          282
+        ],
+        "envelope-front": [
+          602,
+          258
+        ],
+        "flap-outer": [
+          598,
+          257
+        ],
+        "flap-inner": [
+          607,
+          260
+        ],
+        "wax-seal": [
+          260,
+          260
+        ],
+        "reference-closed": [
+          520,
+          323
+        ],
+        "reference-open": [
+          495,
+          490
+        ]
+      },
+      "previews": {
+        "closed": "rose-keepsake/preview/closed.webp",
+        "open": "rose-keepsake/preview/open.webp"
+      },
+      "referencePreviews": {
+        "closed": "rose-keepsake/native/reference-closed.webp",
+        "open": "rose-keepsake/native/reference-open.webp"
+      }
+    },
+    {
+      "id": "saigon-heritage",
+      "name": "Saigon Heritage",
+      "sourceResolution": [
+        1447,
+        1087
+      ],
+      "suggestedTemplates": [
+        "Nhung noi minh tung qua",
+        "Letters of a Lifetime",
+        "Nhung loi con giu lai"
+      ],
+      "animationPocketNote": "Native front retains source branding; aligned front omits duplicate baked wordmark where it would clash with the flap/seal.",
+      "body": {
+        "x": 70,
+        "y": 490,
+        "width": 1060,
+        "height": 479
+      },
+      "hinge": {
+        "x": 600,
+        "y": 490,
+        "transformOrigin": "50% 35%",
+        "innerFaceStoredClosedLocal": true
+      },
+      "flapHeight": 345,
+      "sealCenter": [
+        600,
+        835
+      ],
+      "posterInside": {
+        "orientationDegrees": -90,
+        "maxRotatedWidth": 590,
+        "maxRotatedHeight": 443,
+        "centerX": 600,
+        "centerY": 729.5,
+        "note": "For a 3:4 portrait poster, store it sideways, move fully out of the pocket, then rotate upright."
+      },
+      "rects": {
+        "envelope-back": {
+          "x": 70,
+          "y": 490,
+          "width": 1060,
+          "height": 479
+        },
+        "envelope-front": {
+          "x": 70,
+          "y": 510,
+          "width": 1060,
+          "height": 459
+        },
+        "flap-outer": {
+          "x": 70,
+          "y": 490,
+          "width": 1060,
+          "height": 345
+        },
+        "flap-inner": {
+          "x": 70,
+          "y": 486,
+          "width": 1060,
+          "height": 345
+        },
+        "wax-seal": {
+          "x": 508,
+          "y": 744,
+          "width": 184,
+          "height": 182
+        }
+      },
+      "layers": {
+        "envelope-back": "saigon-heritage/webp/envelope-back.webp",
+        "envelope-front": "saigon-heritage/webp/envelope-front.webp",
+        "flap-outer": "saigon-heritage/webp/flap-outer.webp",
+        "flap-inner": "saigon-heritage/webp/flap-inner.webp",
+        "wax-seal": "saigon-heritage/webp/wax-seal.webp"
+      },
+      "pngLayers": {
+        "envelope-back": "saigon-heritage/png/envelope-back.png",
+        "envelope-front": "saigon-heritage/png/envelope-front.png",
+        "flap-outer": "saigon-heritage/png/flap-outer.png",
+        "flap-inner": "saigon-heritage/png/flap-inner.png",
+        "wax-seal": "saigon-heritage/png/wax-seal.png"
+      },
+      "nativeLayers": {
+        "envelope-back": "saigon-heritage/native/envelope-back.webp",
+        "envelope-front": "saigon-heritage/native/envelope-front.webp",
+        "flap-outer": "saigon-heritage/native/flap-outer.webp",
+        "flap-inner": "saigon-heritage/native/flap-inner.webp",
+        "wax-seal": "saigon-heritage/native/wax-seal.webp"
+      },
+      "nativeResolutions": {
+        "envelope-back": [
+          581,
+          262
+        ],
+        "envelope-front": [
+          568,
+          246
+        ],
+        "flap-outer": [
+          580,
+          245
+        ],
+        "flap-inner": [
+          589,
+          257
+        ],
+        "wax-seal": [
+          205,
+          203
+        ],
+        "reference-closed": [
+          569,
+          288
+        ],
+        "reference-open": [
+          576,
+          481
+        ]
+      },
+      "previews": {
+        "closed": "saigon-heritage/preview/closed.webp",
+        "open": "saigon-heritage/preview/open.webp"
+      },
+      "referencePreviews": {
+        "closed": "saigon-heritage/native/reference-closed.webp",
+        "open": "saigon-heritage/native/reference-open.webp"
+      },
+      "innerArtworkNote": "Aligned inner face uses the upper Buu Dien illustration extracted from the approved open-state reference, cropped above the insert so it opens upright. The original separate skyline flap remains in native/."
+    }
+  ],
+  "aliases": {
+    "botanical-whisper": "sage-ripple",
+    "heritage-letter": "saigon-heritage"
+  },
+  "nativeNote": "Native cutouts preserve approved source artwork. Aligned artboard files are resized assembly variants, not higher native resolution."
+}

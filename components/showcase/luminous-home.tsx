@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import { StorefrontLink } from "@/components/ui/storefront-link";
@@ -9,14 +8,11 @@ import { CollectionShowroom } from "./collection-showroom";
 import { AssemblySection, AssemblyStoryboard } from "./assembly/assembly-section";
 import { FirstEncounter } from "./first-encounter";
 import { FlagshipMotion } from "./flagship-motion";
+import { DigitalMemory } from "./digital-memory/digital-memory";
+import { lensSampleThumbnail, memoryArchiveEntries } from "./memory-archive-data";
+import { MemoryLensClosing } from "./memory-lens-closing";
 import { SilkFold } from "./silk-fold";
 import styles from "./luminous-home.module.css";
-
-const journey = [
-  { title: "Choose & design", copy: "Explore the collections and make a design in Ring Studio. You can browse, design and use Cart as a guest." },
-  { title: "Make it personal", copy: "Keep the ring unengraved or choose Fingerprint or SoundWave. Staff capture fingerprints in store. For SoundWave, signed-in customers submit audio after the initial payment and consent." },
-  { title: "Craft & receive", copy: "Personalized designs are reviewed and approved before production. Your order tracks the ring through to pickup or delivery." },
-];
 
 export function LuminousHome() {
   const consultationEnabled = isAccountConsultationEnabled() || isGuestConsultationEnabled();
@@ -41,41 +37,8 @@ export function LuminousHome() {
       <CollectionShowroom />
 
       <AtelierPreview />
-
-      <section id="journey" className={styles.journey} aria-labelledby="journey-title">
-        <h2 id="journey-title">From your idea to your ring.</h2>
-        <ol>
-          {journey.map((step, index) => (
-            <li key={step.title}>
-              <span className={styles.stepNumber} aria-hidden="true">{index + 1}</span>
-              <h3>{step.title}</h3>
-              <p>{step.copy}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section id="memory" className={styles.memory} aria-labelledby="memory-title">
-        <div className={styles.memoryCopy}>
-          <h2 id="memory-title">Beyond<br /> the ring.</h2>
-          <p>Eligible personalized rings can carry a private Digital Memory. Keep a photo, a message or a recording and share it with the person it belongs to.</p>
-          <details className={styles.lensDetails}>
-            <summary>How Memory Lens works</summary>
-            <p>For an activated Memory with a supported ring target, the recipient can use the camera in Memory Lens to scan the physical ring. Access follows the Memory’s sharing settings.</p>
-          </details>
-          <StorefrontLink href="/account/memory" className={styles.textLink}>Open My Memories <ArrowUpRight size={17} aria-hidden /></StorefrontLink>
-        </div>
-        <figure className={styles.memoryArt}>
-          <div className={styles.memoryRing} aria-hidden="true">
-            <Image src="/showcase/v2-blank-signet.webp" alt="" fill sizes="(max-width: 760px) 46vw, 340px" />
-          </div>
-          <div className={styles.memoryPoster}>
-            <Image src="/memory-kit/v1/pocket-sunshine/thumbnail.webp" width={480} height={640}
-              alt="Pocket Sunshine Digital Memory example showing a photo, a waveform and a personal note in Vietnamese" unoptimized />
-          </div>
-          <figcaption>Sample Digital Memory</figcaption>
-        </figure>
-      </section>
+      <DigitalMemory entries={memoryArchiveEntries} />
+      <MemoryLensClosing samplePoster={lensSampleThumbnail} />
 
       <footer id="contact" className={styles.footer}>
         <div className={styles.footerLayout}>

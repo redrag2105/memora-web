@@ -188,7 +188,7 @@ async function prepareRing(trace: Trace, signal: AbortSignal) {
     const group = new Group();
     group.name = ring.templateCode;
     group.add(scene, source.mesh);
-    return { group, source, relief, stone, bounds, silhouette, dispose };
+    return { group, source, relief, stone, bounds, silhouette, sample: sample.sampleSvg as string, dispose };
   } catch (error) {
     dispose();
     throw error;
