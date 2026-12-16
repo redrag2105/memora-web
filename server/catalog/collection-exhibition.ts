@@ -12,6 +12,7 @@ export type ExhibitionPortrait = {
   alt: string;
   ringId: string;
   kind: "render" | "photo";
+  cabinetSrc?: string;
 };
 
 async function readRender(id: string, ring: PublicRingTemplate, candidate: {
@@ -36,7 +37,10 @@ export const loadCollectionExhibition = cache(async (id: string) => {
     id === campaign.templateId && templateCode === campaign.templateCode);
   if (curated && campaign) {
     const portrait = await readRender(id, curated, campaign);
-    if (portrait) return { collection, portrait };
+    if (portrait) return {
+      collection,
+      portrait: { ...portrait, cabinetSrc: `/showcase/cabinet/${campaign.slug}-podium.webp` },
+    };
   }
 
   const candidates = [...collection.matches].sort((first, second) =>
@@ -77,7 +81,7 @@ export async function loadChapterImages(id: string, rings: PublicRingTemplate[],
   const campaign = collectionPortraits.find(({ chapter, templateId }) => chapter === id && templateId === portrait?.ringId);
   if (portrait) {
     images.push(campaign && portrait.kind === "render" ? {
-      src: `/showcase/gallery/${campaign.slug}-exhibition.webp`, fallback: portrait.src, alt: portrait.alt,
+      src: `/showcase/cabinet/${campaign.slug}-podium-exhibition.webp`, fallback: portrait.src, alt: portrait.alt,
     } : { src: portrait.src, alt: portrait.alt, isolated: portrait.kind === "render" });
   }
 

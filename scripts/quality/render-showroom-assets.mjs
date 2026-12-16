@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { chromium } from "@playwright/test";
@@ -9,9 +9,11 @@ import { readPublicRingModel, readPublicRingSpecifications } from "../../lib/cat
 import { readPublishedCollectionPieceMaterial, readPublishedCollectionPieces } from "../../lib/catalog/published-collection.ts";
 
 const output = resolve(process.argv[2] ?? "public/showcase/gallery");
+const collectionPodium = process.argv.includes("--collection-podium");
+const podiumBytes = collectionPodium ? await readFile(new URL("./assets/ring-podium.glb", import.meta.url)) : undefined;
 await mkdir(output, { recursive: true });
 const journeyOnly = process.argv.includes("--journey");
-const studies = process.argv[4] && process.argv[4] !== "--journey" && resolve(process.argv[4]);
+const studies = !collectionPodium && process.argv[4] && process.argv[4] !== "--journey" && resolve(process.argv[4]);
 if (studies) await mkdir(studies, { recursive: true });
 const pending = new Map();
 function read(path) {
@@ -62,13 +64,18 @@ try {
         import * as T from "three";
         import {GLTFLoader} from "/three/examples/jsm/loaders/GLTFLoader.js";
         import {RoomEnvironment} from "/three/examples/jsm/environments/RoomEnvironment.js";
-        const { scene } = await new GLTFLoader().loadAsync("/ring.glb");
+        const loader = new GLTFLoader();
+        const [{ scene }, podium] = await Promise.all([
+          loader.loadAsync("/ring.glb"),
+          ${collectionPodium ? 'loader.loadAsync("/podium.glb").then(({ scene }) => scene)' : 'null'},
+        ]);
         const ring = new T.Group();
         ring.add(scene);
         window.renderShowroom = ${render.toString()};
-        window.showroomStage = { T, ring, scene, RoomEnvironment, piece: ${JSON.stringify(piece)} };
+        window.showroomStage = { T, ring, scene, podium, RoomEnvironment, piece: ${JSON.stringify(piece)} };
         </script>` });
       if (path === "/ring.glb") return route.fulfill({ contentType: "model/gltf-binary", body: bytes });
+      if (path === "/podium.glb" && podiumBytes) return route.fulfill({ contentType: "model/gltf-binary", body: podiumBytes });
       if (path.startsWith("/three/") && !path.includes("..")) {
         return route.fulfill({ contentType: "application/javascript", path: join(process.cwd(), "node_modules", path.slice(1)) });
       }
@@ -77,8 +84,9 @@ try {
     await page.goto(studio);
     await page.waitForFunction(() => window.showroomStage);
     const journey = { name: "journey", width: 1440, height: 800 };
-    const views = journeyOnly ? [journey] : [
-      { name: "overview", width: piece.slug === "aurelia" ? 1440 : 1350, height: piece.slug === "aurelia" ? 1134 : 600 },
+    const overview = { name: "overview", width: piece.slug === "aurelia" ? 1440 : 1350, height: piece.slug === "aurelia" ? 1134 : 600 };
+    const views = collectionPodium ? [{ name: "cabinet", width: 900, height: 870 }, overview] : journeyOnly ? [journey] : [
+      overview,
       { name: "mobile", width: 850, height: piece.slug === "aurelia" ? 1063 : 680 },
       { name: "detail", width: 1024, height: piece.slug === "aurelia" ? 960 : 670 },
       journey,
@@ -86,9 +94,11 @@ try {
     const files = [];
     for (const view of views) {
       const result = await page.evaluate(async (view) => window.renderShowroom(window.showroomStage, view), view);
-      const suffix = { overview: "exhibition", mobile: "exhibition-mobile", detail: "detail", journey: "view" }[view.name];
+      const suffix = collectionPodium
+        ? (view.name === "cabinet" ? "podium" : "podium-exhibition")
+        : { overview: "exhibition", mobile: "exhibition-mobile", detail: "detail", journey: "view" }[view.name];
       const file = piece.slug + "-" + suffix + ".webp";
-      const image = await page.locator("canvas").screenshot();
+      const image = await page.locator("canvas").screenshot({ omitBackground: view.name === "cabinet" });
       const info = await sharp(image).webp({ quality: view.name === "detail" ? 82 : 84, effort: 5 }).toFile(join(output, file));
       files.push({ file, width: info.width, height: info.height, bytes: info.size, ...result });
       console.log(file, info.width, info.height, info.size);
@@ -107,18 +117,21 @@ try {
 } finally {
   await browser.close();
 }
-if (process.argv[3]) await writeFile(resolve(process.argv[3]), JSON.stringify(report, null, 2));
+if (process.argv[3] && !process.argv[3].startsWith("--")) {
+  await writeFile(resolve(process.argv[3]), JSON.stringify(report, null, 2));
+}
 
-function render({ T, ring, scene, RoomEnvironment, piece }, view) {
+function render({ T, ring, scene, podium, RoomEnvironment, piece }, view) {
   const looks = {
     aurelia: { wall: 0xddd1c0, floor: 0xbda68b, block: 0xd7c4ae, side: 0x947c63, key: 0xffe7ce, metal: 0xe6c58e, roughness: .21, angle: [.51, -.46, -.20], camera: [3.0, 2.56, 6.9], target: [0, 1.52, 0], span: 4.06 },
     nocturne: { wall: 0x122439, floor: 0x15283d, block: 0x30485e, side: 0x102136, key: 0xe3efff, metal: 0xc5d1df, roughness: .16, angle: [.53, .48, .11], camera: [3.2, 2.12, 6.8], target: [0, 1.62, 0], span: 3.64 },
     roseraie: { wall: 0xd8b5a6, floor: 0xb68679, block: 0xdbb8a9, side: 0x98665d, key: 0xffe6d8, metal: 0xe5aa94, roughness: .19, angle: [.70, -.43, .23], camera: [2.74, 2.0, 6.9], target: [0, 1.50, 0], span: 3.18 },
   };
   const look = looks[piece.slug];
+  const cabinet = view.name === "cabinet";
   const previous = document.querySelector("canvas");
   previous?.remove();
-  const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: cabinet });
   renderer.setSize(view.width, view.height);
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.00;
@@ -126,7 +139,7 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
   renderer.shadowMap.type = T.PCFShadowMap;
   document.body.append(renderer.domElement);
   const stage = new T.Scene();
-  stage.background = new T.Color(look.wall);
+  if (!cabinet) stage.background = new T.Color(look.wall);
   const pmrem = new T.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
   const soft = view.lighting === "soft";
@@ -169,8 +182,22 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
   const dim = bounds.getSize(new T.Vector3());
   ring.scale.setScalar(2.65 / Math.max(dim.x, dim.y, dim.z));
   ring.rotation.set(...look.angle);
+  const seat = new T.Vector3(0, .6, 0);
+  if (podium) {
+    podium.scale.setScalar(1);
+    const size = new T.Box3().setFromObject(podium, true).getSize(new T.Vector3());
+    podium.scale.setScalar(3.32 / Math.max(size.x, size.z));
+    podium.traverse((node) => {
+      if (!node.isMesh) return;
+      node.castShadow = node.receiveShadow = true;
+    });
+    stage.add(podium);
+    const anchor = podium.getObjectByName("RingAnchor");
+    if (!anchor) throw new Error("The podium is missing RingAnchor");
+    anchor.getWorldPosition(seat);
+  }
   bounds.setFromObject(ring, true);
-  ring.position.y = .60 - bounds.min.y;
+  ring.position.y = seat.y - bounds.min.y;
   ring.updateWorldMatrix(true, true);
   const contact = new T.Vector3();
   const vertex = new T.Vector3();
@@ -180,7 +207,7 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
     const position = node.geometry.attributes.position;
     for (let i = 0; i < position.count; i++) {
       vertex.fromBufferAttribute(position, i).applyMatrix4(node.matrixWorld);
-      if (vertex.y > .64) continue;
+      if (vertex.y > seat.y + .04) continue;
       contact.add(vertex);
       contactCount++;
     }
@@ -199,7 +226,12 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
     map: contactTexture, transparent: true, depthWrite: false,
   }));
   contact.divideScalar(Math.max(1, contactCount));
-  softContact.position.set(contact.x, .601, contact.z);
+  if (podium) {
+    ring.position.x += seat.x - contact.x;
+    ring.position.z += seat.z - contact.z;
+    contact.copy(seat);
+  }
+  softContact.position.set(contact.x, seat.y + .001, contact.z);
   softContact.rotation.x = -Math.PI / 2;
   stage.add(softContact);
   const ground = (w, h, d, x, y, z, color) => {
@@ -210,24 +242,33 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
     stage.add(mesh);
     return mesh;
   };
-  ground(32, .16, 28, 0, -.08, 0, look.floor);
-  if (piece.slug === "roseraie") {
-    const plinth = new T.Mesh(new T.CylinderGeometry(1.49, 1.57, .6, 64), new T.MeshStandardMaterial({ color: look.block, roughness: .86 }));
-    plinth.position.y = .30;
-    plinth.receiveShadow = plinth.castShadow = true;
-    stage.add(plinth);
-    ground(5, 9, .55, -3.25, 3.1, -3, look.side).rotation.y = -.25;
+  if (cabinet) {
+    const floor = new T.Mesh(new T.PlaneGeometry(4.3, 3.8), new T.MeshBasicMaterial({
+      map: contactTexture, opacity: .85, transparent: true, depthWrite: false,
+    }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(.15, -.001, .06);
+    stage.add(floor);
   } else {
-    const width = piece.slug === "nocturne" ? 4.45 : 3.22;
-    ground(width, .6, 2.75, -.07, .3, -.07, look.block);
+    ground(32, .16, 28, 0, -.08, 0, look.floor);
+    if (!podium && piece.slug === "roseraie") {
+      const plinth = new T.Mesh(new T.CylinderGeometry(1.49, 1.57, .6, 64), new T.MeshStandardMaterial({ color: look.block, roughness: .86 }));
+      plinth.position.y = .30;
+      plinth.receiveShadow = plinth.castShadow = true;
+      stage.add(plinth);
+    } else if (!podium) {
+      const width = piece.slug === "nocturne" ? 4.45 : 3.22;
+      ground(width, .6, 2.75, -.07, .3, -.07, look.block);
+    }
+    if (piece.slug === "roseraie") ground(5, 9, .55, -3.25, 3.1, -3, look.side).rotation.y = -.25;
+    ground(18, 14, .28, -6, 4, -4.4, look.wall);
+    const pillar = ground(2.4, 12, 2.55, 3.5, 5.5, -3.9, look.side);
+    pillar.rotation.y = -.32;
+    const backStep = ground(9, .26, 2.8, -4.8, .13, -3.5, look.side);
+    if (piece.slug === "nocturne") backStep.rotation.y = -.34;
   }
-  ground(18, 14, .28, -6, 4, -4.4, look.wall);
-  const pillar = ground(2.4, 12, 2.55, 3.5, 5.5, -3.9, look.side);
-  pillar.rotation.y = -.32;
-  const backStep = ground(9, .26, 2.8, -4.8, .13, -3.5, look.side);
-  if (piece.slug === "nocturne") backStep.rotation.y = -.34;
   const light = new T.DirectionalLight(look.key, soft ? 1.65 : 2.35);
-  light.position.set(-3.7, 5.8, 3.1);
+  light.position.set(-3.7, podium ? 7.8 : 5.8, 3.1);
   light.castShadow = true;
   light.shadow.mapSize.set(2048, 2048);
   light.shadow.camera.left = light.shadow.camera.bottom = -4;
@@ -239,10 +280,12 @@ function render({ T, ring, scene, RoomEnvironment, piece }, view) {
   rim.position.set(3, 3, -3);
   stage.add(rim);
   const aspect = view.width / view.height;
-  const framing = view.name === "journey" ? .26 : view.name === "mobile" ? .13 : 0;
-  const span = view.name === "detail" ? Math.max(1.92, 2.35 / aspect) : Math.max(look.span + framing, 3.42 / aspect);
+  const framing = podium ? .24 : view.name === "journey" ? .26 : view.name === "mobile" ? .13 : 0;
+  const span = view.name === "detail" ? Math.max(1.92, 2.35 / aspect) : Math.max(look.span + framing, (cabinet ? 3.95 : 3.42) / aspect);
   const camera = new T.OrthographicCamera(-span * aspect / 2, span * aspect / 2, span / 2, -span / 2, .1, 70);
   const target = new T.Vector3(...(view.name === "detail" ? [.27, 1.92, 0] : look.target));
+  if (cabinet) target.set(0, 1.43, 0);
+  else if (podium) target.y -= .14;
   if (view.name === "journey") target.y += .16;
   camera.position.set(...look.camera).add(target);
   camera.lookAt(target);

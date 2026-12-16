@@ -17,8 +17,6 @@ const opening = ["sweet-ribbon", "letters-of-a-lifetime", "pocket-sunshine", "si
 const leftWing = ["eternal-vow", "somewhere-with-you"];
 const other = Object.keys(memoryKitNames).filter((id) => !opening.includes(id) && !leftWing.includes(id));
 
-export const lensSampleThumbnail = memoryKitThumbnail({ id: "pocket-sunshine", version: 1 });
-
 export const memoryArchiveEntries: MemoryArchiveEntry[] = [...opening, ...other, ...leftWing].flatMap((id) => {
   const layout = memoryLayout({ kitTemplateId: id, templateVersion: 1 });
   const name = memoryKitNames[id];

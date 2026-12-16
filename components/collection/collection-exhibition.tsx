@@ -1,12 +1,24 @@
 import { ArrowDown, ArrowLeft, ArrowUpRight } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
 import { collectionAnchor, collectionCopy } from "@/lib/catalog/collection-presentation";
-import { SiteFooter } from "@/components/ui/site-footer";
+import { SiteFooter, type SiteFooterContent } from "@/components/ui/site-footer";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import type { ExhibitionPortrait } from "@/server/catalog/collection-exhibition";
 import { ExhibitImage } from "./exhibition-image";
 import type { CollectionChapter } from "./collection-data";
 import styles from "./collection-exhibition.module.css";
+
+const collectionFooter: SiteFooterContent = {
+  title: "Find your fit.",
+  description: "Find your ring size and explore the forms, finishes, and engravings that make a ring yours.",
+  action: { href: "/sizing", label: "Ring sizing" },
+  links: [
+    { href: "/#atelier", label: "Design a ring" },
+    { href: "/#capabilities", label: "Fingerprint & SoundWave" },
+    { href: "/about", label: "About Memora" },
+    { href: "/order-status", label: "My orders" },
+  ],
+};
 
 export function Cabinet({ children, chapters, lastChapter, loading = false }: {
   children: ReactNode; chapters?: ReactNode; lastChapter?: string; loading?: boolean;
@@ -25,7 +37,8 @@ export function Cabinet({ children, chapters, lastChapter, loading = false }: {
       </div>
     </div>
     {chapters}
-    {!loading && <SiteFooter curveFill={footerFill} darkCurve={dark} ambientGlow={false} animate={false} luminous />}
+    {!loading && <SiteFooter curveFill={footerFill} darkCurve={dark} ambientGlow={false} animate={false} luminous
+      content={collectionFooter} />}
   </main>;
 }
 
@@ -55,7 +68,7 @@ function ExhibitStage({ portrait, priority, cabinet = false }: {
   portrait?: ExhibitionPortrait; priority?: boolean; cabinet?: boolean;
 }) {
   if (!portrait) return <div className={styles.blankStage} aria-hidden="true" />;
-  return <ExhibitImage portrait={portrait} priority={priority}
+  return <ExhibitImage portrait={portrait} priority={priority} cabinet={cabinet}
     sizes={cabinet ? "(max-width: 767px) 74vw, (max-width: 1024px) 26vw, 320px" :
       "(max-width: 767px) 70vw, 420px"} />;
 }

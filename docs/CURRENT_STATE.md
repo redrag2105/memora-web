@@ -1,5 +1,16 @@
 # Memora web handoff
 
+## Collections podium · 2026-12-16
+
+- Aurelia, Nocturne and Roseraie use the supplied round ceramic podium in the Cabinet and their lead chapter images. The offline renderer seats each verified ring at the GLB's RingAnchor and outputs WebP artwork for the existing Collections layout.
+- The source is in `scripts/quality/assets/ring-podium.glb`. Regenerate the six Collections images with `node --experimental-strip-types scripts/quality/render-showroom-assets.mjs public/showcase/cabinet --collection-podium`.
+
+## Memory Lens · One Continuous Story · 2026-12-16
+
+- The homepage hero uses a new daylight portrait with desktop and mobile crops. Its typography and scroll choreography use the existing First Encounter implementation.
+- Memory Lens uses the supplied MEMORA AR Phone Promo with a dedicated mobile framing. It plays muted the first time the film enters view and pauses offscreen or in a hidden tab. Reduced-motion visitors start playback on request, and all visitors can control sound and replay.
+- The homepage and Collections use the shared curved SiteFooter. The home footer points to the atelier, Digital Memory and customer help. The Collections footer prioritizes sizing, design and engraving.
+
 ## Digital Memory · The Sealed Memory · 2026-12-15
 
 - The Creative Atelier leads directly into Digital Memory. On desktops where the room fits, it holds for 25svh before the opaque Porcelain page scrolls over it. One shared 100svh overlap extends the sticky track and offsets the next section equally, keeping the document length stable. The reveal reverses with the existing scroll and uses a clean cut on narrower or shorter viewports and with reduced motion. The old `#journey` link lands at the start of Digital Memory.

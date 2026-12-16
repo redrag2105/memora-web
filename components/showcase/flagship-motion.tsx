@@ -21,11 +21,12 @@ export function FlagshipHeroImage() {
   return (
     <picture data-hero-fallback={fallback || undefined}>
       <source media="(max-width: 600px), (max-width: 900px) and (orientation: portrait)"
-        srcSet={fallback ? "/showcase/luminous-signet-mobile.webp" : "/showcase/v5-soft-radiance-mobile.webp"}
-        width={fallback ? 820 : 800} height={fallback ? 667 : 1200} />
+        srcSet={fallback ? "/showcase/luminous-signet-mobile.webp" : "/showcase/first-encounter-daylight-mobile.webp"}
+        width={fallback ? 820 : 810} height={fallback ? 667 : 941} />
       {/* These art-directed WebPs are served without a second resizing request. */}
-      <img ref={image} src={fallback ? "/showcase/luminous-signet.webp" : "/showcase/v5-soft-radiance.webp"} alt=""
-        width={1536} height={1024} fetchPriority="high" onError={fallback ? undefined : () => setFallback(true)} />
+      <img ref={image} src={fallback ? "/showcase/luminous-signet.webp" : "/showcase/first-encounter-daylight.webp"} alt=""
+        width={fallback ? 1536 : 1672} height={fallback ? 1024 : 941}
+        fetchPriority="high" onError={fallback ? undefined : () => setFallback(true)} />
     </picture>
   );
 }

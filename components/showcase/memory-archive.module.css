@@ -1,5 +1,4 @@
-/* The full-size sample preview and the Memory Lens closing. The Digital Memory section itself is
-   styled in digital-memory/digital-memory.module.css. */
+/* The full-size Digital Memory sample preview. */
 .preview {
   --preview-backdrop: #132538cf;
   position: fixed;
@@ -50,76 +49,8 @@
 .previewPaper > img { display: block; width: 100%; height: auto; }
 .previewFigure figcaption { margin-top: 10px; font: italic 500 clamp(19px, 2.1vw, 26px)/1.16 var(--luminous-emphasis); }
 
-.lens {
-  display: grid;
-  grid-template-columns: minmax(220px, .9fr) minmax(0, 1.1fr);
-  align-items: center;
-  gap: clamp(26px, 6vw, 92px);
-  padding: clamp(35px, 5.6vw, 75px) clamp(24px, 8vw, 124px);
-  color: #f8f6f1;
-  background: radial-gradient(ellipse at 66% 40%, #304b60, transparent 64%), #142b40;
-}
-.lens .lensContent h2 { margin: 0; font-size: clamp(37px, 5vw, 66px); font-weight: 660; line-height: .98; letter-spacing: -.048em; }
-.lensContent h2 em { color: #f4e0c8; font: italic 500 1.045em/.98 var(--luminous-emphasis); }
-.lensContent p { max-width: 35ch; margin: 18px 0 11px; color: #dce5ed; font-size: .95rem; }
-.lensLink {
-  display: inline-flex;
-  gap: 10px;
-  align-items: center;
-  min-height: 44px;
-  color: #f8f6f1;
-  font-size: .88rem;
-  font-weight: 680;
-  text-decoration: underline;
-  text-underline-offset: 5px;
-}
-.lens .lensLink:focus-visible { outline-color: #ffdfab; }
-.lensFigure { margin: 0; text-align: center; }
-.lensVisual { position: relative; min-height: clamp(228px, 26vw, 346px); perspective: 920px; }
-.lensRing {
-  position: absolute;
-  width: 76%;
-  top: 49%;
-  left: -6%;
-  translate: 0 -50%;
-}
-.lensRing img { display: block; width: 100%; height: auto; }
-.lensPhone {
-  position: absolute;
-  display: grid;
-  place-items: stretch;
-  width: clamp(115px, 18vw, 202px);
-  aspect-ratio: .65;
-  right: 14%;
-  top: 49%;
-  translate: 0 -50%;
-  rotate: 6deg;
-  padding: 5px;
-  border: 1px solid #b8c4ca;
-  border-radius: clamp(12px, 1.6vw, 23px);
-  background: #101d28;
-  box-shadow: 4px 17px 29px #071522ad;
-}
-.lensScreen {
-  position: relative;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: inherit;
-  background: #efe6d4;
-}
-.lensPoster { display: block; width: 100%; height: auto; object-fit: contain; }
-.lensCamera { position: absolute; inset: 0; overflow: hidden; opacity: 0; background: #1c2e3b; }
-.lensCamera img { position: absolute; width: 148%; max-width: none; height: auto; top: 22%; left: -24%; }
-.lensTarget { position: absolute; left: 38%; top: 38%; overflow: hidden; color: #f8e9cf; }
-.lensTarget i { position: absolute; inset: 50% 10% auto; height: 1px; background: #f8e9cf; }
-.lensMatch { position: absolute; left: 50%; bottom: 13%; translate: -50% 0; color: #f8f6f1; font-size: .64rem; opacity: 0; white-space: nowrap; }
-.lensFigure figcaption { margin-top: 9px; color: #d1dce4; font-size: .74rem; }
-
 @media (max-width: 640px) {
   .previewPaper { width: min(92vw, calc((100svh - 100px) * .75)); }
-  .lens { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 38px clamp(17px, 4.7vw, 40px); }
-  .lensPhone { right: 15%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .preview, .preview::backdrop { transition: none; }

@@ -121,6 +121,7 @@
 .exhibit[data-chapter="nocturne"] .plinth { inset-inline: 12%; }
 .exhibit[data-chapter="rose-memory"] .plinth { inset-inline: 8% 5%; }
 .exhibit [data-render] > .objectArrival { height: min(67%, 270px); }
+.exhibit .stage[data-podium] > .objectArrival { inset: 3% -1% 0; height: auto; }
 
 .stage[data-render]::before {
   content: "";
@@ -232,6 +233,7 @@
 .breadcrumb svg { flex: none; width: 16px; height: 16px; }
 .action svg { transition: transform 200ms var(--luminous-ease); }
 .exhibitLink:focus-visible .object { transform: translateY(-9px) rotate(-8deg) scale(1.035); }
+.exhibitLink:focus-visible [data-podium] .object { transform: translateY(-4px) scale(1.025); }
 .exhibitLink:focus-visible .stage::before { opacity: 1; }
 .exhibitLink:focus-visible .plinth::after { transform: scaleX(1.12); opacity: .64; }
 .exhibitLink:focus-visible .action svg,
@@ -239,6 +241,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .exhibitLink:hover .object { transform: translateY(-9px) rotate(-8deg) scale(1.035); }
+  .exhibitLink:hover [data-podium] .object { transform: translateY(-4px) scale(1.025); }
   .exhibitLink:hover .stage::before { opacity: 1; }
   .exhibitLink:hover .plinth::after { transform: scaleX(1.12); opacity: .64; }
   .exhibitLink:hover .action svg,
@@ -473,6 +476,7 @@
 @media (prefers-reduced-motion: reduce) {
   .stage::before, .plinth::after, .object, .action svg, .label svg, .designImage img { transition: none; }
   .exhibitLink:is(:hover, :focus-visible) .object,
+  .exhibitLink:is(:hover, :focus-visible) [data-podium] .object,
   .designLink:hover img,
   .page a:is(:hover, :focus-visible) :is(.action, .label) svg { transform: none; }
   .loadingMark { animation: none; }

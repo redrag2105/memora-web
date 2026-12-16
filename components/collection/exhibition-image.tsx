@@ -5,19 +5,22 @@ import { LocalImage } from "@/components/ui/local-image";
 import type { ExhibitionPortrait } from "@/server/catalog/collection-exhibition";
 import styles from "./collection-exhibition.module.css";
 
-export function ExhibitImage({ portrait, sizes, priority }: {
-  portrait: ExhibitionPortrait; sizes: string; priority?: boolean;
+export function ExhibitImage({ portrait, sizes, priority, cabinet }: {
+  portrait: ExhibitionPortrait; sizes: string; priority?: boolean; cabinet?: boolean;
 }) {
-  const [failed, setFailed] = useState<string>();
+  const [failed, setFailed] = useState<string[]>([]);
   const render = portrait.kind === "render";
-  if (failed === portrait.src) return <div className={styles.blankStage} aria-hidden="true" />;
-  return <div className={styles.stage} data-render={render ? "" : undefined}>
-    {render && <div className={styles.plinth} aria-hidden="true" />}
+  const src = [cabinet ? portrait.cabinetSrc : undefined, portrait.src]
+    .find((candidate) => candidate && !failed.includes(candidate));
+  if (!src) return <div className={styles.blankStage} aria-hidden="true" />;
+  const hasPodium = src === portrait.cabinetSrc;
+  return <div className={styles.stage} data-render={render ? "" : undefined} data-podium={hasPodium ? "" : undefined}>
+    {render && !hasPodium && <div className={styles.plinth} aria-hidden="true" />}
     <div className={styles.objectArrival} data-exhibit-arrival>
       <div className={styles.object}>
-        <LocalImage src={portrait.src} alt={portrait.alt} fill sizes={sizes}
+        <LocalImage src={src} alt={portrait.alt} fill sizes={sizes}
           loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined}
-          onError={() => setFailed(portrait.src)} />
+          onError={() => setFailed((previous) => [...previous, src])} />
       </div>
     </div>
   </div>;

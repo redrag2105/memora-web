@@ -1,55 +1,159 @@
 "use client";
 
+import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import Image from "next/image";
-import { ArrowUpRight, ScanLine } from "lucide-react";
-import { useRef } from "react";
-import { StorefrontLink } from "@/components/ui/storefront-link";
-import { gsap, useGSAP } from "@/lib/gsap-setup";
-import styles from "./memory-archive.module.css";
+import { useEffect, useRef, useState } from "react";
+import styles from "./memory-lens-closing.module.css";
 
-const sampleRing = "/showcase/assembly/fingerprint.webp";
-export function MemoryLensClosing({ samplePoster }: { samplePoster: string }) {
-  const section = useRef<HTMLElement>(null);
-  useGSAP(() => {
-    if (!section.current) return;
-    const media = gsap.matchMedia();
-    media.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.timeline({ scrollTrigger: { trigger: section.current, start: "top 78%", once: true } })
-        .from("[data-lens-ring]", { y: 21, opacity: .8, duration: .69, ease: "power2.out" }, 0)
-        .from("[data-lens-phone]", { x: 25, y: 14, rotateY: -15, opacity: 0, duration: .7, ease: "power3.out" }, .19)
-        .fromTo("[data-lens-camera]", { opacity: 1 }, { opacity: 0, duration: .33 }, 1.17)
-        .fromTo("[data-lens-ray]", { yPercent: -150, opacity: 0 }, { yPercent: 150, opacity: 1, duration: .43, ease: "power2.inOut" }, .67)
-        .fromTo("[data-lens-match]", { opacity: 0 }, { opacity: 1, duration: .14 }, 1.06)
-        .from("[data-lens-poster]", { opacity: 0, y: 13, scale: .96, duration: .56, ease: "power3.out" }, 1.25);
+const mediaRoot = "/showcase/memory-lens";
+
+function loadFilm(video: HTMLVideoElement) {
+  if (video.hasAttribute("src")) return;
+  video.src = mediaRoot + "/memora-ar-phone-promo.mp4";
+}
+
+function playbackInterrupted(error: unknown) {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
+function durationLabel(seconds: number) {
+  return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+}
+
+export function MemoryLensClosing() {
+  const frame = useRef<HTMLDivElement>(null);
+  const film = useRef<HTMLVideoElement>(null);
+  const progress = useRef<HTMLProgressElement>(null);
+  const playbackRequested = useRef(false);
+  const [duration, setDuration] = useState<number>();
+  const [state, setState] = useState<"ready" | "playing" | "paused" | "ended" | "error">("ready");
+  const [started, setStarted] = useState(false);
+  const [muted, setMuted] = useState(true);
+
+  useEffect(() => {
+    const media = film.current;
+    const scene = frame.current;
+    if (!media || !scene) return;
+
+    const preload = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        loadFilm(media);
+        preload.disconnect();
+      }
+    }, { rootMargin: "220px" });
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let sectionVisible = false;
+    const startAutomatically = () => {
+      if (!sectionVisible || document.hidden || reducedMotion.matches || playbackRequested.current) return;
+      playbackRequested.current = true;
+      media.muted = true;
+      loadFilm(media);
+      void media.play().catch((error: unknown) => {
+        if (playbackInterrupted(error) || (error instanceof DOMException && error.name === "NotAllowedError")) return;
+        setState("error");
+      });
+    };
+
+    const playback = new IntersectionObserver(([entry]) => {
+      sectionVisible = entry.intersectionRatio >= .5;
+      if (entry.intersectionRatio < .25) media.pause();
+      startAutomatically();
+    }, { threshold: [.25, .5] });
+    const syncVisibility = () => {
+      if (document.hidden) media.pause();
+      else startAutomatically();
+    };
+    preload.observe(scene);
+    playback.observe(scene);
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      preload.disconnect();
+      playback.disconnect();
+      document.removeEventListener("visibilitychange", syncVisibility);
+      media.pause();
+    };
+  }, []);
+
+  function togglePlayback() {
+    const video = film.current;
+    if (!video) return;
+    playbackRequested.current = true;
+    if (!video.paused && !video.ended) {
+      video.pause();
+      return;
+    }
+    const bounds = frame.current?.getBoundingClientRect();
+    if (bounds && Math.min(bounds.bottom, window.innerHeight) - Math.max(bounds.top, 0) < bounds.height / 4) {
+      frame.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+    if (state === "error") video.removeAttribute("src");
+    loadFilm(video);
+    if (video.ended) video.currentTime = 0;
+    void video.play().catch((error: unknown) => {
+      if (playbackInterrupted(error)) return;
+      setState("error");
     });
-    return () => media.revert();
-  }, { scope: section });
+  }
+
+  function toggleSound() {
+    const video = film.current;
+    if (!video) return;
+    video.muted = !video.muted;
+    setMuted(video.muted);
+    if (state === "ready" && video.paused) togglePlayback();
+  }
+
+  const playing = state === "playing";
+  const ActionIcon = playing ? Pause : state === "ended" || state === "error" ? RotateCcw : Play;
+  const action = playing ? "Pause film" : state === "ended" ? "Replay film" : state === "paused" ? "Resume film"
+    : state === "error" ? "Retry film" : "Play film";
 
   return (
-    <section id="memory-lens" className={styles.lens} ref={section} aria-labelledby="memory-lens-title">
-      <div className={styles.lensContent}>
-        <h2 id="memory-lens-title">A ring that opens<br /><em>a memory.</em></h2>
-        <p>With an eligible Fingerprint or SoundWave ring, a supported engraving can open an activated Digital Memory. You decide who can see it.</p>
-        <StorefrontLink href="/account/memory" className={styles.lensLink}>My Memories <ArrowUpRight size={16} aria-hidden /></StorefrontLink>
+    <section id="memory-lens" className={styles.section} aria-labelledby="memory-lens-title">
+      <div className={styles.layout}>
+        <header className={styles.header}>
+          <p className={styles.eyebrow}>Memory Lens</p>
+          <h2 id="memory-lens-title">A ring that opens <em>a memory.</em></h2>
+          <p className={styles.statement}>Look closer. Remember more.</p>
+        </header>
+
+        <figure className={styles.figure}>
+          <div className={styles.frame} ref={frame} data-started={started && state !== "error" ? "" : undefined}>
+            <Image className={styles.poster} src={mediaRoot + "/promo-poster.webp"} width={1600} height={682}
+              loading="lazy" unoptimized alt="" />
+            <video id="memory-lens-film" ref={film} muted={muted} playsInline preload="metadata" aria-label="Memory Lens film"
+              aria-describedby="memory-lens-caption"
+              onLoadedMetadata={({ currentTarget }) => setDuration(currentTarget.duration)}
+              onTimeUpdate={({ currentTarget }) => {
+                if (progress.current && currentTarget.duration > 0) {
+                  progress.current.value = currentTarget.currentTime / currentTarget.duration;
+                }
+              }}
+              onPlaying={() => { setStarted(true); setState("playing"); }}
+              onPause={({ currentTarget }) => {
+                if (!currentTarget.ended) setState((previous) => previous === "playing" ? "paused" : previous);
+              }}
+              onEnded={() => setState("ended")}
+              onError={() => setState("error")} />
+          </div>
+          <div className={styles.playback}>
+            <button type="button" onClick={togglePlayback} aria-controls="memory-lens-film">
+              <span className={styles.icon}><ActionIcon size={15} strokeWidth={1.65} aria-hidden /></span>
+              {action}
+            </button>
+            <progress className={styles.progress} ref={progress} value={0} aria-label="Film progress" />
+            <span className={styles.duration}>{duration === undefined ? "" : durationLabel(duration)}</span>
+            <button type="button" className={styles.sound} onClick={toggleSound} aria-label={muted ? "Unmute film" : "Mute film"}
+              aria-controls="memory-lens-film">
+              {muted ? <VolumeX size={18} aria-hidden /> : <Volume2 size={18} aria-hidden />}
+            </button>
+          </div>
+          <figcaption id="memory-lens-caption" className={styles.caption}>
+            <span role="status">{state === "error" ? "The film is unavailable. Try again." : "Memory Lens promotional film."}</span>
+            <span>For eligible rings with an activated Digital Memory. Sharing permissions apply.</span>
+          </figcaption>
+        </figure>
       </div>
-      <figure className={styles.lensFigure}>
-        <div className={styles.lensVisual} aria-hidden="true">
-          <div className={styles.lensRing} data-lens-ring>
-            <Image src={sampleRing} width={960} height={600} sizes="(max-width: 640px) 52vw, 420px" alt="" />
-          </div>
-          <div className={styles.lensPhone} data-lens-phone>
-            <div className={styles.lensScreen}>
-              <Image className={styles.lensPoster} data-lens-poster src={samplePoster} width={480} height={640} alt="" unoptimized />
-              <div className={styles.lensCamera} data-lens-camera>
-                <Image src={sampleRing} width={960} height={600} sizes="180px" alt="" />
-                <div className={styles.lensTarget}><ScanLine size={46} strokeWidth={1.16} /><i data-lens-ray /></div>
-                <span className={styles.lensMatch} data-lens-match>Sample matched</span>
-              </div>
-            </div>
-          </div>
-        </div>
-        <figcaption>Memory Lens demonstration · simulated scan</figcaption>
-      </figure>
     </section>
   );
 }

@@ -2,6 +2,7 @@
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 
+import { ArrowUpRight } from "lucide-react";
 import { useId, useRef } from "react";
 import { PROMO_FOOTER } from "@/components/landing/promo-content";
 import { landingScrollTrigger } from "@/components/landing/landing-scroll-config";
@@ -24,6 +25,15 @@ const CURVE_HEIGHT = "h-[clamp(10.5rem,18vw,15rem)]";
 const FOOTER_DARK_TOP = "#071114";
 const footerLink = "rounded-sm font-sans text-sm decoration-current underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current motion-safe:transition-colors motion-safe:duration-180";
 
+type FooterLink = { label: string; href: string };
+
+export type SiteFooterContent = {
+  title: string;
+  description: string;
+  action: FooterLink;
+  links: readonly FooterLink[];
+};
+
 export function SiteFooter({
   className = "",
   /** Fill color for the “Back to top” curve — should match the section above. */
@@ -39,6 +49,7 @@ export function SiteFooter({
   landing = false,
   animate = true,
   luminous = false,
+  content,
 }: {
   className?: string;
   curveFill?: string;
@@ -48,11 +59,15 @@ export function SiteFooter({
   landing?: boolean;
   animate?: boolean;
   luminous?: boolean;
+  content?: SiteFooterContent;
 }) {
   const footerRef = useRef<HTMLElement>(null);
   const maskId = `footer-curve-mask-${useId().replace(/:/g, "")}`;
   const hasSurfaceOverride = className.includes("bg-");
   const knockout = curveSilk && !hasSurfaceOverride;
+  const links = content?.links ?? PROMO_FOOTER.links.map((link) => ({
+    ...link, href: storefrontFooterDestination(link.href, landing),
+  }));
 
   useGSAP(
     () => {
@@ -213,11 +228,18 @@ export function SiteFooter({
         <div className="grid items-center gap-12 text-center md:grid-cols-2">
           <div className="mx-auto max-w-xs md:mx-0 md:text-left">
             {luminous ? <MemoraBrandLogo /> : <p className={tw.footerMark}>Memora</p>}
+            {content && <p className="mt-5 font-sans text-2xl font-semibold tracking-tight text-txt-inverse">{content.title}</p>}
             <p className={cn("mt-5 font-sans text-xs leading-[1.85]",
+              content && "mt-2",
               luminous ? "font-medium text-(color:--luminous-glacier)" : "font-light tracking-[0.08em] text-txt-inverse/48 uppercase")}>
-              Private memory jewelry crafted for one recipient, one secret, and
-              one ring.
+              {content?.description ?? "Private memory jewelry crafted for one recipient, one secret, and one ring."}
             </p>
+            {content && (
+              <Link href={content.action.href} className={cn(footerLink,
+                "mt-4 inline-flex min-h-11 items-center gap-3 px-4 font-semibold text-(color:--luminous-ocean) bg-(color:--luminous-porcelain) hover:bg-(color:--luminous-glacier) focus-visible:outline-(color:--luminous-porcelain)")}>
+                {content.action.label} <ArrowUpRight size={16} aria-hidden />
+              </Link>
+            )}
           </div>
 
           <div className="flex flex-col items-center gap-5 md:items-end">
@@ -226,17 +248,10 @@ export function SiteFooter({
               className="grid w-full max-w-sm grid-cols-2 gap-x-12 gap-y-4 text-center md:text-right"
               aria-label="Footer"
             >
-                {PROMO_FOOTER.links.map((link) => (
-                  <Link
-                  key={link.href}
-                  href={storefrontFooterDestination(link.href, landing)}
-                  className={cn(
-                    footerLink,
-                    "text-txt-inverse/70 hover:text-ring-accent",
-                  )}
-                >
+              {links.map((link) => (
+                <Link key={link.href} href={link.href} className={cn(footerLink, "text-txt-inverse/70 hover:text-ring-accent")}>
                   {link.label}
-                  </Link>
+                </Link>
               ))}
             </nav>
           </div>

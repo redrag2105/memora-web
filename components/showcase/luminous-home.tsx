@@ -1,6 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
-import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
-import { StorefrontLink } from "@/components/ui/storefront-link";
+import { SiteFooter, type SiteFooterContent } from "@/components/ui/site-footer";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 import { isGuestConsultationEnabled } from "@/server/guest/config";
 import { AtelierPreview } from "./atelier-preview";
@@ -9,13 +7,30 @@ import { AssemblySection, AssemblyStoryboard } from "./assembly/assembly-section
 import { FirstEncounter } from "./first-encounter";
 import { FlagshipMotion } from "./flagship-motion";
 import { DigitalMemory } from "./digital-memory/digital-memory";
-import { lensSampleThumbnail, memoryArchiveEntries } from "./memory-archive-data";
+import { memoryArchiveEntries } from "./memory-archive-data";
 import { MemoryLensClosing } from "./memory-lens-closing";
 import { SilkFold } from "./silk-fold";
 import styles from "./luminous-home.module.css";
 
+const homeFooter: SiteFooterContent = {
+  title: "Make it yours.",
+  description: "Turn your fingerprint, voice, or a personal memory into a ring.",
+  action: { href: "/collection", label: "Choose a ring" },
+  links: [
+    { href: "#atelier", label: "Creative Atelier" },
+    { href: "#memory", label: "Digital Memory" },
+    { href: "/account/memory", label: "My Memories" },
+    { href: "/order-status", label: "Get help with an order" },
+    { href: "/privacy/biometrics", label: "Biometric privacy" },
+    { href: "/about", label: "About Memora" },
+  ],
+};
+
 export function LuminousHome() {
   const consultationEnabled = isAccountConsultationEnabled() || isGuestConsultationEnabled();
+  const footer = consultationEnabled
+    ? { ...homeFooter, links: [...homeFooter.links, { href: "/consultation", label: "Talk to Memora" }] }
+    : homeFooter;
 
   return (
     <main id="top" className={styles.home}>
@@ -38,37 +53,9 @@ export function LuminousHome() {
 
       <AtelierPreview />
       <DigitalMemory entries={memoryArchiveEntries} />
-      <MemoryLensClosing samplePoster={lensSampleThumbnail} />
+      <MemoryLensClosing />
 
-      <footer id="contact" className={styles.footer}>
-        <div className={styles.footerLayout}>
-          <div className={styles.footerClosing}>
-            <h2>Make it yours.</h2>
-            <StorefrontLink href="/collection" className={styles.primaryLink}>Choose a ring <ArrowUpRight size={18} aria-hidden /></StorefrontLink>
-          </div>
-          <nav aria-label="Footer" className={styles.footerNav}>
-            <StorefrontLink href="/collection">Collections</StorefrontLink>
-            <StorefrontLink href="/order-status">My orders</StorefrontLink>
-            <StorefrontLink href="/about">About Memora</StorefrontLink>
-            <StorefrontLink href="/sizing">Ring sizing</StorefrontLink>
-            <StorefrontLink href="/privacy/biometrics">Biometric privacy</StorefrontLink>
-            <StorefrontLink href="/account/memory">My Memories</StorefrontLink>
-          </nav>
-          <div className={styles.support}>
-            <h3>Need help?</h3>
-            {consultationEnabled && <StorefrontLink href="/consultation" className={styles.textLink}>Talk to Memora <ArrowUpRight size={17} aria-hidden /></StorefrontLink>}
-            <p>Open your order for available assistance and next steps.</p>
-            <StorefrontLink href="/order-status" className={styles.textLink}>Get help with an order <ArrowUpRight size={17} aria-hidden /></StorefrontLink>
-          </div>
-        </div>
-        <div className={styles.footerBar}>
-          <div className={styles.footerIdentity}>
-            <MemoraBrandLogo variant="metallic" layout="stacked" size="sm" decorative />
-            <p>© 2026 Memora</p>
-          </div>
-          <a href="#top">Back to top <ArrowUpRight size={15} aria-hidden /></a>
-        </div>
-      </footer>
+      <SiteFooter curveFill="var(--memory-lens-end)" ambientGlow={false} animate={false} luminous content={footer} />
     </main>
   );
 }
