@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "@/lib/gsap-setup";
 import { reducedMotionQuery } from "@/lib/motion";
+import { acquireDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
 import type { MemoryArchiveEntry } from "./memory-archive-data";
 import styles from "./memory-archive.module.css";
 
@@ -38,6 +39,7 @@ export function MemoryArchivePreview({ entry, origin, onClose }: {
     const photo = paper.current;
     if (!surface || !photo) return;
     surface.showModal();
+    const releaseScroll = acquireDialogScrollLock();
     const start = origin && transformBetween(photo, origin);
     if (start && !matchMedia(reducedMotionQuery).matches) {
       motion.current = gsap.fromTo(photo, start, { x: 0, y: 0, scale: 1, duration: .62, ease: "power3.inOut" });
@@ -46,6 +48,7 @@ export function MemoryArchivePreview({ entry, origin, onClose }: {
     return () => {
       motion.current?.kill();
       if (surface.open) surface.close();
+      releaseScroll();
     };
   }, [origin]);
 

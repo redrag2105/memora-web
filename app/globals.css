@@ -221,6 +221,10 @@ html, [data-page-scroll] {
 
 html::-webkit-scrollbar, [data-page-scroll]::-webkit-scrollbar { display: none; }
 
+/* Lock the viewport without creating a new scrolling ancestor for sticky stages. */
+html[data-dialog-scroll-lock] { overflow: hidden; }
+html[data-dialog-scroll-lock] body { overflow: clip visible; }
+
 html.lenis,
 html.lenis body {
   height: auto;
@@ -234,7 +238,7 @@ html.lenis body {
   overscroll-behavior: contain;
 }
 
-.lenis.lenis-stopped {
+.lenis.lenis-stopped:not([data-dialog-scroll-lock]) {
   overflow: clip;
 }
 

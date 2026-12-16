@@ -262,7 +262,7 @@
 .navigation button:hover { background: #fffaf0; border-color: #a48258; }
 .navigation span { color: var(--muted); font-size: .73rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .actions { justify-self: end; justify-content: flex-end; gap: clamp(10px, 1.2vw, 20px); white-space: nowrap; }
-.openAction, .discoverAction, .replayAction {
+.openAction, .replayAction {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -275,8 +275,6 @@
 .replayAction { display: none; justify-content: center; color: var(--muted); font-weight: 600; }
 .memory[data-mode] .replayAction { display: inline-flex; }
 .replayAction[aria-disabled="true"] { cursor: progress; }
-.discoverAction { padding: 6px 12px; border-radius: 4px; color: #fcf7ea; background: var(--ink); transition: background-color .2s; }
-.discoverAction:hover { background: #244966; }
 .openAction:hover, .replayAction:hover { text-decoration: underline; text-underline-offset: 4px; }
 
 @media (max-width: 1279px) {
@@ -300,8 +298,7 @@
   .navigation { gap: 6px; }
   .navigation button { width: 40px; height: 44px; border-radius: 24px; }
   .actions { grid-column: 1 / -1; justify-self: stretch; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
-  .openAction, .discoverAction, .replayAction { font-size: .76rem; }
-  .discoverAction { padding-inline: 10px; }
+  .openAction, .replayAction { font-size: .76rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .memory * { transition: none !important; }

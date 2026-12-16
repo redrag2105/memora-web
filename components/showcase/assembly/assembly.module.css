@@ -134,10 +134,10 @@
 .noteTitle { display: block; margin: 0 0 14px; }
 .annotation:is([data-assembly-annotation="latch"], [data-assembly-annotation="cargo"], [data-assembly-annotation="departure"]) .noteTitle {
   margin-bottom: 0;
-  font-size: clamp(21px, 2.4vw, 32px);
+  font-size: clamp(29px, 3.35vw, 51px);
 }
 .chapter .noteTitle, .storyboard .noteTitle {
-  font: italic 500 clamp(36px, 3.6vw, 62px)/1 var(--luminous-emphasis);
+  font: italic 500 clamp(37px, 3.8vw, 65px)/1 var(--luminous-emphasis);
   letter-spacing: -.03em;
 }
 .annotation p, .storyboard p { font-size: clamp(17px, 1.3vw, 21px); color: #435164; line-height: 1.45; margin: 0; }

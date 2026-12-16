@@ -23,7 +23,7 @@
   --nav-wide-brand: 169px;
   --nav-compact-symbol: 52px;
   background: var(--luminous-header);
-  border-color: #dce5ed30;
+  border-color: transparent;
   font-family: var(--luminous-sans);
   color: var(--luminous-porcelain);
 }

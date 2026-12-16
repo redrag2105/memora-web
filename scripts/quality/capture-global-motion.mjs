@@ -269,7 +269,7 @@ async function journey() {
     const menu = page.getByRole("button", { name: "Open menu" });
     await menu.click();
     await page.getByRole("navigation", { name: "Store menu" }).waitFor();
-    await page.waitForFunction(() => document.body.style.overflow === "hidden");
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).overflow === "hidden");
     assert(await page.evaluate(() => document.activeElement.matches("[data-nav-link]")));
     for (let next = 0; next < 16; next++) {
       await page.keyboard.press("Tab");
@@ -278,7 +278,7 @@ async function journey() {
     await screenshot(page, "desktop-menu-open");
     await page.keyboard.press("Escape");
     assert.equal(await menu.evaluate((node) => node === document.activeElement), true);
-    await page.waitForFunction(() => document.body.style.overflow !== "hidden");
+    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-dialog-scroll-lock"));
     result.checks.push("open, focus containment, Escape, restore focus and scroll lock");
     await menu.click();
     await page.getByRole("button", { name: "Close menu" }).click();
@@ -286,7 +286,7 @@ async function journey() {
     const nav = page.getByRole("navigation", { name: "Store menu" });
     await nav.getByRole("link", { name: "Collection", exact: true }).click();
     await page.waitForURL("**/collection");
-    await page.waitForFunction(() => document.body.style.overflow !== "hidden");
+    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-dialog-scroll-lock"));
     await page.getByRole("heading", { name: "Memora collections" }).waitFor({ state: "attached" });
     await page.locator("[data-storefront-cover]").waitFor({ state: "detached" });
     await page.locator("#storefront-content").focus();
@@ -448,7 +448,7 @@ async function journey() {
     await visit(page, "/collection");
     await swipe(140, 730, 0, -394);
     await page.waitForFunction(() => scrollY > 210);
-    assert.equal(await page.evaluate(() => document.body.style.overflow), "");
+    assert.equal(await page.evaluate(() => document.documentElement.hasAttribute("data-dialog-scroll-lock")), false);
     await screenshot(page, "mobile-collection-touch");
     await visit(page, "/collection/aurelia#pieces");
     const rail = page.getByRole("region", { name: "Design gallery" }).locator("ul");

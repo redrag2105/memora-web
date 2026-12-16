@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowDownRight, ArrowLeft, ArrowRight, Maximize2, RotateCcw } from "lucide-react";
+import { ArrowLeft, ArrowRight, Maximize2, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { MemoryArchivePreview } from "../memory-archive-preview";
 import type { MemoryArchiveEntry } from "../memory-archive-data";
@@ -216,9 +216,6 @@ export function DigitalMemory({ entries }: { entries: MemoryArchiveEntry[] }) {
             <button type="button" className={styles.openAction} onClick={(event) => showPreview(event.currentTarget)}>
               Preview sample <Maximize2 size={14} strokeWidth={1.7} aria-hidden />
             </button>
-            <a className={styles.discoverAction} href="#memory-lens">
-              See how scanning works <ArrowDownRight size={17} strokeWidth={1.65} aria-hidden />
-            </a>
           </div>
         </div>
       </div>

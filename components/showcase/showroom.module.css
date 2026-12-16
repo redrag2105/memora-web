@@ -151,10 +151,7 @@
   width: var(--story-width);
   padding-inline: clamp(22px, 3.7vw, 68px);
 }
-.showroom[data-showroom-journey] .story :is(h3, .number) { opacity: var(--story-alpha); }
-.showroom[data-showroom-journey] .statement { opacity: var(--statement-alpha); }
-.showroom[data-showroom-journey] .description { opacity: var(--description-alpha); }
-.showroom[data-showroom-journey] .storyLink { opacity: var(--action-alpha); }
+.showroom[data-showroom-journey] .storyCopy { opacity: var(--story-alpha); }
 .showroom[data-showroom-journey] .rail {
   position: absolute;
   inset: 0;
@@ -166,6 +163,7 @@
   cursor: pointer;
   color: inherit;
   border-inline-start: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  transition: background-color 180ms ease-out;
 }
 .railName { writing-mode: vertical-rl; font-weight: 675; font-size: clamp(28px, min(3vw, 5vh), 42px); letter-spacing: -.025em; }
 .rail:is(:hover, :focus-visible) { background-color: color-mix(in srgb, currentColor 8%, transparent); }

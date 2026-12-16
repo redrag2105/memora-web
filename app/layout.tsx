@@ -51,10 +51,11 @@ export const metadata: Metadata = {
     "Explore Memora rings and learn how Fingerprint and SoundWave personalization preserve a memory.",
 };
 
-// Limit early scroll restoration to an unanchored homepage reload.
+// Home reloads start at the campaign, including when the current URL has a section hash.
 const restoreHomeOnReload = `
-  if (location.pathname === "/" && !location.hash &&
+  if (location.pathname === "/" &&
       performance.getEntriesByType("navigation")[0]?.type === "reload") {
+    if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
     const previous = history.scrollRestoration;
     history.scrollRestoration = "manual";
     const atHome = () => location.pathname === "/" && !location.hash;
