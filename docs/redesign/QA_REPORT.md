@@ -2,6 +2,8 @@
 
 ## Landing experience · Phase 1 · 2026-12-16
 
+The Atelier intro had inherited the width of its text inside an absolutely positioned header. Edge verified the live page at 1536, 1251 and 1100 px, where the wrapped text now ends before the model stage, and at 390 and 320 px, where the intro wraps above the stage in the mobile flow. [Desktop with live model](../../coverage/landing-phase-1/atelier-copy/1251.png) · [Phone](../../coverage/landing-phase-1/atelier-copy/390.png)
+
 ### Detailed brief follow-up
 
 | Section | Before | After |
