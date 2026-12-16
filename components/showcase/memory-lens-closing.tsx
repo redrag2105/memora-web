@@ -25,6 +25,7 @@ export function MemoryLensClosing() {
   const film = useRef<HTMLVideoElement>(null);
   const progress = useRef<HTMLProgressElement>(null);
   const playbackRequested = useRef(false);
+  const resumeMutedPlayback = useRef(false);
   const [duration, setDuration] = useState<number>();
   const [state, setState] = useState<"ready" | "playing" | "paused" | "ended" | "error">("ready");
   const [started, setStarted] = useState(false);
@@ -44,23 +45,29 @@ export function MemoryLensClosing() {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let sectionVisible = false;
     const startAutomatically = () => {
-      if (!sectionVisible || document.hidden || reducedMotion.matches || playbackRequested.current) return;
+      if (!sectionVisible || document.hidden || reducedMotion.matches ||
+        (playbackRequested.current && !resumeMutedPlayback.current)) return;
       playbackRequested.current = true;
-      media.muted = true;
+      resumeMutedPlayback.current = false;
       loadFilm(media);
       void media.play().catch((error: unknown) => {
         if (playbackInterrupted(error) || (error instanceof DOMException && error.name === "NotAllowedError")) return;
         setState("error");
       });
     };
+    const suspendPlayback = () => {
+      if (media.paused) return;
+      resumeMutedPlayback.current = media.muted && !media.ended;
+      media.pause();
+    };
 
     const playback = new IntersectionObserver(([entry]) => {
       sectionVisible = entry.intersectionRatio >= .5;
-      if (entry.intersectionRatio < .25) media.pause();
+      if (entry.intersectionRatio < .25) suspendPlayback();
       startAutomatically();
     }, { threshold: [.25, .5] });
     const syncVisibility = () => {
-      if (document.hidden) media.pause();
+      if (document.hidden) suspendPlayback();
       else startAutomatically();
     };
     preload.observe(scene);
@@ -78,6 +85,7 @@ export function MemoryLensClosing() {
     const video = film.current;
     if (!video) return;
     playbackRequested.current = true;
+    resumeMutedPlayback.current = false;
     if (!video.paused && !video.ended) {
       video.pause();
       return;
@@ -98,6 +106,7 @@ export function MemoryLensClosing() {
   function toggleSound() {
     const video = film.current;
     if (!video) return;
+    resumeMutedPlayback.current = false;
     video.muted = !video.muted;
     setMuted(video.muted);
     if (state === "ready" && video.paused) togglePlayback();

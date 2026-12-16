@@ -93,7 +93,7 @@
 
 @media (min-width: 1100px) and (min-height: 750px) and (prefers-reduced-motion: no-preference) {
   .atelier[data-room-fits] .room { position: sticky; top: 0; }
-  .atelier[data-room-fits]::after { content: ""; display: block; block-size: calc(25svh + var(--atelier-curtain-overlap, 0px)); }
+  .atelier[data-room-fits]::after { content: ""; display: block; block-size: calc(15svh + var(--atelier-curtain-overlap, 0px)); }
 }
 
 .heading {

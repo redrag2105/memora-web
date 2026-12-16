@@ -3,7 +3,7 @@
 import React, { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import type Lenis from "lenis";
-import { ScrollTrigger } from "@/lib/gsap-setup";
+import { requestScrollRefresh, ScrollTrigger } from "@/lib/gsap-setup";
 import { LenisContext } from "@/components/landing/lenis-context";
 import { createSmoothScroll } from "@/lib/smooth-scroll";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
@@ -42,8 +42,7 @@ export function MarketingScrollProvider({
       delete boot.__memoraHomeReload;
       scrollToPageTop();
       ScrollTrigger.clearScrollMemory(restoration);
-      ScrollTrigger.refresh();
-      ScrollTrigger.update();
+      requestScrollRefresh();
     }
     document.documentElement.dataset.scrollPolicy = policy;
     const ready = window.requestAnimationFrame(() => setLenis(child?.lenis ?? null));
@@ -58,11 +57,8 @@ export function MarketingScrollProvider({
 
   // Next owns scroll placement and history restoration. Lenis only resyncs its measurements.
   useLayoutEffect(() => {
-    const refreshId = window.requestAnimationFrame(() => {
-      lenisRef.current?.resize();
-      ScrollTrigger.refresh();
-    });
-    return () => window.cancelAnimationFrame(refreshId);
+    lenisRef.current?.resize();
+    requestScrollRefresh();
   }, [pathname, useLenis]);
 
   return (

@@ -13,9 +13,11 @@ Movement gives a piece of jewelry weight, shows a change of state or confirms an
 
 `lib/motion.ts` decides the active policy. `MarketingScrollProvider` in the root layout owns Lenis setup and teardown. Lenis writes to the real document scroller. GSAP subscribes through its native ScrollTrigger integration. One GSAP ticker advances the Lenis instance. Overlay content, nested scrollers and product canvases declare local input ownership. Reduced motion disables Lenis and hands scroll to the document. Use a single measurement refresh when the route or motion policy changes.
 
-Next and the browser retain history placement. Link actions begin navigation immediately. Same-page hashes preserve URL and useful focus, then use the shared anchor bridge. Home's existing no-hash hard-reload reset leaves history traversal and direct hashes intact.
+Next and the browser retain history placement. Link actions begin navigation immediately. Same-page hashes preserve URL and useful focus, then use the shared anchor bridge. A homepage reload clears the section hash and starts at the campaign. Opening a direct section URL and using browser history keep their normal placement.
 
-Home and discovery use lerp `.10` and wheel multiplier `.90`. Only Home uses the .15 s curtain and 1 s assembly scrub. Inside the pinned assembly the score is the only moving surface, so the scrub sets its weight while the document wheel stays responsive. The browser comparison selected the responsive document input after small deltas reached the first visible frame faster and settled sooner. Lenis stays lerp-only in production. [Profile measurements](QA_REPORT.md)
+Home and discovery use lerp `.10` and wheel multiplier `.90` for wheel input. Home's silk follows document position directly, with local tension and hem follow preserving the fabric response. Assembly uses .52 s scrub and keeps its pose easing and authored rests. The browser comparison selected the responsive document input after small deltas reached the first visible frame faster and settled sooner. Lenis wheel input stays lerp-only in production. [Profile measurements](QA_REPORT.md)
+
+User-initiated anchor and exhibit navigation use the scroll bridge with an explicit easing and a bounded duration. Wheel, pointer and navigation input can cancel the programmatic movement. Immediate restoration and initial geometry correction remain separate. Reference-counted dialog locks tolerate repeated release and lock the document root to preserve sticky stage geometry. The route provider and showcase geometry changes coalesce explicit global refresh requests onto one animation frame.
 
 ## The Moving Anthology
 
@@ -56,7 +58,7 @@ The gallery has a single native sticky viewport and one scoped ScrollTrigger. As
 | Roseraie hold | 80–94% |
 | Natural release | 94–100% |
 
-Three exhibits use 277 svh of vertical travel. The score adapts to the count from the published catalog. ScrollTrigger samples the existing document scroller and Lenis continues as the wheel owner. The visual bays interpolate measured rectangles with a bounded quintic curve. Each hold has a canonical fixed geometry. The image aperture, label and copy use independent offsets within the same score. Resize recomputes the rectangles at the current scroll progress. A rail activation moves the document directly to its hold and transfers focus into the visible story.
+Three exhibits use 277 svh of vertical travel. The score adapts to the count from the published catalog. ScrollTrigger samples the existing document scroller and Lenis continues as the wheel owner. Manual scrolling interpolates measured rectangles with a bounded quintic curve and passes through the authored holds. On rail activation the same renderer takes the currently painted rectangles to the target hold. Lenis supplies the progress and uses the target's original document position. Adjacent and distant selections use 760 ms and 840 ms with the curve `M0,0 C.22,.04 .12,1 1,1`. The panel aperture crops stable artwork, and the editorial content fades as a group gated by the available width. A wheel or keyboard interruption blends the painted geometry back to the document score. Resize cancels the old destination and recomputes the geometry. Focus moves into the story only after the requested hold settles.
 
 The immersive stage starts at `64em` wide and `40em` high for visitors who allow motion. Other sizes and reduced motion see the same stories in normal flow. Only the currently accessible label, rail or story receives focus. [Verification](QA_REPORT.md)
 

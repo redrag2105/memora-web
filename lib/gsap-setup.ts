@@ -114,6 +114,16 @@ export const prefersReducedMotion = () =>
   typeof window !== "undefined" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+let refreshFrame = 0;
+
+export function requestScrollRefresh() {
+  if (refreshFrame) return;
+  refreshFrame = requestAnimationFrame(() => {
+    refreshFrame = 0;
+    ScrollTrigger.refresh();
+  });
+}
+
 // ============================================================================
 // UTILITY: ScrollTrigger Cleanup
 // ============================================================================

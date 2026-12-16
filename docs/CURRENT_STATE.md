@@ -1,5 +1,15 @@
 # Memora web handoff
 
+## Collection Showroom · Weighted Cabinet Morph · 2026-12-16
+
+- Cabinet rail selections now reach their destination directly while keeping the existing natural-scroll exhibition. Homepage reloads start at the campaign, and the Luminous navbar shell uses a transparent border. [Cabinet QA](redesign/QA_REPORT.md#collection-showroom--weighted-cabinet-morph--2026-12-16)
+
+## Landing experience · Phase 2 · 2026-12-16
+
+- Home retains responsive Lenis wheel input and native touch. The silk follows document position with its own tension and hem response. Assembly uses a .52 s scrub and loads the 3D scene when approached. Deep links set up the same score as the root URL.
+- Gallery starts its overview after the Assembly overlap. Exhibit navigation uses the shared interruptible scroll bridge. The Atelier has a shorter settling hold and leads into the same opaque Digital Memory reveal. Envelope replay yields to scrolling and the muted Memory Lens film can resume after leaving view.
+- Ring Studio uses published model configuration and prepared concept data. The source audit found no verified AI design flow. [Phase 2 evidence and follow-up](redesign/QA_REPORT.md#landing-experience--phase-2--2026-12-16)
+
 ## Landing experience · Phase 1 · 2026-12-16
 
 - The Mini Studio intro wraps within the desktop copy column and follows the standard flow on mobile. The design CTA sits below the description.

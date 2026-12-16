@@ -7,7 +7,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { gemstoneSwatchColor } from "@/lib/catalog/gemstone-preview";
 import { reducedMotionQuery } from "@/lib/motion";
-import { gsap, useGSAP } from "@/lib/gsap-setup";
+import { gsap, requestScrollRefresh, useGSAP } from "@/lib/gsap-setup";
 import { RingCanvasErrorBoundary } from "./ring-canvas-error-boundary";
 import { atelierConcepts, realizeConcept, stoneLabel, surpriseConcept } from "./atelier-concepts";
 import { observeAtelierCurtain } from "./atelier-curtain";
@@ -115,7 +115,7 @@ function PromptLine({ text, animate, reduced }: { text: string; animate: boolean
     row.setAttribute("data-typing", "");
     write();
     const typing = gsap.to(progress, {
-      count: text.length, duration: gsap.utils.clamp(.62, 1.15, text.length * .012),
+      count: text.length, duration: gsap.utils.clamp(.48, .88, text.length * .01),
       ease: "none", onUpdate: write, onComplete: finish,
     });
     return () => { typing.kill(); finish(); };
@@ -213,7 +213,7 @@ export function AtelierPreview() {
     setAutoRotate(false);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = section.current;
     const studio = room.current;
     const view = sculpture.current;
@@ -245,7 +245,12 @@ export function AtelierPreview() {
       setInView(inViewport && exposed);
     });
     visibility.observe(view);
-    const fit = () => node.toggleAttribute("data-room-fits", studio.offsetHeight <= window.innerHeight + 1);
+    const fit = () => {
+      const fits = studio.offsetHeight <= window.innerHeight + 1;
+      if (node.hasAttribute("data-room-fits") === fits) return;
+      node.toggleAttribute("data-room-fits", fits);
+      requestScrollRefresh();
+    };
     const resize = new ResizeObserver(fit);
     resize.observe(studio);
     fit();
@@ -336,8 +341,8 @@ export function AtelierPreview() {
     const media = gsap.matchMedia();
     media.add("(prefers-reduced-motion: no-preference)", () => {
       gsap.timeline({ scrollTrigger: { id: "memora-atelier-entrance", trigger: section.current, start: "top 72%", once: true } })
-        .fromTo("[data-atelier-stage]", { opacity: .62, y: 12 }, { opacity: 1, y: 0, duration: .78, ease: "power3.out" })
-        .fromTo("[data-atelier-reveal]", { opacity: .72, y: 7 }, { opacity: 1, y: 0, duration: .6, ease: "power3.out" }, .09);
+        .fromTo("[data-atelier-stage], [data-atelier-reveal]", { opacity: .9, y: 6 },
+          { opacity: 1, y: 0, duration: .55, ease: "power3.out" });
     });
     return () => media.revert();
   }, { scope: section });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type RefObject } from "react";
-import { CustomEase, gsap, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
+import { CustomEase, gsap, requestScrollRefresh, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
 import { envelopeById, envelopeOpenAngle } from "./envelope-registry";
 
 /** Pinned, scroll-scored opening. Everything else follows the document and opens on request. */
@@ -254,31 +254,33 @@ export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled
       };
 
       let trigger: ScrollTrigger | undefined;
-      let stopReplayOnScroll: (() => void) | undefined;
+      let interruptReplay: (() => void) | undefined;
       if (scrollMode) {
         const archiveTop = () => root.getBoundingClientRect().top + window.scrollY;
-        const cursor = { progress: 0 };
-        const scrub = gsap.to(cursor, {
-          progress: 1, ease: "none", paused: true,
-          onUpdate: () => { if (replayOrigin === undefined) score.progress(cursor.progress); },
-        });
+        const followScroll = ({ progress }: ScrollTrigger) => {
+          if (replayOrigin === undefined) score.progress(progress);
+        };
         trigger = ScrollTrigger.create({
           id: "memora-sealed-memory",
           trigger: root,
-          animation: scrub,
           start: archiveTop,
           end: () => archiveTop() + root.offsetHeight - stage.offsetHeight,
-          scrub: .32,
+          onUpdate: followScroll,
+          onRefresh: followScroll,
         });
-        stopReplayOnScroll = () => {
+        const scrollOwner = trigger;
+        interruptReplay = () => {
           if (replayOrigin === undefined || Math.abs(window.scrollY - replayOrigin) < 3) return;
           replayOrigin = undefined;
           handoff = false;
           playback?.kill();
           playback = undefined;
-          score.progress(cursor.progress);
+          scrollOwner.update();
+          followScroll(scrollOwner);
         };
-        window.addEventListener("scroll", stopReplayOnScroll, { passive: true });
+        window.addEventListener("scroll", interruptReplay, { passive: true });
+        followScroll(trigger);
+        requestScrollRefresh();
       } else {
         renderAt(sealedAt);
       }
@@ -289,16 +291,16 @@ export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled
         refresh = requestAnimationFrame(() => {
           remeasure();
           renderAt(score.progress());
-          trigger?.refresh();
+          if (trigger) requestScrollRefresh();
         });
       });
       resize.observe(scene);
-      if (scrollMode && root.parentElement) resize.observe(root.parentElement);
+      if (scrollMode) resize.observe(root);
       return () => {
         control.current = undefined;
         resize.disconnect();
         cancelAnimationFrame(refresh);
-        if (stopReplayOnScroll) window.removeEventListener("scroll", stopReplayOnScroll);
+        if (interruptReplay) window.removeEventListener("scroll", interruptReplay);
         trigger?.kill();
         playback?.kill();
         score.kill();

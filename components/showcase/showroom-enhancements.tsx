@@ -4,12 +4,24 @@ import { useRef, useState } from "react";
 import { getImageProps } from "next/image";
 import { ArrowUpRight } from "lucide-react";
 import { StorefrontLink } from "@/components/ui/storefront-link";
-import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
+import { scrollToUserPosition } from "@/components/landing/lenis-scroll-bridge";
+import { CustomEase, gsap, requestScrollRefresh, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
 import type { PublishedExhibition } from "@/server/catalog/published-showroom";
 import { sampleShowroom, showroomLayer, showroomLayouts, showroomScore } from "./showroom-score";
 import styles from "./showroom.module.css";
 
 const immersive = "(min-width: 64em) and (min-height: 40em) and (prefers-reduced-motion: no-preference)";
+const mix = gsap.utils.interpolate;
+
+type PanelFrame = {
+  x: number; y: number; width: number; height: number;
+  artWidth: number; artHeight: number; storyWidth: number;
+  overview: number; story: number; rail: number; art: number;
+};
+
+function blendPanel(from: PanelFrame, to: PanelFrame, amount: number): PanelFrame {
+  return mix(from, to, amount);
+}
 
 export function ShowroomExhibition({ exhibition, index }: { exhibition: PublishedExhibition; index: number }) {
   const { href, name, description, story, tone, image, mobile, journey, alt } = exhibition;
@@ -72,21 +84,20 @@ export function ShowroomJourney() {
     const count = exhibits.length;
     if (!count) return;
     const media = gsap.matchMedia();
-    let alignDirectAnchor = true;
     media.add(immersive, () => {
       const score = showroomScore(count);
-      const hash = location.hash;
-      const anchor = hash === "#showroom" || hash === "#atelier" ? document.querySelector(hash) : null;
-      const anchorTop = anchor?.getBoundingClientRect().top;
-      const alignAnchor = alignDirectAnchor && (window.scrollY === 0 ||
-        (anchorTop !== undefined && anchorTop > -80 && anchorTop < 180));
       section.style.setProperty("--journey-run", `${score.travel}svh`);
       section.dataset.showroomJourney = "";
       const gap = parseFloat(getComputedStyle(gallery).columnGap);
       let layouts = showroomLayouts(count, gallery.clientWidth, gallery.clientHeight, gap);
       let previous = -1;
       let lastHold: number | undefined;
-      let requested: number | undefined;
+      const cabinetEase = CustomEase.create("", "M0,0 C.22,.04 .12,1 1,1");
+      let painted: PanelFrame[] = [];
+      let direct: { from: PanelFrame[]; start: number; end: number; target: number } | undefined;
+      let release: { from: PanelFrame[]; start: number; weight: number } | undefined;
+      let recoveryTween: gsap.core.Tween | undefined;
+      let cancelSelection: (() => void) | undefined;
 
       function toggle(node: HTMLElement, enabled: boolean) {
         if (node.inert === !enabled) return;
@@ -94,16 +105,10 @@ export function ShowroomJourney() {
         node.inert = !enabled;
       }
 
-      function render(progress: number) {
-        if (progress === previous) return;
-        previous = progress;
+      function sequential(progress: number) {
         const { from, to, local, layout } = sampleShowroom(progress, score);
-        section!.dataset.showroomProgress = progress.toFixed(4);
         const settled = from === to;
-        if (settled && lastHold === to) return;
-        lastHold = settled ? to : undefined;
-        section!.dataset.showroomBeat = settled ? (to < 0 ? "overview" : String(to)) : "transition";
-        exhibits.forEach(({ node, overview, story, rail }, index) => {
+        const panels = exhibits.map((_, index): PanelFrame => {
           let a = layouts[from + 1][index];
           let b = layouts[to + 1][index];
           let geometry = layout;
@@ -114,46 +119,87 @@ export function ShowroomJourney() {
             if (local < .45) { b = midway; geometry = showroomLayer(local, 0, .45); }
             else { a = midway; geometry = showroomLayer(local, .45, 1); }
           }
-          const mix = (start: number, end: number) => start + (end - start) * geometry;
-          const inOverview = settled ? Number(to < 0) : from < 0 ? 1 - showroomLayer(local, .08, .38) : 0;
-          const storyLayer = (enter: number, exit: number) => settled ? Number(index === to)
-            : index === from ? 1 - showroomLayer(local, exit, exit + .19)
-              : index === to ? showroomLayer(local, enter, Math.min(1, enter + .22)) : 0;
-          const storyAlpha = storyLayer(.64, .12);
-          const railAlpha = settled ? Number(to >= 0 && index !== to) : index === to
+          const overview = settled ? Number(to < 0) : from < 0 ? 1 - showroomLayer(local, .08, .38) : 0;
+          const story = settled ? Number(index === to) : index === from ? 1 - showroomLayer(local, .10, .31)
+            : index === to ? showroomLayer(local, .57, .93) : 0;
+          const rail = settled ? Number(to >= 0 && index !== to) : index === to
             ? (from < 0 ? 0 : 1 - showroomLayer(local, .02, .28))
             : from < 0 || index === from ? showroomLayer(local, .57, .91) : 1;
-          const artAlpha = settled ? Number(to < 0 || index === to) : index === to
+          const art = settled ? Number(to < 0 || index === to) : index === to
             ? (from < 0 ? 1 : showroomLayer(local, .22, .66))
             : (from < 0 || index === from ? 1 - showroomLayer(local, .24, .77) : 0);
-          const widthNow = mix(a.width, b.width), heightNow = mix(a.height, b.height);
+          const width = mix(a.width, b.width, geometry), height = mix(a.height, b.height, geometry);
           const desktopActiveWidth = layouts[to + 1][Math.max(0, to)].width * .49;
-          const fromWidth = from < 0 ? layouts[0][index].width : layouts[from + 1][from].width * .49;
-          const artWidth = settled && to < 0 ? widthNow : fromWidth + (desktopActiveWidth - fromWidth) * layout;
-          const artHeight = from < 0 ? heightNow - (1 - layout * Number(to >= 0)) * 70 : heightNow;
-          const properties = { x: `${mix(a.x, b.x)}px`, y: `${mix(a.y, b.y)}px`, width: `${widthNow}px`,
-            height: `${heightNow}px`, "art-width": `${artWidth}px`, "art-height": `${artHeight}px`,
-            "story-width": `${desktopActiveWidth}px`, "overview-alpha": inOverview, "story-alpha": storyAlpha,
-            "statement-alpha": storyLayer(.71, .08), "description-alpha": storyLayer(.76, .04),
-            "action-alpha": storyLayer(.82, 0), "rail-alpha": railAlpha, "art-alpha": artAlpha };
-          for (const [key, value] of Object.entries(properties)) node.style.setProperty(`--${key}`, String(value));
-          toggle(overview, settled && to < 0);
-          toggle(story, settled && to === index);
-          toggle(rail, railAlpha > .86 && widthNow >= 44);
+          const artWidth = from < 0 ? mix(layouts[0][index].width, desktopActiveWidth, settled ? 0 : layout)
+            : desktopActiveWidth;
+          const artHeight = from < 0 ? height - (1 - layout * Number(to >= 0)) * 70 : height;
+          return { x: mix(a.x, b.x, geometry), y: mix(a.y, b.y, geometry), width, height,
+            artWidth, artHeight, storyWidth: desktopActiveWidth, overview, story, rail, art };
         });
-        if (requested !== undefined && settled && to === requested) {
-          exhibits[requested].story.querySelector("a")?.focus({ preventScroll: true });
-          requested = undefined;
+        return { panels, hold: settled ? to : undefined };
+      }
+
+      function render(progress: number) {
+        if (progress === previous) return;
+        previous = progress;
+        let { panels, hold } = sequential(progress);
+        if (direct) {
+          const { from, start, end, target } = direct;
+          const time = gsap.utils.clamp(0, 1, (progress - start) / (end - start));
+          panels = sequential(end).panels.map((panel, index) => {
+            const initial = from[index];
+            const frame = blendPanel(initial, panel, time);
+            if (index === target) {
+              const space = showroomLayer(frame.width / panel.width, .73, .96);
+              frame.story = mix(initial.story, panel.story, space * showroomLayer(time, .22, .84));
+              frame.art = mix(initial.art, panel.art, showroomLayer(time, .06, .84));
+              frame.rail = initial.rail * (1 - showroomLayer(time, .22, .56));
+            } else {
+              frame.story = initial.story * (1 - showroomLayer(time, 0, .44));
+              frame.art = initial.art * (1 - showroomLayer(time, .18, .8));
+              frame.rail = mix(initial.rail, panel.rail, showroomLayer(time, .32, .74));
+            }
+            return frame;
+          });
+          hold = undefined;
+        } else if (release) {
+          const amount = Math.max(release.weight, showroomLayer(Math.abs(progress - release.start), 0, .065));
+          panels = panels.map((panel, index) => blendPanel(release!.from[index], panel, amount));
+          if (amount === 1) release = undefined;
+          else hold = undefined;
         }
+        section!.dataset.showroomProgress = progress.toFixed(4);
+        if (hold !== undefined && lastHold === hold) return;
+        lastHold = hold;
+        section!.dataset.showroomBeat = hold === undefined ? "transition" : hold < 0 ? "overview" : String(hold);
+        painted = panels;
+        exhibits.forEach(({ node, overview, story, rail }, index) => {
+          const panel = panels[index];
+          const properties = { x: `${panel.x}px`, y: `${panel.y}px`, width: `${panel.width}px`, height: `${panel.height}px`,
+            "art-width": `${panel.artWidth}px`, "art-height": `${panel.artHeight}px`, "story-width": `${panel.storyWidth}px`,
+            "overview-alpha": panel.overview, "story-alpha": panel.story, "rail-alpha": panel.rail, "art-alpha": panel.art };
+          for (const [key, value] of Object.entries(properties)) node.style.setProperty(`--${key}`, String(value));
+          toggle(overview, hold === -1);
+          toggle(story, hold === index);
+          toggle(rail, panel.rail > .6 && panel.width >= 44);
+        });
       }
 
       const measure = () => {
+        cancelSelection?.();
+        recoveryTween?.kill();
+        release = undefined;
         layouts = showroomLayouts(count, gallery.clientWidth, gallery.clientHeight, parseFloat(getComputedStyle(gallery).columnGap));
         previous = -1;
         lastHold = undefined;
       };
       const trigger = ScrollTrigger.create({ id: "memora-gallery-journey", trigger: section,
-        start: "top top", end: "bottom bottom", onUpdate: ({ progress }) => render(progress),
+        // The Assembly owns the overlap. The overview's reading hold starts after it releases.
+        start: () => {
+          const overlap = Math.max(0, -parseFloat(getComputedStyle(section).marginTop));
+          return `top+=${overlap} top`;
+        },
+        end: "bottom bottom", onUpdate: ({ progress }) => render(progress),
         onRefresh: ({ progress }) => { measure(); render(progress); } });
       render(trigger.progress);
       const resize = new ResizeObserver(() => { measure(); render(trigger.progress); });
@@ -161,23 +207,47 @@ export function ShowroomJourney() {
 
       const activate = exhibits.map(({ rail }, index) => {
         const jump = () => {
-          requested = index;
-          window.scrollTo({ top: trigger.start + (trigger.end - trigger.start) * score.holds[index].destination, behavior: "instant" });
+          const preceding = direct?.target ?? sampleShowroom(trigger.progress, score).to;
+          cancelSelection?.();
+          const start = trigger.progress;
+          const end = score.holds[index].destination;
+          if (Math.abs(end - start) < .001) return;
+          recoveryTween?.kill();
+          release = undefined;
+          direct = { from: painted, start, end, target: index };
+          const destination = trigger.start + (trigger.end - trigger.start) * end;
+          cancelSelection = scrollToUserPosition(destination, () => {
+            direct = undefined;
+            trigger.update();
+            previous = -1;
+            render(trigger.progress);
+            const story = exhibits[index].story;
+            if (!story.inert) story.querySelector("a")?.focus({ preventScroll: true });
+          }, {
+            duration: Math.abs(preceding - index) > 1 ? .84 : .76,
+            easing: cabinetEase,
+            onCancel: () => {
+              direct = undefined;
+              const handoff = { from: painted, start: trigger.progress, weight: 0 };
+              release = handoff;
+              recoveryTween?.kill();
+              recoveryTween = gsap.to(handoff, { weight: 1, duration: .32, ease: "power2.out", onUpdate: () => {
+                if (release !== handoff) return;
+                previous = -1;
+                render(trigger.progress);
+              } });
+            },
+          });
         };
         rail.addEventListener("click", jump);
         return () => rail.removeEventListener("click", jump);
       });
-      const refresh = requestAnimationFrame(() => {
-        if (alignAnchor && hash === location.hash) {
-          anchor?.scrollIntoView({ behavior: "instant", block: "start" });
-        }
-        alignDirectAnchor = false;
-        ScrollTrigger.refresh();
-      });
+      requestScrollRefresh();
       return () => {
         const wasInside = trigger.progress > .005 && trigger.progress < .995;
         const showOnExit = sampleShowroom(trigger.progress, score);
-        cancelAnimationFrame(refresh);
+        cancelSelection?.();
+        recoveryTween?.kill();
         resize.disconnect();
         activate.forEach((remove) => remove());
         trigger.kill();

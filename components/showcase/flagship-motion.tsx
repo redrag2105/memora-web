@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { gsap, useGSAP } from "@/lib/gsap-setup";
+import { restorePageScroll } from "@/components/landing/lenis-scroll-bridge";
+import { gsap, requestScrollRefresh, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
 import { homeScrollProfile } from "@/lib/motion";
 import { foldGeometry } from "./silk-fold";
 
@@ -46,25 +47,30 @@ export function FlagshipMotion() {
     const hem = fabric?.querySelector("[data-silk-hem]");
     const glint = fabric?.querySelector("[data-silk-glint]");
     const portrait = hero?.querySelector("[data-hero-entrance]");
-    const lines = hero?.querySelectorAll("[data-hero-line]");
+    const headline = hero?.querySelector("h1");
     const copy = hero?.querySelector<HTMLElement>("[data-curtain-outgoing-copy]");
     const controls = Array.from(hero?.querySelectorAll<HTMLElement>("a[href]") ?? []);
-    if (!scene || !hero || !incoming || !anchor || !path || !fabric || !shadow || !silk || !light || !hem || !glint || !portrait || !lines || !copy) return;
+    if (!scene || !hero || !incoming || !anchor || !path || !fabric || !shadow || !silk || !light || !hem || !glint || !portrait || !headline || !copy) return;
     const initialHash = location.hash;
     const target = initialHash && initialHash !== "#top" ? document.getElementById(initialHash.slice(1)) : null;
+    let anchorFrame = 0;
+    const anchorInput = new AbortController();
     if (target && scene.parentElement?.contains(target)) {
-      let restoreFrame = 0;
-      const restore = () => {
-        restoreFrame = requestAnimationFrame(() => {
-          if (location.hash === initialHash) target.scrollIntoView({ block: "start", behavior: "instant" });
-        });
-      };
-      if (document.readyState === "complete") restore();
-      else window.addEventListener("load", restore, { once: true });
-      return () => {
-        window.removeEventListener("load", restore);
-        cancelAnimationFrame(restoreFrame);
-      };
+      requestScrollRefresh();
+      const cancelAnchor = () => { cancelAnimationFrame(anchorFrame); anchorInput.abort(); };
+      const options = { signal: anchorInput.signal, passive: true };
+      window.addEventListener("wheel", cancelAnchor, options);
+      window.addEventListener("pointerdown", cancelAnchor, options);
+      window.addEventListener("keydown", cancelAnchor, options);
+      anchorFrame = requestAnimationFrame(() => {
+        // All the layout effects have attached their stages before measuring the deep link.
+        if (location.hash === initialHash) {
+          const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+          restorePageScroll(window.scrollY + target.getBoundingClientRect().top - margin);
+          ScrollTrigger.update();
+        }
+        anchorInput.abort();
+      });
     }
 
     const media = gsap.matchMedia();
@@ -78,10 +84,10 @@ export function FlagshipMotion() {
       if (!openingPlayed) {
         openingPlayed = true;
         const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-        if (window.scrollY < 35 && navigation?.type !== "back_forward") {
+        if (!target && window.scrollY < 35 && navigation?.type !== "back_forward") {
           opening = gsap.timeline({ defaults: { ease: "power3.out" } })
             .from(portrait, { scale: 1.037, y: 12, duration: .84 }, 0)
-            .from(lines, { y: 19, opacity: .84, duration: .60, stagger: .09 }, .075);
+            .from(headline, { y: 14, opacity: .84, duration: .60 }, .075);
         }
       }
       const openingSettle = opening && gsap.to(opening, { timeScale: 1.55, duration: .18, ease: "power1.inOut", paused: true });
@@ -222,7 +228,11 @@ export function FlagshipMotion() {
         clear();
       }
     }, scene);
-    return () => media.revert();
+    return () => {
+      cancelAnimationFrame(anchorFrame);
+      anchorInput.abort();
+      media.revert();
+    };
   }, { scope: marker });
 
   return <span ref={marker} hidden />;

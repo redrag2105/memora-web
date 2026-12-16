@@ -31,7 +31,8 @@ function measure() {
     button: { x: button.x - bounds.x, y: button.y - bounds.y, end: button.right - bounds.right },
     links: [...menu.querySelectorAll("[data-nav-link]")].map(node), aside: node(menu.querySelector("[data-nav-aside]")),
     state: shell.dataset.navState, inert: menu.inert, visible: getComputedStyle(menu).visibility === "visible",
-    overflow: document.body.style.overflow, scroll: scrollY, focused: document.activeElement?.getAttribute("href") };
+    overflow: document.documentElement.hasAttribute("data-dialog-scroll-lock") ? "hidden" : document.body.style.overflow,
+    scroll: scrollY, focused: document.activeElement?.getAttribute("href") };
 }
 
 async function prepare(frame, origin) {
@@ -179,11 +180,11 @@ async function interactions(viewport, reducedMotion, signedIn = false) {
     const toggle = page.locator(button);
     const activate = () => phone ? toggle.tap() : toggle.click();
     const visible = () => page.waitForFunction(() => !document.querySelector("#storefront-menu").inert);
-    const closed = () => page.waitForFunction(() => !document.body.style.overflow &&
+    const closed = () => page.waitForFunction(() => !document.documentElement.hasAttribute("data-dialog-scroll-lock") &&
       !["open", "closing"].includes(document.querySelector("[data-nav-state]").dataset.navState));
     const clickLocked = async () => {
       await activate();
-      await page.waitForFunction(() => document.body.style.overflow === "hidden");
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).overflow === "hidden");
     };
     await clickLocked();
     if (reducedMotion === "no-preference") {
@@ -192,7 +193,7 @@ async function interactions(viewport, reducedMotion, signedIn = false) {
       assert.equal(await page.evaluate(() => !!document.activeElement.closest("#storefront-menu")), false);
       await page.waitForTimeout(260);
       await activate();
-      assert.equal(await page.evaluate(() => document.body.style.overflow), "hidden");
+      assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), "hidden");
       await page.waitForTimeout(120);
       await activate();
     }
@@ -225,14 +226,14 @@ async function interactions(viewport, reducedMotion, signedIn = false) {
       await page.goto("about:blank");
       await page.goto(current + "/#showroom");
       await page.waitForFunction(() => {
-        const top = document.querySelector("#showroom").getBoundingClientRect().top;
-        return top >= 0 && top < 180;
+        const top = document.querySelector("[data-showroom-stage]").getBoundingClientRect().top;
+        return top >= -2 && top < 180;
       });
       await clickLocked();
       await visible();
-      assert(await page.locator("#showroom").evaluate((section) => {
+      assert(await page.locator("[data-showroom-stage]").evaluate((section) => {
         const top = section.getBoundingClientRect().top;
-        return top >= 0 && top < 180;
+        return top >= -2 && top < 180;
       }));
       await page.screenshot({ path: join(output, `showroom-menu-${viewport.width}.png`) });
       await page.locator(panel).getByRole("link", { name: "Collection", exact: true }).click();

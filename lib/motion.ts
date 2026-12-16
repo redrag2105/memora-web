@@ -13,13 +13,11 @@ type ScrollProfile = {
   assemblyScrub: number;
 };
 
-// The document keeps the responsive wheel. Inside the pinned assembly the score is
-// the only thing that moves, so its 1 s scrub is the weight the visitor feels: the
-// model trails the input and settles after the wheel stops.
+// Keep the measured wheel response and let the Assembly's pose easing carry
+// most of the weight. The scrub only bridges small changes in document position.
 const selectedHomeScroll: ScrollProfile = {
   ...scrollProfiles.responsive,
-  curtainScrub: scrollProfiles.balanced.curtainScrub,
-  assemblyScrub: 1,
+  assemblyScrub: .52,
 };
 
 export function storefrontMotion(pathname: string) {

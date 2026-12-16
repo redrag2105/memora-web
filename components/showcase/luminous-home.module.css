@@ -98,19 +98,17 @@
   .curtainScene[data-assembly-active] { --assembly-travel: 420svh; }
 }
 
-.curtainScene[data-assembly-active] ~ :global(#showroom) {
+.curtainScene[data-assembly-active] ~ :global(#showroom[data-showroom-journey]) {
   --showroom-entry: 0;
   --road-overlap: 61svh;
   margin-top: calc(-1 * var(--road-overlap));
+  scroll-margin-top: calc(-1 * var(--road-overlap));
 }
-.curtainScene[data-assembly-active] ~ :global(#showroom) [data-showroom-stage] {
+.curtainScene[data-assembly-active] ~ :global(#showroom[data-showroom-journey]) [data-showroom-stage] {
   --road-open: calc(var(--showroom-entry) * var(--showroom-entry));
   --road-edge: calc((1 - var(--road-open)) * var(--road-overlap));
   translate: 0 var(--road-edge);
   clip-path: polygon(0 0, 100% calc(var(--road-edge) * .13), 100% 100%, 0 100%);
-}
-@media (max-width: 720px) {
-  .curtainScene[data-assembly-active] ~ :global(#showroom) { --road-overlap: 54svh; }
 }
 
 

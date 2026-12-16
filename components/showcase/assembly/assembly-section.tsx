@@ -1,7 +1,8 @@
 "use client";
 
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
+import { restorePageScroll } from "@/components/landing/lenis-scroll-bridge";
+import { gsap, requestScrollRefresh, useGSAP } from "@/lib/gsap-setup";
 import { homeScrollProfile } from "@/lib/motion";
 import { assemblyNotes, assemblyPhase, assemblyPhases, assemblyStep, assemblySteps, assemblyTraces, sampleAssemblyPose, showroomRevealProgress, showroomRevealStart, weightedGlide, type AssemblyNote, type AssemblyTrace } from "./assembly-score";
 import type { AssemblyModels } from "./assembly-models";
@@ -160,7 +161,6 @@ export function AssemblySection() {
     const scene = surface?.parentElement;
     const marker = scene?.querySelector<HTMLElement>("#capabilities");
     if (!surface || !windowStage || !scene || !marker) return;
-    if (location.hash && !["#top", "#capabilities"].includes(location.hash)) return;
     const media = gsap.matchMedia();
     media.add("(prefers-reduced-motion: no-preference) and (min-height: 690px)", () => {
       const network = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -170,6 +170,7 @@ export function AssemblySection() {
       let resources: AssemblyModels | undefined;
       let running = true;
       let started = false;
+      let onScreen = false;
       let deadline = 0;
       let width = 0, height = 0;
       let pulse = 0;
@@ -313,7 +314,8 @@ export function AssemblySection() {
         const reveal = smooth((raw - showroomRevealStart) / (showroomRevealProgress - showroomRevealStart));
         if (showroom) {
           showroom.style.setProperty("--showroom-entry", String(reveal));
-          showroom.inert = raw > showroomRevealStart && raw < showroomRevealProgress;
+          showroom.inert = showroom.hasAttribute("data-showroom-journey") &&
+            raw > showroomRevealStart && raw < showroomRevealProgress;
         }
         surface.dataset.assemblyProgress = progress.toFixed(4);
         surface.dataset.assemblyScroll = phaseScroll.toFixed(4);
@@ -327,7 +329,7 @@ export function AssemblySection() {
           setStep(stepIndex);
         }
         offerLive();
-        if (!document.hidden && rendererReady.current) sharedFrame.invalidate?.();
+        if (onScreen && !document.hidden && rendererReady.current) sharedFrame.invalidate?.();
       };
       const timeline = gsap.timeline({
         onUpdate: paint,
@@ -348,6 +350,7 @@ export function AssemblySection() {
       const prepare = () => {
         if (started || !running) return;
         started = true;
+        window.removeEventListener("scroll", prime);
         deadline = window.setTimeout(() => cancelMotion.current?.(), 20000);
         const modelsTask = import("./assembly-models").then(({ prepareAssembly }) => prepareAssembly(request.signal));
         void Promise.allSettled([modelsTask, loadStage()]).then(([result, renderer]) => {
@@ -370,8 +373,15 @@ export function AssemblySection() {
         if (entry.isIntersecting && (window.scrollY > 16 || document.readyState === "complete")) prepare();
       }, { rootMargin: "0px 0px 180px" });
       visible.observe(windowStage);
+      const visibility = new IntersectionObserver(([entry]) => {
+        onScreen = entry.isIntersecting;
+        if (onScreen) paint();
+      });
+      visibility.observe(windowStage);
       const prime = () => {
-        if (windowStage.getBoundingClientRect().top < window.innerHeight + 180) prepare();
+        if (started) return;
+        const { top, bottom } = windowStage.getBoundingClientRect();
+        if (top < window.innerHeight + 180 && bottom > 0) prepare();
       };
       const remeasure = new ResizeObserver(measure);
       remeasure.observe(windowStage);
@@ -387,12 +397,7 @@ export function AssemblySection() {
       window.addEventListener("load", prime);
       window.addEventListener("scroll", prime, { passive: true });
       document.addEventListener("visibilitychange", paint);
-      const refresh = requestAnimationFrame(() => {
-        if (!running) return;
-        ScrollTrigger.refresh();
-        measure();
-        paint();
-      });
+      requestScrollRefresh();
 
       function cleanup() {
         if (!running) return;
@@ -402,9 +407,9 @@ export function AssemblySection() {
         const wasPastStage = window.scrollY >= end();
         request.abort();
         window.clearTimeout(deadline);
-        cancelAnimationFrame(refresh);
         cancelAnimationFrame(pulse);
         visible.disconnect();
+        visibility.disconnect();
         remeasure.disconnect();
         handoff.disconnect();
         window.removeEventListener("load", prime);
@@ -443,12 +448,12 @@ export function AssemblySection() {
         if (scene?.isConnected) {
           pulse = requestAnimationFrame(() => {
             if (!scene.isConnected) return;
-            ScrollTrigger.refresh();
             if (wasPastStage && showroom && showroomTop !== undefined) {
-              window.scrollBy({ top: showroom.getBoundingClientRect().top - showroomTop, behavior: "instant" });
+              restorePageScroll(window.scrollY + showroom.getBoundingClientRect().top - showroomTop);
             } else if (wasInStage) {
               marker?.scrollIntoView({ block: "start", behavior: "instant" });
             }
+            requestScrollRefresh();
           });
         }
       }

@@ -1,5 +1,56 @@
 # Renaissance milestone QA
 
+## Collection Showroom · Weighted Cabinet Morph · 2026-12-16
+
+The prior rail action sent Lenis through the sequential score, making Nocturne active during an Aurelia-to-Roseraie selection. The revised renderer follows the same ScrollTrigger and scroll position while interpolating directly from the displayed panel rectangles to the requested hold. The `showroom-enhancements.tsx`, `showroom.module.css` and `lenis-scroll-bridge.ts` changes keep one geometry writer and use 760 ms for adjacent selections and 840 ms for distant selections. The easing is `M0,0 C.22,.04 .12,1 1,1`. Group opacity and the panel aperture drive the text and image reveals.
+
+The 1440 px Edge capture recorded `Aurelia → Nocturne → Roseraie` in the old implementation and `Aurelia → Roseraie` in the new one. The requested story became actionable in about 844 ms in the new capture. Sampled cabinet width varied by about .02 px and gaps remained at about 21.6 px. Frame-interval p95 was 17 ms before and 33 ms after in these single development captures with video recording. The captures are local samples and production performance remains unverified. [Video before](../../coverage/cabinet-morph/before/aurelia-roseraie.webm) · [Video after](../../coverage/cabinet-morph/after/aurelia-roseraie.webm) · [Intermediate frame](../../coverage/cabinet-morph/after/midpoint.png) · [Baseline trace](../../coverage/cabinet-morph/before/trace.json) · [Updated trace](../../coverage/cabinet-morph/after/trace.json)
+
+The same pass made the Luminous navbar's outer stroke transparent, made Home reloads start at the campaign, enlarged the live Assembly annotations and removed the scanning link from the Digital Memory control row. The early reload behavior lives in `app/layout.tsx`. The remaining changes are local to the navbar, Assembly and Digital Memory styles and markup.
+
+Edge checked eight viewport sizes from 360 × 800 to 1920 × 1080 and the reduced-motion document flow. The 1440 px run exercised adjacent and distant selections, keyboard activation, retargeting during a morph, wheel interruption without stale focus, resize during selection, a hash reload to the campaign, the transparent navbar edge and the removal of the scanning CTA. Focused ESLint, TypeScript and `git diff --check` passed. [Browser checks](../../coverage/cabinet-morph/after/checks.json) · [390 px Gallery](../../coverage/cabinet-morph/after/390.png)
+
+The live Assembly stage displayed “Ready for delivery” at 48.24 px at 1440 × 900. A separate Edge check verified the homepage reload reset from a scrolled position without a hash. [Live Assembly annotation](../../coverage/cabinet-morph/after/assembly-cargo.png)
+
+## Landing experience · Phase 2 · 2026-12-16
+
+Audited clean `dev` at `3ecab4b` against `5e287d1` and `bd9f347`. Phase 1 provided the copy, navbar and Atelier wrapping baseline. Home mounts `LuminousHome` from `app/page.tsx`. The legacy orchestrator and its refresh calls are outside that tree. The current app uses one route-level Lenis instance on the document and one GSAP ticker registration for that instance. Ring Studio resolves a published template, compatible configuration and optional saved draft. The Atelier registry maps hand-written prompts to supported catalog configurations. The customer AI design workflow and matching asset provenance remain unverified.
+
+### Motion inventory at 1440 × 900
+
+Distances use the measured document geometry and the owners' score endpoints. The Assembly trigger continues briefly beyond its sticky boundary so that the Gallery handoff can finish.
+
+| Section and owner | Scroll distance, before → after | Scrub, before → after | Holds and exit |
+| --- | ---: | --- | --- |
+| Hero, FlagshipMotion | 756 → 756 px | .15 s → direct | Silk lifts with separate fabric tension and hem follow. The incoming Assembly poster occupies the revealed surface. |
+| Assembly, AssemblySection and demand Canvas | 5,130 → 5,130 px at the sticky release, approximately 5,192 px to the score end | 1 s → .52 s | Existing pose rests and annotation windows. The transport beat hands off under the Gallery. |
+| Collections, ShowroomJourney | 2,493 → 1,944 px of scored travel | Direct → direct | Overview holds for the first 12% of the visible score, then three exhibits and release. The stage starts after 549 px of shared overlap. |
+| Mini Studio, CSS sticky room | 225 → 135 px before the 900 px paper reveal | Time entrance .78 → .55 s | The ring, controls and composer remain available throughout the hold. Short and narrow layouts keep the document flow. |
+| Digital Memory, useMemoryOpening | 738 → 738 px | .32 s → direct | Seal at 15%, flap edge at 38.5%, paper clears the pocket at 60%, gallery controls at 86%. Tap mode opens on request. |
+| Memory Lens and footer | 913 and 567 px section heights in both versions | Native | Intersection-based media playback and natural document flow. |
+
+Desktop document height moved from 12,972 to 12,882 px. At 390 × 844 the document moved from 9,877 to 10,333 px when the 456 px overlap was removed, restoring a visible gallery heading at its anchor. Assembly's sticky travel remains approximately 4,389 px on that phone viewport. The gallery, Atelier, envelope and film flow vertically there. Fingerprint, SoundWave, seating, lid, cargo and departure retain fully visible annotation ranges of 6.2%, 7.5%, 4.7%, 4.3%, 4.6% and 2.1% of the Assembly score respectively.
+
+### Findings and implementation
+
+- Reproduced a direct `/#atelier` load at desktop y=4,639 with the target still 1,229 px below the viewport edge and no Flagship or Assembly trigger. The hash guard suppressed both early chapters. Flagship now restores the initial position once the chapter geometry exists and keeps both chapters ready for reverse scroll. The authoritative user input can cancel that initial correction.
+- The gallery previously spent 549 px of its timed overview below the Assembly overlap. Its desktop anchor and score now enter together. The mobile gallery starts at the natural section boundary, with its heading visible at the anchor. The Lenis bridge keeps lerp `.10`, wheel multiplier `.90`, native touch and one ticker. Exhibit selection uses a .46 s unforced scroll with cancellation and focus on completion. Immediate restoration still uses the document position.
+- The navbar lock had shifted the desktop Gallery stage 549 px while the menu was open, with no change to document scroll position. The shared dialog lock now targets the document scroller and keeps `body` from becoming a new sticky containing block. The sample poster holds that lock through its closing animation to keep the source card aligned. Repeated releases and Lenis re-registration with a lock held were checked independently. The navbar score and shape stay the approved ones.
+- Assembly keeps the authored GLBs, camera and annotation score. The prewarm checks stop once loading starts, and scroll-driven invalidation stops when the stage leaves the viewport. Global refresh requests from the provider and showcase share a frame. Digital Memory uses one progress owner at a time, with replay yielding to document motion. Memory Lens resumes only viewport-suspended muted playback and retains explicit playback choices.
+- The composed headline entrance and Mini Studio entrance were simplified. The Atelier keeps the Phase 1 wrap limits and CTA. No catalog, authentication, engraving, Digital Memory authorization or asset changes were needed.
+
+[Desktop before](../../coverage/landing-phase-2/before/1440-journey.webm) · [Desktop after](../../coverage/landing-phase-2/after/1440-journey.webm) · [Mobile before](../../coverage/landing-phase-2/before/390-journey.webm) · [Mobile after](../../coverage/landing-phase-2/after/390-journey.webm) · [Desktop Gallery](../../coverage/landing-phase-2/after/1440-showroom.png) · [Desktop Atelier](../../coverage/landing-phase-2/after/1440-atelier.png) · [Mobile Digital Memory](../../coverage/landing-phase-2/after/390-memory.png)
+
+Edge checked the Atelier layout at 12 viewports from 320 × 740 to 1920 × 1080, including 1251 × 680. The CTA fit and the desktop description ended before the model stage. The browser verified direct anchors, reverse reconstruction, hash reload, history, Gallery selection interruption, desktop envelope replay interruption, mobile tap and replay, reduced-motion manual film playback and the live catalog handoff into Ring Studio. The navbar harness passed desktop and phone interruption, route navigation, reduced motion and the synthetic signed-in inbox. Focused ESLint, TypeScript and five storefront navigation tests passed. [Viewport measurements](../../coverage/landing-phase-2/after/viewports.json) · [Anchor and live Atelier checks](../../coverage/landing-phase-2/after/anchor-atelier.json) · [Gallery, poster lock and film checks](../../coverage/landing-phase-2/after/gallery-memory.json) · [Navbar regression checks](../../coverage/landing-phase-2/after/navbar/navbar-qa.json)
+
+A separate synthetic session changed from guest to signed in during the compact morph while resizing from 390 to 320 px. The menu action stayed inside the shell and the unread badge updated from three to six. [Session and badge trace](../../coverage/landing-phase-2/after/navbar/session-morph.json)
+
+### Performance and Phase 3
+
+Headless Edge on local Next development with SwiftShader and video recording sampled a 13 s forward scroll and 2.43 s reverse segment. At 1440 px the single-run p95 frame interval was 750 → 1,850 ms, with 36 → 21 long tasks and 6.56 → 7.33 s of long-task time. At 390 px p95 was 117 → 183 ms, with 23 → 14 long tasks and 2.68 → 2.71 s of long-task time. Layout-shift sums excluding recent input were .067 → .125 on desktop and .007 → .009 on phone. Software rendering, video capture and concurrent verification load affect these development traces. They show slow frames in the capture setup. Frame rate and layout stability on production hardware remain unverified. [Baseline data](../../coverage/landing-phase-2/before/motion.json) · [Refinement data](../../coverage/landing-phase-2/after/motion.json)
+
+Phase 3 should measure the engraved-face reading holds independently from the vehicle sequence, then redistribute camera travel and reading space within the existing runway. Seating, lid, cargo and departure need intermediate pose captures before changing their score. Profile warmed production builds on reference GPU hardware and a real phone, isolate Assembly from Atelier demand rendering, and attribute unexpected layout shifts before changing visual quality. Hardware trackpad, Safari and protected account scanning were outside the local browser evidence.
+
 ## Landing experience · Phase 1 · 2026-12-16
 
 The Atelier intro had inherited the width of its text inside an absolutely positioned header. Edge verified the live page at 1536, 1251 and 1100 px, where the wrapped text now ends before the model stage, and at 390 and 320 px, where the intro wraps above the stage in the mobile flow. [Desktop with live model](../../coverage/landing-phase-1/atelier-copy/1251.png) · [Phone](../../coverage/landing-phase-1/atelier-copy/390.png)
