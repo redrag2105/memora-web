@@ -8,7 +8,7 @@ import { reducedMotionQuery } from "@/lib/motion";
 
 const flat = { compact: 0, inset: 0, drop: 0, reveal: 0, radius: 0 };
 const compact = { compact: 1, inset: 1, drop: 1, reveal: 0, radius: 27 };
-const compactWidth = 440;
+const legacyCompactWidth = 440;
 
 // Shape the width and height separately so interrupted morphs keep a continuous edge.
 const menuWidthCurve = "M0,0 C0.036,0 0.28,0 0.328,0.024 C0.429,0.076 0.461,0.221 0.566,0.542 C0.572,0.562 0.693,1 1,1";
@@ -53,10 +53,14 @@ export function useStorefrontMenu(pathname: string) {
 
     const reduced = window.matchMedia(reducedMotionQuery);
     const geometry = { ...flat };
+    const compactSize = { width: legacyCompactWidth };
     const widthMotion = { duration: .61, ease: CustomEase.create("", menuWidthCurve) };
     const links = panel.querySelectorAll("[data-nav-link]");
     const aside = panel.querySelectorAll("[data-nav-aside]");
     let viewportWidth = 0;
+    let measuredWidth = 0;
+    let compactHeight = 54;
+    let compactRadius = compact.radius;
     let gutter = 0;
     let headerHeight = 0;
     let panelHeight = 0;
@@ -67,6 +71,7 @@ export function useStorefrontMenu(pathname: string) {
     let wantedOpen = false;
     let menuEngaged = false;
     let scrollMotion: gsap.core.Tween | undefined;
+    let contentResize: gsap.core.Tween | undefined;
     let releaseScroll: (() => void) | undefined;
     const unlock = () => {
       releaseScroll?.();
@@ -77,14 +82,14 @@ export function useStorefrontMenu(pathname: string) {
     // Measure only on resize. The menu content keeps its open dimensions throughout the reveal.
     const draw = () => {
       const floatingWidth = viewportWidth - gutter * 2;
-      const width = viewportWidth - gutter * 2 * geometry.inset - Math.max(0, floatingWidth - compactWidth) * geometry.compact;
+      const width = viewportWidth - gutter * 2 * geometry.inset - Math.max(0, floatingWidth - compactSize.width) * geometry.compact;
       shell.style.width = `${width}px`;
       const fits = primaryWidth > 0 && width >= primaryMinShell && geometry.compact < 0.12;
       if (primaryVisible !== fits) {
         primaryVisible = fits;
         shell.toggleAttribute("data-primary-ready", fits);
       }
-      const height = headerHeight - (headerHeight - 54) * geometry.compact;
+      const height = headerHeight - (headerHeight - compactHeight) * geometry.compact;
       shell.style.setProperty("--nav-drawn-height", height + "px");
       shell.style.setProperty("--nav-compact-progress", String(geometry.compact));
       shell.style.height = height + panelHeight * geometry.reveal + "px";
@@ -93,30 +98,69 @@ export function useStorefrontMenu(pathname: string) {
     };
 
     const measure = () => {
-      viewportWidth = wrapper.clientWidth;
-      gutter = Number.parseFloat(getComputedStyle(shell).getPropertyValue("--nav-gutter"));
+      const width = wrapper.clientWidth;
+      const resized = viewportWidth !== width;
+      viewportWidth = width;
+      const tokens = getComputedStyle(shell);
+      const luminous = shell.hasAttribute("data-luminous");
+      const number = (property: string) => Number.parseFloat(tokens.getPropertyValue(property));
+      gutter = number("--nav-gutter");
+      compactHeight = luminous ? 52 : 54;
+      compactRadius = luminous ? 26 : compact.radius;
       headerHeight = wrapper.clientHeight;
       panelHeight = panel.offsetHeight;
       const padding = parseFloat(getComputedStyle(header).paddingInlineStart);
       primaryWidth = primary.offsetWidth;
       primaryMinShell = primaryWidth + 2 * (Math.max(brand.offsetWidth, actions.offsetWidth) + padding + 18);
+      // The action row cannot shrink and its gaps are independent of the morph.
+      const maxWidth = width - gutter * 2;
+      // Leave room for the inbox while session resolution can add it to the row.
+      const inboxAllowance = luminous && number("--nav-reserve-inbox") === 1 ? 44 + number("--nav-utility-gap") : 0;
+      const desired = luminous
+        ? Math.min(maxWidth, Math.ceil(actions.getBoundingClientRect().width + number("--nav-compact-symbol")
+          + number("--nav-brand-clearance") + 2 * number("--nav-compact-padding") + 2 + inboxAllowance))
+        : Math.min(maxWidth, legacyCompactWidth);
+      if (measuredWidth !== desired) {
+        contentResize?.kill();
+        if (measuredWidth && !resized && geometry.compact && !reduced.matches) {
+          contentResize = gsap.to(compactSize, { width: desired, duration: .24, ease: "power2.out", onUpdate: draw });
+        } else {
+          compactSize.width = desired;
+        }
+        measuredWidth = desired;
+        shell.style.setProperty("--nav-compact-width", desired + "px");
+      }
       draw();
     };
     Object.assign(geometry, atTop ? flat : compact);
     measure();
+    if (!atTop) { geometry.radius = compactRadius; draw(); }
     setAtTop(atTop);
     setPanelExpanded(false);
     setPanelReady(false);
-    const resize = new ResizeObserver(measure);
+    let actionInlineSize = actions.getBoundingClientRect().width;
+    const resize = new ResizeObserver((entries) => {
+      let needsMeasure = false;
+      for (const entry of entries) {
+        if (entry.target !== actions) {
+          needsMeasure = true;
+          continue;
+        }
+        const inlineSize = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
+        if (inlineSize === actionInlineSize) continue;
+        actionInlineSize = inlineSize;
+        needsMeasure = true;
+      }
+      if (needsMeasure) measure();
+    });
     resize.observe(wrapper);
     resize.observe(panel);
-    resize.observe(brand);
     resize.observe(primary);
     resize.observe(actions);
 
     const moveClosed = contextSafe(() => {
       scrollMotion?.kill();
-      const next = atTop ? flat : compact;
+      const next = atTop ? flat : { ...compact, radius: compactRadius };
       if (reduced.matches) {
         Object.assign(geometry, next);
         draw();
@@ -130,7 +174,7 @@ export function useStorefrontMenu(pathname: string) {
       unlock();
       panel.style.visibility = "hidden";
       setPanelExpanded(false);
-      const next = atTop ? flat : compact;
+      const next = atTop ? flat : { ...compact, radius: compactRadius };
       if (geometry.compact !== next.compact || geometry.radius !== next.radius) moveClosed();
     };
 
@@ -143,7 +187,7 @@ export function useStorefrontMenu(pathname: string) {
       geometry.inset = gsap.utils.interpolate(start.inset, 1, phase.width);
       geometry.drop = gsap.utils.interpolate(start.drop, 1, phase.drop);
       geometry.reveal = phase.height;
-      const cornerProgress = viewportWidth - 2 * gutter > compactWidth ? phase.width : phase.height;
+      const cornerProgress = viewportWidth - 2 * gutter > legacyCompactWidth ? phase.width : phase.height;
       geometry.radius = gsap.utils.interpolate(start.radius, 24, cornerProgress);
       draw();
     };
@@ -197,13 +241,14 @@ export function useStorefrontMenu(pathname: string) {
     return () => {
       unsubscribe();
       resize.disconnect();
+      contentResize?.kill();
       reduced.removeEventListener("change", updateMotion);
       driveMenu.current = null;
       unlockForNavigation.current = null;
       unlock();
       panel.style.removeProperty("visibility");
       shell.removeAttribute("data-primary-ready");
-      for (const property of ["width", "height", "translate", "border-radius", "--nav-drawn-height", "--nav-compact-progress"]) {
+      for (const property of ["width", "height", "translate", "border-radius", "--nav-drawn-height", "--nav-compact-progress", "--nav-compact-width"]) {
         shell.style.removeProperty(property);
       }
     };

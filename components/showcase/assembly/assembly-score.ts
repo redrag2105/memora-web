@@ -1,9 +1,9 @@
 export const assemblyPhases = [
   { id: "foundation", start: 0, title: "The blank form", copy: "Polished metal gives the first shape to what will become yours.", image: "/showcase/assembly/form.webp", alt: "Unengraved Memora Signet viewed in three-quarter profile" },
-  { id: "stone-enter", start: .10, title: "A chosen detail", copy: "A blue sapphire settles into the Signet’s setting.", image: "/showcase/assembly/stone.webp", alt: "A sapphire aligned above the Signet’s prongs" },
-  { id: "fingerprint-source", start: .28, title: "A touch, kept", copy: "A sample fingerprint becomes a shallow engraving on the Signet.", image: "/showcase/assembly/fingerprint.webp", alt: "Sample fingerprint engraved into the Signet face" },
-  { id: "soundwave-source", start: .48, title: "A voice, held", copy: "On a separate Bar ring, a sample soundwave becomes an engraved line.", image: "/showcase/assembly/soundwave.webp", alt: "Bar ring with a sample soundwave engraved along its face" },
-  { id: "box-enter", start: .65, title: "Ready to give", copy: "The finished Signet settles into the velvet-lined box.", image: "/showcase/assembly/box.webp", alt: "Finished Signet seated in an open navy velvet-lined box" },
+  { id: "stone-enter", start: .10, title: "A chosen detail", copy: "Add a gemstone where the form offers a compatible setting.", image: "/showcase/assembly/stone.webp", alt: "A sapphire aligned above the Signet’s prongs" },
+  { id: "fingerprint-source", start: .28, title: "Fingerprint", copy: "A fingerprint leaves a personal trace on the Signet.", image: "/showcase/assembly/fingerprint.webp", alt: "Sample fingerprint engraved into the Signet face" },
+  { id: "soundwave-source", start: .48, title: "SoundWave", copy: "Choose a meaningful sound instead. Its waveform is engraved on this Bar ring.", image: "/showcase/assembly/soundwave.webp", alt: "Bar ring with a sample soundwave engraved along its face" },
+  { id: "box-enter", start: .65, title: "Made for you", copy: "Your choices come together in a ring you can wear every day.", image: "/showcase/assembly/box.webp", alt: "Finished Signet seated in an open navy velvet-lined box" },
   { id: "vehicle-enter", start: .83, title: "On its way", copy: "The boxed ring starts its journey to the person it was made for.", image: "/showcase/assembly/delivery.webp", alt: "Navy Memora delivery van at the end of the design journey" },
 ] as const;
 
@@ -86,13 +86,13 @@ export function assemblyScrollAt(pose: number) {
 // Each note enters as one block while its beat settles, stays through the rest,
 // and leaves once the following beat is under way.
 export const assemblyNotes = [
-  { id: "blank", start: .004, inBy: .021, fade: .049, end: .075, title: "The blank form", copy: "Polished metal, ready to make personal.", dock: "right" },
-  { id: "stone", start: .123, inBy: .158, fade: .219, end: .241, title: "Sapphire seated", copy: "The stone settles into the Signet’s prongs.", dock: "right" },
-  { id: "fingerprint", start: .272, inBy: .307, fade: .369, end: .391, title: "A touch, kept", copy: "The sample fingerprint is engraved in metal.", dock: "left" },
-  { id: "soundwave", start: .419, inBy: .452, fade: .527, end: .547, title: "A voice, held", copy: "The waveform settles onto a separate Bar ring.", dock: "right" },
-  { id: "ring-seat", start: .578, inBy: .604, fade: .651, end: .669, title: "Seated in velvet", copy: "The finished Signet rests inside the box.", dock: "left" },
-  { id: "latch", start: .672, inBy: .692, fade: .735, end: .753, title: "Ready to give", copy: "The lid closes over the finished ring.", dock: "right" },
-  { id: "cargo", start: .841, inBy: .861, fade: .907, end: .923, title: "Ready to go", copy: "The box enters through the rear door.", dock: "left" },
+  { id: "blank", start: .004, inBy: .021, fade: .049, end: .075, title: "Choose your form", copy: "Start with a silhouette and its available metals.", dock: "right" },
+  { id: "stone", start: .123, inBy: .158, fade: .219, end: .241, title: "A chosen detail", copy: "A gemstone adds color on forms with a compatible setting.", dock: "right" },
+  { id: "fingerprint", start: .272, inBy: .307, fade: .369, end: .391, title: "Fingerprint", copy: "A fingerprint leaves a personal trace on this Signet.", dock: "left" },
+  { id: "soundwave", start: .419, inBy: .452, fade: .527, end: .547, title: "SoundWave", copy: "Choose a meaningful sound instead. Its waveform is engraved on this Bar ring.", dock: "right" },
+  { id: "ring-seat", start: .578, inBy: .604, fade: .651, end: .669, title: "Made for you", copy: "Your choices come together in a ring you can wear every day.", dock: "left" },
+  { id: "latch", start: .672, inBy: .692, fade: .735, end: .753, title: "Ready to give", copy: "", dock: "right" },
+  { id: "cargo", start: .841, inBy: .861, fade: .907, end: .923, title: "Ready for delivery", copy: "", dock: "left" },
   { id: "departure", start: .937, inBy: .949, fade: .970, end: .983, title: "On its way to you", copy: "", dock: "left" },
 ] as const;
 
@@ -111,10 +111,10 @@ export function assemblyPhase(progress: number) {
 export const assemblySteps = [
   { id: "form", label: "Form", from: 0 },
   { id: "stone", label: "Stone", from: assemblyScrollAt(assemblyPhases[1].start) },
-  { id: "touch", label: "Touch", from: assemblyBeats[1].from },
-  { id: "voice", label: "Voice", from: assemblyBeats[2].from },
-  { id: "box", label: "Box", from: assemblyScrollAt(assemblyPhases[4].start) },
-  { id: "journey", label: "Journey", from: assemblyScrollAt(assemblyPhases[5].start) },
+  { id: "touch", label: "Fingerprint", from: assemblyBeats[1].from },
+  { id: "voice", label: "SoundWave", from: assemblyBeats[2].from },
+  { id: "box", label: "Finish", from: assemblyScrollAt(assemblyPhases[4].start) },
+  { id: "journey", label: "Delivery", from: assemblyScrollAt(assemblyPhases[5].start) },
 ] as const;
 
 export function assemblyStep(scroll: number) {

@@ -81,7 +81,7 @@
   translate: 0 var(--heading-shift);
   pointer-events: none;
 }
-.heading > p {
+.heading > p:first-child {
   color: #594834;
   font-size: 14px;
   font-weight: 800;
@@ -89,6 +89,7 @@
   text-transform: uppercase;
   margin-bottom: 14px;
 }
+.heading .intro { max-width: 28ch; margin: 15px 0 0; color: #435164; font-size: 14px; line-height: 1.45; }
 .chapter .heading h2 {
   font-family: var(--luminous-sans);
   /* As large as the opening poster allows: the ring scales with the viewport height, so the
@@ -131,6 +132,10 @@
   transform-origin: left;
 }
 .noteTitle { display: block; margin: 0 0 14px; }
+.annotation:is([data-assembly-annotation="latch"], [data-assembly-annotation="cargo"], [data-assembly-annotation="departure"]) .noteTitle {
+  margin-bottom: 0;
+  font-size: clamp(21px, 2.4vw, 32px);
+}
 .chapter .noteTitle, .storyboard .noteTitle {
   font: italic 500 clamp(36px, 3.6vw, 62px)/1 var(--luminous-emphasis);
   letter-spacing: -.03em;
@@ -249,8 +254,8 @@
 .storyboard li > div { padding: 14px 0; border-bottom: 1px solid #d6cdc0; }
 
 @media (max-width: 720px) {
-  .heading { top: 96px; left: 20px; }
-  .heading > p { font-size: 12px; margin-bottom: 10px; }
+  .heading { top: 96px; left: var(--gutter); }
+  .heading > p:first-child { font-size: 12px; margin-bottom: 10px; }
   .chapter .heading h2 { font-size: clamp(38px, 11vw, 50px); }
   .poster { --poster-width: min(112vw, 700px); }
   .poster[data-foundation] { background-image: url("/showcase/assembly/form-mobile.webp"); background-size: 100% auto; }

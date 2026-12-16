@@ -14,7 +14,7 @@ import styles from "./luminous-home.module.css";
 
 const homeFooter: SiteFooterContent = {
   title: "Make it yours.",
-  description: "Turn your fingerprint, voice, or a personal memory into a ring.",
+  description: "Choose a form, make it personal, and keep a memory close.",
   action: { href: "/collection", label: "Choose a ring" },
   links: [
     { href: "#atelier", label: "Creative Atelier" },

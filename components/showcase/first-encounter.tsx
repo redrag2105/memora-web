@@ -17,10 +17,10 @@ export function FirstEncounter() {
             <span className={styles.titleLine}><span data-hero-line>Your story.</span></span>{" "}
             <span className={styles.titleLine}><em data-hero-line>Made tangible.</em></span>
           </h1>
-          <p className={styles.description}>Your fingerprint. Your voice. A ring unlike any other.</p>
+          <p className={styles.description}>Design a ring personalized with your fingerprint or a meaningful sound.</p>
           <StorefrontLink href="/collection" className={styles.action}>Explore the collection <ArrowUpRight size={20} aria-hidden /></StorefrontLink>
         </div>
-        <a href="#capabilities" className={styles.jump}>Discover how it’s made <ArrowDown size={17} aria-hidden /></a>
+        <a href="#capabilities" className={styles.jump}>Discover how it works <ArrowDown size={17} aria-hidden /></a>
       </div>
     </section>
   );

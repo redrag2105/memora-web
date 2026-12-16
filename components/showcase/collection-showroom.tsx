@@ -24,7 +24,7 @@ export async function CollectionShowroom() {
             <header className={styles.heading}>
               <div>
                 <h2 id="showroom-title">Find your <em>form.</em></h2>
-                <p>Different forms. One that feels entirely yours.</p>
+                <p>Explore our ring designs, from classic signets to sculptural bands.</p>
               </div>
               <StorefrontLink href="/collection" className={styles.explore} data-showroom-primary>
                 Explore all collections <ArrowUpRight size={18} aria-hidden />
@@ -40,7 +40,7 @@ export async function CollectionShowroom() {
             <footer className={styles.closing}>
               {unavailable && exhibitions.length > 0 && <p role="status">Some collections are temporarily unavailable.</p>}
               <StorefrontLink href="#atelier" className={styles.atelierLink}>
-                Digital Atelier <ArrowDown size={16} aria-hidden />
+                Try the Mini Studio <ArrowDown size={16} aria-hidden />
               </StorefrontLink>
             </footer>
           </div>

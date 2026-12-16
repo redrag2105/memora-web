@@ -3,7 +3,7 @@
 .space {
   width: min(100%, 1680px);
   margin-inline: auto;
-  padding: clamp(34px, 5vh, 62px) clamp(20px, 5.1vw, 82px) 22px;
+  padding: clamp(34px, 5vh, 62px) var(--landing-gutter, clamp(20px, 5.1vw, 82px)) 22px;
 }
 .heading {
   display: flex;

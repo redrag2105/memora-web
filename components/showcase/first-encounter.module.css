@@ -92,7 +92,7 @@
   .stage { height: clamp(365px, 64svh, 610px); }
   .campaign img { object-position: 57% 49%; }
   .stage::after { background: linear-gradient(0deg, #0b1525 0%, #0b1525b0 13%, transparent 39%); }
-  .frame { align-content: end; padding: clamp(333px, 53svh, 490px) clamp(20px, 5vw, 40px) 20px; }
+  .frame { align-content: end; padding: clamp(333px, 53svh, 490px) var(--landing-gutter, 5vw) 20px; }
   .content { max-width: 540px; }
   .title { font-size: clamp(41px, 10.7vw, 66px); }
   .description { max-width: 365px; margin-top: 15px; font-size: 15px; }

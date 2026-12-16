@@ -467,6 +467,7 @@ export function AssemblySection() {
         <header className={styles.heading}>
           <p>The Art of Becoming</p>
           <h2 id="engraving-title">Made personal.<br /><em>Piece by piece.</em></h2>
+          <p className={styles.intro}>Choose a form, then make it yours with a fingerprint or soundwave.</p>
         </header>
         <div className={styles.poster} data-foundation={phase === 0 || undefined}
           style={phase === 0 ? undefined : { backgroundImage: "url(" + item.image + ")" }}

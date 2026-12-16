@@ -45,11 +45,14 @@ async function move(frame, top, compact = top > 50) {
   await frame.evaluate((top) => scrollTo({ top, behavior: "instant" }), top);
   await frame.waitForFunction((compact) => {
     const nav = document.querySelector("[data-nav-state]");
-    const expected = compact ? Math.min(440, window.innerWidth - 24) : document.documentElement.clientWidth;
+    const styles = getComputedStyle(nav);
+    const compactWidth = parseFloat(styles.getPropertyValue("--nav-compact-width"));
+    const gutter = parseFloat(styles.getPropertyValue("--nav-gutter"));
+    const expected = compact ? compactWidth || Math.min(440, window.innerWidth - 2 * (gutter || 12)) : document.documentElement.clientWidth;
     const radius = parseFloat(getComputedStyle(nav).borderRadius);
     return nav.dataset.navState === (compact ? "compact" : "flat") &&
       Math.abs(nav.getBoundingClientRect().width - expected) < .1 &&
-      (compact ? radius === 27 || radius === 32 : radius === 0);
+      (compact ? [26, 27, 32].includes(radius) : radius === 0);
   }, compact);
 }
 
@@ -150,8 +153,8 @@ async function timeline(origin, version, viewport) {
     assert(compactOpen.settle >= 850 && compactClose.settle >= 900, JSON.stringify([version, compactOpen.settle, compactClose.settle]));
     assert.equal(flatClose.to.radius, 0);
     assert.equal(compactOpen.to.radius, 24);
-    assert.equal(compactClose.to.radius, version === "baseline" ? 32 : 27);
-    assert.equal(compactClose.to.height, version === "baseline" ? 64 : 54);
+    assert.equal(compactClose.to.radius, version === "baseline" ? 32 : 26);
+    assert.equal(compactClose.to.height, version === "baseline" ? 64 : 52);
     assert(compactOpen.frames.some(({ time, links, aside }) => time > 260 && time < 500 && links[0].opacity > links.at(-1).opacity && aside.x > 0 && !aside.y));
     assert.equal(compactOpen.to.inert, false);
     if (version === "restored") {
@@ -170,7 +173,7 @@ async function interactions(viewport, reducedMotion, signedIn = false) {
   const page = await browser.newPage({ viewport, reducedMotion, hasTouch: phone });
   await fixture(page, signedIn);
   try {
-    await page.goto(current);
+    await page.goto(current, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await page.waitForFunction(() => document.querySelector("[data-nav-state]")?.style.width);
     if (signedIn) await page.getByRole("link", { name: "Profile", exact: true }).waitFor();
     const toggle = page.locator(button);
@@ -260,8 +263,8 @@ async function interactions(viewport, reducedMotion, signedIn = false) {
       for (const [label, url] of [["Cart", "/cart"], ["Orders", "/order-status"], ["Profile", "/profile"]]) {
         await move(page, 220);
         await page.locator(shell).getByRole("link", { name: label, exact: true }).click();
-        await page.waitForURL(`**${url}`);
-        await page.goto(current);
+        await page.waitForURL(`**${url}`, { waitUntil: "commit", timeout: 90_000 });
+        await page.goto(current, { waitUntil: "domcontentloaded", timeout: 90_000 });
         await page.waitForFunction(() => document.querySelector("[data-nav-state]")?.style.width);
       }
     }
@@ -293,10 +296,18 @@ try {
     }
   }
   if (group === "all" || group === "video") await run("side-by-side", paired);
+  if (group === "refinement") {
+    for (const viewport of [screen, { width: 390, height: 844 }]) {
+      await run(`refinement-${viewport.width}`, () => timeline(current, "restored", viewport));
+    }
+  }
   if (group === "all" || group === "interaction") {
     await run("desktop-interruption", () => interactions(screen, "no-preference"));
     await run("phone-interruption", () => interactions({ width: 390, height: 844 }, "no-preference"));
     await run("reduced-motion", () => interactions({ width: 375, height: 500 }, "reduce"));
+    await run("signed-in-fixture", () => interactions({ width: 320, height: 720 }, "no-preference", true));
+  }
+  if (group === "signed") {
     await run("signed-in-fixture", () => interactions({ width: 320, height: 720 }, "no-preference", true));
   }
 } finally {

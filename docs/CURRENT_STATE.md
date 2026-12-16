@@ -1,5 +1,16 @@
 # Memora web handoff
 
+## Landing experience · Phase 1 · 2026-12-16
+
+- The hero names the two engraving options. Assembly identifies Fingerprint and SoundWave on separate rings, including in the still storyboard. The Collection link names the Mini Studio destination, and the prompt composer identifies its prepared design examples.
+- The Digital Memory gallery labels its sample preview and points to the scanning explanation. Memory Lens explains engraving eligibility and sharing alongside the supplied video. Hero, Assembly, Showroom and the Atelier-to-Memory sequence share a landing gutter.
+- Phase 2 starts with the scroll and transition audit. Phase 1 uses the existing models, media, timelines, CTA routes, catalog and access contracts. [Phase 1 evidence](redesign/QA_REPORT.md#landing-experience--phase-1--2026-12-16)
+
+## Storefront navbar refinement · 2026-12-16
+
+- The Luminous navbar keeps its existing menu score and measures compact width from the mounted action row, symbol, padding and clearances. It settles at a 52 px shell height and a 26 px radius. The full navbar stays 64 px tall with centered navigation.
+- Utility controls use 18 px Lucide icons and keep 44 px hit areas. The storefront preserves the account, inbox, cart and order destinations and reduces the wordmark on narrow screens.
+
 ## Collections podium · 2026-12-16
 
 - Aurelia, Nocturne and Roseraie use the supplied round ceramic podium in the Cabinet and their lead chapter images. The offline renderer seats each verified ring at the GLB's RingAnchor and outputs WebP artwork for the existing Collections layout.

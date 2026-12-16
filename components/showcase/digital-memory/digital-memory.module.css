@@ -1,5 +1,5 @@
 .memory {
-  --ink: #142b40;
+  --ink: var(--luminous-ocean);
   --muted: #4e6070;
   --bronze: #7e572e;
   --rule: #a18c7044;
@@ -30,14 +30,23 @@
 .heading { grid-area: heading; position: relative; z-index: 3; }
 .stage .heading h2 {
   margin: 0;
-  font: 660 clamp(44px, min(5vw, 8.2svh), 74px)/.98 var(--luminous-sans);
-  letter-spacing: -.056em;
+  font: 660 clamp(38px, min(4.5vw, 7.8svh), 68px)/1.04 var(--luminous-sans);
+  letter-spacing: -.045em;
 }
 .heading h2:focus { outline: none; }
-.statement {
-  margin: clamp(17px, 1.4vw, 23px) 0 0;
-  color: #724d2e;
-  font: italic 500 clamp(23px, 2.4vw, 35px)/1.1 var(--luminous-emphasis);
+.eyebrow {
+  margin: 0 0 12px;
+  color: var(--bronze);
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.heading h2 em {
+  color: var(--bronze);
+  font: italic 500 1.04em/1.04 var(--luminous-emphasis);
+  letter-spacing: -.027em;
+  white-space: nowrap;
 }
 .intro {
   grid-area: intro;
@@ -282,8 +291,7 @@
 }
 @media (max-width: 640px) {
   .stage { gap: 12px; padding-top: max(78px, calc(67px + env(safe-area-inset-top))); }
-  .stage .heading h2 { font-size: clamp(40px, 11vw, 56px); }
-  .statement { margin-top: 12px; }
+  .stage .heading h2 { font-size: clamp(34px, 9.2vw, 47px); }
   .intro { font-size: .92rem; }
   .intro br { display: none; }
   .print[data-distance="2"] { opacity: 0; pointer-events: none; }

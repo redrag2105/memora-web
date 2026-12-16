@@ -114,7 +114,7 @@ export function MemoryLensClosing() {
         <header className={styles.header}>
           <p className={styles.eyebrow}>Memory Lens</p>
           <h2 id="memory-lens-title">A ring that opens <em>a memory.</em></h2>
-          <p className={styles.statement}>Look closer. Remember more.</p>
+          <p className={styles.statement}>Scan a Fingerprint or SoundWave engraving on an eligible ring. The owner chooses who can open the linked memory.</p>
         </header>
 
         <figure className={styles.figure}>
@@ -150,7 +150,7 @@ export function MemoryLensClosing() {
           </div>
           <figcaption id="memory-lens-caption" className={styles.caption}>
             <span role="status">{state === "error" ? "The film is unavailable. Try again." : "Memory Lens promotional film."}</span>
-            <span>For eligible rings with an activated Digital Memory. Sharing permissions apply.</span>
+            <span>Requires an activated Digital Memory.</span>
           </figcaption>
         </figure>
       </div>

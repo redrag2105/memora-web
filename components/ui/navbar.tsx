@@ -83,6 +83,7 @@ export function Navbar({ pathname }: { pathname: string }) {
         ref={shellRef}
         data-luminous={luminous ? "" : undefined}
         data-nav-signed-in={typeof profileInitial === "string" || undefined}
+        data-nav-session-pending={luminous && profileInitial === undefined || undefined}
         data-nav-state={isOpen ? "open" : panelExpanded ? "closing" : isFlat ? "flat" : "compact"}
         className={cn(
           styles.shell,
@@ -137,10 +138,10 @@ export function Navbar({ pathname }: { pathname: string }) {
             </Link>
           </nav>
 
-          <div data-nav-actions="" className="flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]">
+          <div data-nav-actions="" className={cn(styles.actions, "flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]")}>
             <Link href={ordersPath} aria-current={current(ordersPath)} aria-label="Orders" title="Orders"
-              className={cn(navAction, isFlat && "lg:invisible lg:pointer-events-none")} onNavigate={navigateFromMenu}>
-              <PackageSearch size={15} strokeWidth={1.65} aria-hidden />
+              className={cn(navAction, styles.orders, !luminous && isFlat && "lg:invisible lg:pointer-events-none")} onNavigate={navigateFromMenu}>
+              <PackageSearch className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
             </Link>
             <Link
               href={cartPath}
@@ -150,21 +151,22 @@ export function Navbar({ pathname }: { pathname: string }) {
               className={navAction}
               onNavigate={navigateFromMenu}
             >
-              <ShoppingBag size={15} strokeWidth={1.65} aria-hidden />
+              <ShoppingBag className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
             </Link>
-            {typeof profileInitial === "string" && <NotificationInbox onOpen={closeMenu} renew={renewInboxSession} className={navAction} />}
+            {typeof profileInitial === "string" && <NotificationInbox onOpen={closeMenu} renew={renewInboxSession} className={navAction}
+              iconClassName={luminous ? styles.utilityIcon : undefined} />}
 
             <Link
               href={accountPath}
               aria-label={accountLabel}
               aria-current={current(accountPath)}
               title={accountLabel}
-              className={cn(navAction, profileInitial === null && "gap-1.5 px-3")}
+              className={cn(navAction, styles.account, profileInitial === null && "gap-1.5 px-3")}
               onNavigate={navigateFromMenu}
             >
               {profileInitial
                 ? <span aria-hidden className="text-[13px] font-medium text-ring-accent">{profileInitial}</span>
-                : <UserRound size={14} strokeWidth={1.65} aria-hidden />}
+                : <UserRound className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />}
               {profileInitial === null && <span className={luminous ? styles.signInText : undefined}>Sign in</span>}
             </Link>
 
@@ -175,12 +177,12 @@ export function Navbar({ pathname }: { pathname: string }) {
               aria-label={isOpen ? "Close menu" : "Open menu"}
               aria-controls="storefront-menu"
               aria-expanded={isOpen}
-              className={cn(navAction, "sm:gap-1.5 sm:px-3")}
+              className={cn(navAction, styles.menuAction, "sm:gap-1.5 sm:px-3")}
             >
               <span className="hidden min-w-9 text-center sm:inline">{isOpen ? "Close" : "Menu"}</span>
-              <span aria-hidden className="relative grid size-4 place-items-center">
-                <Menu size={16} strokeWidth={1.65} className={cn(menuIconMotion, isOpen && "-rotate-45 opacity-0")} />
-                <X size={16} strokeWidth={1.65} className={cn(menuIconMotion, "absolute", !isOpen && "rotate-45 opacity-0")} />
+              <span aria-hidden className={cn(styles.utilityIcon, "relative grid size-4 place-items-center")}>
+                <Menu size={16} strokeWidth={1.6} className={cn(styles.utilityIcon, menuIconMotion, isOpen && "-rotate-45 opacity-0")} />
+                <X size={16} strokeWidth={1.6} className={cn(styles.utilityIcon, menuIconMotion, "absolute", !isOpen && "rotate-45 opacity-0")} />
               </span>
             </button>
           </div>

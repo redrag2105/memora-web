@@ -1,7 +1,8 @@
 .home {
-  --gutter: clamp(24px, 5.2vw, 80px);
+  --landing-gutter: var(--luminous-gutter);
+  --gutter: var(--landing-gutter);
   --memory-lens-end: #f3ede2;
-  --atelier-memory-gutter: clamp(32px, 5.2vw, 80px);
+  --atelier-memory-gutter: var(--landing-gutter);
   color: var(--luminous-ink);
   background: var(--luminous-porcelain);
   font: 500 16px/1.55 var(--luminous-sans);
@@ -124,12 +125,8 @@
   }
 }
 
-@media (max-width: 1099px) {
-  .home { --atelier-memory-gutter: clamp(20px, 5vw, 44px); }
-}
-
 @media (max-width: 900px) {
-  .home { --gutter: clamp(16px, 4.3vw, 38px); }
+  .home { --landing-gutter: clamp(20px, 5vw, 40px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

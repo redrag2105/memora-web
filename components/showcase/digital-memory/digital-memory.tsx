@@ -144,10 +144,10 @@ export function DigitalMemory({ entries }: { entries: MemoryArchiveEntry[] }) {
       <span id="journey" className={styles.legacyAnchor} aria-hidden="true" />
       <div className={styles.stage} data-memory-stage>
         <header className={styles.heading} data-memory-heading>
-          <h2 id="memory-title" tabIndex={-1}>Digital Memory.</h2>
-          <p className={styles.statement}>A little piece of forever.</p>
+          <p className={styles.eyebrow}>Digital Memory</p>
+          <h2 id="memory-title" tabIndex={-1}>A little piece <em>of forever.</em></h2>
         </header>
-        <p className={styles.intro}>More than a ring.<br /> A place for everything it means.</p>
+        <p className={styles.intro}>Link photos and a message to an eligible ring, and choose who can view them.</p>
 
         <div className={styles.theatre}>
           <EnvelopeScene envelope={envelope} initial={envelope.id === initialEnvelope.id} onUnavailable={() => setUnavailable(true)}>
@@ -214,10 +214,10 @@ export function DigitalMemory({ entries }: { entries: MemoryArchiveEntry[] }) {
               <span>Replay opening</span>
             </button>}
             <button type="button" className={styles.openAction} onClick={(event) => showPreview(event.currentTarget)}>
-              Open this memory <Maximize2 size={14} strokeWidth={1.7} aria-hidden />
+              Preview sample <Maximize2 size={14} strokeWidth={1.7} aria-hidden />
             </button>
             <a className={styles.discoverAction} href="#memory-lens">
-              Discover Digital Memory <ArrowDownRight size={17} strokeWidth={1.65} aria-hidden />
+              See how scanning works <ArrowDownRight size={17} strokeWidth={1.65} aria-hidden />
             </a>
           </div>
         </div>

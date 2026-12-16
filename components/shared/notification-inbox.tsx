@@ -39,8 +39,8 @@ function destination(entry: Notification) {
   if (referenceType === "CLAIM") return "/account/claims?claim=" + referenceId;
 }
 
-export function NotificationInbox({ renew, onOpen, className }: {
-  renew: () => Promise<boolean>; onOpen?: () => void; className?: string;
+export function NotificationInbox({ renew, onOpen, className, iconClassName = "size-4" }: {
+  renew: () => Promise<boolean>; onOpen?: () => void; className?: string; iconClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   useDialogScrollLock(open);
@@ -208,7 +208,7 @@ export function NotificationInbox({ renew, onOpen, className }: {
       <button type="button" className={cn(className,
         "relative h-11 w-9 shrink-0 border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:before:outline-2 focus-visible:before:outline-offset-2 focus-visible:before:outline-ring-accent")}
         aria-label={count ? `Notifications, ${count} unread` : "Notifications"}>
-        <Bell aria-hidden="true" className="size-4" />{count > 0 && <span aria-hidden="true"
+        <Bell aria-hidden="true" className={iconClassName} />{count > 0 && <span aria-hidden="true"
           className="pointer-events-none absolute -right-1 top-0.5 min-w-4 rounded-full bg-red-700 px-0.5 text-center text-[10px] leading-4 tracking-normal text-white">{count > 99 ? "99+" : count}</span>}
       </button>
     </DialogTrigger>

@@ -1,5 +1,45 @@
 # Renaissance milestone QA
 
+## Landing experience · Phase 1 · 2026-12-16
+
+### Detailed brief follow-up
+
+| Section | Before | After |
+| --- | --- | --- |
+| Hero | “Discover how it’s made” suggests manufacturing alone. | “Discover how it works” leads to the personalization story. The headline, campaign image and collection CTA continue from the previous pass. |
+| Assembly | “The blank form,” “Seated in velvet,” and “The box enters through the rear door” describe motion or materials in isolation. | “Choose your form” explains the silhouette and metal choice. Fingerprint and SoundWave remain separate options, and “Made for you” gives the finish a purpose. Later delivery notes use shorter, smaller type. |
+| Collection | “Explore the ring designs in Memora’s collections” gives no example of the available forms. | “From classic signets to sculptural bands” explains the range. Published exhibit details and their destinations come from the existing catalog projection. |
+| Mini Studio | “Try a sample prompt” and “Explore this idea” leave the result of pressing the action implicit. | “Sample design prompt” and “Show this concept” distinguish the pending prompt from the displayed model. The intro names metals, stones, engravings and the 3D preview. |
+| Digital Memory | “Digital Memory” is the headline and “A little piece of forever” is a second line. | “Digital Memory” identifies the feature above the emotional headline. The description and sample-preview action keep the connection to eligible rings explicit. |
+| Memory Lens | Promotional framing and the description sit alongside eligibility and sharing. | The current description continues to identify the engraved mark and who can open the linked memory. |
+| Closing | “Choose a form, make it personal, and keep a memory close” with “Choose a ring.” | The same closing provides the next step into Collections, with the Studio CTA available inside the Atelier. |
+
+The updated files are the Hero and Showroom components, the Assembly score and its stylesheet, the Atelier component, and the Digital Memory component and stylesheet. The revised Memory headline uses Manrope and Newsreader at 38–68 px on wider screens and 34–47 px on phones. Its section label has a 12 px gap. The shared landing gutter remains the alignment reference. The silk, Assembly, Showroom and envelope timelines, media controls and navbar morph use their existing choreography.
+
+The Atelier registry documents hand-written prompts attached to eligible published catalog configurations. An AI-assisted claim needs a verified workflow or recorded asset provenance. Phase 2 can examine annotation dwell and intermediate scroll poses under both Lenis and native input. Protected scanner access remains a separate browser check with authorized sample data.
+
+The same-viewport comparisons show the previous implementation on the left and the refinement on the right. The Edge interaction check used the published catalog to apply a prepared prompt, change the visible concept, and resolve its variant in Ring Studio. It also opened the envelope and sample preview, dismissed the preview with Escape, followed the Memory Lens anchor, and played the muted video. Focused ESLint and TypeScript passed. [Desktop Digital Memory](../../coverage/landing-phase-1/refinement/1440-memory-comparison.png) · [Phone Digital Memory](../../coverage/landing-phase-1/refinement/390-memory-comparison.png) · [Phone Atelier](../../coverage/landing-phase-1/refinement/390-atelier-comparison.png) · [Desktop scroll](../../coverage/landing-phase-1/refinement/1440-scroll.webm) · [Phone scroll](../../coverage/landing-phase-1/refinement/390-scroll.webm)
+
+Several sections opened with brand language that left the next action unclear. The Studio entry now describes prepared prompt examples, the Digital Memory preview names its sample content, and the gallery’s second action names scanning. Hero and Assembly explain the two engraving alternatives. The parked text beside the Memory Lens video explains eligibility and sharing.
+
+The follow-up Edge pass measured nine viewports from 360 × 800 to 1920 × 1080. The six main headings had no horizontal clipping, and the page had no horizontal overflow or uncaught errors in those contexts. [Viewport measurements](../../coverage/landing-phase-1/refinement/viewports.json)
+
+- The copy changes are in `first-encounter.tsx`, `assembly/assembly-section.tsx`, `assembly/assembly-score.ts`, `collection-showroom.tsx`, `atelier-preview.tsx`, `digital-memory/digital-memory.tsx`, `memory-lens-closing.tsx` and `luminous-home.tsx` under `components/showcase`. The layout changes are in `luminous-home.module.css`, `first-encounter.module.css`, `assembly/assembly.module.css`, `showroom.module.css` and `memory-lens-closing.module.css`.
+- The copy follows the current catalog and account contracts. Each ring has one personalization package. Digital Memory requires eligibility and activation, and its access follows sharing settings. The Mini Studio uses prepared concepts and links to the existing design route.
+- Desktop and phone captures show the page before and after. The recordings include the full scroll from hero to footer. [Mobile comparison](../../coverage/landing-phase-1/mobile-comparison.png) · [Desktop Memory Lens comparison](../../coverage/landing-phase-1/desktop-memory-lens.png) · [Desktop before](../../coverage/landing-phase-1/before/1440-scroll.webm) · [Desktop after](../../coverage/landing-phase-1/after/1440-scroll.webm) · [Mobile before](../../coverage/landing-phase-1/before/390-scroll.webm) · [Mobile after](../../coverage/landing-phase-1/after/390-scroll.webm)
+- Edge reported no horizontal overflow or page errors at 1920, 1440, 1366, 1280, 1024, 768, 430, 390 and 360 px. The phone check opened the envelope and a sample preview, dismissed it with Escape, followed the Memory Lens anchor and played the clip muted. The Studio CTA resolves to the existing design route. Focused ESLint, TypeScript and the five storefront navigation tests passed.
+- A full motion and GPU check belongs to the subsequent phases. The browser checks above used the public showcase and its sample artwork. Authorized scanning and protected customer memories require separate test data.
+
+## Storefront navbar refinement · 2026-12-16
+
+Edge measured the flat, floating and open navbar at 1920, 1440, 1280, 1024, 768, 430, 390, 375, 360 and 320 px with guest and signed-in fixtures. All 60 settled configurations kept the action bounds inside the shell. The 1440 px guest compact shell moved from 440 × 54 to 384 × 52 px, and its symbol-to-actions clearance moved from 72.8 to 22.5 px. The signed-in compact shell measures 397 × 52 px at 1440 and 296 × 52 px at 320. Its unread badge remains visible. [Desktop comparison](../../coverage/navbar-refinement/desktop-comparison.png) · [Mobile comparison](../../coverage/navbar-refinement/mobile-comparison.png) · [Viewport measurements](../../coverage/navbar-refinement/verified.json)
+
+The browser harness covered desktop and phone interruption, reverse and reopen, Escape and focus return, reduced motion, route navigation and the synthetic signed-in inbox. The timeline captures passed the existing menu sequence checks at 1440 and 390 px. [Timeline recordings](../../coverage/navbar-refinement/timeline/navbar-qa.json) · [Interaction results](../../coverage/navbar-refinement/motion/navbar-qa.json) · [Signed-in rerun](../../coverage/navbar-refinement/signed-final/navbar-qa.json)
+
+A delayed session fixture moved from loading to guest to signed in, displayed an unread badge and kept all controls inside the shell through a 390 to 320 px resize and interrupted scroll morph. The five storefront navigation tests, focused ESLint, TypeScript and the production build passed. The build emitted a file-tracing warning for the existing WebAR fixture route.
+
+`navbar.tsx` and `storefront-navbar.module.css` define the label, icon and spacing refinements. `use-storefront-menu.ts` measures the action row and feeds the existing GSAP geometry. `notification-inbox.tsx` lets the navbar size the bell independently of its badge. `capture-navbar-motion.mjs` reads the measured compact width for verification.
+
 ## Chapter IV refinement · The Personal Atelier
 
 The selector and lighting refinement was reviewed in Edge at 1920 × 1040, 1280 × 720, and 390 × 844. The three frames had no horizontal overflow or page errors. The CTA was visible in the first view at both desktop sizes and reachable by normal scroll on the phone. The browser exercised gemstone selection, cancellation of an incompatible metal change, Fingerprint, and explicit confirmation to switch to the SoundWave Bar with both gemstone seats visible. [Desktop](../../../memora-renaissance-evidence/personal-atelier/polish/atelier-1920.png) · [Compact desktop](../../../memora-renaissance-evidence/personal-atelier/polish/atelier-1280.png) · [Phone controls](../../../memora-renaissance-evidence/personal-atelier/polish/atelier-mobile-options.png) · [Browser measurements](../../../memora-renaissance-evidence/personal-atelier/polish/browser.json)

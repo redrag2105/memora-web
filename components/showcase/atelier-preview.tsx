@@ -567,9 +567,9 @@ export function AtelierPreview() {
       data-atelier-form={form?.slug} data-atelier-concept={active?.concept.key}>
       <div className={styles.room} ref={room}>
         <header className={styles.heading} data-atelier-reveal>
-          <p className={styles.eyebrow}>Mini Studio</p>
+          <p className={styles.eyebrow}>The Creative Atelier</p>
           <h2 id="atelier-title" className={styles.title}>Designed <em>around you.</em></h2>
-          <p className={styles.lead}>Imagine it. Make it yours.</p>
+          <p className={styles.lead}>Explore a sample design, then try its available metals, stones and engravings in 3D.</p>
           <StorefrontLink href={selection ? studioHref(selection) : `/design/${posterForm.templateId}`} className={styles.cta} data-atelier-cta prefetch={false}>
             Design your own ring <ArrowUpRight size={17} strokeWidth={1.65} aria-hidden />
           </StorefrontLink>
@@ -600,7 +600,9 @@ export function AtelierPreview() {
             </RingCanvasErrorBoundary>}
           </div>
           <div className={styles.stageMeta}>
-            <p className={styles.plaqueName} key={active?.concept.key ?? posterForm.slug}>{active?.concept.name ?? posterForm.title}</p>
+            <p className={styles.plaqueName} key={active?.concept.key ?? posterForm.slug}>
+              <span className="sr-only">Showing </span>{active?.concept.name ?? posterForm.title}
+            </p>
             <div className={styles.orbitControls} data-visible={interactive}>
               <div className={styles.orbitHint} role="group" tabIndex={interactive ? 0 : -1}
                 aria-label="Ring rotation. Use the arrow keys to turn the ring." onKeyDown={keyboardOrbit}>
@@ -677,10 +679,10 @@ export function AtelierPreview() {
           {draft && offered.length > 1 && <span className={styles.counter} aria-label={`Prompt ${offered.indexOf(draft) + 1} of ${offered.length}`}>
             {String(offered.indexOf(draft) + 1).padStart(2, "0")} / {String(offered.length).padStart(2, "0")}
           </span>}
-          <div className={styles.composer} role="group" aria-label="Try a sample prompt">
+          <div className={styles.composer} role="group" aria-label="Sample design prompt">
             <Sparkle className={styles.sparkle} size={24} strokeWidth={1.35} aria-hidden />
             <div className={styles.composerText}>
-              <span className={styles.composerLabel}>Try a sample prompt</span>
+              <span className={styles.composerLabel}>Sample design prompt</span>
               <div className={styles.prompt}>
                 <span className="sr-only" aria-live="polite" aria-atomic="true">{promptText}</span>
                 <PromptLine key={draft?.concept.key ?? "waiting"} text={promptText} animate={Boolean(draft && typePrompt)} reduced={reduced} />
@@ -692,11 +694,11 @@ export function AtelierPreview() {
             </button>
             <button type="button" className={styles.submit} onClick={() => tryIdea(draft)}
               disabled={!draft || request?.concept === draft.concept.key} aria-busy={Boolean(request) || undefined}
-              aria-label="Explore this idea" title="Explore this idea" data-atelier-try>
+              aria-label="Show this concept" title="Show this concept" data-atelier-try>
               <ArrowUp size={23} strokeWidth={1.65} aria-hidden />
             </button>
           </div>
-          <p className={styles.note} role="status">{status || "Explore a prepared concept."}</p>
+          <p className={styles.note} role="status">{status || "Shuffle for another prompt. Show it to switch designs."}</p>
         </div>
       </div>
     </section>

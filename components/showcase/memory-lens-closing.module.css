@@ -41,6 +41,7 @@
   white-space: nowrap;
 }
 .statement {
+  max-width: 39ch;
   margin: 0;
   color: var(--lens-muted);
   font: 620 clamp(.92rem, 1.23vw, 1.06rem)/1.5 var(--luminous-sans);
@@ -126,7 +127,7 @@
   font-size: .77rem;
   line-height: 1.45;
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .header { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .section .header h2 { text-wrap: initial; }
 }
