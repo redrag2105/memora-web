@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { publicRingPackageNames, type PublicRingPackage } from "@/lib/catalog/public-catalog";
-import { estimateFirstDeposit, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import type { CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { formatVND } from "@/lib/formatters";
 import { customerUi } from "@/lib/ui/memora-tw";
@@ -27,7 +27,6 @@ export function CheckoutSummary({ items, quote }: { items: CheckoutItem[]; quote
   const knownEstimate = items.every(({ estimatedPrice }) => estimatedPrice > 0)
     ? items.reduce((sum, { estimatedPrice }) => sum + estimatedPrice, 0) : undefined;
   const total = quote?.finalTotal ?? knownEstimate;
-  const deposit = quote && estimateFirstDeposit(quote);
   const allNone = items.every(({ personalizationPackage }) => personalizationPackage === "NONE");
   return <aside aria-labelledby={title} className="min-w-0 border-t border-ring-accent/55 bg-ring-background-warm px-4 py-3 sm:p-5 lg:col-start-2 lg:row-start-1">
     <h2 id={title} className="mb-2 font-serif text-[1.65rem] leading-tight sm:text-[1.8rem]">Order summary</h2>
@@ -60,13 +59,10 @@ export function CheckoutSummary({ items, quote }: { items: CheckoutItem[]; quote
       {quote && <CartCheckoutQuotePreview quote={quote} items={items} />}
     </div>
     <section aria-label="First deposit" className="mt-2 border-t border-customer-border/35 pt-3 text-sm">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="font-sans text-sm font-semibold">{deposit !== undefined ? "Estimated first deposit · 30%" : "First deposit · 30%"}</h3>
-        {deposit !== undefined && <span className="font-semibold wrap-anywhere tabular-nums">{formatVND(deposit)}</span>}
-      </div>
+      <h3 className="font-sans text-sm font-semibold">First deposit</h3>
       <p className="mt-1 leading-relaxed text-customer-muted">{allNone
-        ? "Pay with PayOS from your order within 24 hours of confirming the final quote."
-        : "Pay with PayOS from your order after it is placed."}</p>
+        ? "Your order shows the amount due. Pay with PayOS within 24 hours of confirming the final quote."
+        : "After placing the order, review the amount due and pay with PayOS from Order Detail."}</p>
     </section>
   </aside>;
 }

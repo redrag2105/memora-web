@@ -13,6 +13,7 @@ export type DesignThumbnailScene = {
   metalColor: string;
   gemstones: GemstonePreview[];
   anchors?: GemstoneAnchorMetadata;
+  allowUnmappedStones?: boolean;
 };
 
 export function designThumbnailScene(design: DesignPreviewDescriptor, catalog: StudioRing): DesignThumbnailScene | undefined {

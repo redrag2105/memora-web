@@ -260,6 +260,10 @@ type Snapshot = { id: number; ready: boolean; onCapture: (blob: Blob | null) => 
 
 function StudioSnapshot({ ready, onCapture }: Snapshot) {
   const taken = useRef(false);
+  const requestFrame = useThree(({ invalidate }) => invalidate);
+  useLayoutEffect(() => {
+    if (ready) requestFrame();
+  }, [ready, requestFrame]);
   useFrame(({ gl, scene, camera, invalidate }) => {
     if (taken.current || !ready) return;
     if (!scene.environment) { invalidate(); return; }

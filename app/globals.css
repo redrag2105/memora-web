@@ -188,7 +188,7 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  body:has([data-order-detail]) {
+  body:has([data-order-detail], [data-preset-product]) {
     overflow-x: clip;
   }
 

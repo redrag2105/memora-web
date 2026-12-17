@@ -13,6 +13,7 @@ import { orderMoney, orderTime } from "./orders/order-detail-layout";
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
 import { PayOsTransferPanel } from "./pay-os-transfer-panel";
 import { accountClient } from "@/lib/account-client";
+import styles from "./payment-confirmed.module.css";
 
 const failure = z.object({ error: z.string().min(1).max(250) });
 const unavailable = "We couldn't check the current payment. Try again.";
@@ -22,10 +23,14 @@ type Checkout = NonNullable<Review["checkout"]>;
 type Due = { stage: string; amountDue: number; expiresAt?: string; currency: string };
 
 export function PaymentConfirmed({ payment }: { payment: PaymentConfirmation }) {
+  const firstDeposit = payment.stage === "DEPOSIT_P1";
   return <div role="status" className="flex items-start gap-3 rounded-xl border border-[#738d77]/40 bg-[#edf2ea] px-4 py-3.5 text-[#254637] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-300">
-    <CheckCircle2 className="mt-0.5 size-5 shrink-0" aria-hidden />
+    <span className={styles.mark} aria-hidden="true">
+      <CheckCircle2 className="size-5" />
+      {firstDeposit && <span key={payment.attemptId} className={styles.confetti}>{[0, 1, 2, 3, 4, 5].map((piece) => <i key={piece} />)}</span>}
+    </span>
     <div>
-      <p className="font-semibold">Payment received</p>
+      <p className="font-semibold">{firstDeposit ? "Your deposit has been received." : "Payment received"}</p>
       <p className="text-sm">{orderPaymentStageLabel(payment.stage)} · {orderMoney(payment.amount, "VND")}</p>
     </div>
   </div>;

@@ -8,11 +8,10 @@ import type { DesignThumbnailScene } from "@/lib/catalog/design-thumbnail-scene"
 import type { GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
 
 type Listener = (blob: Blob | null) => void;
-type Job = { id: number; scene: DesignThumbnailScene; listeners: Set<Listener> };
+type Job = { id: number; key: string; size: number; scene: DesignThumbnailScene; listeners: Set<Listener> };
 
 const jobs = new Map<string, Job>();
 const images = new Map<string, Blob>();
-const size = 384;
 const limitBytes = 6 * 1024 * 1024;
 let bytes = 0;
 let nextId = 0;
@@ -41,7 +40,8 @@ function RenderThumbnail({ job, finish }: { job: Job; finish: Listener }) {
   const onReady = useCallback(() => setLoaded(job.id), [job.id]);
   const onUnavailable = useCallback(() => finish(null), [finish]);
   const onStones = useCallback((results: GemstonePreviewResult[]) => {
-    if (results.length !== job.scene.gemstones.length || results.some(({ status }) => status === "unavailable")) finish(null);
+    if (results.length !== job.scene.gemstones.length ||
+        (!job.scene.allowUnmappedStones && results.some(({ status }) => status === "unavailable"))) finish(null);
     else setStoneReady(job.id);
   }, [job, finish]);
   const { modelUrl, metalColor, gemstones, anchors } = job.scene;
@@ -64,8 +64,8 @@ function finishJob(job: Job, blob: Blob | null) {
   if (active !== job) return;
   clearTimeout(timeout);
   active = undefined;
-  jobs.delete(job.scene.key);
-  if (blob?.size && job.listeners.size) cache(job.scene.key, blob);
+  jobs.delete(job.key);
+  if (blob?.size && job.listeners.size) cache(job.key, blob);
   job.listeners.forEach((listener) => listener(blob));
   queueMicrotask(renderNext);
 }
@@ -83,20 +83,22 @@ function renderNext() {
     host = document.createElement("div");
     host.setAttribute("aria-hidden", "true");
     host.setAttribute("data-studio-thumbnail-renderer", "");
-    Object.assign(host.style, { position: "fixed", left: `-${size + 1}px`, top: "0", width: `${size}px`, height: `${size}px`, pointerEvents: "none" });
+    Object.assign(host.style, { position: "fixed", right: "100%", top: "0", pointerEvents: "none" });
     document.body.append(host);
     root = createRoot(host);
   }
+  if (host) host.style.width = host.style.height = `${job.size}px`;
   const finish = (blob: Blob | null) => finishJob(job, blob);
   timeout = setTimeout(() => finish(null), 12_000);
   root.render(<RenderThumbnail job={job} finish={finish} />);
 }
 
-export function renderDesignThumbnail(scene: DesignThumbnailScene, listener: Listener) {
-  const image = images.get(scene.key);
+export function renderDesignThumbnail(scene: DesignThumbnailScene, listener: Listener, size: 384 | 768 = 384) {
+  const key = `${size}:${scene.key}`;
+  const image = images.get(key);
   if (image) {
-    images.delete(scene.key);
-    images.set(scene.key, image);
+    images.delete(key);
+    images.set(key, image);
     listener(image);
     return () => {};
   }
@@ -109,18 +111,18 @@ export function renderDesignThumbnail(scene: DesignThumbnailScene, listener: Lis
     listener(null);
     return () => {};
   }
-  let job = jobs.get(scene.key);
+  let job = jobs.get(key);
   if (!job) {
-    job = { id: ++nextId, scene, listeners: new Set() };
-    jobs.set(scene.key, job);
+    job = { id: ++nextId, key, size, scene, listeners: new Set() };
+    jobs.set(key, job);
   }
   const request = job;
   request.listeners.add(listener);
   queueMicrotask(renderNext);
   return () => {
     request.listeners.delete(listener);
-    if (request.listeners.size || jobs.get(scene.key) !== request) return;
+    if (request.listeners.size || jobs.get(key) !== request) return;
     if (active === request) finishJob(request, null);
-    else jobs.delete(scene.key);
+    else jobs.delete(key);
   };
 }

@@ -101,6 +101,7 @@ export function StorefrontRouteLoading({ pathname, search }: { pathname: string;
   if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <CatalogRouteLoading page="piece" path={pathname} />;
   if (pathname.startsWith("/collection/")) return <CatalogRouteLoading page="collection" path={pathname} />;
   if (pathname === "/design/shared") return <CatalogRouteLoading page="shared" />;
+  if (pathname.startsWith("/design/custom/")) return <CustomerRouteLoading label="Custom design reference" />;
   if (pathname.startsWith("/design/")) return <CatalogRouteLoading page="studio" path={pathname} studioCollection={search?.get("collection")} studioFrom={search?.get("from")} />;
   if (pathname === "/cart") return <CartSkeleton studioReturn={search?.get("studio")} />;
   if (pathname === "/checkout") return <CheckoutLoading />;

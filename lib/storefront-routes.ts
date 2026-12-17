@@ -23,6 +23,8 @@ export function storefrontDestination(pathname: string) {
   if (design && publicRingTemplateIdSchema.safeParse(design[1]).success) return null;
   const cartDesign = /^\/design\/edit\/([^/]+)$/.exec(path);
   if (cartDesign && publicRingTemplateIdSchema.safeParse(cartDesign[1]).success) return null;
+  const customReference = /^\/design\/custom\/([^/]+)$/.exec(path);
+  if (customReference && publicRingTemplateIdSchema.safeParse(customReference[1]).success) return null;
   if (path === "/collection/guest-cart") return "/cart";
   return ["/collection", "/design", "/product", "/demo"].some((route) => path === route || path.startsWith(`${route}/`))
     ? "/collection"

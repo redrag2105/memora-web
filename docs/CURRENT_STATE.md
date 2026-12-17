@@ -1,5 +1,11 @@
 # Memora web handoff
 
+## Preset Product Detail V2 · 2026-12-17
+
+- The PDP offers catalog-backed size shortcuts and decimal entry, compatible stones, published personalization packages, Buy Now and Add to bag. Both purchase actions use the same validated cart and checkout contracts.
+- The desktop gallery sticks beside taller purchase information. The default 3D view rotates slowly and has a pause control. Its configured illustration uses the same published model, selected metal and supported gemstone settings. The PDP also shares the Collections footer and uses the mobile app's aftercare artwork.
+- Design yours opens a read-only Custom reference while the authenticated geometry and quotation flow has no verified backend contract. The new ring aftercare terms are marked as pending rollout. [Audit and changed files](redesign/PRESET_PRODUCT_DETAIL_V2.md) · [Verification](redesign/QA_REPORT.md#preset-product-detail-v2--2026-12-17)
+
 ## Preset Product Detail · 2026-12-17
 
 - Published rings have a purchase configuration for compatible metals, stones and size. Buy Now uses the existing cart and checkout, and Design Yours carries the validated configuration into Studio.

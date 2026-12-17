@@ -1,46 +1,74 @@
 import Image from "next/image";
-import { ArrowUpRight, Droplets, Gem, Shield, Sparkles } from "lucide-react";
+import { ArrowUpRight, Gem } from "lucide-react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import type { CollectionProduct } from "@/components/collection/collection-data";
+import type { GemstonePreview } from "@/lib/catalog/gemstone-preview";
 import { publicRingPackageNames, type PublicRingPackage } from "@/lib/catalog/public-catalog";
-import type { PresetVariant } from "@/lib/catalog/preset-configuration";
+import { PresetConfiguredDetailImage, type PresetModel } from "./preset-configured-image";
 import styles from "./preset-product.module.css";
 
 const care = [
-  { icon: Droplets, title: "Avoid harsh chemicals", copy: "Take your ring off before using household cleaners or swimming." },
-  { icon: Sparkles, title: "Clean gently", copy: "Wipe it with a soft cloth. Ask MEMORA before using a cleaner on a gemstone." },
-  { icon: Shield, title: "Protect and store safely", copy: "Avoid knocks and store the ring separately in a soft pouch." },
+  { image: "surface-finish", title: "Protect the finish", copy: "Avoid contact with household chemicals, perfume and cosmetics. Remove your ring before swimming or using cleaning products." },
+  { image: "standard-cleaning", title: "Clean gently", copy: "Clean your ring regularly with a soft, lint-free cloth. Use only cleaning products suitable for its metal and gemstone." },
+  { image: "protect-shape", title: "Avoid impact & scratches", copy: "Remove your ring during exercise or heavy work. Store it separately in a soft pouch to protect its shape, finish and gemstones." },
 ];
 
-export function ProductDetailNotes({ images, product, chapter, siblings, material, variant, packages }: {
-  images: string[]; product: CollectionProduct; chapter: string; siblings: CollectionProduct[]; material?: string;
-  variant?: PresetVariant; packages: PublicRingPackage[];
+const ringCoverage = [
+  { image: "polishing", title: "Lifetime cleaning & polishing", copy: "Complimentary care to maintain your ring’s natural beauty.", current: "Standard cleaning & polishing" },
+  { image: "technical-fault", title: "6-month technical warranty", copy: "Complimentary repairs for covered technical defects.", current: "Technical warranty" },
+  { image: "stone-setting", title: "Continued repair support", copy: "Professional repair services beyond your warranty period.", current: "Repair services" },
+];
+
+export function ProductDetailNotes({ catalogPhoto, model, color, product, chapter, siblings, material, size, gemstones,
+  personalization, memoryEnabled, lifetimeCarePublished }: {
+  catalogPhoto?: string; model: Promise<PresetModel | undefined>; color: string; product: CollectionProduct; chapter: string; siblings: CollectionProduct[];
+  material?: string; size?: number; gemstones: GemstonePreview[]; personalization?: PublicRingPackage; memoryEnabled: boolean; lifetimeCarePublished: boolean;
 }) {
-  const personalization = packages.filter((value) => value !== "NONE").map((value) => publicRingPackageNames[value]);
+  const stones = new Map<string, number>();
+  for (const stone of gemstones) stones.set(stone.name, (stones.get(stone.name) ?? 0) + 1);
   return <>
-    {(images[1] || material || variant || personalization.length > 0) && <section className={`${styles.lower} ${styles.finer}`} aria-label="The Finer Details">
-      {images[1] && <div className={styles.detailImage}><Image src={images[1]} alt={`Detail of ${product.name}`} fill sizes="(min-width: 960px) 42vw, 100vw" /></div>}
+    <section className={`${styles.lower} ${styles.finer}`} aria-label="The Finer Details">
+      <PresetConfiguredDetailImage name={product.name} model={model} color={color} gemstones={gemstones} catalogPhoto={catalogPhoto} />
       <div>
         <h2>The finer details</h2>
         <dl className={styles.specifications}>
-          {material && <div><dt>Material</dt><dd>{material}</dd></div>}
-          {variant && <div><dt>Standard blank size</dt><dd>{variant.standardSize}</dd></div>}
-          {variant && variant.minSize !== variant.maxSize && <div><dt>Supported size adjustment</dt><dd>{variant.minSize}–{variant.maxSize}</dd></div>}
-          {personalization.length > 0 && <div><dt>Available in Studio</dt><dd>{personalization.join(" or ")}</dd></div>}
+          {material && <div><dt>Metal</dt><dd>{material}</dd></div>}
+          {size !== undefined && <div><dt>Selected size</dt><dd>{size}</dd></div>}
+          {stones.size > 0 && <div><dt>Gemstones</dt><dd>{Array.from(stones, ([name, count]) => `${count} × ${name}`).join(", ")}</dd></div>}
+          {personalization && <div><dt>Engraving</dt><dd>{publicRingPackageNames[personalization]}</dd></div>}
+          {memoryEnabled && <div><dt>Digital Memory</dt><dd>Included with this ring</dd></div>}
         </dl>
       </div>
-    </section>}
-    <section className={styles.lower} aria-label="Warranty and care">
-      <h2>Warranty &amp; Care</h2>
-      <div className={styles.carePolicies}>
-        <details><summary>Warranty and defects</summary><p>Warranty starts when your ring is handed over. MEMORA reviews reported defects and determines whether a repair or remake is covered.</p></details>
-        <details><summary>Polishing and resizing</summary><p>MEMORA assesses service and resizing eligibility for each ring. Services outside warranty coverage are quoted for approval. The optional three-year polishing plan is priced separately where available.</p></details>
+    </section>
+    <section id="warranty-aftercare" className={styles.lower} aria-labelledby="warranty-title">
+      <div className={styles.carePanel}>
+        <h2 id="warranty-title">{lifetimeCarePublished ? "Warranty & Lifetime Care" : "Warranty & Care"}</h2>
+        <ul className={styles.coverageHighlights}>
+          {ringCoverage.map(({ image, title, copy, current }) => <li key={image}>
+            <Image src={`/showcase/aftercare/${image}.webp`} alt="" width={80} height={80} />
+            <div><h3>{lifetimeCarePublished ? title : current}</h3>{lifetimeCarePublished && <p>{copy}</p>}</div>
+          </li>)}
+        </ul>
+        <table className={styles.coverageTable} aria-label="Warranty and care coverage" aria-describedby="coverage-conditions">
+          <thead><tr><th scope="col">Service</th><th scope="col">Complimentary</th><th scope="col">Paid</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Standard cleaning &amp; polishing</th><td>{lifetimeCarePublished ? "Lifetime" : "Within care plan benefits"}</td><td>{lifetimeCarePublished ? "—" : "Outside plan benefits"}</td></tr>
+            <tr><th scope="row">Technical defects</th><td>{lifetimeCarePublished ? "First 6 months" : "Covered defects · first 12 months"}</td><td>{lifetimeCarePublished ? "After 6 months" : "Outside warranty"}</td></tr>
+          </tbody>
+        </table>
+        <p id="coverage-conditions" className={styles.policyStatus}>Warranty starts at handover. Coverage is subject to inspection.</p>
       </div>
-      <ul className={styles.careList}>
-        {care.map(({ icon: Icon, title, copy }) => <li key={title}>
-          <Icon size={26} strokeWidth={1.35} aria-hidden /><h3>{title}</h3><p>{copy}</p>
-        </li>)}
-      </ul>
+      <div className={styles.carePanel}>
+        <h2>Wear &amp; Care Guide</h2>
+        <ul className={styles.careList}>
+          {care.map(({ image, title, copy }) => <li key={title}>
+            <Image src={`/showcase/aftercare/${image}.webp`} alt="" width={128} height={128} /><h3>{title}</h3><p>{copy}</p>
+          </li>)}
+        </ul>
+        {(personalization === "FINGERPRINT" || personalization === "SOUNDWAVE") && <p className={styles.policyStatus}>
+          For personalized engravings, consult Memora before intensive polishing or restoration to help preserve the engraved details.
+        </p>}
+      </div>
     </section>
     {siblings.length > 0 && <section className={styles.lower} aria-label="Discover other pieces">
       <h2>Discover other pieces</h2>

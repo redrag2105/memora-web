@@ -1,24 +1,13 @@
 import { ArrowDown, ArrowLeft, ArrowUpRight } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
 import { collectionAnchor, collectionCopy } from "@/lib/catalog/collection-presentation";
-import { SiteFooter, type SiteFooterContent } from "@/components/ui/site-footer";
+import { SiteFooter } from "@/components/ui/site-footer";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import type { ExhibitionPortrait } from "@/server/catalog/collection-exhibition";
 import { ExhibitImage } from "./exhibition-image";
+import { CollectionFooter } from "./collection-footer";
 import type { CollectionChapter } from "./collection-data";
 import styles from "./collection-exhibition.module.css";
-
-const collectionFooter: SiteFooterContent = {
-  title: "Find your fit.",
-  description: "Find your ring size and explore the forms, finishes, and engravings that make a ring yours.",
-  action: { href: "/sizing", label: "Ring sizing" },
-  links: [
-    { href: "/#atelier", label: "Design a ring" },
-    { href: "/#capabilities", label: "Fingerprint & SoundWave" },
-    { href: "/about", label: "About Memora" },
-    { href: "/order-status", label: "My orders" },
-  ],
-};
 
 export function Cabinet({ children, chapters, lastChapter, loading = false }: {
   children: ReactNode; chapters?: ReactNode; lastChapter?: string; loading?: boolean;
@@ -37,8 +26,7 @@ export function Cabinet({ children, chapters, lastChapter, loading = false }: {
       </div>
     </div>
     {chapters}
-    {!loading && <SiteFooter curveFill={footerFill} darkCurve={dark} ambientGlow={false} animate={false} luminous
-      content={collectionFooter} />}
+    {!loading && <CollectionFooter curveFill={footerFill} darkCurve={dark} />}
   </main>;
 }
 
