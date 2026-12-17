@@ -1,6 +1,5 @@
 import { fetchFromGateway } from "../../../../server/trusted-client-ip.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
-import { isGuestCartEnabled, isGuestConsultationEnabled } from "../../../../server/guest/config.ts";
 import { guestSessionCookie, readGuestSession, readGuestSessionOffer } from "../../../../server/guest/session.ts";
 
 const unavailable = "Guest sessions are temporarily unavailable. Try again.";
@@ -31,7 +30,8 @@ async function hasPayload(request: Request) {
 
 export async function POST(request: Request) {
   const config = getAccountConfig();
-  if (!config || !(isGuestCartEnabled() || isGuestConsultationEnabled())) {
+  // Guest commerce shares the server's Gateway and cookie configuration. It does not need an account session.
+  if (!config) {
     return json({ error: "Guest sessions are unavailable." }, 404);
   }
   const url = new URL(request.url);

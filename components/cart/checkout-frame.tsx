@@ -18,13 +18,14 @@ import { useCheckoutMotion } from "./use-checkout-motion";
 
 export const checkoutLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" });
 
-export function CheckoutFrame({ items = [], quote, children, origin, scope, loading, stage = "notice", studioReturnHref, placementUnavailable }: {
+export function CheckoutFrame({ items = [], quote, children, origin, scope, loading, stage = "notice", studioReturnHref, placementUnavailable, requestedDraftId }: {
   items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio"; scope?: "guest" | "account";
   loading?: boolean; stage?: "notice" | "account" | "details"; studioReturnHref?: string;
   placementUnavailable?: boolean;
+  requestedDraftId?: string;
 }) {
   const motion = useCheckoutMotion(stage, !loading);
-  const draftId = items.length === 1 ? items[0].draftId : undefined;
+  const draftId = items.length === 1 ? items[0].draftId : requestedDraftId;
   const [presetReturn, setPresetReturn] = useState<{ draftId: string; href: string }>();
   const restore = useEffectEvent((id: string) => {
     const href = readPresetCheckout(id);
@@ -47,7 +48,7 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
     <div className={cn(customerUi.container, "flex-1 pt-7 pb-10 sm:pt-10 sm:pb-16")}>
       <CustomerPageHeading className="text-4xl sm:text-5xl">Checkout</CustomerPageHeading>
       <div className="mt-5 grid min-w-0 items-start gap-6 sm:mt-7 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,23rem)] lg:gap-x-12">
-        {loading ? <CheckoutSummarySkeleton /> : items.length > 0 && <CheckoutSummary items={items} quote={quote} placementUnavailable={placementUnavailable} />}
+        {loading ? <CheckoutSummarySkeleton /> : items.length > 0 && <CheckoutSummary items={items} quote={quote} editHref={presetHref} placementUnavailable={placementUnavailable} />}
         <div ref={motion} className="min-w-0 lg:col-start-1 lg:row-start-1">{children}</div>
       </div>
     </div>

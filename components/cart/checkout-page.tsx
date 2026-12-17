@@ -108,7 +108,7 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
   const originalCheckout = purchase ? `/checkout?${new URLSearchParams({ purchase })}` : cartCheckoutHref(ringIds, resumeGuest, origin);
   useAutoReview(state.phase === "ready" && !issue && selected.length > 0, identity, checkEstimates);
   if (state.phase === "loading" || state.phase === "error") return state.phase === "loading" ? <CheckoutLoading />
-    : <CheckoutFrame><CheckoutNotice error>{state.message}
+    : <CheckoutFrame requestedDraftId={ringIds.length === 1 ? ringIds[0] : undefined}><CheckoutNotice error>{state.message}
       {state.needsGuestSync ? <Link className={link} href={guestOrderSyncHref("/cart")}>Sync guest orders</Link>
         : state.access ? <Link className={link} href={accountSignInHref(originalCheckout)}>Sign in again</Link>
         : <button type="button" className={link + " cursor-pointer"} onClick={() => void refresh()}>Retry checkout</button>}
@@ -138,7 +138,7 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
 }
 
 function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purchase?: string; origin?: "studio" }) {
-  const { state, selected, review, pending, feedback, checkEstimates } = useGuestCart();
+  const { state, selected, review, pending, feedback, checkEstimates, load } = useGuestCart();
   const handoff = purchase && state.phase === "ready" ? readStudioCheckout() : undefined;
   const issue = state.phase === "ready" ? selectionIssue(selected, ringIds, purchase, handoff) : undefined;
   const visibleIds = issue && handoff ? handoff.draftIds : selected;
@@ -147,14 +147,15 @@ function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purch
       memoryEnabled: item.configuration?.memoryEnabled, gemstoneCount: item.configuration?.gemstoneSelections.length,
       hasMaintenance: Boolean(item.maintenancePlan) })) : [];
   const personalized = items.some(({ personalizationPackage }) => personalizationPackage !== "NONE");
-  const originalCheckout = purchase ? `/checkout?${new URLSearchParams({ purchase })}`
-    : ringIds.length ? cartCheckoutHref(ringIds, false, origin) : undefined;
-  const reauthenticate = originalCheckout && <Link href={accountSignInHref(originalCheckout)} className={link}>Sign in to recover your checkout</Link>;
   const cartId = state.phase === "ready" ? state.cart.id : undefined;
   const identity = `${cartId}:${selected.join(":")}`;
   useAutoReview(state.phase === "ready" && !issue && selected.length > 0, identity, checkEstimates);
   if (state.phase === "loading" || state.phase === "error") return state.phase === "loading" ? <CheckoutLoading />
-    : <CheckoutFrame><CheckoutNotice error>{state.message}{reauthenticate}</CheckoutNotice></CheckoutFrame>;
+    : <CheckoutFrame scope="guest" requestedDraftId={ringIds.length === 1 ? ringIds[0] : undefined}>
+      <CheckoutNotice error>{state.message}
+        {state.recovery === "retry" && <button type="button" className={`${link} cursor-pointer`} onClick={() => void load("ensure")}>Retry guest checkout</button>}
+      </CheckoutNotice>
+    </CheckoutFrame>;
   const quote = !pending && !feedback?.error && review?.isValid ? review.checkoutQuote : undefined;
   const blocked = review?.isValid && review.checkoutBlock === "guest-personalization";
   const ticket = !personalized && !blocked && quote && review?.isValid ? review.checkoutTicket : undefined;
@@ -169,8 +170,9 @@ function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purch
   if (!issue && !personalized && !blocked) return <ReviewedCheckout key={identity} items={items} quote={quote} origin={origin} scope="guest"
     ticket={ticket} reviewNotice={reviewNotice} onReviewAgain={() => void checkEstimates()} />;
   return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="guest" placementUnavailable
+    requestedDraftId={ringIds.length === 1 ? ringIds[0] : undefined}
     studioReturnHref={issue ? handoff?.studioHref : undefined}>
-    {issue ? <CheckoutNotice error>{issue}{handoff && <StudioCheckoutRecovery items={items} studioHref={handoff.studioHref} />}{reauthenticate}</CheckoutNotice>
+    {issue ? <CheckoutNotice error>{issue}{handoff && <StudioCheckoutRecovery items={items} studioHref={handoff.studioHref} />}</CheckoutNotice>
       : reviewNotice}
   </CheckoutFrame>;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Suspense, use } from "react";
+import { Suspense, use, useEffect, useRef, useState } from "react";
 import { useRenderedRingImage } from "@/components/cart/use-rendered-ring-image";
 import type { GemstonePreview } from "@/lib/catalog/gemstone-preview";
 import type { StudioRing } from "@/lib/catalog/studio-retail";
@@ -9,18 +9,18 @@ import styles from "./preset-product.module.css";
 
 export type PresetModel = Pick<StudioRing, "modelUrl" | "gemstoneAnchorMetadata">;
 
-export function usePresetConfiguredImage(asset: PresetModel | undefined, color: string, gemstones: GemstonePreview[]) {
+export function usePresetConfiguredImage(asset: PresetModel | undefined, color: string, gemstones: GemstonePreview[], delay = 0) {
   const modelUrl = asset?.modelUrl;
   return useRenderedRingImage(modelUrl ? {
     key: JSON.stringify(["product-preview", modelUrl, color, gemstones, asset.gemstoneAnchorMetadata]),
     modelUrl, metalColor: color, gemstones, anchors: asset.gemstoneAnchorMetadata, allowUnmappedStones: true,
-  } : undefined, 768);
+  } : undefined, 768, delay);
 }
 
 type Props = { name: string; model: Promise<PresetModel | undefined>; color: string; gemstones: GemstonePreview[]; catalogPhoto?: string };
 
 function DetailImage({ name, model, color, gemstones, catalogPhoto }: Props) {
-  const still = usePresetConfiguredImage(use(model), color, gemstones);
+  const still = usePresetConfiguredImage(use(model), color, gemstones, 180);
   const photo = still.url ?? (still.loading ? undefined : catalogPhoto);
   if (!photo) return <p role="status" className={styles.mediaNotice}>{still.loading ? "Updating ring preview…" : "Ring preview unavailable."}</p>;
   const caption = still.url ? (gemstones.length ? "Configured preview · model-supported settings" : "Configured preview") : "Catalog detail";
@@ -32,7 +32,17 @@ function DetailImage({ name, model, color, gemstones, catalogPhoto }: Props) {
 }
 
 export function PresetConfiguredDetailImage(props: Props) {
-  return <div className={styles.detailImage}>
-    <Suspense fallback={<p role="status" className={styles.mediaNotice}>Loading ring preview…</p>}><DetailImage {...props} /></Suspense>
+  const frame = useRef<HTMLDivElement>(null);
+  const [nearby, setNearby] = useState(false);
+  useEffect(() => {
+    if (!frame.current) return;
+    const observer = new IntersectionObserver(([entry]) => setNearby(entry.isIntersecting), { rootMargin: "240px" });
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, []);
+  const placeholder = props.catalogPhoto && <Image src={props.catalogPhoto} alt={`${props.name} · Catalog detail`}
+    fill sizes="(min-width: 960px) 42vw, 100vw" />;
+  return <div className={styles.detailImage} ref={frame}>
+    {nearby ? <Suspense fallback={placeholder}><DetailImage {...props} /></Suspense> : placeholder}
   </div>;
 }

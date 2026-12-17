@@ -1,10 +1,10 @@
 # Memora product decisions
 
-Last updated 2026-12-10. Use the [Portal main flows](../../memora-portal/docs/new-flow/) as the current product baseline. This file records customer web behavior and decisions. The customer web's `new-flows/` copy is historical.
+Last updated 2026-12-17. Use the [Portal main flows](../../memora-portal/docs/new-flow/) as the current product baseline. This file records customer web behavior and decisions. The customer web's `new-flows/` copy is historical.
 
 ## Current rules
 
-- Guests can browse, use Studio and manage Cart. All-NONE can check out as a guest after verifying email in the dedicated checkout page. The approved contract must also let verified guests order eligible Fingerprint and SoundWave presets. Commerce currently rejects those guests at Create Order. [Contract and implementation audit](redesign/GUEST_CHECKOUT.md)
+- Guests can browse published designs and manage eligible Cart items. All-NONE can check out as a guest after verifying email in the dedicated checkout page. Design Yours and saving or ordering Fingerprint or SoundWave configurations require an account. Older personalized guest drafts stay available for account recovery and review. [Contract and implementation audit](redesign/GUEST_CHECKOUT.md)
 - Checkout requires name, phone, and email. Contact details belong to the order. Browser-saved details only prefill future checkouts. They do not authenticate ownership.
 - Keep a valid guest cart selection through sign-in or email verification. Existing guest All-NONE orders remain separately owned. A matching account email cannot automatically link those orders. Live tracking and recovery require verified guest order access.
 - Studio supports 1–2 rings, including different collections. Each ring chooses No personalization (NONE), Fingerprint or SoundWave.

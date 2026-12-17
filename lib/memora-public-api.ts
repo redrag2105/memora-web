@@ -9,7 +9,7 @@ export class MemoraPublicApiError extends Error {
   }
 }
 
-async function requestMemoraPublicApi(path: string, body?: Record<string, unknown>, revalidate?: number): Promise<unknown> {
+async function requestMemoraPublicApi(path: string, body?: Record<string, unknown>, revalidate?: number, signal?: AbortSignal): Promise<unknown> {
   const base = getPublicApiBaseUrl();
   if (!base) throw new MemoraPublicApiError(503);
   const send = revalidate ? fetch : fetchFromGateway;
@@ -20,7 +20,7 @@ async function requestMemoraPublicApi(path: string, body?: Record<string, unknow
     ...(revalidate ? { next: { revalidate } } : { cache: "no-store" }),
     credentials: "omit",
     redirect: "error",
-    signal: AbortSignal.timeout(8000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
   });
   if (!response.ok) {
     if (path === "/pricing/estimates" && response.status === 404 && body?.maintenancePlan === "POLISHING_3Y") {
@@ -40,15 +40,16 @@ export function readMemoraPublicApi(path: string) {
 }
 
 /** Cache public catalog descriptors. Inventory and checkout reads use the live reader. */
-export function readCachedMemoraCatalog(path: string) {
+export function readCachedMemoraCatalog(path: string, signal?: AbortSignal) {
   const catalogRead = /^\/catalog\/(?:collections|templates|materials|resize-policies|gemstone-options)(?:\/|\?|$)/.test(path) ||
     path === "/personalization/soundwave/styles" || path === "/personalization/fingerprint/frames";
-  return requestMemoraPublicApi(path, undefined, catalogRead ? 90 : undefined);
+  return requestMemoraPublicApi(path, undefined, catalogRead ? 90 : undefined, catalogRead ? undefined : signal);
 }
 
 export function calculateMemoraPublicPriceEstimate(
   path: "/catalog/configurations/validate" | "/pricing/estimates",
   body: Record<string, unknown>,
+  signal?: AbortSignal,
 ) {
-  return requestMemoraPublicApi(path, body);
+  return requestMemoraPublicApi(path, body, undefined, signal);
 }

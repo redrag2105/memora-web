@@ -158,10 +158,12 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
       <button type="button" className={styles.wheelStep} disabled={editing || next >= options.length}
         aria-label="Increase size" onClick={() => commit(next)}><Plus size={17} aria-hidden /></button>
     </div>
-    {metrics && <dl className={styles.wheelMetrics}>
-      <div><dt>Circumference</dt><dd>{metrics[0]} mm</dd></div>
-      <div><dt>Inner diameter</dt><dd>{metrics[1]} mm</dd></div>
-    </dl>}
+    <div className={styles.measurements}>
+      {metrics ? <dl className={styles.wheelMetrics}>
+        <div><dt>Circumference</dt><dd>{metrics[0]} mm</dd></div>
+        <div><dt>Inner diameter</dt><dd>{metrics[1]} mm</dd></div>
+      </dl> : valid && <p className={styles.muted}>Measurements are unavailable for this size.</p>}
+    </div>
     <div className={styles.wheelFoot}>
       <p className={invalid || issue ? styles.fieldError : styles.muted} id={`${id}-range`}>
         {invalid ? "Enter a size available in this metal." : issue ?? (variant.minSize === variant.maxSize

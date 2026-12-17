@@ -8,6 +8,17 @@ const routes = new Map<string, readonly string[]>([
   ["/privacy/requests", []],
 ]);
 
+const presetPath = /^\/(?:collection\/(?:aurelia|rose-memory|nocturne)|design\/custom)\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+const presetFields = {
+  collection: /^(?:aurelia|rose-memory|nocturne)$/,
+  variant: /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i,
+  material: /^[A-Z0-9]{2,12}$/,
+  size: /^(?=.{1,12}$)\d+(?:\.\d+)?$/,
+  package: /^(?:NONE|FINGERPRINT|SOUNDWAVE)$/,
+  memory: /^1$/,
+  stones: /^\d{1,8}:[\da-f-]{36}(?::[\da-f-]{36}:[\da-f-]{36})?(?:,\d{1,8}:[\da-f-]{36}(?::[\da-f-]{36}:[\da-f-]{36})?)*$/i,
+};
+
 export function accountDestination(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 512 || !value.startsWith("/") || /[^!-~]|[\\#]/.test(value)) return;
   const question = value.indexOf("?");
@@ -18,7 +29,8 @@ export function accountDestination(value: unknown): string | undefined {
     const next = target[0] && !target[0].startsWith(pathname) ? accountDestination(target[0]) : undefined;
     return next ? `${pathname}?${new URLSearchParams({ next })}` : pathname;
   }
-  const queryKeys = routes.get(pathname)
+  const preset = presetPath.test(pathname);
+  const queryKeys = (preset ? Object.keys(presetFields) : routes.get(pathname))
     ?? (/^\/orders\/[\da-f-]{36}\/personalize$/i.test(pathname) ? ["ring", "version"] : undefined)
     ?? (/^\/design\/edit\/[\da-f-]{36}$/i.test(pathname) ? ["scope"] : undefined);
   if (!queryKeys) return;
@@ -29,7 +41,7 @@ export function accountDestination(value: unknown): string | undefined {
     const values = params.getAll(key);
     if (values.length > ((pathname === "/cart" || pathname === "/checkout") && key === "ring" ? 2 : 1)) return;
     for (const item of values) {
-      if (!/^[\w-]{1,64}$/.test(item)) return;
+      if (!(preset ? presetFields[key as keyof typeof presetFields] : /^[\w-]{1,64}$/).test(item)) return;
       accepted.append(key, item);
     }
   }

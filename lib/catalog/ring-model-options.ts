@@ -5,6 +5,22 @@ export function metalPreviewColor(name: string, materialCode?: string) {
   return getMetalColor(inferMetalOption(name));
 }
 
+const presetMetalColors: Record<MetalOption, string> = {
+  "yellow-gold": "#c5a76a",
+  "rose-gold": "#bf8d7c",
+  "white-gold": "#dce1e7",
+  platinum: "#aeb8c3",
+};
+
+export function presetMetalPreviewColor(name: string, materialCode?: string) {
+  if (materialCode === "WG14K") return "#deddd5";
+  if (materialCode?.startsWith("WG")) return presetMetalColors["white-gold"];
+  if (materialCode?.startsWith("RG")) return presetMetalColors["rose-gold"];
+  if (materialCode?.startsWith("YG")) return presetMetalColors["yellow-gold"];
+  if (materialCode === "PT950") return presetMetalColors.platinum;
+  return presetMetalColors[inferMetalOption(name)];
+}
+
 export function inferMetalOption(text: string): MetalOption {
   const value = text.toLowerCase();
   if (value.includes("rose") || value.includes("hồng") || value.includes("hong")) {

@@ -6,7 +6,7 @@ import { Gem } from "lucide-react";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import { Skeleton } from "@/components/ui/skeleton";
 import { studioRingSchema } from "@/lib/catalog/studio-retail";
-import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
+import { designCatalogUrl, type DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 import { designThumbnailScene } from "@/lib/catalog/design-thumbnail-scene";
 import { cn } from "@/lib/utils";
 import { useRenderedRingImage } from "./use-rendered-ring-image";
@@ -23,9 +23,7 @@ export function ConfiguredDesignThumbnail({ design, fallbackImage, className }: 
     return () => observer.disconnect();
   }, [design]);
 
-  const query = design?.templateCode ? `template=${encodeURIComponent(design.templateCode)}` : design?.templateId ? `ring=${design.templateId}` : undefined;
-  const request = useCatalogRequest(visible && query ? `/api/catalog/cart-images?${query}` : undefined,
-    undefined, 0, 120_000);
+  const request = useCatalogRequest(visible && design ? designCatalogUrl(design) : undefined);
   const scene = useMemo(() => {
     const catalog = studioRingSchema.safeParse(request.data).data;
     return design && catalog ? designThumbnailScene(design, catalog) : undefined;

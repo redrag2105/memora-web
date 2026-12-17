@@ -22,9 +22,53 @@ type Review = Extract<OrderPaymentView, { state: "review" }>;
 export type PaymentConfirmation = Extract<OrderPaymentView, { state: "confirmed" }>;
 type Checkout = NonNullable<Review["checkout"]>;
 type Due = { stage: string; amountDue: number; expiresAt?: string; currency: string };
+type PaymentAttempt = Pick<PaymentConfirmation, "amount" | "stage"> & { id: string; expiresAt: string };
 const celebratedAttempts = new Set<string>();
+const depositReturnKey = "memora:payos-first-deposit";
+const depositReturn = z.object({ scope: z.enum(["account", "guest"]), orderId: z.uuid(), attempt: z.object({
+  id: z.uuid(), amount: z.int().positive(), stage: z.literal("DEPOSIT_P1"), expiresAt: z.iso.datetime({ offset: true }),
+}) });
 
-export function PaymentConfirmed({ payment }: { payment: PaymentConfirmation }) {
+function readDepositReturn(scope: "account" | "guest", orderId: string) {
+  try {
+    const saved = depositReturn.safeParse(JSON.parse(sessionStorage.getItem(depositReturnKey) ?? "null")).data;
+    if (saved?.scope === scope && saved.orderId === orderId && Date.parse(saved.attempt.expiresAt) + 24 * 60 * 60_000 > Date.now()) return saved.attempt;
+  } catch { /* The signed-in or verified order remains accessible without storage. */ }
+}
+
+function rememberDepositReturn(scope: "account" | "guest", orderId: string, attempt: PaymentAttempt) {
+  if (attempt.stage !== "DEPOSIT_P1") return;
+  try { sessionStorage.setItem(depositReturnKey, JSON.stringify({ scope, orderId, attempt })); } catch { /* Optional storage. */ }
+}
+
+function matchesAttempt(payment: PaymentConfirmation, attempt?: PaymentAttempt) {
+  return Boolean(attempt && payment.attemptId === attempt.id && payment.amount === attempt.amount && payment.stage === attempt.stage);
+}
+
+export function useDepositReturn(scope: "account" | "guest", orderId: string, enabled: boolean) {
+  const [result, setResult] = useState<{ orderId: string; payment: PaymentConfirmation }>();
+  useEffect(() => {
+    if (!enabled) return;
+    const attempt = readDepositReturn(scope, orderId);
+    if (!attempt) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ order: orderId, attempt: attempt.id });
+    void fetch(`/api/${scope}/orders/payment?${query}`, {
+      credentials: "same-origin", redirect: "error", cache: "no-store",
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]),
+    }).then(async (response) => {
+      if (!response.ok) return;
+      const payment = orderPaymentView.safeParse(await response.json()).data;
+      if (!controller.signal.aborted && payment?.state === "confirmed" && matchesAttempt(payment, attempt)) setResult({ orderId, payment });
+    }).catch(() => { /* The order status and payment history remain available. */ });
+    return () => controller.abort();
+  }, [enabled, orderId, scope]);
+  return result?.orderId === orderId ? result.payment : undefined;
+}
+
+export function PaymentConfirmed({ payment, order }: {
+  payment: PaymentConfirmation; order?: { reference: string; personalized?: boolean };
+}) {
   const firstDeposit = payment.stage === "DEPOSIT_P1";
   const mark = useRef<HTMLSpanElement>(null);
   const { attemptId } = payment;
@@ -46,6 +90,13 @@ export function PaymentConfirmed({ payment }: { payment: PaymentConfirmation }) 
     <div>
       <p className="font-semibold">{firstDeposit ? "Your deposit has been received." : "Payment received"}</p>
       <p className="text-sm">{orderPaymentStageLabel(payment.stage)} · {orderMoney(payment.amount, "VND")}</p>
+      {firstDeposit && order && <>
+        <p className="mt-1 text-sm">Order <strong className="wrap-anywhere">{order.reference}</strong></p>
+        <p className="mt-1 text-sm leading-relaxed text-customer-muted">{order.personalized
+          ? "Continue to the personalization instructions in your order."
+          : "Track production in your order. We’ll let you know when your ring is ready for pickup or delivery."}</p>
+        <a href="#order-rings" className={cn(actionClass, "mt-2")}>View order</a>
+      </>}
     </div>
   </div>;
 }
@@ -66,9 +117,10 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
   const [error, setError] = useState<string>();
   const [confirmed, setConfirmed] = useState<PaymentConfirmation>();
   const [checkingOutcome, setCheckingOutcome] = useState(false);
-  const attempt = useRef<{ id: string; amount: number; stage: string; expiresAt: string }>(undefined);
+  const attempt = useRef<PaymentAttempt>(undefined);
   const refresh = useEffectEvent((quiet: boolean) => { void load(undefined, quiet); });
   useEffect(() => {
+    attempt.current = finalQuoteId ? undefined : readDepositReturn(scope, orderId);
     refresh(false);
     const revisit = () => { if (document.visibilityState === "visible") refresh(true); };
     window.addEventListener("focus", revisit);
@@ -81,7 +133,7 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
       active.current?.abort();
       active.current = null;
     };
-  }, [orderId, finalQuoteId]);
+  }, [orderId, finalQuoteId, scope]);
 
   useEffect(() => {
     if (!checkout && !checkingOutcome) return;
@@ -136,8 +188,7 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
       }
       const next = orderPaymentView.parse(payload);
       if (next.state === "confirmed") {
-        if (!attempt.current || next.attemptId !== attempt.current.id || next.amount !== attempt.current.amount ||
-          next.stage !== attempt.current.stage) throw new Error("Unexpected confirmed payment");
+        if (!matchesAttempt(next, attempt.current)) throw new Error("Unexpected confirmed payment");
         attempt.current = undefined;
         setCheckingOutcome(false);
         setCheckout(undefined);
@@ -152,9 +203,10 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
           setError("This payment expired. Check the current amount again.");
           return;
         }
-        if (next.attemptId && view?.state === "review") attempt.current = {
-          id: next.attemptId, amount: view.amount, stage: view.stage, expiresAt: next.expiresAt,
-        };
+        if (next.attemptId && view?.state === "review") {
+          attempt.current = { id: next.attemptId, amount: view.amount, stage: view.stage, expiresAt: next.expiresAt };
+          rememberDepositReturn(scope, orderId, attempt.current);
+        }
         setCheckingOutcome(false);
         onPaymentPending?.(true);
         setCheckout(next);
@@ -168,9 +220,10 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
       if (next.state === "review") onPaymentPending?.(next.pending);
       if (next.state === "review" && next.checkout && Date.parse(next.checkout.expiresAt) > Date.now()) {
         const incoming = next.checkout;
-        if (incoming.attemptId) attempt.current = {
-          id: incoming.attemptId, amount: next.amount, stage: next.stage, expiresAt: incoming.expiresAt,
-        };
+        if (incoming.attemptId) {
+          attempt.current = { id: incoming.attemptId, amount: next.amount, stage: next.stage, expiresAt: incoming.expiresAt };
+          rememberDepositReturn(scope, orderId, attempt.current);
+        }
         setCheckout((previous) => previous?.url === incoming.url && previous.expiresAt === incoming.expiresAt &&
           previous.qrCode === incoming.qrCode ? previous : incoming);
       } else {

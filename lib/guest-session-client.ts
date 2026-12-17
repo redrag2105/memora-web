@@ -2,7 +2,6 @@ import { z } from "zod";
 import { cartPickerInvalidated } from "./catalog/guest-cart-concurrency.ts";
 
 const ready = z.object({ ready: z.literal(true) });
-const failure = z.object({ error: z.string().min(1) });
 let localQueue = Promise.resolve();
 let guestChannel: BroadcastChannel | null = null;
 export const guestSessionChanged = "session-changed";
@@ -21,8 +20,8 @@ async function setGuestSession(restart: boolean, signal?: AbortSignal) {
       method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", signal,
     });
     const payload: unknown = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(failure.safeParse(payload).data?.error ?? "Guest sessions are unavailable.");
-    ready.parse(payload);
+    if (response.status === 429) throw new GuestSessionError("Please wait a moment before trying guest checkout again.");
+    if (!response.ok || !ready.safeParse(payload).success) throw new GuestSessionError();
   }
   if (typeof navigator !== "undefined" && navigator.locks) {
     return navigator.locks.request("memora-guest-session", { signal }, request);
@@ -30,6 +29,12 @@ async function setGuestSession(restart: boolean, signal?: AbortSignal) {
   const result = localQueue.then(request);
   localQueue = result.catch(() => undefined);
   return result;
+}
+
+export class GuestSessionError extends Error {
+  constructor(message = "We couldn't start guest checkout. Try again to continue with your selected rings.") {
+    super(message);
+  }
 }
 
 export function ensureGuestSession(signal?: AbortSignal) {

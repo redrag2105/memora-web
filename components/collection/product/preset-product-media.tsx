@@ -32,17 +32,25 @@ function Model({ asset, color, gemstones, onUnavailable, fullscreen, onFullscree
   const [command, setCommand] = useState<StudioViewCommand>();
   const [unmapped, setUnmapped] = useState(false);
   const markReady = useCallback(() => setReady(true), []);
+  const pause = useCallback(() => setAutoRotate(false), []);
   const readGemstones = useCallback((results: GemstonePreviewResult[]) => {
     setUnmapped(results.some(({ status }) => status === "unavailable"));
   }, []);
   useEffect(() => {
     const media = window.matchMedia(reducedMotionQuery);
-    const update = () => setAllowsMotion(!media.matches);
+    const update = () => {
+      setAllowsMotion(!media.matches);
+      if (media.matches) setAutoRotate(false);
+    };
     const request = requestAnimationFrame(update);
     media.addEventListener("change", update);
     return () => { cancelAnimationFrame(request); media.removeEventListener("change", update); };
   }, []);
-  const rotating = autoRotate ?? allowsMotion;
+  const rotating = allowsMotion && (autoRotate ?? true);
+  function changeView(action: StudioViewCommand["action"]) {
+    pause();
+    setCommand({ action });
+  }
   const controls = [
     { action: "out", text: "Zoom out", icon: Minus }, { action: "in", text: "Zoom in", icon: Plus },
     { action: "reset", text: "Reset view", icon: RotateCcw },
@@ -55,18 +63,19 @@ function Model({ asset, color, gemstones, onUnavailable, fullscreen, onFullscree
           ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", "+": "in", "=": "in", "-": "out", "0": "reset",
         };
         const action = keys[event.key];
-        if (action) { event.preventDefault(); setCommand({ action }); }
+        if (action) { event.preventDefault(); changeView(action); }
       }}>
       <RingCanvas modelUrl={asset.modelUrl} gemstoneAnchorMetadata={asset.gemstoneAnchorMetadata}
         metalColor={color} gemstones={gemstones} pageScroll autoRotate={ready && visible && rotating} command={command}
+        rotationSpeed={.17} metalTransitionSeconds={.22} onInteraction={pause}
         onReady={markReady} onUnavailable={onUnavailable} onGemstoneStatus={readGemstones} />
       {!ready && <ModelPreviewSkeleton />}
     </div>
     {ready && <div className={styles.modelControls}>
-      <button type="button" aria-label={rotating ? "Pause rotation" : "Start rotation"} aria-pressed={rotating}
+      <button type="button" aria-label={rotating ? "Pause rotation" : "Start rotation"} aria-pressed={rotating} disabled={!allowsMotion}
         onClick={() => setAutoRotate(!rotating)}>{rotating ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}</button>
       {controls.map(({ action, text, icon: Icon }) => <button key={action} type="button" aria-label={text} title={text}
-        onClick={() => setCommand({ action })}><Icon size={17} aria-hidden /></button>)}
+        onClick={() => changeView(action)}><Icon size={17} aria-hidden /></button>)}
       {onFullscreen && <button type="button" onClick={onFullscreen} aria-pressed={fullscreen}
         aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen 3D view"}>
         {fullscreen ? <Minimize2 size={17} aria-hidden /> : <Maximize2 size={17} aria-hidden />}
@@ -95,7 +104,8 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation }: Produ
   const [fullAvailable, setFullAvailable] = useState(false);
   const [visible, setVisible] = useState(false);
   const modelUrl = !failed && asset?.modelUrl ? asset.modelUrl : undefined;
-  const still = usePresetConfiguredImage(failed ? undefined : asset, color, gemstones);
+  const isStill = view.active === "still" && Boolean(modelUrl);
+  const still = usePresetConfiguredImage(!failed && (visible || isStill) ? asset : undefined, color, gemstones, isStill ? 0 : 180);
   useEffect(() => {
     const update = () => {
       setFullAvailable(document.fullscreenEnabled);
@@ -120,7 +130,6 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation }: Produ
   const active = view.active;
   const setActive = (active: MediaView) => setView({ active, appearance });
   const isModel = active === "model" && Boolean(modelUrl);
-  const isStill = active === "still" && Boolean(modelUrl);
   const photoIndex = typeof active === "number" ? active : 0;
   const photo = isStill ? still.url : images[photoIndex];
   const label = isStill ? "Configured preview" : "Catalog photograph";

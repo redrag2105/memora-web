@@ -56,6 +56,9 @@ export async function editCartDesign(request: Request, scope: "guest" | "account
     if (!template) return failure("This ring is no longer available in the catalog.", 409);
     if (update) {
       const { selection, revision } = update;
+      if (scope === "guest" && selection.personalizationPackage !== "NONE") {
+        return failure("Sign in to save Fingerprint or SoundWave engraving.", 403);
+      }
       if (current.updatedAt !== revision ||
           selection.templateCode !== current.templateCode || selection.templateId !== template.id) return revisionConflict();
       const { templateVariantId, ...body } = await quotedRingCartBody(selection, readMemoraPublicApi, calculateMemoraPublicPriceEstimate);

@@ -15,11 +15,8 @@ import type { GemstoneAnchorMetadata, GemstonePreview, GemstonePreviewResult } f
 import type { EngravingAnchor, StudioEngravingArtwork } from "@/lib/catalog/studio-engraving";
 import type { EngravingExampleKind } from "@/lib/engraving-examples";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
-import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { RingPointerControls, type RingViewFit } from "./ring-pointer-controls";
-
-gsap.registerPlugin(useGSAP);
 
 const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, studio }: { onUnavailable: () => void; studio?: boolean }) {
   const canvas = useThree((state) => state.gl.domElement);
@@ -42,6 +39,7 @@ const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, stu
 
 type DesignLook = { modelUrl: string; metalColor: string; showGemstones: boolean };
 type StudioModelLook = {
+  metalTransitionSeconds?: number;
   gemstoneAnchorMetadata?: GemstoneAnchorMetadata;
   gemstones?: readonly GemstonePreview[];
   onGemstoneStatus?: (status: GemstonePreviewResult[]) => void;
@@ -54,7 +52,7 @@ type StudioModelLook = {
   onEngravingStatus?: (result: EngravingPreviewResult) => void;
 };
 
-function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, onBounds,
+function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, onBounds, metalTransitionSeconds = .3,
   gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, engravingAnchor, engravingKind, engravingRingId,
   templateCode, onEngravingStatus, clearMissingArtwork }: DesignLook & StudioModelLook & {
   rotation: number;
@@ -156,21 +154,20 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   useEffect(() => () => materials.forEach((material) => material.dispose()), [materials]);
 
   const painted = useRef<typeof materials | null>(null);
-  useGSAP(() => {
+  useLayoutEffect(() => {
     const target = new Color(metalColor);
-    const animate = studio && painted.current === materials && !prefersReducedMotion();
+    const color = materials.values().next().value?.color.clone();
+    const animate = color && studio && painted.current === materials && !prefersReducedMotion();
     painted.current = materials;
-    materials.forEach((material) => {
-      if (animate) {
-        const color = material.color.clone();
-        gsap.to(color, { r: target.r, g: target.g, b: target.b, duration: 0.3, ease: "power2.out",
-          onUpdate: () => { material.color.copy(color); invalidate(); } });
-      } else {
-        material.color.copy(target);
-      }
-    });
-    invalidate();
-  }, { dependencies: [materials, metalColor, studio, invalidate], revertOnUpdate: true });
+    const paint = (value: Color) => {
+      materials.forEach((material) => material.color.copy(value));
+      invalidate();
+    };
+    if (!color || !animate) { paint(target); return; }
+    const tween = gsap.to(color, { r: target.r, g: target.g, b: target.b, duration: metalTransitionSeconds,
+      ease: "power2.out", onUpdate: () => paint(color) });
+    return () => { tween.kill(); };
+  }, [materials, metalColor, studio, invalidate, metalTransitionSeconds]);
 
   useLayoutEffect(() => {
     if (radius > 0) onBounds?.(radius * (studio ? 1 : Math.min(1, aspect * 1.15)));
@@ -191,7 +188,8 @@ export type StudioViewCommand = { action: "in" | "out" | "reset" | "left" | "rig
 const viewDirection = new Vector3(1.45, 1, 1.8).normalize();
 const viewCenter = new Vector3();
 
-function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, pageScroll, ...look }: StudioModelLook & {
+function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, pageScroll, rotationSpeed = .24, onInteraction,
+  ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
@@ -199,6 +197,8 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   onReady: () => void;
   showGemstones?: boolean;
   pageScroll?: boolean;
+  rotationSpeed?: number;
+  onInteraction?: () => void;
 }) {
   const dragging = useRef(false);
   const camera = useThree(({ camera }) => camera) as PerspectiveCamera;
@@ -208,7 +208,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   const previousCommand = useRef(command);
   useFrame((_, elapsed) => {
     if (autoRotate && !dragging.current) {
-      camera.position.applyAxisAngle(camera.up, Math.min(elapsed, 0.05) * 0.24);
+      camera.position.applyAxisAngle(camera.up, Math.min(elapsed, 0.05) * rotationSpeed);
       camera.lookAt(viewCenter);
     }
   }, -2);
@@ -247,7 +247,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   }, [camera, command, invalidate]);
 
   return <>
-    <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={!pageScroll} />
+    <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={!pageScroll} pageScroll={pageScroll} onInteraction={onInteraction} />
     <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} rotation={0} studio onBounds={fitRing} onReady={onReady} {...look} />
   </>;
 }
@@ -276,7 +276,8 @@ function StudioSnapshot({ ready, onCapture }: Snapshot) {
   return null;
 }
 
-export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, ...look }: StudioModelLook & {
+export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, rotationSpeed, onInteraction,
+  ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
@@ -286,13 +287,16 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   onUnavailable: () => void;
   snapshot?: Snapshot;
   pageScroll?: boolean;
+  rotationSpeed?: number;
+  onInteraction?: () => void;
 }) {
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
     dpr={snapshot ? 1 : [1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
     className={pageScroll ? "touch-pan-y touch-pinch-zoom [&_canvas]:touch-pan-y! [&_canvas]:touch-pinch-zoom!" : "touch-none [&_canvas]:touch-none!"}>
     <PreviewEnvironment studio onUnavailable={onUnavailable} />
     <Suspense fallback={null}>
-      <StudioView key={snapshot?.id ?? modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady} pageScroll={pageScroll} {...look} />
+      <StudioView key={snapshot?.id ?? modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady}
+        pageScroll={pageScroll} rotationSpeed={rotationSpeed} onInteraction={onInteraction} {...look} />
     </Suspense>
     {snapshot && <StudioSnapshot key={snapshot.id} {...snapshot} />}
   </Canvas>;

@@ -12,11 +12,13 @@ function clampDistance(distance: number, fitted: number) {
   return Math.min(fitted ? fitted * 1.65 : 5, Math.max(fitted ? fitted * 0.67 : 1.1, distance));
 }
 
-export function RingPointerControls({ fit, dragging, viewCommand, wheelZoom = true }: {
+export function RingPointerControls({ fit, dragging, viewCommand, wheelZoom = true, pageScroll, onInteraction }: {
   fit: RefObject<RingViewFit>;
   dragging?: RefObject<boolean>;
   viewCommand?: { action: string };
   wheelZoom?: boolean;
+  pageScroll?: boolean;
+  onInteraction?: () => void;
 }) {
   const canvas = useThree(({ gl }) => gl.domElement);
   const camera = useThree(({ camera }) => camera) as PerspectiveCamera;
@@ -61,6 +63,7 @@ export function RingPointerControls({ fit, dragging, viewCommand, wheelZoom = tr
     const basis = new Quaternion();
     let radius = 1;
     let pinch = 0;
+    let touchGesture: "pending" | "page" | "ring" = "pending";
 
     const distanceBetween = () => {
       if (contacts.size !== 2) return 0;
@@ -85,12 +88,26 @@ export function RingPointerControls({ fit, dragging, viewCommand, wheelZoom = tr
       if (event.button !== 0 || contacts.size >= 2 || (contacts.size && event.pointerType !== "touch")) return;
       contacts.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (contacts.size === 2) target.current = null;
+      if (pageScroll && event.pointerType === "touch") {
+        touchGesture = contacts.size === 2 ? "page" : "pending";
+      } else onInteraction?.();
       canvas.setPointerCapture(event.pointerId);
       anchor();
     }
     function move(event: PointerEvent) {
       const previous = contacts.get(event.pointerId);
       if (!previous) return;
+      if (pageScroll && event.pointerType === "touch") {
+        if (touchGesture === "page") return;
+        if (touchGesture === "pending") {
+          const x = Math.abs(event.clientX - previous.x);
+          const y = Math.abs(event.clientY - previous.y);
+          if (Math.max(x, y) < 6) return;
+          touchGesture = x > y ? "ring" : "page";
+          if (touchGesture === "page") return;
+          onInteraction?.();
+        }
+      }
       contacts.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (contacts.size === 2) {
         const length = distanceBetween();
@@ -146,7 +163,7 @@ export function RingPointerControls({ fit, dragging, viewCommand, wheelZoom = tr
       canvas.removeEventListener("wheel", wheel);
       if (dragging) dragging.current = false;
     };
-  }, [camera, canvas, dragging, fit, invalidate, wheelZoom]);
+  }, [camera, canvas, dragging, fit, invalidate, wheelZoom, pageScroll, onInteraction]);
 
   return null;
 }

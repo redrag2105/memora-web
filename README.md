@@ -19,6 +19,8 @@ For internal FE testing, see [Customer Web test setup](docs/FE_TEST_SETUP.md) to
 
 Open **My Memora** at the address in `MEMORA_ACCOUNT_ORIGIN`. Point `MEMORA_ACCOUNT_API_BASE_URL` at the Gateway for that environment. Sign-in returns to the original supported page, including checkout with the selected draft IDs, when the flow began from a sign-in requirement.
 
+Guest checkout uses the same server-side Gateway, origin and cookie key settings. A public catalog can load before these settings are present, but the guest session and cart routes stay disabled. Use the [local checkout setup](docs/FE_TEST_SETUP.md) to configure them without changing source or committing secrets.
+
 The Google callback stays at `https://api.memora.style/api/v1/auth/google/callback`. Next starts and exchanges the attempt using the Gateway's shared PKCE endpoints `/auth/google/mobile/start` and `/auth/google/mobile/exchange`. The browser opens the returned Gateway authorization URL. The Gateway sends the one-time code to `/api/account/google/callback/{attemptId}` on the web origin. Next exchanges it, establishes the HttpOnly session and restores the intended page. Live acceptance requires the exact web callback base in the running Gateway allowlist. [Google sign-in handoff](docs/BE_GOOGLE_SIGN_IN_HANDOFF.md)
 
 For local Google testing, run `npm run dev`, keep `MEMORA_ACCOUNT_ORIGIN=http://localhost:5176` and open that exact address. The Gateway temporarily allows `http://localhost:5176/api/account/google/callback`. When BE removes the test allowance, Google sign-in must use a deployed HTTPS origin with an approved callback. The production build serves both the start and callback routes.

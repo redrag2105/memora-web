@@ -13,7 +13,7 @@ import {
 import { canEditPlainGuestDraft, isSameGuestCartItem, type GuestCart as Cart, type GuestCartItem } from "@/lib/catalog/guest-cart";
 import { peekCartRead, rememberGuestCartRead, watchStudioCart } from "@/lib/catalog/studio-picker-cart";
 import {
-  ensureGuestSession, getGuestSessionChannel, guestSessionChanged, restartGuestSession,
+  ensureGuestSession, getGuestSessionChannel, GuestSessionError, guestSessionChanged, restartGuestSession,
 } from "@/lib/guest-session-client";
 
 type State =
@@ -56,7 +56,7 @@ function cartError(error: unknown): State {
   const code = error instanceof GuestCartRequestError ? error.code : undefined;
   return {
     phase: "error",
-    message: error instanceof GuestCartRequestError ? error.message : unavailable,
+    message: error instanceof GuestCartRequestError || error instanceof GuestSessionError ? error.message : unavailable,
     recovery: code === "guest-expired" || code === "cart-expired" ? code : "retry",
     meaningful: error instanceof GuestCartRequestError && (code === "uncertain" || error.status === 401 || error.status === 403),
   };

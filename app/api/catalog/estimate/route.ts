@@ -20,7 +20,8 @@ export async function POST(request: Request) {
 
   try {
     const estimate = await estimatePublicRing(
-      input, readCachedMemoraCatalog, calculateMemoraPublicPriceEstimate,
+      input, (path) => readCachedMemoraCatalog(path, request.signal),
+      (path, body) => calculateMemoraPublicPriceEstimate(path, body, request.signal),
     );
     return respond(estimate, 200);
   } catch (cause) {

@@ -226,27 +226,7 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
         <Button asChild variant="customer-primary" size="customer" className="w-fit">
           <Link href={placed.href}>View order <ArrowRight size={14} aria-hidden /></Link>
         </Button>
-      </div> : <>
-        <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2" disabled={pending || Boolean(retry)}>
-          <legend className="pb-3 font-serif text-xl font-medium">Delivery</legend>
-          {([["PICKUP", "Pick up at the store"], ["DELIVERY", "Home delivery"]] as const).map(([mode, label]) =>
-            <label key={mode} className={radioChoice}>
-              <input type="radio" className={customerUi.choice} name="fulfillmentMode" checked={fulfillmentMode === mode}
-                onChange={() => { setFulfillmentMode(mode); setError(""); }} />
-              {label}
-            </label>)}
-        </fieldset>
-        {fulfillmentMode && <p className="text-sm leading-relaxed text-customer-muted">{fulfillmentMode === "PICKUP"
-          ? "Check Order Detail for pickup arrangements when your ring is ready."
-          : "Check Order Detail for scheduling when your ring is ready for delivery."}</p>}
-        {fulfillmentMode === "DELIVERY" && (delivery ?
-          <div ref={selectedDelivery} tabIndex={-1} className="grid gap-2 rounded-xl border border-ring-primary/15 bg-white p-3 text-sm">
-            <p className="flex items-start gap-2 font-medium wrap-anywhere"><Check className="mt-0.5 size-4 shrink-0" aria-hidden />{delivery.display}</p>
-            <button type="button" disabled={pending || Boolean(retry)}
-              className="w-fit cursor-pointer font-semibold underline underline-offset-4" onClick={() => setDelivery(undefined)}>Choose another address</button>
-          </div> : !stale && <CheckoutDeliveryAddress scope={guest ? "guest-cart" : "account"}
-            onChoose={(address) => { setDelivery(address); setError(""); }} />)}
-        <form onSubmit={placeOrder} className="grid min-w-0 gap-5 border-t border-customer-border/35 pt-5" aria-busy={pending} noValidate>
+      </div> : <form onSubmit={placeOrder} className="grid min-w-0 gap-5" aria-busy={pending} noValidate>
           <fieldset disabled={pending || Boolean(retry)} className="grid min-w-0 gap-4 sm:grid-cols-2">
             <legend className="mb-3 font-serif text-xl font-medium">Recipient details</legend>
             {recipientFields.map(({ name, label, message, ...input }) => {
@@ -266,6 +246,29 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
               </label>;
             })}
           </fieldset>
+          <fieldset className="grid min-w-0 gap-2 sm:grid-cols-2" disabled={pending || Boolean(retry)}>
+            <legend className="pb-3 font-serif text-xl font-medium">Receiving method</legend>
+            {([["PICKUP", "Pick up at the store"], ["DELIVERY", "Home delivery"]] as const).map(([mode, label]) =>
+              <label key={mode} className={radioChoice}>
+                <input type="radio" className={customerUi.choice} name="fulfillmentMode" checked={fulfillmentMode === mode}
+                  onChange={() => { setFulfillmentMode(mode); setError(""); }} />
+                {label}
+              </label>)}
+          </fieldset>
+          {fulfillmentMode && <p className="text-sm leading-relaxed text-customer-muted">{fulfillmentMode === "PICKUP"
+            ? "Check Order Detail for pickup instructions once your ring is ready for collection."
+            : "We’ll notify you when your ring is ready to schedule delivery. Choose an available date in Order Detail at that point."}</p>}
+          {fulfillmentMode === "DELIVERY" && (delivery ?
+            <div ref={selectedDelivery} tabIndex={-1} className="grid gap-2 rounded-xl border border-ring-primary/15 bg-white p-3 text-sm">
+              <p className="flex items-start gap-2 font-medium wrap-anywhere"><Check className="mt-0.5 size-4 shrink-0" aria-hidden />{delivery.display}</p>
+              <button type="button" disabled={pending || Boolean(retry)}
+                className="w-fit cursor-pointer font-semibold underline underline-offset-4" onClick={() => setDelivery(undefined)}>Choose another address</button>
+            </div> : !stale && <div onKeyDown={(event) => {
+              if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault();
+            }}>
+              <CheckoutDeliveryAddress scope={guest ? "guest-cart" : "account"}
+                onChoose={(address) => { setDelivery(address); setError(""); }} />
+            </div>)}
           {guest && emailVerified && <CustomerNotice appearance="panel" tone="success">Email verified</CustomerNotice>}
           {sharedPackage && <fieldset disabled={pending || Boolean(retry)} className="grid gap-2">
             <legend className="pb-2 text-sm font-medium">How should we personalize the two rings?</legend>
@@ -337,7 +340,6 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
               </p>}
             </div>
           </div>
-        </form>
-      </>}
+        </form>}
   </section>;
 }

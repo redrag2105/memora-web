@@ -1,5 +1,30 @@
 # Memora web handoff
 
+## Product Detail and Checkout review · 2026-12-17
+
+- Buy Now keeps guest ordering available for No engraving. Creating or updating FP/SW designs requires an account. Existing personalized guest drafts remain recoverable for sign-in and review. Design yours checks the account before opening the custom reference and preserves the validated preset as the sign-in destination.
+- The PDP names the collection and edition up front, puts the existing Design Yours artwork under the model, and uses circular material samples, a shorter size wheel and a purchase ticket. Digital Memory uses slower paper motion and a rounded sliding tab selection. [Review, screenshots and regressions](redesign/QA_REPORT.md#product-detail-and-checkout-review--2026-12-17)
+
+## Preset and Digital Memory discovery · Phase 4 · 2026-12-17
+
+- **Buy Now** orders the selected catalog preset. The midnight **Design yours** banner opens the validated, read-only reference for that preset. A custom geometry request and quotation contract is still unavailable. The existing Ring Studio configures published designs.
+- FP and SW show a compact Digital Memory preview and a separate order opt-in. The drawer uses the original envelope, 14 curated Memory Kit samples and the existing WebAR film. Personal editing stays on the authenticated order-backed Memory route. [Routes, dependencies and screenshots](redesign/QA_REPORT.md#preset-and-digital-memory-discovery--phase-4--2026-12-17)
+
+## Preset interaction and quote verification · 2026-12-17
+
+- Product configuration updates before pricing finishes. The PDP keeps the previous verified amount during an update, reuses short-lived exact quotes, and checks quote freshness again before a cart write. The server still reprices checkout.
+- The existing GLB canvas keeps its camera through material and stone edits. Rotation stops after manual interaction, and configured stills do their render work near the viewport. [Pricing audit and browser evidence](redesign/QA_REPORT.md#preset-interaction-and-quote-verification--2026-12-17)
+
+## Preset shopping layout · 2026-12-17
+
+- The PDP leads with the live jewelry viewer and separates product identity, Your ring, Make it personal and one purchase summary. Its total reflects the current catalog configuration, and all-NONE shows an estimated first deposit using the current 30% calculation.
+- The real viewer, Finer Details, Warranty & Care and midnight Design Yours banner use their existing components and visual rules. Size 14 remains selectable where the catalog supports it. The verified Mobile table has no size 14 measurement, so the PDP reserves the measurement row and shows that the dimensions are unavailable. [Verification and screenshots](redesign/QA_REPORT.md#preset-shopping-layout--2026-12-17)
+
+## Guest checkout recovery · 2026-12-17
+
+- Local Guest and Account settings now follow the ignored `.env` setup. The configured Gateway issued and reused a scoped browser guest session. No account login is required for confirmed all-NONE checkout eligibility.
+- Checkout keeps the preset edit link, a sticky desktop summary, collapsible mobile details and a first-deposit estimate from the current all-NONE quote. The PayOS return verifies the exact attempt through the authorized order endpoint. [Root cause, endpoint inventory and business rules](redesign/GUEST_CHECKOUT.md#local-recovery-and-purchase-review--2026-12-17)
+
 ## Final preset product and checkout refinement · 2026-12-17
 
 - The preset page gives the jewelry gallery, current estimate and Buy Now the strongest emphasis. It uses compact selection groups, a distinct Custom reference and a shared feedback treatment through checkout, payment, Memory edits and handover.

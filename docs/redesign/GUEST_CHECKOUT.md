@@ -1,5 +1,27 @@
 # Preset Buy Now and Guest Checkout
 
+## Current personalization access
+
+The 2026-12-17 product direction retains guest ordering for No engraving with cart-bound email verification. Fingerprint, SoundWave and Design Yours require sign-in. New personalized guest writes are rejected, and existing guest drafts stay eligible for recovery and review. The earlier proposal for personalized guest order placement below is historical. [Review and regression evidence](QA_REPORT.md#product-detail-and-checkout-review--2026-12-17)
+
+## Local recovery and purchase review · 2026-12-17
+
+The checkout was re-audited on `dev` at `50150e0` against Gateway/Commerce/Operations `c781bd87`. In the unconfigured local web process, the cookieless account session returned `200 signed-out`, guest session creation returned `404`, and the guest cart returned `404 disabled`. The working directory had no `.env` or Account settings in the process environment. Neither guest request reached Gateway. A request carrying an account cookie can also receive `503` when the shared configuration is absent. An expired authenticated session still requires recovery as that account.
+
+Local setup now follows the ignored `.env` procedure in [FE test setup](../FE_TEST_SETUP.md). It uses the documented Gateway, the exact browser origin and a new local cookie-signing key. Keep the signing key consistent within each deployment. Once loaded, a wrong Origin received `403`, and Cart without a guest cookie received `401 guest-expired`. The actual Gateway issued a guest session from a cookieless request. The BFF set a scoped HttpOnly cookie, returned `200` on the next request and kept the same cookie. The session BFF calls the public Gateway identity route independently of account authentication. Gateway still needs IAM and its anonymous session store. Its optional trusted-ingress header signature is separate from the web cookie-signing key. A `502` after the origin check indicates a failed or unrecognized Gateway response, except for the rate-limit response mapped to `429`. [Redacted local session verification](../../coverage/checkout-recovery/local-session.txt)
+
+| Stage | Web endpoints | Gateway or business contract |
+| --- | --- | --- |
+| Configure and save | `POST /api/catalog/estimate`; `GET /api/account/session?verify=1`; `POST /api/account/refresh` when required; `POST /api/guest/session`; `POST /api/guest/cart` or `POST /api/account/cart/items` | Catalog reprices the exact selection. Gateway creates a guest session at `POST /identities/guest/sessions`. The BFF seals the token in a scoped HttpOnly cookie. Read and write routes retain their existing scoping. |
+| Review | `GET` and `POST /api/{guest,account}/cart`; `/api/catalog/cart-images` for the published preview and gemstone labels | Cart uses `/cart/validate-checkout` to revalidate the selected rows. Checkout signs a short-lived review with the exact actor, revision and quote. The order summary uses authoritative breakdown lines when available. A current all-NONE quote can display a 30% first-deposit estimate and its estimated balance. |
+| Verify and place | `POST /api/guest/orders/verify`; `POST /api/{guest,account}/orders/checkout` | Guest email verification binds to the anonymous cart and contact. `/orders` receives the existing stable request ID and performs the order write. FP/SW guest drafts remain viewable, but the backend requires an authenticated customer for placement. |
+| Payment and access | `GET /api/{guest,account}/orders`; `GET` and `POST /api/{guest,account}/orders/payment` | Checkout opens the placed order using its authoritative 201 receipt. Payment reads the official amount and confirms the exact order, transaction, stage and amount through Gateway. Returning from PayOS can check the remembered attempt in the same tab, using the existing authorized BFF read. The browser marker supplies neither authentication nor payment evidence. |
+| Receiving | Checkout address lookup and the existing guest/account delivery-appointment and store-pickup status flows | Checkout records collection or delivery and validates a delivery address. It has no authoritative ready-date or public pickup-address payload. Order Detail owns release, appointment dates and pickup instructions. Operations uses Ho Chi Minh City calendar days, the E+2 lower bound from the readiness notification, operating days, capacity and cutoff. Logistics assigns the delivery window. |
+
+The backend and checked-in decisions support 30% P1 for all-NONE. Checkout presents this as an estimate and uses the official PayOS amount after placement. The current backend does not publish 50% payment terms or guest FP/SW placement. The separate Portal checkout was unavailable locally, so business verification used the checked-out Gateway, Commerce and Operations source and [project decisions](../DECISIONS.md).
+
+## Previous baseline
+
 Audited on `dev` at `7611093ee242de0c0b678b1e17eafedd147672c6` and compared with Commerce/Gateway at `c781bd87d51e702e1af482d6898b491a74f9bacb`.
 
 | Stage | Current behavior |

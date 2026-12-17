@@ -12,6 +12,11 @@ export const designPreviewSchema = z.object({
 }).refine(({ templateCode, templateId }) => Boolean(templateCode || templateId));
 export type DesignPreviewDescriptor = z.infer<typeof designPreviewSchema>;
 
+export function designCatalogUrl(design: DesignPreviewDescriptor) {
+  const query = new URLSearchParams(design.templateCode ? [["template", design.templateCode]] : [["ring", design.templateId ?? ""]]);
+  return `/api/catalog/cart-images?${query}`;
+}
+
 export function describeCartDesign(template: string | { templateId: string }, variantId: string, stones: readonly {
   slotNumber: number; gemstoneOptionId: string; certifiedGemstoneId?: string;
 }[]): DesignPreviewDescriptor | undefined {

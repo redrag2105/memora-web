@@ -1,12 +1,12 @@
 "use client";
 
-import { withCurrentAccountSession } from "@/lib/account-client";
+import { AccountRequestError, withCurrentAccountSession } from "@/lib/account-client";
 import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
 import { AccountCartAddError, addAccountCartItem, previewAccountCheckout } from "@/lib/catalog/account-cart-client";
 import { GuestCartRequestError, addGuestCartItem, loadGuestCart, reviewGuestCart } from "@/lib/catalog/guest-cart-client";
 import { studioCartSettled } from "@/lib/catalog/guest-cart-concurrency";
 import { studioReturnDestination } from "@/lib/catalog/studio-retail";
-import { ensureGuestSession } from "@/lib/guest-session-client";
+import { ensureGuestSession, GuestSessionError } from "@/lib/guest-session-client";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { z } from "zod";
 import { sameStudioOwner, type StudioOwner } from "./use-studio-owner";
@@ -21,6 +21,7 @@ type StudioCartLifecycle = {
 export { studioCartSettled } from "@/lib/catalog/guest-cart-concurrency";
 let pendingWrite: Promise<void> | undefined;
 const handoffKey = "memora:studio-checkout";
+const ownerChanged = "The account changed. Reopen Studio to continue.";
 const checkoutHandoff = z.object({
   id: z.uuid(),
   draftIds: z.array(z.uuid()).max(2),
@@ -64,9 +65,18 @@ export function addStudioCartRings(items: { id: string; selection: AccountCartAd
   lastError = undefined;
   let sent: string | undefined;
   pendingWrite = withCurrentAccountSession(async (session) => {
-    if (lifecycle?.owner && !sameStudioOwner(lifecycle.owner, session)) throw new Error("The account changed. Reopen Studio to continue.");
+    if (lifecycle?.owner && !sameStudioOwner(lifecycle.owner, session)) {
+      lastError = ownerChanged;
+      onFailure(ownerChanged, false);
+      return;
+    }
     const signal = AbortSignal.timeout(80_000);
     const guest = session.state === "signed-out";
+    if (guest && items.some(({ selection }) => selection.personalizationPackage !== "NONE")) {
+      lastError = "Sign in to order a ring with Fingerprint or SoundWave engraving.";
+      onFailure(lastError, false, "sign-in-required");
+      return;
+    }
     if (guest) await ensureGuestSession(signal);
     for (const { id, selection } of items) {
       signal.throwIfAborted();
@@ -83,8 +93,11 @@ export function addStudioCartRings(items: { id: string; selection: AccountCartAd
       (cause instanceof GuestCartRequestError && ["uncertain", "guest-expired", "cart-expired"].includes(cause.code)) ||
       !(cause instanceof AccountCartAddError || cause instanceof GuestCartRequestError));
     if (sent) lifecycle?.rejected?.(sent, uncertain);
-    lastError = cause instanceof Error ? cause.message : "The cart is temporarily unavailable.";
-    onFailure(lastError, uncertain, cause instanceof AccountCartAddError || cause instanceof GuestCartRequestError ? cause.code : undefined, sent);
+    const cartError = cause instanceof AccountCartAddError || cause instanceof GuestCartRequestError ? cause : undefined;
+    const accountExpired = cause instanceof AccountRequestError && cause.status === 401;
+    lastError = cartError?.message ?? (accountExpired ? "Your account session ended. Sign in again to use your account cart."
+      : cause instanceof GuestSessionError ? cause.message : "We couldn't prepare your cart. Try again to keep shopping.");
+    onFailure(lastError, uncertain, cartError?.code ?? (accountExpired ? "account-session" : undefined), sent);
   }).finally(() => {
     pendingWrite = undefined;
     window.dispatchEvent(new Event(studioCartSettled));
@@ -123,7 +136,7 @@ export async function prepareStudioCheckout(items: { id: string; selection?: Acc
   try {
     const signal = AbortSignal.timeout(35_000);
     const review = await withCurrentAccountSession(async (session) => {
-      if (lifecycle.owner && !sameStudioOwner(lifecycle.owner, session)) throw new Error("The account changed. Reopen Studio to continue.");
+      if (lifecycle.owner && !sameStudioOwner(lifecycle.owner, session)) throw new Error(ownerChanged);
       if (session.state === "signed-in") return previewAccountCheckout(handoff.draftIds, signal);
       const cart = await loadGuestCart(signal);
       if (!handoff.draftIds.every((draftId) => cart.items.some((item) => item.draftId === draftId))) {

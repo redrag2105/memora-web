@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type Ref } from "react";
-import { PaymentConfirmed, type PaymentConfirmation } from "@/components/account/order-pay-os-payment";
+import { PaymentConfirmed, useDepositReturn, type PaymentConfirmation } from "@/components/account/order-pay-os-payment";
 import { AccountOrderTimelinePanel } from "@/components/account/account-order-timeline";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
 import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
@@ -29,7 +29,10 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   soundwaveEnabled: boolean;
 }) {
   const { order } = result;
-  const [confirmation, setConfirmation] = useState<PaymentConfirmation>();
+  const [confirmedHere, setConfirmation] = useState<PaymentConfirmation>();
+  const recoveredDeposit = useDepositReturn("account", order.id, !confirmedHere && order.status !== "AWAITING_P1");
+  const confirmation = confirmedHere ?? recoveredDeposit;
+  const personalized = result.rings.some(({ personalizationPackage }) => Boolean(personalizationPackage && personalizationPackage !== "NONE"));
   const design = order.status === "DESIGN_IN_PROGRESS";
   const progress = design ? orderDesignProgress(result.rings) : undefined;
   const waitingForQuote = design && allEngravingsApproved(result.rings);
@@ -75,7 +78,7 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   const showPayment = !payToConfirm && ((result.nextPayment.state === "unavailable" && !confirmation) ||
     (result.nextPayment.state === "ready" && result.nextPayment.value.amountDue > 0 && result.nextPayment.value.stage !== confirmation?.stage));
   const priority = (confirmation || activeCancellation || currentQuote || payToConfirm || showPayment || design || authorizationPending || priorityHandover || productionWait) ? <>
-    {confirmation && <PaymentConfirmed payment={confirmation} />}
+    {confirmation && <PaymentConfirmed payment={confirmation} order={{ reference: order.orderNo, personalized: personalized || design }} />}
     {activeCancellation && <div id="order-support" className="scroll-mt-24">{cancellation}</div>}
     {productionWait && <OrderProductionWaitNotice wait={productionWait} />}
     {waitingForQuote && <OrderSection id="current-quote" title="Your designs are approved" borderless>
@@ -104,7 +107,7 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
   </> : undefined;
 
   return <OrderDetailLayout order={order} back={back} heading={heading} priority={priority} finance={finance} ringCount={result.rings.length} statusTitle={progress?.title}
-    personalized={result.rings.some(({ personalizationPackage }) => personalizationPackage && personalizationPackage !== "NONE") || design}
+    personalized={personalized || design}
     links={[
       ...(result.rings.length ? [{ id: "order-rings", label: "Your rings" }] : []),
       ...(memoryRings.length ? [{ id: "order-memory", label: "Digital Memory & WebAR" }] : []),

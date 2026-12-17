@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import styles from "@/components/collection/product/preset-product.module.css";
+import { CustomDesignAccess } from "@/components/collection/product/custom-design-access";
 import { PresetConfiguredDetailImage } from "@/components/collection/product/preset-configured-image";
 import { compatiblePresetStone, decodePresetStones, encodePresetStones } from "@/lib/catalog/preset-configuration";
 import { publicRingGallery, publicRingPackageNames, publicRingPackageSchema, publicRingTemplateIdSchema } from "@/lib/catalog/public-catalog";
@@ -50,8 +51,9 @@ export default async function CustomDesignReference({ params, searchParams }: Pr
   if (stones.length) back.set("stones", encodePresetStones(stones.map(({ selection }) => selection)));
   const cover = publicRingGallery(ring)[0];
   const presetHref = `/collection/${chapter}/${ring.id}${back.size ? `?${back}` : ""}`;
+  const destination = `/design/custom/${ring.id}?${new URLSearchParams({ collection: chapter, ...Object.fromEntries(back) })}`;
 
-  return <main className={`${styles.boutique} ${styles.referencePage}`}>
+  return <CustomDesignAccess key={destination} destination={destination}><main className={`${styles.boutique} ${styles.referencePage}`}>
     <div className={styles.referenceInner}>
       <Link href={presetHref} className={styles.customLink}><ArrowLeft size={16} aria-hidden /> Back to the preset</Link>
       <div className={styles.referenceGrid}>
@@ -59,7 +61,7 @@ export default async function CustomDesignReference({ params, searchParams }: Pr
           color={metalPreviewColor(variant?.materialName ?? collection.material.name)} gemstones={stones.map(({ preview }) => preview)} />
         <div>
           <h1>Custom design <em>reference.</em></h1>
-          <p className={styles.lead}>Your preset is the starting point. Custom design requests and quotes are currently unavailable.</p>
+          <p className={styles.lead}>Use this preset as a reference for a different shape or stone placement. Custom design requests and quotes are currently unavailable.</p>
           <dl className={styles.specifications}>
             <div><dt>Starting piece</dt><dd>{ring.name}</dd></div>
             {variant && <div><dt>Material</dt><dd>{variant.materialName}</dd></div>}
@@ -71,5 +73,5 @@ export default async function CustomDesignReference({ params, searchParams }: Pr
         </div>
       </div>
     </div>
-  </main>;
+  </main></CustomDesignAccess>;
 }

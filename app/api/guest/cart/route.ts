@@ -248,6 +248,9 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
       }
       if ("estimatedPrice" in selection.data) {
         const chosen = selection.data;
+        if (chosen.personalizationPackage !== "NONE") {
+          return issue(403, "sign-in-required", "Sign in to save a ring with Fingerprint or SoundWave engraving.");
+        }
         const body = await quotedRingCartBody(chosen, (path) => fetchApi(path, "GET"),
           (path, input) => fetchApi(path, "POST", input));
         const current = await readCart();

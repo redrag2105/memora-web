@@ -4,7 +4,7 @@ import { AccountOrderClaim } from "@/components/account/account-order-claim";
 import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
 import { PreProductionCancellation } from "@/components/account/pre-production-cancellation";
-import { OrderPayOsPayment, PaymentConfirmed, type PaymentConfirmation } from "@/components/account/order-pay-os-payment";
+import { OrderPayOsPayment, PaymentConfirmed, useDepositReturn, type PaymentConfirmation } from "@/components/account/order-pay-os-payment";
 import { canStartOrderClaim } from "@/lib/account-claim-submission";
 import { productionAuthorizationStatus } from "@/lib/order-production-lock";
 import { canReviewDirectCancellation } from "@/lib/pre-production-cancellation";
@@ -36,7 +36,9 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
   load: LoadGuestOrder;
 }) {
   const { order } = result;
-  const [confirmation, setConfirmation] = useState<PaymentConfirmation>();
+  const [confirmedHere, setConfirmation] = useState<PaymentConfirmation>();
+  const recoveredDeposit = useDepositReturn("guest", order.id, !confirmedHere && order.status !== "AWAITING_P1");
+  const confirmation = confirmedHere ?? recoveredDeposit;
   const handover = orderHasHandover(order, result.storeHandoverStatusAvailable);
   const showPayment = result.paymentsAvailable &&
     ((order.status === "READY_FOR_HANDOVER" && !["FINAL_P3", "FULL_PAYMENT"].includes(confirmation?.stage ?? "")) ||
@@ -63,7 +65,7 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
     buttonClass={buttonClass} panelClass={panelClass} onGuestAccessExpired={() => load(selection, false)} />;
   const productionWait = !activeCancellation && order.productionWait;
   const priority = confirmation || activeCancellation || currentQuote || showPayment || authorizationPending || priorityHandover || productionWait ? <>
-    {confirmation && <PaymentConfirmed payment={confirmation} />}
+    {confirmation && <PaymentConfirmed payment={confirmation} order={{ reference: order.orderNo }} />}
     {activeCancellation && <div id="order-support" className="scroll-mt-24">{cancellation}</div>}
     {productionWait && <OrderProductionWaitNotice wait={productionWait} />}
     {currentQuote && <OrderSection id="current-quote" title="Review your final quote">
