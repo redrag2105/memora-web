@@ -92,9 +92,9 @@ export function seedStudioStones(seed?: CartDesignSeed): DesignStone[] {
     seed?.standard ? [{ kind: "standard", ...seed.standard }] : []);
 }
 
-export function initialStudioStones(ring: StudioRing, seed?: CartDesignSeed): DesignStone[] {
+export function initialStudioStones(ring: StudioRing, seed?: CartDesignSeed): StudioDesignStone[] {
   if (seed) return seedStudioStones(seed);
-  return ring.defaultStones?.map((stone) => ({ kind: "standard", ...stone })) ?? [];
+  return restoredStudioStones(ring.defaultStones ?? []);
 }
 
 export function restoredStudioStones(stones: StudioConfigurationSnapshot["stones"]): StudioDesignStone[] {
@@ -112,7 +112,7 @@ export function studioStoneChoices(stones: readonly StudioDesignStone[]) {
 export function initialStudioConfiguration(ring: StudioRing, seed?: CartDesignSeed): StudioConfigurationSnapshot {
   const variant = ring.defaultVariantId === undefined ? ring.variants[0] : ring.variants.find(({ id }) => id === ring.defaultVariantId);
   return {
-    variantId: seed?.variantId ?? variant?.id ?? "", size: String(seed?.targetSize ?? variant?.standardSize ?? ""),
+    variantId: seed?.variantId ?? variant?.id ?? "", size: String(seed?.targetSize ?? ring.defaultSize ?? variant?.standardSize ?? ""),
     package: seed?.personalizationPackage ?? (ring.defaultPackage && ring.packages.includes(ring.defaultPackage)
       ? ring.defaultPackage : (ring.packages.includes("NONE") ? "NONE" : ring.packages[0])),
     stones: studioStoneChoices(initialStudioStones(ring, seed)),

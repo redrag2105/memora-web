@@ -2,7 +2,7 @@ import { z } from "zod";
 import { publicCatalogMaterialCodeSchema, publicRingPackageSchema, storefrontTemplateCodeSchema } from "./public-catalog.ts";
 import { retailCarePlanQuote } from "./retail-care-plan.ts";
 import { gemstoneAnchorMetadataSchema, gemstoneAnchorSchema, gemstoneAppearanceSchema } from "./gemstone-preview.ts";
-import { gemstoneChoiceSchema, gemstoneLimit } from "./gemstone-selection.ts";
+import { certifiedPricePair, distinctGemstoneChoices, gemstoneChoiceSchema, gemstoneLimit } from "./gemstone-selection.ts";
 import { engravingAnchorSchema } from "./studio-engraving.ts";
 
 export const studioChapters = ["aurelia", "rose-memory", "nocturne"] as const;
@@ -43,7 +43,8 @@ export const studioRingSchema = studioAssetSchema.partial().extend({
   chapter: studioChapterSchema.optional(),
   defaultVariantId: z.uuid().nullable().optional(),
   defaultPackage: publicRingPackageSchema.optional(),
-  defaultStones: z.array(z.object({ optionId: z.uuid(), slotNumber: z.int().nonnegative() })).max(gemstoneLimit).optional(),
+  defaultStones: z.array(gemstoneChoiceSchema.refine(certifiedPricePair)).max(gemstoneLimit).refine(distinctGemstoneChoices).optional(),
+  defaultSize: z.number().positive().optional(),
   variants: z.array(z.object({
     id: z.uuid(),
     materialName: z.string(),

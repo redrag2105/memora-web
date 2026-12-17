@@ -1,385 +1,315 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import Image from "next/image";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { Suspense, use, useCallback, useState } from "react";
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  ChevronLeft,
-  ChevronRight,
-} from "lucide-react";
-import type {
-  CollectionProduct,
-  CollectionSlide,
-} from "@/components/collection/collection-data";
-import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
-import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
-import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { SiteFooter } from "@/components/ui/site-footer";
-import { buttonVariants } from "@/components/ui/button";
-import { ProductDetailNotes } from "./product-detail-notes";
-import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
+import { useStorefrontNavigation } from "@/components/page-transition-layer";
+import type { CollectionProduct, CollectionSlide } from "@/components/collection/collection-data";
+import { CertifiedStonePicker } from "@/components/collection/certified-stone-picker";
+import { useCatalogRequest } from "@/components/collection/use-catalog-request";
+import { addStudioCartRings } from "@/components/shop/designer/studio-cart-add";
+import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
+import type { GemstonePreview } from "@/lib/catalog/gemstone-preview";
+import { gemstoneChoices, sameGemstoneChoice, type GemstoneChoice } from "@/lib/catalog/gemstone-selection";
 import type { PublicCatalogMaterial } from "@/lib/catalog/public-catalog";
-import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
-import { tw } from "@/lib/ui/memora-tw";
-import { cn } from "@/lib/utils";
+import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
+import { compatiblePresetStone, decodePresetStones, encodePresetStones, presetStonesForVariant, presetVariant, type PresetCatalog, type PresetMaterial,
+  type PresetVariant } from "@/lib/catalog/preset-configuration";
+import { studioGemstonePositions, type StudioGemstonePosition } from "@/lib/catalog/studio-gemstones";
+import { cartCheckoutHref, studioCartHref, studioEstimateSchema, studioRingSchema } from "@/lib/catalog/studio-retail";
+import { isStudioSize, studioSizeInputPattern, studioSizeNumber, studioSizeShortcuts } from "@/lib/catalog/studio-size";
+import { formatVND } from "@/lib/formatters";
+import { ProductDetailNotes } from "./product-detail-notes";
+import { PresetProductMedia, type PresetModel } from "./preset-product-media";
+import styles from "./preset-product.module.css";
 
-const ProductRingCanvas = dynamic(
-  () =>
-    import("@/components/collection/public-ring-canvas").then(
-      (mod) => mod.StudioRingCanvas,
-    ),
-  {
-    ssr: false,
-  },
-);
+type Configuration = { variantId: string | undefined; size: string; stones: GemstoneChoice[] };
+type PurchaseIssue = { text: string; draftId?: string; inspectCart?: boolean; canCheckout?: boolean };
 
-type PieceMaterial = {
-  code: PublicCatalogMaterial["materialCode"];
-  name: string;
-  sizes?: string;
-  resize?: string;
-};
-
-function previewColor(material: PieceMaterial) {
-  return metalPreviewColor(material.name, material.code);
-}
-
-function ProductModel({ model, color }: {
-  model: Promise<string | undefined>;
-  color: string;
-}) {
-  const modelUrl = use(model);
-  return modelUrl ? <ProductStage key={modelUrl} modelUrl={modelUrl} color={color} /> : <UnavailablePreview />;
-}
-
-function ProductStage({ modelUrl, color }: { modelUrl: string; color: string }) {
-  const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
-  const [command, setCommand] = useState<StudioViewCommand>();
-  const ready = useCallback(() => setStatus("ready"), []);
-  const unavailable = useCallback(() => setStatus("unavailable"), []);
-  if (status === "unavailable") return <UnavailablePreview />;
-  return <RingCanvasErrorBoundary fallback={<UnavailablePreview />}>
-    <div className="absolute inset-0 z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-primary [&_canvas]:touch-none"
-      data-lenis-prevent-wheel={status === "ready" ? "" : undefined}
-      role="group" tabIndex={status === "ready" ? 0 : undefined}
-      aria-label="3D ring preview. Drag or use arrows to rotate. Scroll, pinch or use plus and minus to zoom."
-      onKeyDown={(event) => {
-        const actions: Partial<Record<string, StudioViewCommand["action"]>> = {
-          ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", "+": "in", "=": "in", "-": "out", "0": "reset",
-        };
-        const action = actions[event.key];
-        if (action) { event.preventDefault(); setCommand({ action }); }
-      }}>
-      <ProductRingCanvas modelUrl={modelUrl} metalColor={color} autoRotate={false} showGemstones command={command}
-        onReady={ready} onUnavailable={unavailable} />
-      {status === "loading" && <ModelPreviewSkeleton />}
-    </div>
-  </RingCanvasErrorBoundary>;
-}
-
-type ProductDetailPageProps = {
-  slide: CollectionSlide;
-  product: CollectionProduct;
-  siblings: CollectionProduct[];
-  model: Promise<string | undefined>;
-  published: {
-    initialMaterial: PieceMaterial;
-    materials: PieceMaterial[];
-    specs: { label: string; value: string }[];
+function readConfiguration(catalog: PresetCatalog, search: Pick<URLSearchParams, "get">,
+  preferredMaterial?: PublicCatalogMaterial["materialCode"]): Configuration {
+  const selectedId = search.get("variant");
+  const variant = catalog.variants.find(({ id, inStock }) => id === selectedId && inStock !== false);
+  if (!variant) {
+    const code = search.get("material") ?? preferredMaterial;
+    const preferred = catalog.materials.find(({ materialCode }) => materialCode === code);
+    const first = presetVariant(catalog.variants.filter(({ materialId }) => materialId === preferred?.id), "")
+      ?? presetVariant(catalog.variants, "");
+    return { variantId: first?.id, size: "", stones: [] };
+  }
+  const size = search.get("size") ?? "";
+  const stones = decodePresetStones(search.get("stones")) ?? [];
+  return {
+    variantId: variant.id,
+    size: size.length <= 12 && isStudioSize(size, variant) ? size : "",
+    stones: catalog.standardStones === undefined ? stones : presetStonesForVariant(catalog, variant, stones, false),
   };
-};
+}
 
-/**
- * Details block: sticky 3D (wheel = zoom) + page-scrolling dossier (wheel = scroll).
- * Product studies live in a separate section after the details block ends.
- */
-export function ProductDetailPage({
-  slide,
-  product,
-  siblings,
-  model,
-  published,
-}: ProductDetailPageProps) {
-  const [material, setMaterial] = useState(published.initialMaterial);
+function StoneChoice({ position, variantId, templateId, stone, stones, onChoose }: {
+  position: StudioGemstonePosition; variantId: string; templateId: string; stone?: GemstoneChoice; stones: GemstoneChoice[];
+  onChoose: (slot: number, stone?: GemstoneChoice) => void;
+}) {
+  const [certifiedOpen, setCertifiedOpen] = useState(false);
+  const { slotNumber, standard, certified, required } = position;
+  const cert = stone?.certifiedGemstoneId && stone.priceVersionId
+    ? { id: stone.certifiedGemstoneId, priceVersionId: stone.priceVersionId, slotNumber } : undefined;
+  return <div className={styles.stonePosition}>
+    <label className={styles.stoneSelect}>
+      <span>Setting {slotNumber}{required ? " · Required" : ""}</span>
+      <select value={cert ? "certified" : stone?.optionId ?? ""} onChange={({ currentTarget }) => {
+        if (currentTarget.value === "certified") return;
+        const option = standard.find(({ optionId, inStock }) => optionId === currentTarget.value && inStock !== false);
+        onChoose(slotNumber, option && { optionId: option.optionId, slotNumber });
+      }}>
+        <option value="">{required ? "Select a gemstone" : "No gemstone"}</option>
+        {cert && <option value="certified">{certified.find(({ optionId }) => optionId === stone?.optionId)?.name ?? "Certified gemstone"}</option>}
+        {standard.filter(({ inStock }) => inStock !== false).map(({ optionId, name, shape }) => <option key={optionId} value={optionId}>
+          {name}{shape ? ` · ${shape.toLowerCase().replaceAll("_", " ")}` : ""}
+        </option>)}
+      </select>
+    </label>
+    {certified.length > 0 && <details open={certifiedOpen} onToggle={({ currentTarget }) => setCertifiedOpen(currentTarget.open)}>
+      <summary>{cert ? "Change certified gemstone" : "Choose a certified gemstone"}</summary>
+      {certifiedOpen && <CertifiedStonePicker templateId={templateId} variantId={variantId} slotNumber={slotNumber}
+        options={certified} selected={cert} usedCertificates={stones.flatMap((value) =>
+          value.slotNumber !== slotNumber && value.certifiedGemstoneId ? [value.certifiedGemstoneId] : [])}
+        onSelect={({ id, optionId, priceVersionId }) => {
+          onChoose(slotNumber, { slotNumber, optionId, certifiedGemstoneId: id, priceVersionId });
+          setCertifiedOpen(false);
+        }} />}
+    </details>}
+  </div>;
+}
 
-  const gallery = product.gallery.length ? product.gallery : product.image ? [product.image] : [];
+export function ProductDetailPage({ slide, product, siblings, model, catalog, preferredMaterial }: {
+  slide: CollectionSlide; product: CollectionProduct; siblings: CollectionProduct[]; model: Promise<PresetModel | undefined>;
+  catalog: PresetCatalog; preferredMaterial?: PublicCatalogMaterial["materialCode"];
+}) {
+  const router = useRouter();
+  const search = useSearchParams();
+  const navigate = useStorefrontNavigation();
+  const purchaseLock = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const id = useId();
+  const query = search.toString();
+  const [locationSelection, setLocationSelection] = useState(query);
+  const [writtenSelection, setWrittenSelection] = useState(query);
+  const [configuration, setConfiguration] = useState(() => readConfiguration(catalog, search, preferredMaterial));
+  if (locationSelection !== query) {
+    setLocationSelection(query);
+    // Local edits retain partial size input while the router reflects the updated URL.
+    if (query !== writtenSelection) {
+      setConfiguration(readConfiguration(catalog, search, preferredMaterial));
+    }
+  }
+  const [notice, setNotice] = useState("");
+  const [purchase, setPurchase] = useState<PurchaseIssue>();
+  const [pending, setPending] = useState(false);
+  const variant = catalog.variants.find(({ id }) => id === configuration.variantId);
+  const material = catalog.materials.find(({ id }) => id === variant?.materialId);
+  const variants = catalog.variants.filter(({ materialId, inStock }) => materialId === material?.id && inStock !== false);
+  const catalogRetry = useCatalogRequest(catalog.standardStones === undefined && variant
+    ? `/api/catalog/studio?ring=${product.id}&part=gemstones` : undefined, undefined, 0, 10_000);
+  const loadedCatalog = useMemo(() => {
+    const response = studioRingSchema.safeParse(catalogRetry.data).data;
+    return response?.templateId === catalog.templateId && response.templateCode === catalog.templateCode &&
+      response.standardStones !== undefined ? response : undefined;
+  }, [catalog.templateCode, catalog.templateId, catalogRetry.data]);
+  const liveCatalog = useMemo(() => loadedCatalog ? { ...catalog, standardStones: loadedCatalog.standardStones,
+    certifiedSlots: loadedCatalog.certifiedSlots, certifiedOptions: loadedCatalog.certifiedOptions,
+    requiredSlots: loadedCatalog.requiredSlots } : catalog, [catalog, loadedCatalog]);
+  const positions = useMemo(() => variant ? studioGemstonePositions(liveCatalog, variant.id) : [], [liveCatalog, variant]);
+  const stones = useMemo(() => configuration.stones.filter((stone) => compatiblePresetStone(positions, stone)), [configuration.stones, positions]);
+  const gemstonePreviews = useMemo<GemstonePreview[]>(() => stones.flatMap((stone) => {
+    const option = compatiblePresetStone(positions, stone);
+    return option ? [{ ...option, name: option.name ?? "Certified gemstone", slotNumber: stone.slotNumber }] : [];
+  }), [positions, stones]);
+  const sizeValid = isStudioSize(configuration.size, variant);
+  const size = studioSizeNumber(configuration.size);
+  const canBuyUnengraved = catalog.packages.includes("NONE");
+  const missingRequired = positions.some(({ required, slotNumber }) => required && !stones.some((stone) => stone.slotNumber === slotNumber));
+  const hasStaleStones = stones.length !== configuration.stones.length;
+  const issue = !variant ? "This configuration is currently unavailable."
+    : !canBuyUnengraved ? "This piece is available through Creative Studio."
+    : liveCatalog.standardStones === undefined ? "Checking gemstone availability."
+    : missingRequired ? "Choose a gemstone for each required setting."
+    : hasStaleStones ? "Review your gemstone choices."
+    : configuration.size && !sizeValid ? "Choose a size within the available range."
+    : "";
+  const quoteSize = sizeValid ? size : variant?.standardSize;
+  const details = useCatalogRequest(!issue && variant && quoteSize ? "/api/catalog/estimate" : undefined, JSON.stringify({
+    templateCode: catalog.templateCode, templateId: product.id, variantId: variant?.id,
+    targetSize: quoteSize, personalizationPackage: "NONE", ...(stones.length && { gemstones: stones }),
+  }), 220, 30_000);
+  const quote = studioEstimateSchema.safeParse(details.data).data;
+  const quotedStones = quote ? gemstoneChoices(quote) : [];
+  const confirmed = quote && quote.breakdown.personalizationFee === 0 && !quote.carePlan &&
+    stones.length === quotedStones.length && stones.every((stone) => quotedStones.some((other) => sameGemstoneChoice(stone, other)))
+    ? quote : undefined;
+  const failed = details.error || (details.data !== undefined && !confirmed ? "The estimate could not be verified." : "");
+  const canBuy = Boolean(!issue && sizeValid && confirmed && !details.loading && !purchase?.inspectCart && !purchase?.draftId);
+  const studio = new URLSearchParams({ collection: slide.id });
+  if (variant) {
+    studio.set("preset", "1");
+    studio.set("variant", variant.id);
+    if (canBuyUnengraved) studio.set("package", "NONE");
+    if (stones.length) studio.set("stones", encodePresetStones(stones));
+    if (sizeValid) studio.set("size", String(size));
+  }
+  const images = [...new Set(product.gallery.length ? product.gallery : product.image ? [product.image] : [])];
 
-  const studioHref = `/design/${product.id}?${new URLSearchParams({ collection: slide.id, material: material.code })}`;
-  const collectionHref = `/collection/${slide.id}#pieces`;
-  const specs = [
-    { label: "Metal", value: material.name },
-    ...(material.sizes ? [{ label: "Standard sizes", value: material.sizes }] : []),
-    ...(material.resize ? [{ label: "Resize range", value: material.resize }] : []),
-    ...published.specs,
-  ];
-
-  function selectMaterial(option: PieceMaterial) {
-    if (option.code === material.code) return;
-    setMaterial(option);
+  function remember(next: Configuration) {
+    setConfiguration(next);
     const url = new URL(window.location.href);
-    url.searchParams.set("material", option.code);
-    window.history.replaceState(null, "", url);
+    const chosen = catalog.variants.find(({ id }) => id === next.variantId);
+    const code = catalog.materials.find(({ id }) => id === chosen?.materialId)?.materialCode;
+    const parameters = { variant: chosen?.id, material: code,
+      size: isStudioSize(next.size, chosen) ? String(studioSizeNumber(next.size)) : undefined,
+      stones: next.stones.length ? encodePresetStones(next.stones) : undefined };
+    for (const [name, value] of Object.entries(parameters)) {
+      if (value) url.searchParams.set(name, value); else url.searchParams.delete(name);
+    }
+    if (url.href !== location.href) {
+      setWrittenSelection(url.searchParams.toString());
+      history.replaceState(null, "", url);
+    }
   }
 
-  const indexInCollection = slide.products.findIndex(
-    (p) => p.id === product.id,
-  );
-  const prevProduct =
-    indexInCollection > 0 ? slide.products[indexInCollection - 1] : null;
-  const nextProduct =
-    indexInCollection >= 0 && indexInCollection < slide.products.length - 1
-      ? slide.products[indexInCollection + 1]
-      : (siblings[0] ?? null);
+  function updateVariant(next: PresetVariant, nextSize: string, explanation = "") {
+    const kept = presetStonesForVariant(liveCatalog, next, stones, next.id !== variant?.id);
+    remember({ variantId: next.id, size: nextSize, stones: kept });
+    const changes = [explanation, kept.length < stones.length ? "Choose compatible stones for this configuration." : ""].filter(Boolean);
+    setNotice(changes.join(" "));
+    if (!purchase?.inspectCart && !purchase?.draftId) setPurchase(undefined);
+  }
 
-  return (
-    <main
-      className={cn(tw.silkShell, "w-full text-ring-primary")}
-      style={{ backgroundColor: slide.tone }}
-      aria-label={`${product.name} — product details`}
-    >
-      {/* —— Details only: 3D | dossier (studies come later) —— */}
-      <section
-        data-pdp-details
-        className={cn(
-          tw.silkContent,
-          "mx-auto grid w-full max-w-[100rem] grid-cols-1 lg:grid-cols-[minmax(0,1.08fr)_minmax(26rem,0.92fr)]",
-        )}
-        aria-label="Product details"
-      >
-        <aside
-          data-pdp-stage
-          className="relative z-20 h-[65svh] min-h-[23rem] contain-[layout_paint] lg:sticky lg:top-0 lg:h-svh lg:min-h-[28rem]"
-        >
-          <div
-            className={cn(
-              "absolute inset-0 isolate overflow-hidden",
-              tw.silkOverlay,
-            )}
-            style={{ backgroundColor: slide.tone }}
-          >
-            <div className="pointer-events-none absolute inset-0 z-1 bg-[radial-gradient(ellipse_60%_50%_at_50%_42%,rgba(255,255,255,0.55),transparent_72%),linear-gradient(180deg,rgba(255,255,255,0.2)_0%,transparent_40%,rgba(10,21,25,0.06)_100%)]" />
-            <Suspense fallback={<ModelPreviewSkeleton />}>
-              <ProductModel model={model} color={previewColor(material)} />
-            </Suspense>
-            {published.materials.length > 1 && (
-              <fieldset className="absolute inset-x-3 bottom-5 z-20 mx-auto max-w-[38rem] touch-auto sm:bottom-8">
-                <legend className={cn(tw.label, "mx-auto mb-2.5 text-ring-primary/75")}>Material</legend>
-                <div className="flex flex-wrap justify-center gap-1.5 sm:gap-2">
-                  {published.materials.map((option) => (
-                    <button
-                      key={option.code}
-                      type="button"
-                      data-slot="button"
-                      aria-pressed={material.code === option.code}
-                      onClick={() => selectMaterial(option)}
-                      className={cn(
-                        "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium leading-tight text-ring-primary hover:border-ring-primary/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary sm:px-3",
-                        material.code === option.code ? "border-ring-primary/75 bg-white" : "border-ring-primary/20 bg-ring-background/90 hover:bg-white",
-                      )}
-                    >
-                      <span aria-hidden className="size-2.5 shrink-0 rounded-full border border-ring-primary/25" style={{ backgroundColor: previewColor(option) }} />
-                      {option.name}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-          </div>
-        </aside>
+  function chooseMaterial(next: PresetMaterial) {
+    if (next.id === material?.id) return;
+    const available = catalog.variants.filter(({ materialId }) => materialId === next.id);
+    const matched = presetVariant(available, configuration.size);
+    const candidate = matched ?? presetVariant(available, "");
+    if (candidate) updateVariant(candidate, matched ? configuration.size : "",
+      !matched && configuration.size ? "Choose a size for this material." : "");
+  }
 
-        <div
-          className="relative border-t border-ring-primary/10 px-[clamp(1.5rem,5vw,3.75rem)] pt-4 pb-20 lg:border-t-0 lg:border-l lg:border-ring-primary/10 lg:pt-28 lg:pb-28"
-          aria-label="Product information"
-        >
-          <Link href={collectionHref}
-            className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "mb-4 px-2" })}>
-            <CollectionLinkProgress><ArrowLeft className="size-4" aria-hidden /></CollectionLinkProgress>
-            {slide.title} collection
+  function chooseSize(value: string) {
+    if (!studioSizeInputPattern.test(value)) return;
+    const next = presetVariant(variants, value, variant?.id);
+    if (next && next.id !== variant?.id) updateVariant(next, value);
+    else { remember({ ...configuration, size: value }); setNotice(""); }
+  }
+
+  function chooseStone(slotNumber: number, stone?: GemstoneChoice) {
+    const rest = stones.filter((value) => value.slotNumber !== slotNumber);
+    remember({ ...configuration, stones: stone ? [...rest, stone].sort((a, b) => a.slotNumber - b.slotNumber) : rest });
+    setNotice("");
+  }
+
+  async function buyNow() {
+    if (!canBuy || !variant || !confirmed || purchaseLock.current) return;
+    purchaseLock.current = true;
+    setPending(true);
+    setPurchase(undefined);
+    const selection: AccountCartAddSelection = { templateCode: catalog.templateCode, templateId: product.id, variantId: variant.id,
+      targetSize: size, personalizationPackage: "NONE", memoryEnabled: false, estimatedPrice: confirmed.estimatedTotal,
+      ...(quotedStones.length ? { gemstones: quotedStones.map(({ optionId, slotNumber, price, certifiedGemstoneId, priceVersionId }) =>
+        ({ optionId, slotNumber, price, certifiedGemstoneId, priceVersionId })) } : {}) };
+    try {
+      await addStudioCartRings([{ id: product.id, selection }], (_, receipt) => {
+        if (!mounted.current) return;
+        if (receipt.price !== selection.estimatedPrice) {
+          setPurchase({ text: "Your ring is in the cart with an updated price. Review it before checking out.", draftId: receipt.draftId });
+          return;
+        }
+        setPurchase({ text: "Your ring is ready for checkout.", draftId: receipt.draftId, canCheckout: true });
+        const destination = cartCheckoutHref([receipt.draftId]);
+        if (navigate) navigate(destination); else router.push(destination);
+      }, (text, inspectCart, code) => {
+        if (!mounted.current) return;
+        setPurchase({ text, inspectCart });
+        if (!inspectCart && (code === "price-changed" || code === "out-of-stock")) details.refresh();
+      });
+    } finally {
+      purchaseLock.current = false;
+      if (mounted.current) setPending(false);
+    }
+  }
+
+  return <main className={styles.boutique}>
+    <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+      <Link href="/collection">Collections</Link><ChevronRight size={12} aria-hidden />
+      <Link href={`/collection/${slide.id}#pieces`}>{slide.title}</Link>
+    </nav>
+    <section className={styles.purchase} aria-labelledby={`${id}-title`}>
+      <PresetProductMedia name={product.name} images={images} model={model}
+        color={metalPreviewColor(material?.name ?? product.metal, material?.materialCode)} gemstones={gemstonePreviews} />
+      <div className={styles.information}>
+        <h1 id={`${id}-title`}>{product.name}</h1>
+        {product.description && <p className={styles.lead}>{product.description}</p>}
+        <div className={styles.price} aria-live="polite" aria-atomic="true">
+          {details.loading ? <span>Updating estimate…</span> : confirmed ? <>
+            <strong>{formatVND(confirmed.estimatedTotal)}</strong>
+            <span>{sizeValid ? "Estimated price" : `Estimate for size ${quoteSize}`}</span>
+          </> : <span>{failed ? "Price unavailable" : "Configure your ring for a price"}</span>}
+        </div>
+        <fieldset className={styles.options} disabled={pending}>
+          {catalog.materials.length > 0 && <fieldset className={styles.field}>
+            <legend>Material <span>{material?.name}</span></legend>
+            <div className={styles.swatches}>
+              {catalog.materials.map((option) => <button key={option.id} type="button" aria-pressed={option.id === material?.id}
+                disabled={!catalog.variants.some(({ materialId, inStock }) => materialId === option.id && inStock !== false)}
+                onClick={() => chooseMaterial(option)}>
+                <i aria-hidden style={{ backgroundColor: metalPreviewColor(option.name, option.materialCode) }} />{option.name}
+              </button>)}
+            </div>
+          </fieldset>}
+          {variant && (positions.length > 0 || liveCatalog.standardStones === undefined) && <fieldset className={styles.field}>
+            <legend>Gemstone</legend>
+            {liveCatalog.standardStones === undefined && <p className={styles.muted} role="status">
+              {catalogRetry.loading ? "Loading compatible stones…" : <>Gemstone options are unavailable. <button type="button"
+                className={styles.textAction} onClick={catalogRetry.refresh}>Try again</button></>}
+            </p>}
+            {positions.map((position) => <StoneChoice key={`${variant.id}:${position.slotNumber}`} position={position}
+              templateId={product.id} variantId={variant.id} stones={stones} onChoose={chooseStone}
+              stone={stones.find((stone) => stone.slotNumber === position.slotNumber)} />)}
+          </fieldset>}
+          {variant && <div className={styles.sizeField}>
+            <label htmlFor={`${id}-size`}>Ring size</label>
+            <Link href="/sizing#how-to-measure" className={styles.sizeGuide} target="_blank" rel="noopener noreferrer">Size guide <ArrowUpRight size={13} aria-hidden /></Link>
+            <input id={`${id}-size`} inputMode="decimal" placeholder="Enter your Memora size" maxLength={12}
+              aria-invalid={Boolean(configuration.size && !sizeValid)} aria-describedby={`${id}-range`}
+              list={`${id}-sizes`} value={configuration.size} onChange={({ currentTarget }) => chooseSize(currentTarget.value)} />
+            <datalist id={`${id}-sizes`}>{[...new Set(variants.flatMap(studioSizeShortcuts))].sort((a, b) => a - b)
+              .map((candidate) => <option key={candidate} value={candidate} />)}</datalist>
+            <p id={`${id}-range`}>{variant.minSize === variant.maxSize ? `Available size ${variant.standardSize}`
+              : `Sizes ${variant.minSize}–${variant.maxSize} for this blank`}</p>
+          </div>}
+        </fieldset>
+        <p className={styles.feedback} role="status">{notice || issue || (sizeValid ? "" : "Choose your ring size to continue.")}</p>
+        {failed && <p className={styles.purchaseError} role="alert">{failed} <button type="button" className={styles.textAction} onClick={details.refresh}>Retry estimate</button></p>}
+        <div className={styles.actions}>
+          {purchase?.draftId ? <Link className={styles.buy} href={purchase.canCheckout
+            ? cartCheckoutHref([purchase.draftId]) : studioCartHref([purchase.draftId])}>
+            {purchase.canCheckout ? "Continue to checkout" : "Review cart"}<ArrowUpRight size={17} aria-hidden />
+          </Link> : <button type="button" className={styles.buy} disabled={!canBuy || pending} onClick={buyNow}>
+            {pending ? "Preparing checkout…" : "Buy Now"}<ArrowUpRight size={17} aria-hidden />
+          </button>}
+          <Link className={styles.design} aria-disabled={pending || undefined} tabIndex={pending ? -1 : undefined}
+            href={`/design/${product.id}?${studio}`} onClick={(event) => { if (pending) event.preventDefault(); }}>
+            Design Yours <ArrowUpRight size={16} aria-hidden />
           </Link>
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_40%_at_100%_0%,rgba(255,255,255,0.35),transparent_60%)]" />
-
-          <div className="relative z-10 mx-auto w-full max-w-[40rem] lg:mx-0 lg:max-w-none">
-            <p data-product-eyebrow className={cn(tw.label, slide.accent, "mb-7")}>
-              {slide.eyebrow}
-            </p>
-
-            <h1
-              data-pdp-line
-              className="font-serif text-[clamp(3rem,6.2vw,5rem)] leading-[0.9] font-medium tracking-normal"
-            >
-              {product.name}
-            </h1>
-
-            {product.subtitle && <p
-              data-pdp-line
-              className="mt-6 font-serif text-[clamp(1.25rem,2vw,1.55rem)] leading-relaxed text-ring-primary/58 italic"
-            >
-              {product.subtitle}
-            </p>}
-
-            <div
-              data-pdp-line
-              className="mt-10 flex flex-wrap items-baseline justify-between gap-4 border-y border-ring-primary/12 py-6"
-            >
-              {product.priceLabel && <p className="font-serif text-[clamp(1.65rem,2.4vw,2.1rem)] tracking-tight">
-                {product.priceLabel}
-              </p>}
-              <p className={cn(tw.label, "text-ring-primary/38")}>
-                {slide.title} collection
-              </p>
-            </div>
-
-            {product.description && <p
-              data-pdp-line
-              className="mt-10 font-serif text-[clamp(1.15rem,1.55vw,1.35rem)] leading-[1.75] text-ring-primary/74 italic"
-            >
-              {product.description}
-            </p>}
-
-            <div
-              data-pdp-line
-              className="mt-11 flex flex-col gap-3 sm:flex-row sm:items-center"
-            >
-              <Link
-                href={studioHref}
-                className={buttonVariants({ variant: "editorial-midnight", size: "customer-lg" })}
-              >
-                Design this piece
-                <CollectionLinkProgress><ArrowUpRight className="size-4 [--editorial-arrow-y:-2px]" data-editorial-arrow strokeWidth={1.7} /></CollectionLinkProgress>
-              </Link>
-              <Link
-                href={collectionHref}
-                className={buttonVariants({ variant: "customer-tertiary", size: "customer-lg" })}
-              >
-                All {slide.title} pieces
-                <CollectionLinkProgress className="absolute right-2.5" />
-              </Link>
-            </div>
-
-            <ProductDetailNotes specs={specs} product={product} accent={slide.accent} />
-          </div>
         </div>
-      </section>
-
-      {/* —— Product studies: only after details are fully past —— */}
-      {gallery.length > 0 && <section
-        data-pdp-studies
-        className={cn(
-          tw.silkContent,
-          "border-t border-ring-primary/10 px-[clamp(1.25rem,5vw,4.5rem)] py-[clamp(4rem,10vw,7rem)]",
-        )}
-        aria-label="Product studies"
-      >
-        <div className="mx-auto w-full max-w-[100rem]">
-          <div className="mb-10 flex flex-wrap items-end justify-between gap-6 md:mb-14">
-            <div>
-              <p className={cn(tw.label, slide.accent, "mb-4")}>Gallery</p>
-              <h2 className="font-serif text-[clamp(2rem,3.6vw,3.1rem)] leading-[0.96] font-medium">
-                Product studies
-              </h2>
-            </div>
-            <p className="max-w-[24rem] font-serif text-[1.08rem] leading-relaxed text-ring-primary/52 italic">
-              Still frames of {product.name} — the same metal language,
-              different light.
-            </p>
-          </div>
-
-          <ul className="columns-1 gap-x-8 [column-fill:balance] sm:columns-2 sm:gap-x-10 lg:columns-3 lg:gap-x-12">
-            {gallery.map((src, index) => {
-              const aspect = [
-                "aspect-[4/5]",
-                "aspect-[2/3]",
-                "aspect-[1/1]",
-                "aspect-[3/5]",
-              ][index % 4];
-
-              return (
-                <li
-                  key={src}
-                  data-pdp-film
-                  className="mb-8 break-inside-avoid sm:mb-10"
-                >
-                  <div
-                    className={cn(
-                      "relative w-full overflow-hidden bg-white/20",
-                      aspect,
-                    )}
-                  >
-                    <Image
-                      src={src}
-                      alt={`${product.name} study ${index + 1}`}
-                      fill
-                      sizes="(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 100vw"
-                      className={cn("object-cover", product.objectPosition)}
-                    />
-                    <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.08)_0%,transparent_40%,rgba(10,21,25,0.18)_100%)]" />
-                    <span
-                      className={cn(
-                        tw.label,
-                        "absolute top-4 left-4 text-txt-inverse/70",
-                      )}
-                    >
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </section>}
-
-      {(prevProduct || nextProduct) && <nav
-        data-pdp-nav
-        className={cn(
-          tw.silkContent,
-          "border-t border-ring-primary/10 px-[clamp(1.25rem,4vw,3.5rem)] py-6 md:py-8",
-        )}
-        aria-label="Adjacent pieces"
-      >
-        <div className="mx-auto flex w-full max-w-[100rem] flex-col gap-8 sm:flex-row sm:items-stretch sm:justify-between">
-          {prevProduct ? (
-            <Link
-              href={`/collection/${slide.id}/${prevProduct.id}`}
-              className="group flex max-w-md items-start gap-3 py-2 text-left transition-[opacity,scale] hover:opacity-75 motion-safe:active:scale-[0.97]"
-            >
-              <CollectionLinkProgress className="mt-0.5"><ChevronLeft className="size-4 transition-transform motion-safe:group-hover:-translate-x-0.5" strokeWidth={1.5} /></CollectionLinkProgress>
-              <div>
-                <p className={cn(tw.label, "text-ring-primary/35")}>Previous</p>
-                <p className="mt-1 font-serif text-[clamp(1.35rem,2.2vw,1.75rem)] leading-tight">
-                  {prevProduct.name}
-                </p>
-              </div>
-            </Link>
-          ) : null}
-
-          {nextProduct ? (
-            <Link
-              href={`/collection/${slide.id}/${nextProduct.id}`}
-              className="group flex max-w-md items-start gap-3 py-2 text-left transition-[opacity,scale] hover:opacity-75 motion-safe:active:scale-[0.97] sm:ml-auto sm:flex-row-reverse sm:text-right"
-            >
-              <CollectionLinkProgress className="mt-0.5"><ChevronRight className="size-4 transition-transform motion-safe:group-hover:translate-x-0.5" strokeWidth={1.5} /></CollectionLinkProgress>
-              <div>
-                <p className={cn(tw.label, "text-ring-primary/35")}>Next</p>
-                <p className="mt-1 font-serif text-[clamp(1.35rem,2.2vw,1.75rem)] leading-tight">
-                  {nextProduct.name}
-                </p>
-              </div>
-            </Link>
-          ) : null}
-        </div>
-      </nav>}
-
-      <SiteFooter curveFill={slide.tone} curveSilk ambientGlow={false} />
-    </main>
-  );
-}
-
-function UnavailablePreview() {
-  return <p role="status" className="relative z-10 grid h-full place-items-center px-6 text-center text-sm">
-    The 3D preview is temporarily unavailable.
-  </p>;
+        {purchase && <p role={purchase.draftId ? "status" : "alert"} className={styles.purchaseError}>
+          {purchase.text}{purchase.inspectCart && <> <Link href="/cart">Check your cart</Link></>}
+        </p>}
+      </div>
+    </section>
+    <ProductDetailNotes images={images} product={product} chapter={slide.id} siblings={siblings}
+      material={material?.name} variant={variant} packages={catalog.packages} />
+    <SiteFooter curveFill="var(--luminous-porcelain)" ambientGlow={false} />
+  </main>;
 }

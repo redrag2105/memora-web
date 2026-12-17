@@ -191,13 +191,14 @@ export type StudioViewCommand = { action: "in" | "out" | "reset" | "left" | "rig
 const viewDirection = new Vector3(1.45, 1, 1.8).normalize();
 const viewCenter = new Vector3();
 
-function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, ...look }: StudioModelLook & {
+function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, pageScroll, ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
   command?: StudioViewCommand;
   onReady: () => void;
   showGemstones?: boolean;
+  pageScroll?: boolean;
 }) {
   const dragging = useRef(false);
   const camera = useThree(({ camera }) => camera) as PerspectiveCamera;
@@ -246,7 +247,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   }, [camera, command, invalidate]);
 
   return <>
-    <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} />
+    <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={!pageScroll} />
     <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} rotation={0} studio onBounds={fitRing} onReady={onReady} {...look} />
   </>;
 }
@@ -271,7 +272,7 @@ function StudioSnapshot({ ready, onCapture }: Snapshot) {
   return null;
 }
 
-export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, ...look }: StudioModelLook & {
+export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
@@ -280,13 +281,14 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   onReady: () => void;
   onUnavailable: () => void;
   snapshot?: Snapshot;
+  pageScroll?: boolean;
 }) {
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
     dpr={snapshot ? 1 : [1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
-    className="touch-none [&_canvas]:touch-none!">
+    className={pageScroll ? "touch-pan-y touch-pinch-zoom [&_canvas]:touch-pan-y! [&_canvas]:touch-pinch-zoom!" : "touch-none [&_canvas]:touch-none!"}>
     <PreviewEnvironment studio onUnavailable={onUnavailable} />
     <Suspense fallback={null}>
-      <StudioView key={snapshot?.id ?? modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady} {...look} />
+      <StudioView key={snapshot?.id ?? modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady} pageScroll={pageScroll} {...look} />
     </Suspense>
     {snapshot && <StudioSnapshot key={snapshot.id} {...snapshot} />}
   </Canvas>;

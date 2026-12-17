@@ -3,16 +3,18 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { getCollectionChapterById, type CollectionProduct } from "@/components/collection/collection-data";
 import { ProductDetailPage } from "@/components/collection/product/product-detail-page";
+import type { PresetCatalog } from "@/lib/catalog/preset-configuration";
 import {
   publicCatalogMaterialCodeSchema,
   publicRingGallery,
-  publicRingPackageNames,
   publicRingTemplateIdSchema,
-  readPublicRingSpecificationView,
+  readPublicRingCatalogDetails,
+  storefrontTemplateCodeSchema,
   type PublicRingTemplate,
 } from "@/lib/catalog/public-catalog";
 import { readCachedMemoraCatalog } from "@/lib/memora-public-api";
-import { loadPublishedCollection, loadPublishedRing, loadPublishedRingModel } from "@/server/catalog/published-ring";
+import { loadPublishedCollection, loadPublishedRing, loadPublishedRingAsset } from "@/server/catalog/published-ring";
+import { optionalCertifiedSlots } from "@/lib/catalog/public-certified-stones";
 
 type PageProps = {
   params: Promise<{ id: string; productId: string }>;
@@ -57,44 +59,37 @@ export default async function CollectionProductDetailRoute({
 }: PageProps) {
   const { id, productId } = await params;
   if (!getCollectionChapterById(id) || !publicRingTemplateIdSchema.safeParse(productId).success) notFound();
-  const requested = publicCatalogMaterialCodeSchema.safeParse((await searchParams).material).data;
+  const query = await searchParams;
+  const requested = publicCatalogMaterialCodeSchema.safeParse(query.material).data;
   const piece = loadPiece(id, productId);
   const ringRead = loadPublishedRing(productId);
-  const model = ringRead.then((ring) => ring && loadPublishedRingModel(ring));
-  const specifications = ringRead.then((ring) => ring && readPublicRingSpecificationView(ring, readCachedMemoraCatalog));
-  const [ctx, view] = await Promise.all([piece, specifications]);
+  const model = ringRead.then((ring) => ring && loadPublishedRingAsset(ring));
+  const specifications = ringRead.then((ring) => ring && readPublicRingCatalogDetails(ring.id, readCachedMemoraCatalog,
+    undefined, { includeRequiredGemstones: true }).catch(() => undefined));
+  const [ctx, detail] = await Promise.all([piece, specifications]);
   if (!ctx) notFound();
   const { collection, ring, chapter } = ctx;
-  const material = collection.material;
-  const detail = view?.state === "complete" ? view.specifications : undefined;
-  const materials = detail?.materials.flatMap((option) => option.materialCode ? [{
-    code: option.materialCode,
-    name: option.name,
-    sizes: option.standardSizes.join(", "),
-    resize: option.resizeRanges.filter(({ minSize, maxSize }) => minSize !== maxSize)
-      .map(({ minSize, maxSize }) => `${minSize}–${maxSize}`).join(", "),
-  }] : []) ?? [];
-  const initialMaterial = materials.find(({ code }) => code === requested)
-    ?? materials.find(({ code }) => code === material.materialCode)
-    ?? materials[0]
-    ?? { code: material.materialCode, name: material.name };
-  const specs = [];
-  if (detail?.packages.length) specs.push({
-      label: "Personalization", value: detail.packages.map((kind) => publicRingPackageNames[kind]).join(", "),
-  });
-  if (view && view.state !== "unavailable") {
-    const slots = view.state === "complete" ? view.specifications.slots : view.slots;
-    const required = slots.filter(({ isRequired }) => isRequired).length;
-    specs.push({ label: "Gemstone slots", value: slots.length
-      ? `${slots.length} · ${required ? `${required} required` : "Optional"}` : "None" });
-  }
-  const products = collection.matches.map((ring) => collectionProduct(ring, material.name));
+  const catalog: PresetCatalog = {
+    templateId: ring.id,
+    templateCode: storefrontTemplateCodeSchema.parse(ring.templateCode),
+    materials: detail?.materials.map(({ id, name, materialCode }) => ({ id, name, materialCode })) ?? [],
+    variants: detail?.estimateConfigurations ?? [],
+    packages: detail?.packages ?? [],
+    standardStones: detail?.standardStones,
+    requiredSlots: detail?.slots.filter(({ isRequired }) => isRequired).map(({ slotNumber }) => slotNumber),
+    certifiedSlots: detail ? optionalCertifiedSlots(detail.slots, { includeRequired: true }) : [],
+    certifiedOptions: detail?.gemstoneCompatibility.state === "complete"
+      ? detail.gemstoneCompatibility.stones.filter(({ isCertified, inStock }) => isCertified && inStock !== false)
+      : undefined,
+  };
+  const products = collection.matches.map((ring) => collectionProduct(ring, collection.material.name));
   return <ProductDetailPage
-    key={`${ring.id}:${initialMaterial.code}`}
+    key={`${ring.id}:${requested ?? ""}`}
     slide={{ ...chapter, products }}
-    product={collectionProduct(ring, initialMaterial.name)}
+    product={collectionProduct(ring, collection.material.name)}
     model={model}
     siblings={products.filter(({ id }) => id !== ring.id)}
-    published={{ initialMaterial, materials, specs }}
+    catalog={catalog}
+    preferredMaterial={requested ?? collection.material.materialCode}
   />;
 }

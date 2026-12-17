@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Preset Product Detail · 2026-12-17
+
+- Published rings have a purchase configuration for compatible metals, stones and size. Buy Now uses the existing cart and checkout, and Design Yours carries the validated configuration into Studio.
+- The page uses published photography where available, a shared interactive 3D preview and separate warranty and care guidance. [Catalog audit and source changes](redesign/PRESET_PRODUCT_DETAIL.md) · [Verification](redesign/QA_REPORT.md#preset-product-detail--2026-12-17)
+
 ## Landing experience · Phase 3 · 2026-12-16
 
 - The Hero holds copy slightly longer during the initial lift and gates interactive links against the visible silk edge. Assembly holds the fingerprint source, finished Signet, recording source, finished Bar and paired composition without camera drift. The packaging and delivery contacts remain in the original pose order. Gallery direct selections cache their destination geometry.

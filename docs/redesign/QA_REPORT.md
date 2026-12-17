@@ -1,5 +1,17 @@
 # Renaissance milestone QA
 
+## Preset Product Detail · 2026-12-17
+
+Verified on `dev` against the development server with Microsoft Edge. The published Signet returned a live VND estimate and rendered its published GLB. The related product gallery supported keyboard dismissal and focus return, and it restored its catalog photo when the GLB request failed. The no-photo Signet showed an unavailable state if its GLB failed. A material change selected the correct new variant and Studio's size control displayed the transferred size. The Bar requested a quote for the selected blue sapphire and Studio showed the same stone selected in Position 1. Back restored the preset configuration and Forward returned to Studio. [Gemstone handoff](../../coverage/preset-product/gemstone-handoff.json)
+
+The viewport matrix covered 1920×1080, 1440×900, 1366×768, 1280×720, 768×1024, 430×932, 390×844, 360×800 and 320×740. All had zero horizontal overflow. The breadcrumb cleared the fixed navbar and the primary CTA fit in the initial viewport at the four desktop sizes. At 390 px the page respected reduced motion. Edge accepted keyboard controls on the canvas, and wheel input over it on desktop and vertical touch input over it on mobile scrolled the document. [Layout and Studio evidence](../../coverage/preset-product/final-layout-and-studio.json) · [Canvas gesture checks](../../coverage/preset-product/gesture-checks.json)
+
+Checkout tests intercepted the existing browser API calls with isolated fixtures. Repeated clicks created one cart line and checkout reviewed the same draft in both guest and authenticated flows. Invalid size, an unavailable-stone quote response, retry and an artificially delayed superseded estimate were exercised. [Checkout results](../../coverage/preset-product/checkout-final.json) · [Slow estimate and missing model](../../coverage/preset-product/edge-checks.json)
+
+All 581 domain tests, focused ESLint, TypeScript and the Webpack production build passed. Checkout used synthetic cart and review responses. Live account checkout, email verification, certified-stone purchase, order creation and payment remain unverified. The audit found no verified Studio AI design workflow, public ring dimensions or published warranty duration. [Catalog and contract audit](PRESET_PRODUCT_DETAIL.md)
+
+[Desktop](../../coverage/preset-product/1440.png) · [Mobile](../../coverage/preset-product/390.png) · [Photo gallery](../../coverage/preset-product/gallery.png) · [Buy Now recording](../../coverage/preset-product/preset-buy-now.webm)
+
 ## Landing experience · Phase 3 · 2026-12-16
 
 Audited reviewed `5b5991e` against `3ecab4b`. The Phase 2 Cabinet was computing both the sequential frame and direct destination on each update. Direct mode now caches its destination, avoids sequential frame sampling and skips identical property writes. Changes to the gallery size or trigger range invalidate cached geometry. Refreshes with unchanged geometry preserve the selection. The scroll bridge notifies a rejected request, so a locked page cannot leave a stale direct morph. Cabinet duration, the scroll curve and the navbar and reload contracts carry forward from Phase 2.

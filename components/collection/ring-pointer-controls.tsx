@@ -12,10 +12,11 @@ function clampDistance(distance: number, fitted: number) {
   return Math.min(fitted ? fitted * 1.65 : 5, Math.max(fitted ? fitted * 0.67 : 1.1, distance));
 }
 
-export function RingPointerControls({ fit, dragging, viewCommand }: {
+export function RingPointerControls({ fit, dragging, viewCommand, wheelZoom = true }: {
   fit: RefObject<RingViewFit>;
   dragging?: RefObject<boolean>;
   viewCommand?: { action: string };
+  wheelZoom?: boolean;
 }) {
   const canvas = useThree(({ gl }) => gl.domElement);
   const camera = useThree(({ camera }) => camera) as PerspectiveCamera;
@@ -135,7 +136,7 @@ export function RingPointerControls({ fit, dragging, viewCommand }: {
     canvas.addEventListener("lostpointercapture", end);
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
-    canvas.addEventListener("wheel", wheel, { passive: false });
+    if (wheelZoom) canvas.addEventListener("wheel", wheel, { passive: false });
     return () => {
       canvas.removeEventListener("pointerdown", start);
       canvas.removeEventListener("pointermove", move);
@@ -145,7 +146,7 @@ export function RingPointerControls({ fit, dragging, viewCommand }: {
       canvas.removeEventListener("wheel", wheel);
       if (dragging) dragging.current = false;
     };
-  }, [camera, canvas, dragging, fit, invalidate]);
+  }, [camera, canvas, dragging, fit, invalidate, wheelZoom]);
 
   return null;
 }
