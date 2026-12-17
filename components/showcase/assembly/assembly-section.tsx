@@ -4,7 +4,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, ty
 import { restorePageScroll } from "@/components/landing/lenis-scroll-bridge";
 import { gsap, requestScrollRefresh, useGSAP } from "@/lib/gsap-setup";
 import { homeScrollProfile } from "@/lib/motion";
-import { assemblyNotes, assemblyPhase, assemblyPhases, assemblyStep, assemblySteps, assemblyTraces, sampleAssemblyPose, showroomRevealProgress, showroomRevealStart, weightedGlide, type AssemblyNote, type AssemblyTrace } from "./assembly-score";
+import { assemblyNote, assemblyNotes, assemblyPhase, assemblyPhases, assemblyStep, assemblySteps, assemblyTrace, assemblyTraces, sampleAssemblyPose, showroomRevealProgress, showroomRevealStart, weightedGlide, type AssemblyNote, type AssemblyTrace } from "./assembly-score";
 import type { AssemblyModels } from "./assembly-models";
 import type { AssemblyFrame, ScreenFootprint, ScreenQuad } from "./assembly-stage";
 import styles from "./assembly.module.css";
@@ -28,7 +28,7 @@ function notePosition(note: AssemblyNote, object: ScreenFootprint, companion: Sc
   const inset = narrow ? 24 : gsap.utils.clamp(42, 76, width * .052);
   const right = width - noteWidth - inset;
   const x = note.dock === "right" && !narrow ? right : inset;
-  const top = note.id === "blank" ? (narrow ? 224 : 262) : (narrow ? 101 : 124);
+  const top = note.id === "blank" ? (narrow ? 224 : 262) : (narrow ? 118 : 124);
   const bottom = height - noteHeight - (narrow ? 64 : 76);
   const middle = gsap.utils.clamp(top, bottom, height * .54 - noteHeight / 2);
   const otherSide = x === inset ? right : inset;
@@ -42,7 +42,7 @@ function notePosition(note: AssemblyNote, object: ScreenFootprint, companion: Sc
   const clears = (position: { x: number; y: number }, gap: number) => clearsProduct(position, object, noteWidth, noteHeight, gap) &&
     (!companion || clearsProduct(position, companion, noteWidth, noteHeight, gap));
   const edgesWithClearance = [x, otherSide].flatMap((left) => [
-    { x: left, y: note.id === "blank" ? top : 87 }, { x: left, y: bottom + 14 },
+    { x: left, y: note.id === "blank" || narrow ? top : 94 }, { x: left, y: bottom + 14 },
   ]);
   return available.find((position) => clears(position, narrow ? 34 : 48)) ?? available.find((position) => clears(position, 20)) ??
     edgesWithClearance.find((position) => position.x >= inset && position.x <= right && clears(position, 20));
@@ -171,6 +171,9 @@ export function AssemblySection() {
       let running = true;
       let started = false;
       let onScreen = false;
+      let lastPose = -1;
+      let lastNote: AssemblyNote | undefined;
+      let lastOverlay = -1;
       let deadline = 0;
       let width = 0, height = 0;
       let pulse = 0;
@@ -192,6 +195,7 @@ export function AssemblySection() {
         });
         dock = undefined;
         home = undefined;
+        lastPose = -1;
       };
       const hideNote = () => {
         shown?.removeAttribute("data-active");
@@ -277,7 +281,7 @@ export function AssemblySection() {
         const exit = weightedGlide((note.end - p) / (note.end - note.fade));
         node.style.setProperty("--note-amount", String(enter * exit));
         node.style.setProperty("--note-draw", String(enter));
-        node.style.setProperty("--note-rise", ((1 - enter) * 30 - (1 - exit) * 18).toFixed(2) + "px");
+        node.style.setProperty("--note-rise", ((1 - enter) * 11 - (1 - exit) * 8).toFixed(2) + "px");
         const position = `${dock.x}px ${dock.y}px`;
         if (entering) {
           // A note appears at its dock. Only a later change of dock travels.
@@ -298,6 +302,12 @@ export function AssemblySection() {
       const end = () => start() + (stickyEnd() - start()) / showroomRevealProgress;
       scene.setAttribute("data-assembly-active", "");
       const score = { scroll: 0 };
+      const styleValues = new Map<string, string>();
+      const publish = (element: HTMLElement, property: string, value: string) => {
+        if (styleValues.get(property) === value) return;
+        styleValues.set(property, value);
+        element.style.setProperty(property, value);
+      };
       let raw = 0;
       const paint = () => {
         // The pose follows the weighted score through the release as well; the stage
@@ -307,15 +317,16 @@ export function AssemblySection() {
         const index = assemblyPhase(progress);
         sharedFrame.progress = progress;
         sharedFrame.scroll = phaseScroll;
-        surface.style.setProperty("--glacier-amount", String(gsap.utils.clamp(0, 1, (progress - .866) / .134)));
-        surface.style.setProperty("--heading-amount", String(1 - weightedGlide((score.scroll - .026) / .064)));
-        surface.style.setProperty("--heading-shift", (-56 * weightedGlide(score.scroll / .1)).toFixed(2) + "px");
-        surface.style.setProperty("--disclosure-amount", String(1 - smooth((score.scroll - .947) / .041)));
+        publish(surface, "--glacier-amount", String(gsap.utils.clamp(0, 1, (progress - .866) / .134)));
+        publish(surface, "--heading-amount", String(1 - weightedGlide((score.scroll - .026) / .064)));
+        publish(surface, "--heading-shift", (-56 * weightedGlide(score.scroll / .1)).toFixed(2) + "px");
+        publish(surface, "--disclosure-amount", String(1 - smooth((score.scroll - .947) / .041)));
         const reveal = smooth((raw - showroomRevealStart) / (showroomRevealProgress - showroomRevealStart));
-        if (showroom) {
-          showroom.style.setProperty("--showroom-entry", String(reveal));
-          showroom.inert = showroom.hasAttribute("data-showroom-journey") &&
-            raw > showroomRevealStart && raw < showroomRevealProgress;
+        if (showroom?.hasAttribute("data-showroom-journey")) {
+          publish(showroom, "--showroom-entry", String(reveal));
+          showroom.inert = raw > showroomRevealStart && raw < showroomRevealProgress;
+        } else if (showroom?.inert) {
+          showroom.inert = false;
         }
         surface.dataset.assemblyProgress = progress.toFixed(4);
         surface.dataset.assemblyScroll = phaseScroll.toFixed(4);
@@ -329,7 +340,19 @@ export function AssemblySection() {
           setStep(stepIndex);
         }
         offerLive();
-        if (onScreen && !document.hidden && rendererReady.current) sharedFrame.invalidate?.();
+        if (onScreen && !document.hidden && rendererReady.current) {
+          const note = assemblyNote(phaseScroll);
+          const trace = assemblyTrace(phaseScroll, progress);
+          // A hold only needs another GPU frame when its copy or sample is moving.
+          const noteResting = note && phaseScroll >= note.inBy && phaseScroll <= note.fade;
+          const overlay = trace ? phaseScroll : noteResting ? note.inBy : note ? phaseScroll : -1;
+          if (progress !== lastPose || note !== lastNote || overlay !== lastOverlay) {
+            lastPose = progress;
+            lastNote = note;
+            lastOverlay = overlay;
+            sharedFrame.invalidate?.();
+          }
+        }
       };
       const timeline = gsap.timeline({
         onUpdate: paint,
@@ -375,7 +398,10 @@ export function AssemblySection() {
       visible.observe(windowStage);
       const visibility = new IntersectionObserver(([entry]) => {
         onScreen = entry.isIntersecting;
-        if (onScreen) paint();
+        if (onScreen) {
+          lastPose = -1;
+          paint();
+        }
       });
       visibility.observe(windowStage);
       const prime = () => {

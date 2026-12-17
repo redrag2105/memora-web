@@ -7,17 +7,18 @@ const live = chapter + "[data-assembly-live=true]";
 // Scroll positions follow the beats in assembly-score.ts. Named holds sit inside the rest between beats.
 const samples = [
   ["foundation", .035, "blank"],
-  ["stone-standing", .134],
-  ["stone-contact", .186, "stone"],
-  ["fingerprint-transfer", .298],
-  ["fingerprint-macro", .335, "fingerprint"],
-  ["soundwave-transfer", .415],
-  ["finished-pair", .493, "soundwave"],
-  ["seated-ring", .625, "ring-seat"],
-  ["branded-box", .707, "latch"],
-  ["cargo-approach", .866],
-  ["loaded-cargo", .89, "cargo"],
-  ["departure", .955],
+  ["stone-standing", .100],
+  ["stone-contact", .144, "stone"],
+  ["fingerprint-transfer", .296],
+  ["fingerprint-macro", .355, "fingerprint"],
+  ["soundwave-transfer", .520],
+  ["soundwave-macro", .572, "soundwave"],
+  ["finished-pair", .660, "finished-pair"],
+  ["seated-ring", .771],
+  ["branded-box", .812, "latch"],
+  ["cargo-approach", .885],
+  ["loaded-cargo", .915, "cargo"],
+  ["departure", .959],
   ["showroom", 1.075],
 ];
 
@@ -92,7 +93,7 @@ export async function captureAssembly(page, viewport, base, output) {
     assert.equal(await page.locator(chapter + " canvas").count(), 1);
     const detailed = (width === 1440 || width === 390);
     if (!detailed) {
-      await seek(page, coords, .422);
+      await seek(page, coords, .355);
       await capture("fingerprint-macro");
       return result;
     }
@@ -104,16 +105,16 @@ export async function captureAssembly(page, viewport, base, output) {
       if (note) {
         assert.equal(row.note, note, name);
         assert(row.noteAlpha > .66, name + " annotation is readable");
-        assert.equal(row.noteMark, width <= 720 ? "24px" : "30px");
+        assert.equal(row.noteMark, width <= 720 ? "24px" : "36px");
       }
       await capture(name);
     }
     result.poses = rows;
-    await seek(page, coords, .198);
+    await seek(page, coords, .152);
     assert.equal((await read(page)).progress, rows["stone-contact"].progress);
-    await seek(page, coords, .348);
+    await seek(page, coords, .384);
     assert.equal((await read(page)).progress, rows["fingerprint-macro"].progress);
-    await seek(page, coords, .637);
+    await seek(page, coords, .773);
     assert.equal((await read(page)).progress, rows["seated-ring"].progress);
     if (rows["stone-contact"].metrics) {
       assert(rows["stone-standing"].metrics.stoneLift > 0);
@@ -135,7 +136,10 @@ export async function captureAssembly(page, viewport, base, output) {
     await page.reload();
     await page.waitForFunction(() => scrollY < 2 && document.querySelector("[data-curtain-scene]")?.dataset.curtainState === "covered");
     await page.goto(new URL("#showroom", base).href);
-    await page.waitForFunction(() => Math.abs(document.querySelector("#showroom").getBoundingClientRect().top - 84) < 5);
+    await page.waitForFunction(() => {
+      const top = document.querySelector("[data-showroom-stage]").getBoundingClientRect().top;
+      return top >= -2 && top < 180;
+    });
     result.checks.push("Gear and model ready, stable holds, contact and reverse poses, showroom entry, hard reload and direct link");
   } catch (error) {
     result.error = error.stack;

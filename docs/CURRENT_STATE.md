@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Landing experience · Phase 3 · 2026-12-16
+
+- The Hero holds copy slightly longer during the initial lift and gates interactive links against the visible silk edge. Assembly holds the fingerprint source, finished Signet, recording source, finished Bar and paired composition without camera drift. The packaging and delivery contacts remain in the original pose order. Gallery direct selections cache their destination geometry.
+- The production build and runtime configuration are separate checks. [Timeline, browser evidence and runtime limitations](redesign/QA_REPORT.md#landing-experience--phase-3--2026-12-16)
+
 ## Collection Showroom · Weighted Cabinet Morph · 2026-12-16
 
 - Cabinet rail selections now reach their destination directly while keeping the existing natural-scroll exhibition. Homepage reloads start at the campaign, and the Luminous navbar shell uses a transparent border. [Cabinet QA](redesign/QA_REPORT.md#collection-showroom--weighted-cabinet-morph--2026-12-16)

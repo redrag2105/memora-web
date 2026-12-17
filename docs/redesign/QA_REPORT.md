@@ -1,5 +1,51 @@
 # Renaissance milestone QA
 
+## Landing experience · Phase 3 · 2026-12-16
+
+Audited reviewed `5b5991e` against `3ecab4b`. The Phase 2 Cabinet was computing both the sequential frame and direct destination on each update. Direct mode now caches its destination, avoids sequential frame sampling and skips identical property writes. Changes to the gallery size or trigger range invalidate cached geometry. Refreshes with unchanged geometry preserve the selection. The scroll bridge notifies a rejected request, so a locked page cannot leave a stale direct morph. Cabinet duration, the scroll curve and the navbar and reload contracts carry forward from Phase 2.
+
+### Assembly timeline
+
+The first column describes physical pose progress. The remaining columns are scroll-score progress and use the same scroll mapping in reverse.
+
+| Physical beat | Before | Phase 3 |
+| --- | --- | --- |
+| Form and stone to seated pose .241 | .052–.170 | .045–.136 |
+| Fingerprint source and transfer to finished Signet .448 | .201–.319 | .167–.232 source, .246–.321 transfer |
+| Finished Signet pose .448 | .319–.351 | .321–.399 |
+| Sample recording to completed Bar | .351–.477 including the paired move | .399–.462 source, .478–.549 transfer and Bar pose .596 |
+| Finished Bar pose .596 | Passed through the paired move | .549–.605 |
+| Finished pair pose .642 | .477–.509 | .642–.701 |
+| Seating and box closing to .809 | .509–.695 | .701–.809 |
+| Arrival, cargo and departure | .719–1.000 | .816–1.000 |
+
+The fully visible Fingerprint note grows from 6.2% to 7.9% of the score. SoundWave spends 6.5% fully visible during its dedicated Bar close-up, followed by the 4.6% finished-pair note. The previous SoundWave note spent 7.5% spanning a single transition into the pair. Lid, cargo and departure notes move from 4.3%, 4.6% and 2.1% to 2.2%, 3.0% and 1.4%. Existing descriptions still present the two engravings as alternatives on separate rings. Heading sizes preserve the editorial distinction between the engraving and logistics notes.
+
+The fixed desktop sticky runway measured 4,230 px at 1440 × 900 before and after. This excludes the viewport occupied by the pinned stage. The previous report's 5,130 px figure included that extra 900 px. At 390 × 844 the authored sticky budget was reduced from `420svh` to `390svh`, approximately 3,545 to 3,292 px. The natural mobile gallery follows the Assembly without an overlapping pin.
+
+### Shot, fabric and render changes
+
+`assembly-camera.ts` keeps the approved foundation framing, separates the Bar close-up from the finished pair and removes camera drift during pose holds. `assembly-score.ts` redistributes observation time. `assembly-stage.tsx` retains the physical gemstone, lid and cargo contacts and skips projecting the delivery vehicle before it enters. `assembly-section.tsx` stops requesting GPU frames when the visible pose, specimen and annotation are unchanged. The fallback poster remains available during loading. The silk's edge movement is restrained in `silk-fold.tsx`. `flagship-motion.tsx` gives the copy a longer reading window and disables links before they cross the actual fold.
+
+### Verification and remaining work
+
+The reviewed commit compiled successfully with `next build`. The production server then refused startup because the required production API origins and account session configuration were absent. The automatic review blocked the attempt to supply temporary runtime configuration. Production warm and cold performance therefore remain unverified. The browser captures below use local development with the published catalog and the existing sample artwork. Hardware phone, Safari and a participant comprehension study are outside this evidence.
+
+The 1440 × 900 non-recording performance pass used Windows Edge 159 and the Intel Direct3D 11 ANGLE renderer. Cold navigation recorded 7.53 s to first byte, 10.65 s to DOMContentLoaded and .00047 aggregate observed layout shift. Two synthetic warm traversals per segment produced these local samples.
+
+| Segment | Frame-interval p95 in the two runs | Layout-shift sum in the two runs |
+| --- | --- | --- |
+| Assembly | 617 ms, 300 ms | 0, 0 |
+| Collection | 66 ms, 250 ms | .061, .072 |
+| Mini Studio | 217 ms, 4,783 ms | 0, 0 |
+| Full landing | 2,019 ms, 2,100 ms | .082, .055 |
+
+The Collection trace attributed movement to its image, rail and story descendants during the authored resize. The full-page trace attributed most sampled movement to the navbar during its existing geometry morph. The isolated Assembly runs had zero sampled layout shifts. The performance runs overlapped other local verification, and Mini Studio produced a several-second outlier. These traces identify the sources for a controlled retest. They do not establish a performance improvement or a production regression. [Non-recording timing trace](../../coverage/landing-phase-3/after/perf.json) · [Browser and GPU](../../coverage/landing-phase-3/after/browser.json)
+
+[Desktop before](../../coverage/landing-phase-3/before/1440-hero-assembly.webm) · [Desktop after](../../coverage/landing-phase-3/after/1440-hero-assembly.webm) · [Fingerprint hold](../../coverage/landing-phase-3/after/1440-fingerprint-hold.png) · [SoundWave hold](../../coverage/landing-phase-3/after/1440-soundwave-hold.png) · [Finished pair](../../coverage/landing-phase-3/after/1440-pair.png) · [Seated ring](../../coverage/landing-phase-3/after/1440-ring-seat.png) · [Cargo](../../coverage/landing-phase-3/after/1440-cargo.png)
+
+For Phase 4, profile the finished production bundle with the approved runtime environment and a reference phone. Compare Assembly and Mini Studio independently and attribute shifts after asset readiness. Use that evidence to decide whether camera or shader work is warranted.
+
 ## Collection Showroom · Weighted Cabinet Morph · 2026-12-16
 
 The prior rail action sent Lenis through the sequential score, making Nocturne active during an Aurelia-to-Roseraie selection. The revised renderer follows the same ScrollTrigger and scroll position while interpolating directly from the displayed panel rectangles to the requested hold. The `showroom-enhancements.tsx`, `showroom.module.css` and `lenis-scroll-bridge.ts` changes keep one geometry writer and use 760 ms for adjacent selections and 840 ms for distant selections. The easing is `M0,0 C.22,.04 .12,1 1,1`. Group opacity and the panel aperture drive the text and image reveals.

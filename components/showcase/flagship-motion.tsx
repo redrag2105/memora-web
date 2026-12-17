@@ -162,13 +162,13 @@ export function FlagshipMotion() {
         hem.setAttribute("d", fold.hem);
         glint.setAttribute("d", fold.glint);
         fabric.style.opacity = String(unit(progress / .075) * unit((1 - progress) / .12));
-        const copyScore = unit((progress - .21) / .51);
+        const copyScore = unit((progress - .27) / .45);
         const copyClarity = (1 - copyScore * copyScore * (3 - 2 * copyScore)) * unit((copyTop - shift - 43) / 74);
         copy.style.opacity = String(copyClarity);
         for (const [index, link] of controls.entries()) {
           const { top, bottom } = linkBounds[index];
           const hiddenCopy = copy.contains(link) && copyClarity < .65;
-          setInert(link, hiddenCopy || top - shift < 85 || bottom - shift > height * (1 - fold.travel) - 5);
+          setInert(link, hiddenCopy || top - shift < 85 || bottom - shift > height * fold.safeEdge - 8);
         }
         const covered = progress < .001;
         const revealed = progress >= .997;

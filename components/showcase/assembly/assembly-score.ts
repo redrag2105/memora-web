@@ -12,6 +12,8 @@ export const assemblyCues = {
   "fingerprint-transfer": .416,
   "fingerprint-finished": .448,
   "soundwave-transfer": .565,
+  "soundwave-finished": .585,
+  "pair-approach": .598,
   "pair-reveal": .612,
   "ring-placement": .748,
   "box-close": .809,
@@ -27,18 +29,20 @@ export const assemblyCues = {
 } as const;
 
 // Each beat glides the model pose from the previous beat's pose to its own across
-// [from, to] of the scroll. Gaps between beats are short rests: the model settles
-// while the camera keeps a slow drift, so scrolling never meets a dead stage.
-// Budgets follow the amount of visible movement in each beat.
+// [from, to] of the scroll. Pose cues describe physical contacts independently
+// of the time given to each sample, engraving, and finished composition.
 export const assemblyBeats = [
-  { from: .052, to: .170, pose: .241 }, // turn, sapphire align and seat
-  { from: .201, to: .319, pose: .448 }, // fingerprint engraving
-  { from: .351, to: .477, pose: .642 }, // SoundWave Bar and the pair
-  { from: .509, to: .609, pose: .748 }, // box arrives, Signet lowered into velvet
-  { from: .640, to: .695, pose: .809 }, // lid closes
-  { from: .719, to: .819, pose: .852 }, // wide camera swing, van arrives
-  { from: .819, to: .925, pose: .914 }, // door, lift, load, door
-  { from: .925, to: 1, pose: 1 }, // departure
+  { from: .045, to: .136, pose: assemblyCues["stone-seat"] },
+  { from: .167, to: .232, pose: .291 }, // sample fingerprint beside the Signet
+  { from: .246, to: .321, pose: assemblyCues["fingerprint-finished"] },
+  { from: .399, to: .462, pose: .495 }, // sample recording beside the Bar
+  { from: .478, to: .549, pose: .596 }, // engraved Bar hold before the pair closes in
+  { from: .605, to: .642, pose: .642 },
+  { from: .701, to: .764, pose: assemblyCues["ring-placement"] },
+  { from: .775, to: .809, pose: assemblyCues["box-close"] },
+  { from: .816, to: .862, pose: assemblyCues["vehicle-stop"] },
+  { from: .862, to: .934, pose: assemblyCues["door-closed"] },
+  { from: .934, to: 1, pose: 1 },
 ] as const;
 
 export const showroomRevealProgress = .988;
@@ -86,14 +90,14 @@ export function assemblyScrollAt(pose: number) {
 // Each note enters as one block while its beat settles, stays through the rest,
 // and leaves once the following beat is under way.
 export const assemblyNotes = [
-  { id: "blank", start: .004, inBy: .021, fade: .049, end: .075, title: "Choose your form", copy: "Start with a silhouette and its available metals.", dock: "right" },
-  { id: "stone", start: .123, inBy: .158, fade: .219, end: .241, title: "A chosen detail", copy: "A gemstone adds color on forms with a compatible setting.", dock: "right" },
-  { id: "fingerprint", start: .272, inBy: .307, fade: .369, end: .391, title: "Fingerprint", copy: "A fingerprint leaves a personal trace on this Signet.", dock: "left" },
-  { id: "soundwave", start: .419, inBy: .452, fade: .527, end: .547, title: "SoundWave", copy: "Choose a meaningful sound instead. Its waveform is engraved on this Bar ring.", dock: "right" },
-  { id: "ring-seat", start: .578, inBy: .604, fade: .651, end: .669, title: "Made for you", copy: "Your choices come together in a ring you can wear every day.", dock: "left" },
-  { id: "latch", start: .672, inBy: .692, fade: .735, end: .753, title: "Ready to give", copy: "", dock: "right" },
-  { id: "cargo", start: .841, inBy: .861, fade: .907, end: .923, title: "Ready for delivery", copy: "", dock: "left" },
-  { id: "departure", start: .937, inBy: .949, fade: .970, end: .983, title: "On its way to you", copy: "", dock: "left" },
+  { id: "blank", start: .004, inBy: .021, fade: .048, end: .071, title: "Choose your form", copy: "Start with a silhouette and its available metals.", dock: "right" },
+  { id: "stone", start: .106, inBy: .130, fade: .157, end: .174, title: "A chosen detail", copy: "A gemstone adds color on forms with a compatible setting.", dock: "right" },
+  { id: "fingerprint", start: .288, inBy: .313, fade: .392, end: .411, title: "Fingerprint", copy: "A fingerprint leaves a personal trace on this Signet.", dock: "left" },
+  { id: "soundwave", start: .522, inBy: .547, fade: .612, end: .632, title: "SoundWave", copy: "Choose a meaningful sound instead. Its waveform is engraved on this Bar ring.", dock: "right" },
+  { id: "finished-pair", start: .634, inBy: .649, fade: .695, end: .716, title: "Made yours", copy: "Your choices come together in a ring you can wear every day.", dock: "left" },
+  { id: "latch", start: .787, inBy: .802, fade: .824, end: .839, title: "Ready to give", copy: "", dock: "right" },
+  { id: "cargo", start: .875, inBy: .887, fade: .917, end: .929, title: "Ready for delivery", copy: "", dock: "left" },
+  { id: "departure", start: .946, inBy: .956, fade: .970, end: .982, title: "On its way to you", copy: "", dock: "left" },
 ] as const;
 
 export type AssemblyNote = (typeof assemblyNotes)[number];
@@ -112,8 +116,8 @@ export const assemblySteps = [
   { id: "form", label: "Form", from: 0 },
   { id: "stone", label: "Stone", from: assemblyScrollAt(assemblyPhases[1].start) },
   { id: "touch", label: "Fingerprint", from: assemblyBeats[1].from },
-  { id: "voice", label: "SoundWave", from: assemblyBeats[2].from },
-  { id: "box", label: "Finish", from: assemblyScrollAt(assemblyPhases[4].start) },
+  { id: "voice", label: "SoundWave", from: assemblyBeats[3].from },
+  { id: "box", label: "Finish", from: assemblyScrollAt(assemblyCues["pair-reveal"]) },
   { id: "journey", label: "Delivery", from: assemblyScrollAt(assemblyPhases[5].start) },
 ] as const;
 
@@ -126,8 +130,8 @@ export function assemblyStep(scroll: number) {
 // ring is still turning. `flight` is in pose units and matches the stage's tracePose
 // draw and approach cues: the specimen shrinks onto the floating source as that draws.
 export const assemblyTraces = [
-  { id: "fingerprint", label: "Sample fingerprint", scan: [assemblyBeats[1].from + .002, .232], flight: [.291, .371] },
-  { id: "soundwave", label: "Sample recording", scan: [assemblyBeats[2].from + .002, .384], flight: [.495, .531] },
+  { id: "fingerprint", label: "Sample fingerprint", scan: [assemblyBeats[1].from + .002, .218], flight: [.291, .371] },
+  { id: "soundwave", label: "Sample recording", scan: [assemblyBeats[3].from + .002, .450], flight: [.495, .531] },
 ] as const;
 
 export type AssemblyTrace = (typeof assemblyTraces)[number];

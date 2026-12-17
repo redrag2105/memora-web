@@ -77,8 +77,11 @@ export function scrollToUserPosition(top: number, onComplete?: () => void,
     onCancel?: () => void;
   } = {}) {
   cancelNavigation?.();
-  if (pauseCount) return;
   const instance = lenisInstance;
+  if (pauseCount || instance?.isStopped) {
+    onCancel?.();
+    return;
+  }
   if (!instance) {
     window.scrollTo({ top, behavior: "instant" });
     onComplete?.();

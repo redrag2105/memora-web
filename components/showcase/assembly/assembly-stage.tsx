@@ -42,8 +42,6 @@ const focus = new Vector3(), sight = new Vector3(), world = new Vector3(), direc
 const up = new Vector3(0, 1, 0);
 const corner = new Vector3();
 const boxFootprint = new Box3(new Vector3(-1.05, 0, -1.02), new Vector3(1.05, .965, 1.02));
-const boxBaseFootprint = new Box3(new Vector3(-1.05, 0, -1.02), new Vector3(1.05, .42, 1.02));
-const boxLidFootprint = new Box3(new Vector3(-1.05, 0, -.02), new Vector3(1.05, .59, 1.97));
 const vanFootprint = new Box3(new Vector3(-1.66, 0, -.71), new Vector3(1.65, 1.57, .71));
 const doorFootprint = new Box3(new Vector3(-.112, -.02, -.02), new Vector3(.025, .89, 1.16));
 const projection: ScreenFootprint = { left: 0, right: 0, top: 0, bottom: 0 };
@@ -165,7 +163,7 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
     const turn = ease(p, .02, .142);
     const engrave = ease(p, .26, .40);
     const second = ease(p, .474, .525);
-    const pair = ease(p, .573, .642);
+    const pair = ease(p, cues["pair-approach"], .642);
     const usher = ease(p, .682, .727);
     const lower = ease(p, .719, cues["ring-placement"]);
     const parkBox = MathUtils.smootherstep(p, .824, .851);
@@ -194,7 +192,7 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
     bar.group.scale.setScalar(mix(.89, .82, pair));
 
     tracePose(signet, p, .291, .371, cues["fingerprint-transfer"], cues["fingerprint-finished"]);
-    tracePose(bar, p, .495, .531, cues["soundwave-transfer"], .585, true);
+    tracePose(bar, p, .495, .531, cues["soundwave-transfer"], cues["soundwave-finished"], true);
 
     const packaging = box.current;
     const boxScale = mix(1, cargoBoxScale, parkBox);
@@ -239,12 +237,14 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
       shadowOpacity(seatShadow.current, mix(.09, .32, lower));
     }
 
-    positionAssemblyCamera(camera, p, size.width / size.height, mobile, focus, sight, frame.current.scroll);
-    resetProjection();
-    projectFootprint(vanObject, vanFootprint, camera, size.width, size.height);
-    const vanOutside = projection.left > size.width + 4 || projection.right < -4;
-    const vanBounds = process.env.NODE_ENV === "development" ? { ...projection } : undefined;
-    vanObject.visible = p >= cues["vehicle-enter"] && !vanOutside;
+    positionAssemblyCamera(camera, p, size.width / size.height, mobile, focus, sight);
+    const hasVehicle = p >= cues["vehicle-enter"];
+    if (hasVehicle) {
+      resetProjection();
+      projectFootprint(vanObject, vanFootprint, camera, size.width, size.height);
+    }
+    const vanBounds = process.env.NODE_ENV === "development" && hasVehicle ? { ...projection } : undefined;
+    vanObject.visible = hasVehicle && projection.left <= size.width + 4 && projection.right >= -4;
     packaging.visible = p >= .646 && (p < cues["cargo-loaded"] || vanObject.visible);
 
     if (signetShadow.current) {
@@ -272,10 +272,6 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
         case "soundwave":
           subject = bar.group;
           break;
-        case "ring-seat":
-          subject = packaging;
-          bounds = boxBaseFootprint;
-          break;
         case "latch":
           subject = packaging;
           bounds = boxFootprint;
@@ -292,8 +288,8 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
         projectRing(signet, camera, size.width, size.height);
         companion = Object.assign(companionProjection, projection);
         resetProjection();
-      } else if (note.id === "ring-seat") {
-        projectFootprint(lid.current, boxLidFootprint, camera, size.width, size.height);
+      } else if (note.id === "finished-pair" && bar.group.visible) {
+        projectRing(bar, camera, size.width, size.height);
         companion = Object.assign(companionProjection, projection);
         resetProjection();
       }

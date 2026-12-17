@@ -27,12 +27,12 @@
 .canvas, .chapter[data-assembly-live] .poster {
   opacity: 0;
   visibility: hidden;
-  transition: opacity 480ms ease, visibility 0s linear 480ms;
+  transition: opacity 320ms ease, visibility 0s linear 320ms;
 }
 .poster, .chapter[data-assembly-live] .canvas {
   opacity: 1;
   visibility: visible;
-  transition: opacity 480ms ease;
+  transition: opacity 320ms ease;
 }
 /* While the renderer loads, the still and its caption speak the same language as the
    live notes: a bronze rule, the serif title and the copy, with no panel behind them. */
@@ -132,13 +132,13 @@
   transform-origin: left;
 }
 .noteTitle { display: block; margin: 0 0 14px; }
-.annotation:is([data-assembly-annotation="latch"], [data-assembly-annotation="cargo"], [data-assembly-annotation="departure"]) .noteTitle {
-  margin-bottom: 0;
-  font-size: clamp(29px, 3.35vw, 51px);
-}
 .chapter .noteTitle, .storyboard .noteTitle {
   font: italic 500 clamp(37px, 3.8vw, 65px)/1 var(--luminous-emphasis);
   letter-spacing: -.03em;
+}
+.annotation:is([data-assembly-annotation="latch"], [data-assembly-annotation="cargo"], [data-assembly-annotation="departure"]) .noteTitle {
+  margin-bottom: 0;
+  font-size: clamp(27px, 2.65vw, 43px);
 }
 .annotation p, .storyboard p { font-size: clamp(17px, 1.3vw, 21px); color: #435164; line-height: 1.45; margin: 0; }
 

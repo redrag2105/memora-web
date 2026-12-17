@@ -95,7 +95,7 @@
   .curtainScene[data-curtain-active] { --curtain-travel: 64svh; }
 }
 @media (max-width: 720px) {
-  .curtainScene[data-assembly-active] { --assembly-travel: 420svh; }
+  .curtainScene[data-assembly-active] { --assembly-travel: 390svh; }
 }
 
 .curtainScene[data-assembly-active] ~ :global(#showroom[data-showroom-journey]) {

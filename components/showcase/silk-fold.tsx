@@ -83,7 +83,7 @@ export function foldGeometry(progress: number, height: number, narrow: boolean, 
     return boundary + foldDepth * (.66 * waveAt(t, -.65) + .23 * Math.sin(t * 13.6 + progress * 6) +
       .28 * (t - .5));
   });
-  const amplitude = narrow ? .075 : .13;
+  const amplitude = narrow ? .065 : .105;
   const lower = upper.map((y, index) => {
     const across = crossSection[index] / 1000;
     const trailing = Math.sin(across * Math.PI) * motion.hem;
@@ -95,7 +95,7 @@ export function foldGeometry(progress: number, height: number, narrow: boolean, 
   const highlight = upper.map((y, index) => y + (lower[index] - y) *
     (.35 + .11 * waveAt(crossSection[index] / 1000, -1.3) + .05 * motion.tension));
   return {
-    travel, foldDepth,
+    travel, foldDepth, safeEdge: Math.min(...upper) / 1000,
     clip: "M0 0H1000V" + upper[upper.length - 1] + contour(upper, true) + "Z",
     cloth: ribbon(upper, lower),
     shadow: ribbon(upper, shadow),
