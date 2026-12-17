@@ -170,6 +170,59 @@ function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progr
   return { score, renderAt };
 }
 
+/** Use the shared paper poses in a compact, click-driven stage. */
+export function createDrawerMemoryOpening(stage: HTMLElement, scene: HTMLElement) {
+  const envelope = envelopeById(scene.dataset.envelope ?? "");
+  if (!envelope) return;
+  const { body, hinge, flapHeight, posterInside } = envelope;
+
+  function measureDrawer(): Geometry {
+    const { width, height } = stage.getBoundingClientRect();
+    const bodyCentre = body.y + body.height / 2;
+    const centreY = height * .63;
+    const scale = Math.min(width * .76 / body.width, (centreY - 12) / (bodyCentre - hinge.y + flapHeight),
+      (height - centreY - 12) / (body.height / 2), .35);
+    const artboardLeft = width / 2 - hinge.x * scale;
+    const artboardTop = centreY - bodyCentre * scale;
+    const rotatedWidth = Math.min(posterInside.maxRotatedWidth, posterInside.maxRotatedHeight / .75) * scale;
+    const rotatedHeight = rotatedWidth * .75;
+    const posterHeight = Math.min(height - 30, width * .86 / .75, 352);
+    const galleryY = height / 2;
+    const riseY = 14 + rotatedHeight / 2;
+    const drop = Math.max(0, riseY + rotatedHeight / 2 + 8 - (artboardTop + body.y * scale));
+    stage.style.setProperty("--env-s", String(scale));
+    stage.style.setProperty("--env-x", px(artboardLeft));
+    stage.style.setProperty("--env-y", px(artboardTop));
+    stage.style.setProperty("--pocket-base", px(artboardTop + (body.y + body.height) * scale));
+    stage.style.setProperty("--drawer-poster-height", px(posterHeight));
+    return {
+      arrive: 0, inX: (posterInside.centerX - hinge.x) * scale,
+      inY: artboardTop + posterInside.centerY * scale - galleryY,
+      inScale: rotatedWidth / posterHeight, turnScale: rotatedWidth / posterHeight,
+      lift: 16, orientation: posterInside.orientationDegrees, riseY: riseY - galleryY, drop,
+    };
+  }
+
+  let geometry = measureDrawer();
+  const { score, renderAt } = compose(stage, () => geometry, (progress) => {
+    stage.toggleAttribute("data-memory-pocket", progress < pocketClearAt);
+  });
+  const resize = new ResizeObserver(() => {
+    geometry = measureDrawer();
+    renderAt(score.progress());
+  });
+  resize.observe(stage);
+  return {
+    score, renderAt, from: sealedAt, to: settledAt,
+    dispose() {
+      resize.disconnect();
+      score.kill();
+      for (const property of [...layoutProperties, ...scoreProperties, "--drawer-poster-height"]) stage.style.removeProperty(property);
+      stage.removeAttribute("data-memory-pocket");
+    },
+  };
+}
+
 type MemoryOpening = { open: () => void; replay: () => void };
 
 export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled: boolean) {

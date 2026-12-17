@@ -122,7 +122,7 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
   const packages = review.expectedDrafts.map(({ personalizationPackage }) => personalizationPackage);
   const personalized = packages.some((kind) => kind !== "NONE");
   if (personalized && scope !== "account") {
-    return orderFailure(403, "account-session", "Sign in before ordering personalized rings.");
+    return orderFailure(403, "guest-personalization", "Guest ordering for this personalization is currently unavailable.");
   }
   const needsSourcePlan = Boolean(sharedCheckoutPackage(packages));
   if (needsSourcePlan !== Boolean(command.sourcePlanMode)) {

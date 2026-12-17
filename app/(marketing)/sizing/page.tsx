@@ -7,6 +7,7 @@ export const metadata: Metadata = {
     "Measure your ring size with diameter or circumference, then match it to Memora’s atelier size chart.",
 };
 
-export default function SizingPage() {
-  return <SizeGuidePage />;
+export default async function SizingPage({ searchParams }: { searchParams: Promise<{ scale?: string }> }) {
+  const { scale } = await searchParams;
+  return <SizeGuidePage memoraScale={scale === "memora"} />;
 }

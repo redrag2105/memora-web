@@ -162,7 +162,7 @@ const reviewResponse = z.object({
 });
 export const guestCartReviewResultSchema = z.discriminatedUnion("isValid", [
   z.object({ isValid: z.literal(true), totalEstimatedPrice: money.positive(), currency, checkoutQuote: cartCheckoutQuote.optional(),
-    checkoutTicket: checkoutTicket.optional() }),
+    checkoutTicket: checkoutTicket.optional(), checkoutBlock: z.literal("guest-personalization").optional() }),
   z.object({ isValid: z.literal(false), totalEstimatedPrice: money.positive().optional(), issues: z.array(reviewIssue).min(1) }),
 ]);
 

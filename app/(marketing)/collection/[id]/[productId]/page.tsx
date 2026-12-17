@@ -77,12 +77,16 @@ export default async function CollectionProductDetailRoute({
     packages: detail?.packages ?? [],
     standardStones: detail?.standardStones,
     requiredSlots: detail?.slots.filter(({ isRequired }) => isRequired).map(({ slotNumber }) => slotNumber),
+    slotTypes: detail && Object.fromEntries(detail.slots.map(({ slotNumber, slotType }) => [slotNumber, slotType])),
     certifiedSlots: detail ? optionalCertifiedSlots(detail.slots, { includeRequired: true }) : [],
     certifiedOptions: detail?.gemstoneCompatibility.state === "complete"
       ? detail.gemstoneCompatibility.stones.filter(({ isCertified, inStock }) => isCertified && inStock !== false)
       : undefined,
   };
-  const products = collection.matches.map((ring) => collectionProduct(ring, collection.material.name));
+  const products = collection.matches.map((piece) => {
+    const code = storefrontTemplateCodeSchema.safeParse(piece.templateCode).data;
+    return { ...collectionProduct(piece, collection.material.name), catalogRender: code && `/image/order-rings/${code.toLowerCase()}.webp` };
+  });
   return <ProductDetailPage
     key={`${ring.id}:${requested ?? ""}`}
     slide={{ ...chapter, products }}

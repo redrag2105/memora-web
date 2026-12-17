@@ -5,6 +5,7 @@ import { useOrderWritesBlocked } from "./orders/order-write-scope";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
 import { OrderDeliveryQr } from "@/components/account/order-delivery-qr";
+import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { accountClient } from "@/lib/account-client";
 import { accountPickupProgressSchema, type pickupAppointmentInput } from "@/lib/account-orders";
 import { pickupStoreDay } from "@/lib/pickup-order-qr";
@@ -96,10 +97,10 @@ export function AccountPickupStatus({ orderId, pickupReady, buttonClass, panelCl
       <div className="mt-2 text-sm">
         {view.state === "loading" && <p role="status">Checking store handover…</p>}
         {view.state === "saving" && <p role="status">Saving pickup date…</p>}
-        {view.state === "error" && <p role="alert">{view.message}</p>}
+        {view.state === "error" && <CustomerNotice tone="error" appearance="panel">{view.message}</CustomerNotice>}
+        {view.state === "ready" && view.saved && <CustomerNotice tone="success" appearance="panel" className="mb-2">Pickup date confirmed.</CustomerNotice>}
         {view.state === "ready" && (
           <div role="status">
-            {view.saved && <p className="mb-1 font-medium">Pickup date confirmed.</p>}
             <p>{statusLabels[view.result.status]}</p>
             {"scheduledDate" in view.result && view.result.scheduledDate && (
               <p className="mt-1 text-ring-primary/75">

@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "./skeleton";
@@ -19,14 +20,25 @@ const feedbackTone = cva("", {
 });
 
 type Tone = NonNullable<VariantProps<typeof feedbackTone>["tone"]>;
+const noticeIcons = { neutral: Info, success: CircleCheck, warning: TriangleAlert, error: CircleAlert };
+const noticeSurfaces = {
+  neutral: "border-customer-border/35 bg-customer-elevated",
+  success: "border-customer-success/25 bg-customer-success/5",
+  warning: "border-ring-accent/45 bg-ring-background-warm",
+  error: "border-customer-error/25 bg-customer-error/5",
+};
 
-export function CustomerNotice({ tone = "neutral", className, ...props }: ComponentProps<"p"> & { tone?: Tone }) {
+export function CustomerNotice({ tone = "neutral", appearance = "text", className, children, ...props }: ComponentProps<"p"> & {
+  tone?: Tone; appearance?: "text" | "panel";
+}) {
+  const Icon = noticeIcons[tone];
   return (
     <p
       role={tone === "error" ? "alert" : "status"}
       {...props}
-      className={cn("text-sm leading-relaxed wrap-anywhere", feedbackTone({ tone }), className)}
-    />
+      className={cn("text-sm leading-relaxed wrap-anywhere", feedbackTone({ tone }), appearance === "panel" &&
+        cn("flex min-w-0 items-start gap-2.5 rounded-lg border px-3 py-2.5 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-200", noticeSurfaces[tone]), className)}
+    >{appearance === "panel" ? <><Icon size={16} aria-hidden className="mt-0.5 shrink-0" /><span className="min-w-0">{children}</span></> : children}</p>
   );
 }
 

@@ -109,10 +109,14 @@ export function withCurrentAccountSession<T>(task: (session: SettledAccountSessi
   return withAccountSessionLock(async () => {
     const current = await requestAccount("session?verify=1", sessionSchema);
     const session = current.state === "refresh-required"
-      ? await requestAccount("refresh", settledSessionSchema, {})
+      ? await requestAccount("refresh", signedInSchema, { checkout: true })
       : current;
     return task(session);
   });
+}
+
+export function recoverCheckoutAccountSession() {
+  return withAccountSessionLock(() => requestAccount("refresh", signedInSchema, { recover: true, checkout: true }));
 }
 
 type LoginBody = { email: string; password: string };

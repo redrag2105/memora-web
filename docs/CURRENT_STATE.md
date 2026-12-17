@@ -1,5 +1,24 @@
 # Memora web handoff
 
+## Final preset product and checkout refinement · 2026-12-17
+
+- The preset page gives the jewelry gallery, current estimate and Buy Now the strongest emphasis. It uses compact selection groups, a distinct Custom reference and a shared feedback treatment through checkout, payment, Memory edits and handover.
+- Warranty & Care uses an ivory three-column table with separate champagne headers. The updated lifetime cleaning and six-month technical coverage passed fixture verification. The deployment flag stays unset while Operations uses the 12-month claim window and Commerce has no verified automatic lifetime entitlement for the new cohort. [Aftercare policy and activation](redesign/RING_AFTERCARE.md) · [QA results, screenshots and source files](redesign/QA_REPORT.md#final-preset-product-and-checkout-refinement--2026-12-17)
+
+## Preset discovery and personalization · 2026-12-17
+
+- The PDP invites visitors to explore a custom design reference using MEMORA artwork for the current ring. The reference carries the published template and validated configuration. Starting a custom design and obtaining a quote require dedicated backend contracts.
+- Digital Memory discovery has Experience, Templates and WebAR tabs. A scoped 920 ms reveal uses the Landing Page envelope layers and poses. Sample browsing is independent of Digital Memory opt-in. [Interaction verification and Custom contract gaps](redesign/QA_REPORT.md#preset-discovery-and-personalization--2026-12-17)
+
+## Premium preset product detail · Phase 2 · 2026-12-17
+
+- The PDP uses a centered MEMORA size wheel, catalog gemstone and engraving controls, a stable price display and a direct return to the configured ring. The sample Memory drawer opens the matching layered envelope without changing the ring configuration. [Implementation and browser evidence](redesign/PRESET_PRODUCT_PHASE_2.md)
+
+## Preset Guest Checkout · 2026-12-17
+
+- Buy Now distinguishes anonymous visitors from expired account sessions and service outages. The checkout form preserves the recipient and fulfillment through price re-review, and return from a direct preset purchase restores its configuration.
+- Guest `NONE` still requires cart-bound email verification. FP/SW guest review preserves the draft, its quoted price and Digital Memory selection. Order creation for FP/SW guests, secure post-deposit access and the new payment schedule require the updated Commerce contract. [Contract and implementation audit](redesign/GUEST_CHECKOUT.md)
+
 ## Preset Product Detail V2 · 2026-12-17
 
 - The PDP offers catalog-backed size shortcuts and decimal entry, compatible stones, published personalization packages, Buy Now and Add to bag. Both purchase actions use the same validated cart and checkout contracts.

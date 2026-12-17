@@ -210,6 +210,9 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
           if (!command.preview && !(await selectionIsCurrent())) return changed();
           const review = readGuestCartReview(result, selected);
           if (command.preview) return respond(review);
+          if (review.isValid && selected.some((item) => item.configuration && item.configuration.personalizationPackage !== "NONE")) {
+            return respond({ ...review, checkoutBlock: "guest-personalization" });
+          }
           const checkoutTicket = review.isValid && isGuestOrdersEnabled() &&
             issueCheckoutReview(review.checkoutQuote, selected.map((item) => ({
               ...item, personalizationPackage: item.configuration?.personalizationPackage ?? "NONE",

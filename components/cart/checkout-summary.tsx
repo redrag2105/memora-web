@@ -20,7 +20,7 @@ export type CheckoutItem = {
   preview?: DesignPreviewDescriptor;
 };
 
-export function CheckoutSummary({ items, quote }: { items: CheckoutItem[]; quote?: CartCheckoutQuote }) {
+export function CheckoutSummary({ items, quote, placementUnavailable }: { items: CheckoutItem[]; quote?: CartCheckoutQuote; placementUnavailable?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const title = useId();
   const detailId = useId();
@@ -58,11 +58,11 @@ export function CheckoutSummary({ items, quote }: { items: CheckoutItem[]; quote
       </ul>
       {quote && <CartCheckoutQuotePreview quote={quote} items={items} />}
     </div>
-    <section aria-label="First deposit" className="mt-2 border-t border-customer-border/35 pt-3 text-sm">
+    {!placementUnavailable && <section aria-label="First deposit" className="mt-2 border-t border-customer-border/35 pt-3 text-sm">
       <h3 className="font-sans text-sm font-semibold">First deposit</h3>
       <p className="mt-1 leading-relaxed text-customer-muted">{allNone
-        ? "Your order shows the amount due. Pay with PayOS within 24 hours of confirming the final quote."
-        : "After placing the order, review the amount due and pay with PayOS from Order Detail."}</p>
-    </section>
+        ? "View the deposit, payment deadline and remaining balance in Order Detail after placing your order."
+        : "Review the deposit and remaining balance in Order Detail. Production timing depends on source collection and engraving approval."}</p>
+    </section>}
   </aside>;
 }

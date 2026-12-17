@@ -7,7 +7,7 @@ import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/comp
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { accountClient, AccountRequestError, accountSessionChanged, getAccountSessionChannel, withAccountSessionLock } from "@/lib/account-client";
+import { accountClient, AccountRequestError, accountSessionChanged, getAccountSessionChannel, recoverCheckoutAccountSession, withAccountSessionLock, withCurrentAccountSession } from "@/lib/account-client";
 import { allCartDraftIds, canSelectAccountRing, retainCartSelection, toggleCartSelection } from "@/lib/catalog/cart-selection";
 import { CartRemovalScopeChanged, cartRemovalMessage, removeCartSelection } from "@/lib/catalog/cart-removal";
 import {
@@ -148,7 +148,7 @@ export function useAccountCart(checkoutOnly = false) {
     setReview(null);
     setReviewError(null);
     try {
-      const session = await accountClient.session();
+      const session = checkoutOnly ? await withCurrentAccountSession(async (currentSession) => currentSession) : await accountClient.session();
       signal.throwIfAborted();
       if (session.state === "signed-out") {
         owner.current = undefined;
@@ -169,7 +169,7 @@ export function useAccountCart(checkoutOnly = false) {
       const loadCart = () => cartRequest(accountCartPath, signal, accountCartViewSchema, unavailable);
       const loaded = await loadCart().catch(async (error: unknown) => {
         if (!(error instanceof CartRequestError) || error.status !== 401) throw error;
-        const recovered = await accountClient.recoverSession();
+        const recovered = checkoutOnly ? await recoverCheckoutAccountSession() : await accountClient.recoverSession();
         signal.throwIfAborted();
         if (recovered.state !== "signed-in" || recovered.account.id !== session.account.id) throw error;
         return loadCart();

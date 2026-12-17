@@ -40,12 +40,13 @@ async function post(path: string, body: unknown) {
   return { response, payload, error: errorSchema.safeParse(payload).data };
 }
 
-export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sharedPackage, signInHref, priceReview, onPriceReview, onReviewAgain }: {
-  scope: "account" | "guest"; ticket: string;
+export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sharedPackage, signInHref, priceReview, updatedTotal, onPriceReview, onReviewAgain }: {
+  scope: "account" | "guest"; ticket?: string;
   preP1Notice?: CheckoutNotice;
   sharedPackage?: "FINGERPRINT" | "SOUNDWAVE";
   signInHref?: string;
   priceReview?: CheckoutPriceReview;
+  updatedTotal?: number;
   onPriceReview: (review: CheckoutPriceReview) => void;
   onReviewAgain: () => void;
 }) {
@@ -53,7 +54,7 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
   const navigate = useStorefrontNavigation();
   const guest = scope === "guest";
   const ordersHref = guest ? "/order-status?view=guest" : "/order-status";
-  const ticket = priceReview && "checkoutTicket" in priceReview ? priceReview.checkoutTicket : originalTicket;
+  const ticket = originalTicket && (priceReview && "checkoutTicket" in priceReview ? priceReview.checkoutTicket : originalTicket);
   const [recipient, setRecipient] = useState({ recipientName: "", recipientPhone: "", recipientEmail: "" });
   const [touched, setTouched] = useState<Partial<Record<keyof Recipient, boolean>>>({});
   const [otp, setOtp] = useState("");
@@ -64,12 +65,14 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
   const selectedDelivery = useRef<HTMLDivElement>(null);
   useEffect(() => { if (delivery) selectedDelivery.current?.focus({ preventScroll: true }); }, [delivery]);
   const [sourcePlanMode, setSourcePlanMode] = useState<"SHARED" | "SEPARATE">();
-  const [readNotice, setReadNotice] = useState(false);
-  const [readDepositTerms, setReadDepositTerms] = useState(false);
+  const [privacyVersion, setPrivacyVersion] = useState<string>();
+  const [termsVersion, setTermsVersion] = useState<string>();
+  const readNotice = Boolean(preP1Notice && privacyVersion === preP1Notice.version);
+  const readDepositTerms = Boolean(preP1Notice && termsVersion === preP1Notice.version);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [retry, setRetry] = useState<Recipient>();
+  const [retry, setRetry] = useState<{ recipient: Recipient; ticket: string }>();
   const [stale, setStale] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [needsGuestSync, setNeedsGuestSync] = useState(false);
@@ -78,6 +81,15 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
   const busy = useRef(false);
   const success = useRef(false);
   const formId = useId();
+  const [lastTicket, setLastTicket] = useState(originalTicket);
+  if (originalTicket && lastTicket !== originalTicket) {
+    setLastTicket(originalTicket);
+    if (!retry && !signIn && !needsGuestSync && !needsAccountSetup) {
+      setStale(false);
+      setError("");
+    }
+  }
+  const retryNeedsRecovery = Boolean(retry && retry.ticket !== ticket);
 
   async function run(work: () => Promise<void>) {
     if (busy.current || success.current) return;
@@ -92,6 +104,7 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
   }
 
   async function verifyEmail(confirming: boolean) {
+    if (!ticket || stale || retry) return;
     const email = checkoutEmail.safeParse(recipient.recipientEmail).data;
     if (!email) { setError("Enter a valid email address to receive a code."); return; }
     if (confirming && (codeEmail !== email || !/^\d{6}$/.test(otp))) {
@@ -109,7 +122,6 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
         }
         if (confirming) {
           setVerifiedEmail(email);
-          setNotice("Email verified.");
         } else {
           setCodeEmail(email);
           setOtp("");
@@ -124,8 +136,8 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
 
   async function placeOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (stale) return;
-    const details = retry ?? checkoutRecipient.safeParse(recipient).data;
+    if (!ticket || stale || retryNeedsRecovery) return;
+    const details = retry?.recipient ?? checkoutRecipient.safeParse(recipient).data;
     if (!details) {
       setTouched({ recipientName: true, recipientPhone: true, recipientEmail: true });
       setError("Check the highlighted recipient details.");
@@ -186,10 +198,10 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
           else setDelivery(undefined);
         }
         if (error?.code === "uncertain" || (response.status >= 500 && error?.code !== "account-access-unavailable") ||
-            response.status === 429 || response.ok) setRetry(details);
+            response.status === 429 || response.ok) setRetry({ recipient: details, ticket });
         setError(error?.error ?? uncertain);
       } catch {
-        setRetry(details);
+        setRetry({ recipient: details, ticket });
         setError(uncertain);
       }
     });
@@ -197,7 +209,10 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
 
   const emailVerified = guest && verifiedEmail === checkoutEmail.safeParse(recipient.recipientEmail).data;
   const updates = priceReview && "updateDraftIds" in priceReview ? priceReview : undefined;
-  const blocked = stale ? needsAccountSetup ? "Account access is required to place this order." :
+  const reviewedTotal = priceReview ? ("checkoutQuote" in priceReview ? priceReview.checkoutQuote.finalTotal : priceReview.currentTotal) : updatedTotal;
+  const blocked = retryNeedsRecovery ? "Check Orders for the previous submission before trying again."
+    : !ticket ? "A current checkout estimate is required to place the order."
+    : stale ? needsAccountSetup ? "Account access is required to place this order." :
     updates ? "Save the updated ring estimates to continue." : "Review your order status or the selected rings before trying again."
     : guest && !emailVerified ? "Verify your email to place the order."
       : !fulfillmentMode ? "Choose how you’d like to receive the order."
@@ -221,6 +236,9 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
               {label}
             </label>)}
         </fieldset>
+        {fulfillmentMode && <p className="text-sm leading-relaxed text-customer-muted">{fulfillmentMode === "PICKUP"
+          ? "Check Order Detail for pickup arrangements when your ring is ready."
+          : "Check Order Detail for scheduling when your ring is ready for delivery."}</p>}
         {fulfillmentMode === "DELIVERY" && (delivery ?
           <div ref={selectedDelivery} tabIndex={-1} className="grid gap-2 rounded-xl border border-ring-primary/15 bg-white p-3 text-sm">
             <p className="flex items-start gap-2 font-medium wrap-anywhere"><Check className="mt-0.5 size-4 shrink-0" aria-hidden />{delivery.display}</p>
@@ -248,9 +266,7 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
               </label>;
             })}
           </fieldset>
-          {guest && emailVerified && <p className="inline-flex items-center gap-2 text-sm font-medium text-ring-primary">
-            <Check className="size-4" aria-hidden /> Email verified
-          </p>}
+          {guest && emailVerified && <CustomerNotice appearance="panel" tone="success">Email verified</CustomerNotice>}
           {sharedPackage && <fieldset disabled={pending || Boolean(retry)} className="grid gap-2">
             <legend className="pb-2 text-sm font-medium">How should we personalize the two rings?</legend>
             {(["SHARED", "SEPARATE"] as const).map((mode) => <label key={mode}
@@ -269,16 +285,16 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
               <p className="wrap-anywhere text-sm leading-relaxed text-shop-body" key={index}>{paragraph}</p>)}
             <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
               <input className={customerUi.choice} type="checkbox" checked={readNotice}
-                onChange={(event) => setReadNotice(event.currentTarget.checked)} />
+                onChange={(event) => setPrivacyVersion(event.currentTarget.checked ? preP1Notice.version : undefined)} />
               I have read the biometric personalization notice.
             </label>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
               <input className={customerUi.choice} type="checkbox" checked={readDepositTerms}
-                onChange={(event) => setReadDepositTerms(event.currentTarget.checked)} />
+                onChange={(event) => setTermsVersion(event.currentTarget.checked ? preP1Notice.version : undefined)} />
               I acknowledge the first-deposit terms.
             </label>
           </fieldset>}
-          {guest && !emailVerified && !stale && <fieldset className="grid min-w-0 gap-2" disabled={pending}>
+          {guest && ticket && !emailVerified && !stale && <fieldset className="grid min-w-0 gap-2" disabled={pending || Boolean(retry)}>
             <legend className="pb-2 font-serif text-xl font-medium">Verify your email</legend>
             {codeEmail && <label className="grid max-w-52 gap-1 text-sm font-medium">Six-digit code
               <input className={cn(field, customerUi.otp)} name="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp}
@@ -294,24 +310,24 @@ export function CartPlaceOrder({ scope, ticket: originalTicket, preP1Notice, sha
                 onClick={() => void verifyEmail(false)}>Send a new code</button>}
             </div>
           </fieldset>}
-          {notice && <CustomerNotice tone="success">{notice}</CustomerNotice>}
-          {error && <CustomerNotice tone="error">{error}</CustomerNotice>}
+          {notice && <CustomerNotice appearance="panel" tone="success">{notice}</CustomerNotice>}
+          {error && <CustomerNotice appearance="panel" tone="error">{error}</CustomerNotice>}
           {needsGuestSync && <Link href={guestOrderSyncHref("/cart")} className={secondary}>Sync guest orders</Link>}
-          {priceReview && <p role="status" className="text-sm font-medium">
-            Updated total {formatVND("checkoutQuote" in priceReview ? priceReview.checkoutQuote.finalTotal : priceReview.currentTotal)}
+          {reviewedTotal !== undefined && <p role="status" className="text-sm font-medium">
+            Updated total {formatVND(reviewedTotal)}
           </p>}
           {updates?.updateDraftIds.map((draftId, index) => <Link key={draftId} className={recovery} href={`/design/edit/${draftId}?scope=${scope}`}>
             {updates.updateDraftIds.length === 1 ? "Edit ring" : `Edit affected ring ${index + 1}`}
           </Link>)}
           {signIn && signInHref && <Link href={signInHref} className={recovery}>Sign in again</Link>}
           {(retry || stale) && <Link href={ordersHref} className={recovery}>{needsAccountSetup ? "Check account access in Orders" : "Check Orders"}</Link>}
-          {stale && !updates && !needsGuestSync && !needsAccountSetup && !signIn &&
+          {stale && ticket && !retry && !updates && !needsGuestSync && !needsAccountSetup && !signIn &&
             <Button type="button" variant="customer-secondary" size="customer" className="w-fit" onClick={onReviewAgain}>Review checkout again</Button>}
           <div className="grid gap-2 border-t border-customer-border/35 pt-4">
             <Button type="submit" variant="customer-primary" size="customer-lg" className="w-full sm:w-fit sm:min-w-52"
               disabled={pending || Boolean(blocked)} pending={pending && !blocked} pendingLabel="Placing order…"
               aria-describedby={blocked ? `${formId}-requirements` : undefined}>
-              {retry ? "Retry this order" : priceReview && !updates ? "Confirm new price and place order" : "Place order"}
+              {retry ? "Retry this order" : reviewedTotal !== undefined && !updates ? "Confirm new price and place order" : "Place order"}
             </Button>
             <div className="grid min-h-[3.5rem] items-start" aria-live="polite">
               {blocked && <p id={`${formId}-requirements`}

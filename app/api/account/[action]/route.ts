@@ -3,7 +3,7 @@ import { accountRegistrationSchema } from "../../../../lib/account-registration.
 import { getAccountConfig, type AccountConfig } from "../../../../server/account/config.ts";
 import { readRecoveryCredential, recoveryCookie, recoveryIdPattern } from "../../../../server/account/recovery.ts";
 import {
-  accountProfileCookie, accountSessionCookie,
+  accountProfileCookie, accountSessionCookie, hasAccountSessionCookies,
   readAccountProfileCookie, readAccountSessionCookie,
   type AccountSession,
 } from "../../../../server/account/session.ts";
@@ -39,6 +39,7 @@ const needsRefresh = { state: "refresh-required" };
 const noStore = { "Cache-Control": "private, no-store" };
 const maxBodyLength = 4096;
 const recoveryUnavailable = "This reset link is unavailable. Request a new one and open the latest email.";
+const sessionEnded = "Your account session ended. Sign in again to continue with your account cart.";
 
 function json(data: unknown, status = 200, ...cookies: string[]) {
   const headers = new Headers(noStore);
@@ -176,13 +177,15 @@ async function updateAccountSettings(
 export async function GET(request: Request, { params }: Context) {
   const { action } = await params;
   if (action !== "session") return error("Account action not found.", 404);
+  if (!hasAccountSessionCookies(request.headers.get("Cookie"))) return json(signedOut);
+  const verify = new URL(request.url).searchParams.get("verify") === "1";
   const config = getAccountConfig();
   if (!config) return error("Account service is temporarily unavailable.", 503);
   const session = readSession(request, config);
-  if (!session) return json(signedOut);
+  if (!session) return verify ? error(sessionEnded, 401) : json(signedOut);
   if (session.accessExpiresAt <= Date.now()) return json(needsRefresh);
 
-  if (new URL(request.url).searchParams.get("verify") !== "1") {
+  if (!verify) {
     // The profile is for presentation. Protected account resources validate the token at Gateway.
     const profile = readAccountProfileCookie(request.headers.get("Cookie"), session, config.secret, config.baseUrl);
     if (profile) return json({ state: "signed-in", account: profile });
@@ -205,6 +208,7 @@ export async function POST(request: Request, { params }: Context) {
   }
 
   const upstream = createAccountUpstream(config);
+  let checkoutRefresh = false;
   try {
     switch (action) {
       case "login": {
@@ -259,8 +263,10 @@ export async function POST(request: Request, { params }: Context) {
       case "refresh":
       case "logout": {
         const session = readSession(request, config);
-        if (session && action === "refresh") {
-          const recover = z.object({ recover: z.literal(true).optional() }).safeParse(await readForm(request));
+        if (action === "refresh") {
+          const recover = z.object({ recover: z.literal(true).optional(), checkout: z.literal(true).optional() }).safeParse(await readForm(request));
+          checkoutRefresh = recover.data?.checkout === true;
+          if (!session) return checkoutRefresh ? error(sessionEnded, 401) : json(signedOut, 200, ...clearSession(request, config));
           if (recover.data?.recover && session.accessExpiresAt > Date.now()) {
             try {
               // Another tab may have already renewed. Verify the current bearer before rotating again.
@@ -280,6 +286,7 @@ export async function POST(request: Request, { params }: Context) {
   } catch (cause) {
     if (cause instanceof AccountUpstreamError) {
       if ([401, 403].includes(cause.status) && (action === "refresh" || action === "logout")) {
+        if (checkoutRefresh) return error(sessionEnded, 401);
         return json(signedOut, 200, ...clearSession(request, config));
       }
       if (cause.status === 429) return error("Too many attempts. Please wait before trying again.", 429);

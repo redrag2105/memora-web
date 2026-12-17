@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { CheckCircle2, QrCode } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { Skeleton } from "@/components/ui/skeleton";
 import { orderPaymentView, type OrderPaymentView } from "@/lib/order-payment";
 import { cn } from "@/lib/utils";
@@ -21,13 +22,26 @@ type Review = Extract<OrderPaymentView, { state: "review" }>;
 export type PaymentConfirmation = Extract<OrderPaymentView, { state: "confirmed" }>;
 type Checkout = NonNullable<Review["checkout"]>;
 type Due = { stage: string; amountDue: number; expiresAt?: string; currency: string };
+const celebratedAttempts = new Set<string>();
 
 export function PaymentConfirmed({ payment }: { payment: PaymentConfirmation }) {
   const firstDeposit = payment.stage === "DEPOSIT_P1";
-  return <div role="status" className="flex items-start gap-3 rounded-xl border border-[#738d77]/40 bg-[#edf2ea] px-4 py-3.5 text-[#254637] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1 motion-safe:duration-300">
-    <span className={styles.mark} aria-hidden="true">
+  const mark = useRef<HTMLSpanElement>(null);
+  const { attemptId } = payment;
+  useEffect(() => {
+    if (!firstDeposit || !mark.current || celebratedAttempts.has(attemptId)) return;
+    celebratedAttempts.add(attemptId);
+    try {
+      const key = `memora:payment-celebrated:${attemptId}`;
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch { /* The in-page record also prevents a replay. */ }
+    mark.current.dataset.celebrate = "true";
+  }, [attemptId, firstDeposit]);
+  return <div role="status" className="flex items-start gap-3 rounded-xl border border-ring-accent/45 bg-ring-background-warm px-4 py-3.5 text-customer-ink">
+    <span key={attemptId} ref={mark} className={styles.mark} aria-hidden="true">
       <CheckCircle2 className="size-5" />
-      {firstDeposit && <span key={payment.attemptId} className={styles.confetti}>{[0, 1, 2, 3, 4, 5].map((piece) => <i key={piece} />)}</span>}
+      {firstDeposit && <span className={styles.confetti}>{[0, 1, 2, 3, 4, 5].map((piece) => <i key={piece} />)}</span>}
     </span>
     <div>
       <p className="font-semibold">{firstDeposit ? "Your deposit has been received." : "Payment received"}</p>
@@ -204,7 +218,7 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
         {checkingOutcome ? "Checking the outcome of your transfer…" : "No online payment is available for this order right now."}
       </p>}
     </>}
-    {error && <p role="alert" className="mt-3 text-sm text-customer-error">{error}</p>}
+    {error && <CustomerNotice tone="error" appearance="panel" className="mt-3">{error}</CustomerNotice>}
     {(validCheckout || error || view?.state === "unavailable") && <button type="button" className={cn(actionClass, "mt-2")}
       disabled={pending} onClick={() => void load()}>Check payment status</button>}
   </section>;

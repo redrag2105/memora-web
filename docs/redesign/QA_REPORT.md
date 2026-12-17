@@ -1,5 +1,53 @@
 # Renaissance milestone QA
 
+## Final preset product and checkout refinement · 2026-12-17
+
+### Visual review
+
+The larger jewelry gallery and stronger Buy Now create a clearer visual path from configuration to purchase. The narrower selection controls keep the estimate close to the active choices. The warm Digital Memory panel and secondary Custom invitation keep each optional path visible. The Warranty & Care table uses three champagne headers over warm ivory with visible column and row rules. Three mobile illustrations remain in Wear & Care. Smaller screens reserve space for the consultation handle so it cannot cover the table or purchase controls.
+
+| Capture | Before | After |
+|---|---|---|
+| Desktop · 1440 × 900 | [PDP](../../coverage/preset-final/before-1440.png) | [PDP](../../coverage/preset-final/after-1440.png) |
+| Mobile · 390 × 844 | [PDP](../../coverage/preset-final/before-390.png) | [PDP](../../coverage/preset-final/after-390.png) |
+| Warranty · desktop | [Care](../../coverage/preset-final/before-1440-care.png) | [Current policy](../../coverage/preset-final/after-1440-care.png) · [New policy fixture](../../coverage/preset-final/published-1440-care.png) |
+| Warranty · mobile | [Care](../../coverage/preset-final/before-390-care.png) | [Current policy](../../coverage/preset-final/after-390-care.png) · [New policy fixture](../../coverage/preset-final/published-390-care.png) |
+
+### Verified behavior
+
+- **Live public reads in Edge.** The published Signet rendered and returned an estimate. The matrix covered 320, 375, 390, 768, 1024, 1280, 1440 and 1920 px, with desktop heights of 720, 768 and 900 px. It checked horizontal overflow, sticky media, contained gemstone controls, the reachable Buy Now button, keyboard dismissal, invalid size and the currently published warranty. [Public matrix](../../coverage/preset-final/after.json)
+- **Isolated fixture.** The same matrix verified the exact lifetime and six-month table. Configuration checks covered rapid selections and late estimates, decimal size entry, two gemstone positions, compatibility, return from Custom and Digital Memory discovery. The certified-stone fixture checked the exact certificate and price version, estimate timeout and recovery, and expired stock. [Policy matrix](../../coverage/preset-final/published.json) · [Configuration](../../coverage/preset-final/configuration/browser-checks.json) · [Certified stone](../../coverage/preset-final/certified.json)
+- **Motion and keyboard.** At 1440 and 390 px the envelope opened in the normal-motion drawer, the template list scrolled independently, and Escape restored focus and the underlying scroll position. The reduced-motion path displayed the sample poster without requiring an opening animation. [Drawer motion](../../coverage/preset-final/motion.json)
+- **Isolated checkout.** A guest `NONE` order passed cart-bound email verification, recovered from an expired price review without losing recipient or pickup details, and opened the matching order from the successful receipt. Account checkout opened its matching order as well. Add to bag wrote once. Guest FP and SW drafts retained Digital Memory through review and displayed the service restriction before placement. The session-outage scenario made no cart write. PayOS pending, unavailable and mismatched responses produced no confirmation. A matching first-deposit response displayed the durable receipt and registered the celebration once per attempt in the tab. [Checkout requests](../../coverage/preset-final/checkout/requests-redacted.json) · [Deposit confirmation](../../coverage/preset-final/checkout/guest-deposit-confirmed.png)
+- **Local checks.** TypeScript, ESLint on the changed source, all 582 tests and the Webpack production build passed. The domain suite exercised handover and appointment eligibility and confirmed that stale or missing payment evidence cannot book a date. Repository-wide lint reported 10 errors and 7 warnings in files outside this change. [Unit summary](../../coverage/preset-final/unit.log) · [Build](../../coverage/preset-final/build.log) · [Full lint](../../coverage/preset-final/lint.log)
+
+### Remaining verification
+
+Operations `c781bd87` still derives coverage at 12 months from handover. Commerce supports the paid `POLISHING_3Y` plan and recognizes lifetime metadata on stored quotes. Automatic lifetime enrollment for eligible new orders and the six-month claims rule still need a shared effective date and contract. Existing rights and purchased plans retain their current behavior. The six-month flag stayed unset outside the isolated preview. [Policy differences](RING_AFTERCARE.md)
+
+Guest FP/SW order creation remains blocked by the current backend. Fixture checks prove draft retention, and actual guest entitlement issuance is unverified. No live OTP, account purchase, PayOS transaction, Memory save or handover booking was made. Custom remains a configuration reference pending the geometry, design review and quote contracts. Mobile testing used Edge viewport and touch emulation. The native on-screen keyboard still needs a device check. The checkout results do not constitute production sign-off. [Guest contract](GUEST_CHECKOUT.md)
+
+### Changed files
+
+| Area | Files |
+|---|---|
+| Product page | `app/(marketing)/collection/[id]/[productId]/page.tsx`, `components/collection/product/product-detail-page.tsx`, `product-detail-notes.tsx`, `preset-product.module.css` |
+| Purchasing and feedback | `components/ui/customer-feedback.tsx`, `components/cart/checkout-page.tsx`, `cart-place-order.tsx` |
+| Payment, Memory and handover | `components/account/order-pay-os-payment.tsx`, `payment-confirmed.module.css`, `memory-poster-editor.tsx`, `order-delivery-appointment.tsx`, `account-pickup-status.tsx` |
+| Handoff | `docs/CURRENT_STATE.md`, `docs/redesign/QA_REPORT.md`, `RING_AFTERCARE.md` |
+
+## Preset discovery and personalization · 2026-12-17
+
+Audited web `dev` at `7611093` with the Phase 2 worktree and the local Gateway source at `c781bd87`. The Custom route verifies the published collection and template and revalidates the selected variant, size, stones and package. The reference returns those selections and the eligible Memory flag to the PDP. The adjacent Gateway implements catalog configuration and post-deposit engraving review. A full Custom Studio still needs a geometry-generation request and result API tied to authenticated ownership and preset provenance, versioned design assets with revision checks, a feasibility review linked to the exact version, and a separate quote lifecycle tied to the approved version and explicit acceptance.
+
+Edge used the local storefront and live public Signet catalog at 1440, 390 and 320 px. It checked the seal, hinge rotation, pocket occlusion, poster settle, replay interruption, tabs, Escape, focus return and page scroll restoration. All 14 sample templates were present. Reduced motion presented the poster directly. WebAR was paused and muted on entry, played on request and unmounted when leaving its tab. Injected envelope and video errors exercised the poster fallback and video retry. Navigation to the Custom reference and back retained the engraving and Memory choice. The browser recorded no cart or protected Memory requests during discovery. [Browser results](../../coverage/preset-discovery/browser.json)
+
+[Custom invitation](../../coverage/preset-discovery/desktop-invitation.png) · [Sealed envelope](../../coverage/preset-discovery/experience-sealed.png) · [Poster reveal](../../coverage/preset-discovery/experience-open.png) · [Templates](../../coverage/preset-discovery/templates.png) · [WebAR](../../coverage/preset-discovery/webar.png) · [Mobile 390](../../coverage/preset-discovery/mobile-390.png) · [Mobile 320](../../coverage/preset-discovery/mobile-320.png)
+
+## Premium preset product detail · Phase 2 · 2026-12-17
+
+Edge checked the horizontal size wheel, boundary controls, decimal entry, the Mobile size-13 measurements, two gemstone positions, out-of-stock options, keyboard dismissal, material compatibility, slow and failed estimates, and the Digital Memory drawer and Custom reference return. The layout checks covered 1440, 1280, 1024, 768, 390, 360 and 320 px without document overflow. A read-only public catalog run also rendered the published Signet and obtained a current estimate. [Implementation and screenshots](PRESET_PRODUCT_PHASE_2.md)
+
 ## Preset Product Detail V2 · 2026-12-17
 
 On public catalog data in Microsoft Edge, Signet `NONE` and Fingerprint and Bar SoundWave returned valid estimates. A decimal size of 12.5 and the selected package reached the Custom reference and were restored on return. The Custom route exposed reference details only. The layout matrix checked the requested nine viewports from 1920×1080 to 320×740 without horizontal overflow or obscured controls. Dialog escape restored focus and native 3D fullscreen worked. [Browser evidence](../../coverage/preset-product-v2/browser.json)

@@ -4,7 +4,7 @@ import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from "react";
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
 import { z } from "zod";
-import { CustomerLoading } from "@/components/ui/customer-feedback";
+import { CustomerLoading, CustomerNotice } from "@/components/ui/customer-feedback";
 import {
   deliveryAppointmentResult, deliveryAppointmentView, deliveryNoticeOrderHref, deliveryWindowResult,
   type DeliveryAppointmentInput, type DeliveryAppointmentView, type DeliveryWindowInput,
@@ -151,7 +151,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
         </>}
       </div>}
       {noticeId && view && !view.window && !notice && <p className="mt-2 text-sm">No delivery window is awaiting your reply.</p>}
-      {notice && <p role={notice.error ? "alert" : "status"} className={`mt-2 text-sm${notice.error ? " text-red-800" : ""}`}>{notice.text}</p>}
+      {notice && <CustomerNotice appearance="panel" tone={notice.error ? "error" : view?.payBy ? "warning" : "success"} className="mt-2">{notice.text}</CustomerNotice>}
       {homeDeliveryClosed ? (
         onOrderUpdated ? null :
           <Link className={`${buttonClass} mt-3`} href={deliveryNoticeOrderHref(orderId, undefined, scope === "guest")}>View order</Link>

@@ -108,6 +108,11 @@ function cookieValue(cookieHeader: string | null, name: string) {
   return cookieHeader?.split(";").map((entry) => entry.trim()).find((entry) => entry.startsWith(prefix))?.slice(prefix.length);
 }
 
+export function hasAccountSessionCookies(cookieHeader: string | null) {
+  return cookieValue(cookieHeader, ACCOUNT_SESSION_COOKIE) !== undefined ||
+    cookieValue(cookieHeader, ACCOUNT_PROFILE_COOKIE) !== undefined;
+}
+
 export function readAccountSessionCookie(cookieHeader: string | null, secret: Buffer): AccountSession | null {
   return decodeAccountSession(cookieValue(cookieHeader, ACCOUNT_SESSION_COOKIE), secret);
 }

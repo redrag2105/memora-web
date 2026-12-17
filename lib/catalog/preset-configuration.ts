@@ -7,7 +7,8 @@ import { distinctGemstoneChoices, gemstoneChoiceSchema, certifiedPricePair, gems
 export type PresetMaterial = { id: string; name: string; materialCode?: PublicCatalogMaterial["materialCode"] };
 export type PresetVariant = StudioRing["variants"][number] & { materialId: string };
 export type PresetCatalog = Pick<StudioRing, "templateCode" | "templateId" | "standardStones" | "requiredSlots" |
-  "certifiedSlots" | "certifiedOptions"> & { variants: PresetVariant[]; materials: PresetMaterial[]; packages: PublicRingPackage[] };
+  "certifiedSlots" | "certifiedOptions"> & { variants: PresetVariant[]; materials: PresetMaterial[]; packages: PublicRingPackage[];
+    slotTypes?: Record<number, string> };
 
 export function presetVariant(variants: PresetVariant[], size: string, previous?: string) {
   const candidates = variants.filter(({ inStock }) => inStock !== false);

@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type Ref } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -49,7 +50,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
   const [renewingAccess, setRenewingAccess] = useState(false);
   const [reviewVersion, setReviewVersion] = useState(0);
   const [signatureReady, setSignatureReady] = useState<boolean>();
-  const [feedback, setFeedback] = useState<{ error: boolean; text: string; field?: string }>();
+  const [feedback, setFeedback] = useState<{ error: boolean; text: string; field?: string; saved?: boolean }>();
   const running = useRef<AbortController>(null);
   const retainedDraft = useRef<PosterDraft>(undefined);
   const pendingReview = useRef<z.output<typeof responseSchema>>(undefined);
@@ -140,7 +141,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
           } else {
             if (refreshed.state === "locked") retainedDraft.current = draft;
             show(refreshed, draft);
-            if (refreshed.state === "ready") setFeedback({ error: false,
+            if (refreshed.state === "ready") setFeedback({ error: false, saved: writeConfirmed,
               text: writeConfirmed ? "Poster saved." : "Access restored. Review your edits and save when ready." });
             return true;
           }
@@ -165,7 +166,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
         pendingReview.current = result;
         setReviewVersion((value) => value + 1);
       } else show(result);
-      if (kind === "save") setFeedback({ error: false, text: "Poster saved." });
+      if (kind === "save") setFeedback({ error: false, text: "Poster saved.", saved: true });
       return true;
     } catch (error) {
       if (controller.signal.aborted) return false;
@@ -437,9 +438,10 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
           </div>
         </Tabs>
         <div className={styles.actions}>
-          <p role={feedback?.error ? "alert" : "status"} className={`min-h-5 text-sm ${feedback?.error || invalid ? "text-customer-error" : "text-customer-muted"}`}>
+          <CustomerNotice className="min-h-5" appearance={feedback ? "panel" : "text"}
+            tone={feedback?.error || invalid ? "error" : feedback?.saved ? "success" : "neutral"}>
             {renewingAccess ? "Restoring access…" : checkingPhoto ? "Checking photo…" : feedback ? feedback.text : invalid ? "Check the text that doesn’t fit." : dirty ? "Unsaved changes" : "Your poster is up to date"}
-          </p>
+          </CustomerNotice>
           <Button type="submit" size="customer" variant="customer-primary" disabled={!dirty || invalid || controlsLocked || renewingAccess}
             pending={pending} pendingLabel="Saving…"><Check aria-hidden /> Save poster</Button>
           {(dirty || backHref) && <div className="col-span-full flex flex-wrap items-center gap-x-4">

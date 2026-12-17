@@ -78,10 +78,11 @@ function Model({ asset, color, gemstones, onUnavailable, fullscreen, onFullscree
 
 type ProductMediaProps = {
   name: string; images: string[]; model: Promise<PresetModel | undefined>; color: string; gemstones: GemstonePreview[];
+  pauseRotation?: boolean;
 };
 type MediaView = number | "model" | "still";
 
-function Gallery({ name, images, model, color, gemstones }: ProductMediaProps) {
+function Gallery({ name, images, model, color, gemstones, pauseRotation }: ProductMediaProps) {
   const asset = use(model);
   const appearance = JSON.stringify([asset?.modelUrl, color, gemstones]);
   const [view, setView] = useState<{ active: MediaView; appearance: string }>({ active: "model", appearance });
@@ -128,7 +129,7 @@ function Gallery({ name, images, model, color, gemstones }: ProductMediaProps) {
       {asset && modelUrl && <div className={styles.modelLayer} inert={!isModel}>
         <RingCanvasErrorBoundary fallback={<ModelUnavailable onUnavailable={fallback} />}>
           <Model asset={{ ...asset, modelUrl }} color={color} gemstones={gemstones} onUnavailable={fallback}
-            fullscreen={full} onFullscreen={fullAvailable ? toggleFullscreen : undefined} visible={isModel && (visible || full)} />
+            fullscreen={full} onFullscreen={fullAvailable ? toggleFullscreen : undefined} visible={!pauseRotation && isModel && (visible || full)} />
         </RingCanvasErrorBoundary>
       </div>}
       {!isModel && (photo ? <Dialog>

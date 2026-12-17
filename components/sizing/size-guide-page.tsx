@@ -6,13 +6,13 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import {
   SIZE_METRICS,
   SIZE_OPTIONS,
-  type RingSize,
 } from "@/components/shop-3d/ring-studio-config";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
+import { memoraSizeMeasurements } from "@/lib/catalog/memora-size-measurements";
 
 type MeasureMode = "diameter" | "circumference";
 
@@ -27,11 +27,15 @@ const SIZE_ROWS = SIZE_OPTIONS.map((size) => {
   };
 });
 
-function nearestSize(valueMm: number, mode: MeasureMode): RingSize | null {
+const MEMORA_ROWS = Object.entries(memoraSizeMeasurements).flatMap(([size, metrics]) => metrics ? [{
+  size, cir: `${metrics[0]} mm`, dia: `${metrics[1]} mm`, cirMm: metrics[0], diaMm: Number(metrics[1]),
+}] : []);
+
+function nearestSize(valueMm: number, mode: MeasureMode, rows: typeof MEMORA_ROWS) {
   if (!Number.isFinite(valueMm) || valueMm <= 0) return null;
-  let best: RingSize = SIZE_OPTIONS[0];
+  let best = rows[0]?.size;
   let bestDelta = Number.POSITIVE_INFINITY;
-  for (const row of SIZE_ROWS) {
+  for (const row of rows) {
     const target = mode === "diameter" ? row.diaMm : row.cirMm;
     const delta = Math.abs(target - valueMm);
     if (delta < bestDelta) {
@@ -42,13 +46,14 @@ function nearestSize(valueMm: number, mode: MeasureMode): RingSize | null {
   return best;
 }
 
-export function SizeGuidePage() {
+export function SizeGuidePage({ memoraScale = false }: { memoraScale?: boolean }) {
   const [mode, setMode] = useState<MeasureMode>("diameter");
   const [input, setInput] = useState("");
 
   const valueMm = Number.parseFloat(input.replace(",", "."));
-  const match = useMemo(() => nearestSize(valueMm, mode), [valueMm, mode]);
-  const matchRow = match ? SIZE_ROWS.find((row) => row.size === match) : null;
+  const rows = memoraScale ? MEMORA_ROWS : SIZE_ROWS;
+  const match = useMemo(() => nearestSize(valueMm, mode, rows), [valueMm, mode, rows]);
+  const matchRow = match ? rows.find((row) => row.size === match) : null;
 
   return (
     <main className="relative min-h-dvh overflow-x-clip bg-ring-background pt-16 text-ring-primary">
@@ -284,7 +289,7 @@ export function SizeGuidePage() {
                 </tr>
               </thead>
               <tbody>
-                {SIZE_ROWS.map((row) => {
+                {rows.map((row) => {
                   const active = match === row.size;
                   return (
                     <tr

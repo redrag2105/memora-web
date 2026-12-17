@@ -1,15 +1,21 @@
-.mark { position: relative; display: inline-flex; flex: none; margin-top: 2px; }
+.mark { position: relative; display: inline-grid; flex: none; place-items: center; width: 29px; height: 29px; border-radius: 50%; background: var(--luminous-ocean); color: var(--luminous-porcelain); }
 .confetti { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .confetti { display: block; position: absolute; inset: 0; pointer-events: none; }
+  .mark[data-celebrate] > svg { animation: confirm 380ms var(--luminous-ease) both; }
+  .mark[data-celebrate] .confetti { display: block; position: absolute; inset: 0; pointer-events: none; }
   .confetti i { position: absolute; top: 48%; left: 48%; width: 4px; height: 5px; border-radius: 1px; background: var(--luminous-gold); opacity: 0; animation: disperse 650ms var(--luminous-ease) both; }
   .confetti i:nth-child(even) { background: var(--luminous-glacier); }
-  .confetti i:nth-child(1) { --x: -14px; --y: -12px; }
-  .confetti i:nth-child(2) { --x: -19px; --y: 3px; }
-  .confetti i:nth-child(3) { --x: 0px; --y: -20px; }
-  .confetti i:nth-child(4) { --x: 13px; --y: -15px; }
-  .confetti i:nth-child(5) { --x: 20px; --y: -2px; }
-  .confetti i:nth-child(6) { --x: 12px; --y: 12px; }
+  .confetti i:nth-child(1) { --x: -19px; --y: -14px; }
+  .confetti i:nth-child(2) { --x: -22px; --y: 3px; }
+  .confetti i:nth-child(3) { --x: 0px; --y: -22px; }
+  .confetti i:nth-child(4) { --x: 16px; --y: -17px; }
+  .confetti i:nth-child(5) { --x: 22px; --y: -2px; }
+  .confetti i:nth-child(6) { --x: 16px; --y: 14px; }
+  @keyframes confirm {
+    0% { transform: scale(.76); }
+    65% { transform: scale(1.08); }
+    100% { transform: scale(1); }
+  }
   @keyframes disperse {
     0% { opacity: 0; transform: scale(.35); }
     24% { opacity: 1; }

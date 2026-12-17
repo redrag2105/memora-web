@@ -1,0 +1,178 @@
+"use client";
+
+import { Minus, Pencil, Plus, ArrowUpRight } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { memoraSizeMeasurements } from "@/lib/catalog/memora-size-measurements";
+import { isStudioSize, studioSizeInputPattern, studioSizeNumber, studioSizeShortcuts } from "@/lib/catalog/studio-size";
+import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { formatVND } from "@/lib/formatters";
+import type { PresetVariant } from "@/lib/catalog/preset-configuration";
+import styles from "./preset-product.module.css";
+
+const cell = 54;
+const settleMs = 130;
+
+export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee, onChoose, onEdit }: {
+  id: string; value: string; variants: PresetVariant[]; variant: PresetVariant; issue?: string;
+  resizeFee?: number; onChoose: (value: string) => void; onEdit: (editing: boolean) => void;
+}) {
+  const parsed = studioSizeNumber(value);
+  const valid = isStudioSize(value, variant);
+  const options = [...new Set([...variants.flatMap(studioSizeShortcuts), ...(valid ? [parsed] : [])])].sort((a, b) => a - b);
+  const selected = options.indexOf(parsed);
+  const anchor = selected >= 0 ? selected : Math.max(0, options.indexOf(variant.standardSize));
+  const previous = selected > 0 ? selected - 1 : -1;
+  const next = selected < 0 ? anchor : selected + 1;
+  const metrics = valid ? memoraSizeMeasurements[parsed] : undefined;
+  const inputId = useId();
+  const rail = useRef<HTMLDivElement>(null);
+  const editControl = useRef<HTMLButtonElement>(null);
+  const programTarget = useRef<number | undefined>(undefined);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const drag = useRef<{ id: number; x: number; left: number; moved: boolean } | undefined>(undefined);
+  const ignoreClick = useRef(false);
+  const [candidate, setCandidate] = useState<number>();
+  const [draft, setDraft] = useState<string>();
+  const [invalid, setInvalid] = useState(false);
+  const editing = draft !== undefined;
+
+  useLayoutEffect(() => {
+    const row = rail.current;
+    if (!row || programTarget.current === anchor) return;
+    programTarget.current = anchor;
+    row.scrollTo({ left: anchor * cell, behavior: "instant" });
+  }, [anchor, editing]);
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+
+  function commit(index: number) {
+    const option = options[index];
+    if (option === undefined) return;
+    clearTimeout(settleTimer.current);
+    programTarget.current = index;
+    setCandidate(undefined);
+    rail.current?.scrollTo({ left: index * cell, behavior: prefersReducedMotion() ? "instant" : "smooth" });
+    if (option !== parsed) onChoose(String(option));
+  }
+
+  function scrollChanged(row: HTMLDivElement) {
+    const index = Math.min(options.length - 1, Math.max(0, Math.round(row.scrollLeft / cell)));
+    if (programTarget.current !== undefined) {
+      if (Math.abs(row.scrollLeft - programTarget.current * cell) < 1) programTarget.current = undefined;
+      return;
+    }
+    setCandidate(index);
+    clearTimeout(settleTimer.current);
+    if (!drag.current?.moved) settleTimer.current = setTimeout(() => commit(index), settleMs);
+  }
+
+  function startDrag(event: PointerEvent<HTMLDivElement>) {
+    programTarget.current = undefined;
+    ignoreClick.current = false;
+    if (event.pointerType === "mouse" && event.button === 0) {
+      drag.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft, moved: false };
+    }
+  }
+
+  function moveDrag(event: PointerEvent<HTMLDivElement>) {
+    const gesture = drag.current;
+    if (gesture?.id !== event.pointerId || !event.buttons) return;
+    const dx = event.clientX - gesture.x;
+    if (!gesture.moved && Math.abs(dx) < 5) return;
+    const row = event.currentTarget;
+    gesture.moved = true;
+    row.setPointerCapture(event.pointerId);
+    row.dataset.dragging = "true";
+    row.scrollLeft = gesture.left - dx;
+  }
+
+  function endDrag(event: PointerEvent<HTMLDivElement>) {
+    const gesture = drag.current;
+    if (gesture?.id !== event.pointerId) return;
+    drag.current = undefined;
+    if (!gesture.moved) return;
+    ignoreClick.current = true;
+    const row = event.currentTarget;
+    delete row.dataset.dragging;
+    commit(Math.min(options.length - 1, Math.max(0, Math.round(row.scrollLeft / cell))));
+  }
+
+  function finishEditing(save: boolean, restoreFocus = false) {
+    if (save && draft !== undefined && !variants.some((option) => isStudioSize(draft, option))) {
+      setInvalid(true);
+      return;
+    }
+    if (save && draft !== undefined) onChoose(String(studioSizeNumber(draft)));
+    programTarget.current = undefined;
+    setCandidate(undefined);
+    setDraft(undefined);
+    setInvalid(false);
+    onEdit(false);
+    if (restoreFocus) requestAnimationFrame(() => editControl.current?.focus({ preventScroll: true }));
+  }
+
+  return <div id={id} tabIndex={-1} role="group" aria-labelledby={`${id}-label`} className={styles.field}>
+    <div className={styles.fieldHeading}>
+      <h2 id={`${id}-label`}>Ring size</h2>
+      <Link href="/sizing?scale=memora#how-to-measure" className={styles.sizeGuide} target="_blank" rel="noopener noreferrer">
+        Size guide <ArrowUpRight size={13} aria-hidden />
+      </Link>
+    </div>
+    <div className={styles.wheel}>
+      <button type="button" className={styles.wheelStep} disabled={editing || previous < 0}
+        aria-label="Decrease size" onClick={() => commit(previous)}><Minus size={17} aria-hidden /></button>
+      <div className={styles.wheelCenter}>
+        {editing ? <>
+          <label htmlFor={inputId} className="sr-only">Memora ring size</label>
+          <input id={inputId} type="text" inputMode="decimal" maxLength={12} autoComplete="off" autoFocus
+            aria-invalid={invalid} aria-describedby={`${id}-range`} className={styles.wheelInput} value={draft}
+            onChange={(event) => { if (studioSizeInputPattern.test(event.target.value)) { setDraft(event.target.value); setInvalid(false); } }}
+            onBlur={() => finishEditing(true)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === "Escape") {
+                event.preventDefault();
+                finishEditing(event.key === "Enter", true);
+              }
+            }} />
+        </> : <div ref={rail} className={styles.wheelTrack} role="group" aria-label="Available sizes" data-lenis-prevent-horizontal
+          onScroll={(event) => scrollChanged(event.currentTarget)}
+          onWheel={(event) => { if (event.deltaX || event.shiftKey) programTarget.current = undefined; }}
+          onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
+          onKeyDown={(event) => {
+            const index = ({ ArrowLeft: previous, ArrowRight: next, Home: 0, End: options.length - 1 } as Record<string, number>)[event.key];
+            if (index === undefined) return;
+            event.preventDefault();
+            if (options[index] === undefined) return;
+            commit(index);
+            rail.current?.querySelectorAll("button")[index]?.focus({ preventScroll: true });
+          }}>
+          {options.map((option, index) => <button type="button" key={option}
+            aria-label={`Size ${option}`} aria-pressed={selected === index} tabIndex={index === anchor ? 0 : -1}
+            data-current={(candidate ?? selected) === index || undefined}
+            onClick={() => {
+              if (ignoreClick.current) { ignoreClick.current = false; return; }
+              commit(index);
+            }}>{option}</button>)}
+        </div>}
+      </div>
+      <button type="button" className={styles.wheelStep} disabled={editing || next >= options.length}
+        aria-label="Increase size" onClick={() => commit(next)}><Plus size={17} aria-hidden /></button>
+    </div>
+    {metrics && <dl className={styles.wheelMetrics}>
+      <div><dt>Circumference</dt><dd>{metrics[0]} mm</dd></div>
+      <div><dt>Inner diameter</dt><dd>{metrics[1]} mm</dd></div>
+    </dl>}
+    <div className={styles.wheelFoot}>
+      <p className={invalid || issue ? styles.fieldError : styles.muted} id={`${id}-range`}>
+        {invalid ? "Enter a size available in this metal." : issue ?? (variant.minSize === variant.maxSize
+          ? `Standard size ${variant.standardSize}` : `Sizes ${variant.minSize}–${variant.maxSize} for this blank`)}
+        {valid && resizeFee !== undefined && <span>{resizeFee ? ` · Resize +${formatVND(resizeFee)}` : ""}</span>}
+      </p>
+      {variants.some(({ minSize, maxSize }) => minSize !== maxSize) && (editing
+        ? <button type="button" className={styles.sizeGuide} onPointerDown={(event) => event.preventDefault()}
+          onClick={() => finishEditing(false, true)}>Cancel</button>
+        : <button type="button" ref={editControl} className={styles.sizeGuide}
+          onClick={() => { setDraft(value); setInvalid(false); onEdit(true); }}><Pencil size={13} aria-hidden /> Enter size</button>)}
+    </div>
+  </div>;
+}
