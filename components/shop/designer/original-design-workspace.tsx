@@ -129,9 +129,9 @@ function OriginalDraft({ id, owner }: { id: string; owner: string }) {
     <div className="min-w-0 space-y-3">
       {error && <p role="alert" className="rounded-lg border border-customer-error/20 bg-white p-3 text-sm text-customer-error">{error}</p>}
       <AtelierCreative hidden={mode !== "customize"} brief={draft.brief} onChange={(brief) => setDraft({ ...draft, brief })} />
-      <AtelierPanel mode="configure" title="Design preferences" hidden={mode !== "configure"}>
+      <AtelierPanel mode="configure" title="Shape your brief" hidden={mode !== "configure"} editorial>
         <p className="mb-4 text-sm text-(--luminous-muted)">These preferences are part of your brief. Compatibility is confirmed during design review.</p>
-        <div className="grid gap-3">
+        <div className="grid gap-x-4 gap-y-3 min-[450px]:grid-cols-2">
           {(Object.entries(fields) as [keyof typeof fields, string][]).map(([field, label]) => <label key={field} className="grid gap-1.5 text-sm font-bold">
             {label}<input type="text" maxLength={90} className="min-h-11 w-full rounded-lg border border-ring-primary/20 bg-white px-3 text-base font-normal"
               value={draft[field]} onChange={(event) => setDraft({ ...draft, [field]: event.target.value })} />

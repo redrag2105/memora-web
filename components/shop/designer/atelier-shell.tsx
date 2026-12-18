@@ -2,22 +2,13 @@
 
 import Image from "next/image";
 import { useRef, type ReactNode, type Ref } from "react";
-import { ArrowLeft, CircleCheck, ClipboardList, Ellipsis, Fingerprint, Gem, Plus, Ruler, Save, ShoppingBag, Sparkles, SwatchBook } from "lucide-react";
+import { ArrowLeft, CircleCheck, Ellipsis, Plus, Save, ShoppingBag, Sparkles, SwatchBook } from "lucide-react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { PublicRingStudioStep as Tool } from "@/components/collection/public-ring-estimate";
 import { cn } from "@/lib/utils";
-
-export const atelierTools = {
-  material: { label: "Material", icon: SwatchBook },
-  size: { label: "Ring size", icon: Ruler },
-  gemstone: { label: "Gemstone", icon: Gem },
-  package: { label: "Personalization", icon: Fingerprint },
-  ready: { label: "Review design", icon: ClipboardList },
-} satisfies Record<Tool, { label: string; icon: typeof Gem }>;
 
 const shell = "min-h-dvh bg-(--luminous-porcelain) text-(--luminous-ocean) [font-family:var(--luminous-sans)] [&_button]:[font-family:var(--luminous-sans)]! [&_h1]:[font-family:var(--luminous-sans)]! [&_h2]:[font-family:var(--luminous-sans)]! [&_h3]:[font-family:var(--luminous-sans)]!";
 const inset = "mx-auto w-full max-w-[106rem] px-4 sm:px-7 xl:px-9";
@@ -105,7 +96,9 @@ export function AtelierContext({ name, collection, source, status, rings = [], a
         </DropdownMenuContent>
       </DropdownMenu>}
     </div>}
-    {mode && onMode && <div role="tablist" aria-label="Design workspace" className="grid w-full grid-cols-2 gap-1 rounded-xl border border-ring-primary/12 bg-white/65 p-1 sm:w-auto">
+    {mode && onMode && <div role="tablist" aria-label="Design workspace" className="relative isolate grid w-full grid-cols-2 rounded-xl border border-ring-primary/12 bg-white/65 p-1 sm:w-auto">
+      <span aria-hidden className={cn("pointer-events-none absolute inset-y-1 left-1 -z-10 w-[calc(50%-0.25rem)] rounded-lg bg-(--luminous-ocean) transition-transform duration-200 ease-(--luminous-ease) motion-reduce:transition-none",
+        mode === "customize" && "translate-x-full")} />
       {(["configure", "customize"] as const).map((value) => {
         const Icon = value === "customize" ? Sparkles : SwatchBook;
         return <button key={value} type="button" role="tab" id={`atelier-mode-${value}`} aria-controls={`atelier-panel-${value}`}
@@ -117,7 +110,7 @@ export function AtelierContext({ name, collection, source, status, rings = [], a
             document.getElementById(`atelier-mode-${target}`)?.focus();
             onMode(target);
           }}
-          className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors hover:bg-ring-primary/7 aria-selected:bg-(--luminous-ocean) aria-selected:text-white motion-reduce:transition-none">
+          className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors hover:bg-ring-primary/7 aria-selected:text-white motion-reduce:transition-none">
           <Icon size={16} className={mode === value && value === "customize" ? "text-(--luminous-solid-gold)" : undefined} aria-hidden />
           {value === "configure" ? "Configure" : "Customize"}
         </button>;
@@ -127,32 +120,16 @@ export function AtelierContext({ name, collection, source, status, rings = [], a
   </div>;
 }
 
-export function AtelierNavigation({ current, values, locked, busy, onSelect }: {
-  current: Tool; values?: Record<Tool, string>; locked?: boolean; busy?: boolean; onSelect?: (tool: Tool) => void;
-}) {
-  return <nav aria-label="Configuration tools" className="mb-4 min-w-0">
-    <div className="flex w-full flex-wrap gap-1.5">
-      {(Object.entries(atelierTools) as [Tool, (typeof atelierTools)[Tool]][]).map(([id, { label, icon: Icon }]) =>
-        <button key={id} type="button" data-ruler-step={id} aria-current={current === id ? "step" : undefined}
-          disabled={busy || (locked && id !== "ready") || !onSelect} onClick={() => onSelect?.(id)}
-          className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg px-2.5 text-left text-xs font-bold transition-colors enabled:hover:bg-ring-primary/6 focus-visible:outline-2 focus-visible:outline-offset-[-2px] disabled:opacity-55 aria-[current=step]:bg-(--luminous-glacier) motion-reduce:transition-none">
-          <Icon size={17} className="shrink-0" aria-hidden /><span className="min-w-0">{label}
-            {values && <span className="sr-only">, {values[id]}</span>}
-          </span>
-        </button>)}
-    </div>
-  </nav>;
-}
-
-export function AtelierPanel({ tool, title, headingId = "studio-step-title", children, actions, hidden, mode }: {
-  tool?: Tool; title?: string; headingId?: string; children: ReactNode; actions?: ReactNode; hidden?: boolean; mode?: AtelierMode;
+export function AtelierPanel({ title, headingId = "studio-step-title", children, actions, hidden, mode, editorial }: {
+  title: string; headingId?: string; children: ReactNode; actions?: ReactNode; hidden?: boolean; mode?: AtelierMode; editorial?: boolean;
 }) {
   return <section id={mode ? `atelier-panel-${mode}` : undefined} role={mode ? "tabpanel" : undefined}
     aria-labelledby={mode ? `atelier-mode-${mode}` : headingId} hidden={hidden}
     className={cn("min-w-0 overflow-hidden rounded-2xl border border-(--luminous-ocean)/12 bg-white/72",
       mode && "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-150")}>
-    <h2 id={headingId} tabIndex={-1} className="px-4 pt-5 pb-3 text-xl font-bold tracking-tight sm:px-5 sm:text-[1.38rem]">
-      {title ?? (tool && atelierTools[tool].label)}
+    <h2 id={headingId} tabIndex={-1} className={cn("px-4 pt-5 pb-3 text-xl font-bold tracking-tight sm:px-5 sm:text-[1.38rem]",
+      editorial && "[font-family:var(--luminous-emphasis)]! text-3xl! font-medium italic")}>
+      {title}
     </h2>
     <div className="min-w-0 flex-1 px-4 pb-5 sm:px-5">{children}</div>
     {actions}

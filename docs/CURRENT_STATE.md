@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Luminous Atelier · Phase 01B
+
+- Configure brings the four catalog fields together, shares the Product Detail size rail and reaches Review through the estimate. The viewer uses a separate toolbar and a flexible fullscreen canvas.
+- New working drafts estimate without the former polishing plan. Existing cart lines preserve the saved entitlement. Creative notes stay associated with the opening preset and Ring 2 keeps its own catalog configuration. [Implementation and evidence](redesign/LUMINOUS_ATELIER_PHASE_01B.md)
+
 ## Luminous Atelier V2 · Phase 01
 
 - The shopping Studio has Configure and Customize modes, a Navy canvas, locked catalog references and a Design Brief. The existing catalog configuration and renderer stay mounted as the mode changes.

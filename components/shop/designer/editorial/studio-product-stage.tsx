@@ -20,7 +20,7 @@ import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
 import { StudioPreviewCaption, studioCanvas, studioStage } from "./studio-layout";
 import { previewCanvas, previewFrame } from "../atelier-shell";
-import { getOnHandCalibration, supportsOnModel } from "@/components/collection/product/on-hand-calibration";
+import { catalogFittingSource, getOnHandCalibration, supportsOnModel } from "@/components/collection/product/on-hand-calibration";
 import type { FittedPhotoMode } from "@/components/collection/product/on-hand-stage";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { cn } from "@/lib/utils";
@@ -71,18 +71,17 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
   const [full, setFull] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
   const frame = useRef<HTMLElement>(null);
+  const fullscreenButton = useRef<HTMLButtonElement>(null);
   const preview = useRef<HTMLDivElement>(null);
   const currentAsset = asset?.url === modelUrl && asset?.attempt === attempt ? asset : undefined;
   const ready = currentAsset?.status === "ready";
   const failed = currentAsset?.status === "failed";
   const modelFailed = failed || (!modelUrl && !model.loading && Boolean(model.error || model.data !== undefined || attempt));
   const calibration = atelier ? getOnHandCalibration(ring?.templateId, modelUrl) : undefined;
-  const photoMode = calibration && fittedView?.ringId === ringId ? fittedView.mode : null;
   const metalColor = metalPreviewColor(material ?? "");
-  const fittedSource = useMemo(() => fitting && calibration && modelUrl ? {
-    key: JSON.stringify([modelUrl, metalColor, gemstones, gemstoneAnchorMetadata]),
-    modelUrl, metalColor, gemstones: [...(gemstones ?? [])], anchors: gemstoneAnchorMetadata,
-  } : undefined, [fitting, calibration, modelUrl, metalColor, gemstones, gemstoneAnchorMetadata]);
+  const fittedSource = useMemo(() => catalogFittingSource(calibration, Boolean(fitting), modelUrl, metalColor, gemstones, gemstoneAnchorMetadata),
+    [fitting, calibration, modelUrl, metalColor, gemstones, gemstoneAnchorMetadata]);
+  const photoMode = fittedSource && fittedView?.ringId === ringId ? fittedView.mode : null;
   const onReady = useCallback(() => setAsset({ url: modelUrl, attempt, status: "ready" }), [modelUrl, attempt]);
   const onUnavailable = useCallback(() => setAsset({ url: modelUrl, attempt, status: "failed" }), [modelUrl, attempt]);
   const gemstoneKey = useMemo(() => ({ ringId, gemstones, modelUrl, mappingVersion, gemstoneAnchorMetadata, attempt }),
@@ -123,7 +122,14 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
 
   useEffect(() => {
     if (!atelier) return;
-    const update = () => { setFull(document.fullscreenElement === frame.current); setCanFullscreen(document.fullscreenEnabled); };
+    let previouslyFull = false;
+    const update = () => {
+      const isFull = document.fullscreenElement === frame.current;
+      setFull(isFull);
+      setCanFullscreen(document.fullscreenEnabled);
+      if (previouslyFull && !isFull) fullscreenButton.current?.focus({ preventScroll: true });
+      previouslyFull = isFull;
+    };
     const tick = requestAnimationFrame(update);
     document.addEventListener("fullscreenchange", update);
     return () => { cancelAnimationFrame(tick); document.removeEventListener("fullscreenchange", update); };
@@ -158,25 +164,25 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
   return <figure ref={frame} id="studio-3d-preview" aria-label={`${atelier ? "Design Canvas" : "3D product stage"} for ${name}`} data-preview-diagnostics={debug}
     data-preview-ready={atelier ? Boolean(ready) : undefined}
     data-engraving-diagnostic={process.env.NODE_ENV === "development" && engravingStatus?.status === "unavailable" ? engravingStatus.reason : undefined}
-    className={atelier ? previewFrame : studioStage}>
-    <div className={atelier ? cn(previewCanvas, full && "h-[calc(100dvh-4.5rem)]") : studioCanvas}>
-      {atelier && <div className="absolute inset-x-2 top-2 z-10 flex items-start justify-between gap-1 sm:inset-x-3 sm:top-3">
+    className={atelier ? cn(previewFrame, "flex flex-col fullscreen:h-dvh fullscreen:w-full fullscreen:rounded-none") : studioStage}>
+      {atelier && <div className="relative z-10 flex shrink-0 items-start justify-between gap-1 border-b border-white/12 px-2 py-1.5 sm:px-3">
         <div role="group" aria-label="Preview modes" className="flex flex-wrap gap-0.5 rounded-xl bg-(--luminous-midnight)/78 p-1 text-white">
           <button type="button" className={viewerButton} aria-pressed={!photoMode} onClick={() => setFittedView(undefined)}>
             <Box size={13} className="hidden min-[390px]:block" aria-hidden /> 3D View
           </button>
           {(["hand", "model"] as const).map((mode) => {
-            const available = calibration && (mode === "hand" || supportsOnModel(calibration));
+            const available = fittedSource && calibration && (mode === "hand" || supportsOnModel(calibration));
             return <button key={mode} type="button" className={viewerButton} aria-pressed={photoMode === mode}
               disabled={!available} aria-describedby={available ? undefined : "atelier-fitting-state"}
               onClick={() => setFittedView({ ringId, mode })}>{mode === "hand" ? "On Hand" : "On Model"}</button>;
           })}
         </div>
-        {canFullscreen && <button type="button" className={cn(viewerButton, "min-w-11 justify-center bg-(--luminous-midnight)/78 text-white")}
+        {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(viewerButton, "min-w-11 justify-center bg-(--luminous-midnight)/78 text-white")}
           aria-label={full ? "Exit fullscreen" : "Fullscreen"} onClick={toggleFullscreen}>
           {full ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
         </button>}
       </div>}
+    <div className={atelier ? full ? "relative min-h-0 min-w-0 flex-1" : previewCanvas : studioCanvas}>
       {loading || retrying || (!modelUrl && model.loading) ? <ModelPreviewSkeleton /> : modelFailed ?
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-5 text-center">
           <p role="status" className={atelier ? "text-sm text-white" : "text-sm text-shop-muted"}>The 3D preview could not load.</p>
@@ -207,7 +213,7 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
           </div>
           {!ready && <ModelPreviewSkeleton />}
         </RingCanvasErrorBoundary>}
-      {calibration && fittedView?.ringId === ringId && <div className="pointer-events-none absolute inset-0 z-5 [--pdp-ease:var(--luminous-ease)] [--pdp-ink:var(--luminous-ocean)] [--pdp-paper:var(--luminous-porcelain)] [--pdp-fit-control-height:44px] [--pdp-fit-header-offset:4rem] [&>div[data-shown=true]]:pointer-events-auto [&_[role=status]>button]:pointer-events-auto">
+      {calibration && fittedView?.ringId === ringId && <div className="pointer-events-none absolute inset-0 z-5 [--pdp-ease:var(--luminous-ease)] [--pdp-ink:var(--luminous-ocean)] [--pdp-paper:var(--luminous-porcelain)] [--pdp-fit-control-height:44px] [&>div[data-shown=true]]:pointer-events-auto [&_[role=status]>button]:pointer-events-auto">
         <OnHandStage name={name} calibration={calibration} mode={photoMode} source={fittedSource}
           fullscreen={full} onDisplayed={ignorePhotoReport} />
       </div>}
@@ -215,8 +221,8 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
     <StudioPreviewCaption title={name} ready={ready && !photoMode} autoRotate={autoRotate} atelier={atelier} hideControls={Boolean(photoMode)}
       onView={(action) => setCommand({ action })} onOrbit={() => setAutoRotate((value) => !value)} sectionHeading={sectionHeading}>
       {photoMode ? engraving ? "Catalog fitting · Engraving is shown in 3D View" : "Configured catalog fitting" : engravingAnchor === null ? "Base ring preview" : hint}
-      {atelier && (!calibration || !supportsOnModel(calibration)) && <span id="atelier-fitting-state" className="block">
-        {calibration ? "On Model is unavailable for this ring." : "Fitting preview unavailable for this configuration."}
+      {atelier && (!fittedSource || !calibration || !supportsOnModel(calibration)) && <span id="atelier-fitting-state" className="block">
+        {fittedSource ? "On Model is unavailable for this ring." : "Fitting preview unavailable for this configuration."}
         {!calibration && productHref?.startsWith("/collection/") && <> <Link href={productHref} className="underline">View product</Link></>}
       </span>}
     </StudioPreviewCaption>

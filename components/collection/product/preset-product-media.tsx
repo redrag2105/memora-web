@@ -10,7 +10,7 @@ import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleto
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
 import type { GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
 import { usePresetConfiguredImage, type PresetModel } from "./preset-configured-image";
-import { getOnHandCalibration, supportsOnModel, type FittedPhotoView } from "./on-hand-calibration";
+import { catalogFittingSource, getOnHandCalibration, supportsOnModel, type FittedPhotoView } from "./on-hand-calibration";
 import type { FittedPhotoMode } from "./on-hand-stage";
 import { reducedMotionQuery } from "@/lib/motion";
 import styles from "./preset-product.module.css";
@@ -129,11 +129,9 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
   const modelUrl = !failed && asset?.modelUrl ? asset.modelUrl : undefined;
   const calibration = getOnHandCalibration(onHandTemplate, asset?.modelUrl);
   const canShowPortrait = calibration && supportsOnModel(calibration);
-  const showFittedPhoto = Boolean(calibration && photoMode && displayedPhoto);
-  const fittedSource = calibration && asset?.modelUrl && onHandConfigurationReady ? {
-    key: JSON.stringify([asset.modelUrl, color, gemstones, asset.gemstoneAnchorMetadata]),
-    modelUrl: asset.modelUrl, metalColor: color, gemstones, anchors: asset.gemstoneAnchorMetadata,
-  } : undefined;
+  const fittedSource = catalogFittingSource(calibration, Boolean(onHandConfigurationReady), asset?.modelUrl,
+    color, gemstones, asset?.gemstoneAnchorMetadata);
+  const showFittedPhoto = Boolean(fittedSource && photoMode && displayedPhoto);
   const captureAsset = modelUrl && previewStarted ? asset : undefined;
   const front = usePresetConfiguredImage(captureAsset, color, gemstones, 180);
   const right = usePresetConfiguredImage(captureAsset, color, gemstones, 280, 90);
@@ -222,12 +220,12 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
         <button type="button" aria-pressed={isModel && !showFittedPhoto} aria-label="3D view" onClick={() => chooseView("model")}>
           <Box size={20} aria-hidden /> <span>3D</span>
         </button>
-        <button type="button" aria-pressed={showFittedPhoto && displayedPhoto === "hand"} aria-label="On Hand view"
+        <button type="button" disabled={!fittedSource} aria-pressed={showFittedPhoto && displayedPhoto === "hand"} aria-label="On Hand view"
           onPointerEnter={() => warmPlate("hand")} onFocus={() => warmPlate("hand")}
           onClick={() => setPhotoMode("hand")}>
           <Hand size={20} strokeWidth={1.55} aria-hidden /> <span>On Hand</span>
         </button>
-        {canShowPortrait && <button type="button" aria-pressed={showFittedPhoto && displayedPhoto === "model"}
+        {canShowPortrait && <button type="button" disabled={!fittedSource} aria-pressed={showFittedPhoto && displayedPhoto === "model"}
           aria-label="On Model view" onPointerEnter={() => warmPlate("female")} onFocus={() => warmPlate("female")}
           onClick={() => setPhotoMode("model")}>
           <UserRound size={20} strokeWidth={1.55} aria-hidden /> <span>On Model</span>

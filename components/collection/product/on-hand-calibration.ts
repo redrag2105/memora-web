@@ -1,5 +1,6 @@
 import type { FittedRingProjection } from "@/components/3d/ring-thumbnail-image";
 import type { storefrontTemplateCodeSchema } from "@/lib/catalog/public-catalog";
+import type { DesignThumbnailScene } from "@/lib/catalog/design-thumbnail-scene";
 
 export type PhotoPlate = {
   source: string; skinMask: string; width: number; height: number;
@@ -91,4 +92,14 @@ export function photoCalibration(calibration: OnHandCalibration, view: FittedPho
 export function getOnHandCalibration(templateId: string | undefined, modelUrl: string | undefined) {
   const fitting = templateId ? fittingByTemplate.get(templateId) : undefined;
   return fitting && fitting.modelUrl === modelUrl ? fitting.hand : undefined;
+}
+
+export function catalogFittingSource(calibration: OnHandCalibration | undefined, ready: boolean,
+  modelUrl: string | undefined, metalColor: string, gemstones?: readonly DesignThumbnailScene["gemstones"][number][],
+  anchors?: DesignThumbnailScene["anchors"]): DesignThumbnailScene | undefined {
+  if (!calibration || !ready || !modelUrl) return;
+  return {
+    key: JSON.stringify([modelUrl, metalColor, gemstones, anchors]),
+    modelUrl, metalColor, gemstones: [...(gemstones ?? [])], anchors,
+  };
 }

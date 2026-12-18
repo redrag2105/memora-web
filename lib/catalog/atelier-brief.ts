@@ -10,8 +10,9 @@ export const atelierTopics = {
 export const atelierBriefSchema = z.strictObject({
   prompt: z.string().max(1200),
   topic: z.enum(["engraving", "shape", "stone", "size"]).optional(),
+  customSize: z.string().max(32).optional(),
 });
 
 export type AtelierBrief = z.infer<typeof atelierBriefSchema>;
 export const emptyAtelierBrief: AtelierBrief = { prompt: "" };
-export const hasAtelierBrief = ({ prompt, topic }: AtelierBrief) => Boolean(prompt.trim() || topic);
+export const hasAtelierBrief = ({ prompt, topic, customSize }: AtelierBrief) => Boolean(prompt.trim() || topic || customSize);

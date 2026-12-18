@@ -66,7 +66,7 @@ export function StudioReview({ rings, busy, onEdit }: {
         { label: "Ring size", value: ring.size, step: "size" },
         { label: "Personalization", value: ring.packageLabel, step: "package" },
         { label: "Digital Memory", value: ring.breakdown && ring.memory === "Included" ? undefined : ring.memory, step: "package" },
-        { label: "Optional care", value: ring.care === "None" ? undefined : ring.care, step: "package" },
+        { label: "Saved care benefit", value: ring.care === "None" ? undefined : ring.care, step: "package" },
       ];
       const number = `Ring 0${index + 1}`;
       return <article key={ring.id} aria-label={`${number}, ${ring.name}`} className="py-4 first:pt-0 last:pb-0">
@@ -114,7 +114,7 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   const canPurchase = !blocker && !checkCart;
   return <section aria-label="Pricing and review" className="bg-white/65 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
     {review && !edit && <LunarOfferNote placement="studio" />}
-    <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <div className="flex min-h-8 flex-wrap items-baseline justify-between gap-2">
       <span className="text-xs font-semibold text-(--luminous-muted)">{customQuote ? "Estimated catalog price" : showTotal ? "Estimated total · both rings" : progress ? "Estimated price" : value !== undefined ? "Saved ring estimate" : "Estimated price"}</span>
       <strong aria-live="polite" className={cn("text-right tabular-nums", value === undefined ? "text-sm font-semibold"
         : "font-serif text-[1.75rem] leading-tight font-medium lining-nums")}>{status}</strong>

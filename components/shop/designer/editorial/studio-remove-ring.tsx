@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
-export type StudioRemoval = { id: string; number: number; name: string; saved: boolean };
+export type StudioRemoval = { id: string; number: number; name: string; saved: boolean; hasCreativeBrief?: boolean };
 
 export function StudioRemoveRing({ target, disabled, onClose, onConfirm, restoreFocus }: {
   target?: StudioRemoval;
@@ -16,7 +16,9 @@ export function StudioRemoveRing({ target, disabled, onClose, onConfirm, restore
       <DialogTitle className="font-serif text-2xl">Remove Ring 0{target?.number} from Studio?</DialogTitle>
       <p className="text-sm font-semibold">{target?.name}</p>
       <DialogDescription>{target?.saved ? "This ring will still be available in your cart."
-        : "The unsaved selections for this ring will be discarded. Your other ring will keep its selections."}</DialogDescription>
+        : "The unsaved selections for this ring will be discarded. Your other ring will keep its selections."}
+        {target?.hasCreativeBrief && " This also removes the private creative brief for this ring."}
+      </DialogDescription>
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="customer-secondary" size="customer" onClick={onClose}>Keep ring</Button>
         <Button type="button" variant="customer-destructive" size="customer" disabled={disabled || !target}

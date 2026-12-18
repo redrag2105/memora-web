@@ -22,6 +22,7 @@ import { estimateFirstDeposit } from "@/lib/catalog/cart-checkout-quote";
 import type { GemstoneChoice } from "@/lib/catalog/gemstone-selection";
 import { publicRingPackageNames, publicRingTemplateIdSchema, type PublicCatalogMaterial, type PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { presetMetalPreviewColor } from "@/lib/catalog/ring-model-options";
+import { PresetMaterialSwatch } from "./preset-material-swatch";
 import { orderRingThumbnailPath } from "@/lib/catalog/order-ring-thumbnail";
 import { compatiblePresetStone, presetStonesForVariant, presetVariant, type PresetCatalog, type PresetMaterial,
   type PresetVariant } from "@/lib/catalog/preset-configuration";
@@ -568,7 +569,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                 {catalog.materials.filter(({ id }) => catalog.variants.some(({ materialId }) => materialId === id)).map((option) => <button key={option.id} type="button" aria-pressed={option.id === material?.id}
                   disabled={!catalog.variants.some(({ materialId, inStock }) => materialId === option.id && inStock !== false)}
                   onClick={() => chooseMaterial(option)}>
-                  <i aria-hidden data-material={option.materialCode} style={{ color: presetMetalPreviewColor(option.name, option.materialCode) }} />
+                  <PresetMaterialSwatch name={option.name} code={option.materialCode} />
                   <span>{option.name}</span>
                 </button>)}
               </div>

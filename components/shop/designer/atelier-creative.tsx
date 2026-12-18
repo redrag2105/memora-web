@@ -1,43 +1,45 @@
 "use client";
 
 import Image from "next/image";
-import { ChevronDown, ImageIcon, LockKeyhole, Sparkles } from "lucide-react";
+import { ChevronDown, Gem, LockKeyhole, PencilLine, Ruler, Shapes, Sparkles } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { atelierTopics, type AtelierBrief } from "@/lib/catalog/atelier-brief";
 import { AtelierPanel, AtelierShell, previewCanvas, previewFrame } from "./atelier-shell";
 
 export function LockedPresetReference({ name, photos }: { name: string; photos: readonly string[] }) {
   const [missing, setMissing] = useState<string[]>([]);
+  const available = photos.slice(0, 3).filter((src) => !missing.includes(src));
   return <details open className="group/reference rounded-xl border border-ring-primary/12 bg-(--luminous-porcelain)/55">
     <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-bold [&::-webkit-details-marker]:hidden">
       Design reference <span className="flex items-center gap-1 text-xs font-medium text-(--luminous-muted)"><LockKeyhole size={12} aria-hidden /> Locked</span>
       <ChevronDown size={15} className="ml-auto transition-transform group-open/reference:rotate-180 motion-reduce:transition-none" aria-hidden />
     </summary>
     <div className="flex flex-wrap items-center gap-3 px-3 pb-3">
-      {photos.length > 0 && <ul className="flex flex-wrap gap-1.5">{photos.slice(0, 3).map((src, index) =>
+      {available.length > 0 && <ul className="flex flex-wrap gap-1.5">{available.map((src, index) =>
         <li key={src}><a href={src} target="_blank" rel="noreferrer" aria-label={`Open original catalog view ${index + 1} in a new tab`}
           className="block rounded-lg border border-ring-primary/10 bg-white">
-          {missing.includes(src) ? <span className="grid size-13 place-items-center text-(--luminous-muted)"><ImageIcon size={18} aria-hidden /></span>
-            : <Image src={src} alt="" width={58} height={58} className="size-13 rounded-lg object-contain"
-              onError={() => setMissing((previous) => [...previous, src])} />}
+          <Image src={src} unoptimized alt="" width={58} height={58} className="size-13 rounded-lg object-contain"
+            onError={() => setMissing((previous) => [...previous, src])} />
         </a></li>)}</ul>}
       <div className="min-w-28 flex-1">
         <p className="text-sm font-semibold">{name}</p>
-        <p className="text-xs text-(--luminous-muted)">{photos.length ? "Original catalog imagery" : "The original ring is shown in the Design Canvas."}</p>
+        <p className="text-xs text-(--luminous-muted)">{available.length ? "Original catalog imagery" : "See the original form in the Design Canvas."}</p>
       </div>
     </div>
   </details>;
 }
+
+const topicIcons = { engraving: PencilLine, shape: Shapes, stone: Gem, size: Ruler };
 
 export function AtelierCreative({ brief, onChange, reference, disabled, hidden }: {
   brief: AtelierBrief; onChange: (brief: AtelierBrief) => void; reference?: { name: string; photos: readonly string[] };
   disabled?: boolean; hidden?: boolean;
 }) {
   const prompt = useRef<HTMLTextAreaElement>(null);
-  return <AtelierPanel mode="customize" title={reference ? "Refine your design" : "Describe your design"} headingId="atelier-creative-title" hidden={hidden}>
+  return <AtelierPanel mode="customize" title={reference ? "Refine your design" : "Describe your design"} headingId="atelier-creative-title" hidden={hidden} editorial>
     <div className="grid gap-4">
       {reference && <LockedPresetReference {...reference} />}
-      <div aria-label="Design conversation" className="flex items-start gap-3 rounded-xl bg-(--luminous-glacier)/42 p-3.5">
+      <div aria-label="Design conversation" className="flex items-start gap-3 py-2">
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-(--luminous-ocean) text-(--luminous-solid-gold)"><Sparkles size={17} aria-hidden /></span>
         <div className="space-y-1 text-sm leading-relaxed">
           <p className="font-semibold">{reference ? "What would you change about this ring?" : "What would you like your ring to express?"}</p>
@@ -45,19 +47,27 @@ export function AtelierCreative({ brief, onChange, reference, disabled, hidden }
             : "Start with a shape, a memory, or a detail you want to carry with you."}</p>
         </div>
       </div>
-      <div>
-        <label htmlFor="atelier-prompt" className="mb-2 block text-sm font-bold">Design prompt</label>
+      <div className="rounded-xl border border-(--luminous-ocean)/18 bg-(--luminous-porcelain) p-2 focus-within:border-(--luminous-ocean)/55 sm:p-3">
+        {brief.customSize && <div className="flex flex-wrap items-center justify-between gap-2 px-2 text-xs text-(--luminous-muted)">
+          <span>Requested MEMORA size {brief.customSize} · Requires a custom quote</span>
+          <button type="button" className="min-h-11 underline underline-offset-4" disabled={disabled}
+            onClick={() => onChange({ ...brief, customSize: undefined })}>Remove size request</button>
+        </div>}
+        <label htmlFor="atelier-prompt" className="sr-only">Design prompt</label>
         <textarea ref={prompt} id="atelier-prompt" value={brief.prompt} maxLength={1200} disabled={disabled}
           aria-describedby="atelier-prompt-status" onChange={(event) => onChange({ ...brief, prompt: event.target.value })}
-          rows={4} className="block w-full resize-y rounded-xl border border-ring-primary/20 bg-white px-3 py-2.5 text-base leading-relaxed focus-visible:outline-ring-primary"
+          rows={4} className="block w-full resize-y rounded-lg bg-transparent px-2 py-1 text-base leading-relaxed focus-visible:outline-ring-primary"
           placeholder={brief.topic ? `Describe your preference for ${atelierTopics[brief.topic].toLowerCase()}…` : "Describe the details you have in mind…"} />
-        <p id="atelier-prompt-status" className="mt-2 text-xs leading-relaxed text-(--luminous-muted)">Saved as a private draft on this device. AI conversation and reference uploads aren’t available yet.</p>
+        <p id="atelier-prompt-status" className="mt-2 border-t border-ring-primary/10 px-2 pt-2 text-xs leading-relaxed text-(--luminous-muted)">Private draft on this device. AI conversation and uploads aren’t available yet.</p>
       </div>
-      <div role="group" aria-label="Design topics" className="flex flex-wrap gap-1.5">
-        {(Object.entries(atelierTopics) as [NonNullable<AtelierBrief["topic"]>, string][]).map(([key, label]) =>
+      <div role="group" aria-label="Design topics" className="grid grid-cols-2 gap-1.5">
+        {(Object.entries(atelierTopics) as [NonNullable<AtelierBrief["topic"]>, string][]).map(([key, label]) => {
+          const Icon = topicIcons[key];
+          return (
           <button key={key} type="button" disabled={disabled} aria-pressed={brief.topic === key}
-            className="min-h-11 rounded-lg border border-ring-primary/13 px-2.5 text-xs font-semibold transition-colors hover:bg-white aria-pressed:border-ring-primary aria-pressed:bg-(--luminous-glacier) motion-reduce:transition-none"
-            onClick={() => { onChange({ ...brief, topic: brief.topic === key ? undefined : key }); prompt.current?.focus({ preventScroll: true }); }}>{label}</button>)}
+            className="flex min-h-11 items-center gap-1.5 rounded-lg border border-ring-primary/13 px-2.5 text-left text-xs font-semibold transition-colors hover:bg-white aria-pressed:border-ring-primary aria-pressed:bg-(--luminous-glacier) motion-reduce:transition-none"
+            onClick={() => { onChange({ ...brief, topic: brief.topic === key ? undefined : key }); prompt.current?.focus({ preventScroll: true }); }}><Icon size={15} aria-hidden />{label}</button>);
+        })}
       </div>
     </div>
   </AtelierPanel>;

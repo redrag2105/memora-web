@@ -1,7 +1,7 @@
 import { CertifiedStonePicker } from "@/components/collection/certified-stone-picker";
 import { StudioOption, studioSelection } from "@/components/shop/designer/editorial/studio-controls";
 import { buttonVariants } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { gemstoneSwatchColor } from "@/lib/catalog/gemstone-preview";
 import type { StandardStoneOption } from "@/lib/catalog/public-catalog";
 import type { StudioDesignStone } from "@/lib/catalog/studio-draft";
 import type { CertifiedStoneView } from "@/lib/catalog/public-certified-stones";
@@ -14,11 +14,12 @@ const optionsNotice = "rounded-xl border border-ring-accent/50 bg-ring-accent/12
 export type StudioGemstoneCategory = "standard" | "certified";
 
 export function PublishedGemstonePanel({ templateId, variantId, pending, unavailable, retry, positions, position, category, selected,
-  selectedAtPosition, needsReview, quotePrice, changeMaterial, onSlot, onCategory, onStandard, onCertified, onRemove }: {
+  selectedAtPosition, needsReview, quotePrice, changeMaterial, onSlot, onCategory, onStandard, onCertified, onRemove, hasSettings }: {
   templateId: string;
   variantId: string;
   pending: boolean;
   unavailable: boolean;
+  hasSettings: boolean;
   retry: () => void;
   positions: StudioGemstonePosition[];
   position?: StudioGemstonePosition;
@@ -34,9 +35,8 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
   onCertified: (stone: CertifiedStoneView) => void;
   onRemove: (slot: number) => void;
 }) {
-  const hasStandard = positions.some((slot) => slot.standard.length);
-  const hasCertified = positions.some((slot) => slot.certified.length);
-  const browsing = hasCertified ? (hasStandard ? category ?? "standard" : "certified") : "standard";
+  const hasStandard = Boolean(position?.standard.length);
+  const hasCertified = Boolean(position?.certified.length);
   const standard = selectedAtPosition?.kind === "standard" ? selectedAtPosition : undefined;
   const certified = selectedAtPosition?.kind === "certified" ? selectedAtPosition : undefined;
   const usedCertificates = selected.flatMap(({ stone }) =>
@@ -49,11 +49,14 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
         : <p role="status" className="py-3 text-sm text-shop-muted">No certified gemstones for this position.</p>;
     }
     if (!slot.standard.length) return <p role="status" className="py-3 text-sm text-shop-muted">No standard gemstones for this position.</p>;
-    return <ul>
+    return <ul className="grid gap-1.5 sm:grid-cols-2">
       {slot.standard.map((option) => {
         const selected = standard?.optionId === option.optionId && standard.slotNumber === option.slotNumber;
         return <li key={option.optionId}>
-          <StudioOption selected={selected} disabled={option.inStock === false} onSelect={() => onStandard(option)}>
+          <StudioOption selected={selected} disabled={option.inStock === false} onSelect={() => onStandard(option)}
+            className="rounded-lg border border-ring-primary/12 px-2 aria-pressed:bg-(--luminous-glacier)">
+            <span aria-hidden className="size-5 shrink-0 rounded-full border border-ring-primary/15 bg-[radial-gradient(circle_at_30%_25%,white,currentColor_58%,var(--luminous-ocean))]"
+              style={{ color: gemstoneSwatchColor(option.color) ?? "var(--luminous-glacier)" }} />
             <span className="min-w-0 flex-1 wrap-anywhere font-medium">
               {option.name}
               {(option.shape || option.inStock === false) && <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs font-normal text-shop-muted">
@@ -99,19 +102,17 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
     </div> : <div className={optionsNotice}>
       <p role="alert" className="flex items-start gap-2 font-semibold"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />Gemstone options are temporarily unavailable.</p>
       <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })} onClick={retry}>Try again</button>
-    </div>) : !position ? <div className={optionsNotice}>
-      <p role="status" className="flex items-start gap-2 font-semibold"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />Gemstones are currently unavailable for this material.</p>
-      <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })} onClick={changeMaterial}>Change material</button>
-    </div> : hasStandard && hasCertified ? <Tabs value={browsing}
-      onValueChange={(value) => { if (value === "standard" || value === "certified") onCategory(value); }}>
-      <TabsList aria-label="Gemstone category" variant="line"
-        className="w-full justify-start gap-5 border-b border-ring-primary/15 p-0 group-data-horizontal/tabs:h-11">
-        {(["standard", "certified"] as const).map((tab) => <TabsTrigger key={tab} value={tab}
-          className="flex-none rounded-none px-2 capitalize text-shop-muted transition-colors group-data-horizontal/tabs:after:bottom-0 after:bg-ring-primary data-active:text-ring-primary motion-reduce:transition-none">{tab}</TabsTrigger>)}
-      </TabsList>
-      {(["standard", "certified"] as const).map((tab) => <TabsContent key={tab} value={tab} className="min-w-0 focus-visible:outline-2">
-        {browsing === tab && renderOptions(tab, position)}
-      </TabsContent>)}
-    </Tabs> : <section aria-label={`${browsing} gemstones`}>{renderOptions(browsing, position)}</section>}
+    </div>) : !position ? <div>
+      <p role="status" className="text-sm text-shop-muted">{hasSettings ? "No compatible gemstones for this material." : "This preset has no gemstone settings."}</p>
+      {hasSettings && <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })} onClick={changeMaterial}>Change material</button>}
+    </div> : <>
+      {position.required && !selectedAtPosition && <p role="status" className="text-sm text-shop-muted">Choose a gemstone for this required position.</p>}
+      {hasStandard && renderOptions("standard", position)}
+      {hasCertified && <details open={category === "certified" || !hasStandard}
+        onToggle={(event) => onCategory(event.currentTarget.open ? "certified" : "standard")}>
+        <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Certified gemstones</summary>
+        {(category === "certified" || !hasStandard) && renderOptions("certified", position)}
+      </details>}
+    </>}
   </div>;
 }

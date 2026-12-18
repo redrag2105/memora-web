@@ -1,10 +1,12 @@
 "use client";
 
 import { useLayoutEffect, useMemo, useState } from "react";
-import { StudioOption } from "@/components/shop/designer/editorial/studio-controls";
+import { PresetSizeWheel } from "./product/preset-size-wheel";
+import { PresetMaterialSwatch } from "./product/preset-material-swatch";
+import productStyles from "./product/preset-product.module.css";
 import { PublishedGemstonePanel, type StudioGemstoneCategory } from "@/components/shop/designer/panels/published-gemstone-panel";
 import { PublishedPersonalizationPanel } from "@/components/shop/designer/panels/published-options";
-import { PublishedSizePanel } from "@/components/shop/designer/panels/published-size-panel";
+
 import { isStudioSize, studioSizeNumber } from "@/lib/catalog/studio-size";
 import { studioGemstonePositions } from "@/lib/catalog/studio-gemstones";
 import type { GemstonePreview } from "@/lib/catalog/gemstone-preview";
@@ -17,7 +19,6 @@ import { retailCarePlanCode, retailCarePlanLabel } from "@/lib/catalog/retail-ca
 import { studioEstimateSchema, studioRingSchema, type StudioRing } from "@/lib/catalog/studio-retail";
 import { initialStudioConfiguration, initialStudioStones, restoredStudioStones, studioStoneChoices,
   type StudioConfigurationSnapshot, type StudioDesignStone } from "@/lib/catalog/studio-draft";
-import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
 import { studioPriceBreakdown, type PriceLine } from "@/lib/catalog/studio-pricing";
 import { parseStudioEngravingStyles, studioEngravingStyle, studioSampleResponse, type StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
 import type { EngravingExampleKind } from "@/lib/engraving-examples";
@@ -59,7 +60,7 @@ export type StudioRingProgress = {
   engraving?: StudioEngravingPreview;
 };
 
-export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, freshness, presetOrigin, onConfiguration, onChangeMaterial, onReviewGemstone }: {
+export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, freshness, onConfiguration, onChangeMaterial, onReviewGemstone, onCustomize }: {
   ringId: string;
   ring: StudioRing;
   step?: PublicRingStudioStep;
@@ -67,10 +68,10 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   seed?: CartDesignSeed;
   restored?: StudioConfigurationSnapshot;
   freshness?: string;
-  presetOrigin?: boolean;
   onConfiguration: (id: string, progress: StudioRingProgress) => void;
   onChangeMaterial: () => void;
   onReviewGemstone: () => void;
+  onCustomize?: (topic: "size" | "stone" | "engraving", customSize?: string) => void;
 }) {
   const { templateCode, templateId, variants, packages } = ring;
   const [initial] = useState(() => restored ?? initialStudioConfiguration(ring, seed));
@@ -81,7 +82,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const [browsingSlot, setBrowsingSlot] = useState(stones[0]?.slotNumber);
   const [browsingCategory, setBrowsingCategory] = useState<StudioGemstoneCategory>(stones[0]?.kind ?? "standard");
   const [adjustmentNote, setAdjustmentNote] = useState("");
-  const [includeCarePlan, setIncludeCarePlan] = useState(initial.includeCare);
+  const includeCarePlan = Boolean(seed?.carePlan);
   const [includeMemory, setIncludeMemory] = useState(initial.includeMemory);
   const [engravingCodes, setEngravingCodes] = useState<Partial<Record<EngravingExampleKind, string>>>(initial.styles);
   const engravingKind = personalizationPackage === "SOUNDWAVE" ? "soundwave" : personalizationPackage === "FINGERPRINT" ? "fingerprint" : undefined;
@@ -152,17 +153,14 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   });
   const canEstimate = !configurationIssue && !saved;
   const estimate = useCatalogRequest(canEstimate ? "/api/catalog/estimate" : undefined, JSON.stringify(request), 250, undefined, freshness);
-  // Package and care fees are keyed by code in Commerce. Quote their display prices against a stable configuration.
+  // Quote package fees against a stable configuration.
   const hasRequiredSlots = Boolean(catalog.requiredSlots?.length);
   const referenceVariant = hasRequiredSlots ? variant : variants.find(({ inStock }) => inStock !== false);
   const priceReference = { templateCode, templateId, variantId: referenceVariant?.id, targetSize: referenceVariant?.standardSize,
     ...(hasRequiredSlots && { gemstones: choices }) };
-  const priceEndpoint = !saved && step === "package" && referenceVariant && gemstoneCatalog === "ready" &&
+  const priceEndpoint = !saved && step && step !== "ready" && referenceVariant && gemstoneCatalog === "ready" &&
     (!hasRequiredSlots || (!missingRequired && !selectionNeedsReview)) ? "/api/catalog/estimate" : undefined;
-  const planResult = useCatalogRequest(priceEndpoint && packages.length ? priceEndpoint : undefined,
-    JSON.stringify({ ...priceReference, personalizationPackage: packages.includes("NONE") ? "NONE" : packages[0], maintenancePlan: retailCarePlanCode }));
   const quote = useMemo(() => studioEstimateSchema.safeParse(estimate.data).data, [estimate.data]);
-  const planUnpriced = (planResult.data as { code?: string } | undefined)?.code === "plan-unpriced";
   const selectedPlanUnpriced = includeCarePlan && (estimate.data as { code?: string } | undefined)?.code === "plan-unpriced";
   const fingerprintQuote = useCatalogRequest(packages.includes("FINGERPRINT") ? priceEndpoint : undefined,
     JSON.stringify({ ...priceReference, personalizationPackage: "FINGERPRINT" }));
@@ -185,9 +183,8 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   }
   const fingerprintPrice = packagePrice(fingerprintQuote, "FINGERPRINT");
   const soundWavePrice = packagePrice(soundWaveQuote, "SOUNDWAVE");
-  const planFee = (quoteMatches ? quote?.carePlan?.fee : undefined) ?? studioEstimateSchema.safeParse(planResult.data).data?.carePlan?.fee;
   const estimateError = estimate.error ?? (estimate.data !== undefined && !quoteMatches ? (selectedPlanUnpriced
-    ? "Remove the care plan to get a current estimate." : unavailable) : undefined);
+    ? "The saved care benefit could not be repriced. Review this item in your bag." : unavailable) : undefined);
   const issue = configurationIssue?.message ?? estimateError;
   const retryEstimate = estimateError && !selectedPlanUnpriced ? estimate.refresh : undefined;
   const memory = personalizationPackage && personalizationPackage !== "NONE" ? (includeMemory ? "Included" : "Declined") : undefined;
@@ -215,12 +212,10 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     const next = variants.find((item) => item.id === id);
     if (!next || next.inStock === false || id === variantId) return;
     const hasSize = isStudioSize(targetSize, next);
-    const requireSelection = presetOrigin || ring.defaultSize === null;
-    setAdjustmentNote(hasSize ? "" : requireSelection
-      ? targetSize ? `Size ${targetSize} is unavailable in this metal. Choose a replacement size.` : adjustmentNote
-      : `Size changed to ${next.standardSize} for this material.`);
+    setAdjustmentNote(hasSize ? "" : targetSize
+      ? `Size ${targetSize} is unavailable in this metal. Choose a replacement size.` : adjustmentNote);
     setVariantId(next.id);
-    if (!hasSize) setTargetSize(requireSelection ? "" : String(next.standardSize));
+    if (!hasSize) setTargetSize("");
   }
 
   function chooseStone(choice: DesignStone) {
@@ -238,24 +233,23 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
       This piece has no configurations available for online ordering.
     </p>;
   }
-  switch (step) {
+  function field(tool: Exclude<PublicRingStudioStep, "ready">) {
+    switch (tool) {
     case "material":
-      return <div role="group" aria-label="Choose material" className="grid gap-2">
-        {variants.map((option) => {
-          const variantLabel = variants.some((other) => other.id !== option.id && other.materialName === option.materialName)
-            ? `Standard size ${option.standardSize}, range ${option.minSize}–${option.maxSize}` : "";
-          return <StudioOption key={option.id} selected={option.id === variantId} disabled={option.inStock === false}
-            className="rounded-xl border border-ring-primary/15 px-3 aria-pressed:border-ring-primary aria-pressed:bg-(--luminous-glacier)"
-            onSelect={() => chooseVariant(option.id)}>
-            <span aria-hidden className="size-7 shrink-0 rounded-full border border-ring-primary/20 bg-(--metal-swatch)"
-              style={{ "--metal-swatch": metalPreviewColor(option.materialName) } as React.CSSProperties} />
-            <span className="min-w-0 wrap-anywhere">{option.materialName}
-              {(variantLabel || option.inStock === false) && <span className="block text-xs font-normal text-shop-muted">
-                {[variantLabel, option.inStock === false && "Out of stock"].filter(Boolean).join(" · ")}
-              </span>}
-            </span>
-          </StudioOption>;
-        })}
+      return <div>
+        <div role="group" aria-label="Choose material" className={productStyles.swatches}>
+          {variants.map((option) => {
+            const multiple = variants.some((other) => other.id !== option.id && other.materialName === option.materialName);
+            return <button key={option.id} type="button" aria-pressed={option.id === variantId} disabled={option.inStock === false}
+              onClick={() => chooseVariant(option.id)}>
+              <PresetMaterialSwatch name={option.materialName} code={option.materialCode} />
+              <span>{option.materialName}
+                {multiple && <small className="block">Sizes {option.minSize}–{option.maxSize} · Standard {option.standardSize}</small>}
+                {option.inStock === false && <small className="block">Out of stock</small>}
+              </span>
+            </button>;
+          })}
+        </div>
         {adjustmentNote && <p role="status" className="mt-3 text-sm text-shop-muted">{adjustmentNote}</p>}
         {configurationIssue?.step === "gemstone" && <div className="mt-3 space-y-1 border-t border-ring-primary/15 pt-3">
           <p role="status" className="text-sm text-shop-muted">{configurationIssue.message}</p>
@@ -264,10 +258,13 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
         {stockIssue && <p role="status" className="mt-2 text-sm text-red-800">{issue}</p>}
       </div>;
     case "size":
-      return <PublishedSizePanel value={targetSize} variant={variant} resizeFee={quoteMatches ? quote?.breakdown.resizeFee : undefined} updating={estimate.loading}
-        note={adjustmentNote} onChange={(value) => { setTargetSize(value); setAdjustmentNote(""); }} />;
+      return variant ? <PresetSizeWheel id="studio-field-size" value={targetSize} variant={variant} variants={[variant]}
+        issue={adjustmentNote || undefined} resizeFee={quoteMatches ? quote?.breakdown.resizeFee : undefined}
+        onChoose={(value) => { setTargetSize(value); setAdjustmentNote(""); }} onOutsideRange={onCustomize && ((size) => onCustomize("size", size))} />
+        : <p className="text-sm text-shop-muted">Choose a material to see its available sizes.</p>;
     case "gemstone":
       return <PublishedGemstonePanel templateId={templateId} variantId={variantId}
+        hasSettings={Boolean(catalog.standardStones?.length || catalog.certifiedSlots.length || catalog.requiredSlots?.length)}
         pending={gemstoneCatalog === "loading"} unavailable={gemstoneCatalog !== "ready"} retry={gemstoneRequest.refresh}
         positions={positions} position={position} category={browsingCategory}
         selected={selected} selectedAtPosition={selectedAtPosition} needsReview={selectionNeedsReview}
@@ -294,10 +291,30 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
           const selected = packages.find((item) => bioByPackage[item] === bio);
           if (selected) setPackage(selected);
         }}
-        memory={includeMemory} onMemory={setIncludeMemory} care={includeCarePlan} onCare={setIncludeCarePlan}
-        planFee={planFee} planLoading={planResult.loading} planUnpriced={planUnpriced}
-        retryPlan={planResult.error ? planResult.refresh : undefined} />;
-    case "ready":
-      return null;
+        memory={includeMemory} onMemory={setIncludeMemory} legacyCare={includeCarePlan ? retailCarePlanLabel : undefined} />;
+    }
   }
+  if (step === "ready") return null;
+
+  return <div className={`${productStyles.controlTokens} divide-y divide-ring-primary/12`}>
+    {!seed && initial.includeCare && <p role="status" className="pb-3 text-sm text-shop-muted">
+      The former polishing plan was removed from this draft. Review the updated estimate before purchasing.
+    </p>}
+    {([
+      ["material", "Material", materialName],
+      ["size", "Ring size", undefined],
+      ["gemstone", "Gemstone", undefined],
+      ["package", "Personalization", undefined],
+    ] as const).map(([tool, title, summary]) => <section key={tool} className="scroll-mt-4 py-4 first:pt-0" aria-label={title}>
+      {tool !== "size" && <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id={`studio-field-${tool}`} tabIndex={-1} className="text-sm font-bold">{title}</h3>
+        {summary && <span className="text-xs text-shop-muted">{summary}</span>}
+      </div>}
+      {field(tool)}
+      {onCustomize && tool !== "material" && <button type="button" className="min-h-11 text-xs font-semibold underline decoration-ring-primary/35 underline-offset-4"
+        onClick={() => onCustomize(tool === "gemstone" ? "stone" : tool === "package" ? "engraving" : "size")}>
+        {tool === "gemstone" ? "Explore custom stone placement" : tool === "package" ? "Explore text engraving" : "Request a custom size"}
+      </button>}
+    </section>)}
+  </div>;
 }

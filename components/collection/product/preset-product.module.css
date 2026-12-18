@@ -1,4 +1,4 @@
-.boutique {
+.boutique, .controlTokens {
   --pdp-ink: var(--luminous-ocean, #142b40);
   --pdp-paper: var(--luminous-porcelain);
   --pdp-muted: var(--luminous-muted, #475c70);
@@ -12,12 +12,14 @@
   --pdp-selected-surface: color-mix(in srgb, var(--pdp-ink) 7%, var(--pdp-paper));
   --pdp-benefit-surface: color-mix(in srgb, var(--luminous-solid-gold) 16%, var(--pdp-paper));
   --pdp-ease: var(--luminous-ease, ease-out);
+}
+.boutique {
   background: var(--pdp-paper);
   color: var(--pdp-ink);
   font-family: var(--luminous-sans);
   padding-top: var(--pdp-nav-dock, 4rem);
 }
-.boutique :is(a, button, input, select, summary, [tabindex]):focus-visible {
+:is(.boutique, .controlTokens) :is(a, button, input, select, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--luminous-lapis, #2149b5);
   outline-offset: 3px;
 }

@@ -10,12 +10,14 @@ import { formatVND } from "@/lib/formatters";
 import type { PresetVariant } from "@/lib/catalog/preset-configuration";
 import styles from "./preset-product.module.css";
 
+type SizeVariant = Pick<PresetVariant, "minSize" | "maxSize" | "standardSize">;
+
 const cell = 54;
 const settleMs = 130;
 
-export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee, onChoose, onEdit }: {
-  id: string; value: string; variants: PresetVariant[]; variant: PresetVariant; issue?: string;
-  resizeFee?: number; onChoose: (value: string) => void; onEdit: (editing: boolean) => void;
+export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee, onChoose, onEdit = () => {}, onOutsideRange }: {
+  id: string; value: string; variants: SizeVariant[]; variant: SizeVariant; issue?: string;
+  resizeFee?: number; onChoose: (value: string) => void; onEdit?: (editing: boolean) => void; onOutsideRange?: (size: string) => void;
 }) {
   const parsed = studioSizeNumber(value);
   const valid = isStudioSize(value, variant);
@@ -195,6 +197,11 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
       <button type="button" className={styles.wheelStep} disabled={editing || next >= options.length}
         aria-label="Increase size" onClick={() => commit(next)}><Plus size={17} aria-hidden /></button>
     </div>
+    {invalid && draft !== undefined && onOutsideRange && studioSizeNumber(draft) > 0 && <button type="button"
+      className="min-h-11 text-xs font-semibold underline underline-offset-4" onPointerDown={(event) => event.preventDefault()} onClick={() => {
+        onOutsideRange(String(studioSizeNumber(draft)));
+        finishEditing(false);
+      }}>Use size {draft} in a custom design</button>}
     <div className={styles.measurements}>
       {message ? <p className={styles.fieldError} role="status" id={issueId}><CircleAlert size={14} aria-hidden />{message}</p>
         : metrics ? <dl className={styles.wheelMetrics}>

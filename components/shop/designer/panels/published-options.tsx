@@ -1,13 +1,15 @@
-import { StudioOption, studioSelection } from "@/components/shop/designer/editorial/studio-controls";
+import { studioSelection } from "@/components/shop/designer/editorial/studio-controls";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BIO_OPTIONS, type BioOption } from "@/components/shop-3d/ring-studio-config";
-import { formatVND } from "@/lib/formatters";
-import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
+
+
 import type { StudioEngravingPreview, StudioEngravingStyle } from "@/lib/catalog/studio-engraving";
 import { StudioBenefitPreview } from "../studio-benefit-preview";
+import { AudioLines, CircleSlash, Fingerprint } from "lucide-react";
 
 const priceRail = "max-w-[52%] shrink-0 text-right text-sm font-medium text-ring-primary tabular-nums wrap-anywhere";
+const packageIcons = { none: CircleSlash, fingerprint: Fingerprint, soundwave: AudioLines };
 
 type EngravingSelectorProps = {
   preview: StudioEngravingPreview;
@@ -43,34 +45,34 @@ function EngravingSelector({ preview, styles, selected, select, retry, useDefaul
   </section>;
 }
 
-export function PublishedPersonalizationPanel({ value, allowed, prices, onPackage, memory, onMemory, care, onCare, planFee,
-  planLoading, planUnpriced, retryPlan, retryPrices, engraving }: {
+export function PublishedPersonalizationPanel({ value, allowed, prices, onPackage, memory, onMemory, legacyCare, retryPrices, engraving }: {
   value?: BioOption;
   allowed: BioOption[];
   prices: Partial<Record<BioOption, string>>;
   onPackage: (value: BioOption) => void;
   memory: boolean;
   onMemory: (value: boolean) => void;
-  care: boolean;
-  onCare: (value: boolean) => void;
-  planFee?: number;
-  planLoading: boolean;
-  planUnpriced: boolean;
-  retryPlan?: () => void;
+  legacyCare?: string;
   retryPrices?: () => void;
   engraving?: EngravingSelectorProps;
 }) {
   return <div className="space-y-3">
-    <div role="group" aria-label="Personalization package">
-      {BIO_OPTIONS.filter(({ id }) => allowed.includes(id)).map(({ id, label }) => <div key={id}>
-        <StudioOption selected={value === id} onSelect={() => onPackage(id)}>
-          <span className="min-w-0 flex-1 wrap-anywhere">{id === "fingerprint" ? "Fingerprint" : label}</span>
-          <span className={priceRail}>{prices[id] ?? "Price unavailable"}</span>
-        </StudioOption>
-        {id === engraving?.preview.kind && <EngravingSelector {...engraving} />}
-      </div>)}
-      {retryPrices && <button type="button" onClick={retryPrices} className={buttonVariants({ variant: "customer-tertiary", size: "customer" })}>Retry package prices</button>}
+    <div role="group" aria-label="Personalization package" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-1.5">
+      {BIO_OPTIONS.filter(({ id }) => allowed.includes(id)).map(({ id, label }) => {
+        const Icon = packageIcons[id];
+        return <button key={id} type="button" aria-pressed={value === id} onClick={() => onPackage(id)}
+          className="grid min-h-18 content-center gap-1 rounded-xl border border-ring-primary/14 px-2.5 py-2 text-left transition-colors hover:border-ring-primary/45 aria-pressed:border-ring-primary/55 aria-pressed:bg-(--luminous-glacier) motion-reduce:transition-none">
+          <Icon size={17} aria-hidden />
+          <span className="text-sm font-semibold">{id === "none" ? "No engraving" : id === "fingerprint" ? "Fingerprint" : label}</span>
+          <span className="text-xs text-shop-muted">{prices[id] ?? "Price unavailable"}</span>
+        </button>;
+      })}
     </div>
+    {retryPrices && <button type="button" onClick={retryPrices} className={buttonVariants({ variant: "customer-tertiary", size: "customer" })}>Retry package prices</button>}
+    {engraving && value === engraving.preview.kind && <details className="rounded-lg border border-ring-primary/12 px-2">
+      <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-semibold">Illustrative engraving styles</summary>
+      <EngravingSelector {...engraving} />
+    </details>}
     {(value === "fingerprint" || value === "soundwave") && <>
       <section aria-label="Included benefits" className="border-b border-ring-primary/15 px-2 pb-2">
         <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
@@ -82,19 +84,6 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
         <div className="flex flex-wrap gap-x-3 pl-7"><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
       </section>
     </>}
-    <section aria-label="Optional care" className="px-2">
-      <label className="flex min-h-11 items-center gap-3 text-sm has-[:enabled]:cursor-pointer">
-        <input type="checkbox" className="size-4 shrink-0 cursor-pointer accent-ring-primary disabled:cursor-default" checked={care}
-          disabled={!care && planFee === undefined} onChange={(event) => onCare(event.currentTarget.checked)} />
-        <span className="min-w-0 flex-1 font-medium">{retailCarePlanLabel}</span>
-        <span className={priceRail} role="status">{planFee !== undefined ? (planFee === 0 ? "Included" : `+${formatVND(planFee)}`)
-          : planLoading ? "Loading price…" : planUnpriced ? "Price not published" : "Price unavailable"}</span>
-      </label>
-      <details className="pl-7 text-sm">
-        <summary className="flex min-h-11 cursor-pointer items-center font-medium hover:text-shop-muted">Plan coverage</summary>
-        <p className="pb-2 text-shop-muted">Up to two services per 12 months, starting after handover.</p>
-      </details>
-      {retryPlan && <button type="button" onClick={retryPlan} className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })}>Retry plan price</button>}
-    </section>
+    {legacyCare && <p className="text-sm text-shop-muted">Saved cart benefit · {legacyCare}</p>}
   </div>;
 }
