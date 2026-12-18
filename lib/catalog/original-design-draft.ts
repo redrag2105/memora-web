@@ -1,0 +1,48 @@
+import { z } from "zod";
+import { atelierBriefSchema } from "./atelier-brief.ts";
+import { studioDraftLifetime } from "./studio-draft.ts";
+
+export const originalDesignId = z.uuid();
+const ownerId = z.string().regex(/^account-[a-f0-9]{64}$/);
+const originalDraft = z.strictObject({
+  title: z.string().max(90),
+  material: z.string().max(90),
+  gemstone: z.string().max(90),
+  profile: z.string().max(90),
+  brief: atelierBriefSchema,
+});
+const originalRecord = z.strictObject({
+  version: z.literal(1), origin: z.literal("CREATE_FROM_SCRATCH"), id: originalDesignId,
+  owner: ownerId, updatedAt: z.int().positive(), draft: originalDraft,
+});
+export type OriginalDesignDraft = z.infer<typeof originalDraft>;
+type OriginalDesignRecord = z.infer<typeof originalRecord>;
+const prefix = (owner: string) => `memora:studio-draft:${owner}:original:`;
+
+export function readOriginalDesign(storage: Storage, owner: string, id: string, now = Date.now()) {
+  const key = prefix(owner) + id;
+  const raw = storage.getItem(key);
+  if (!raw) return;
+  let data: unknown;
+  try { data = JSON.parse(raw); } catch { return; }
+  const result = originalRecord.safeParse(data).data;
+  if (result?.owner !== owner || result.id !== id || result.updatedAt > now || now - result.updatedAt >= studioDraftLifetime) return;
+  return result;
+}
+
+export function saveOriginalDesign(storage: Storage, owner: string, id: string, draft: OriginalDesignDraft, now = Date.now()) {
+  const record = originalRecord.parse({ version: 1, origin: "CREATE_FROM_SCRATCH", id, owner, updatedAt: now, draft });
+  storage.setItem(prefix(owner) + id, JSON.stringify(record));
+}
+
+export function listOriginalDesigns(storage: Storage, owner: string) {
+  const result: OriginalDesignRecord[] = [];
+  const ownerPrefix = prefix(owner);
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index);
+    if (!key?.startsWith(ownerPrefix)) continue;
+    const record = readOriginalDesign(storage, owner, key.slice(ownerPrefix.length));
+    if (record) result.push(record);
+  }
+  return result.sort((a, b) => b.updatedAt - a.updatedAt);
+}

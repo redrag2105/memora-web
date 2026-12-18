@@ -4,7 +4,7 @@ import { PublishedRingDesigner } from "@/components/shop/designer/published-ring
 import { CustomDesignAccess, PresetStudioResume } from "@/components/collection/product/custom-design-access";
 import { gemstoneLimit } from "@/lib/catalog/gemstone-selection";
 import {
-  publicCatalogMaterialCodeSchema, publicRingPackageSchema, publicRingTemplateIdSchema,
+  publicCatalogMaterialCodeSchema, publicRingGallery, publicRingPackageSchema, publicRingTemplateIdSchema,
 } from "@/lib/catalog/public-catalog";
 import { studioChapterSchema, type StudioRing } from "@/lib/catalog/studio-retail";
 import { loadPublishedCollectionPieceMaterial, loadPublishedRing, loadPublishedRingAsset, loadStudioRing } from "@/server/catalog/published-ring";
@@ -60,6 +60,7 @@ export default async function DesignProductPage({
   if (collection && collection.state !== "ready") notFound();
   const selectedMaterial = fromPreset ? collection?.material.materialCode : material ?? collection?.material.materialCode;
   const studioRing = await loadStudioRing(ring, chapter, selectedMaterial, { skipModel: true });
+  const photos = publicRingGallery(ring);
   if (handoff) {
     const { validated, issues, initialTool, size, pack } = await resolvePresetStudio(handoff, studioRing);
     const { intent, ...original } = handoff.source;
@@ -71,8 +72,8 @@ export default async function DesignProductPage({
       defaultPackage: pack ?? (handoff.source.package || handoff.invalid.includes("package") ? null : undefined),
       defaultSize: size ?? null, defaultStones: validated.stones, defaultMemory: validated.memory };
     return <CustomDesignAccess key={destination} destination={destination} returnHref={back}>
-      <PublishedRingDesigner initialRing={initialRing} collectionHref={back} backLabel={chapter ? "Back to product" : "Collection"}
-        presetHandoff={{ scope, initialTool, issues, carried: !issues.length &&
+      <PublishedRingDesigner initialRing={initialRing} collectionHref={back} backLabel={chapter ? "Back to product" : "Collection"} photos={photos}
+        presetHandoff={{ scope, initialTool, intent: handoff.source.intent, issues, carried: !issues.length &&
           (size !== undefined || Boolean(validated.stones.length) || Boolean(pack && pack !== "NONE")) }} />
     </CustomDesignAccess>;
   }
@@ -92,7 +93,7 @@ export default async function DesignProductPage({
   const unavailable = fromHandoff && (!chosen || chosen.inStock === false ||
     (query.package !== undefined && !studioRing.defaultPackage) || (query.stones !== undefined && !studioRing.defaultStones));
   const designKey = JSON.stringify([ring.id, material, chapter, variant, studioRing.defaultPackage, studioRing.defaultStones, studioRing.defaultSize, studioRing.defaultMemory, unavailable]);
-  return <PublishedRingDesigner key={designKey}
+  return <PublishedRingDesigner key={designKey} photos={photos}
     collectionHref={chapter ? `/collection/${chapter}#pieces` : "/collection"}
     initialRing={studioRing}
     handoffNotice={unavailable ? "Some selections are no longer available. Review the options before continuing." : undefined}

@@ -1,4 +1,5 @@
 import type { FittedRingProjection } from "@/components/3d/ring-thumbnail-image";
+import type { storefrontTemplateCodeSchema } from "@/lib/catalog/public-catalog";
 
 export type PhotoPlate = {
   source: string; skinMask: string; width: number; height: number;
@@ -51,9 +52,18 @@ function calibrateOnHand(version: string, boreDiameter: number, longestDimension
   };
 }
 
-// Both verified meshes have the bore along +Z and the ring face toward +Y.
-const barOnHand = calibrateOnHand("bar-hand-v3", 18, 22.15, -0.006);
-const signetClassicOnHand = calibrateOnHand("signet-002-hand-v1", 18, 22.7, -0.0154);
+// The published GLBs have the bore along +Z and the ring face toward +Y.
+const presetFittings = {
+  BAR_001_SW: { templateId: "044cd74f-3d57-46d6-8d6e-08ab9d674b0e", hand: calibrateOnHand("bar-hand-v3", 18, 22.15, -0.006) },
+  BYPASS_001_SW: { templateId: "41274f34-cbce-4ae4-8adc-c1ea0b67bf48", hand: calibrateOnHand("bypass-001-hand-v1", 18, 21.88, -0.0075) },
+  SIGNET_001_FP: { templateId: "9898929b-c9aa-4136-aecb-345098ee3d7c", hand: calibrateOnHand("signet-001-hand-v1", 18, 23.2, -0.0276) },
+  SIGNET_002_FP: { templateId: "d640d39d-c5d3-472c-9a25-b6119c662fd0", hand: calibrateOnHand("signet-002-hand-v1", 18, 22.7, -0.0154) },
+  SIGNET_003_FP: { templateId: "8ce54c55-a35b-4e12-9150-b8281d17c0fb", hand: calibrateOnHand("signet-003-hand-v1", 18, 21.85, 0.007) },
+} satisfies Record<(typeof storefrontTemplateCodeSchema.options)[number], { templateId: string; hand: OnHandCalibration }>;
+
+const fittingByTemplate = new Map(Object.entries(presetFittings).map(([code, { templateId, hand }]) => [
+  templateId, { modelUrl: `https://cdn.memora.style/models/${code}.glb`, hand },
+]));
 
 function calibratePortrait(hand: OnHandCalibration, portrait: PortraitModel): OnHandCalibration {
   const pose = portraitPlacement[portrait];
@@ -65,7 +75,7 @@ function calibratePortrait(hand: OnHandCalibration, portrait: PortraitModel): On
   };
 }
 
-const onModelCalibrations = new Map([barOnHand, signetClassicOnHand].map((hand) => [hand, {
+const onModelCalibrations = new Map(Object.values(presetFittings).map(({ hand }) => [hand, {
   female: calibratePortrait(hand, "female"), male: calibratePortrait(hand, "male"),
 }]));
 
@@ -79,10 +89,6 @@ export function photoCalibration(calibration: OnHandCalibration, view: FittedPho
 }
 
 export function getOnHandCalibration(templateId: string | undefined, modelUrl: string | undefined) {
-  if (templateId === "044cd74f-3d57-46d6-8d6e-08ab9d674b0e" && modelUrl === "https://cdn.memora.style/models/BAR_001_SW.glb") {
-    return barOnHand;
-  }
-  if (templateId === "d640d39d-c5d3-472c-9a25-b6119c662fd0" && modelUrl === "https://cdn.memora.style/models/SIGNET_002_FP.glb") {
-    return signetClassicOnHand;
-  }
+  const fitting = templateId ? fittingByTemplate.get(templateId) : undefined;
+  return fitting && fitting.modelUrl === modelUrl ? fitting.hand : undefined;
 }

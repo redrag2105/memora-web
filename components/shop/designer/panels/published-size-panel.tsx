@@ -37,7 +37,7 @@ export function PublishedSizePanel({ value, onChange, variant, resizeFee, updati
   const sizes = studioSizeShortcuts(variant);
   const smaller = valid ? sizes.findLast((candidate) => candidate < size) : undefined;
   const larger = valid ? sizes.find((candidate) => candidate > size) : undefined;
-  const validation = valid ? note : fixed ? `Select size ${minSize}.` : `Enter a size from ${minSize} to ${maxSize}.`;
+  const validation = note || (valid ? undefined : fixed ? `Select size ${minSize}.` : `Enter a size from ${minSize} to ${maxSize}.`);
   const fee = !valid ? "—" : size === variant.standardSize ? "Included" : updating ? "Updating…" : resizeFee === undefined ? "Price unavailable"
     : resizeFee === 0 ? "Included" : `+${formatVND(resizeFee)}`;
 

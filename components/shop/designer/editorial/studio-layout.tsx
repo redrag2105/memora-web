@@ -36,21 +36,24 @@ const viewControls = [
 ] as const;
 const viewControlClass = buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "border-customer-border/45 bg-customer-surface/65" });
 
-export function StudioPreviewCaption({ title, children, ready, autoRotate = false, onView, onOrbit, sectionHeading }: {
+export function StudioPreviewCaption({ title, children, ready, autoRotate = false, onView, onOrbit, sectionHeading, atelier, hideControls }: {
   title: ReactNode; children: ReactNode; ready?: boolean; autoRotate?: boolean;
   onView?: (action: (typeof viewControls)[number]["action"]) => void; onOrbit?: () => void;
   sectionHeading?: boolean;
+  atelier?: boolean;
+  hideControls?: boolean;
 }) {
   const Heading = sectionHeading ? "h2" : "h1";
-  return <figcaption className="shrink-0 px-4 pt-2 pb-4 text-center sm:px-6 min-[768px]:pb-7">
-    <Heading className="mx-auto max-w-[20ch] wrap-anywhere font-serif text-[clamp(1.6rem,2.55vw,3.35rem)] leading-[1.02]">{title}</Heading>
-    <div role="group" aria-label="3D view controls" className="mt-3 flex justify-center gap-1.5 sm:mt-4">
-      {viewControls.map(({ label, Icon, action }) => <button key={action} type="button" className={viewControlClass} disabled={!ready}
+  const viewButton = atelier ? cn(viewControlClass, "border-white/25 bg-white/9 text-white enabled:hover:bg-white/18") : viewControlClass;
+  return <figcaption className={atelier ? "flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-white/15 bg-(--luminous-midnight)/40 px-3 py-2 sm:px-4" : "shrink-0 px-4 pt-2 pb-4 text-center sm:px-6 min-[768px]:pb-7"}>
+    {!atelier && <Heading className="mx-auto max-w-[20ch] wrap-anywhere font-serif text-[clamp(1.6rem,2.55vw,3.35rem)] leading-[1.02]">{title}</Heading>}
+    {!hideControls && <div role="group" aria-label="3D view controls" className={atelier ? "flex gap-1" : "mt-3 flex justify-center gap-1.5 sm:mt-4"}>
+      {viewControls.map(({ label, Icon, action }) => <button key={action} type="button" className={viewButton} disabled={!ready}
         title={label} aria-label={label} onClick={() => onView?.(action)}><Icon size={17} aria-hidden /></button>)}
-      <button type="button" className={viewControlClass} disabled={!ready} aria-pressed={autoRotate} title="Auto-rotate" aria-label="Auto-rotate"
+      <button type="button" className={viewButton} disabled={!ready} aria-pressed={autoRotate} title="Auto-rotate" aria-label="Auto-rotate"
         onClick={onOrbit}><Orbit size={17} aria-hidden /></button>
-    </div>
-    <p role="status" className="mt-2 flex min-h-16 flex-col justify-center text-xs leading-4 text-shop-muted">{children}</p>
+    </div>}
+    <p role="status" className={atelier ? "max-w-48 text-xs leading-4 text-(--luminous-glacier)" : "mt-2 flex min-h-16 flex-col justify-center text-xs leading-4 text-shop-muted"}>{children}</p>
   </figcaption>;
 }
 

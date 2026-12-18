@@ -15,7 +15,7 @@ export function storefrontDestination(pathname: string) {
   if (path === "/orders" || path.startsWith("/orders/")) {
     return "/order-status";
   }
-  if (path === "/collection" || path === "/collection/catalog" || path === "/design/shared") return null;
+  if (path === "/collection" || path === "/collection/catalog" || path === "/design" || path === "/design/shared" || path === "/design/new") return null;
   if (path.startsWith("/collection/") && isCollectionChapter(path.slice("/collection/".length))) return null;
   const piece = /^\/collection\/([^/]+)\/([^/]+)$/.exec(path);
   if (piece && isCollectionChapter(piece[1]) && publicRingTemplateIdSchema.safeParse(piece[2]).success) return null;
@@ -25,6 +25,8 @@ export function storefrontDestination(pathname: string) {
   if (cartDesign && publicRingTemplateIdSchema.safeParse(cartDesign[1]).success) return null;
   const customReference = /^\/design\/custom\/([^/]+)$/.exec(path);
   if (customReference && publicRingTemplateIdSchema.safeParse(customReference[1]).success) return null;
+  const originalDesign = /^\/design\/new\/([^/]+)$/.exec(path);
+  if (originalDesign && orderIdSchema.safeParse(originalDesign[1]).success) return null;
   if (path === "/collection/guest-cart") return "/cart";
   return ["/collection", "/design", "/product", "/demo"].some((route) => path === route || path.startsWith(`${route}/`))
     ? "/collection"

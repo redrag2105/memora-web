@@ -7,8 +7,8 @@
   --pdp-glacier: var(--luminous-glacier, #dce5ed);
   --pdp-control: #fff;
   --pdp-surface: #f7f8f7;
-  --pdp-cta: #873438;
-  --pdp-cta-hover: #70282d;
+  --pdp-cta: var(--luminous-purchase);
+  --pdp-cta-hover: var(--luminous-purchase-hover);
   --pdp-selected-surface: color-mix(in srgb, var(--pdp-ink) 7%, var(--pdp-paper));
   --pdp-benefit-surface: color-mix(in srgb, var(--luminous-solid-gold) 16%, var(--pdp-paper));
   --pdp-ease: var(--luminous-ease, ease-out);

@@ -84,18 +84,18 @@ export function StudioResumeNotice({ busy, error, changedRevision, comparison, o
     if (!prefersReducedMotion()) gsap.from(notice.current, { opacity: 0, y: 4, duration: 0.24,
       ease: "power2.out", clearProps: "opacity,transform" });
   }, { scope: notice });
-  return <div ref={notice} className="mb-3 grid gap-1 border-y border-ring-primary/15 bg-ring-background-warm/50 px-3 py-2">
-    <h3 className="font-serif text-xl">{comparison ? "Choose your starting point" : "Resume your design?"}</h3>
+  return <div ref={notice} className="mb-4 grid gap-2 rounded-xl border border-ring-primary/13 bg-(--luminous-porcelain) px-3 py-3">
+    <h3 className="text-base font-bold">{comparison ? "Choose your starting point" : "Resume your design?"}</h3>
     <p className="text-sm leading-snug text-shop-muted">{changedRevision
       ? "Your cart design has changed. Review the current version before resuming the draft on this device."
       : comparison ? "The previous design will stay saved on this device." : "You have an unfinished draft on this device."}</p>
-    {comparison && <dl className="mb-2 grid gap-1 text-sm">
+    {comparison && <dl className="grid gap-2 border-y border-ring-primary/12 py-2 text-sm">
       <div><dt className="font-semibold">Current selection</dt><dd className="text-shop-muted">{comparison.current}</dd></div>
       <div><dt className="font-semibold">Previous design</dt><dd className="text-shop-muted">{comparison.previous}</dd></div>
     </dl>}
     {error && <p role="alert" className="text-sm text-customer-error">{error}</p>}
     <div className="flex flex-wrap items-center gap-2">
-      {comparison && <Button type="button" variant="editorial-ivory" size="customer" disabled={busy}
+      {comparison && <Button type="button" variant="customer-primary" size="customer" disabled={busy}
         onClick={onFresh}>Customize current selection</Button>}
       <Button type="button" variant={comparison ? "customer-secondary" : "editorial-ivory"} size="customer" pending={busy}
         pendingLabel="Checking…" onClick={onResume}>{comparison ? "Resume previous design" : "Resume"}</Button>

@@ -98,7 +98,7 @@
 .tools button:disabled { opacity: .48; }
 .note { position: absolute; bottom: 10px; left: 9px; max-width: min(42%, 24ch); padding: 5px 6px; border-radius: 5px; background: var(--hand-plate); font-size: .65rem; line-height: 1.25; }
 .modelSwitch {
-  position: absolute; z-index: 1; top: 8px; left: 8px; isolation: isolate;
+  position: absolute; z-index: 1; top: var(--pdp-fit-header-offset, 8px); left: 8px; isolation: isolate;
   display: grid; grid-template-columns: repeat(2, 1fr);
   padding: 3px; border-radius: 999px; background: var(--pdp-paper);
   font-size: .72rem; font-weight: 680;
@@ -109,11 +109,11 @@
   transition: translate 210ms var(--pdp-ease);
 }
 .modelSwitch[data-model="male"]::before { translate: 100% 0; }
-.modelSwitch button { min-width: 55px; height: 38px; padding-inline: 8px; border-radius: inherit; }
+.modelSwitch button { min-width: 55px; height: var(--pdp-fit-control-height, 38px); padding-inline: 8px; border-radius: inherit; }
 .modelSwitch button[aria-pressed="true"] { color: var(--pdp-paper); }
 .modelSwitch button:focus-visible { outline-offset: -2px; }
 .fallback {
-  position: absolute; z-index: 3; top: 10px; left: 10px; max-width: calc(100% - 20px);
+  position: absolute; z-index: 3; top: var(--pdp-fit-header-offset, 10px); left: 10px; max-width: calc(100% - 20px);
   padding: 6px 8px; border-radius: 8px; background: var(--pdp-paper); color: var(--pdp-ink); font-size: .78rem;
 }
 :is(.fallback, .note) button { min-height: 26px; padding-inline: 4px; font-weight: 700; text-decoration: underline; }
@@ -125,7 +125,7 @@
 @media (max-width: 767px) {
   .photoRoom { inset: 0 0 105px; }
   .modelSwitch { top: auto; bottom: 113px; padding: 2px; }
-  .modelSwitch button { min-width: 50px; height: 40px; }
+  .modelSwitch button { min-width: 50px; height: var(--pdp-fit-control-height, 40px); }
   .skinControl { inset: auto 9px 60px; flex-direction: row; gap: 6px; }
   .skinControl input { writing-mode: horizontal-tb; direction: ltr; flex: 1; min-width: 0; height: 44px; --skin-gradient: linear-gradient(90deg, #eed0b4, #bd805c 47%, #694335); }
   .skinControl input::-webkit-slider-runnable-track { width: 100%; height: 5px; }

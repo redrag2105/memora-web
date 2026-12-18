@@ -4,6 +4,7 @@ import { certifiedPricePair, distinctGemstoneChoices, gemstoneChoiceSchema, gems
 import { publicRingPackageSchema, storefrontTemplateCodeSchema } from "./public-catalog.ts";
 import { studioChapterSchema, type StudioRing } from "./studio-retail.ts";
 import { studioSizeInputPattern, studioSizeNumber } from "./studio-size.ts";
+import { atelierBriefSchema } from "./atelier-brief.ts";
 
 export const studioDraftLifetime = 7 * 24 * 60 * 60 * 1000;
 export const studioDraftStep = z.enum(["material", "gemstone", "size", "package", "ready"]);
@@ -30,7 +31,9 @@ const draftRing = z.discriminatedUnion("kind", [
 ]);
 export const studioWorkspace = z.strictObject({
   templateId: exactId,
+  creativeBrief: atelierBriefSchema.optional(),
   editing: z.strictObject({ draftId: exactId, revision: z.iso.datetime({ offset: true }) }).optional(),
+  confirmedHandoff: z.partialRecord(z.enum(["material", "size", "gemstone", "package"]), z.string().max(8500)).optional(),
   active: ringId,
   rings: z.array(draftRing).min(1).max(2),
 }).refine(({ active, rings, editing, templateId }) =>
@@ -150,7 +153,7 @@ export function studioConfigurationKey(snapshot: StudioConfigurationSnapshot, co
 }
 
 export function studioWorkspaceKey(workspace: StudioDraftWorkspace) {
-  return JSON.stringify([workspace.editing ?? null, workspace.active, workspace.rings.map((ring) => ring.kind === "cart"
+  return JSON.stringify([workspace.editing ?? null, workspace.confirmedHandoff ?? null, workspace.creativeBrief ?? null, workspace.active, workspace.rings.map((ring) => ring.kind === "cart"
     ? [ring.id, ring.draftId] : [ring.id, ring.templateId, ring.step, Boolean(ring.checkCart), studioConfigurationKey(ring.configuration)])]);
 }
 

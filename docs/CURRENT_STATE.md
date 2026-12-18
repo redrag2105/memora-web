@@ -1,5 +1,11 @@
 # Memora web handoff
 
+## Luminous Atelier V2 · Phase 01
+
+- The shopping Studio has Configure and Customize modes, a Navy canvas, locked catalog references and a Design Brief. The existing catalog configuration and renderer stay mounted as the mode changes.
+- `/design` opens the Studio entry. `/design/new` opens an independent original design and saves its private brief under the signed-in device draft scope. AI conversation, reference uploads, generation and custom quotations require later integration.
+- Preset pricing and cart eligibility use the existing estimate and commerce paths. The account gate, exact product return and existing cart revisions are preserved. [Phase 01 architecture and evidence](redesign/LUMINOUS_ATELIER_V2_PHASE_01.md)
+
 ## Product Detail to Studio · Phase 2
 
 - Studio uses a shared preset handoff with validated entry tools and an exact Back to product destination. A missing size stays unselected. Long sign-in destinations use an expiring reference in the same browser tab. The product selection and the Studio working draft have independent lifecycles.
@@ -50,7 +56,7 @@
 
 ## Product Detail On Hand pilot · 2026-12-18
 
-- On Hand is available in local development for the published Bar Ring Soundwave Edition. It uses a fixed studio-light hand plate, a masked tone slider and the configured catalog GLB. Production requires the explicit pilot flag. [Calibration, scope and verification](redesign/ON_HAND_PHASE_1.md)
+- On Hand and On Model are available in Product Detail and the shopping Studio for all five published ring presets. Availability follows the published template and matching GLB in both development and production. The Studio fitting previews render the configured metal and gemstones. Engraving remains visible in 3D View. [Calibration and verification](redesign/ON_MODEL_PHASE_2.md)
 
 ## Product Detail Shopping Experience V2 · 2026-12-17
 

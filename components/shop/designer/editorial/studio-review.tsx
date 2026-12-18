@@ -77,11 +77,11 @@ export function StudioReview({ rings, busy, onEdit }: {
             {estimateLabel(ring.estimate, ring.estimating)}
           </p>
         </div>}
-        <h3 className="wrap-anywhere font-serif text-2xl leading-tight">{ring.name}</h3>
+        <h3 className="wrap-anywhere text-lg leading-tight font-bold tracking-tight">{ring.name}</h3>
         {ring.locked && <p className="mt-1 text-sm text-shop-muted">Saved in cart</p>}
         <dl aria-label="Configuration summary" className="mt-2 mb-2">
           {rows.filter(({ label, value }) => value !== undefined || ["Material", "Gemstone", "Ring size", "Personalization"].includes(label))
-            .map(({ label, value, step }) => <div key={label} className="grid min-h-9 grid-cols-[minmax(0,.86fr)_minmax(0,1.14fr)_auto] items-center gap-x-2 text-sm">
+            .map(({ label, value, step }) => <div key={label} className="grid min-h-11 grid-cols-[minmax(0,.86fr)_minmax(0,1.14fr)_auto] items-center gap-x-2 border-b border-ring-primary/8 text-sm">
               <dt className="text-shop-muted">{label}</dt>
               <dd className="wrap-anywhere py-1 font-medium text-ring-primary">{value || "—"}</dd>
               {!ring.locked && <dd>
@@ -91,59 +91,47 @@ export function StudioReview({ rings, busy, onEdit }: {
               </dd>}
             </div>)}
         </dl>
-        {ring.breakdown && <StudioPriceBreakdown lines={ring.breakdown} initiallyOpen={!paired} />}
-        {paired && ring.issue && <p className="mt-2 text-sm text-red-800">{ring.issue}</p>}
+        {ring.breakdown && <StudioPriceBreakdown lines={ring.breakdown} initiallyOpen={false} />}
+        {ring.issue && <p className="mt-2 text-sm text-red-800">{ring.issue}</p>}
       </article>;
     })}
   </div>;
 }
 
-export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, savingEdit, quietBlocker,
-  previous, onNext, onBack, onPrimary, onAdd }: {
-  step: PublicRingStudioStep;
-  price?: number;
-  total?: number;
-  showTotal: boolean;
-  updatingTotal?: boolean;
-  progress?: StudioRingProgress;
-  busy: boolean;
-  blocker?: string;
-  checkCart: boolean;
-  actionLabel: string;
-  savingEdit?: boolean;
-  quietBlocker?: boolean;
-  previous: boolean;
-  onNext: () => void;
-  onBack: () => void;
-  onPrimary: () => void;
-  onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
+export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, edit, quietBlocker, customQuote,
+  onReview, onRepair, onPrimary, onAdd }: {
+  step: PublicRingStudioStep; price?: number; total?: number; showTotal: boolean; updatingTotal?: boolean;
+  progress?: StudioRingProgress; busy: boolean; blocker?: string; checkCart: boolean; actionLabel: string;
+  edit: boolean; quietBlocker?: boolean; customQuote?: string; onReview: () => void; onRepair?: () => void;
+  onPrimary: () => void; onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const review = step === "ready";
   const estimating = showTotal ? updatingTotal : progress?.estimating;
   const value = showTotal ? total : price;
-  const status = value !== undefined ? formatVND(value) : estimating ? "Updating estimate…" : progress?.estimateError ? "Price unavailable"
-    : progress?.configurationIssue?.priceLabel ?? "Complete configuration to see price";
-  return <div className="sticky bottom-0 z-10 shrink-0 border-t border-ring-primary/15 bg-ring-background px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-7 min-[768px]:[@media(min-height:560px)]:static min-[768px]:[@media(min-height:560px)]:bg-transparent xl:px-9">
-    {review && !savingEdit && <LunarOfferNote placement="studio" />}
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-      <span className="text-sm text-shop-muted">{showTotal ? "Estimated total · both rings" : "Estimated price"}</span>
-      <strong aria-live="polite" className={cn("text-right tabular-nums",
-        value === undefined ? "font-sans text-sm xl:text-base" : review ? "font-serif text-2xl xl:text-[1.75rem]" : "font-serif text-xl xl:text-2xl")}>
-        {status}
-      </strong>
+  const status = value !== undefined ? formatVND(value) : estimating ? "Updating estimate…"
+    : progress?.estimateError ? "Price unavailable" : progress?.configurationIssue?.priceLabel ?? "Estimate pending";
+  const error = review ? blocker : progress?.estimateError;
+  const canPurchase = !blocker && !checkCart;
+  return <section aria-label="Pricing and review" className="bg-white/65 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
+    {review && !edit && <LunarOfferNote placement="studio" />}
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <span className="text-xs font-semibold text-(--luminous-muted)">{customQuote ? "Estimated catalog price" : showTotal ? "Estimated total · both rings" : progress ? "Estimated price" : value !== undefined ? "Saved ring estimate" : "Estimated price"}</span>
+      <strong aria-live="polite" className={cn("text-right tabular-nums", value === undefined ? "text-sm font-semibold"
+        : "font-serif text-[1.75rem] leading-tight font-medium lining-nums")}>{status}</strong>
     </div>
-    {progress?.estimateError && !(review && blocker === progress.estimateError) && <p className="mt-1 text-xs text-red-800">{progress.estimateError}</p>}
-    {progress?.estimateError && progress.retryEstimate && <button type="button" disabled={busy || checkCart}
-      onClick={progress.retryEstimate} className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })}>Retry estimate</button>}
-    {review && blocker && !checkCart && <p id="studio-action-reason" role="status" className={cn("mt-1 text-xs leading-snug text-shop-muted", quietBlocker && "sr-only")}>{blocker}</p>}
-    <div className="mt-2.5 flex gap-2">
-      {!review && previous && <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onBack}>Back</Button>}
-      {review && onAdd && <Button type="button" variant="customer-secondary" size="customer" className="px-3" disabled={busy || Boolean(blocker) || checkCart}
-        aria-describedby={blocker || checkCart ? "studio-action-reason" : undefined} onClick={onAdd}>Add to cart</Button>}
-      <Button type="button" variant="customer-primary" size={review ? "customer-lg" : "customer"} className="min-w-0 flex-1 px-3"
-        disabled={busy || (review && (Boolean(blocker) || checkCart))} pending={review ? savingEdit : undefined} pendingLabel="Saving changes…"
-        aria-describedby={review && (blocker || checkCart) ? "studio-action-reason" : undefined}
-        onClick={review ? onPrimary : onNext}>{review ? actionLabel : "Continue"}</Button>
+    {customQuote && customQuote !== error && <p className="mt-2 text-xs leading-relaxed text-(--luminous-muted)">{customQuote}</p>}
+    {error && !checkCart && <p id="studio-action-reason" role="status" className={cn("mt-1.5 text-xs leading-relaxed text-(--luminous-muted)", quietBlocker && "sr-only")}>{error}</p>}
+    {progress?.estimateError && progress.retryEstimate && !review &&
+      <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={progress.retryEstimate}>Retry estimate</button>}
+    <div className="mt-2.5 flex flex-wrap gap-2">
+      {review && onAdd && canPurchase && <Button type="button" variant="customer-secondary" size="customer" disabled={busy} onClick={onAdd}>Add to bag</Button>}
+      {review && !canPurchase && onRepair && !checkCart && !quietBlocker
+        ? <Button type="button" variant="customer-primary" size="customer" className="min-w-0 flex-1" disabled={busy} onClick={onRepair}>Review selection</Button>
+        : <Button type="button" variant="customer-primary" size="customer" className={cn("min-w-0 flex-1",
+          review && !edit && "bg-(--luminous-purchase) enabled:hover:bg-(--luminous-purchase-hover)")}
+          disabled={busy || (review && !canPurchase)} pending={busy && review} pendingLabel={edit ? "Saving changes…" : "Updating bag…"}
+          aria-describedby={error && !checkCart ? "studio-action-reason" : undefined}
+          onClick={review ? onPrimary : onReview}>{review ? actionLabel : "Review design"}</Button>}
     </div>
-  </div>;
+  </section>;
 }

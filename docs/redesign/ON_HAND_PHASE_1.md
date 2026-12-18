@@ -2,7 +2,7 @@
 
 The pilot now includes the published [Signet Fingerprint Classic](http://localhost:5176/collection/aurelia/d640d39d-c5d3-472c-9a25-b6119c662fd0) alongside the Bar Ring. The Signet uses the verified `SIGNET_002_FP.glb` with its own normalized bore and vertical offset. Other presets still require individual calibration.
 
-The pilot runs on `dev` for the published [Memora Bar Ring – Soundwave Edition](http://localhost:5176/collection/aurelia/044cd74f-3d57-46d6-8d6e-08ab9d674b0e?package=NONE). Production builds keep the pilot disabled unless `MEMORA_ON_HAND_PILOT=true` on the server. The preset ID and the exact published model URL both have to match the calibration. The shopper can open On Hand as a guest.
+The pilot originally covered the published [Memora Bar Ring – Soundwave Edition](http://localhost:5176/collection/aurelia/044cd74f-3d57-46d6-8d6e-08ab9d674b0e?package=NONE). The calibrated preview now runs in development and production. The preset ID and the exact published model URL both have to match the calibration. The shopper can open On Hand as a guest.
 
 ## Source audit and implementation
 

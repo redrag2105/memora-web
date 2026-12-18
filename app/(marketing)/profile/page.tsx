@@ -11,7 +11,7 @@ import { publicRingPackageNames, publicRingPackageSchema } from "@/lib/catalog/p
 import { isProductDetailPath } from "@/lib/ui/storefront-navigation";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { PresetStudioSignInBack } from "@/components/collection/product/custom-design-access";
-import { presetProductHref, presetStudioPath, presetStudioReference, readPresetStudioHandoff } from "@/lib/catalog/preset-studio-handoff";
+import { presetProductHref, presetProductReference, presetStudioPath, presetStudioReference, readPresetStudioHandoff } from "@/lib/catalog/preset-studio-handoff";
 
 export const metadata: Metadata = { title: "My Memora" };
 export const dynamic = "force-dynamic";
@@ -32,7 +32,9 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const studioId = path && presetStudioPath.exec(path)?.[1];
   const source = studioId ? readPresetStudioHandoff(studioId, selection)?.source : undefined;
   const reference = studioId ? presetStudioReference(selection) : undefined;
+  const productReference = path && isProductDetailPath(path) ? presetProductReference(selection) : undefined;
   const signInBack = studioId && reference ? <PresetStudioSignInBack templateId={studioId} reference={reference} />
+    : path && productReference ? <PresetStudioSignInBack templateId={path.split("/")[3]} reference={productReference} productPath={path} />
     : source?.collection ? <StorefrontLink href={presetProductHref(source)}
       className="mt-3 inline-flex py-2 font-medium text-customer-ink underline underline-offset-4">Back to product</StorefrontLink> : undefined;
   return account

@@ -127,12 +127,12 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
   const [photoMode, setPhotoMode] = useState<FittedPhotoMode | null>();
   const [displayedPhoto, setDisplayedPhoto] = useState<FittedPhotoMode | null>(null);
   const modelUrl = !failed && asset?.modelUrl ? asset.modelUrl : undefined;
-  const calibration = getOnHandCalibration(onHandTemplate, modelUrl);
+  const calibration = getOnHandCalibration(onHandTemplate, asset?.modelUrl);
   const canShowPortrait = calibration && supportsOnModel(calibration);
   const showFittedPhoto = Boolean(calibration && photoMode && displayedPhoto);
-  const fittedSource = calibration && modelUrl && onHandConfigurationReady ? {
-    key: JSON.stringify([modelUrl, color, gemstones, asset?.gemstoneAnchorMetadata]),
-    modelUrl, metalColor: color, gemstones, anchors: asset?.gemstoneAnchorMetadata,
+  const fittedSource = calibration && asset?.modelUrl && onHandConfigurationReady ? {
+    key: JSON.stringify([asset.modelUrl, color, gemstones, asset.gemstoneAnchorMetadata]),
+    modelUrl: asset.modelUrl, metalColor: color, gemstones, anchors: asset.gemstoneAnchorMetadata,
   } : undefined;
   const captureAsset = modelUrl && previewStarted ? asset : undefined;
   const front = usePresetConfiguredImage(captureAsset, color, gemstones, 180);

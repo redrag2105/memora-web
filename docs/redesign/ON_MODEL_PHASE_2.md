@@ -32,7 +32,8 @@ An 18 mm bore normalized against the 22.15 mm Bar GLB determines the projection 
 - Gallery and shared controls are in `preset-product-media.tsx`, `preset-product.module.css`, `on-hand-stage.tsx` and `on-hand-stage.module.css`.
 - Plate metadata, calibration and processing are in `on-hand-calibration.ts` and `on-hand-skin.ts`. The two WebPs and two masks are in `public/image/on-model/`.
 - The existing fitted snapshot path adds portrait lighting in `public-ring-canvas.tsx` and `ring-thumbnail-image.ts`.
-- Bar Ring and Signet Fingerprint Classic support On Model. Each portrait uses the matching GLB's normalized bore and offset. The feature inherits the On Hand pilot gate, with development enabled by default. The photos provide an approximate visual preview. [Signet desktop](../../coverage/on-hand/signet-on-model-1440.png) · [Signet mobile](../../coverage/on-hand/signet-on-model-390.png)
+- All five published ring presets support On Hand and On Model. Product Detail and the shopping Studio share the calibration in development and production. Each calibration matches the exact template and published GLB. The registry is checked against the storefront template codes at compile time. The photos provide an approximate visual preview. [Signet desktop](../../coverage/on-hand/signet-on-model-1440.png) · [Signet mobile](../../coverage/on-hand/signet-on-model-390.png)
+- Edge rendered both fitting modes for every published preset on Product Detail and in Studio. Ring size and empty gemstone seats can remain unselected while previewing the base ring. [Bypass in Studio](../../coverage/on-hand/presets-BYPASS_001_SW-studio-model.png) · [Signet Fingerprint & Gemstone in Studio](../../coverage/on-hand/presets-SIGNET_001_FP-studio-hand.png) · [Geometric Signet in Aurelia](../../coverage/on-hand/geometric-aurelia-model-product.png)
 
 ## Rendered evidence
 

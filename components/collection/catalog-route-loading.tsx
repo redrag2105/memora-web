@@ -3,12 +3,11 @@
 import { usePathname } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { StorefrontLink } from "@/components/ui/storefront-link";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCollectionChapterById } from "./collection-data";
-import { StudioConfiguration, StudioHeader, StudioPreviewCaption, studioActionsFrame, studioCanvas, studioGrid, studioStage, studioViewport, studioWorkspace } from "@/components/shop/designer/editorial/studio-layout";
-import { StudioNavigation } from "@/components/shop/designer/editorial/studio-navigation";
+import { AtelierLoading } from "@/components/shop/designer/atelier-shell";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { DesignsReserve, Salon } from "./collection-exhibition";
 import { PublicRingPreviewLoading } from "./public-ring-preview";
@@ -28,7 +27,7 @@ export function CatalogRouteLoading({ page, path, studioCollection, studioFrom }
   const action = buttonVariants({ variant: "customer-tertiary", size: "customer" });
   if (page === "studio") {
     const studioChapter = studioCollection ? getCollectionChapterById(studioCollection) : undefined;
-    return <StudioRouteLoading editing={editing} back={editing ? studioCartEditBack(studioFrom) : {
+    return <AtelierLoading back={editing ? studioCartEditBack(studioFrom) : {
       href: studioChapter ? `/collection/${studioChapter.id}#pieces` : "/collection", label: "Collection",
     }} />;
   }
@@ -66,35 +65,4 @@ export function CatalogRouteLoading({ page, path, studioCollection, studioFrom }
       </section>
     </main>
   );
-}
-
-function StudioRouteLoading({ editing, back }: { editing: boolean; back: { href: string; label: string } }) {
-  return <main data-catalog-loading="studio" className={cn("studio-interactive flex flex-col bg-ring-background text-ring-primary", studioViewport)}>
-    <StudioHeader back={back}
-      cart="/cart" count={0} activeId="ring" busy showRings={!editing} loading rings={[{ id: "ring", name: "", status: "", saved: false }]} />
-    <div className={cn("flex-1", studioGrid, studioWorkspace)}>
-      <StudioNavigation current="material" locked={false} busy />
-      <figure className={studioStage}>
-        <div className={studioCanvas}><ModelPreviewSkeleton /></div>
-        <StudioPreviewCaption title={<span data-loading-region className="grid justify-items-center gap-[.28em] py-[.12em]">
-          <Skeleton className="h-[.73em] w-4/5 rounded-full" />
-          <Skeleton className="h-[.73em] w-3/5 rounded-full" />
-        </span>}>Base ring preview</StudioPreviewCaption>
-      </figure>
-      <StudioConfiguration step="material" ringId="ring" loading actions={<div className={studioActionsFrame}>
-        <div className="flex min-h-7 items-center justify-between gap-3">
-          <span className="text-sm text-shop-muted">Estimated price</span>
-          <Skeleton className="h-5 w-22 rounded-full" />
-        </div>
-        <Button disabled variant="customer-primary" size="customer" className="mt-2.5 w-full">Continue</Button>
-      </div>}>
-        <div data-loading-region aria-hidden className="border-t border-ring-primary/15">
-          {[1, 2, 3, 4, 5].map((row) => <div key={row} className="flex min-h-[3.25rem] items-center gap-3 rounded-b-lg border-b border-ring-primary/15 px-2 xl:min-h-13">
-            <Skeleton className="size-7 shrink-0 rounded-full" />
-            <Skeleton className={cn("h-3.5 rounded-full", row % 2 === 0 ? "w-26" : "w-32")} />
-          </div>)}
-        </div>
-      </StudioConfiguration>
-    </div>
-  </main>;
 }

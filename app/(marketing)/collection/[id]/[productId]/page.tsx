@@ -103,7 +103,6 @@ export default async function CollectionProductDetailRoute({
     model={model}
     siblings={products.filter(({ id }) => id !== ring.id)}
     catalog={catalog}
-    onHandPilot={process.env.NODE_ENV === "development" || process.env.MEMORA_ON_HAND_PILOT === "true"}
     contact={contact}
     lifetimeCarePublished={process.env.MEMORA_RING_CARE_POLICY_VERSION === "lifetime-care-six-months-v1"}
     preferredMaterial={requested ?? collection.material.materialCode}

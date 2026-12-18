@@ -8,9 +8,11 @@ import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { presetProductHref, presetStudioPath, presetStudioSignInLimit, readPresetStudioHandoff } from "@/lib/catalog/preset-studio-handoff";
 import { readPresetStudioSignIn, storePresetStudioSignIn } from "@/lib/catalog/preset-studio-session";
 import { StudioOwnerContext, useStudioOwner } from "@/components/shop/designer/use-studio-owner";
+import { AtelierLoading } from "@/components/shop/designer/atelier-shell";
+import { OriginalDesignLoading } from "@/components/shop/designer/atelier-creative";
 import styles from "./preset-product.module.css";
 
-export function CustomDesignAccess({ destination, returnHref, children }: { destination: string; returnHref?: string; children: ReactNode }) {
+export function CustomDesignAccess({ destination, returnHref, children, original }: { destination: string; returnHref?: string; children: ReactNode; original?: boolean }) {
   const router = useRouter();
   const session = useStudioOwner(true);
   const { owner, failed, checking, retry } = session;
@@ -35,7 +37,15 @@ export function CustomDesignAccess({ destination, returnHref, children }: { dest
     {owner?.accountId && <StudioOwnerContext.Provider value={session}>
       <div className={showContent ? "contents" : "hidden"} inert={!showContent}>{children}</div>
     </StudioOwnerContext.Provider>}
-    {!showContent && <main className={`${styles.boutique} ${styles.referencePage}`}>
+    {!showContent && presetStudioPath.test(destination.split("?", 1)[0]) && <AtelierLoading
+      back={{ href: returnHref ?? "/collection", label: returnHref ? "Back to product" : "Collection" }}
+      message={handoffFailed ? "This tab couldn’t keep your setup through sign-in." : failed ? "Your account couldn’t be checked." : "Checking your account…"}
+      actions={failed || handoffFailed ? <Button type="button" size="customer" variant="customer-secondary" className="mt-3"
+        onClick={() => { setHandoffFailed(false); retry(); }}>Try again</Button> : undefined} />}
+    {!showContent && original && <OriginalDesignLoading message={failed ? "Your account couldn’t be checked." : "Checking your account…"}>
+      {failed && <Button type="button" className="mt-3" size="customer" variant="customer-secondary" onClick={retry}>Try again</Button>}
+    </OriginalDesignLoading>}
+    {!showContent && !original && !presetStudioPath.test(destination.split("?", 1)[0]) && <main className={`${styles.boutique} ${styles.referencePage}`}>
     <div className={styles.referenceInner}>
       {!failed && !handoffFailed ? <p role="status">Checking your account…</p> : <>
         <p role="alert">{handoffFailed
@@ -62,27 +72,25 @@ export function PresetStudioResume({ templateId, reference }: { templateId: stri
     });
     return () => cancelAnimationFrame(frame);
   }, [templateId, reference, router]);
-  return <main className={`${styles.boutique} ${styles.referencePage}`}>
-    <div className={styles.referenceInner}>
-      {expired ? <><p role="alert">This Studio link expired or belongs to another tab.</p>
-        <Link href="/collection" className="underline">Back to collections</Link></> : <p role="status">Opening your ring in Studio…</p>}
-    </div>
-  </main>;
+  return <AtelierLoading back={{ href: "/collection", label: "Collection" }}
+    message={expired ? "This Studio link expired or belongs to another tab." : "Opening your ring in Studio…"}
+    actions={expired ? <Link href="/collection" className="mt-3 inline-flex min-h-11 items-center underline">Back to collections</Link> : undefined} />;
 }
 
-export function PresetStudioSignInBack({ templateId, reference }: { templateId: string; reference: string }) {
+export function PresetStudioSignInBack({ templateId, reference, productPath }: { templateId: string; reference: string; productPath?: string }) {
   const [href, setHref] = useState<string>();
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       try {
-        const destination = readPresetStudioSignIn(sessionStorage, templateId, reference);
+        const destination = readPresetStudioSignIn(sessionStorage, templateId, reference, Date.now(), productPath);
         if (!destination) return;
+        if (productPath) { setHref(destination); return; }
         const source = readPresetStudioHandoff(templateId, new URL(destination, location.origin).searchParams)?.source;
         if (source) setHref(presetProductHref(source));
       } catch { /* The tab history remains available when storage is blocked. */ }
     });
     return () => cancelAnimationFrame(frame);
-  }, [templateId, reference]);
+  }, [templateId, reference, productPath]);
   return href ? <Link href={href} className="mt-3 inline-flex py-2 font-medium text-customer-ink underline underline-offset-4">
     Back to product
   </Link> : null;

@@ -1,5 +1,9 @@
 # Renaissance milestone QA
 
+## Luminous Atelier V2 · Phase 01
+
+Edge rendered both design origins at the seven specified viewport sizes with reduced motion and checked the 320 and 390 px prompt using touch emulation. The full 604-test run and the targeted 14-test rerun cover the preset handoff, account destination, original draft scope and expiration. [Phase 01 architecture and verification](LUMINOUS_ATELIER_V2_PHASE_01.md)
+
 ## On Hand and On Model skin tone
 
 - Edge rendered the three existing photographs from the public Bar Ring PDP at 1440 × 900, 390 × 844 and 320 × 844 px. The comparison sheets show all seven anchors before and after. The final review inspected pores, knuckles, nail beds, finger gaps, hairline, eyes and lips at original size and at the viewer's zoom and fullscreen settings. The revised hand matte excludes the warm cast shadow between the fingers and beneath the thumb. [Before](../../coverage/skin-tone/browser-before.png) · [After](../../coverage/skin-tone/browser-after.png) · [Masks and details](../../coverage/skin-tone/mask-boundary-review.png) · [Fullscreen](../../coverage/skin-tone/fullscreen-comparison.png)

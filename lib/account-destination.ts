@@ -1,4 +1,4 @@
-import { presetStudioPath, presetStudioSignInLimit, safePresetStudioDestination } from "./catalog/preset-studio-handoff.ts";
+import { presetStudioPath, presetStudioSignInLimit, safePresetProductDestination, safePresetStudioDestination } from "./catalog/preset-studio-handoff.ts";
 
 const routes = new Map<string, readonly string[]>([
   ["/cart", ["ring"]],
@@ -26,6 +26,9 @@ export function accountDestination(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > 512 || !value.startsWith("/") || /[^!-~]|[\\#]/.test(value)) return;
   const question = value.indexOf("?");
   const pathname = question === -1 ? value : value.slice(0, question);
+  if (/^\/design\/new\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(pathname)) {
+    return question === -1 ? pathname.toLowerCase() : undefined;
+  }
   if (pathname === "/profile/guest-orders") {
     const target = new URLSearchParams(question === -1 ? "" : value.slice(question + 1)).getAll("next");
     if (target.length > 1) return;
@@ -37,6 +40,7 @@ export function accountDestination(value: unknown): string | undefined {
     const destination = safePresetStudioDestination(value, { reference: true });
     return destination && destination.length <= presetStudioSignInLimit ? destination : undefined;
   }
+  if (pathname.startsWith("/collection/")) return safePresetProductDestination(value, true);
   const preset = presetPath.test(pathname);
   const queryKeys = (preset ? Object.keys(presetFields).filter((field) => field !== "preset") : routes.get(pathname))
     ?? (/^\/orders\/[\da-f-]{36}\/personalize$/i.test(pathname) ? ["ring", "version"] : undefined)

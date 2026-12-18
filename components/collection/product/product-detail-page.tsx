@@ -30,7 +30,8 @@ import { cartCheckoutHref, studioCartHref, studioChapterSchema, studioRingSchema
 import { presetCheckoutDraftParam, rememberPresetCheckout } from "@/lib/catalog/preset-checkout-return";
 import { isStudioSize, studioSizeNumber } from "@/lib/catalog/studio-size";
 import { formatVND } from "@/lib/formatters";
-import { presetProductHref, presetSelectionParams, presetStudioHref, readPresetStudioHandoff, type PresetStudioHandoff } from "@/lib/catalog/preset-studio-handoff";
+import { presetProductHref, presetProductReference, presetSelectionParams, presetStudioHref, presetStudioSignInLimit, readPresetStudioHandoff, type PresetStudioHandoff } from "@/lib/catalog/preset-studio-handoff";
+import { readPresetStudioSignIn, storePresetStudioSignIn } from "@/lib/catalog/preset-studio-session";
 import { reportQuoteTiming } from "@/lib/catalog/quote-timing";
 import { ProductDetailNotes, type RelatedPreset } from "./product-detail-notes";
 import { PresetProductMedia, type PresetModel } from "./preset-product-media";
@@ -157,12 +158,11 @@ function StoneSwatch({ group, name, shape, color, selected, unavailable, issueId
   </label>;
 }
 
-export function ProductDetailPage({ slide, product, siblings, model, catalog, preferredMaterial, lifetimeCarePublished, contact, onHandPilot }: {
+export function ProductDetailPage({ slide, product, siblings, model, catalog, preferredMaterial, lifetimeCarePublished, contact }: {
   slide: CollectionSlide; product: CollectionProduct; siblings: RelatedPreset[]; model: Promise<PresetModel | undefined>;
   catalog: PresetCatalog; preferredMaterial?: PublicCatalogMaterial["materialCode"];
   lifetimeCarePublished: boolean;
   contact?: PresetContactChannels;
-  onHandPilot?: boolean;
 }) {
   const router = useRouter();
   const search = useSearchParams();
@@ -237,6 +237,23 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   }, [catalog, preferredMaterial, cancelQuoteIntent]);
   const [notice, setNotice] = useState("");
   const [purchase, setPurchase] = useState<PurchaseIssue>();
+  const signInReturn = presetProductReference(search);
+  useEffect(() => {
+    if (!signInReturn) return;
+    const frame = requestAnimationFrame(() => {
+      let destination: string | undefined;
+      try { destination = readPresetStudioSignIn(sessionStorage, product.id, signInReturn, Date.now(), location.pathname); }
+      catch { /* The existing product remains available. */ }
+      if (destination) {
+        setConfiguration(readConfiguration(catalog, new URL(destination, location.origin).searchParams, preferredMaterial));
+        history.replaceState(null, "", destination);
+      } else {
+        setPurchase({ text: "This sign-in link expired or belongs to another tab. Review your ring before continuing." });
+        history.replaceState(null, "", location.pathname);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [catalog, preferredMaterial, product.id, signInReturn]);
   const [pending, setPending] = useState<PurchaseMode>();
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [consultationOpen, setConsultationOpen] = useState(false);
@@ -350,7 +367,13 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const collectionLabel = /\bcollection$/i.test(slide.title) ? slide.title : `${slide.title} Collection`;
 
   function signInToPreset() {
-    return accountSignInHref(presetProductHref(preset));
+    const destination = presetProductHref(preset);
+    if (destination.length <= presetStudioSignInLimit) return accountSignInHref(destination);
+    let short: string | undefined;
+    try { short = storePresetStudioSignIn(sessionStorage, destination, crypto.randomUUID()); }
+    catch { /* Keep this page and its current configuration available. */ }
+    if (short) return accountSignInHref(short);
+    setPurchase({ text: "This tab could not keep the full configuration through sign-in. Keep this page open and allow browser storage to continue." });
   }
 
   function remember(next: Configuration) {
@@ -415,6 +438,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     }
     if (signInRequired) {
       const href = signInToPreset();
+      if (!href) return;
       if (navigate) navigate(href); else router.push(href);
       return;
     }
@@ -493,6 +517,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
         if (!mounted.current) return;
         if (code === "sign-in-required") {
           const href = signInToPreset();
+          if (!href) return;
           if (navigate) navigate(href); else router.push(href);
           return;
         }
@@ -515,8 +540,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
       </nav>
       <div className={styles.mediaColumn} data-pdp-media-column>
         <PresetProductMedia name={product.name} images={images} model={model} pauseRotation={consultationOpen || (memoryOpen && memoryEligible)}
-          color={previewColor} gemstones={gemstonePreviews} onHandTemplate={onHandPilot ? product.id : undefined}
-          onHandConfigurationReady={Boolean(variant && !hasStaleStones && !missingRequired && liveCatalog.standardStones !== undefined)} />
+          color={previewColor} gemstones={gemstonePreviews} onHandTemplate={product.id}
+          onHandConfigurationReady={Boolean(variant && (!stones.length || (!hasStaleStones && liveCatalog.standardStones !== undefined)))} />
       </div>
       <div className={styles.information}>
         <div className={styles.identityColumn}>
@@ -602,7 +627,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                   </label>;
                 })}
               </div>
-              {!editingCheckout && <p className={styles.muted}>Text engraving is currently unavailable.</p>}
+              {!editingCheckout && <Link href={presetStudioHref({ ...preset, intent: "text-engraving" })} prefetch={false} onClick={cancelQuoteIntent}
+                className={`${styles.muted} inline-flex min-h-11 items-center underline underline-offset-4`}>Explore text engraving in Studio</Link>}
               {checkoutEdit?.scope === "guest" && <p className={styles.muted}>Guest checkout is available for No engraving.</p>}
               {pack && pack !== "NONE" && <p className={styles.muted}>{engraving[pack].detail} Engraving begins after your first deposit and consent.</p>}
               {attemptedField === `${id}-package` && <p id={`${id}-package-issue`} className={styles.fieldError} role="status">
@@ -682,7 +708,10 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
           {purchase.inspectCart && <> <Link className={styles.feedbackAction} href="/cart">Check your cart</Link></>}
           {purchase.reviewOptions && <> <button type="button" className={styles.feedbackAction}
             onClick={() => document.getElementById(`${id}-options`)?.focus()}>Review options</button></>}
-          {purchase.signIn && <> <Link href={signInToPreset()} className={styles.feedbackAction}>Sign in again</Link></>}
+          {purchase.signIn && <> <button type="button" className={styles.feedbackAction} onClick={() => {
+            const href = signInToPreset();
+            if (href) { if (navigate) navigate(href); else router.push(href); }
+          }}>Sign in again</button></>}
           {purchase.retry && !failed && <> <button type="button" className={styles.feedbackAction}
             disabled={!canStartPurchase || actionsBlocked || Boolean(checking)} onClick={() => { if (purchase.retry) void buy(purchase.retry); }}>Try again</button></>}
         </CustomerNotice>}

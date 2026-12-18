@@ -51,6 +51,7 @@ export type StudioRingProgress = {
   refreshEstimate: () => void;
   stockIssue: boolean;
   stoneIssue: boolean;
+  gemstoneOptionsValid?: boolean;
   adjustmentNote: string;
   memory?: string;
   care?: string;
@@ -58,7 +59,7 @@ export type StudioRingProgress = {
   engraving?: StudioEngravingPreview;
 };
 
-export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, freshness, onConfiguration, onChangeMaterial, onReviewGemstone }: {
+export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, freshness, presetOrigin, onConfiguration, onChangeMaterial, onReviewGemstone }: {
   ringId: string;
   ring: StudioRing;
   step?: PublicRingStudioStep;
@@ -66,6 +67,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   seed?: CartDesignSeed;
   restored?: StudioConfigurationSnapshot;
   freshness?: string;
+  presetOrigin?: boolean;
   onConfiguration: (id: string, progress: StudioRingProgress) => void;
   onChangeMaterial: () => void;
   onReviewGemstone: () => void;
@@ -201,21 +203,24 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     onConfiguration(ringId, { configuration, material: materialName, size: targetSize, packageLabel, gemstone: gemstoneName, gemstoneSummary, gemstonePreviews,
       selection, estimating: estimate.loading, issue, configurationIssue, gemstoneCatalog,
       estimateError, retryEstimate, refreshEstimate: estimate.refresh, sizeValid,
-      stockIssue, stoneIssue: selectionNeedsReview, adjustmentNote, memory, care, engraving,
+      stockIssue, stoneIssue: selectionNeedsReview, gemstoneOptionsValid: gemstoneCatalog === "ready" && !missingRequired && !selectionNeedsReview,
+      adjustmentNote, memory, care, engraving,
       breakdown: selection && quote ? studioPriceBreakdown(quote, packageLabel, memory) : undefined });
   }, [ringId, onConfiguration, materialName, targetSize, packageLabel, gemstoneName, gemstoneSummary, gemstonePreviews, variantId,
     quoteMatches, quote, personalizationPackage, templateCode, templateId, size, includeMemory, quotedStones, estimate.loading,
     issue, configurationIssue, gemstoneCatalog, estimateError, retryEstimate, estimate.refresh, sizeValid,
-    stockIssue, selectionNeedsReview, adjustmentNote, memory, care, engraving, configuration]);
+    stockIssue, selectionNeedsReview, missingRequired, adjustmentNote, memory, care, engraving, configuration]);
 
   function chooseVariant(id: string) {
     const next = variants.find((item) => item.id === id);
-    if (!next || id === variantId) return;
-    const hasSize = sizeValid && size >= next.minSize && size <= next.maxSize;
-    const unconfirmedPresetSize = ring.defaultSize === null;
-    setAdjustmentNote(hasSize || unconfirmedPresetSize ? "" : `Size changed to ${next.standardSize} for this material.`);
+    if (!next || next.inStock === false || id === variantId) return;
+    const hasSize = isStudioSize(targetSize, next);
+    const requireSelection = presetOrigin || ring.defaultSize === null;
+    setAdjustmentNote(hasSize ? "" : requireSelection
+      ? targetSize ? `Size ${targetSize} is unavailable in this metal. Choose a replacement size.` : adjustmentNote
+      : `Size changed to ${next.standardSize} for this material.`);
     setVariantId(next.id);
-    if (!hasSize) setTargetSize(unconfirmedPresetSize ? "" : String(next.standardSize));
+    if (!hasSize) setTargetSize(requireSelection ? "" : String(next.standardSize));
   }
 
   function chooseStone(choice: DesignStone) {
@@ -235,11 +240,13 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   }
   switch (step) {
     case "material":
-      return <div role="group" aria-label="Choose material" className="border-t border-ring-primary/15">
+      return <div role="group" aria-label="Choose material" className="grid gap-2">
         {variants.map((option) => {
           const variantLabel = variants.some((other) => other.id !== option.id && other.materialName === option.materialName)
             ? `Standard size ${option.standardSize}, range ${option.minSize}–${option.maxSize}` : "";
-          return <StudioOption key={option.id} selected={option.id === variantId} onSelect={() => chooseVariant(option.id)}>
+          return <StudioOption key={option.id} selected={option.id === variantId} disabled={option.inStock === false}
+            className="rounded-xl border border-ring-primary/15 px-3 aria-pressed:border-ring-primary aria-pressed:bg-(--luminous-glacier)"
+            onSelect={() => chooseVariant(option.id)}>
             <span aria-hidden className="size-7 shrink-0 rounded-full border border-ring-primary/20 bg-(--metal-swatch)"
               style={{ "--metal-swatch": metalPreviewColor(option.materialName) } as React.CSSProperties} />
             <span className="min-w-0 wrap-anywhere">{option.materialName}

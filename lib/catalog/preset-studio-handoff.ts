@@ -7,13 +7,15 @@ import type { GemstoneChoice } from "./gemstone-selection.ts";
 
 const fields = ["collection", "variant", "material", "size", "stones", "package", "memory", "intent"] as const;
 type Field = typeof fields[number];
-const intents = ["configure", "material", "gemstone", "size", "package"] as const;
+const catalogTools = ["material", "gemstone", "size", "package"] as const;
+const intents = ["configure", ...catalogTools, "customize", "custom-size", "text-engraving", "stone-placement"] as const;
 export type PresetStudioIntent = typeof intents[number];
-export type PresetStudioTool = Exclude<PresetStudioIntent, "configure">;
+export type PresetStudioTool = typeof catalogTools[number];
 type Issue = { tool: PresetStudioTool; text: string };
 type Query = URLSearchParams | Record<string, string | string[] | undefined>;
 type CoverageCheck = (variantId: string, stone: GemstoneChoice) => Promise<"current" | "unavailable" | "unknown">;
 export const presetStudioPath = /^\/design\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
+const presetProductPath = /^\/collection\/(aurelia|rose-memory|nocturne)\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
 export const presetStudioUrlLimit = 4800;
 export const presetStudioSignInLimit = 512;
 
@@ -87,6 +89,29 @@ export function presetProductHref(source: PresetStudioHandoff) {
   if (!source.collection) return "/collection";
   const query = presetSelectionParams(source);
   return `/collection/${source.collection}/${source.templateId}${query.size ? `?${query}` : ""}`;
+}
+
+export function presetProductReference(params: URLSearchParams) {
+  const refs = params.getAll("handoff");
+  return refs.length === 1 && params.size === 1 ? publicRingTemplateIdSchema.safeParse(refs[0]).data : undefined;
+}
+
+export function safePresetProductDestination(input: string, reference = false) {
+  if (input.length > presetStudioUrlLimit || /[^!-~]|[\\#]/.test(input)) return;
+  const [path, query = ""] = input.split("?", 2);
+  const match = presetProductPath.exec(path);
+  if (!match) return;
+  const params = new URLSearchParams(query);
+  if (params.has("handoff")) {
+    const id = reference && presetProductReference(params);
+    return id ? `${path}?handoff=${id}` : undefined;
+  }
+  const handoff = readPresetStudioHandoff(match[2], params);
+  const collection = studioChapterSchema.safeParse(match[1]).data;
+  if (handoff && collection && handoff.invalid.length === 0 && !params.has("collection") && !params.has("intent") &&
+      !params.has("preset") && !params.has("checkoutDraft")) {
+    return presetProductHref({ ...handoff.source, collection });
+  }
 }
 
 export function presetStudioReference(input: Query) {
@@ -168,6 +193,6 @@ export async function validatePresetStudioHandoff(
     ...source, variant: variant?.id, material: variant?.materialCode, size: size === undefined ? undefined : String(size),
     stones, package: pack, memory,
   };
-  const initialTool = source.intent && source.intent !== "configure" ? source.intent : issues[0]?.tool ?? "material";
+  const initialTool = catalogTools.find((tool) => tool === source.intent) ?? issues[0]?.tool ?? "material";
   return { validated, issues, initialTool, size, pack };
 }
