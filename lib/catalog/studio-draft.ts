@@ -44,14 +44,28 @@ export type StudioConfigurationSnapshot = z.infer<typeof configuration>;
 export type StudioDraftRing = z.infer<typeof draftRing>;
 export type StudioDraftWorkspace = z.infer<typeof studioWorkspace>;
 export type StudioDraftRecord = z.infer<typeof recordSchema>;
-export type StudioDraftScope = { owner: string; templateId: string; draftId?: string };
+export type StudioDraftScope = { owner: string; templateId: string; draftId?: string; handoff?: string };
 type RestoredCertifiedStone = { kind: "certified"; id: string; optionId: string; slotNumber: number;
   priceVersionId: string; price?: undefined; certificate?: undefined; provider?: undefined };
 export type StudioDesignStone = DesignStone | RestoredCertifiedStone;
 type StorageAccess = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export function studioDraftKey(scope: StudioDraftScope) {
-  return `memora:studio-draft:${scope.owner}:${scope.templateId}${scope.draftId ? `:${scope.draftId}` : ""}`;
+  return `memora:studio-draft:${scope.owner}:${scope.templateId}${scope.draftId ? `:${scope.draftId}` :
+    scope.handoff ? `:preset:${scope.handoff}` : ""}`;
+}
+
+const latestPresetKey = ({ owner, templateId }: StudioDraftScope) => `memora:studio-draft-current:${owner}:${templateId}`;
+
+export function readPreviousStudioDraft(storage: StorageAccess, scope: StudioDraftScope, now = Date.now()) {
+  if (!scope.handoff || scope.draftId) return;
+  const latest = storage.getItem(latestPresetKey(scope));
+  if (latest && latest !== scope.handoff && /^[a-f\d]{64}$/.test(latest)) {
+    const previous = readStudioDraft(storage, { ...scope, handoff: latest }, now);
+    if ("record" in previous) return previous.record;
+  }
+  const legacy = readStudioDraft(storage, { ...scope, handoff: undefined }, now);
+  if ("record" in legacy) return legacy.record;
 }
 
 export function readStudioDraft(storage: StorageAccess, scope: StudioDraftScope, now = Date.now()) {
@@ -80,6 +94,9 @@ export function writeStudioDraft(storage: StorageAccess, scope: StudioDraftScope
       const record = recordSchema.parse({ version: 1, owner: scope.owner, workspace, updatedAt: now });
       if (record.workspace.templateId !== scope.templateId || record.workspace.editing?.draftId !== scope.draftId) return false;
       storage.setItem(key, JSON.stringify(record));
+      if (scope.handoff && !scope.draftId) {
+        try { storage.setItem(latestPresetKey(scope), scope.handoff); } catch { /* The draft itself is saved. */ }
+      }
     }
     return true;
   } catch {
@@ -111,10 +128,10 @@ export function studioStoneChoices(stones: readonly StudioDesignStone[]) {
 
 export function initialStudioConfiguration(ring: StudioRing, seed?: CartDesignSeed): StudioConfigurationSnapshot {
   const variant = ring.defaultVariantId === undefined ? ring.variants[0] : ring.variants.find(({ id }) => id === ring.defaultVariantId);
-  const pack = seed?.personalizationPackage ?? (ring.defaultPackage && ring.packages.includes(ring.defaultPackage)
+  const pack = seed?.personalizationPackage ?? (ring.defaultPackage === null ? undefined : ring.defaultPackage && ring.packages.includes(ring.defaultPackage)
     ? ring.defaultPackage : (ring.packages.includes("NONE") ? "NONE" : ring.packages[0]));
   return {
-    variantId: seed?.variantId ?? variant?.id ?? "", size: String(seed?.targetSize ?? ring.defaultSize ?? variant?.standardSize ?? ""),
+    variantId: seed?.variantId ?? variant?.id ?? "", size: String(seed?.targetSize ?? (ring.defaultSize === null ? "" : ring.defaultSize ?? variant?.standardSize ?? "")),
     package: pack,
     stones: studioStoneChoices(initialStudioStones(ring, seed)),
     includeMemory: seed?.memoryEnabled ?? Boolean(pack && pack !== "NONE" && ring.defaultMemory),

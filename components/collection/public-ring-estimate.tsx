@@ -212,9 +212,10 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     const next = variants.find((item) => item.id === id);
     if (!next || id === variantId) return;
     const hasSize = sizeValid && size >= next.minSize && size <= next.maxSize;
-    setAdjustmentNote(hasSize ? "" : `Size changed to ${next.standardSize} for this material.`);
+    const unconfirmedPresetSize = ring.defaultSize === null;
+    setAdjustmentNote(hasSize || unconfirmedPresetSize ? "" : `Size changed to ${next.standardSize} for this material.`);
     setVariantId(next.id);
-    if (!hasSize) setTargetSize(String(next.standardSize));
+    if (!hasSize) setTargetSize(unconfirmedPresetSize ? "" : String(next.standardSize));
   }
 
   function chooseStone(choice: DesignStone) {

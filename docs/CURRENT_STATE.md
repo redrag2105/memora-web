@@ -1,5 +1,11 @@
 # Memora web handoff
 
+## Product Detail to Studio · Phase 2
+
+- Studio uses a shared preset handoff with validated entry tools and an exact Back to product destination. A missing size stays unselected. Long sign-in destinations use an expiring reference in the same browser tab. The product selection and the Studio working draft have independent lifecycles.
+- The device recovery store isolates working drafts by account, product and initiating selection. Earlier designs remain available when the customer customizes a new selection. The existing cart-edit and checkout revision checks remain in use.
+- Product Detail uses native narrow-page reading order. Firefox and Edge verified focus and purchase-jump clearance. The desktop viewer and price stack use measured sticky offsets. [Phase 2 audit, contracts and evidence](redesign/PDP_STUDIO_HANDOFF_PHASE_2.md)
+
 ## Product Detail refinement · Phase 1
 
 - The existing Studio banner follows the product introduction, and Configure your ring groups the published options. The Studio link accepts a partial preset and keeps the existing account gate. Direct purchase continues through the Lunar ticket.

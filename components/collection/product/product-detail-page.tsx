@@ -1,10 +1,9 @@
 "use client";
 
 import { ArrowUpRight, AudioLines, Check, ChevronRight, CircleAlert, CircleSlash2, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Sparkles, Truck } from "lucide-react";
-import Image from "next/image";
 import { Collapsible } from "radix-ui";
 import { toast } from "sonner";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
@@ -21,17 +20,17 @@ import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
 import { gemstoneSwatchColor, type GemstonePreview } from "@/lib/catalog/gemstone-preview";
 import { estimateFirstDeposit } from "@/lib/catalog/cart-checkout-quote";
 import type { GemstoneChoice } from "@/lib/catalog/gemstone-selection";
-import { publicRingPackageNames, publicRingPackageSchema, publicRingTemplateIdSchema, type PublicCatalogMaterial, type PublicRingPackage } from "@/lib/catalog/public-catalog";
+import { publicRingPackageNames, publicRingTemplateIdSchema, type PublicCatalogMaterial, type PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { presetMetalPreviewColor } from "@/lib/catalog/ring-model-options";
 import { orderRingThumbnailPath } from "@/lib/catalog/order-ring-thumbnail";
-import { compatiblePresetStone, decodePresetStones, encodePresetStones, presetStonesForVariant, presetVariant, type PresetCatalog, type PresetMaterial,
+import { compatiblePresetStone, presetStonesForVariant, presetVariant, type PresetCatalog, type PresetMaterial,
   type PresetVariant } from "@/lib/catalog/preset-configuration";
 import { studioGemstonePositions, type StudioGemstonePosition } from "@/lib/catalog/studio-gemstones";
-import { cartCheckoutHref, studioCartHref, studioRingSchema } from "@/lib/catalog/studio-retail";
+import { cartCheckoutHref, studioCartHref, studioChapterSchema, studioRingSchema } from "@/lib/catalog/studio-retail";
 import { presetCheckoutDraftParam, rememberPresetCheckout } from "@/lib/catalog/preset-checkout-return";
 import { isStudioSize, studioSizeNumber } from "@/lib/catalog/studio-size";
 import { formatVND } from "@/lib/formatters";
-import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { presetProductHref, presetSelectionParams, presetStudioHref, readPresetStudioHandoff, type PresetStudioHandoff } from "@/lib/catalog/preset-studio-handoff";
 import { reportQuoteTiming } from "@/lib/catalog/quote-timing";
 import { ProductDetailNotes, type RelatedPreset } from "./product-detail-notes";
 import { PresetProductMedia, type PresetModel } from "./preset-product-media";
@@ -43,6 +42,8 @@ import { LunarPreviewFigures, LunarTicketHeader } from "@/components/ui/lunar-ti
 import { lunarPreviewPrice } from "@/lib/ui/lunar-campaign";
 import { usePresetQuote } from "./use-preset-quote";
 import { usePresetMediaFit } from "./use-preset-media-fit";
+import { usePresetValidationFocus } from "./use-preset-validation-focus";
+import { PresetStudioEntry } from "./preset-studio-entry";
 import { PresetCheckoutEditError, savePresetCheckoutEdit, usePresetCheckoutEdit } from "./use-preset-checkout-edit";
 import styles from "./preset-product.module.css";
 
@@ -59,42 +60,29 @@ const engraving = {
   SOUNDWAVE: { icon: AudioLines, label: publicRingPackageNames.SOUNDWAVE, detail: "Turn your recording into an engraving." },
 };
 
-function productViewport(target: HTMLElement) {
-  const viewport = window.visualViewport;
-  const nav = document.querySelector("[data-nav-state]");
-  const ribbon = document.querySelector("[data-lunar-marquee]");
-  const purchaseBar = document.querySelector(`.${styles.mobilePurchase}[data-visible="true"]`);
-  const viewportTop = viewport?.offsetTop ?? 0;
-  const dock = Number.parseFloat(getComputedStyle(target).getPropertyValue("--pdp-nav-dock")) || 0;
-  const bar = purchaseBar?.getBoundingClientRect();
-  return {
-    top: Math.max(viewportTop, dock, nav?.getBoundingClientRect().bottom ?? 0, ribbon?.getBoundingClientRect().bottom ?? 0) + 12,
-    bottom: Math.min(viewportTop + (viewport?.height ?? window.innerHeight), bar?.height ? bar.top : Infinity) - 14,
-  };
-}
-
-function readConfiguration(catalog: PresetCatalog, search: Pick<URLSearchParams, "get">,
+function readConfiguration(catalog: PresetCatalog, search: URLSearchParams,
   preferredMaterial?: PublicCatalogMaterial["materialCode"]): Configuration {
-  const requestedPackage = publicRingPackageSchema.safeParse(search.get("package")).data;
+  const source = readPresetStudioHandoff(catalog.templateId, search)?.source;
+  const requestedPackage = source?.package;
   const pack = requestedPackage && catalog.packages.includes(requestedPackage) ? requestedPackage
     : catalog.packages.includes("NONE") ? "NONE" : undefined;
-  const selectedId = search.get("variant");
+  const selectedId = source?.variant;
   const variant = catalog.variants.find(({ id, inStock }) => id === selectedId && inStock !== false);
   if (!variant) {
-    const code = search.get("material") ?? preferredMaterial;
+    const code = source?.material ?? preferredMaterial;
     const preferred = catalog.materials.find(({ materialCode }) => materialCode === code);
     const first = presetVariant(catalog.variants.filter(({ materialId }) => materialId === preferred?.id), "")
       ?? presetVariant(catalog.variants, "");
     return { variantId: first?.id, size: "", stones: [], package: pack, memoryEnabled: false };
   }
-  const size = search.get("size") ?? "";
-  const stones = decodePresetStones(search.get("stones")) ?? [];
+  const size = source?.size ?? "";
+  const stones = source?.stones ?? [];
   return {
     variantId: variant.id,
     size: size.length <= 12 && isStudioSize(size, variant) ? size : "",
     stones: catalog.standardStones === undefined ? stones : presetStonesForVariant(catalog, variant, stones, false),
     package: pack,
-    memoryEnabled: Boolean(pack && pack !== "NONE" && search.get("memory") === "1"),
+    memoryEnabled: Boolean(pack && pack !== "NONE" && source?.memory),
   };
 }
 
@@ -180,9 +168,9 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const search = useSearchParams();
   const navigate = useStorefrontNavigation();
   const purchaseLock = useRef(false);
-  const mediaColumn = useRef<HTMLDivElement>(null);
+  const purchaseRegion = useRef<HTMLElement>(null);
   const ticketRef = useRef<HTMLElement>(null);
-  usePresetMediaFit(mediaColumn);
+  usePresetMediaFit(purchaseRegion);
   const quoteCheck = useRef<AbortController>(undefined);
   const mounted = useRef(false);
   useEffect(() => {
@@ -254,28 +242,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const [consultationOpen, setConsultationOpen] = useState(false);
   const [editingSize, setEditingSize] = useState(false);
   const [validationRequest, setValidationRequest] = useState<{ target: string }>();
-  const validationFocus = useRef(false);
+  const focusValidation = usePresetValidationFocus(validationRequest);
   const lunarTicket = useLunarCampaign();
-  useLayoutEffect(() => {
-    if (!validationRequest) return;
-    const field = document.getElementById(validationRequest.target);
-    if (!field) return;
-    const control = field.querySelector<HTMLElement>("[data-pdp-validation-control]:not(:disabled)") ?? field;
-    const { top, bottom } = productViewport(field);
-    validationFocus.current = true;
-    control.focus({ preventScroll: true });
-    validationFocus.current = false;
-    const box = field.getBoundingClientRect();
-    const reduced = prefersReducedMotion();
-    if (box.top < top || box.bottom > bottom) {
-      const padding = Math.max(0, Math.min(32, (bottom - top - box.height) / 2));
-      window.scrollBy({ top: box.top - top - padding, behavior: reduced ? "instant" : "smooth" });
-    }
-    if (reduced) return;
-    const halo = field.animate([{ boxShadow: "0 0 0 1px #87343855" }, { boxShadow: "0 0 0 6px #87343800" }],
-      { duration: 760, easing: "ease-out" });
-    return () => halo.cancel();
-  }, [validationRequest]);
   const variant = catalog.variants.find(({ id }) => id === configuration.variantId);
   const material = catalog.materials.find(({ id }) => id === variant?.materialId);
   const variants = catalog.variants.filter(({ materialId, inStock }) => materialId === material?.id && inStock !== false);
@@ -369,14 +337,9 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const canStartPurchase = Boolean(confirmed || (exactPreviousTotal !== undefined && !details.loading));
   const actionsBlocked = Boolean(pending || editingSize || unavailable || purchase?.inspectCart || (saved && !saved.canCheckout) ||
     (editingCheckout && (!checkoutEdit || editMustReopen || (checkoutEdit.scope === "guest" && pack !== "NONE"))));
-  const custom = new URLSearchParams({ collection: slide.id });
-  if (variant) {
-    custom.set("variant", variant.id);
-    if (pack && packageValid) custom.set("package", pack);
-    if (memoryEnabled) custom.set("memory", "1");
-    if (stones.length) custom.set("stones", encodePresetStones(stones));
-    if (sizeValid) custom.set("size", String(size));
-  }
+  const preset: PresetStudioHandoff = { templateId: product.id, collection: studioChapterSchema.safeParse(slide.id).data, variant: variant?.id,
+    material: material?.materialCode, package: packageValid ? pack : undefined,
+    size: sizeValid ? String(size) : undefined, stones, memory: memoryEnabled };
   const images = useMemo(() => [...new Set(product.gallery.length ? product.gallery : product.image ? [product.image] : [])],
     [product.gallery, product.image]);
   const previewColor = presetMetalPreviewColor(material?.name ?? product.metal, material?.materialCode);
@@ -387,10 +350,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const collectionLabel = /\bcollection$/i.test(slide.title) ? slide.title : `${slide.title} Collection`;
 
   function signInToPreset() {
-    const params = new URLSearchParams(custom);
-    params.delete("collection");
-    if (material?.materialCode) params.set("material", material.materialCode);
-    return accountSignInHref(`/collection/${slide.id}/${product.id}${params.size ? `?${params}` : ""}`);
+    return accountSignInHref(presetProductHref(preset));
   }
 
   function remember(next: Configuration) {
@@ -399,11 +359,11 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     const url = new URL(window.location.href);
     const chosen = catalog.variants.find(({ id }) => id === next.variantId);
     const code = catalog.materials.find(({ id }) => id === chosen?.materialId)?.materialCode;
-    const parameters = { variant: chosen?.id, material: code,
+    const parameters = presetSelectionParams({ variant: chosen?.id, material: code,
       size: isStudioSize(next.size, chosen) ? String(studioSizeNumber(next.size)) : undefined,
-      stones: next.stones.length ? encodePresetStones(next.stones) : undefined, package: next.package,
-      memory: next.package && next.package !== "NONE" && next.memoryEnabled ? "1" : undefined };
-    for (const [name, value] of Object.entries(parameters)) {
+      stones: next.stones, package: next.package, memory: next.package !== undefined && next.package !== "NONE" && next.memoryEnabled });
+    for (const name of ["variant", "material", "size", "stones", "package", "memory"]) {
+      const value = parameters.get(name);
       if (value) url.searchParams.set(name, value); else url.searchParams.delete(name);
     }
     if (url.href !== location.href) {
@@ -441,9 +401,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   }
 
   function checkout(draftId: string) {
-    const params = new URLSearchParams(custom);
-    if (material?.materialCode) params.set("material", material.materialCode);
-    rememberPresetCheckout(draftId, params);
+    rememberPresetCheckout(draftId, presetSelectionParams(preset));
     const destination = cartCheckoutHref([draftId]);
     if (navigate) navigate(destination); else router.push(destination);
   }
@@ -549,127 +507,27 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     }
   }
 
-  return <main className={styles.boutique} data-preset-product onFocusCapture={({ currentTarget, target }) => {
-    if (validationFocus.current || !(target instanceof HTMLElement) || !currentTarget.contains(target) ||
-        target.closest(`.${styles.mobilePurchase}, .${styles.consultTrigger}, [data-pdp-media-stage]:fullscreen`)) return;
-    const { top, bottom } = productViewport(target);
-    const box = target.getBoundingClientRect();
-    if (box.top < top) window.scrollBy({ top: box.top - top, behavior: "instant" });
-    else if (box.bottom > bottom && box.height < bottom - top) window.scrollBy({ top: box.bottom - bottom, behavior: "instant" });
-  }}>
-    <section className={styles.purchase} aria-labelledby={`${id}-title`}>
+  return <main className={styles.boutique} data-preset-product onFocusCapture={focusValidation}>
+    <section ref={purchaseRegion} className={styles.purchase} aria-labelledby={`${id}-title`}>
       <nav className={styles.breadcrumb} aria-label="Breadcrumb">
         <Link href="/collection">Collections</Link><ChevronRight size={12} aria-hidden />
         <Link href={`/collection/${slide.id}#pieces`}>{slide.title}</Link>
       </nav>
-      <div className={styles.mediaColumn} ref={mediaColumn} data-pdp-media-column>
+      <div className={styles.mediaColumn} data-pdp-media-column>
         <PresetProductMedia name={product.name} images={images} model={model} pauseRotation={consultationOpen || (memoryOpen && memoryEligible)}
           color={previewColor} gemstones={gemstonePreviews} onHandTemplate={onHandPilot ? product.id : undefined}
           onHandConfigurationReady={Boolean(variant && !hasStaleStones && !missingRequired && liveCatalog.standardStones !== undefined)} />
-        <ul className={styles.shoppingBenefits} aria-label="Shopping benefits">
-          <li>
-            <Truck size={19} strokeWidth={1.6} aria-hidden />
-            <span><strong>Free home delivery</strong><small>Eligible HCMC addresses</small></span>
-          </li>
-          <li>
-            <Headphones size={19} strokeWidth={1.6} aria-hidden />
-            <span><strong>{contact?.onlineConsultation ? "24/7 AI support" : "Shopping support"}</strong>
-              <small>{contact?.onlineConsultation ? "Ask Memora AI anytime" : "Help with your ring"}</small></span>
-          </li>
-          <li><a href="#warranty-aftercare">
-            <ShieldCheck size={19} strokeWidth={1.6} aria-hidden />
-            <span><strong>{lifetimeCarePublished ? "Free lifetime polishing" : "Polishing & care"}</strong><small>Warranty details</small></span>
-            <ChevronRight size={14} aria-hidden />
-          </a></li>
-        </ul>
-        <section ref={ticketRef} className={styles.purchaseSummary} id="purchase-your-ring" tabIndex={-1} aria-label="Purchase your ring"
-          data-seasonal={Boolean(lunarTicket) || undefined}>
-          {lunarTicket && <LunarTicketHeader mode={lunarTicket} animated />}
-          {lunarPrice ? <LunarPreviewFigures price={lunarPrice} showDeposit={deposit !== undefined}
-            referenceSize={!sizeValid && quoteSize ? quoteSize : undefined} /> : <div className={styles.purchaseFigures}>
-            <div className={styles.price}>
-              <span>{priceCaption}</span>
-              <strong data-previous={!confirmed || undefined}>{lunarTicket && visiblePrice !== undefined
-                ? <>{formatVND(visiblePrice).replace(/\s*₫$/u, "")} <small>₫</small></>
-                : visiblePrice !== undefined ? formatVND(visiblePrice) : "—"}</strong>
-            </div>
-            {deposit !== undefined && <div className={styles.deposit}>
-              <span>Estimated first deposit</span><strong>{formatVND(deposit)}</strong>
-            </div>}
-          </div>}
-          {variant && pack && <p className={styles.purchaseSelection}>{[material?.name,
-            sizeValid ? `Size ${size}` : undefined, ...gemstonePreviews.map(({ name }) => name), engraving[pack].label].filter(Boolean).join(" · ")}</p>}
-          {purchaseHint && <p className={styles.purchaseHint}>{purchaseHint}</p>}
-          <div className={styles.priceStatus} data-note={Boolean(pricingMessage || accountUnavailable) || undefined}>
-            <span role="status" aria-atomic="true">
-              {checkingPrice && <LoaderCircle size={13} className="motion-safe:animate-spin" aria-hidden />}
-              {pricingMessage}
-              {!pricingMessage && confirmed && sizeValid && <span className="sr-only">Verified estimate {formatVND(confirmed.estimatedTotal)}</span>}
-            </span>
-            {(checking || currentApproval) && <button type="button" onClick={cancelQuoteIntent}>Cancel</button>}
-            {failed && !checking && !currentApproval && <button type="button" onClick={details.refresh}>Retry estimate</button>}
-            {accountUnavailable && !checking && !currentApproval && !failed && <button type="button"
-              onClick={() => { setAccount(undefined); retrySession((attempt) => attempt + 1); }}>Try again</button>}
-          </div>
-          {(!variant || !catalog.packages.length) && <CustomerNotice className={styles.feedback} tone="warning" appearance="panel">
-            {catalog.variants.length && !variant && catalog.variants.every(({ inStock }) => inStock === false)
-              ? "All published configurations of this ring are out of stock." : "This ring configuration is currently unavailable."}
-            {" "}<Link className={styles.feedbackAction} href={`/collection/${slide.id}#pieces`}>Browse the collection</Link>
-          </CustomerNotice>}
-          <div className={`${styles.actions} ${styles.ticketStub}`}>
-            <Button type="button" variant="customer-primary" size="customer" className={styles.buy}
-              pending={accountPending || pending === "checkout" || checking === "checkout"}
-              pendingLabel={accountPending ? "Checking account…" : checking ? "Checking…" : editingCheckout ? "Saving changes…" : "Preparing checkout…"}
-              disabled={actionsBlocked || accountUnavailable || Boolean(checking) || currentApproval?.mode === "bag" || (!blockedField && !canStartPurchase && !signInRequired)}
-              onClick={() => void buy("checkout")}>
-              {editingCheckout ? currentApproval ? "Confirm price & save" : "Save & return to checkout"
-                : accountUnavailable ? "Account check unavailable" : signInRequired ? "Sign in to order"
-                : currentApproval?.mode === "checkout" ? "Confirm & buy" : "Buy Now"} <ArrowUpRight size={17} aria-hidden />
-            </Button>
-            {editingCheckout ? <Link className={styles.design} href={returnToCheckout}>Back to checkout</Link>
-              : saved?.draftId ? <Link className={styles.design} href={studioCartHref([saved.draftId])}>
-              <ShoppingBag size={16} aria-hidden />{saved.canCheckout ? "View bag" : "Review bag"}
-            </Link> : <Button type="button" variant="customer-secondary" size="customer" className={styles.design}
-              pending={pending === "bag" || checking === "bag"} pendingLabel={checking ? "Checking…" : "Adding…"}
-              disabled={actionsBlocked || accountPending || accountUnavailable || signInRequired || Boolean(checking) || currentApproval?.mode === "checkout"
-                || (!blockedField && !canStartPurchase)} onClick={() => void buy("bag")}>
-              <ShoppingBag size={16} aria-hidden /> {currentApproval?.mode === "bag" ? "Confirm & add" : "Add to bag"}
-            </Button>}
-          </div>
-          {purchase?.text && (!purchase.draftId || saved) && <CustomerNotice className={styles.feedback} appearance="panel"
-            tone={purchase.retry ? "error" : saved?.canCheckout ? "success" : saved ? "warning" : "error"}>
-            {purchase.text}
-            {purchase.inspectCart && <> <Link className={styles.feedbackAction} href="/cart">Check your cart</Link></>}
-            {purchase.reviewOptions && <> <button type="button" className={styles.feedbackAction}
-              onClick={() => document.getElementById(`${id}-options`)?.focus()}>Review options</button></>}
-            {purchase.signIn && <> <Link href={signInToPreset()} className={styles.feedbackAction}>Sign in again</Link></>}
-            {purchase.retry && !failed && <> <button type="button" className={styles.feedbackAction}
-              disabled={!canStartPurchase || actionsBlocked || Boolean(checking)} onClick={() => { if (purchase.retry) void buy(purchase.retry); }}>Try again</button></>}
-          </CustomerNotice>}
-        </section>
-      </div>
-      <div className={styles.identityColumn}>
-        <header className={styles.identity}>
-          <p className={styles.collectionName}>{collectionLabel}</p>
-          <h1 id={`${id}-title`}>{productName}{edition && <> <span className={styles.edition}>{edition}</span></>}</h1>
-          {product.description && <p className={styles.lead}>{product.description}</p>}
-        </header>
-        <section className={styles.customPanel} aria-labelledby={`${id}-custom`}>
-          <div className={styles.customCopy}>
-            <h2 id={`${id}-custom`}>Make it truly yours.</h2>
-            <p>Explore stones and engraving in Studio.</p>
-            <Link className={`${styles.customLink} ${styles.customAction}`} aria-disabled={Boolean(pending) || undefined} tabIndex={pending ? -1 : undefined}
-              href={`/design/${product.id}?${new URLSearchParams({ preset: "1", ...Object.fromEntries(custom) })}`}
-              onClick={(event) => { if (pending) event.preventDefault(); else cancelQuoteIntent(); }}>
-              Customize this ring <ArrowUpRight size={14} aria-hidden />
-            </Link>
-          </div>
-          {customArtwork && <div className={styles.customArt} data-tone={customArtwork.endsWith("-rg18k.webp") ? "rose-gold" : undefined}>
-            <Image src={customArtwork} alt="" fill sizes="(min-width: 960px) 145px, 100px" />
-          </div>}
-        </section>
       </div>
       <div className={styles.information}>
+        <div className={styles.identityColumn}>
+          <header className={styles.identity}>
+            <p className={styles.collectionName}>{collectionLabel}</p>
+            <h1 id={`${id}-title`}>{productName}{edition && <> <span className={styles.edition}>{edition}</span></>}</h1>
+            {product.description && <p className={styles.lead}>{product.description}</p>}
+          </header>
+          {!editingCheckout && <PresetStudioEntry id={`${id}-custom`} href={presetStudioHref(preset)} artwork={customArtwork}
+            pending={Boolean(pending)} onNavigate={cancelQuoteIntent} />}
+        </div>
         {editingCheckout && <div className={`${styles.checkoutEdit} mb-4 grid gap-2 text-sm`}>
           <Link href={returnToCheckout} className={styles.feedbackAction}>Back to checkout</Link>
           {editResult?.error || !checkoutDraftId ? <CustomerNotice tone="error" appearance="panel">{editResult?.error ?? "Open Edit ring from checkout to continue."}</CustomerNotice>
@@ -764,6 +622,87 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
           </section>}
         </fieldset>
       </div>
+      <section ref={ticketRef} className={styles.purchaseSummary} id="purchase-your-ring" tabIndex={-1} aria-label="Purchase your ring"
+        data-seasonal={Boolean(lunarTicket) || undefined}>
+        {lunarTicket && <LunarTicketHeader mode={lunarTicket} animated />}
+        {lunarPrice ? <LunarPreviewFigures price={lunarPrice} showDeposit={deposit !== undefined}
+          referenceSize={!sizeValid && quoteSize ? quoteSize : undefined} /> : <div className={styles.purchaseFigures}>
+          <div className={styles.price}>
+            <span>{priceCaption}</span>
+            <strong data-previous={!confirmed || undefined}>{lunarTicket && visiblePrice !== undefined
+              ? <>{formatVND(visiblePrice).replace(/\s*₫$/u, "")} <small>₫</small></>
+              : visiblePrice !== undefined ? formatVND(visiblePrice) : "—"}</strong>
+          </div>
+          {deposit !== undefined && <div className={styles.deposit}>
+            <span>Estimated first deposit</span><strong>{formatVND(deposit)}</strong>
+          </div>}
+        </div>}
+        {variant && pack && <p className={styles.purchaseSelection}>{[material?.name,
+          sizeValid ? `Size ${size}` : undefined, ...gemstonePreviews.map(({ name }) => name), engraving[pack].label].filter(Boolean).join(" · ")}</p>}
+        {purchaseHint && <p className={styles.purchaseHint}>{purchaseHint}</p>}
+        <div className={styles.priceStatus} data-note={Boolean(pricingMessage || accountUnavailable) || undefined}>
+          <span role="status" aria-atomic="true">
+            {checkingPrice && <LoaderCircle size={13} className="motion-safe:animate-spin" aria-hidden />}
+            {pricingMessage}
+            {!pricingMessage && confirmed && sizeValid && <span className="sr-only">Verified estimate {formatVND(confirmed.estimatedTotal)}</span>}
+          </span>
+          {(checking || currentApproval) && <button type="button" onClick={cancelQuoteIntent}>Cancel</button>}
+          {failed && !checking && !currentApproval && <button type="button" onClick={details.refresh}>Retry estimate</button>}
+          {accountUnavailable && !checking && !currentApproval && !failed && <button type="button"
+            onClick={() => { setAccount(undefined); retrySession((attempt) => attempt + 1); }}>Try again</button>}
+        </div>
+        {(!variant || !catalog.packages.length) && <CustomerNotice className={styles.feedback} tone="warning" appearance="panel">
+          {catalog.variants.length && !variant && catalog.variants.every(({ inStock }) => inStock === false)
+            ? "All published configurations of this ring are out of stock." : "This ring configuration is currently unavailable."}
+          {" "}<Link className={styles.feedbackAction} href={`/collection/${slide.id}#pieces`}>Browse the collection</Link>
+        </CustomerNotice>}
+        <div className={`${styles.actions} ${styles.ticketStub}`}>
+          <Button type="button" variant="customer-primary" size="customer" className={styles.buy}
+            pending={accountPending || pending === "checkout" || checking === "checkout"}
+            pendingLabel={accountPending ? "Checking account…" : checking ? "Checking…" : editingCheckout ? "Saving changes…" : "Preparing checkout…"}
+            disabled={actionsBlocked || accountUnavailable || Boolean(checking) || currentApproval?.mode === "bag" || (!blockedField && !canStartPurchase && !signInRequired)}
+            onClick={() => void buy("checkout")}>
+            {editingCheckout ? currentApproval ? "Confirm price & save" : "Save & return to checkout"
+              : accountUnavailable ? "Account check unavailable" : signInRequired ? "Sign in to order"
+              : currentApproval?.mode === "checkout" ? "Confirm & buy" : "Buy Now"} <ArrowUpRight size={17} aria-hidden />
+          </Button>
+          {editingCheckout ? <Link className={styles.design} href={returnToCheckout}>Back to checkout</Link>
+            : saved?.draftId ? <Link className={styles.design} href={studioCartHref([saved.draftId])}>
+            <ShoppingBag size={16} aria-hidden />{saved.canCheckout ? "View bag" : "Review bag"}
+          </Link> : <Button type="button" variant="customer-secondary" size="customer" className={styles.design}
+            pending={pending === "bag" || checking === "bag"} pendingLabel={checking ? "Checking…" : "Adding…"}
+            disabled={actionsBlocked || accountPending || accountUnavailable || signInRequired || Boolean(checking) || currentApproval?.mode === "checkout"
+              || (!blockedField && !canStartPurchase)} onClick={() => void buy("bag")}>
+            <ShoppingBag size={16} aria-hidden /> {currentApproval?.mode === "bag" ? "Confirm & add" : "Add to bag"}
+          </Button>}
+        </div>
+        {purchase?.text && (!purchase.draftId || saved) && <CustomerNotice className={styles.feedback} appearance="panel"
+          tone={purchase.retry ? "error" : saved?.canCheckout ? "success" : saved ? "warning" : "error"}>
+          {purchase.text}
+          {purchase.inspectCart && <> <Link className={styles.feedbackAction} href="/cart">Check your cart</Link></>}
+          {purchase.reviewOptions && <> <button type="button" className={styles.feedbackAction}
+            onClick={() => document.getElementById(`${id}-options`)?.focus()}>Review options</button></>}
+          {purchase.signIn && <> <Link href={signInToPreset()} className={styles.feedbackAction}>Sign in again</Link></>}
+          {purchase.retry && !failed && <> <button type="button" className={styles.feedbackAction}
+            disabled={!canStartPurchase || actionsBlocked || Boolean(checking)} onClick={() => { if (purchase.retry) void buy(purchase.retry); }}>Try again</button></>}
+        </CustomerNotice>}
+      </section>
+      <ul className={styles.shoppingBenefits} aria-label="Shopping benefits">
+        <li>
+          <Truck size={19} strokeWidth={1.6} aria-hidden />
+          <span><strong>Free home delivery</strong><small>Eligible HCMC addresses</small></span>
+        </li>
+        <li>
+          <Headphones size={19} strokeWidth={1.6} aria-hidden />
+          <span><strong>{contact?.onlineConsultation ? "24/7 AI support" : "Shopping support"}</strong>
+            <small>{contact?.onlineConsultation ? "Ask Memora AI anytime" : "Help with your ring"}</small></span>
+        </li>
+        <li><a href="#warranty-aftercare">
+          <ShieldCheck size={19} strokeWidth={1.6} aria-hidden />
+          <span><strong>{lifetimeCarePublished ? "Free lifetime polishing" : "Polishing & care"}</strong><small>Warranty details</small></span>
+          <ChevronRight size={14} aria-hidden />
+        </a></li>
+      </ul>
     </section>
     {!editingCheckout && <MobilePurchaseJump ticket={ticketRef} total={lunarPrice?.total ?? visiblePrice}
       caption={lunarPrice ? "Lunar preview total" : priceCaption}

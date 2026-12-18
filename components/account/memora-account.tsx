@@ -27,9 +27,10 @@ function codeNotice(expiresInSeconds?: number) {
   return `Check your email for a six-digit code. It expires in ${expiresIn} ${unit}${expiresIn === 1 ? "" : "s"}.`;
 }
 
-export function MemoraAccount({ consultationEnabled, googleAvailable, destination, initialView, preset }: {
+export function MemoraAccount({ consultationEnabled, googleAvailable, destination, initialView, preset, signInBack }: {
   consultationEnabled: boolean; googleAvailable: boolean; destination?: string; initialView: ProfileSection;
   preset?: { name: ReactNode; size: string; engraving?: string };
+  signInBack?: ReactNode;
 }) {
   const [session, setSession] = useState<SettledAccountSession | null>(null);
   const currentSession = useRef<SettledAccountSession | null>(null);
@@ -286,6 +287,7 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
           <p>Your selections are saved. After signing in, review your ring and continue when you’re ready.</p>
           <Link href={destination} className="w-fit py-2 font-medium text-customer-ink underline underline-offset-4">Back to your ring</Link>
         </div>}
+        {signInBack}
         {feedback && <CustomerNotice id={feedbackId} tone={feedback.kind === "error" ? "error" : "neutral"} className="mt-3">{feedback.message}</CustomerNotice>}
         {sessionError && !checking && <CustomerNotice tone="error" className="mt-3">{sessionError}</CustomerNotice>}
         {!session ? <button type="button" className={`${primaryButton} mt-5`} onClick={() => void checkSession()}>Try again</button>

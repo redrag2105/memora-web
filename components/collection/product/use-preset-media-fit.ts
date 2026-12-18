@@ -1,33 +1,52 @@
 import { useLayoutEffect, type RefObject } from "react";
 
-export function usePresetMediaFit(railRef: RefObject<HTMLDivElement | null>) {
+export function usePresetMediaFit(regionRef: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
-    const rail = railRef.current;
-    if (!rail) return;
+    const region = regionRef.current;
+    const rail = region?.querySelector<HTMLElement>("[data-pdp-media-column]");
+    const ticket = region?.querySelector<HTMLElement>("#purchase-your-ring");
+    const benefits = region?.querySelector<HTMLElement>("ul[aria-label='Shopping benefits']");
+    if (!region || !rail || !ticket || !benefits) return;
 
     const desktop = window.matchMedia("(min-width: 960px)");
-    const breadcrumb = rail.parentElement?.querySelector("nav[aria-label='Breadcrumb']");
+    const breadcrumb = region.querySelector("nav[aria-label='Breadcrumb']");
     let frame = 0;
+    const clear = () => {
+      region.removeAttribute("data-sticky-fit");
+      rail.removeAttribute("data-sticky-fit");
+      for (const name of ["--pdp-viewer-height", "--pdp-media-box", "--pdp-benefit-box", "--pdp-ticket-box"]) {
+        region.style.removeProperty(name);
+      }
+    };
     const measure = () => {
       if (!desktop.matches) {
-        rail.removeAttribute("data-sticky-fit");
-        rail.style.removeProperty("--pdp-viewer-height");
+        clear();
         return;
       }
 
       const stage = rail.querySelector<HTMLElement>("[data-pdp-media-stage]");
       if (!stage || rail.contains(document.fullscreenElement)) return;
-      const tokens = getComputedStyle(rail);
+      const tokens = getComputedStyle(region);
       const pixels = (name: string) => Number.parseFloat(tokens.getPropertyValue(name));
-      const supportHeight = rail.offsetHeight - stage.offsetHeight;
+      const mediaExtra = rail.offsetHeight - stage.offsetHeight;
+      const mediaGap = pixels("--pdp-benefits-gap");
+      const ticketGap = pixels("--pdp-ticket-gap");
+      const supportHeight = mediaExtra + mediaGap + benefits.offsetHeight + ticketGap + ticket.offsetHeight;
       const stickyTop = pixels("--pdp-nav-dock") + pixels("--pdp-sticky-gap");
       const breadcrumbBottom = breadcrumb ? breadcrumb.getBoundingClientRect().bottom + window.scrollY : 0;
       const usable = document.documentElement.clientHeight - Math.max(stickyTop, breadcrumbBottom)
         - pixels("--pdp-rail-end") - supportHeight;
-      const fits = usable >= pixels("--pdp-viewer-min");
-      rail.toggleAttribute("data-sticky-fit", fits);
-      if (fits) rail.style.setProperty("--pdp-viewer-height", `${Math.floor(usable)}px`);
-      else rail.style.removeProperty("--pdp-viewer-height");
+      if (usable < pixels("--pdp-viewer-min")) {
+        clear();
+        return;
+      }
+      const height = Math.min(720, Math.floor(usable));
+      region.style.setProperty("--pdp-viewer-height", `${height}px`);
+      region.style.setProperty("--pdp-media-box", `${height + mediaExtra}px`);
+      region.style.setProperty("--pdp-benefit-box", `${benefits.offsetHeight}px`);
+      region.style.setProperty("--pdp-ticket-box", `${ticket.offsetHeight}px`);
+      region.setAttribute("data-sticky-fit", "");
+      rail.setAttribute("data-sticky-fit", "");
     };
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -37,6 +56,8 @@ export function usePresetMediaFit(railRef: RefObject<HTMLDivElement | null>) {
     measure();
     const resize = new ResizeObserver(schedule);
     resize.observe(rail);
+    resize.observe(ticket);
+    resize.observe(benefits);
     if (breadcrumb) resize.observe(breadcrumb);
     window.addEventListener("resize", schedule);
     document.addEventListener("fullscreenchange", schedule);
@@ -45,6 +66,7 @@ export function usePresetMediaFit(railRef: RefObject<HTMLDivElement | null>) {
       resize.disconnect();
       window.removeEventListener("resize", schedule);
       document.removeEventListener("fullscreenchange", schedule);
+      clear();
     };
-  }, [railRef]);
+  }, [regionRef]);
 }

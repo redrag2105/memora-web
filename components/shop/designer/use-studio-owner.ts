@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { accountClient, accountSessionChanged, getAccountSessionChannel, type SettledAccountSession } from "@/lib/account-client";
+import { createContext, useEffect, useState } from "react";
+import { accountClient, accountSessionChanged, AccountRequestError, getAccountSessionChannel, withCurrentAccountSession, type SettledAccountSession } from "@/lib/account-client";
 import { getGuestSessionChannel, guestSessionChanged, guestSessionRestarted } from "@/lib/guest-session-client";
 
 export type StudioOwner = { key: string; accountId?: string };
@@ -10,10 +10,12 @@ export function sameStudioOwner(owner: StudioOwner, session: SettledAccountSessi
   return session.state === "signed-in" ? owner.accountId === session.account.id : owner.key === "guest";
 }
 
-export function useStudioOwner() {
+export function useStudioOwner(verifyAccount = false) {
   const [owner, setOwner] = useState<StudioOwner | null>();
   const [generation, setGeneration] = useState(0);
   const [checking, setChecking] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let sequence = 0;
     let closed = false;
@@ -26,7 +28,7 @@ export function useStudioOwner() {
         setChecking(true);
       }
       try {
-        const session = await accountClient.session();
+        const session = await (verifyAccount && invalidate ? withCurrentAccountSession(async (value) => value) : accountClient.session());
         let next: StudioOwner = { key: "guest" };
         if (session.state === "signed-in") {
           const input = new TextEncoder().encode(`memora-studio-draft-v1:${session.account.id}`);
@@ -36,10 +38,15 @@ export function useStudioOwner() {
         }
         if (!closed && run === sequence) {
           if (restartGuest && next.key === "guest") setGeneration((previous) => previous + 1);
+          setFailed(false);
           setOwner((current) => current?.key === next.key ? current : next);
         }
-      } catch {
-        if (!closed && run === sequence) setOwner((current) => invalidate ? null : current ?? null);
+      } catch (cause) {
+        if (!closed && run === sequence) {
+          const signedOut = verifyAccount && cause instanceof AccountRequestError && cause.status === 401;
+          setFailed(!signedOut);
+          setOwner((current) => signedOut ? { key: "guest" } : verifyAccount ? current ?? null : invalidate ? null : current ?? null);
+        }
       } finally {
         if (!closed && run === sequence) {
           verifying = false;
@@ -62,7 +69,7 @@ export function useStudioOwner() {
     window.addEventListener(guestSessionRestarted, guestChanged);
     window.addEventListener("focus", recheck);
     window.addEventListener("pageshow", restore);
-    void read();
+    void read(verifyAccount);
     return () => {
       closed = true;
       channel?.removeEventListener("message", onMessage);
@@ -72,6 +79,8 @@ export function useStudioOwner() {
       window.removeEventListener("focus", recheck);
       window.removeEventListener("pageshow", restore);
     };
-  }, []);
-  return { owner, generation, checking };
+  }, [attempt, verifyAccount]);
+  return { owner, generation, checking, failed, retry: () => setAttempt((previous) => previous + 1) };
 }
+
+export const StudioOwnerContext = createContext<ReturnType<typeof useStudioOwner> | null>(null);

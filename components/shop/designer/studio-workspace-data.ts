@@ -34,7 +34,7 @@ export function studioRingSaved(ring: StudioDraftRing, draftId: string): StudioD
   return { kind: "cart", id, templateId, templateCode, chapter, draftId };
 }
 
-export async function restoreStudioWorkspace(record: StudioDraftWorkspace, owner: StudioOwner, signal: AbortSignal) {
+export async function restoreStudioWorkspace(record: StudioDraftWorkspace, owner: StudioOwner, signal: AbortSignal, initialRing?: StudioRing) {
   const saved = record.rings.some(({ kind }) => kind === "cart") ? loadSavedRings(signal, owner) : Promise.resolve([]);
   const freshness = crypto.randomUUID();
   const resolved = await Promise.all(record.rings.map(async (entry): Promise<StudioRingItem | undefined> => {
@@ -45,6 +45,10 @@ export async function restoreStudioWorkspace(record: StudioDraftWorkspace, owner
       return match ? { id, saved: await verifySavedRingCertificates(match, signal, owner) } : undefined;
     }
     const catalog = { templateId: entry.templateId, templateCode: entry.templateCode, chapter };
+    if (initialRing && initialRing.templateId === templateId && initialRing.templateCode === entry.templateCode &&
+        initialRing.chapter === chapter && initialRing.standardStones !== undefined) {
+      return { id, ring: initialRing, restored: entry.configuration, freshness };
+    }
     const response = await fetch(`/api/catalog/studio?ring=${templateId}&part=gemstones`, {
       cache: "no-store", credentials: "omit", redirect: "error", signal,
     });

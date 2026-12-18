@@ -135,6 +135,7 @@ export function publicRingGallery(ring: PublicRingTemplate) {
 export type PublicRingEstimateVariant = {
   id: string;
   materialName: string;
+  materialCode?: PublicCatalogMaterial["materialCode"];
   standardSize: number;
   minSize: number;
   maxSize: number;
@@ -257,9 +258,11 @@ export async function readPublicRingSpecifications(
   const { materials, packages, slots, estimateConfigurations, preferredEstimateVariantId, standardStones, gemstoneCompatibility } =
     await readPublicRingCatalogDetails(id, read, preferredMaterialCode, options);
   const estimateVariants: PublicRingEstimateVariant[] = estimateConfigurations.map(
-    ({ id, materialName, standardSize, minSize, maxSize, inStock }) => ({
-      id, materialName, standardSize, minSize, maxSize, ...(inStock !== undefined && { inStock }),
-    }),
+    ({ id, materialId, materialName, standardSize, minSize, maxSize, inStock }) => {
+      const materialCode = materials.find((material) => material.id === materialId)?.materialCode;
+      return { id, materialName, standardSize, minSize, maxSize, ...(materialCode && { materialCode }),
+        ...(inStock !== undefined && { inStock }) };
+    },
   );
   return { materials, packages, slots, estimateVariants, preferredEstimateVariantId, standardStones, gemstoneCompatibility };
 }

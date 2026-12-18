@@ -4,6 +4,7 @@ import { retailCarePlanQuote } from "./retail-care-plan.ts";
 import { gemstoneAnchorMetadataSchema, gemstoneAnchorSchema, gemstoneAppearanceSchema } from "./gemstone-preview.ts";
 import { certifiedPricePair, distinctGemstoneChoices, gemstoneChoiceSchema, gemstoneLimit } from "./gemstone-selection.ts";
 import { engravingAnchorSchema } from "./studio-engraving.ts";
+import { presetStudioPath, presetStudioUrlLimit, safePresetStudioDestination } from "./preset-studio-handoff.ts";
 
 export const studioChapters = ["aurelia", "rose-memory", "nocturne"] as const;
 export const studioChapterSchema = z.enum(studioChapters);
@@ -42,13 +43,14 @@ export const studioRingSchema = studioAssetSchema.partial().extend({
   name: z.string(),
   chapter: studioChapterSchema.optional(),
   defaultVariantId: z.uuid().nullable().optional(),
-  defaultPackage: publicRingPackageSchema.optional(),
+  defaultPackage: publicRingPackageSchema.nullable().optional(),
   defaultStones: z.array(gemstoneChoiceSchema.refine(certifiedPricePair)).max(gemstoneLimit).refine(distinctGemstoneChoices).optional(),
-  defaultSize: z.number().positive().optional(),
+  defaultSize: z.number().positive().nullable().optional(),
   defaultMemory: z.boolean().optional(),
   variants: z.array(z.object({
     id: z.uuid(),
     materialName: z.string(),
+    materialCode: publicCatalogMaterialCodeSchema.optional(),
     standardSize: z.number().positive(),
     minSize: z.number().positive(),
     maxSize: z.number().positive(),
@@ -100,6 +102,11 @@ export function exactCheckoutDraftIds(values: readonly string[]) {
 }
 
 export function studioReturnDestination(input: string | null | undefined) {
+  if (!input || input.length > presetStudioUrlLimit) return;
+  const split = input.indexOf("?");
+  if (split !== -1 && presetStudioPath.test(input.slice(0, split)) && new URLSearchParams(input.slice(split + 1)).has("preset")) {
+    return safePresetStudioDestination(input);
+  }
   if (!input || input.length > 256 || !/^\/design\/(?:edit\/)?[\da-f-]{36}(?:\?|$)/i.test(input)) return;
   const url = new URL(input, "https://memora.invalid");
   const draft = url.pathname.startsWith("/design/edit/");

@@ -1,19 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { readStudioDraft, studioWorkspaceKey, writeStudioDraft, type StudioDraftRecord, type StudioDraftWorkspace } from "@/lib/catalog/studio-draft";
+import { readPreviousStudioDraft, readStudioDraft, studioWorkspaceKey, writeStudioDraft, type StudioDraftRecord, type StudioDraftWorkspace } from "@/lib/catalog/studio-draft";
 import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import type { StudioOwner } from "./use-studio-owner";
 
-type Recovery = { state: "reading" | "ready" | "unavailable"; record?: StudioDraftRecord };
+type Recovery = { state: "reading" | "ready" | "unavailable"; record?: StudioDraftRecord; previous?: boolean };
 
-export function useStudioRecovery({ owner, workspace, dirty, writing }: {
-  owner: StudioOwner | null; workspace: StudioDraftWorkspace; dirty: boolean; writing: boolean;
+export function useStudioRecovery({ owner, workspace, dirty, writing, handoff }: {
+  owner: StudioOwner | null; workspace: StudioDraftWorkspace; dirty: boolean; writing: boolean; handoff?: string;
 }) {
   const ownerKey = owner?.key;
   const { templateId } = workspace;
   const draftId = workspace.editing?.draftId;
-  const scope = useMemo(() => ownerKey ? { owner: ownerKey, templateId, draftId } : undefined, [ownerKey, templateId, draftId]);
+  const scope = useMemo(() => ownerKey ? { owner: ownerKey, templateId, draftId, handoff: draftId ? undefined : handoff } : undefined,
+    [ownerKey, templateId, draftId, handoff]);
   const [recovery, setRecovery] = useState<Recovery>({ state: "reading" });
   const [preserved, setPreserved] = useState<string>();
   const [storageFailed, setStorageFailed] = useState(false);
@@ -27,7 +28,9 @@ export function useStudioRecovery({ owner, workspace, dirty, writing }: {
       if (cancelled) return;
       try {
         const result = scope ? readStudioDraft(window.localStorage, scope) : { state: "unavailable" as const };
-        setRecovery(result);
+        const previous = result.state === "ready" && !("record" in result) && scope
+          ? readPreviousStudioDraft(window.localStorage, scope) : undefined;
+        setRecovery(previous ? { state: "ready", record: previous, previous: true } : result);
         setHasLocal(Boolean("record" in result && result.record));
       } catch { setRecovery({ state: "unavailable" }); }
     });

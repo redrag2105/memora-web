@@ -5,13 +5,13 @@ import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import styles from "@/components/collection/product/preset-product.module.css";
 import { CustomDesignAccess } from "@/components/collection/product/custom-design-access";
 import { PresetConfiguredDetailImage } from "@/components/collection/product/preset-configured-image";
-import { compatiblePresetStone, decodePresetStones, encodePresetStones } from "@/lib/catalog/preset-configuration";
-import { publicRingGallery, publicRingPackageNames, publicRingPackageSchema, publicRingTemplateIdSchema } from "@/lib/catalog/public-catalog";
+import { compatiblePresetStone } from "@/lib/catalog/preset-configuration";
+import { presetProductHref, presetSelectionParams, readPresetStudioHandoff } from "@/lib/catalog/preset-studio-handoff";
+import { publicRingGallery, publicRingPackageNames } from "@/lib/catalog/public-catalog";
 import { studioGemstonePositions } from "@/lib/catalog/studio-gemstones";
-import { studioChapterSchema } from "@/lib/catalog/studio-retail";
 import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
-import { isStudioSize, studioSizeNumber } from "@/lib/catalog/studio-size";
 import { loadPublishedCollectionPieceMaterial, loadPublishedRing, loadPublishedRingAsset, loadStudioRing } from "@/server/catalog/published-ring";
+import { resolvePresetStudio } from "@/server/catalog/preset-studio";
 
 export const metadata: Metadata = { title: "Custom design reference | Memora", robots: { index: false } };
 
@@ -22,8 +22,9 @@ type Props = {
 
 export default async function CustomDesignReference({ params, searchParams }: Props) {
   const [{ productId }, query] = await Promise.all([params, searchParams]);
-  const chapter = studioChapterSchema.safeParse(query.collection).data;
-  if (!chapter || !publicRingTemplateIdSchema.safeParse(productId).success) notFound();
+  const handoff = readPresetStudioHandoff(productId, query);
+  const chapter = handoff?.source.collection;
+  if (!handoff || !chapter) notFound();
   const ring = await loadPublishedRing(productId);
   if (!ring) notFound();
   const collection = await loadPublishedCollectionPieceMaterial(chapter, ring);
@@ -32,30 +33,22 @@ export default async function CustomDesignReference({ params, searchParams }: Pr
 
   const catalog = await loadStudioRing(ring, chapter, undefined, { skipModel: true });
   const model = loadPublishedRingAsset(ring);
-  const variant = catalog.variants.find(({ id, inStock }) => id === query.variant && inStock !== false);
-  const packageChoice = publicRingPackageSchema.safeParse(query.package).data;
-  const pack = packageChoice && catalog.packages.includes(packageChoice) ? packageChoice : undefined;
-  const size = typeof query.size === "string" && query.size.length <= 12 && isStudioSize(query.size, variant)
-    ? studioSizeNumber(query.size) : undefined;
+  const { validated, pack, size } = await resolvePresetStudio(handoff, catalog);
+  const variant = catalog.variants.find(({ id }) => id === validated.variant);
   const positions = variant ? studioGemstonePositions(catalog, variant.id) : [];
-  const stones = (decodePresetStones(query.stones) ?? []).flatMap((selection) => {
+  const stones = validated.stones.flatMap((selection) => {
     const option = compatiblePresetStone(positions, selection);
     return option ? [{ selection, preview: { ...option, name: option.name ?? "Certified gemstone" } }] : [];
   });
-  const back = new URLSearchParams();
-  if (variant) back.set("variant", variant.id);
-  if (size !== undefined) back.set("size", String(size));
-  if (pack) back.set("package", pack);
-  const memoryEnabled = Boolean(pack && pack !== "NONE" && query.memory === "1");
-  if (memoryEnabled) back.set("memory", "1");
-  if (stones.length) back.set("stones", encodePresetStones(stones.map(({ selection }) => selection)));
+  const back = presetSelectionParams(validated);
+  const memoryEnabled = validated.memory;
   const cover = publicRingGallery(ring)[0];
-  const presetHref = `/collection/${chapter}/${ring.id}${back.size ? `?${back}` : ""}`;
+  const presetHref = presetProductHref(validated);
   const destination = `/design/custom/${ring.id}?${new URLSearchParams({ collection: chapter, ...Object.fromEntries(back) })}`;
 
-  return <CustomDesignAccess key={destination} destination={destination}><main className={`${styles.boutique} ${styles.referencePage}`}>
+  return <CustomDesignAccess key={destination} destination={destination} returnHref={presetHref}><main className={`${styles.boutique} ${styles.referencePage}`}>
     <div className={styles.referenceInner}>
-      <Link href={presetHref} className={styles.customLink}><ArrowLeft size={16} aria-hidden /> Back to the preset</Link>
+      <Link href={presetHref} className={styles.customLink}><ArrowLeft size={16} aria-hidden /> Back to product</Link>
       <div className={styles.referenceGrid}>
         <PresetConfiguredDetailImage name={ring.name} model={model} catalogPhoto={cover}
           color={metalPreviewColor(variant?.materialName ?? collection.material.name)} gemstones={stones.map(({ preview }) => preview)} />

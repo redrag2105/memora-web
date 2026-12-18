@@ -75,8 +75,9 @@ export function StudioSaveMenu({ edit, busy, blocked, clean, draftBlocked, saved
   </DropdownMenu>;
 }
 
-export function StudioResumeNotice({ busy, error, changedRevision, onResume, onFresh }: {
-  busy: boolean; error?: string; changedRevision?: boolean; onResume: () => void; onFresh: () => void;
+export function StudioResumeNotice({ busy, error, changedRevision, comparison, onResume, onFresh }: {
+  busy: boolean; error?: string; changedRevision?: boolean; comparison?: { current: string; previous: string };
+  onResume: () => void; onFresh: () => void;
 }) {
   const notice = useRef<HTMLDivElement>(null);
   useGSAP(() => {
@@ -84,15 +85,21 @@ export function StudioResumeNotice({ busy, error, changedRevision, onResume, onF
       ease: "power2.out", clearProps: "opacity,transform" });
   }, { scope: notice });
   return <div ref={notice} className="mb-3 grid gap-1 border-y border-ring-primary/15 bg-ring-background-warm/50 px-3 py-2">
-    <h3 className="font-serif text-xl">Resume your design?</h3>
+    <h3 className="font-serif text-xl">{comparison ? "Choose your starting point" : "Resume your design?"}</h3>
     <p className="text-sm leading-snug text-shop-muted">{changedRevision
       ? "Your cart design has changed. Review the current version before resuming the draft on this device."
-      : "You have an unfinished draft on this device."}</p>
+      : comparison ? "The previous design will stay saved on this device." : "You have an unfinished draft on this device."}</p>
+    {comparison && <dl className="mb-2 grid gap-1 text-sm">
+      <div><dt className="font-semibold">Current selection</dt><dd className="text-shop-muted">{comparison.current}</dd></div>
+      <div><dt className="font-semibold">Previous design</dt><dd className="text-shop-muted">{comparison.previous}</dd></div>
+    </dl>}
     {error && <p role="alert" className="text-sm text-customer-error">{error}</p>}
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="editorial-ivory" size="customer" pending={busy}
-        pendingLabel="Checking…" onClick={onResume}>Resume</Button>
-      <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onFresh}>Start fresh</Button>
+      {comparison && <Button type="button" variant="editorial-ivory" size="customer" disabled={busy}
+        onClick={onFresh}>Customize current selection</Button>}
+      <Button type="button" variant={comparison ? "customer-secondary" : "editorial-ivory"} size="customer" pending={busy}
+        pendingLabel="Checking…" onClick={onResume}>{comparison ? "Resume previous design" : "Resume"}</Button>
+      {!comparison && <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onFresh}>Start fresh</Button>}
     </div>
   </div>;
 }

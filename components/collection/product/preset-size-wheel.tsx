@@ -29,6 +29,8 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
   const rail = useRef<HTMLDivElement>(null);
   const editControl = useRef<HTMLButtonElement>(null);
   const programTarget = useRef<number | undefined>(undefined);
+  const userScroll = useRef(false);
+  const touchStart = useRef<{ x: number; y: number } | undefined>(undefined);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const drag = useRef<{ id: number; x: number; left: number; moved: boolean } | undefined>(undefined);
   const ignoreClick = useRef(false);
@@ -52,6 +54,7 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
     const option = options[index];
     if (option === undefined) return;
     clearTimeout(settleTimer.current);
+    userScroll.current = false;
     programTarget.current = index;
     setCandidate(undefined);
     rail.current?.scrollTo({ left: index * cell, behavior: prefersReducedMotion() ? "instant" : "smooth" });
@@ -64,13 +67,13 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
       if (Math.abs(row.scrollLeft - programTarget.current * cell) < 1) programTarget.current = undefined;
       return;
     }
+    if (!userScroll.current) return;
     setCandidate(index);
     clearTimeout(settleTimer.current);
     if (!drag.current?.moved) settleTimer.current = setTimeout(() => commit(index), settleMs);
   }
 
   function startDrag(event: PointerEvent<HTMLDivElement>) {
-    programTarget.current = undefined;
     ignoreClick.current = false;
     if (event.pointerType === "mouse" && event.button === 0) {
       drag.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft, moved: false };
@@ -84,6 +87,8 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
     if (!gesture.moved && Math.abs(dx) < 5) return;
     const row = event.currentTarget;
     gesture.moved = true;
+    programTarget.current = undefined;
+    userScroll.current = true;
     row.setPointerCapture(event.pointerId);
     row.dataset.dragging = "true";
     row.scrollLeft = gesture.left - dx;
@@ -143,7 +148,26 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
             }} />
         </> : <div ref={rail} className={styles.wheelTrack} role="group" aria-label="Available sizes" data-lenis-prevent-horizontal
           onScroll={(event) => scrollChanged(event.currentTarget)}
-          onWheel={(event) => { if (event.deltaX || event.shiftKey) programTarget.current = undefined; }}
+          onWheel={(event) => {
+            if (!event.deltaX && !event.shiftKey) return;
+            programTarget.current = undefined;
+            userScroll.current = true;
+          }}
+          onTouchStart={(event) => {
+            const touch = event.touches[0];
+            touchStart.current = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY } : undefined;
+          }}
+          onTouchMove={(event) => {
+            const start = touchStart.current;
+            const touch = event.touches[0];
+            if (!start || !touch || event.touches.length !== 1) return;
+            const x = Math.abs(touch.clientX - start.x);
+            if (x < 5 || x <= Math.abs(touch.clientY - start.y)) return;
+            programTarget.current = undefined;
+            userScroll.current = true;
+          }}
+          onTouchEnd={() => { touchStart.current = undefined; }}
+          onTouchCancel={() => { touchStart.current = undefined; }}
           onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
           onKeyDown={(event) => {
             const buttons = event.currentTarget.querySelectorAll("button");
