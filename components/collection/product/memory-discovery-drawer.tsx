@@ -4,17 +4,20 @@ import Image from "next/image";
 import { ArrowLeft, ArrowRight, MailOpen, RotateCcw, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { reducedMotionQuery } from "@/lib/motion";
 import { createDrawerMemoryOpening } from "@/components/showcase/digital-memory/digital-memory-motion";
 import { EnvelopeScene } from "@/components/showcase/digital-memory/envelope-scene";
-import { envelopeFor, prepareEnvelope } from "@/components/showcase/digital-memory/envelope-registry";
+import { envelopeArtboard, envelopeFor, prepareEnvelope } from "@/components/showcase/digital-memory/envelope-registry";
 import { memoryArchiveEntries, type MemoryArchiveEntry } from "@/components/showcase/memory-archive-data";
+import { memoryKitThumbnail } from "@/lib/memory-kit";
 import styles from "./memory-discovery-drawer.module.css";
+import productStyles from "./preset-product.module.css";
 
 const views = ["Experience", "Templates", "WebAR"] as const;
+type DiscoveryView = typeof views[number];
 const entries = memoryArchiveEntries;
 
 function watchReducedMotion(update: () => void) {
@@ -143,11 +146,22 @@ export function MemoryDiscoveryDrawer({ onOpenChange }: { onOpenChange: (open: b
   const [view, setView] = useState<string>(views[0]);
   const [index, setIndex] = useState(0);
   const [openedSample, setOpenedSample] = useState<string>();
+  const [galleryKind, setGalleryKind] = useState<"Posters" | "Envelopes">("Posters");
   const reduced = useSyncExternalStore(watchReducedMotion, () => window.matchMedia(reducedMotionQuery).matches, () => false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const entry = entries[index];
+  const envelope = envelopeFor(entry.id);
+  const envelopeSamples = entries.filter((sample, sampleIndex) =>
+    entries.findIndex((candidate) => envelopeFor(candidate.id).id === envelopeFor(sample.id).id) === sampleIndex);
+
+  function openFrom(next: DiscoveryView, from: HTMLButtonElement) {
+    trigger.current = from;
+    changeView(next);
+    setOpen(true);
+    onOpenChange(true);
+  }
 
   function changeView(next: string) {
     setView(next);
@@ -160,9 +174,20 @@ export function MemoryDiscoveryDrawer({ onOpenChange }: { onOpenChange: (open: b
   }
 
   return <Dialog open={open} onOpenChange={(next) => { setOpen(next); onOpenChange(next); }}>
-    <DialogTrigger asChild>
-      <button ref={trigger} type="button" className={styles.launch}>Explore Digital Memory <ArrowRight size={15} aria-hidden /></button>
-    </DialogTrigger>
+    <div className={productStyles.memoryCards}>
+      <article>
+        <Image src={memoryKitThumbnail({ id: "sweet-ribbon", version: 1 })} width={64} height={84} alt="" unoptimized />
+        <div><h4>Digital Memory</h4><p>A photo and message, kept with your ring.</p>
+          <button type="button" className={productStyles.textAction} aria-haspopup="dialog"
+            onClick={(event) => openFrom("Templates", event.currentTarget)}>Explore templates</button></div>
+      </article>
+      <article>
+        <Image src="/showcase/memory-lens/promo-poster.webp" width={64} height={84} alt="" unoptimized />
+        <div><h4>Web AR</h4><p>Scan an eligible ring to reveal its keepsake.</p>
+          <button type="button" className={productStyles.textAction} aria-haspopup="dialog"
+            onClick={(event) => openFrom("WebAR", event.currentTarget)}>See how it works</button></div>
+      </article>
+    </div>
     <DialogContent appearance="customer" className={styles.drawer} overlayClassName={styles.overlay} showCloseButton={false}
       onOpenAutoFocus={(event) => { event.preventDefault(); close.current?.focus({ preventScroll: true }); }}
       onCloseAutoFocus={(event) => { event.preventDefault(); trigger.current?.focus({ preventScroll: true }); }}>
@@ -189,14 +214,30 @@ export function MemoryDiscoveryDrawer({ onOpenChange }: { onOpenChange: (open: b
           </TabsContent>
           <TabsContent value="Templates" className={styles.panel}>
             {view === "Templates" && <>
-              <figure className={styles.templatePreview}>
-                <div className={styles.templatePaper} key={entry.id}
+              <div className={styles.templateKinds} role="group" aria-label="Template category">
+                {(["Posters", "Envelopes"] as const).map((kind) => <button key={kind} type="button"
+                  aria-pressed={galleryKind === kind} onClick={() => setGalleryKind(kind)}>{kind}</button>)}
+              </div>
+              <figure className={styles.templatePreview} data-envelope-preview={galleryKind === "Envelopes" || undefined}>
+                {galleryKind === "Envelopes" ? <div className={styles.envelopePreview}><EnvelopeThumbnail entry={entry} eager /></div>
+                  : <div className={styles.templatePaper} key={entry.id}
                   style={entry.image !== entry.kitThumbnail ? { backgroundImage: `url("${entry.kitThumbnail}")` } : undefined}>
                   <SamplePoster entry={entry} />
-                </div>
-                <figcaption aria-live="polite"><strong lang={entry.lang}>{entry.name}</strong><small>Sample artwork</small></figcaption>
+                </div>}
+                <figcaption aria-live="polite"><strong lang={galleryKind === "Posters" ? entry.lang : undefined}>
+                  {galleryKind === "Envelopes" ? envelope.name : entry.name}</strong>
+                  {galleryKind === "Envelopes" ? <button type="button" className={styles.openSample} onClick={() => changeView("Experience")}>
+                    Open this envelope <ArrowRight size={14} aria-hidden /></button> : <small>Sample artwork</small>}
+                </figcaption>
               </figure>
-              <ul className={styles.gallery} aria-label="Memory Kit sample designs">
+              {galleryKind === "Envelopes" ? <ul className={styles.gallery} aria-label="Envelope styles">
+                {envelopeSamples.map((sample) => <li key={sample.id}>
+                  <button type="button" aria-pressed={envelopeFor(sample.id).id === envelope.id}
+                    onClick={() => changeTemplate(entries.indexOf(sample))}>
+                    <EnvelopeThumbnail entry={sample} /><span>{envelopeFor(sample.id).name}</span>
+                  </button>
+                </li>)}
+              </ul> : <ul className={styles.gallery} aria-label="Memory Kit sample designs">
                 {entries.map((sample, sampleIndex) => <li key={sample.id}>
                   <button type="button" aria-pressed={sampleIndex === index} onClick={() => changeTemplate(sampleIndex)}>
                     <Image src={sample.kitThumbnail} alt="" width={72} height={96} unoptimized
@@ -204,7 +245,7 @@ export function MemoryDiscoveryDrawer({ onOpenChange }: { onOpenChange: (open: b
                     <span lang={sample.lang}>{sample.name}</span>
                   </button>
                 </li>)}
-              </ul>
+              </ul>}
             </>}
           </TabsContent>
           <TabsContent value="WebAR" className={styles.panel}>
@@ -218,4 +259,25 @@ export function MemoryDiscoveryDrawer({ onOpenChange }: { onOpenChange: (open: b
       </Tabs>
     </DialogContent>
   </Dialog>;
+}
+
+function EnvelopeThumbnail({ entry, eager }: { entry: MemoryArchiveEntry; eager?: boolean }) {
+  const envelope = envelopeFor(entry.id);
+  const { x, y, width, height } = envelope.body;
+  const margin = 58;
+  const cropWidth = width + margin * 2;
+  const cropHeight = height + margin * 2;
+  return <span className={styles.envelopeThumbnail} aria-hidden>
+    <span className={styles.envelopeCrop} style={{ aspectRatio: cropWidth / cropHeight }}>
+      <span className={styles.envelopeLayers} style={{
+        width: `${envelopeArtboard.width / cropWidth * 100}%`,
+        height: `${envelopeArtboard.height / cropHeight * 100}%`,
+        left: `${(margin - x) / cropWidth * 100}%`,
+        top: `${(margin - y) / cropHeight * 100}%`,
+      }}>
+    {[envelope.front, envelope.flapOuter, envelope.seal].map((src) =>
+      <Image key={src} src={src} alt="" fill unoptimized loading={eager ? "eager" : "lazy"} sizes="(max-width: 640px) 80vw, 440px" />)}
+      </span>
+    </span>
+  </span>;
 }

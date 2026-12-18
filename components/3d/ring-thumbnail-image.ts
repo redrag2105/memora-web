@@ -1,4 +1,15 @@
-export function captureRingThumbnail(source: HTMLCanvasElement, onCapture: (blob: Blob | null) => void) {
+export type FittedRingProjection = {
+  viewpoint: readonly [number, number, number];
+  span: number;
+  fingerRadius: number;
+  fingerOffsetY: number;
+};
+
+export function captureRingThumbnail(source: HTMLCanvasElement, onCapture: (blob: Blob | null) => void, preserveFraming = false) {
+  if (preserveFraming) {
+    source.toBlob(onCapture, "image/webp", 0.94);
+    return;
+  }
   const { width, height } = source;
   const frame = document.createElement("canvas");
   frame.width = width;

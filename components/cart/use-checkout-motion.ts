@@ -11,8 +11,10 @@ export function useCheckoutMotion(stage: string, enabled = true) {
     if (!enabled || !element || (stage === "cart" && element.closest("[data-route-covered]"))) return;
     const media = gsap.matchMedia();
     media.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.from(element, { opacity: .94, duration: motionTiming.micro / 1000, ease: "power1.out",
-        overwrite: "auto", clearProps: "opacity" });
+      const checkout = stage === "checkout";
+      gsap.from(element, { opacity: checkout ? .84 : .94, ...(checkout && { y: 6 }),
+        duration: checkout ? .22 : motionTiming.micro / 1000, ease: "power1.out",
+        overwrite: "auto", clearProps: checkout ? "opacity,transform" : "opacity" });
     });
     return () => media.revert();
   }, { scope: region, dependencies: [stage, enabled], revertOnUpdate: true });

@@ -1,5 +1,19 @@
 # Preset Buy Now and Guest Checkout
 
+## Checkout contact, verification and receiving
+
+Phase 2 retains the Bright Porcelain shell and uses the Gateway, IAM, and Commerce contracts checked at backend revision `b0df136a`. The web component collects the recipient for this order. Profile and registration stay outside the guest form.
+
+| Contract | Web implementation |
+| --- | --- |
+| Recipient | `checkoutRecipient` trims an international name, rejects control characters, strips permitted telephone separators while retaining any supplied country prefix, and normalizes email through `checkoutEmail`. Contact errors appear at the associated input. |
+| Guest verification | `POST /api/guest/orders/verify` validates the signed checkout ticket on request and confirms the six-digit OTP against the HttpOnly challenge. Checkout requests receive only `expiresAt` and `resendAt` alongside `ok`. The IAM cooldown is 60 seconds. Guest access for checkout binds to the guest cart token and the normalized email. A replacement quote for the same binding can reuse verification. A changed email or an expired guest session requires recovery. |
+| Receiving | `PICKUP` and `DELIVERY` are explicit. Delivery uses the existing guest cart or authenticated lookup, then requires the address and signed proof returned by the coverage review. Pickup sends only recipient and pickup data. The earliest delivery day is two calendar days from the delivery invitation email in Ho Chi Minh City, subject to the Operations schedule and cutoff. |
+| Placement | The signed ticket binds the order request ID, actor, draft revisions and reviewed total. The client replays the same complete command after an uncertain result. A renewed ticket is used only after normal review or explicit price acceptance. After reload, a status marker directs recovery to Orders without persisting the signed command. |
+| Personalization and payment | Verified guests can place No engraving orders. Fingerprint and SoundWave use the account flow with existing versioned acknowledgements. For an eligible guest order, a verified placement receipt opens the first-deposit step. |
+
+The initial checkout contract has no authoritative readiness date or pickup address. Order Detail owns scheduling. Live email delivery, VietMap coverage and PayOS settlement require authorized services and test identities.
+
 ## Current personalization access
 
 The 2026-12-17 product direction retains guest ordering for No engraving with cart-bound email verification. Fingerprint, SoundWave and Design Yours require sign-in. New personalized guest writes are rejected, and existing guest drafts stay eligible for recovery and review. The earlier proposal for personalized guest order placement below is historical. [Review and regression evidence](QA_REPORT.md#product-detail-and-checkout-review--2026-12-17)
@@ -48,3 +62,30 @@ Audited on `dev` at `7611093ee242de0c0b678b1e17eafedd147672c6` and compared with
 The Edge fixtures covered direct guest Buy Now, Add to bag then Buy Now with one saved draft, both personalized guest previews, signed-in cart ownership and an account outage with zero cart writes. The plain guest flow kept contact and fulfillment through an expired review and updated quote. It verified email before order placement and accepted payment confirmation only when the server fixture returned the matching transaction, amount and stage. The domain suite covers ticket binding, idempotent placement and verified order recovery.
 
 [Redacted request and response evidence](../../coverage/guest-checkout/requests-redacted.json) · [Desktop checkout](../../coverage/guest-checkout/guest-desktop.png) · [Mobile checkout](../../coverage/guest-checkout/guest-mobile.png) · [Fingerprint review](../../coverage/guest-checkout/guest-fingerprint.png) · [SoundWave review](../../coverage/guest-checkout/guest-soundwave.png) · [Verified payment fixture](../../coverage/guest-checkout/guest-deposit-confirmed.png)
+## Bright Porcelain checkout foundation
+
+### Source mapping before implementation
+
+Reviewed web `origin/dev` at `065de4a9` and the worktree containing the preceding Product Detail refinements. Reviewed Gateway and Commerce on backend `origin/dev` at `b0df136a`. The backend checkout Swagger and Commerce `create-order.use-case.ts` and `prisma-ordering-orders.delegate.ts` establish the 30% All-NONE first deposit. Server `nextPayment` supplies amount and deadline after placement. Operations owns release and appointment dates. The named HTML preview was unavailable in the workspace and attachments. The written brief supplies the visual specification.
+
+| Feature | Classification | Current source |
+| --- | --- | --- |
+| Eligible purchase and guest/account separation | Already implemented correctly | `product-detail-page.tsx`, `studio-cart-add.ts`, `checkout-page.tsx`, `use-guest-cart.ts`, `use-account-cart.ts`, guest session and cart BFFs |
+| Exact cart quote, price drift and order ownership | Already implemented correctly | `cart-order.ts`, `cart-checkout-quote.ts`, `cart-place-order.tsx`, account and guest checkout handlers, `server/cart/checkout-review.ts`, Gateway checkout DTOs |
+| Contact, receiving and cart-scoped email verification | UI refinement | `cart-place-order.tsx`, guest verify BFF, existing delivery address review, `docs/DECISIONS.md` |
+| Focused brand header, progress, price hierarchy and responsive summary | UI refinement | `checkout-frame.tsx`, `checkout-summary.tsx`, `use-checkout-motion.ts`, existing Order Detail and first-deposit receipt |
+| Edit ring, resume contact/receiving and preserve the original draft | Functional correction | `preset-checkout-return.ts` restores configuration. Cart Design GET/PATCH provides revision checks and a confirmed update receipt. Checkout can request a fresh quote after the update. |
+| Initial quote with zero delivery line | UI refinement | Checked-in checkout quote contract accepts zero on initial review. Display the quoted value with its scope. |
+| Firm ready date and booking availability during checkout | Missing backend contract | Order Detail owns Operations eligibility, pickup instructions and appointments after readiness. |
+| Booking redesign and new payment rules | Outside this phase | Existing receiving and PayOS handlers own these steps. |
+
+### Implemented foundation
+
+| Area | Changed files and behavior |
+| --- | --- |
+| Checkout shell, progress and summary | `app/(marketing)/checkout/page.tsx`, `components/cart/checkout-frame.tsx`, `checkout.module.css`, `checkout-progress.tsx`, `checkout-summary.tsx`, `cart-checkout-quote.tsx` and `use-checkout-motion.ts` provide the Luminous header, responsive summary, exact saved configuration, current quote lines, 30% estimate and remaining balance. A zero delivery line is labelled as part of the current quote. |
+| Contact, receiving and repricing | `components/cart/cart-place-order.tsx`, `checkout-page.tsx`, `checkout-details-draft.ts` and `components/account/order-delivery-address.tsx` keep contact and receiving choices in page-navigation memory for the same cart and drafts. Address proof must still be within its validity window and pass the server check. An edit returns to a fresh quote and guest verification. |
+| Edit ring | `lib/catalog/preset-checkout-return.ts`, `components/collection/product/product-detail-page.tsx` and `use-preset-checkout-edit.ts` open the owned draft in the preset configurator, load its current revision and check the update receipt. The cart editor uses the existing signed-in or guest scope and exact certified selection fields. Drafts with care plans can be edited in Studio. |
+| First deposit and confirmation | `components/cart/checkout-deposit.tsx`, `components/account/order-pay-os-payment.tsx`, `server/account/order-payment.ts`, `lib/order-payment.ts` and `lib/pay-os-resume.ts` use the verified All-NONE guest order, official payable amount and deadline. The focused shell receives PayOS returns for new guest P1 attempts. Matching order, transaction, stage and amount gate Confirmation. `lib/order-payment.test.mjs` checks that account payments and guest P3 cannot request this return path. |
+
+Verification and screenshots are in the [checkout milestone QA](QA_REPORT.md#bright-porcelain-guest-checkout--2026-12-17).

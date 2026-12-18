@@ -71,10 +71,11 @@ function StudioCheckoutRecovery({ items, studioHref }: { items: CheckoutItem[]; 
   </>;
 }
 
-function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, ...order }: Omit<ComponentProps<typeof CartPlaceOrder>, "priceReview" | "onPriceReview" | "updatedTotal"> & {
+function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, ...order }: Omit<ComponentProps<typeof CartPlaceOrder>, "priceReview" | "onPriceReview" | "updatedTotal" | "onOrderLock"> & {
   items: CheckoutItem[]; quote?: CartCheckoutQuote; origin?: "studio"; reviewNotice?: ReactNode;
 }) {
   const [placement, setPlacement] = useState<{ ticket: string; review: CheckoutPriceReview }>();
+  const [orderLocked, setOrderLocked] = useState(false);
   const [lastQuote, setLastQuote] = useState<{ ticket: string; total: number; changed: boolean }>();
   const { ticket } = order;
   const priceReview = ticket && placement?.ticket === ticket ? placement.review : undefined;
@@ -88,9 +89,9 @@ function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, .
     const ring = currentQuote.rings.find(({ draftId }) => draftId === item.draftId);
     return ring ? { ...item, estimatedPrice: ring.lines.reduce((total, line) => total + line.amount, 0) } : item;
   }) : items;
-  return <CheckoutFrame items={currentItems} quote={currentQuote} origin={origin} scope={order.scope} stage="details">
+  return <CheckoutFrame items={currentItems} quote={currentQuote} origin={origin} scope={order.scope} orderLocked={orderLocked}>
     {reviewNotice}
-    <CartPlaceOrder {...order} priceReview={priceReview}
+    <CartPlaceOrder {...order} priceReview={priceReview} onOrderLock={setOrderLocked}
       updatedTotal={ticket && lastQuote?.ticket === ticket && lastQuote.changed ? lastQuote.total : undefined}
       onPriceReview={(review) => { if (ticket) setPlacement({ ticket, review }); }}
       onReviewAgain={onReviewAgain} />
@@ -117,7 +118,7 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
   const visibleIds = issue && handoff ? handoff.draftIds : selected;
   const items = state.account.cart.items.filter(({ draftId }) => visibleIds.includes(draftId));
   const quote = !reviewing && !reviewError && review?.isValid ? review.checkoutQuote : undefined;
-  if (!issue) return <ReviewedCheckout key={identity} items={items} quote={quote} origin={origin} scope="account"
+  if (!issue) return <ReviewedCheckout key={identity} items={items} quote={quote} origin={origin} scope="account" draftKey={`account:${identity}`}
     ticket={quote && review?.isValid ? review.checkoutTicket : undefined} preP1Notice={review?.isValid ? review.preP1Notice : undefined}
     signInHref={accountSignInHref(cartCheckoutHref(selected, false, origin))}
     reviewNotice={reviewError ? <CheckoutNotice error>{reviewError.message}
@@ -167,7 +168,7 @@ function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purch
       <Link className={link} href={accountSignInHref(cartCheckoutHref(selected, true, origin))}
         onClick={() => rememberGuestCheckout(selected)}>Continue with an account</Link>
     </CheckoutNotice> : !ticket ? <CheckoutNotice error>{checkoutIssue(review)}</CheckoutNotice> : undefined;
-  if (!issue && !personalized && !blocked) return <ReviewedCheckout key={identity} items={items} quote={quote} origin={origin} scope="guest"
+  if (!issue && !personalized && !blocked) return <ReviewedCheckout key={identity} items={items} quote={quote} origin={origin} scope="guest" draftKey={`guest:${identity}`}
     ticket={ticket} reviewNotice={reviewNotice} onReviewAgain={() => void checkEstimates()} />;
   return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="guest" placementUnavailable
     requestedDraftId={ringIds.length === 1 ? ringIds[0] : undefined}

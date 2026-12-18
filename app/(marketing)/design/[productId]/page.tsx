@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 import { PublishedRingDesigner } from "@/components/shop/designer/published-ring-designer";
+import { CustomDesignAccess } from "@/components/collection/product/custom-design-access";
 import { gemstoneLimit } from "@/lib/catalog/gemstone-selection";
 import {
   publicCatalogMaterialCodeSchema, publicRingPackageSchema, publicRingTemplateIdSchema,
 } from "@/lib/catalog/public-catalog";
 import { studioChapterSchema, type StudioRing } from "@/lib/catalog/studio-retail";
 import { loadPublishedCollectionPieceMaterial, loadPublishedRing, loadPublishedRingAsset, loadStudioRing } from "@/server/catalog/published-ring";
-import { compatiblePresetStone, decodePresetStones } from "@/lib/catalog/preset-configuration";
+import { compatiblePresetStone, decodePresetStones, encodePresetStones } from "@/lib/catalog/preset-configuration";
 import { studioGemstonePositions } from "@/lib/catalog/studio-gemstones";
 import { isStudioSize, studioSizeNumber } from "@/lib/catalog/studio-size";
 
@@ -14,7 +15,7 @@ type DesignProductPageProps = {
   params: Promise<{
     productId: string;
   }>;
-  searchParams: Promise<{ collection?: string; material?: string; variant?: string; package?: string; stones?: string; size?: string; preset?: string }>;
+  searchParams: Promise<{ collection?: string; material?: string; variant?: string; package?: string; stones?: string; size?: string; preset?: string; memory?: string }>;
 };
 
 function atelierStones(input: unknown, ring: StudioRing, variantId: string, seats: ReadonlySet<number>) {
@@ -52,19 +53,31 @@ export default async function DesignProductPage({
   const selectedMaterial = material ?? collection?.material.materialCode;
   const studioRing = await loadStudioRing(ring, chapter, selectedMaterial, { skipModel: true });
   const fromPreset = query.preset === "1";
+  const handoff = new URLSearchParams({ preset: "1" });
+  if (chapter) handoff.set("collection", chapter);
   const presetStones = fromPreset ? decodePresetStones(query.stones) : undefined;
   const chosen = (fromPreset ? !material : !selectedMaterial) && studioRing.variants.find(({ id }) => id === variant);
   if (chosen) {
     studioRing.defaultVariantId = chosen.id;
     const pack = publicRingPackageSchema.safeParse(query.package).data;
     if (fromPreset && chosen.inStock !== false) {
-      if (pack === "NONE" && studioRing.packages.includes(pack)) studioRing.defaultPackage = pack;
+      handoff.set("variant", chosen.id);
+      if (pack && studioRing.packages.includes(pack)) {
+        studioRing.defaultPackage = pack;
+        handoff.set("package", pack);
+        if (pack !== "NONE" && query.memory === "1") {
+          studioRing.defaultMemory = true;
+          handoff.set("memory", "1");
+        }
+      }
       if (presetStones) {
         const positions = studioGemstonePositions(studioRing, chosen.id);
         studioRing.defaultStones = presetStones.filter((stone) => compatiblePresetStone(positions, stone));
+        if (studioRing.defaultStones.length) handoff.set("stones", encodePresetStones(studioRing.defaultStones));
       }
       if (typeof query.size === "string" && query.size.length <= 15 && isStudioSize(query.size, chosen)) {
         studioRing.defaultSize = studioSizeNumber(query.size);
+        handoff.set("size", String(studioRing.defaultSize));
       }
     } else if (chosen.inStock !== false && (pack || typeof query.stones === "string")) {
       const asset = pack !== "NONE" || typeof query.stones === "string" ? await loadPublishedRingAsset(ring) : undefined;
@@ -79,10 +92,13 @@ export default async function DesignProductPage({
     (query.package !== undefined && !studioRing.defaultPackage) || (query.stones !== undefined && (!studioRing.defaultStones ||
       (fromPreset && studioRing.defaultStones.length !== presetStones?.length))) ||
     (fromPreset && query.size !== undefined && studioRing.defaultSize === undefined));
-  const designKey = JSON.stringify([ring.id, material, chapter, variant, studioRing.defaultPackage, studioRing.defaultStones, studioRing.defaultSize, unavailable]);
-  return <PublishedRingDesigner key={designKey}
+  const designKey = JSON.stringify([ring.id, material, chapter, variant, studioRing.defaultPackage, studioRing.defaultStones, studioRing.defaultSize, studioRing.defaultMemory, unavailable]);
+  const studio = <PublishedRingDesigner key={designKey}
     collectionHref={chapter ? `/collection/${chapter}#pieces` : "/collection"}
     initialRing={studioRing}
     handoffNotice={unavailable ? "Some selections are no longer available. Review the options before continuing." : undefined}
   />;
+  if (!fromPreset) return studio;
+  const destination = `/design/${ring.id}?${handoff}`;
+  return <CustomDesignAccess key={destination} destination={destination}>{studio}</CustomDesignAccess>;
 }

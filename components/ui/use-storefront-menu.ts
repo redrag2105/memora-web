@@ -5,10 +5,13 @@ import { subscribeScroll } from "@/components/landing/lenis-scroll-bridge";
 import { CustomEase, gsap, useGSAP } from "@/lib/gsap-setup";
 import { acquireDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
 import { reducedMotionQuery } from "@/lib/motion";
+import { isProductDetailPath } from "@/lib/ui/storefront-navigation";
 
 const flat = { compact: 0, inset: 0, drop: 0, reveal: 0, radius: 0 };
 const compact = { compact: 1, inset: 1, drop: 1, reveal: 0, radius: 27 };
 const legacyCompactWidth = 440;
+const productCompactAt = 88;
+const productExpandAt = 24;
 
 // Shape the width and height separately so interrupted morphs keep a continuous edge.
 const menuWidthCurve = "M0,0 C0.036,0 0.28,0 0.328,0.024 C0.429,0.076 0.461,0.221 0.566,0.542 C0.572,0.562 0.693,1 1,1";
@@ -55,6 +58,8 @@ export function useStorefrontMenu(pathname: string) {
     const geometry = { ...flat };
     const compactSize = { width: legacyCompactWidth };
     const widthMotion = { duration: .61, ease: CustomEase.create("", menuWidthCurve) };
+    const productDetail = isProductDetailPath(pathname);
+    const scrollWidthMotion = productDetail ? { duration: .28, ease: "power2.out" } : widthMotion;
     const links = panel.querySelectorAll("[data-nav-link]");
     const aside = panel.querySelectorAll("[data-nav-aside]");
     let viewportWidth = 0;
@@ -67,7 +72,7 @@ export function useStorefrontMenu(pathname: string) {
     let primaryWidth = 0;
     let primaryVisible = false;
     let primaryMinShell = 0;
-    let atTop = window.scrollY < 50;
+    let atTop = window.scrollY < (productDetail ? productCompactAt : 50);
     let wantedOpen = false;
     let menuEngaged = false;
     let scrollMotion: gsap.core.Tween | undefined;
@@ -166,7 +171,7 @@ export function useStorefrontMenu(pathname: string) {
         draw();
         return;
       }
-      scrollMotion = gsap.to(geometry, { ...next, ...widthMotion, onUpdate: draw });
+      scrollMotion = gsap.to(geometry, { ...next, ...scrollWidthMotion, onUpdate: draw });
     });
 
     const finishClose = () => {
@@ -225,13 +230,20 @@ export function useStorefrontMenu(pathname: string) {
       }
     });
 
-    const unsubscribe = subscribeScroll((scrollY) => {
-      const next = scrollY < 50;
+    const updateAtTop = (scrollY: number) => {
+      const next = productDetail
+        ? scrollY <= productExpandAt || (atTop && scrollY < productCompactAt)
+        : scrollY < 50;
       if (next === atTop) return;
       atTop = next;
       setAtTop(next);
       if (!menuEngaged) moveClosed();
-    });
+    };
+    const onProductScroll = () => updateAtTop(window.scrollY);
+    const unsubscribe = productDetail
+      ? undefined
+      : subscribeScroll(updateAtTop);
+    if (productDetail) window.addEventListener("scroll", onProductScroll, { passive: true });
     const updateMotion = () => {
       if (!reduced.matches) return;
       if (menuEngaged) driveMenu.current?.(wantedOpen);
@@ -239,7 +251,8 @@ export function useStorefrontMenu(pathname: string) {
     };
     reduced.addEventListener("change", updateMotion);
     return () => {
-      unsubscribe();
+      unsubscribe?.();
+      if (productDetail) window.removeEventListener("scroll", onProductScroll);
       resize.disconnect();
       contentResize?.kill();
       reduced.removeEventListener("change", updateMotion);

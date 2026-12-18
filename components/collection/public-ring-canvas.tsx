@@ -3,13 +3,13 @@
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
-import { Box3, Color, Group, Mesh, MeshStandardMaterial, Sphere, Vector3, type Material, type PerspectiveCamera } from "three";
+import { Box3, Color, Group, Mesh, MeshStandardMaterial, OrthographicCamera, Sphere, Vector3, type Material, type PerspectiveCamera } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { normalizeRingObject } from "@/components/3d/prepare-ring-model";
 import { bindStudioGemstoneSlots, isGemstoneSetting, showStudioGemstone } from "@/components/3d/studio-gemstone-model";
 import { engravingNodeMatches, inspectStudioEngraving, makeStudioEngraving, type EngravingPreviewResult } from "@/components/3d/studio-engraving";
 import { createStudioEngravingPreview } from "@/components/3d/studio-engraving-preview";
-import { captureRingThumbnail } from "@/components/3d/ring-thumbnail-image";
+import { captureRingThumbnail, type FittedRingProjection } from "@/components/3d/ring-thumbnail-image";
 import { classifySurfaceMesh } from "@/components/shop-3d/biometric-default-textures";
 import type { GemstoneAnchorMetadata, GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
 import type { EngravingAnchor, StudioEngravingArtwork } from "@/lib/catalog/studio-engraving";
@@ -256,9 +256,9 @@ export function clearStudioModelLoad(modelUrl: string) {
   useLoader.clear(GLTFLoader, modelUrl);
 }
 
-type Snapshot = { id: number; ready: boolean; onCapture: (blob: Blob | null) => void };
+type Snapshot = { id: number; ready: boolean; azimuth?: number; fittedProjection?: FittedRingProjection; onCapture: (blob: Blob | null) => void };
 
-function StudioSnapshot({ ready, onCapture }: Snapshot) {
+function StudioSnapshot({ ready, azimuth, fittedProjection, onCapture }: Snapshot) {
   const taken = useRef(false);
   const requestFrame = useThree(({ invalidate }) => invalidate);
   useLayoutEffect(() => {
@@ -269,11 +269,29 @@ function StudioSnapshot({ ready, onCapture }: Snapshot) {
     if (!scene.environment) { invalidate(); return; }
     taken.current = true;
     try {
-      gl.render(scene, camera);
-      captureRingThumbnail(gl.domElement, onCapture);
+      const viewpoint = fittedProjection ? fittedCamera(fittedProjection) : azimuth ? camera.clone() : camera;
+      if (!fittedProjection && azimuth) {
+        viewpoint.position.applyAxisAngle(camera.up, azimuth * Math.PI / 180);
+        viewpoint.lookAt(viewCenter);
+      }
+      gl.render(scene, viewpoint);
+      captureRingThumbnail(gl.domElement, onCapture, Boolean(fittedProjection));
     } catch { onCapture(null); }
   });
-  return null;
+  // The photographed finger supplies the color. This mesh only hides ring surfaces behind it.
+  return fittedProjection && <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, fittedProjection.fingerOffsetY, 0]} renderOrder={-10}>
+    <cylinderGeometry args={[fittedProjection.fingerRadius, fittedProjection.fingerRadius, 2, 48]} />
+    <meshBasicMaterial colorWrite={false} />
+  </mesh>;
+}
+
+function fittedCamera({ viewpoint, span }: FittedRingProjection) {
+  const half = span / 2;
+  const camera = new OrthographicCamera(-half, half, half, -half, .1, 20);
+  camera.position.set(...viewpoint).normalize().multiplyScalar(4);
+  camera.up.set(0, 0, 1);
+  camera.lookAt(viewCenter);
+  return camera;
 }
 
 export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, rotationSpeed, onInteraction,

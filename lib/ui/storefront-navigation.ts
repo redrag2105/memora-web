@@ -31,6 +31,10 @@ export function storefrontPolicy(pathname: string) {
   return { navbar, footer } as const;
 }
 
+export function isProductDetailPath(pathname: string) {
+  return /^\/collection\/[^/]+\/[^/]+\/?$/.test(pathname);
+}
+
 export function storefrontNavSection(pathname: string) {
   if (pathname.startsWith("/collection/")) return "/collection";
   if (pathname.startsWith("/account/") || pathname.startsWith("/privacy/") || pathname === "/consultation") return "/profile";
@@ -40,7 +44,7 @@ export function storefrontNavSection(pathname: string) {
 export function usesLuminousNavbar(pathname: string) {
   const path = pathname.replace(/\/+$/, "") || "/";
   return storefrontPolicy(path).navbar !== "none" &&
-    (path === "/" || /^\/collection(?:\/[^/]+){0,2}$/.test(path));
+    (path === "/" || path === "/profile" || /^\/collection(?:\/[^/]+){0,2}$/.test(path));
 }
 
 export function storefrontFooterDestination(href: string, landing: boolean) {

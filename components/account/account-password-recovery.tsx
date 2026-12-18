@@ -3,7 +3,7 @@
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AccountField, accountPrimaryButton, accountTextButton } from "@/components/account/account-form";
-import { MemoraLogo } from "@/components/ui/memora-logo";
+import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import { accountClient, AccountRequestError } from "@/lib/account-client";
 import { accountDestination, accountFlowHref, accountSignInHref } from "@/lib/account-destination";
 
@@ -96,7 +96,7 @@ export function AccountPasswordRecovery({ mode, destination }: { mode: "forgot" 
   return (
     <main className="min-h-svh bg-ring-background px-5 pb-14 text-ring-primary sm:px-8">
       <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 py-6">
-        <Link href="/" aria-label="Memora home"><MemoraLogo /></Link>
+        <Link href="/" aria-label="Memora home"><MemoraBrandLogo variant="ocean" size="sm" decorative /></Link>
         <Link href={accountSignInHref(destination ?? savedDestination)} className={accountTextButton}>Back to sign in</Link>
       </header>
       <section aria-labelledby="recovery-title" className="mx-auto mt-8 w-full max-w-md rounded-3xl border border-ring-primary/12 bg-white/75 p-5 sm:mt-14 sm:p-8">

@@ -28,7 +28,8 @@ export function sharedCheckoutPackage(items: readonly PublicRingPackage[]) {
 }
 export const checkoutEmail = z.string().trim().toLowerCase().pipe(z.email().max(254));
 export const checkoutRecipient = z.strictObject({
-  recipientName: z.string().trim().min(1).max(120).refine((text) => !/\p{Cc}/u.test(text)),
+  recipientName: z.string().refine((text) => !/\p{Cc}/u.test(text)).transform((text) => text.trim())
+    .pipe(z.string().min(1).max(120)),
   recipientPhone: z.string().trim().max(32).regex(/^\+?[\d ().-]+$/).transform((text) => text.replace(/[ ().-]/g, ""))
     .pipe(z.string().regex(/^\+?\d{8,15}$/)),
   recipientEmail: checkoutEmail,

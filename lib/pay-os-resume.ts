@@ -89,7 +89,7 @@ export function readPayableOrder(payload: unknown, orderId: string) {
   if ((expiresAt && Date.parse(expiresAt) <= Date.now()) || expectedStatus[stage] !== status ||
       currentQuote.quoteType !== (provisional ? "PROVISIONAL" : "FINAL") ||
       currentQuote.status !== (provisional || payToConfirm ? "ISSUED" : "ACCEPTED")) return null;
-  return { quoteId: currentQuote.quoteId, stage, amount: amountDue, pendingAttempt, allNone };
+  return { quoteId: currentQuote.quoteId, stage, amount: amountDue, pendingAttempt, allNone, expiresAt };
 }
 
 export function pendingPayOsOrder(payload: unknown, orderId: string, paymentId: string) {

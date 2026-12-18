@@ -14,6 +14,7 @@ import { consultationId } from "@/lib/account-consultation";
 import styles from "./consultation-chat.module.css";
 
 const ConsultationWorkspace = dynamic(() => import("./consultation-workspace").then((module) => module.ConsultationWorkspace));
+const consultationDialogId = "memora-consultation-dialog";
 
 function DockWorkspace({ accountEnabled, guestEnabled, view, onViewChange, templateId, onNavigate }: {
   accountEnabled: boolean; guestEnabled: boolean; view?: "account" | "guest";
@@ -69,7 +70,7 @@ function ConsultationDock({ accountEnabled, guestEnabled, view, setView, templat
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <button type="button" aria-label="Chat with AI" data-ai-chat-root=""
+        <button type="button" aria-label="Chat with AI" aria-controls={consultationDialogId} data-ai-chat-root=""
           className="fixed top-1/2 right-0 z-40 flex w-10 -translate-y-1/2 cursor-pointer flex-col items-center gap-2.5 rounded-l-lg border border-r-0 border-ring-accent/30 bg-ring-background px-2 py-3.5 text-ring-primary shadow-[-6px_4px_20px_rgb(10_21_25/0.14)] transition-colors hover:bg-white active:bg-ring-background-warm focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring-primary motion-reduce:transition-none sm:w-11">
           <ChevronLeft size={15} strokeWidth={1.5} aria-hidden />
           <Sparkles size={16} strokeWidth={1.5} aria-hidden />
@@ -78,7 +79,7 @@ function ConsultationDock({ accountEnabled, guestEnabled, view, setView, templat
       </DialogTrigger>
       <DialogPortal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ring-secondary/22 data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 duration-200 motion-reduce:animate-none" />
-        <DialogPrimitive.Content ref={panel} data-ai-chat-root="" data-lenis-prevent="" data-expanded={expanded} className={cn(
+        <DialogPrimitive.Content id={consultationDialogId} ref={panel} data-ai-chat-root="" data-lenis-prevent="" data-expanded={expanded} className={cn(
           styles.dock, styles.surface, "flex min-h-0 flex-col overflow-hidden rounded-[1.75rem] border border-ring-accent/30 text-ring-primary shadow-[0_24px_60px_rgb(10_21_25/0.18)] outline-none",
         )}>
           <header className="flex shrink-0 items-start justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">

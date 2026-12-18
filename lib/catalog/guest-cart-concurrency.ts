@@ -8,6 +8,8 @@ export const guestCartClaimCompleted = "cart-claim-completed";
 export const guestCartReloadRequested = "memora:guest-cart-reload-requested";
 export const cartPickerInvalidated = "memora:cart-picker-invalidated";
 export const studioCartSettled = "memora:studio-cart-settled";
+export const studioCartRingAdded = "memora:studio-cart-ring-added";
+export type StudioCartRingAdded = { draftId: string; scope: "guest" | "account" };
 
 export function withGuestCartLock<T>(signal: AbortSignal, task: () => Promise<T>) {
   if (typeof navigator !== "undefined" && navigator.locks) return navigator.locks.request(lockName, { signal }, task);

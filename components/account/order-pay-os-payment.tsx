@@ -66,8 +66,8 @@ export function useDepositReturn(scope: "account" | "guest", orderId: string, en
   return result?.orderId === orderId ? result.payment : undefined;
 }
 
-export function PaymentConfirmed({ payment, order }: {
-  payment: PaymentConfirmation; order?: { reference: string; personalized?: boolean };
+export function PaymentConfirmed({ payment, order, className }: {
+  payment: PaymentConfirmation; order?: { reference: string; personalized?: boolean }; className?: string;
 }) {
   const firstDeposit = payment.stage === "DEPOSIT_P1";
   const mark = useRef<HTMLSpanElement>(null);
@@ -82,7 +82,7 @@ export function PaymentConfirmed({ payment, order }: {
     } catch { /* The in-page record also prevents a replay. */ }
     mark.current.dataset.celebrate = "true";
   }, [attemptId, firstDeposit]);
-  return <div role="status" className="flex items-start gap-3 rounded-xl border border-ring-accent/45 bg-ring-background-warm px-4 py-3.5 text-customer-ink">
+  return <div role="status" className={cn("flex items-start gap-3 rounded-xl border border-ring-accent/45 bg-ring-background-warm px-4 py-3.5 text-customer-ink", className)}>
     <span key={attemptId} ref={mark} className={styles.mark} aria-hidden="true">
       <CheckCircle2 className="size-5" />
       {firstDeposit && <span className={styles.confetti}>{[0, 1, 2, 3, 4, 5].map((piece) => <i key={piece} />)}</span>}
@@ -101,9 +101,11 @@ export function PaymentConfirmed({ payment, order }: {
   </div>;
 }
 
-export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasized = true, disabled = false, onAccessExpired, onOrderUpdated, onPaymentConfirmed, onPaymentPending }: {
+export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasized = true, disabled = false, guestCheckout = false,
+  onAccessExpired, onOrderUpdated, onPaymentConfirmed, onPaymentPending }: {
   orderId: string; scope: "account" | "guest"; due?: Due; emphasized?: boolean; disabled?: boolean;
   finalQuoteId?: string;
+  guestCheckout?: boolean;
   onAccessExpired?: () => void; onOrderUpdated?: () => void;
   onPaymentConfirmed?: (payment: PaymentConfirmation) => void;
   onPaymentPending?: (pending: boolean) => void;
@@ -161,7 +163,8 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
       const query = new URLSearchParams({ order: orderId, ...(attempt.current && { attempt: attempt.current.id }) });
       if (finalQuoteId) query.set("quote", finalQuoteId);
       const request = (write?: string) => fetch(write ? path : `${path}?${query}`, {
-        ...(write && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, snapshot: write, ...quote }) }),
+        ...(write && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, snapshot: write, ...quote,
+          ...(guestCheckout && { returnToCheckout: true }) }) }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]),
         credentials: "same-origin", redirect: "error", cache: "no-store",
       });
@@ -187,6 +190,9 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
         return;
       }
       const next = orderPaymentView.parse(payload);
+      if (guestCheckout && (next.state === "review" || next.state === "confirmed") && next.stage !== "DEPOSIT_P1") {
+        throw new Error("Unexpected checkout payment stage");
+      }
       if (next.state === "confirmed") {
         if (!matchesAttempt(next, attempt.current)) throw new Error("Unexpected confirmed payment");
         attempt.current = undefined;
@@ -243,7 +249,7 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
   const review = view?.state === "review" ? view : undefined;
   const amount = review?.amount ?? due?.amountDue;
   const stage = review?.stage ?? due?.stage;
-  const deadline = due && due.stage === stage && due.amountDue === amount && due.currency === "VND" ? due.expiresAt : undefined;
+  const deadline = review?.deadline ?? (due && due.stage === stage && due.amountDue === amount && due.currency === "VND" ? due.expiresAt : undefined);
   const validCheckout = !writesBlocked ? checkout : undefined;
   if (confirmed) return <PaymentConfirmed payment={confirmed} />;
   return <section id="order-payment-due" aria-labelledby="order-payment-title" className={cn(
@@ -257,8 +263,8 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
       </div>
       {amount !== undefined && <p className="font-serif text-3xl font-semibold tabular-nums wrap-anywhere">{orderMoney(amount, "VND")}</p>}
     </div>
+    {deadline && <p className="mt-2 text-sm text-customer-muted">Due <time dateTime={deadline}>{orderTime.format(new Date(deadline))}</time> (Vietnam time)</p>}
     {validCheckout && amount !== undefined ? <PayOsTransferPanel checkout={validCheckout} amount={amount} /> : <>
-      {deadline && <p className="mt-2 text-sm text-customer-muted">Due <time dateTime={deadline}>{orderTime.format(new Date(deadline))}</time> (Vietnam time)</p>}
       {review && <Button type="button" variant="customer-primary" size="customer" className="mt-4 w-fit"
         disabled={writesBlocked} pending={pending} pendingLabel="Opening payment…" onClick={() => void load(review.snapshot)}>
         <QrCode size={16} aria-hidden /> {review.pending ? "Open current payment" : finalQuoteId ? "Pay P2" : "Show payment QR"}

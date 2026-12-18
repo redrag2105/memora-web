@@ -4,7 +4,7 @@ import { AccountRequestError, withCurrentAccountSession } from "@/lib/account-cl
 import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
 import { AccountCartAddError, addAccountCartItem, previewAccountCheckout } from "@/lib/catalog/account-cart-client";
 import { GuestCartRequestError, addGuestCartItem, loadGuestCart, reviewGuestCart } from "@/lib/catalog/guest-cart-client";
-import { studioCartSettled } from "@/lib/catalog/guest-cart-concurrency";
+import { studioCartRingAdded, studioCartSettled, type StudioCartRingAdded } from "@/lib/catalog/guest-cart-concurrency";
 import { studioReturnDestination } from "@/lib/catalog/studio-retail";
 import { ensureGuestSession, GuestSessionError } from "@/lib/guest-session-client";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
@@ -85,6 +85,9 @@ export function addStudioCartRings(items: { id: string; selection: AccountCartAd
       const receipt = guest ? await addGuestCartItem(selection, signal) : await addAccountCartItem(selection, signal);
       const confirmed = { draftId: receipt.draftId, price: receipt.estimatedPrice ?? selection.estimatedPrice };
       sent = undefined;
+      window.dispatchEvent(new CustomEvent<StudioCartRingAdded>(studioCartRingAdded, {
+        detail: { draftId: confirmed.draftId, scope: guest ? "guest" : "account" },
+      }));
       lifecycle?.saved?.(id, confirmed);
       onSaved(id, confirmed);
     }

@@ -2,12 +2,13 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Combobox } from "@base-ui/react/combobox";
-import { MapPin, Search } from "lucide-react";
+import { CircleAlert, MapPin, Search } from "lucide-react";
 import { z } from "zod";
 import { OrderDeliveryAddressChange } from "./order-delivery-address-change";
 import { deliveryAddressInput, deliveryAddressResult } from "@/lib/delivery-address-lookup";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import checkoutStyles from "@/components/cart/checkout.module.css";
 
 type Input = z.output<typeof deliveryAddressInput>;
 type Result = z.output<typeof deliveryAddressResult>;
@@ -69,8 +70,9 @@ function location(signal: AbortSignal): Promise<Extract<Input, { action: "revers
   });
 }
 
-export function CheckoutDeliveryAddress({ scope, onChoose }: {
-  scope: "account" | "guest-cart"; onChoose: (address: NonNullable<Checked["checkout"]>) => void;
+export function CheckoutDeliveryAddress({ scope, active: isActive, error, onSearchChange, onChoose }: {
+  scope: "account" | "guest-cart"; active: boolean; error?: string; onSearchChange: () => void;
+  onChoose: (address: NonNullable<Checked["checkout"]>) => void;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -78,15 +80,25 @@ export function CheckoutDeliveryAddress({ scope, onChoose }: {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Suggestion | null>(null);
   const [results, setResults] = useState<SearchResults>();
-  const [coverage, setCoverage] = useState<{ error?: string }>();
+  const [coverage, setCoverage] = useState<{ error: string; retry?: boolean }>();
+  const [wasActive, setWasActive] = useState(isActive);
   const active = useRef<AbortController | null>(null);
   const query = search.trim();
   const matching = results?.query === query ? results : undefined;
   const items = matching?.items ?? [];
   const checking = selected !== null && !coverage;
+  const issue = coverage?.error ?? error;
+  if (isActive !== wasActive) {
+    setWasActive(isActive);
+    if (!isActive) {
+      setOpen(false);
+      setSelected(null);
+      setCoverage(undefined);
+    }
+  }
 
   useEffect(() => {
-    if (selected || query.length < 3 || matching) return;
+    if (!isActive || selected || query.length < 3 || matching) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -98,13 +110,14 @@ export function CheckoutDeliveryAddress({ scope, onChoose }: {
       }
     }, 320);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [matching, query, scope, selected]);
-  useEffect(() => () => active.current?.abort(), []);
+  }, [isActive, matching, query, scope, selected]);
+  useEffect(() => () => active.current?.abort(), [isActive]);
 
   async function choose(item: Suggestion) {
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
+    onSearchChange();
     setSelected(item);
     setSearch(item.display);
     setOpen(false);
@@ -115,9 +128,12 @@ export function CheckoutDeliveryAddress({ scope, onChoose }: {
       if (controller.signal.aborted || response.result !== "coverage") return;
       if (response.coverage === "served" && response.checkout) onChoose(response.checkout);
       else setCoverage({ error: response.coverage === "served"
-        ? "Choose a complete street address with a house number." : coverageText[response.coverage] });
+        ? "Choose a complete street address with a house number." : coverageText[response.coverage],
+        retry: response.coverage === "ROUTING_UNAVAILABLE" || response.coverage === "unconfirmed" });
     } catch (failure) {
-      if (!controller.signal.aborted) setCoverage({ error: failure instanceof Error && !(failure instanceof z.ZodError) ? failure.message : unavailable });
+      if (!controller.signal.aborted) setCoverage({
+        error: failure instanceof Error && !(failure instanceof z.ZodError) ? failure.message : unavailable, retry: true,
+      });
     } finally {
       if (active.current === controller) active.current = null;
     }
@@ -126,9 +142,10 @@ export function CheckoutDeliveryAddress({ scope, onChoose }: {
   return <div className="min-w-0" aria-busy={checking}>
     <Combobox.Root<Suggestion> items={items} filter={null} value={selected} inputValue={search}
       itemToStringLabel={(item) => item.display} isItemEqualToValue={(left, right) => left.refId === right.refId}
-      open={open && !selected && query.length >= 3} onOpenChange={setOpen}
+      open={isActive && open && !selected && query.length >= 3} onOpenChange={setOpen}
       onInputValueChange={(value, { reason }) => {
         if (reason !== "input-change" && reason !== "input-clear") return;
+        onSearchChange();
         active.current?.abort();
         active.current = null;
         if (value.trim() !== query || selected) setResults(undefined);
@@ -141,13 +158,13 @@ export function CheckoutDeliveryAddress({ scope, onChoose }: {
       <label htmlFor={id} className={customerUi.label}>Street address</label>
       <div className="relative mt-1.5">
         <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-customer-muted" aria-hidden />
-        <Combobox.Input ref={input} id={id} placeholder="House number and street" maxLength={200} autoComplete="off"
-          aria-describedby={`${id}-hint`} aria-invalid={Boolean(coverage?.error) || undefined}
-          className={cn(customerUi.control, "w-full pl-10")} />
+        <Combobox.Input ref={input} id={id} name="checkoutAddress" placeholder="House number and street" maxLength={200} autoComplete="off"
+          aria-describedby={issue ? `${id}-hint ${id}-issue` : `${id}-hint`} aria-invalid={Boolean(issue) || undefined}
+          className={cn(customerUi.control, checkoutStyles.field, "w-full pl-10")} />
       </div>
       <Combobox.Portal>
         <Combobox.Positioner sideOffset={5} collisionPadding={12} collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
-          className="z-70 w-(--anchor-width)">
+          className={cn(checkoutStyles.palette, "z-70 w-(--anchor-width)")}>
           <Combobox.Popup className="max-h-[min(15rem,var(--available-height))] overflow-hidden rounded-xl border border-customer-border/60 bg-customer-surface shadow-[0_10px_24px_#2e281925] data-starting-style:translate-y-1 data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:transition-[opacity,transform] motion-safe:duration-150">
             {!items.length && <Combobox.Empty className="px-3.5 py-3 text-sm text-customer-muted" role="status">
               {matching ? matching.error ? "Search unavailable." : "No matching address. Check the house number and street name." : "Searching addresses…"}
@@ -166,15 +183,15 @@ export function CheckoutDeliveryAddress({ scope, onChoose }: {
         </Combobox.Positioner>
       </Combobox.Portal>
     </Combobox.Root>
-    <p id={`${id}-hint`} className="mt-1.5 text-xs text-customer-muted">Home delivery in supported areas of Ho Chi Minh City · Address data by VietMap</p>
+    <p id={`${id}-hint`} className="mt-1.5 text-xs text-customer-muted">Home delivery in supported areas of Ho Chi Minh City</p>
     {matching?.error && !selected && <p className="mt-2 text-sm text-customer-error" role="status">
       {matching.error} <button type="button" className="cursor-pointer font-semibold underline underline-offset-4"
         onClick={() => { setResults(undefined); input.current?.focus(); setOpen(true); }}>Retry address search</button>
     </p>}
     {checking && <p role="status" className="mt-2 text-sm text-customer-muted">Checking delivery coverage…</p>}
-    {coverage?.error && <div role="alert" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-customer-error">
-      <span>{coverage.error}</span>
-      {selected && coverage.error === unavailable && <button type="button" className="cursor-pointer underline underline-offset-4"
+    {issue && <div className="mt-1 flex flex-wrap items-center gap-x-3">
+      <p id={`${id}-issue`} role="status" className={checkoutStyles.fieldError}><CircleAlert size={14} aria-hidden />{issue}</p>
+      {selected && coverage?.retry && <button type="button" className="min-h-11 cursor-pointer text-sm font-semibold underline underline-offset-4"
         onClick={() => void choose(selected)}>Try again</button>}
     </div>}
   </div>;

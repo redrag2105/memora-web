@@ -56,7 +56,7 @@
   --color-ring-secondary: #0a1519;
   --color-ring-accent: #c9ad7a;
   --color-ring-accent-soft: #dcc9a0;
-  --color-ring-background: #faf7f2;
+  --color-ring-background: var(--luminous-porcelain);
   --color-ring-background-warm: #f2ece3;
   --color-shop-muted: #475c66;
   --color-shop-body: #243440;
@@ -79,7 +79,7 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
+  --background: var(--luminous-porcelain);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
@@ -465,4 +465,8 @@ body.cta-cursor-contrast .custom-cursor-dot {
 .immersive-scroll {
   scroll-behavior: smooth;
   overscroll-behavior: none;
+}
+
+@media (max-height: 440px) {
+  body:has([data-memora-advice]) button[data-ai-chat-root] { top: 41%; }
 }

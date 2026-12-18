@@ -1,3 +1,19 @@
+:global(html):has(.productFrame) {
+  --pdp-nav-dock: 76px;
+  scroll-padding-block-start: var(--pdp-nav-dock);
+}
+
+.productFrame::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--pdp-nav-dock);
+  background: var(--luminous-porcelain, #f8f6f1);
+  pointer-events: auto;
+}
+
+:global(body:has([data-lunar-slot])) .productFrame:has(.shell[data-nav-state="flat"])::before { height: 4rem; }
+
 .shell {
   --nav-gutter: 12px;
   --nav-height: 4rem;
@@ -236,5 +252,30 @@
   .shell .primary,
   .action::before {
     transition: none;
+  }
+}
+.cartBadge {
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-end: 1px;
+  min-inline-size: 18px;
+  min-block-size: 18px;
+  display: grid;
+  place-items: center;
+  padding-inline: 3px;
+  border-radius: 999px;
+  background: var(--luminous-solid-gold);
+  color: var(--luminous-ocean);
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cartBadge { animation: cart-count-in 240ms cubic-bezier(.2,.7,.3,1) both; }
+  @keyframes cart-count-in {
+    0% { scale: .72; }
+    55% { scale: 1.16; }
+    100% { scale: 1; }
   }
 }

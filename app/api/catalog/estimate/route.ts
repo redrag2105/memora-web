@@ -6,22 +6,43 @@ import {
   readCachedMemoraCatalog,
 } from "@/lib/memora-public-api";
 
-function respond(data: unknown, status: number) {
-  return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
-}
-
 export async function POST(request: Request) {
+  const suppliedTrace = request.headers.get("X-Memora-Quote-Trace");
+  const trace = process.env.NODE_ENV === "development"
+    ? suppliedTrace && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(suppliedTrace) ? suppliedTrace : crypto.randomUUID()
+    : undefined;
+  const started = performance.now();
+  const stages: string[] = [];
+  const measure = (stage: string, elapsed: number) => {
+    if (trace) stages.push(`${stage};dur=${elapsed.toFixed(1)}`);
+  };
+  async function timed<T>(stage: string, work: () => Promise<T>) {
+    if (!trace) return work();
+    const start = performance.now();
+    try { return await work(); } finally { measure(stage, performance.now() - start); }
+  }
+  function respond(data: unknown, status: number) {
+    const headers = new Headers({ "Cache-Control": "no-store" });
+    if (trace) {
+      measure("estimate", performance.now() - started);
+      headers.set("X-Memora-Quote-Trace", trace);
+      headers.set("Server-Timing", stages.join(", "));
+    }
+    return Response.json(data, { status, headers });
+  }
 
   const contentType = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
   if (contentType !== "application/json") {
     return respond({ error: "Send a ring configuration as JSON." }, 415);
   }
-  const input = await readGuestOrdersBody(request, 20_000);
+  const input = await timed("read-body", () => readGuestOrdersBody(request, 20_000));
 
   try {
     const estimate = await estimatePublicRing(
-      input, (path) => readCachedMemoraCatalog(path, request.signal),
-      (path, body) => calculateMemoraPublicPriceEstimate(path, body, request.signal),
+      input, (path) => timed(path.endsWith("/configuration-options") ? "configuration-options" :
+        path.startsWith("/catalog/resize-policies") ? "resize-policies" : "template", () => readCachedMemoraCatalog(path, request.signal)),
+      (path, body) => timed(path === "/pricing/estimates" ? "pricing" : "validate-configuration",
+        () => calculateMemoraPublicPriceEstimate(path, body, request.signal)), { measure: trace ? measure : undefined, overlapReads: true },
     );
     return respond(estimate, 200);
   } catch (cause) {

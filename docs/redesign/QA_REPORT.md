@@ -1,5 +1,187 @@
 # Renaissance milestone QA
 
+## Signet Fingerprint Classic On Hand
+
+Edge opened the published Aurelia product and checked that the calibrated ring stayed centered through zoom at 1920, 1440, 390 and 320 px. [Desktop](../../coverage/on-hand/signet-1920.png) · [Mobile](../../coverage/on-hand/signet-390.png)
+
+## On Hand fit and Lunar dev entry · 2026-12-18
+
+The Bar Ring uses the photographed finger center, local axis and measured width. Edge verified alignment before and after zoom at 1920, 1440, 390 and 320 px. The On Hand browser regression also covered three metals, both gemstone settings and fullscreen. [Previous fit](../../coverage/on-hand/fit-before-white.png) · [Desktop correction](../../coverage/on-hand/fit-1920.png) · [Mobile correction](../../coverage/on-hand/fit-390.png)
+
+The labelled Lunar preview is visible on eligible development pages loaded without a query. Production still requires the bounded editorial schedule and uses the existing price paths.
+
+## Lunar New Year 2027 presentation · 2026-12-18
+
+The discovery ribbon and compact notes share the seasonal schedule. The proposed 5% appears only in a labelled development preview. [Runtime evidence and Gateway gaps](LUNAR_NEW_YEAR_2027.md)
+
+## On Hand Phase 1 · 2026-12-18
+
+The Bar Ring pilot passed browser checks for the continuous mask, three materials, both gem settings, fallback, fullscreen and touch emulation. The shared product stage preserves the original 3D mode. Production rollout remains gated. [Source audit, evidence and limitations](ON_HAND_PHASE_1.md)
+
+## Purchase feedback and cart badge
+
+| Presentation | Cases |
+| --- | --- |
+| Toast | Confirmed Add to bag, copying a ring at the same estimate, adding a shared design, confirmed guest size updates and copying the consultation phone number. Add to bag includes a View bag action. |
+| Inline | Required size, incompatible or unavailable gemstones, expired or changed quotes, login and stock requirements, uncertain cart writes, repriced copies, partial removal, and order or payment recovery. These messages stay with the affected control and retain their existing review and retry actions. |
+| Control state | Progress that lasts only while an action runs remains on the corresponding button or quote line. |
+
+The navbar applies an acknowledged draft ID to the current cart count and reconciles it through an actor-scoped read. Duplicate IDs count once. The gallery hides its native scrollbar and keeps vertical chevrons, keyboard access and native scrolling. [Browser verification](../../coverage/pdp-shopping-v2/notifications.json)
+
+Edge verified the Solid Gold `#D5B780` badge with a semibold Navy numeral, Navy selection styling and the Ruby CTA at 1440 × 900 for a guest and 390 × 844 for an account. Cart and quote requests used isolated fixtures. The count appeared before cart readback and persisted after reload. [Desktop](../../coverage/pdp-shopping-v2/cart-toast-guest.png) · [Mobile](../../coverage/pdp-shopping-v2/cart-toast-account.png)
+
+## Porcelain and product gallery refinement
+
+The shared page background, including the checkout shell, is `#F8F6F1`. The PDP rail shows 3D followed by four configured views captured at quarter-turn intervals around one orbit. The existing renderer queue keys captures by configuration and angle and regenerates them when material or stones change. The viewer is larger, the price ticket is more compact, and Get Advice sits with the Chat with AI tab.
+
+The benefit strip precedes the price. Free home delivery is scoped to eligible Ho Chi Minh City addresses under the recorded `FREESHIP_HCM` rule. 24/7 support is attributed to MEMORA AI where consultation is enabled. The polishing tile links to the existing warranty table and displays the free lifetime claim only when the same lifetime care publication policy is on.
+
+Edge on Turbopack verified the shared background on eight light-page routes and the gallery controls at 390, 360 and 320 px. Four decoded captures had distinct hashes. Selecting each thumbnail displayed its corresponding capture, and changing metal regenerated the photos while keeping the current angle selected. The advice dialog restored focus on dismissal. The final browser run reported no errors. TypeScript and scoped ESLint passed.
+
+The PDP purchase accent is `#873438`, and prices use the existing Cormorant Garamond at weight 500. The measured viewer leaves room for the breadcrumb, benefits and ticket. Edge verified the complete left column fits with a 16 px bottom inset at desktop viewport heights of 1080, 900, 768, 720 and 640 px. It also confirmed the column stayed below the navbar when pinned. A 480 px viewport retained normal page scrolling. [Price and viewport check](../../coverage/pdp-shopping-v2/price-viewport.json) · [Updated desktop](../../coverage/pdp-shopping-v2/price-viewport-1440.png)
+
+[Desktop](../../coverage/pdp-shopping-v2/porcelain-desktop.png) · [Mobile](../../coverage/pdp-shopping-v2/porcelain-mobile.png) · [Browser checks](../../coverage/pdp-shopping-v2/gallery-porcelain.json)
+
+## Product Detail Shopping Experience V2 · 2026-12-17
+
+### Turbopack navigation follow-up
+
+The running dev server returned HTTP 404 for published product links because its generated routes omitted `/collection/[id]/[productId]`. Restarting it from a fresh generated dev cache restored the route on port 5176. `consultation-launcher.tsx` gives the global chat trigger and dialog a shared stable ID. On the restarted dev server, all 15 published links across Aurelia, Rose Memory and Nocturne returned 200. Edge followed a link from each collection, rendered the PDP, opened and dismissed chat with Escape, and restored focus without a hydration error. The live estimate route returned 200 after the initial compilation warmed. [Navigation evidence](../../coverage/pdp-shopping-v2/live-navigation.json) · [Recovered PDP](../../coverage/pdp-shopping-v2/pdp-dev-recovered.png)
+
+### V2 verification
+
+The HTML preview informed the visual layout. The application uses the existing catalog, 3D viewer, quote, auth and order integrations. [Changed files, motion and backend mapping](PDP_SHOPPING_V2.md)
+
+| Verification | Outcome |
+| --- | --- |
+| Desktop and mobile composition | Edge checked 1920×1080, 1440×900, 1366×768, 1280×720, 1024×640, 768×700, 430×932, 390×844, 360×640, 320×568 and 1440×470. The price ticket sits below the desktop viewer. Mobile puts configuration before the ticket. The measured rail releases on a short desktop viewport. |
+| Configurator and price | Two standard gemstone settings can be selected independently. An incompatible stone clears on the relevant material change and an unaffected setting survives. Size taps, drag, arrow keys and the stepper update selection. A delayed estimate could not overwrite a newer quote. Free text remained disabled. Edge also checked switching between configured images and 3D, resetting the viewer and hiding the mobile price jump during page-scale zoom. |
+| Discovery, consultation and Studio | The fixture checked the Memory tabs and five envelope choices, consultation dialog dismissal with restored focus, and the Studio sign-in destination including the selected size and engraving. No camera permission was requested from the Web AR introduction. |
+| Purchase regression | Five Edge scenarios passed, including guest pickup and delivery, signed-in No engraving, exact draft edit, updated quote acceptance, and retry or Orders recovery after an uncertain response. Pending or mismatched fixtures did not confirm payment. Two Add to bag clicks made one fixture write. |
+| Storefront smoke | Landing and Collections returned 200 with the existing navbar and reduced-motion scroll policies. |
+| Automated | 586 unit and route tests passed. Scoped ESLint, TypeScript and the isolated production Webpack build passed. The isolated build avoided the active dev server's generated type cache. |
+
+[Desktop](../../coverage/pdp-shopping-v2/desktop.png) · [Mobile](../../coverage/pdp-shopping-v2/mobile.png) · [Envelope examples](../../coverage/pdp-shopping-v2/envelopes-mobile.png) · [PDP assertions](../../coverage/pdp-shopping-v2/browser.json) · [Checkout assertions](../../coverage/pdp-shopping-v2/results-all.json) · [Build log](../../coverage/pdp-shopping-v2/build-isolated.log)
+
+Certified stock, real order placement, PayOS, physical scanning and native keyboard behavior need further verification in an authorized environment. One intermediate browser run reported a React hydration warning. The final PDP run completed without browser errors. The promotion surface remains off without authoritative data. Hotline copy and phone actions depend on configured official contact details.
+
+## Checkout contact, verification and receiving · 2026-12-17
+
+Phase 2 was implemented on `dev` at `065de4a9`. The tests used Edge on the local production build with isolated catalog and commerce responses. [Business rules and API mapping](GUEST_CHECKOUT.md#checkout-contact-verification-and-receiving)
+
+| Check | Result |
+| --- | --- |
+| Contact and email, 320–390 px | Empty and malformed submission focused the first invalid input with no order write. Correcting fields cleared their errors. A Vietnamese name and international phone reached the order endpoint in normalized form. OTP placement, complete-code paste, invalid code, expired challenge, resend, rate limiting and email-identity changes passed. |
+| Delivery, 390 px | Arrow and Enter selected an address. Empty and unavailable search, outside coverage, switching away during a delayed lookup, expired proof, changing an address and restoring a still-current proof passed. The delivery order sent the exact reviewed address and proof. |
+| Quote and recovery, 1280 and 1024 px | A price conflict waited for explicit acceptance of the new total. Contact, pickup and verified email remained available. Duplicate clicks produced one request per action. A retry after an uncertain response sent the same command and ticket. Reload directed the customer to Orders and blocked a fresh placement. |
+| Desktop, account and payment | PDP Edit ring returned to the exact guest draft and retained contact and receiving information. Pickup omitted delivery data. Signed-in No engraving used the account checkout endpoint. Pending and mismatched payments stayed on Deposit. The matching fixture receipt advanced to Confirmation. |
+| Responsive layout and storefront | Checkout fit widths of 1920, 1440, 1280, 1024, 768, 430, 390, 360 and 320 px at both 360 and 900 px heights. The summary released on short desktop screens. The mobile layout passed with reduced motion. Landing and Collections returned 200 and retained their Luminous navbar and scroll policies. |
+| Automated checks | 586 of 586 unit and route tests passed. Scoped ESLint, TypeScript and the Webpack production build passed. |
+
+| Changed files | Scope |
+| --- | --- |
+| `components/cart/cart-place-order.tsx`, `checkout-frame.tsx`, `checkout-page.tsx`, `checkout-details-draft.ts`, `checkout.module.css` | Contact validation, inline OTP, receiving choices, explicit price acceptance and safe order retry or readback. |
+| `components/account/order-delivery-address.tsx`, `lib/delivery-address-lookup.ts` | Checkout coverage, address keyboard interaction and proof expiry handling. |
+| `app/api/guest/orders/verify/route.ts`, `server/cart/place-order.ts`, `lib/catalog/cart-order.ts`, `lib/cart-order.test.mjs` | Challenge timing, guest session recovery, validated recipient and route tests. |
+
+| Capture | Checkout foundation | Phase 2 |
+| --- | --- | --- |
+| Desktop | [Guest checkout](../../coverage/checkout-bright/guest-1440.png) | [Inline OTP](../../coverage/checkout-validation/guest-otp-1440.png) |
+| Mobile | [Expanded summary](../../coverage/checkout-bright/mobile-expanded.png) | [OTP error](../../coverage/checkout-validation/mobile-otp-error-390.png) · [Verified address](../../coverage/checkout-validation/mobile-address-390.png) |
+
+Live email delivery, VietMap routing, production order writes and PayOS settlement were outside the isolated fixture. The Bright Porcelain design follows the written specification because the named HTML preview was unavailable locally. [Edge assertions](../../coverage/checkout-validation/results-all.json) · [Unit results](../../coverage/checkout-validation/unit.log) · [Build log](../../coverage/checkout-bright/build-phase2.log)
+
+## Bright Porcelain guest checkout · 2026-12-17
+
+The checkout uses the same Luminous masthead through Details, Deposit and Confirmation. The signed checkout ticket supplies the initial quote. Once the order is placed, the authorized payment review supplies the payable amount and deadline. The app verifies the matching PayOS receipt before advancing to Confirmation. Order Detail owns receiving eligibility and appointment dates. [Source mapping and changed files](GUEST_CHECKOUT.md#bright-porcelain-checkout-foundation)
+
+| Edge check | Result |
+| --- | --- |
+| Guest desktop at 1440 px | Buy Now wrote one draft. Edit ring updated that same draft once using its revision. The exact Blue Sapphire, contact details, selected receiving method and valid address review survived the return. The next quote reflected the new size. The summary pinned when it fit and returned to flow on a short viewport. |
+| Guest mobile at 390 and 320 px | The collapsed summary exposed the order total. Customers could expand the configuration and components. The page fit at 320 px. The flow selected a reviewed delivery address, verified email and submitted the receiving choice with its address proof. |
+| Guest pickup and repricing | The placement request waited for email verification. A `409` expired review caused a fresh quote and explicit acceptance of the changed total. The confirmed placement linked to the same order. |
+| Deposit and receipt recovery | The confirmed order entered Deposit in the focused checkout. A pending response and a mismatched attempt kept it there. Reloading after the confirmed matching attempt displayed Confirmation. View order opened the verified guest Order Detail. |
+| Authenticated checkout | Signed-in Buy Now reached Checkout and placed the fixture order through the account route. |
+| Storefront smoke check | Landing and Collections loaded with the Luminous navbar and their existing scroll policies under reduced motion. [Storefront checks](../../coverage/checkout-bright/storefront-smoke.json) |
+
+| Screen | Capture |
+| --- | --- |
+| Desktop | [Guest checkout](../../coverage/checkout-bright/guest-1440.png) · [Home delivery](../../coverage/checkout-bright/guest-delivery-1440.png) · [Confirmed deposit](../../coverage/checkout-bright/guest-deposit-confirmed.png) |
+| Mobile | [Collapsed order summary](../../coverage/checkout-bright/mobile-collapsed.png) · [Expanded order summary](../../coverage/checkout-bright/mobile-expanded.png) |
+| Account | [Signed-in checkout](../../coverage/checkout-bright/account-1440.png) |
+
+Scoped ESLint and TypeScript passed. The Webpack production build passed and the unit suite passed 585 of 585 tests with Node 22 type stripping. The browser checks ran against the local production build with an isolated catalog fixture and simulated commerce responses. Live mailbox access and transaction settlement require an authorized payment sandbox. The design follows the written Bright Porcelain brief because the named HTML preview was unavailable. [Browser assertions](../../coverage/checkout-bright/results-all.json) · [Build log](../../coverage/checkout-bright/build.log) · [Unit results](../../coverage/checkout-bright/unit-final.log)
+
+## Preset navigation and purchase refinement · 2026-12-17
+
+### Changes
+
+| Area | Behavior | Source |
+| --- | --- | --- |
+| Scroll ownership | Product Detail uses native wheel and touch scroll. Its navbar compacts at 88 px, expands at 24 px and retargets the existing shell geometry over 280 ms. The menu keeps its existing timeline. A 76 px porcelain dock masks text behind the pill. | `components/shared/marketing-scroll-provider.tsx`, `components/ui/use-storefront-menu.ts`, `components/ui/navbar.tsx`, `components/ui/storefront-navbar.module.css`, `lib/ui/storefront-navigation.ts` |
+| Sticky and focus | The breadcrumb scrolls in flow. The desktop rail measures the supporting content and pins only when the complete gallery and banner fit with the minimum usable viewer height. Anchors and focused controls clear the dock. The inline CTA is the only purchase CTA on mobile. | `components/collection/product/use-preset-media-fit.ts`, `components/collection/product/preset-product.module.css`, `components/collection/product/product-detail-page.tsx`, `components/page-transition-layer.tsx` |
+| Media | The GLB begins with a stationary view. Automatic rotation waits for the pose, stops with interaction and pauses when the canvas is offscreen, hidden or behind an overlay. The configured still, live model and Rose Gold swatch use the same preview color. The published Rose Gold banner render gets a scoped warmer color treatment. | `components/collection/product/preset-product-media.tsx`, `components/collection/product/preset-configured-image.tsx`, `components/collection/product/preset-product.module.css` |
+| Configuration and purchase | Gemstone availability, stock and request errors have separate labels. The ticket keeps eligibility and price status in one row. Signed-out FP and SW lead to sign-in before any cart write. The current `memoryEnabled` benefit carries no extra charge on eligible engraved rings. Customers create their keepsake later from Order Details. | `components/collection/product/product-detail-page.tsx`, `components/collection/product/preset-product.module.css` |
+| Authentication | Sign-in, registration and verification share the Luminous navbar on Profile. Recovery uses the corresponding brand logo. A validated preset destination shows the product name where available, size, engraving and a return link. The existing safe `next` mapping carries variant, material, size, exact gemstone selections, package and Memory opt-in. A cart mutation requires the customer’s next purchase action. | `app/(marketing)/profile/page.tsx`, `components/account/memora-account.tsx`, `components/account/account-password-recovery.tsx`, `lib/ui/storefront-navigation.ts` |
+
+The PDP uses the approved two-column layout, compact size wheel, anchored gemstone dropdown, Finer Details, Warranty & Care, navy Design Yours banner and Digital Memory assets. Catalog publication provides one product name and description. Bilingual consistency needs catalog-approved localized fields or content. The available size sources lack confirmed MEMORA-scale measurements for size 14. The PDP offers that size where supported and displays its measurement status in the reserved row. Compatible standard stones persist on a material change. Exact certified stock and its price version are variant-scoped and remain subject to the existing reselection gate. Guest NONE eligibility, verified email, FP/SW account eligibility and the 30% All-NONE deposit use the current contracts. Design Yours uses the current read-only custom reference. Completing a custom-design request and issuing its quote still need a backend contract.
+
+### Edge verification
+
+The isolated catalog fixture ran on Microsoft Edge. The scroll matrix uses the WebGL fallback to isolate DOM and motion behavior. Desktop stages measured 680 px at 1920×1080, 531 px at 1440×900, 401 px at 1366×768 and 355 px at 1280×720. At 1280×420 the 260 px stage and supporting content remained in flow. The 768, 390, 360 and 320 px layouts also remained in flow. Horizontal overflow was zero at all nine widths.
+
+The previous mobile navbar switched repeatedly across 49–51 px. The revised navbar stayed flat through those movements, compacted at 100 px, stayed compact through 78–87 px reversals and expanded at 23 px. The desktop rail pinned at 88 px and released above Finer Details. Warranty anchors and programmatic focus landed approximately 88 px below the viewport top. Desktop and mobile covered menu Escape, restoration of the scroll offset, material and engraving changes, and the Digital Memory drawer. The 1440 px layout also disabled sticky on resize to 1280×420 and enabled it again on return to 1440×900.
+
+| Evidence | Desktop | Mobile |
+| --- | --- | --- |
+| Before | [Screenshot](../../coverage/pdp-scroll/before-1440x900.png) · [Recording](../../coverage/pdp-scroll/before-1440x900.webm) | [Screenshot](../../coverage/pdp-scroll/before-390x844.png) · [Recording](../../coverage/pdp-scroll/before-390x844.webm) |
+| After | [Screenshot](../../coverage/pdp-scroll/after-1440x900.png) · [Recording](../../coverage/pdp-scroll/after-1440x900.webm) | [Screenshot](../../coverage/pdp-scroll/after-390x844.png) · [Recording](../../coverage/pdp-scroll/after-390x844.webm) · [Engraving CTA](../../coverage/pdp-scroll/after-sign-in-to-order-390.png) |
+
+[Before DOM readings](../../coverage/pdp-scroll/before.json) · [After DOM readings](../../coverage/pdp-scroll/after.json) · [Recording decode checks](../../coverage/pdp-scroll/recordings.json)
+
+The 390 px sign-in fixture verified loading feedback, session failure and retry, the Luminous navbar, a safe return link and a successful email/password return. The destination and restored PDP matched the exact metal, variant, size 16, gemstone, Fingerprint and Memory opt-in. Authentication issued zero cart writes. Browser Back and Forward restored the PDP and sign-in routes. A separate signed-out NONE configuration reached Checkout after one guest cart write. [Sign-in screen](../../coverage/pdp-scroll/after-sign-in-preset-390.png) · [Interaction recording](../../coverage/pdp-scroll/after-preset-auth-390.webm) · [Assertions](../../coverage/pdp-scroll/auth-390.json)
+
+Edge loaded the genuine Signet GLB from the asset CDN with HTTP 200. The same canvas instance survived the Rose Gold change, drag paused automatic rotation and reduced motion disabled it. The WebGL instrumentation observed 63 draw calls during the active sample, zero after the menu opened, 66 after closing, zero after simulating a hidden tab and zero after scrolling past the viewer. A synthetic long Vietnamese title and an uninterrupted description token wrapped at 1440, 768, 390, 360 and 320 px. [Live GLB](../../coverage/pdp-scroll/after-rose-gold-glb-1440.png) · [Configured still](../../coverage/pdp-scroll/after-rose-gold-configured-1440.png) · [Assertions](../../coverage/pdp-scroll/model-1440.json)
+
+The visual comparison uses the supplied HTML and local before/after recordings. The separate reference recording named in the brief could not be identified in the supplied files. Live credential entry, guest email verification and payment settlement require an authorized sandbox. The PDP checkout checks stop at the fixture checkout route and cart receipt.
+
+Scoped ESLint passed. TypeScript and the production Webpack build passed, including generation of 103 static pages. The unit suite passed 584 of 584 tests with Node 22 type stripping enabled. [Build log](../../coverage/pdp-scroll/build.log) · [Unit results](../../coverage/pdp-scroll/unit.log)
+
+## Preset pricing latency and purchase revalidation · 2026-12-17
+
+Measured on `dev` at the requested starting commit `065de4a`. The selected estimate keeps a 150 ms debounce, an exact 30-second cache, in-flight deduplication and cancellation. The key normalizes the order of stone slots and retains the exact certified unit and price-version fields. The size wheel can move or accept draft text before committing a size. Only the committed configuration reaches pricing. The existing one-shot alternate engraving prefetch is retained. Its verified fee can provisionally update the displayed amount for an engraving-only change on the same recent pricing basis.
+
+Selected quote flow runs from the PDP through the cache and `/api/catalog/estimate`, then the published template and configuration/resize descriptors, Commerce configuration validation, pricing, server response verification and client reconciliation. Dev-only `Server-Timing`, `X-Memora-Quote-Trace` and the `memora:quote-timing` browser event expose durations and correlation without logging configuration bodies, monetary amounts, identities or upstream URLs.
+
+| Live standard-size NONE sample, median of eight each | Before | After |
+| --- | ---: | ---: |
+| Request round trip | 909.5 ms | 204.5 ms |
+| BFF total | 831.7 ms | 190.1 ms |
+| Published template | 1.4 ms | 2.3 ms |
+| Configuration options | 2.5 ms | 1.6 ms |
+| Resize policy | 1.7 ms | 1.2 ms |
+| Commerce configuration validation | 464.7 ms | 183.3 ms |
+| Commerce pricing | 203.1 ms | 184.0 ms |
+| Server response verification | 0.1 ms | 0.1 ms |
+
+Configuration validation was the largest baseline stage. Catalog configuration and resize reads were already concurrent and cached for 90 seconds by Next. On a validated template ID the BFF now starts those reads alongside the individual template read. The BFF also overlaps read-only validation and pricing for a locally eligible standard-size NONE blank without stones or care. It rejects the quote if validation denies or resolves another variant, even if pricing succeeds. Resized, engraved, stone and care configurations keep validation ahead of pricing. Valid requests retain the same call counts. A plain blank rejected by authoritative validation may already have started one pricing read. The live samples were sequential and included time-dependent network and dev-server variation. The BFF timings exclude client debounce. [Live traces before](../../coverage/preset-price-latency/live-staged-before.json) · [Live traces after](../../coverage/preset-price-latency/live-staged-after.json)
+
+| Controlled standard-size NONE, median of three each | Before | After |
+| --- | ---: | ---: |
+| Warm catalog fixture | 536 ms | 327 ms |
+| Cold catalog fixture | 677 ms | 410 ms |
+| Slow Commerce fixture | 1,243 ms | 757 ms |
+
+The controlled benchmark runs the baseline and updated estimate functions against the same injected latencies and verifies the same total. Warm GET delays were 2–3 ms. Cold GET delays were 50–82 ms. Commerce delays were 300 and 190 ms for warm/cold and 650 and 400 ms for the slow profile. [Controlled measurements](../../coverage/preset-price-latency/controlled-before-after.json)
+
+Expired quotes remain visible as previous estimates. A purchase click revalidates the exact selection. An unchanged estimate can use that same click for one cart write. An updated amount is displayed with explicit confirmation. Cancellation, ring edits and Back invalidate an outstanding purchase check before it can write. Current Commerce rules and Gateway order DTO specify a 30% P1 for a confirmed All-NONE quote. The configured storefront answered signed-out `200`, guest session creation `200` with a scoped cookie, and an authenticated-to-that-guest-session cart read `200`. Real order placement, OTP and PayOS were outside this run. [Redacted guest runtime check](../../coverage/preset-price-latency/guest-gateway.json)
+
+Edge reused two recent engraving quotes without additional requests. During consecutive size changes it retained the previous amount and cancelled the obsolete response. Manual size entry sent one request after confirmation. Edge also reproduced the expired quote with unchanged pricing, changed pricing, cancellation, a configuration edit during revalidation and a failed estimate followed by retry. The successful cases each wrote to the cart once. The cancelled and edited cases wrote zero items. Repricing a previously saved item reused its draft ID. The visible size buttons measured 34 px inside their 44 px clickable area at 320 px. [Browser assertions](../../coverage/preset-price-latency/browser.json) · [Size controls](../../coverage/preset-price-latency/ring-size-320.png)
+
+Pricing files are `app/api/catalog/estimate/route.ts`, `lib/catalog/public-ring-estimate.ts`, `lib/catalog/quote-timing.ts`, `lib/public-ring-estimate.test.mjs`, `components/collection/use-catalog-request.ts`, `components/collection/product/use-preset-quote.ts`, `components/collection/product/product-detail-page.tsx` and `components/collection/product/preset-product.module.css`.
+
+The Gateway exposes separate configuration validation and pricing reads. A future consolidated operation should accept the exact published template and variant, target size, package and stone slots with option, certified unit and expected price versions. It should validate membership, stock eligibility, resize, compatibility and exact version in one authoritative read and return the validated variant, line breakdown, total in VND and typed invalidation reasons. A quote identifier or expiry should come from a published server contract with checkout revalidation rules. No combined endpoint is assumed by this implementation.
+
 ## Product Detail and Checkout review · 2026-12-17
 
 ### Findings and release limits

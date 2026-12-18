@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import { gemstoneChoices, sameGemstoneChoice, type GemstoneChoice } from "@/lib/catalog/gemstone-selection";
 import type { PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { studioEstimateSchema } from "@/lib/catalog/studio-retail";
+import { estimatePath } from "@/lib/catalog/quote-timing";
 
 type PresetQuoteInput = {
   templateId: string; templateCode: string; variantId: string; targetSize: number;
@@ -12,7 +13,6 @@ type PresetQuoteInput = {
 };
 type Prefetch = { input: PresetQuoteInput; source: string };
 type Fee = { amount: number; expires: number };
-const estimatePath = "/api/catalog/estimate";
 const quoteTTL = 30_000;
 const currentTime = () => Date.now();
 
@@ -28,14 +28,28 @@ function verifyQuote(data: unknown, input?: PresetQuoteInput) {
   return { quote, priced };
 }
 
-export function usePresetQuote(input: PresetQuoteInput | undefined, packages: readonly PublicRingPackage[]) {
+function canonicalQuoteInput({ templateId, templateCode, variantId, targetSize, personalizationPackage, gemstones }: PresetQuoteInput): PresetQuoteInput {
+  const stones = gemstones?.map(({ slotNumber, optionId, certifiedGemstoneId, priceVersionId }) =>
+    ({ slotNumber, optionId, certifiedGemstoneId, priceVersionId })).sort((a, b) => a.slotNumber - b.slotNumber);
+  return { templateId, templateCode, variantId, targetSize, personalizationPackage, ...(stones?.length && { gemstones: stones }) };
+}
+
+export function usePresetQuote(selection: PresetQuoteInput | undefined, packages: readonly PublicRingPackage[]) {
+  const input = selection && canonicalQuoteInput(selection);
   const key = input && JSON.stringify(input);
   const basis = input && JSON.stringify([input.templateId, input.templateCode, input.variantId, input.targetSize, input.gemstones]);
-  const request = useCatalogRequest(key ? estimatePath : undefined, key, 150, quoteTTL, undefined, true);
+  const request = useCatalogRequest(key ? estimatePath : undefined, key, 150, quoteTTL, undefined, true, true);
   const verified = verifyQuote(request.data, input);
+  const [expiredAt, setExpiredAt] = useState<number>();
+  const expiry = request.expiresAt;
+  useEffect(() => {
+    if (!expiry || expiry <= Date.now()) return;
+    const timer = window.setTimeout(() => setExpiredAt(expiry), expiry - Date.now() + 1);
+    return () => window.clearTimeout(timer);
+  }, [expiry]);
   const [prefetch, setPrefetch] = useState<Prefetch>();
   const [prefetchDone, setPrefetchDone] = useState(false);
-  const [fees, setFees] = useState<Partial<Record<PublicRingPackage, Fee>>>({});
+  const [feeHistory, setFeeHistory] = useState<{ basis: string; values: Partial<Record<PublicRingPackage, Fee>> }>();
 
   if (!prefetch && key && input && verified && !input.gemstones?.length) {
     const alternate = packages.find((pack) => pack !== input.personalizationPackage);
@@ -51,7 +65,8 @@ export function usePresetQuote(input: PresetQuoteInput | undefined, packages: re
   const pickedPackage = input?.personalizationPackage;
   const alternatePackage = prefetch?.input.personalizationPackage;
   const currentFee = verified?.quote.breakdown.personalizationFee;
-  const alternateFee = alternateQuote?.quote.breakdown.personalizationFee;
+  const alternateFee = canPrefetch ? alternateQuote?.quote.breakdown.personalizationFee : undefined;
+  const fees = feeHistory?.basis === basis ? feeHistory?.values ?? {} : {};
   const updatedFees = { ...fees };
   if (pickedPackage && currentFee !== undefined && request.expiresAt &&
       (fees[pickedPackage]?.expires ?? 0) < request.expiresAt) {
@@ -61,20 +76,29 @@ export function usePresetQuote(input: PresetQuoteInput | undefined, packages: re
       (updatedFees[alternatePackage]?.expires ?? 0) < warm.expiresAt) {
     updatedFees[alternatePackage] = { amount: alternateFee, expires: warm.expiresAt };
   }
-  if (updatedFees.FINGERPRINT !== fees.FINGERPRINT || updatedFees.SOUNDWAVE !== fees.SOUNDWAVE || updatedFees.NONE !== fees.NONE) setFees(updatedFees);
+  if (basis && (updatedFees.FINGERPRINT !== fees.FINGERPRINT || updatedFees.SOUNDWAVE !== fees.SOUNDWAVE || updatedFees.NONE !== fees.NONE)) {
+    setFeeHistory({ basis, values: updatedFees });
+  }
 
   const now = currentTime();
-  const expired = Boolean(verified && request.expiresAt && request.expiresAt <= now);
+  const expired = Boolean(verified && expiry && (expiry === expiredAt || expiry <= now));
   function engravingFee(pack: PublicRingPackage) {
     if (pack === "NONE") return 0;
     const known = updatedFees[pack];
     return known && known.expires > now ? known.amount : undefined;
   }
   return {
-    key, basis, expiry: request.expiresAt, verified: expired ? undefined : verified, engravingFee,
+    key, basis, expiry, trace: request.trace, requestAttempt: request.attempt,
+    verified: expired ? undefined : verified, engravingFee,
     isFresh: (expires: number) => expires > now,
     loading: request.loading, refresh: request.refresh,
     error: request.error || (request.data !== undefined && !verified ? "The estimate could not be verified." : ""),
     expired,
+    async revalidate(signal: AbortSignal) {
+      const result = await request.revalidate(signal);
+      const matched = verifyQuote(result.payload, input);
+      if (!matched || result.expires <= Date.now()) throw new Error("The estimate could not be verified.");
+      return { ...matched, expires: result.expires };
+    },
   };
 }

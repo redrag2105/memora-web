@@ -108,7 +108,10 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
   } else {
     const guest = readGuestSession(cookies, config.secret);
     const orderAccess = readGuestOrderSession(cookies, config.secret);
-    if (!guest || orderAccess?.kind !== "access" || !orderAccess.checkout ||
+    if (!guest) {
+      return orderFailure(401, "guest-session", "Your guest checkout session ended. Return to your cart to review your rings.");
+    }
+    if (orderAccess?.kind !== "access" || !orderAccess.checkout ||
         orderAccess.checkout.binding !== guestCheckoutBinding(guest.token, config.secret) ||
         orderAccess.checkout.email !== command.recipientEmail) {
       return orderFailure(401, "guest-verification", "Verify this email for the current guest cart before placing an order.");

@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { collectionAnchor, collectionCopy } from "@/lib/catalog/collection-presentation";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { StorefrontLink } from "@/components/ui/storefront-link";
+import { LunarOfferNote } from "@/components/ui/lunar-campaign";
 import type { ExhibitionPortrait } from "@/server/catalog/collection-exhibition";
 import { ExhibitImage } from "./exhibition-image";
 import { CollectionFooter } from "./collection-footer";
@@ -21,6 +22,7 @@ export function Cabinet({ children, chapters, lastChapter, loading = false }: {
         <header className={styles.intro}>
           <h1>The collections.</h1>
           <p>Find the form that feels like you.</p>
+          {!loading && <LunarOfferNote placement="collection" />}
         </header>
         {children}
       </div>
@@ -79,6 +81,7 @@ export function Salon({ chapter, portrait, pieces, related, loading = false }: {
           {chapter ? <>
             <h1>{chapter.title}.</h1>
             <p>{collectionCopy(chapter.id)?.portrait}</p>
+            {!loading && <LunarOfferNote placement="collection" />}
             {!loading && chapter.id !== "lavender" && <StorefrontLink href="#pieces" className={styles.action}>
               Explore designs <ArrowDown aria-hidden="true" />
             </StorefrontLink>}

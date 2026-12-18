@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { Box, ImageIcon, Maximize2, Minimize2, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
+import { Box, ChevronDown, ChevronUp, Hand, ImageIcon, Maximize2, Minimize2, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import { memo, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
@@ -10,11 +10,18 @@ import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleto
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
 import type { GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
 import { usePresetConfiguredImage, type PresetModel } from "./preset-configured-image";
+import { useRenderedRingImage } from "@/components/cart/use-rendered-ring-image";
+import { getOnHandCalibration } from "./on-hand-calibration";
 import { reducedMotionQuery } from "@/lib/motion";
 import styles from "./preset-product.module.css";
 
 const RingCanvas = dynamic(() => import("@/components/collection/public-ring-canvas").then((m) => m.StudioRingCanvas), { ssr: false });
+const OnHandStage = dynamic(() => import("./on-hand-stage").then((m) => m.OnHandStage), { ssr: false });
 export type { PresetModel } from "./preset-configured-image";
+
+function warmHandPlate() {
+  void import("./on-hand-skin").then(({ loadOnHandPlate }) => loadOnHandPlate()).catch(() => {});
+}
 
 function ModelUnavailable({ onUnavailable }: { onUnavailable: () => void }) {
   useEffect(onUnavailable, [onUnavailable]);
@@ -46,7 +53,13 @@ function Model({ asset, color, gemstones, onUnavailable, fullscreen, onFullscree
     media.addEventListener("change", update);
     return () => { cancelAnimationFrame(request); media.removeEventListener("change", update); };
   }, []);
-  const rotating = allowsMotion && (autoRotate ?? true);
+  const [initialPoseShown, setInitialPoseShown] = useState(false);
+  useEffect(() => {
+    if (!ready || !visible || !allowsMotion || initialPoseShown || autoRotate !== undefined) return;
+    const timer = window.setTimeout(() => setInitialPoseShown(true), 750);
+    return () => window.clearTimeout(timer);
+  }, [allowsMotion, autoRotate, initialPoseShown, ready, visible]);
+  const rotating = allowsMotion && (autoRotate ?? initialPoseShown);
   function changeView(action: StudioViewCommand["action"]) {
     pause();
     setCommand({ action });
@@ -88,34 +101,89 @@ function Model({ asset, color, gemstones, onUnavailable, fullscreen, onFullscree
 type ProductMediaProps = {
   name: string; images: string[]; model: Promise<PresetModel | undefined>; color: string; gemstones: GemstonePreview[];
   pauseRotation?: boolean;
+  onHandTemplate?: string;
+  onHandConfigurationReady?: boolean;
 };
-type MediaView = number | "model" | "still";
+const views = [
+  { angle: 0, label: "Three-quarter view" },
+  { angle: 90, label: "Right side" },
+  { angle: 180, label: "Rear view" },
+  { angle: 270, label: "Left side" },
+] as const;
+type MediaView = number | "model" | `angle-${typeof views[number]["angle"]}`;
 
-function Gallery({ name, images, model, color, gemstones, pauseRotation }: ProductMediaProps) {
+function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandTemplate, onHandConfigurationReady }: ProductMediaProps) {
   const asset = use(model);
-  const appearance = JSON.stringify([asset?.modelUrl, color, gemstones]);
-  const [view, setView] = useState<{ active: MediaView; appearance: string }>({ active: "model", appearance });
+  const [active, setActive] = useState<MediaView>("model");
   const [failed, setFailed] = useState(false);
-  if (view.appearance !== appearance) {
-    setView({ active: typeof view.active === "number" && asset?.modelUrl && !failed ? "still" : view.active, appearance });
-  }
   const frame = useRef<HTMLDivElement>(null);
+  const thumbnails = useRef<HTMLDivElement>(null);
+  const [scrollEdges, setScrollEdges] = useState({ previous: false, next: false });
   const [full, setFull] = useState(false);
   const [fullAvailable, setFullAvailable] = useState(false);
   const [visible, setVisible] = useState(false);
+  const [previewStarted, setPreviewStarted] = useState(false);
+  const [canRender, setCanRender] = useState(false);
+  const [handMode, setHandMode] = useState<"unvisited" | "requested" | "leaving" | "idle">("unvisited");
+  const handRequested = handMode === "requested";
+  const [plateReady, setPlateReady] = useState(false);
+  const [plateFailed, setPlateFailed] = useState(false);
+  const [decodedRing, setDecodedRing] = useState<string>();
+  const onPlateReady = useCallback(() => setPlateReady(true), []);
+  const onPlateError = useCallback(() => setPlateFailed(true), []);
   const modelUrl = !failed && asset?.modelUrl ? asset.modelUrl : undefined;
-  const isStill = view.active === "still" && Boolean(modelUrl);
-  const still = usePresetConfiguredImage(!failed && (visible || isStill) ? asset : undefined, color, gemstones, isStill ? 0 : 180);
+  const calibration = getOnHandCalibration(onHandTemplate, modelUrl);
+  const ring = useRenderedRingImage(calibration && modelUrl && (handRequested || handMode === "leaving") && !plateFailed && onHandConfigurationReady ? {
+    key: JSON.stringify([calibration.version, modelUrl, color, gemstones, asset?.gemstoneAnchorMetadata]),
+    modelUrl, metalColor: color, gemstones, anchors: asset?.gemstoneAnchorMetadata, fittedProjection: calibration.projection,
+  } : undefined);
+  const canDisplayHand = Boolean(calibration && onHandConfigurationReady && !plateFailed && (ring.url || ring.loading));
+  const ringReady = Boolean(ring.url && ring.url === decodedRing);
+  const showHand = handRequested && canDisplayHand && plateReady && Boolean(decodedRing);
+  useEffect(() => {
+    if (handMode !== "leaving") return;
+    const timer = window.setTimeout(() => {
+      setDecodedRing(undefined);
+      setHandMode("idle");
+    }, window.matchMedia(reducedMotionQuery).matches ? 0 : 230);
+    return () => window.clearTimeout(timer);
+  }, [handMode]);
+  const captureAsset = modelUrl && previewStarted ? asset : undefined;
+  const front = usePresetConfiguredImage(captureAsset, color, gemstones, 180);
+  const right = usePresetConfiguredImage(captureAsset, color, gemstones, 280, 90);
+  const back = usePresetConfiguredImage(captureAsset, color, gemstones, 380, 180);
+  const left = usePresetConfiguredImage(captureAsset, color, gemstones, 480, 270);
+  const captures = [front, right, back, left];
   useEffect(() => {
     const update = () => {
       setFullAvailable(document.fullscreenEnabled);
       setFull(document.fullscreenElement === frame.current);
     };
     const id = requestAnimationFrame(update);
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    const canPaint = () => {
+      setCanRender(!document.hidden && !document.documentElement.hasAttribute("data-dialog-scroll-lock")
+        && !frame.current?.closest('[aria-hidden="true"], [inert]'));
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      setVisible(entry.isIntersecting);
+      if (entry.isIntersecting) setPreviewStarted(true);
+      canPaint();
+    });
     if (frame.current) observer.observe(frame.current);
+    const overlays = new MutationObserver(canPaint);
+    overlays.observe(document.documentElement, { attributeFilter: ["data-dialog-scroll-lock"] });
+    for (let parent = frame.current?.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
+      overlays.observe(parent, { attributeFilter: ["aria-hidden", "inert"] });
+    }
+    document.addEventListener("visibilitychange", canPaint);
     document.addEventListener("fullscreenchange", update);
-    return () => { cancelAnimationFrame(id); observer.disconnect(); document.removeEventListener("fullscreenchange", update); };
+    return () => {
+      cancelAnimationFrame(id);
+      observer.disconnect();
+      overlays.disconnect();
+      document.removeEventListener("visibilitychange", canPaint);
+      document.removeEventListener("fullscreenchange", update);
+    };
   }, []);
   const fallback = useCallback(() => {
     setFailed(true);
@@ -127,55 +195,116 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation }: Produ
     const change = document.fullscreenElement === current ? document.exitFullscreen() : current.requestFullscreen();
     void change.catch(() => {});
   }
-  const active = view.active;
-  const setActive = (active: MediaView) => setView({ active, appearance });
   const isModel = active === "model" && Boolean(modelUrl);
+  function chooseView(view: MediaView) {
+    setHandMode((mode) => mode === "requested" ? "leaving" : mode);
+    setActive(view);
+  }
+  const angleIndex = modelUrl ? views.findIndex(({ angle }) => active === `angle-${angle}`) : -1;
+  const still = captures[angleIndex];
   const photoIndex = typeof active === "number" ? active : 0;
-  const photo = isStill ? still.url : images[photoIndex];
-  const label = isStill ? "Configured preview" : "Catalog photograph";
+  const photo = still ? still.url : images[photoIndex];
+  const label = still ? views[angleIndex].label : "Catalog photograph";
+  const updateRail = useCallback(() => {
+    const list = thumbnails.current;
+    if (!list) return;
+    const previous = list.scrollTop > 1;
+    const next = list.scrollHeight - list.clientHeight - list.scrollTop > 1;
+    setScrollEdges((current) => current.previous === previous && current.next === next ? current : { previous, next });
+  }, []);
+  useEffect(() => {
+    const list = thumbnails.current;
+    if (!list) return;
+    const observer = new ResizeObserver(updateRail);
+    observer.observe(list);
+    const railFrame = requestAnimationFrame(updateRail);
+    return () => { observer.disconnect(); cancelAnimationFrame(railFrame); };
+  }, [updateRail, modelUrl, images.length, calibration]);
+  function scrollThumbnails(direction: number) {
+    const list = thumbnails.current;
+    if (!list) return;
+    list.scrollBy({ top: list.clientHeight * .78 * direction,
+      behavior: window.matchMedia(reducedMotionQuery).matches ? "instant" : "smooth" });
+  }
   return <>
-    <div className={styles.mediaFrame} ref={frame}>
-      {asset && modelUrl && <div className={styles.modelLayer} inert={!isModel}>
+    <div className={styles.mediaRail} data-fixed-modes={calibration ? "true" : undefined}>
+      {calibration && <div className={styles.mediaModes} role="group" aria-label="Ring visualization modes">
+        <button type="button" aria-pressed={isModel && !showHand} aria-label="3D view" onClick={() => chooseView("model")}>
+          <Box size={20} aria-hidden /> <span>3D</span>
+        </button>
+        <button type="button" aria-pressed={showHand} aria-label="On Hand view"
+          onPointerEnter={warmHandPlate} onFocus={warmHandPlate}
+          onClick={() => setHandMode("requested")}>
+          <Hand size={20} strokeWidth={1.55} aria-hidden /> <span>On Hand</span>
+        </button>
+      </div>}
+      <button type="button" className={styles.mediaChevron} aria-label="Scroll product views up"
+        aria-disabled={!scrollEdges.previous} onClick={() => { if (scrollEdges.previous) scrollThumbnails(-1); }}>
+        <ChevronUp size={17} aria-hidden />
+      </button>
+      <div ref={thumbnails} className={styles.mediaThumbnails} role="group" aria-label="Product views" data-lenis-prevent onScroll={updateRail}>
+      {!calibration && <button type="button" aria-pressed={isModel} aria-label="3D view" disabled={!modelUrl}
+        onClick={() => chooseView("model")}>
+        <Box size={20} aria-hidden /> <span>3D</span>
+      </button>}
+      {modelUrl ? views.map(({ angle, label }, index) => {
+        const capture = captures[index];
+        const selected = !showHand && angleIndex === index;
+        return <button type="button" key={angle} aria-pressed={selected}
+          aria-label={`Configured image · ${label}`} title={label} onClick={() => chooseView(`angle-${angle}`)}>
+          {capture.url
+            ? <Image src={capture.url} alt="" width={60} height={60} unoptimized onError={capture.onError} />
+            : <ImageIcon size={17} aria-hidden />}
+        </button>;
+      }) : images.map((src, index) => <button key={src} type="button" aria-pressed={photoIndex === index}
+        aria-label={`Photograph ${index + 1}`} onClick={() => chooseView(index)}>
+        <Image src={src} alt="" width={60} height={60} sizes="64px" />
+      </button>)}
+      </div>
+      <button type="button" className={styles.mediaChevron} aria-label="Scroll product views down"
+        aria-disabled={!scrollEdges.next} onClick={() => { if (scrollEdges.next) scrollThumbnails(1); }}>
+        <ChevronDown size={17} aria-hidden />
+      </button>
+    </div>
+    <div className={styles.mediaFrame} ref={frame} data-pdp-media-stage>
+      {asset && modelUrl && <div className={styles.modelLayer} data-hidden={!isModel} inert={!isModel || showHand}
+        aria-hidden={!isModel || showHand || undefined}>
         <RingCanvasErrorBoundary fallback={<ModelUnavailable onUnavailable={fallback} />}>
           <Model asset={{ ...asset, modelUrl }} color={color} gemstones={gemstones} onUnavailable={fallback}
-            fullscreen={full} onFullscreen={fullAvailable ? toggleFullscreen : undefined} visible={!pauseRotation && isModel && (visible || full)} />
+            fullscreen={full} onFullscreen={fullAvailable ? toggleFullscreen : undefined}
+            visible={canRender && !pauseRotation && isModel && !showHand && (visible || full)} />
         </RingCanvasErrorBoundary>
       </div>}
       {!isModel && (photo ? <Dialog>
-        <DialogTrigger asChild><button type="button" className={styles.imageTrigger} aria-label={`Enlarge ${name} ${label.toLowerCase()}`}>
-          <Image key={photo} src={photo} alt={`${name} ${label.toLowerCase()}`} fill unoptimized={isStill}
-            onError={isStill ? still.onError : undefined} sizes="(min-width: 960px) 56vw, 100vw"
-            className={isStill ? styles.configuredPhoto : styles.heroPhoto} />
-          <span className={styles.modelCaption}>{isStill && gemstones.length ? "Configured preview · model-supported settings" : label}</span>
+        <DialogTrigger asChild><button type="button" className={styles.imageTrigger} inert={showHand}
+          aria-hidden={showHand || undefined} aria-label={`Enlarge ${name} ${label.toLowerCase()}`}>
+          <Image key={photo} src={photo} alt={`${name} ${label.toLowerCase()}`} fill unoptimized={Boolean(still)}
+            onError={still?.onError} sizes="(min-width: 960px) 52vw, 100vw"
+            className={still ? styles.configuredPhoto : styles.heroPhoto} />
+          <span className={styles.modelCaption}>{still && gemstones.length ? `${label} · model-supported stones` : label}</span>
           <span className={styles.enlarge}><Maximize2 size={17} aria-hidden /></span>
         </button></DialogTrigger>
         <DialogContent appearance="customer" className="!max-w-[min(900px,calc(100vw-2rem))] p-4 sm:p-8" aria-describedby={undefined}>
           <DialogTitle>{name}</DialogTitle>
-          <div className="relative h-[min(74dvh,740px)]"><Image src={photo} alt={`${name} ${label.toLowerCase()}`} fill unoptimized={isStill}
+          <div className="relative h-[min(74dvh,740px)]"><Image src={photo} alt={`${name} ${label.toLowerCase()}`} fill unoptimized={Boolean(still)}
             sizes="(min-width: 960px) 840px, 90vw" className="object-contain" /></div>
         </DialogContent>
-      </Dialog> : isStill && still.loading ? <ModelPreviewSkeleton />
-        : <p role="status" className={styles.mediaNotice}>{isStill ? "The configured image is unavailable. Try the 3D view." : "A preview is unavailable for this piece."}</p>)}
+      </Dialog> : still && (!previewStarted || still.loading) ? <ModelPreviewSkeleton />
+        : <p role="status" className={styles.mediaNotice}>{still ? "This angle is unavailable. Try the 3D view." : "A preview is unavailable for this piece."}</p>)}
+      {calibration && handMode !== "unvisited" && <OnHandStage name={name} calibration={calibration} shown={showHand}
+        ringUrl={ring.url} ringReady={ringReady} updating={!ringReady} fullscreen={full}
+        onFullscreen={fullAvailable ? toggleFullscreen : undefined} onRingReady={setDecodedRing} onRingError={ring.onError}
+        onPlateReady={onPlateReady} onPlateError={onPlateError} />}
+      {calibration && handRequested && !showHand && <p role="status" className={styles.modelCaption}>
+        {canDisplayHand ? "Preparing On Hand preview…" : "On Hand is unavailable for this configuration."}
+      </p>}
     </div>
-    <div className={styles.mediaRail} role="group" aria-label="Product views">
-      <button type="button" className={styles.modelTab} aria-pressed={isModel} disabled={!modelUrl} onClick={() => setActive("model")}>
-        <Box size={18} aria-hidden /> 3D view
-      </button>
-      {modelUrl && <button type="button" className={styles.stillTab} aria-pressed={isStill} onClick={() => setActive("still")}>
-        {still.url ? <Image key={still.url} src={still.url} alt="" width={48} height={48} unoptimized onError={still.onError} /> : <ImageIcon size={17} aria-hidden />}
-        <span>Configured image</span>
-      </button>}
-      {images.map((src, index) => <button key={src} type="button" aria-pressed={!isModel && !isStill && photoIndex === index}
-        aria-label={`Photograph ${index + 1}`} onClick={() => setActive(index)}>
-        <Image src={src} alt="" width={56} height={56} sizes="56px" />
-      </button>)}
-      {!modelUrl && Boolean(photo) && <span className={styles.mediaStatus} role="status">3D unavailable. Showing the catalog photograph.</span>}
-    </div>
+    {!modelUrl && Boolean(photo) && <span className={styles.mediaStatus} role="status">3D unavailable. Showing the catalog photograph.</span>}
   </>;
 }
 
 export const PresetProductMedia = memo(function PresetProductMedia(props: ProductMediaProps) {
   return <section className={styles.media} aria-label={`${props.name} gallery`}>
-    <Suspense fallback={<div className={styles.mediaFrame}><ModelPreviewSkeleton /></div>}><Gallery {...props} /></Suspense>
+    <Suspense fallback={<div className={styles.mediaFrame} data-pdp-media-stage><ModelPreviewSkeleton /></div>}><Gallery {...props} /></Suspense>
   </section>;
 });

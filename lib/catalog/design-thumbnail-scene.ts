@@ -4,6 +4,7 @@ import type { GemstoneAnchorMetadata, GemstonePreview } from "./gemstone-preview
 import { metalPreviewColor, inferMetalOption } from "./ring-model-options";
 import type { StudioRing } from "./studio-retail";
 import { publicRingAssetKey } from "./public-catalog.ts";
+import type { FittedRingProjection } from "@/components/3d/ring-thumbnail-image";
 
 const rendererVersion = 2;
 
@@ -14,6 +15,8 @@ export type DesignThumbnailScene = {
   gemstones: GemstonePreview[];
   anchors?: GemstoneAnchorMetadata;
   allowUnmappedStones?: boolean;
+  azimuth?: number;
+  fittedProjection?: FittedRingProjection;
 };
 
 export function designThumbnailScene(design: DesignPreviewDescriptor, catalog: StudioRing): DesignThumbnailScene | undefined {

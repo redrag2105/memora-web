@@ -8,8 +8,9 @@ import { preloadStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
-import { storefrontNavSection, usesLuminousNavbar } from "@/lib/ui/storefront-navigation";
+import { isProductDetailPath, storefrontNavSection, usesLuminousNavbar } from "@/lib/ui/storefront-navigation";
 import { useStorefrontMenu } from "./use-storefront-menu";
+import { useCartBadge } from "./use-cart-badge";
 import styles from "./storefront-navbar.module.css";
 import {
   ArrowUpRight,
@@ -43,7 +44,9 @@ export function Navbar({ pathname }: { pathname: string }) {
     closeMenu, navigateFromMenu, toggleMenu } = useStorefrontMenu(pathname);
   const section = storefrontNavSection(pathname);
   const current = (href: string) => section === href ? (pathname === href ? "page" : "location") : undefined;
-  const [profileInitial, setProfileInitial] = useState<string | null>();
+  const [profile, setProfile] = useState<{ initial: string | null; cartScope?: "guest" | "account" }>();
+  const profileInitial = profile?.initial;
+  const badgeCount = useCartBadge(profile?.cartScope, pathname);
 
   useEffect(() => {
     let revision = 0;
@@ -51,10 +54,12 @@ export function Navbar({ pathname }: { pathname: string }) {
       const requested = ++revision;
       void accountClient.session().then((session) => {
         if (requested !== revision) return;
-        setProfileInitial(session.state === "signed-in" ? Array.from(session.account.fullName.trim())[0]?.toUpperCase() ?? "" : null);
+        setProfile(session.state === "signed-in"
+          ? { initial: Array.from(session.account.fullName.trim())[0]?.toUpperCase() ?? "", cartScope: "account" }
+          : { initial: null, cartScope: session.state === "signed-out" ? "guest" : undefined });
         if (session.state === "signed-in") void preloadStudioCart().catch(() => undefined);
       }, () => {
-        if (requested === revision) setProfileInitial(null);
+        if (requested === revision) setProfile({ initial: null });
       });
     };
     const channel = getAccountSessionChannel();
@@ -78,7 +83,8 @@ export function Navbar({ pathname }: { pathname: string }) {
   const accountLabel = profileInitial === null ? "Sign in" : profileInitial === undefined ? "Account" : "Profile";
 
   return (
-    <div ref={frameRef} className="pointer-events-none fixed inset-x-0 top-0 z-50 flex h-16 items-start justify-center">
+    <div ref={frameRef} className={cn("pointer-events-none fixed inset-x-0 top-0 z-50 flex h-16 items-start justify-center",
+      isProductDetailPath(pathname) && styles.productFrame)}>
       <div
         ref={shellRef}
         data-luminous={luminous ? "" : undefined}
@@ -148,10 +154,12 @@ export function Navbar({ pathname }: { pathname: string }) {
               aria-label="Cart"
               aria-current={current(cartPath)}
               title="Cart"
-              className={navAction}
+              className={cn(navAction, "relative")}
               onNavigate={navigateFromMenu}
             >
               <ShoppingBag className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
+              {badgeCount > 0 && <span key={badgeCount} className={styles.cartBadge} aria-hidden>{badgeCount}</span>}
+              <span role="status" className="sr-only">{badgeCount > 0 ? `${badgeCount} ${badgeCount === 1 ? "item" : "items"} in cart` : ""}</span>
             </Link>
             {typeof profileInitial === "string" && <NotificationInbox onOpen={closeMenu} renew={renewInboxSession} className={navAction}
               iconClassName={luminous ? styles.utilityIcon : undefined} />}

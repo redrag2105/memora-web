@@ -113,7 +113,9 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
 
   return <div id={id} tabIndex={-1} role="group" aria-labelledby={`${id}-label`} className={styles.field}>
     <div className={styles.fieldHeading}>
-      <h2 id={`${id}-label`}>Ring size</h2>
+      <h2 id={`${id}-label`}>Ring size <output className={styles.sizeValue}>
+        {candidate === undefined ? (valid ? parsed : "—") : options[candidate]}
+      </output></h2>
       <Link href="/sizing?scale=memora#how-to-measure" className={styles.sizeGuide} target="_blank" rel="noopener noreferrer">
         Size guide <ArrowUpRight size={13} aria-hidden />
       </Link>
@@ -149,10 +151,11 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
           {options.map((option, index) => <button type="button" key={option}
             aria-label={`Size ${option}`} aria-pressed={selected === index} tabIndex={index === anchor ? 0 : -1}
             data-current={(candidate ?? selected) === index || undefined}
+            data-major={Number.isInteger(option) || undefined}
             onClick={() => {
               if (ignoreClick.current) { ignoreClick.current = false; return; }
               commit(index);
-            }}>{option}</button>)}
+            }}><span aria-hidden />{option}</button>)}
         </div>}
       </div>
       <button type="button" className={styles.wheelStep} disabled={editing || next >= options.length}

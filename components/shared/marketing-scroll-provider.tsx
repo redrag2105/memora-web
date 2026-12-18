@@ -8,6 +8,7 @@ import { LenisContext } from "@/components/landing/lenis-context";
 import { createSmoothScroll } from "@/lib/smooth-scroll";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
 import { homeScrollProfile, homeScrollTiming, reducedMotionQuery, scrollProfiles, storefrontMotion } from "@/lib/motion";
+import { isProductDetailPath } from "@/lib/ui/storefront-navigation";
 
 function subscribeMotion(notify: () => void) {
   const media = window.matchMedia(reducedMotionQuery);
@@ -24,7 +25,7 @@ export function MarketingScrollProvider({
   const pathname = usePathname();
   const reduced = useSyncExternalStore(subscribeMotion, () => window.matchMedia(reducedMotionQuery).matches, () => false);
   const policy = storefrontMotion(pathname);
-  const useLenis = !reduced && (policy === "showcase" || policy === "discovery");
+  const useLenis = !reduced && !isProductDetailPath(pathname) && (policy === "showcase" || policy === "discovery");
   const [lenis, setLenis] = useState<Lenis | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
 

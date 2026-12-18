@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import type { MouseEvent } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { LunarOfferNote } from "@/components/ui/lunar-campaign";
 import type { PublicRingStudioStep, StudioRingProgress } from "@/components/collection/public-ring-estimate";
 import { formatVND } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
@@ -123,6 +124,7 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   const status = value !== undefined ? formatVND(value) : estimating ? "Updating estimate…" : progress?.estimateError ? "Price unavailable"
     : progress?.configurationIssue?.priceLabel ?? "Complete configuration to see price";
   return <div className="sticky bottom-0 z-10 shrink-0 border-t border-ring-primary/15 bg-ring-background px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-7 min-[768px]:[@media(min-height:560px)]:static min-[768px]:[@media(min-height:560px)]:bg-transparent xl:px-9">
+    {review && !savingEdit && <LunarOfferNote placement="studio" />}
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
       <span className="text-sm text-shop-muted">{showTotal ? "Estimated total · both rings" : "Estimated price"}</span>
       <strong aria-live="polite" className={cn("text-right tabular-nums",

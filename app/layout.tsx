@@ -15,6 +15,8 @@ import { NavigationFeedbackProvider } from "@/components/page-transition-layer";
 import { MarketingScrollProvider } from "@/components/shared/marketing-scroll-provider";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 import { isGuestConsultationEnabled } from "@/server/guest/config";
+import { LunarCampaignProvider } from "@/components/ui/lunar-campaign";
+import { lunarWindow } from "@/lib/ui/lunar-campaign";
 
 // The Lato files served by Google Fonts omit several Vietnamese letters.
 const sans = localFont({
@@ -83,9 +85,11 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  await connection();
+  const requestTime = await connection().then(Date.now);
   const accountConsultation = isAccountConsultationEnabled();
   const guestConsultation = isGuestConsultationEnabled();
+  const seasonalWindow = process.env.MEMORA_LUNAR_EDITORIAL === "true"
+    ? lunarWindow(process.env.MEMORA_LUNAR_START, process.env.MEMORA_LUNAR_END) : null;
   return (
     <html
       lang="en"
@@ -94,7 +98,10 @@ export default async function RootLayout({
       <head><script dangerouslySetInnerHTML={{ __html: restoreHomeOnReload }} /></head>
       <body suppressHydrationWarning className="antialiased">
         <MarketingScrollProvider><NavigationFeedbackProvider>
-          <NuqsAdapter><StorefrontFrame>{children}</StorefrontFrame></NuqsAdapter>
+          <NuqsAdapter><LunarCampaignProvider window={seasonalWindow} now={seasonalWindow ? requestTime : 0}
+            allowPreview={process.env.NODE_ENV === "development"}>
+            <StorefrontFrame>{children}</StorefrontFrame>
+          </LunarCampaignProvider></NuqsAdapter>
           {accountConsultation || guestConsultation
             ? <ConsultationLauncher accountEnabled={accountConsultation} guestEnabled={guestConsultation} />
             : null}

@@ -76,21 +76,22 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
     if (!first || (input && !timingSafeEqual(first.proof, Buffer.from(input.snapshot, "hex")))) {
       return post ? respond({ error: changed }, 409) : respond({ state: "unavailable" });
     }
-    const { amount, stage, quoteId, pendingAttempt } = first.current;
+    const { amount, stage, quoteId, pendingAttempt, expiresAt: deadline } = first.current;
+    if (input?.returnToCheckout && (scope !== "guest" || stage !== "DEPOSIT_P1")) return respond({ error: changed }, 409);
     if (!input) {
       const pending = pendingAttempt && pendingPayOsOrder(first.payload, orderId, pendingAttempt.transactionId);
       const checkout = pending && pendingAttempt && readPendingPayOsCheckout(
         await call(`/payments/${pendingAttempt.transactionId}`).catch(() => null), orderId, pendingAttempt.transactionId, pending);
-      return respond({ state: "review", amount, stage, snapshot: first.proof.toString("hex"), pending: Boolean(pendingAttempt),
+      return respond({ state: "review", amount, stage, deadline, snapshot: first.proof.toString("hex"), pending: Boolean(pendingAttempt),
         ...(checkout && pendingAttempt && { checkout: { ...checkout, attemptId: pendingAttempt.transactionId } }) });
     }
 
     let transactionId = pendingAttempt?.transactionId;
     let created: ReturnType<typeof orderPaymentReceipt.parse>["data"] | undefined;
     if (!transactionId) {
-      const destination = new URL("/order-status", origin);
-      destination.searchParams.set("order", orderId);
-      if (scope === "guest") destination.searchParams.set("view", "guest");
+      const destination = new URL(input.returnToCheckout ? "/checkout" : "/order-status", origin);
+      destination.searchParams.set(input.returnToCheckout ? "deposit" : "order", orderId);
+      if (scope === "guest" && !input.returnToCheckout) destination.searchParams.set("view", "guest");
       sent = true;
       created = orderPaymentReceipt.parse(await call("/payments", {
         paymentStage: stage, expectedQuoteId: quoteId, expectedAmountDue: amount, returnUrl: destination.href, cancelUrl: destination.href,

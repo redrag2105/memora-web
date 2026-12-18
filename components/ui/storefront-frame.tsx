@@ -11,9 +11,12 @@ import { usePendingStorefrontRoute } from "@/components/page-transition-layer";
 import { StorefrontRouteLoading } from "./storefront-route-loading";
 import { CustomerUtilityFooter } from "./customer-utility-footer";
 import { motionTiming, reducedMotionQuery, storefrontMotion } from "@/lib/motion";
+import { LunarMarquee, useLunarCampaign } from "./lunar-campaign";
+import { showsLunarMarquee } from "@/lib/ui/lunar-campaign";
 
 export function StorefrontFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const lunar = useLunarCampaign();
   const pendingHref = usePendingStorefrontRoute();
   const pendingPath = pendingHref?.split("?", 1)[0];
   const nextCover = pendingPath && pendingPath !== "/" ? pendingHref : null;
@@ -49,6 +52,7 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
       </a>
       <Navbar pathname={visiblePath} />
     </>}
+    {lunar && showsLunarMarquee(pathname) && navbar !== "none" && <LunarMarquee mode={lunar} obscured={Boolean(skeleton)} />}
     <div id="storefront-content" tabIndex={-1} inert={Boolean(skeleton)} className={cn(
       navbar === "reserved" && "scroll-mt-16 bg-customer-page pt-16",
       navbar === "reserved" && !hasFrameFooter && "[--customer-page-min-height:calc(100dvh-4rem)]",

@@ -20,6 +20,10 @@ export const checkoutDeliveryPlace = z.strictObject({
   }),
 });
 export const checkoutDeliveryReview = checkoutDeliveryPlace.extend({ review: deliveryAddressReview });
+
+export function checkoutDeliveryExpiresAt(delivery: z.output<typeof checkoutDeliveryReview>) {
+  return Number(delivery.review.proof.split(".", 1)[0]);
+}
 const envelope = <T extends z.ZodType>(data: T) => z.object({ statusCode: z.literal(200), data });
 
 export const deliveryAddressInput = z.discriminatedUnion("action", [

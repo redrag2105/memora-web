@@ -12,6 +12,8 @@ import {
 } from "@/lib/catalog/guest-cart-client";
 import { canEditPlainGuestDraft, isSameGuestCartItem, type GuestCart as Cart, type GuestCartItem } from "@/lib/catalog/guest-cart";
 import { peekCartRead, rememberGuestCartRead, watchStudioCart } from "@/lib/catalog/studio-picker-cart";
+import { cartPickerInvalidated } from "@/lib/catalog/guest-cart-concurrency";
+import { toast } from "sonner";
 import {
   ensureGuestSession, getGuestSessionChannel, GuestSessionError, guestSessionChanged, restartGuestSession,
 } from "@/lib/guest-session-client";
@@ -122,7 +124,8 @@ export function useGuestCart(preserveOnRefresh = false) {
         } else if (prior?.id === cart.id) setSelected((previous) => retainCartSelection(previous, cart.items));
         else setSelected([]);
         if (savedDraftId && cart.items.some(({ draftId }) => draftId === savedDraftId)) {
-          setFeedback({ text: "A copy of the shared design was added to your cart." });
+          toast.success("A copy of the shared design was added to your cart.");
+          window.dispatchEvent(new Event(cartPickerInvalidated));
         }
       }
     } catch (error) {
@@ -185,7 +188,9 @@ export function useGuestCart(preserveOnRefresh = false) {
       closeSize();
       setReview(null);
       setSelected((previous) => retainCartSelection(previous, cart.items));
-      setFeedback({ text: changeSuccess[action.kind], focus: action.kind === "abandon" });
+      if (action.kind === "abandon") setFeedback({ text: changeSuccess.abandon, focus: true });
+      else toast.success(changeSuccess[action.kind]);
+      window.dispatchEvent(new Event(cartPickerInvalidated));
     } catch (error) {
       if (active.current !== controller || controller.signal.aborted) return;
       if (!confirmed && error instanceof GuestCartRequestError && ["invalid-selection", "rate-limit"].includes(error.code)) {
@@ -238,6 +243,7 @@ export function useGuestCart(preserveOnRefresh = false) {
       });
       signal.throwIfAborted();
       setState({ phase: "ready", cart: result.cart });
+      window.dispatchEvent(new Event(cartPickerInvalidated));
       setSelected((previous) => retainCartSelection(previous, result.cart.items));
       setFeedback({ text: cartRemovalMessage(result.removed, result.failed) + (result.refreshRequired ? " Refresh your cart before trying again." : ""),
         error: result.refreshRequired, focus: true });

@@ -44,12 +44,12 @@ function RenderThumbnail({ job, finish }: { job: Job; finish: Listener }) {
         (!job.scene.allowUnmappedStones && results.some(({ status }) => status === "unavailable"))) finish(null);
     else setStoneReady(job.id);
   }, [job, finish]);
-  const { modelUrl, metalColor, gemstones, anchors } = job.scene;
+  const { modelUrl, metalColor, gemstones, anchors, azimuth, fittedProjection } = job.scene;
   return <RingCanvasErrorBoundary resetKey={String(job.id)} onError={onUnavailable} fallback={null}>
     <StudioRingCanvas modelUrl={modelUrl} metalColor={metalColor} autoRotate={false}
       gemstoneAnchorMetadata={anchors} gemstones={gemstones} onGemstoneStatus={onStones}
       onReady={onReady} onUnavailable={onUnavailable}
-      snapshot={{ id: job.id, ready: loaded === job.id && (!gemstones.length || stoneReady === job.id), onCapture: finish }} />
+      snapshot={{ id: job.id, ready: loaded === job.id && (!gemstones.length || stoneReady === job.id), azimuth, fittedProjection, onCapture: finish }} />
   </RingCanvasErrorBoundary>;
 }
 
@@ -73,7 +73,7 @@ function finishJob(job: Job, blob: Blob | null) {
 function renderNext() {
   if (active) return;
   clearTimeout(idle);
-  const job = jobs.values().next().value;
+  const job = Array.from(jobs.values()).find(({ scene }) => scene.fittedProjection) ?? jobs.values().next().value;
   if (!job) {
     if (root) idle = setTimeout(release, 500);
     return;

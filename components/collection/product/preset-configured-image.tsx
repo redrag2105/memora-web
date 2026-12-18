@@ -9,11 +9,11 @@ import styles from "./preset-product.module.css";
 
 export type PresetModel = Pick<StudioRing, "modelUrl" | "gemstoneAnchorMetadata">;
 
-export function usePresetConfiguredImage(asset: PresetModel | undefined, color: string, gemstones: GemstonePreview[], delay = 0) {
+export function usePresetConfiguredImage(asset: PresetModel | undefined, color: string, gemstones: GemstonePreview[], delay = 0, azimuth = 0) {
   const modelUrl = asset?.modelUrl;
   return useRenderedRingImage(modelUrl ? {
-    key: JSON.stringify(["product-preview", modelUrl, color, gemstones, asset.gemstoneAnchorMetadata]),
-    modelUrl, metalColor: color, gemstones, anchors: asset.gemstoneAnchorMetadata, allowUnmappedStones: true,
+    key: JSON.stringify(["product-preview", modelUrl, color, gemstones, asset.gemstoneAnchorMetadata, ...(azimuth ? [azimuth] : [])]),
+    modelUrl, metalColor: color, gemstones, anchors: asset.gemstoneAnchorMetadata, allowUnmappedStones: true, azimuth,
   } : undefined, 768, delay);
 }
 
@@ -21,7 +21,7 @@ type Props = { name: string; model: Promise<PresetModel | undefined>; color: str
 
 function DetailImage({ name, model, color, gemstones, catalogPhoto }: Props) {
   const still = usePresetConfiguredImage(use(model), color, gemstones, 180);
-  const photo = still.url ?? (still.loading ? undefined : catalogPhoto);
+  const photo = still.url ?? catalogPhoto;
   if (!photo) return <p role="status" className={styles.mediaNotice}>{still.loading ? "Updating ring preview…" : "Ring preview unavailable."}</p>;
   const caption = still.url ? (gemstones.length ? "Configured preview · model-supported settings" : "Configured preview") : "Catalog detail";
   return <>

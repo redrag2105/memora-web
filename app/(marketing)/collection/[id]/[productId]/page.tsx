@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { getCollectionChapterById, type CollectionProduct } from "@/components/collection/collection-data";
 import { ProductDetailPage } from "@/components/collection/product/product-detail-page";
+import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
+import { isGuestConsultationEnabled } from "@/server/guest/config";
 import type { PresetCatalog } from "@/lib/catalog/preset-configuration";
 import {
   publicCatalogMaterialCodeSchema,
@@ -87,6 +89,13 @@ export default async function CollectionProductDetailRoute({
     const code = storefrontTemplateCodeSchema.safeParse(piece.templateCode).data;
     return { ...collectionProduct(piece, collection.material.name), catalogRender: code && `/image/order-rings/${code.toLowerCase()}.webp` };
   });
+  const phone = process.env.MEMORA_STORE_PHONE?.trim();
+  const email = process.env.MEMORA_STORE_EMAIL?.trim();
+  const contact = {
+    phone: phone && /^\+?\d{8,15}$/.test(phone.replace(/[ ().-]/g, "")) ? phone : undefined,
+    email: email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : undefined,
+    onlineConsultation: isAccountConsultationEnabled() || isGuestConsultationEnabled(),
+  };
   return <ProductDetailPage
     key={`${ring.id}:${requested ?? ""}`}
     slide={{ ...chapter, products }}
@@ -94,6 +103,8 @@ export default async function CollectionProductDetailRoute({
     model={model}
     siblings={products.filter(({ id }) => id !== ring.id)}
     catalog={catalog}
+    onHandPilot={process.env.NODE_ENV === "development" || process.env.MEMORA_ON_HAND_PILOT === "true"}
+    contact={contact}
     lifetimeCarePublished={process.env.MEMORA_RING_CARE_POLICY_VERSION === "lifetime-care-six-months-v1"}
     preferredMaterial={requested ?? collection.material.materialCode}
   />;

@@ -111,12 +111,14 @@ export function studioStoneChoices(stones: readonly StudioDesignStone[]) {
 
 export function initialStudioConfiguration(ring: StudioRing, seed?: CartDesignSeed): StudioConfigurationSnapshot {
   const variant = ring.defaultVariantId === undefined ? ring.variants[0] : ring.variants.find(({ id }) => id === ring.defaultVariantId);
+  const pack = seed?.personalizationPackage ?? (ring.defaultPackage && ring.packages.includes(ring.defaultPackage)
+    ? ring.defaultPackage : (ring.packages.includes("NONE") ? "NONE" : ring.packages[0]));
   return {
     variantId: seed?.variantId ?? variant?.id ?? "", size: String(seed?.targetSize ?? ring.defaultSize ?? variant?.standardSize ?? ""),
-    package: seed?.personalizationPackage ?? (ring.defaultPackage && ring.packages.includes(ring.defaultPackage)
-      ? ring.defaultPackage : (ring.packages.includes("NONE") ? "NONE" : ring.packages[0])),
+    package: pack,
     stones: studioStoneChoices(initialStudioStones(ring, seed)),
-    includeMemory: seed?.memoryEnabled ?? false, includeCare: seed?.carePlan ?? false, styles: {},
+    includeMemory: seed?.memoryEnabled ?? Boolean(pack && pack !== "NONE" && ring.defaultMemory),
+    includeCare: seed?.carePlan ?? false, styles: {},
   };
 }
 

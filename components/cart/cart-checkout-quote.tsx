@@ -11,9 +11,10 @@ const labels = {
   MAINTENANCE_PLAN: "Care plan",
 };
 
-export function CartCheckoutQuotePreview({ quote, items }: {
+export function CartCheckoutQuotePreview({ quote, items, initialCheckout = false }: {
   quote: CartCheckoutQuote;
   items: { draftId: string; templateName: string; targetSize: number }[];
+  initialCheckout?: boolean;
 }) {
   const rings = quote.rings.map((ring) => {
     const index = items.findIndex(({ draftId }) => draftId === ring.draftId);
@@ -35,8 +36,8 @@ export function CartCheckoutQuotePreview({ quote, items }: {
         </dl>
       </div>)}
       <dl className="grid grid-cols-[1fr_auto] items-baseline gap-x-4 gap-y-2">
-        <dt className="text-customer-muted">Delivery within the service area</dt>
-        <dd className="text-right tabular-nums">{quote.deliveryAmount === 0 ? "Included" : formatVND(quote.deliveryAmount)}</dd>
+        <dt className="text-customer-muted">{initialCheckout ? "Delivery in the current quote" : "Delivery within the service area"}</dt>
+        <dd className="text-right tabular-nums">{!initialCheckout && quote.deliveryAmount === 0 ? "Included" : formatVND(quote.deliveryAmount)}</dd>
       </dl>
     </div>
   </details>;

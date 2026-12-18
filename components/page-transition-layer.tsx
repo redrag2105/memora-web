@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { usePathname, useRouter } from "next/navigation";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { restorePageScroll, scrollToElement, scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
+import { isProductDetailPath } from "@/lib/ui/storefront-navigation";
 
 type NavigationOptions = { replace?: boolean; scroll?: boolean };
 type ChapterAnchorHistory = { href: string; top: number; focusId?: string };
@@ -29,7 +30,7 @@ function anchorTarget(hash: string) {
 }
 
 function scrollToAnchor(target: HTMLElement) {
-  if (prefersReducedMotion()) target.scrollIntoView({ behavior: "instant" });
+  if (isProductDetailPath(location.pathname) || prefersReducedMotion()) target.scrollIntoView({ behavior: "instant" });
   else scrollToElement(`#${CSS.escape(target.id)}`, parseFloat(getComputedStyle(target).scrollMarginTop) || 0);
 }
 

@@ -51,6 +51,18 @@ const pricingResponseSchema = z.object({
 
 type EstimatePath = "/catalog/configurations/validate" | "/pricing/estimates";
 type ReadPublicApi = (path: string) => Promise<unknown>;
+type EstimateMeasurement = (stage: "verify-response", elapsed: number) => void;
+type EstimateOptions = { measure?: EstimateMeasurement; overlapReads?: boolean };
+
+function readAhead<T>(work: () => Promise<T>) {
+  return work().then((value) => ({ value }), (error: unknown) => ({ error }));
+}
+
+async function readResult<T>(pending: ReturnType<typeof readAhead<T>>) {
+  const result = await pending;
+  if ("error" in result) throw result.error;
+  return result.value;
+}
 
 type QuotedGemstone = GemstoneChoice & { name: string; price: number };
 export type PublicRingEstimate = {
@@ -76,6 +88,7 @@ export async function estimatePublicRing(
   input: unknown,
   read: ReadPublicApi,
   calculate: (path: EstimatePath, body: Record<string, unknown>) => Promise<unknown>,
+  options?: EstimateOptions,
 ): Promise<PublicRingEstimate> {
   const request = estimateRequestSchema.safeParse(input);
   if (!request.success) throw new PublicRingEstimateError(400, "Invalid estimate request");
@@ -84,13 +97,16 @@ export async function estimatePublicRing(
     throw new PublicRingEstimateError(422, "Choose the exact gemstone slot for this estimate");
   }
 
-  const template = templateId
-    ? await readPublicRingTemplate(templateId, read)
-    : (await listPublicRingTemplates(read)).find((item) => item.templateCode === templateCode);
+  const catalogDetails = (id: string) => readPublicRingCatalogDetails(id, read, undefined, { includeRequiredGemstones: true });
+  const templateRead = templateId
+    ? readPublicRingTemplate(templateId, read)
+    : listPublicRingTemplates(read).then((templates) => templates.find((item) => item.templateCode === templateCode));
+  const earlyDetails = templateId && options?.overlapReads ? readAhead(() => catalogDetails(templateId)) : undefined;
+  const template = await templateRead;
   if (template?.templateCode !== templateCode) throw new PublicRingEstimateError(422, "Unavailable estimate template");
 
   const { estimateConfigurations, packages, slots, standardStones, gemstoneCompatibility, resizePoliciesAvailable } =
-    await readPublicRingCatalogDetails(template.id, read, undefined, { includeRequiredGemstones: true });
+    await (earlyDetails ? readResult(earlyDetails) : catalogDetails(template.id));
   const variant = estimateConfigurations.find(({ id }) => id === variantId);
   if (!variant || variant.inStock === false || !packages.includes(personalizationPackage) ||
       (resizePoliciesAvailable && (targetSize < variant.minSize || targetSize > variant.maxSize))) {
@@ -123,14 +139,26 @@ export async function estimatePublicRing(
   const gemstoneSelections = selectedStones.map(({ slotNumber, optionId }) => ({ slotNumber, gemstoneOptionId: optionId }));
 
   const resizing = targetSize !== variant.standardSize;
-  const validation = validationResponseSchema.safeParse(await calculate("/catalog/configurations/validate", {
+  const validationRead = calculate("/catalog/configurations/validate", {
     templateId: template.id,
     materialId: variant.materialId,
     standardSize: variant.standardSize,
     targetSize,
     personalizationPackage,
     gemstoneSelections,
-  }));
+  });
+  const priceRing = () => calculate("/pricing/estimates", {
+    templateVariantId: variant.id,
+    targetSize,
+    personalizationPackage,
+    ...(selectedStones.length ? { gemstoneSelections: selectedStones.map(({ slotNumber, optionId, certifiedGemstoneId }) =>
+      ({ slotNumber, gemstoneOptionId: optionId, ...(certifiedGemstoneId && { certifiedGemstoneId }) })) } : { gemstoneOptionIds: [] }),
+    ...(maintenancePlan && { maintenancePlan }),
+  });
+  // These reads are independent for a catalog-checked, standard-size blank. The quote still requires both results.
+  const earlyPrice = options?.overlapReads && personalizationPackage === "NONE" && !resizing && !selectedStones.length && !maintenancePlan
+    ? readAhead(priceRing) : undefined;
+  const validation = validationResponseSchema.safeParse(await validationRead);
   if (!validation.success) throw new PublicRingEstimateError(502, "Invalid configuration validation response");
   const check = validation.data.data;
   if (!check.isValid || (resizing && !check.isResizeAllowed)) {
@@ -138,14 +166,9 @@ export async function estimatePublicRing(
   }
   if (check.templateVariantId !== variant.id) throw new PublicRingEstimateError(502, "Validation returned a different variant");
 
-  const pricing = pricingResponseSchema.safeParse(await calculate("/pricing/estimates", {
-    templateVariantId: variant.id,
-    targetSize,
-    personalizationPackage,
-    ...(selectedStones.length ? { gemstoneSelections: selectedStones.map(({ slotNumber, optionId, certifiedGemstoneId }) =>
-      ({ slotNumber, gemstoneOptionId: optionId, ...(certifiedGemstoneId && { certifiedGemstoneId }) })) } : { gemstoneOptionIds: [] }),
-    ...(maintenancePlan && { maintenancePlan }),
-  }));
+  const pricingPayload = await (earlyPrice ? readResult(earlyPrice) : priceRing());
+  const verificationStarted = performance.now();
+  const pricing = pricingResponseSchema.safeParse(pricingPayload);
   if (!pricing.success) throw new PublicRingEstimateError(502, "Invalid pricing estimate response");
   const {
     currency, estimatedTotal, gemstoneLineItems = [],
@@ -168,6 +191,7 @@ export async function estimatePublicRing(
     throw new PublicRingEstimateError(502, "Inconsistent pricing estimate total");
   }
   const carePlan = maintenancePlan && { code: maintenancePlan, fee: maintenancePlanFee };
+  options?.measure?.("verify-response", performance.now() - verificationStarted);
   return { currency, estimatedTotal, breakdown: { baseBlankPrice, personalizationFee, resizeFee },
     ...(gemstones ? { gemstones: quoted } : quoted[0] ? { gemstone: quoted[0] } : {}),
     ...(carePlan && { carePlan }) };

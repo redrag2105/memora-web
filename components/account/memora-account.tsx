@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { accountPrimaryButton as primaryButton } from "@/components/account/account-form";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
+import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import {
   accountClient, accountSessionChanged, AccountRequestError, getAccountSessionChannel, type SettledAccountSession,
 } from "@/lib/account-client";
@@ -26,8 +27,9 @@ function codeNotice(expiresInSeconds?: number) {
   return `Check your email for a six-digit code. It expires in ${expiresIn} ${unit}${expiresIn === 1 ? "" : "s"}.`;
 }
 
-export function MemoraAccount({ consultationEnabled, googleAvailable, destination, initialView }: {
+export function MemoraAccount({ consultationEnabled, googleAvailable, destination, initialView, preset }: {
   consultationEnabled: boolean; googleAvailable: boolean; destination?: string; initialView: ProfileSection;
+  preset?: { name: ReactNode; size: string; engraving?: string };
 }) {
   const [session, setSession] = useState<SettledAccountSession | null>(null);
   const currentSession = useRef<SettledAccountSession | null>(null);
@@ -278,6 +280,12 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
         <CustomerPageHeading id="memora-account-title" ref={heading} tabIndex={-1} className="text-[clamp(2.5rem,5vw,3.5rem)]">
           {title}
         </CustomerPageHeading>
+        {preset && destination && <div className="mt-3 grid gap-1.5 text-sm text-customer-muted">
+          {preset.name}
+          <p>{[`Size ${preset.size}`, preset.engraving].filter(Boolean).join(" · ")}</p>
+          <p>Your selections are saved. After signing in, review your ring and continue when you’re ready.</p>
+          <Link href={destination} className="w-fit py-2 font-medium text-customer-ink underline underline-offset-4">Back to your ring</Link>
+        </div>}
         {feedback && <CustomerNotice id={feedbackId} tone={feedback.kind === "error" ? "error" : "neutral"} className="mt-3">{feedback.message}</CustomerNotice>}
         {sessionError && !checking && <CustomerNotice tone="error" className="mt-3">{sessionError}</CustomerNotice>}
         {!session ? <button type="button" className={`${primaryButton} mt-5`} onClick={() => void checkSession()}>Try again</button>

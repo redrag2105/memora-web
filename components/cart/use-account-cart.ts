@@ -20,6 +20,7 @@ import { getGuestSessionChannel, guestSessionChanged } from "@/lib/guest-session
 import { guestOrderSyncRequired } from "@/lib/guest-order-sync";
 import { guestCartClaimConflict } from "@/lib/catalog/cart-claim-conflict";
 import { peekCartRead, rememberAccountCartRead, watchStudioCart } from "@/lib/catalog/studio-picker-cart";
+import { toast } from "sonner";
 import { cartPickerInvalidated, guestCartClaimCompleted, guestCartReloadRequested, isCompletedGuestClaim, rememberCompletedGuestClaim, withGuestCartLock } from "@/lib/catalog/guest-cart-concurrency";
 
 const failureSchema = z.object({ error: z.string().min(1).max(250), code: z.string().optional() });
@@ -199,7 +200,8 @@ export function useAccountCart(checkoutOnly = false) {
           setSelected((previous) => sameCart ? retainCartSelection(previous, account.cart.items.filter(canSelectAccountRing)) : []);
         }
         if (savedDraftId && account.cart.items.some(({ draftId }) => draftId === savedDraftId)) {
-          setFeedback({ message: "A copy of the shared design was added to your cart." });
+          toast.success("A copy of the shared design was added to your cart.");
+          window.dispatchEvent(new Event(cartPickerInvalidated));
         }
       }
     } catch (error) {
@@ -304,18 +306,19 @@ export function useAccountCart(checkoutOnly = false) {
     setReview(null);
     setReviewError(null);
     try {
-      const { account, message } = await withAccountSessionLock(async () => {
+      const { account, repriced } = await withAccountSessionLock(async () => {
         const result = await cartRequest(`${accountCartPath}/duplicate`, signal, accountCartDuplicateResult, copyUncertain,
           { draftId, duplicateKey: copyKey, requestId: crypto.randomUUID() });
         const copied = result.cart.items.find((candidate) => candidate.draftId === result.copiedDraftId);
         if (!copied || copied.draftId === draftId) throw new Error(copyUncertain);
-        return { account: result, message: copied.estimatedPrice === item.estimatedPrice
-          ? "Ring copied to your cart." : "Ring copied to your cart with an updated estimate." };
+        return { account: result, repriced: copied.estimatedPrice !== item.estimatedPrice };
       });
       if (signal.aborted) return;
       setState({ ...state, account });
       setSelected((previous) => retainCartSelection(previous, account.cart.items.filter(canSelectAccountRing)));
-      setFeedback({ message });
+      if (repriced) setFeedback({ message: "Ring copied to your cart with an updated estimate." });
+      else toast.success("Ring copied to your cart.");
+      window.dispatchEvent(new Event(cartPickerInvalidated));
     } catch (error) {
       if (!signal.aborted) setFeedback({ error: true, message: error instanceof Error ? error.message : copyUncertain });
     } finally {
@@ -355,6 +358,7 @@ export function useAccountCart(checkoutOnly = false) {
       }));
       signal.throwIfAborted();
       setState({ ...state, account: result.cart });
+      window.dispatchEvent(new Event(cartPickerInvalidated));
       setSelected((previous) => retainCartSelection(previous, result.cart.cart.items.filter(canSelectAccountRing)));
       setFeedback({ message: cartRemovalMessage(result.removed, result.failed) + (result.refreshRequired ? ` ${removeUncertain}` : ""),
         error: result.refreshRequired, focus: true });

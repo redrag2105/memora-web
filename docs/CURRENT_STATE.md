@@ -1,5 +1,38 @@
 # Memora web handoff
 
+## Lunar New Year 2027 presentation · 2026-12-18
+
+- Development displays the labelled seasonal design preview on eligible routes by default. A bounded production editorial window is optional. The current Gateway needs campaign eligibility and persisted financial breakdowns before 5% is advertised or applied as a live offer. [Architecture and backend handoff](redesign/LUNAR_NEW_YEAR_2027.md)
+
+## Product Detail On Hand pilot · 2026-12-18
+
+- On Hand is available in local development for the published Bar Ring Soundwave Edition. It uses a fixed studio-light hand plate, a masked tone slider and the configured catalog GLB. Production requires the explicit pilot flag. [Calibration, scope and verification](redesign/ON_HAND_PHASE_1.md)
+
+## Product Detail Shopping Experience V2 · 2026-12-17
+
+- The preset page puts the purchase ticket below the viewer on desktop and after configuration on mobile. It uses the existing quote and checkout contracts, with per-setting gemstone swatches, a size ruler, a signed-in handoff to Studio, and the shared Digital Memory and Web AR examples. [Implementation and backend mapping](redesign/PDP_SHOPPING_V2.md)
+- Navy marks selected preset options, Gold highlights benefits and the navbar cart count, and Ruby accents the price and purchase CTA. [Browser verification](redesign/QA_REPORT.md#purchase-feedback-and-cart-badge)
+
+## Checkout contact, verification and receiving · 2026-12-17
+
+- Checkout validates contact fields in place and focuses the first issue on submit. Guest email verification lives beside the email field. A current signed address review is required for delivery. Pickup and delivery dates become available through Order Detail.
+- The order form retries the same signed command after an uncertain response. A same-tab reload directs the customer to Orders for readback. The browser marker contains only an unresolved status keyed to the selected cart and drafts. [Contract mapping](redesign/GUEST_CHECKOUT.md#checkout-contact-verification-and-receiving) · [Verification](redesign/QA_REPORT.md#checkout-contact-verification-and-receiving--2026-12-17)
+
+## Bright Porcelain guest checkout foundation · 2026-12-17
+
+- The checkout shell presents Details, Deposit and Confirmation for eligible guest No engraving orders. Checkout reviews the selected draft and uses cart-bound email verification. PayOS uses the current order-authorized amount and deadline. A matching payment receipt opens Confirmation, and Order Detail owns receiving instructions and booking.
+- Edit ring opens the saved preset, updates the same draft with its revision and reviews the price again on return. Contact and receiving selection are held in the current browser session's navigation memory. An expired address review needs a new lookup. [Checkout source mapping and verification](redesign/GUEST_CHECKOUT.md#bright-porcelain-checkout-foundation)
+
+## Preset product navigation and purchase refinement · 2026-12-17
+
+- Product Detail uses native scrolling. The fixed navbar has a porcelain clearance region and separate compact and expand thresholds. The desktop media rail measures its available viewport space and releases at the end of the purchase section. Breadcrumbs scroll with the page.
+- Eligible guest presets with No engraving keep Buy Now. Guests who select Fingerprint or SoundWave see Sign in to order before checkout. Authenticated customers return to their preset and review the saved configuration before they purchase. [Scope and verification](redesign/QA_REPORT.md#preset-navigation-and-purchase-refinement--2026-12-17)
+
+## Preset pricing latency and purchase revalidation · 2026-12-17
+
+- The PDP retains the last verified amount during a quote update, labels its state, and waits briefly before showing background checking feedback. An idle quote still expires after 30 seconds. A purchase click rechecks an expired exact quote and continues once if the amount matches. A changed amount needs confirmation. Changing the ring or cancelling invalidates a pending continuation.
+- The public estimate BFF overlaps independent catalog reads and the two Commerce calls for the standard-size plain blank path. Both Commerce results must validate. No quote TTL or checkout authorization changed. [Timings, test evidence and backend proposal](redesign/QA_REPORT.md#preset-pricing-latency-and-purchase-revalidation--2026-12-17)
+
 ## Product Detail and Checkout review · 2026-12-17
 
 - Buy Now keeps guest ordering available for No engraving. Creating or updating FP/SW designs requires an account. Existing personalized guest drafts remain recoverable for sign-in and review. Design yours checks the account before opening the custom reference and preserves the validated preset as the sign-in destination.
