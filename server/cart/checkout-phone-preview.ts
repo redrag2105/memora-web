@@ -13,6 +13,7 @@ interface CheckoutPhoneProvider {
 
 type PreviewChallenge = PhoneContext & {
   id: string; attempts: number; expiresAt: number; resendAt: number; verified: boolean;
+  reviewed?: boolean; demoReference?: string;
 };
 const challenges = new Map<string, PreviewChallenge>();
 const resendMs = 30_000;
@@ -67,6 +68,11 @@ export function runCheckoutPhonePreview(command: CheckoutPhoneCommand) {
   if (command.action === "verify") return previewProvider.verify(command);
   const challenge = currentChallenge(command);
   if (!challenge?.verified) return failure("Verify your phone number to continue.", 409, true);
-  challenges.delete(command.checkoutTicket);
-  return { body: { state: "preview" } } satisfies PhoneResult;
+  if (command.action === "continue") {
+    challenge.reviewed = true;
+    return { body: { state: "preview" } } satisfies PhoneResult;
+  }
+  if (!challenge.reviewed) return failure("Review the checkout before simulating payment.", 409);
+  challenge.demoReference ??= `DEMO-${challenge.id.slice(0, 8).toUpperCase()}`;
+  return { body: { state: "simulated", reference: challenge.demoReference } } satisfies PhoneResult;
 }

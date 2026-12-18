@@ -20,7 +20,7 @@ const OnHandStage = dynamic(() => import("./on-hand-stage").then((m) => m.OnHand
 export type { PresetModel } from "./preset-configured-image";
 
 function warmPlate(view: FittedPhotoView) {
-  void import("./on-hand-skin").then(({ loadOnHandPlate }) => loadOnHandPlate(view)).catch(() => {});
+  void import("./on-hand-skin").then(({ preloadOnHandPlate }) => preloadOnHandPlate(view)).catch(() => {});
 }
 
 function ModelUnavailable({ onUnavailable }: { onUnavailable: () => void }) {

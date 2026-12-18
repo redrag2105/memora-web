@@ -77,7 +77,7 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
       return post ? respond({ error: changed }, 409) : respond({ state: "unavailable" });
     }
     const { amount, stage, quoteId, pendingAttempt, expiresAt: deadline } = first.current;
-    if (input?.returnToCheckout && (scope !== "guest" || stage !== "DEPOSIT_P1")) return respond({ error: changed }, 409);
+    if (input?.returnToCheckout && stage !== "DEPOSIT_P1") return respond({ error: changed }, 409);
     if (!input) {
       const pending = pendingAttempt && pendingPayOsOrder(first.payload, orderId, pendingAttempt.transactionId);
       const checkout = pending && pendingAttempt && readPendingPayOsCheckout(
@@ -91,6 +91,7 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
     if (!transactionId) {
       const destination = new URL(input.returnToCheckout ? "/checkout" : "/order-status", origin);
       destination.searchParams.set(input.returnToCheckout ? "deposit" : "order", orderId);
+      if (scope === "account" && input.returnToCheckout) destination.searchParams.set("scope", "account");
       if (scope === "guest" && !input.returnToCheckout) destination.searchParams.set("view", "guest");
       sent = true;
       created = orderPaymentReceipt.parse(await call("/payments", {

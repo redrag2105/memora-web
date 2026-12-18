@@ -50,3 +50,37 @@ The guest Buy Now check used isolated API fixtures. After changing tone, switchi
 A delayed alternate portrait kept the previous model visible. The motion-enabled browser run sampled overlapping opacity with no empty frame during the crossfade. Per-portrait canvas samples found changes on the face and hand and identical pixels on the sampled background and garment. A failed fitted ring capture preserved the 3D mode and purchase controls. [Motion and fallback results](../../coverage/on-hand/model-motion.json)
 
 Focused ESLint, TypeScript, all 589 unit tests and the Webpack production build passed. [Unit test output](../../coverage/on-hand/model-unit-tests.log) · [Build output](../../coverage/on-hand/model-build.log)
+
+## Skin tone photorealism
+
+### Source audit and implementation
+
+| Prior renderer | Updated renderer |
+| --- | --- |
+| The deep hand grade multiplied linear red, green and blue by values as low as .28, .235 and .21. The portrait gains also compressed highlights. | Seven calibrated exposure and chroma anchors per pose use continuous interpolation. A luminance curve retains a greater share of the source lighting in highlights and deep shadows. |
+| Feathered SVG outlines covered broad edges and left nails either untouched or affected by the same grade as adjacent skin. | Aligned PNG masks carry distinct coverage for skin, nail beds and lips. Local edge refinement follows the fingers, collar, ears and hairline. Cuticles and the contours of the lips have gradual transitions. |
+| A runtime red/blue warmth and brightness threshold was applied across the portrait mask. | Color sampling is confined to annotated areas during mask authoring. At runtime the grade uses the stored coverage. Eye whites, pupils, clothing and background are protected. |
+| Portraits stayed at 768 or 1152 px in fullscreen, while the hand stayed at 1152 px. | Normal previews use 768 px on mobile and 1152 px on desktop. Fullscreen and zoom prepare a 1536 × 1024 frame and swap it in at the current tone. |
+
+The existing photographs provide readable pores, local illumination, natural nail detail and sufficient detail for the largest available preview. Their source files, identity, camera framing and ring fit landmark coordinates remain the baseline. The appearance at 50 retains the original pixels at the selected processing resolution.
+
+The reference photographs informed the range of undertones, highlight strength and midtone saturation. The seven MEMORA anchor positions are 0, 17, 33, 50, 67, 83 and 100. The exposure and hue adjustments were calibrated on each existing master. The source's facial and hand color differences carry through the same grade for that portrait. [Skin tone photography under varying lighting](https://blog.google/company-news/outreach-and-initiatives/diversity/why-inclusive-sets-of-images-help-us-make-better-products/)
+
+The Canvas 2D renderer separates luminance and chroma in linear sRGB, grades the diffuse component with a highlight shoulder and a gentle shadow roll-off, then converts through a bounded sRGB lookup. Coverage weights limit adjustments on nails and lips and soften the skin edge. The paint loop reuses its output and indexed active pixels. The most recent slider value is painted once per animation frame. Decoded assets are retained for the two most recent poses and the active scenes own their processed buffers. The existing ring renderer composites its own image over the photo.
+
+### Review images
+
+- [Previous grades in the browser](../../coverage/skin-tone/browser-before.png) · [Updated grades in the browser](../../coverage/skin-tone/browser-after.png)
+- [Original masters, semantic masks and boundary crops](../../coverage/skin-tone/mask-boundary-review.png) · [Fullscreen comparison](../../coverage/skin-tone/fullscreen-comparison.png)
+- [Hand anchors](../../coverage/skin-tone/grade-hand.png) · [Female anchors](../../coverage/skin-tone/grade-female.png) · [Male anchors](../../coverage/skin-tone/grade-male.png)
+- [Maximum zoom on hand](../../coverage/skin-tone/after-max-zoom-hand.png) · [Female](../../coverage/skin-tone/after-max-zoom-female.png) · [Male](../../coverage/skin-tone/after-max-zoom-male.png)
+- [White gold](../../coverage/skin-tone/after-hand-white-gold-18k.png) · [Rose gold](../../coverage/skin-tone/after-hand-rose-gold-18k.png) · [Yellow gold](../../coverage/skin-tone/after-hand-yellow-gold-18k.png)
+
+The darkest hand grade retains knuckle creases and nail detail. The portrait review at original size caught hard boundaries at the forehead in the first revised matte. A second pass refined the hairline using locally sampled strands. The mask sheet records the finger gaps, pupils, brows and the revised hairline. At maximum zoom, the source resolution and baked lighting set the limit on photographic detail.
+
+### Files and reproducibility
+
+- `lib/ui/skin-tone-grade.ts` owns the grade, anchor interpolation and indexed pixel loop. `lib/skin-tone-grade.test.mjs` checks the original pixels, anchor continuity and the actual mask assets.
+- `on-hand-calibration.ts` maps the three masks. `on-hand-skin.ts` decodes and prepares the plates. `on-hand-stage.tsx` manages their resolution and paint lifecycle. `preset-product-media.tsx` primes the two visible preview destinations on intent.
+- `public/image/on-hand/hand-skin-regions.png`, `public/image/on-model/female-skin-regions.png` and `public/image/on-model/male-skin-regions.png` are built with `node scripts/build-skin-tone-masks.mjs`. The generator uses the source WebPs and existing SVG paths alongside corrected semantic regions.
+- See the [test and performance results](QA_REPORT.md#on-hand-and-on-model-skin-tone).

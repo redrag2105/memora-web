@@ -1,5 +1,17 @@
 # Memora web handoff
 
+## On Hand and On Model skin tone
+
+- The Bar and Signet previews use their existing hand and portrait masters with three aligned lossless skin-region masks. The continuous slider preserves the original pixels at 50 and adjusts the photographed skin while protecting the ring layer and presentation-independent product configuration. Fullscreen and zoom render from the 1536 × 1024 masters.
+- [Rendering, mask authoring and comparison evidence](redesign/ON_MODEL_PHASE_2.md#skin-tone-photorealism) · [Regression results](redesign/QA_REPORT.md#on-hand-and-on-model-skin-tone)
+
+## Golden Thread checkout and storefront navigation
+
+- Preset and supported Cart checkout use Details → Review & Pay → Complete. Continue to review validates the current draft and displays read-only contact, receiving, order and deposit information. Real placement happens on the Review & Pay action. The authorized PayOS view checks the order's current first deposit before opening payment, and completion requires the matching provider transaction.
+- Development shows optional email, the server-verified test phone code `123456` and an isolated Simulate payment success action. The result uses a demo reference only. Set `MEMORA_CHECKOUT_SMS_PREVIEW=0` and restart to exercise the existing email-based checkout locally.
+- The storefront uses the shared Luminous navbar wherever the storefront frame mounts navigation. Focused checkout and Studio have their own task headers. Checkout uses one compact page header and Golden Thread across all three steps. Lunar price groups use distinct spacing for the amount, savings, configuration and actions.
+- [Gateway and payment integration notes](redesign/GUEST_CHECKOUT.md#golden-thread-checkout) · [Browser and test evidence](redesign/QA_REPORT.md#golden-thread-checkout-and-storefront-navigation)
+
 ## Lunar pricing across Product Detail and Checkout
 
 - Product Detail keeps its matched estimate visible after the 30-second client cache window. Buy Now, Add to bag and Save & return revalidate an older estimate before submitting and require confirmation if the price changed.

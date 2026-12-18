@@ -42,7 +42,7 @@ export function useCheckoutPhoneVerification(value: string, checkoutTicket?: str
   }, [deadline]);
 
   async function request(command: PhoneRequest) {
-    if (!phone || !checkoutTicket || busy.current) return false;
+    if (!phone || !checkoutTicket || busy.current) return;
     busy.current = true;
     setAction(command.action);
     setMessage("");
@@ -59,23 +59,19 @@ export function useCheckoutPhoneVerification(value: string, checkoutTicket?: str
           setCode("");
         }
         setMessage(result.message);
-        return false;
+        return;
       }
       if (!response.ok || !result) throw new Error("Phone verification request failed");
       setClock(Date.now());
       setCode("");
-      if (result.state === "preview") {
-        setSession(undefined);
-        return true;
-      }
-      setSession({ phone, checkoutTicket, session: result });
+      if (result.state === "challenge" || result.state === "verified") setSession({ phone, checkoutTicket, session: result });
+      return result;
     } catch {
       setMessage("Phone verification is unavailable. Try again.");
     } finally {
       busy.current = false;
       setAction(undefined);
     }
-    return false;
   }
 
   const expired = Boolean(deadline && deadline <= clock);
@@ -94,7 +90,9 @@ export function useCheckoutPhoneVerification(value: string, checkoutTicket?: str
       void request({ action: "verify", challengeId: session.challengeId, code });
     },
     continuePreview: (name: string) => session?.state === "verified" && !expired
-      ? request({ action: "continue", challengeId: session.challengeId, name }) : Promise.resolve(false),
+      ? request({ action: "continue", challengeId: session.challengeId, name }) : Promise.resolve(undefined),
+    simulatePayment: () => session?.state === "verified" && !expired
+      ? request({ action: "simulate", challengeId: session.challengeId }) : Promise.resolve(undefined),
     requireVerification: () => setMessage("Verify your phone number to continue."),
   };
 }

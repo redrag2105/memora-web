@@ -42,9 +42,7 @@ export function storefrontNavSection(pathname: string) {
 }
 
 export function usesLuminousNavbar(pathname: string) {
-  const path = pathname.replace(/\/+$/, "") || "/";
-  return storefrontPolicy(path).navbar !== "none" &&
-    (path === "/" || path === "/profile" || /^\/collection(?:\/[^/]+){0,2}$/.test(path));
+  return storefrontPolicy(pathname).navbar !== "none";
 }
 
 export function storefrontFooterDestination(href: string, landing: boolean) {

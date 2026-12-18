@@ -19,8 +19,6 @@ import { accountSignInHref } from "@/lib/account-destination";
 import { guestOrderSyncHref } from "@/lib/guest-order-sync";
 import { GuestOrderSyncLink } from "@/components/account/guest-order-sync";
 import { rememberGuestCheckout } from "@/lib/catalog/guest-checkout-return";
-import { Button } from "@/components/ui/button";
-import styles from "./checkout.module.css";
 
 const stockIssue = "A selected material or gemstone is out of stock. Return to your cart to update the selection.";
 
@@ -74,29 +72,14 @@ function StudioCheckoutRecovery({ items, studioHref }: { items: CheckoutItem[]; 
   </>;
 }
 
-function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, phonePreview, ...order }: Omit<ComponentProps<typeof CartPlaceOrder>, "priceReview" | "onPriceReview" | "updatedTotal" | "onOrderLock" | "onPreviewDeposit"> & {
+function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, phonePreview, ...order }: Omit<ComponentProps<typeof CartPlaceOrder>,
+  "priceReview" | "onPriceReview" | "updatedTotal" | "onOrderLock" | "phonePreviewEnabled" | "quote" | "itemNames" | "frame"> & {
   items: CheckoutItem[]; quote?: CartCheckoutQuote; origin?: "studio"; reviewNotice?: ReactNode; phonePreview: boolean;
 }) {
   const [placement, setPlacement] = useState<{ ticket: string; review: CheckoutPriceReview }>();
   const [orderLocked, setOrderLocked] = useState(false);
-  const [previewTicket, setPreviewTicket] = useState<string>();
-  const previewHeading = useRef<HTMLHeadingElement>(null);
-  const details = useRef<HTMLDivElement>(null);
-  const returnFocus = useRef(false);
   const [lastQuote, setLastQuote] = useState<{ ticket: string; total: number; changed: boolean }>();
   const { ticket } = order;
-  const previewDeposit = Boolean(phonePreview && ticket && previewTicket === ticket);
-  useEffect(() => {
-    if (!previewDeposit) {
-      if (returnFocus.current) {
-        returnFocus.current = false;
-        details.current?.querySelector<HTMLElement>("[name='recipientName']")?.focus();
-      }
-      return;
-    }
-    previewHeading.current?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, behavior: "instant" });
-  }, [previewDeposit]);
   const priceReview = ticket && placement?.ticket === ticket ? placement.review : undefined;
   if (ticket && quote && lastQuote?.ticket !== ticket) {
     const previousTotal = placement && placement.ticket === lastQuote?.ticket && "checkoutQuote" in placement.review
@@ -108,24 +91,18 @@ function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, p
     const ring = currentQuote.rings.find(({ draftId }) => draftId === item.draftId);
     return ring ? { ...item, estimatedPrice: ring.lines.reduce((total, line) => total + line.amount, 0) } : item;
   }) : items;
-  return <CheckoutFrame items={currentItems} quote={currentQuote} origin={origin} scope={order.scope} orderLocked={orderLocked}
-    stage={previewDeposit ? "deposit" : "details"}>
-    {reviewNotice}
-    {previewDeposit && <section aria-labelledby="deposit-preview-title" className="grid gap-3">
-      <h2 id="deposit-preview-title" ref={previewHeading} tabIndex={-1} className={styles.sectionTitle}>Deposit preview</h2>
-      <p className="text-sm leading-relaxed text-customer-muted">Phone verification is complete for this development preview. No order or payment was created.</p>
-      <Button type="button" variant="customer-secondary" size="customer" className="w-fit" onClick={() => {
-        returnFocus.current = true;
-        setPreviewTicket(undefined);
-      }}>Back to details</Button>
-    </section>}
-    <div ref={details} hidden={previewDeposit}>
-      <CartPlaceOrder {...order} priceReview={priceReview} onOrderLock={setOrderLocked}
-      updatedTotal={ticket && lastQuote?.ticket === ticket && lastQuote.changed ? lastQuote.total : undefined}
-      onPriceReview={(review) => { if (ticket) setPlacement({ ticket, review }); }}
-      onReviewAgain={onReviewAgain} onPreviewDeposit={phonePreview ? () => setPreviewTicket(ticket) : undefined} />
-    </div>
-  </CheckoutFrame>;
+  return <CartPlaceOrder {...order} priceReview={priceReview} onOrderLock={setOrderLocked}
+    updatedTotal={ticket && lastQuote?.ticket === ticket && lastQuote.changed ? lastQuote.total : undefined}
+    onPriceReview={(review) => { if (ticket) setPlacement({ ticket, review }); }}
+    onReviewAgain={onReviewAgain} phonePreviewEnabled={phonePreview} quote={currentQuote}
+    itemNames={currentItems.map(({ templateName }) => templateName)}
+    frame={({ stage, content, action, afterSummary, onBack }) =>
+      <CheckoutFrame items={stage === "complete" ? [] : currentItems} quote={currentQuote}
+        origin={origin} scope={order.scope} orderLocked={orderLocked} stage={stage} summaryAction={action} afterSummary={afterSummary} onBack={onBack}
+        preview={phonePreview}>
+        {stage !== "complete" && reviewNotice}
+        {content}
+      </CheckoutFrame>} />;
 }
 
 type CheckoutOptions = { phonePreview: boolean; pickupStore: PickupStore };

@@ -2,12 +2,11 @@ import type { FittedRingProjection } from "@/components/3d/ring-thumbnail-image"
 
 export type PhotoPlate = {
   source: string; skinMask: string; width: number; height: number;
-  tone?: { light: readonly number[]; deep: readonly number[] };
 };
 
 const onHandPhoto = {
   source: "/image/on-hand/hand-master.webp",
-  skinMask: "/image/on-hand/skin-mask.svg",
+  skinMask: "/image/on-hand/hand-skin-regions.png",
   width: 1536,
   height: 1024,
 };
@@ -15,15 +14,14 @@ const onHandPhoto = {
 export type PortraitModel = "female" | "male";
 export type FittedPhotoView = "hand" | PortraitModel;
 const portraitPlacement = {
-  female: { center: [989, 717], angle: 41, width: 64, viewpoint: [0.016, 1, 0.1], deep: [.42, .36, .32], light: [1.18, 1.31, 1.41] },
-  male: { center: [1005, 739], angle: 33, width: 58, viewpoint: [-0.018, 1, 0.12], deep: [.43, .37, .33], light: [1.16, 1.29, 1.4] },
+  female: { center: [989, 717], angle: 41, width: 64, viewpoint: [0.016, 1, 0.1] },
+  male: { center: [1005, 739], angle: 33, width: 58, viewpoint: [-0.018, 1, 0.12] },
 } satisfies Record<PortraitModel, { center: readonly [number, number]; angle: number; width: number;
-  viewpoint: FittedRingProjection["viewpoint"]; deep: number[]; light: number[] }>;
+  viewpoint: FittedRingProjection["viewpoint"] }>;
 
 export function photoPlate(view: FittedPhotoView): PhotoPlate {
   if (view === "hand") return onHandPhoto;
-  const { light, deep } = portraitPlacement[view];
-  return { width: 1536, height: 1024, source: `/image/on-model/${view}-master.webp`, skinMask: `/image/on-model/${view}-mask.svg`, tone: { light, deep } };
+  return { width: 1536, height: 1024, source: `/image/on-model/${view}-master.webp`, skinMask: `/image/on-model/${view}-skin-regions.png` };
 }
 
 // Landmarks on the proximal phalanx of the photographed ring finger, in master-image pixels.

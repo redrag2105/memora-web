@@ -13,20 +13,24 @@ import type { CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import { cn } from "@/lib/utils";
 import { CheckoutSummary, type CheckoutItem } from "./checkout-summary";
 import { useCheckoutMotion } from "./use-checkout-motion";
-import { CheckoutProgress } from "./checkout-progress";
+import { CheckoutProgress, type CheckoutStage } from "./checkout-progress";
 import styles from "./checkout.module.css";
 
 export const checkoutLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" });
 
 export function CheckoutFrame({ items = [], quote, children, origin, scope, loading, studioReturnHref, placementUnavailable, requestedDraftId,
-  stage = "details", orderHref, orderLocked }: {
+  stage = "details", orderHref, orderLocked, summaryAction, afterSummary, onBack, preview }: {
   items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio"; scope?: "guest" | "account";
   loading?: boolean; studioReturnHref?: string;
   placementUnavailable?: boolean;
   requestedDraftId?: string;
-  stage?: "details" | "deposit" | "confirmation" | null;
+  stage?: CheckoutStage;
   orderHref?: string;
   orderLocked?: boolean;
+  summaryAction?: ReactNode;
+  afterSummary?: ReactNode;
+  onBack?: () => void;
+  preview?: boolean;
 }) {
   const motion = useCheckoutMotion("checkout", !loading);
   const draftId = items.length === 1 ? items[0].draftId : requestedDraftId;
@@ -41,25 +45,35 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
   const back = orderHref ?? studioReturnHref ?? presetHref ?? (singleStudioRing ? `/design/edit/${items[0].draftId}?scope=${scope}`
     : studioCartHref(items.map(({ draftId }) => draftId)));
   return <main className={cn(styles.palette, styles.shell, "min-h-dvh text-customer-ink")} data-route-loading={loading ? "Checkout" : undefined}>
-    <header className={styles.header}>
+    <header className={styles.header} data-checkout-header="">
       <div className={cn(styles.container, styles.headerRow)}>
-        {orderLocked ? <span /> : <Link href={back} className={cn(checkoutLink, "h-auto min-h-11 max-w-full justify-start gap-1.5 px-0 text-left text-xs whitespace-normal sm:text-sm")}>
+        {orderLocked ? <span /> : onBack
+          ? <button type="button" onClick={onBack} className={cn(checkoutLink, "h-auto min-h-11 max-w-full justify-start gap-1.5 px-0 text-left text-xs whitespace-normal sm:text-sm")}>
+            <ArrowLeft aria-hidden className="shrink-0" /> Back to details
+          </button> : <Link href={back} className={cn(checkoutLink, "h-auto min-h-11 max-w-full justify-start gap-1.5 px-0 text-left text-xs whitespace-normal sm:text-sm")}>
           <ArrowLeft aria-hidden className="shrink-0" /> {orderHref ? "Order Detail" : presetHref ? "Back to your ring" : studioReturnHref || singleStudioRing ? "Back to design" : "Back to cart"}
         </Link>}
         <MemoraBrandLogo size="sm" variant="ocean" />
+        {preview ? <span className="justify-self-end text-right text-xs font-medium text-customer-muted">Development preview</span> :
         <span className="flex items-center justify-self-end gap-1.5 text-xs font-medium text-customer-muted">
           <LockKeyhole size={14} aria-hidden /><span className="max-sm:sr-only">Secure checkout</span>
-        </span>
+        </span>}
       </div>
     </header>
     <div className={cn(styles.container, "pt-7 pb-14 sm:pt-11 sm:pb-20")}>
-      <CustomerPageHeading className={styles.heading}>Checkout</CustomerPageHeading>
-      <div className="mt-3 min-h-5">{stage && <CheckoutProgress stage={stage} />}</div>
-      <div className={cn(orderHref ? "max-w-[43rem]" : styles.layout, "mt-6 sm:mt-8")}>
+      <div className={styles.headingRow}>
+        <div>
+          <CustomerPageHeading className={styles.heading}>{stage === "review" ? "Review your order" : "Checkout"}</CustomerPageHeading>
+          {stage === "review" && <p className="mt-2 text-sm text-customer-muted">One last look before making it yours.</p>}
+        </div>
+        <CheckoutProgress stage={stage} />
+      </div>
+      <div data-checkout-stage={stage} className={cn(orderHref || stage === "complete" ? "mx-auto max-w-[43rem]" : styles.layout, "mt-7 sm:mt-9")}>
         {loading && !orderHref ? <CheckoutSummarySkeleton /> : items.length > 0 && <CheckoutSummary items={items} quote={quote}
-          editHref={orderLocked ? undefined : presetHref ?? (items.length === 1 && scope ? `/design/edit/${items[0].draftId}?scope=${scope}` : undefined)}
-          placementUnavailable={placementUnavailable} />}
+          editHref={orderLocked || stage !== "details" ? undefined : presetHref ?? (items.length === 1 && scope ? `/design/edit/${items[0].draftId}?scope=${scope}` : undefined)}
+          placementUnavailable={placementUnavailable} review={stage === "review"} action={summaryAction} />}
         <div ref={motion} className={cn(styles.details, "min-w-0")}>{children}</div>
+        {afterSummary}
       </div>
     </div>
   </main>;

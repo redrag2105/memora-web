@@ -101,11 +101,11 @@ export function PaymentConfirmed({ payment, order, className }: {
   </div>;
 }
 
-export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasized = true, disabled = false, guestCheckout = false,
+export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasized = true, disabled = false, checkoutFlow = false,
   onAccessExpired, onOrderUpdated, onPaymentConfirmed, onPaymentPending }: {
   orderId: string; scope: "account" | "guest"; due?: Due; emphasized?: boolean; disabled?: boolean;
   finalQuoteId?: string;
-  guestCheckout?: boolean;
+  checkoutFlow?: boolean;
   onAccessExpired?: () => void; onOrderUpdated?: () => void;
   onPaymentConfirmed?: (payment: PaymentConfirmation) => void;
   onPaymentPending?: (pending: boolean) => void;
@@ -164,7 +164,7 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
       if (finalQuoteId) query.set("quote", finalQuoteId);
       const request = (write?: string) => fetch(write ? path : `${path}?${query}`, {
         ...(write && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, snapshot: write, ...quote,
-          ...(guestCheckout && { returnToCheckout: true }) }) }),
+          ...(checkoutFlow && { returnToCheckout: true }) }) }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]),
         credentials: "same-origin", redirect: "error", cache: "no-store",
       });
@@ -190,7 +190,7 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
         return;
       }
       const next = orderPaymentView.parse(payload);
-      if (guestCheckout && (next.state === "review" || next.state === "confirmed") && next.stage !== "DEPOSIT_P1") {
+      if (checkoutFlow && (next.state === "review" || next.state === "confirmed") && next.stage !== "DEPOSIT_P1") {
         throw new Error("Unexpected checkout payment stage");
       }
       if (next.state === "confirmed") {

@@ -8,13 +8,15 @@ import { checkoutPhonePreviewEnabled } from "@/server/cart/checkout-phone-previe
 export const metadata = { title: "Checkout | Memora" };
 
 export default async function Page({ searchParams }: {
-  searchParams: Promise<{ ring?: string | string[]; purchase?: string | string[]; resume?: string | string[]; from?: string | string[]; deposit?: string | string[] }>;
+  searchParams: Promise<{ ring?: string | string[]; purchase?: string | string[]; resume?: string | string[]; from?: string | string[];
+    deposit?: string | string[]; scope?: string | string[] }>;
 }) {
   const query = await searchParams;
   if (query.deposit !== undefined) {
     const orderId = publicRingTemplateIdSchema.safeParse(query.deposit).data;
     if (!orderId || query.ring || query.purchase) redirect("/order-status?view=guest");
-    return <CheckoutDeposit key={orderId} orderId={orderId} />;
+    const scope = query.scope === "account" ? "account" : "guest";
+    return <CheckoutDeposit key={`${scope}:${orderId}`} orderId={orderId} scope={scope} />;
   }
   const ids = Array.isArray(query.ring) ? query.ring : query.ring ? [query.ring] : [];
   const ringIds = exactCheckoutDraftIds(ids);

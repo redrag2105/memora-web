@@ -17,13 +17,14 @@ type Paint = (value: number) => void;
 const zoomStops = [1, 1.28, 1.6, 2];
 const models = ["female", "male"] as const;
 
-function PhotoScene({ name, view, calibration, source, requestKey, shown, outgoing, zoom, tone, register, report }: {
+function PhotoScene({ name, view, calibration, source, requestKey, shown, outgoing, zoom, fullscreen, tone, register, report }: {
   name: string; view: FittedPhotoView; calibration: OnHandCalibration; source?: Source; requestKey: string;
-  shown: boolean; outgoing: boolean; zoom: number; tone: RefObject<number>;
+  shown: boolean; outgoing: boolean; zoom: number; fullscreen: boolean; tone: RefObject<number>;
   register: (view: FittedPhotoView, paint?: Paint) => void;
   report: (view: FittedPhotoView, status?: Status) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const painted = useRef(false);
   const [plate, setPlate] = useState<Phase>("loading");
   const [decoded, setDecoded] = useState<string>();
   const ring = useRenderedRingImage(source && plate !== "failed" ? {
@@ -33,23 +34,33 @@ function PhotoScene({ name, view, calibration, source, requestKey, shown, outgoi
   const phase = plate === "failed" || !source || (!ring.url && !ring.loading) ? "failed"
     : plate === "ready" && ringReady ? "ready" : "loading";
 
+  const highQuality = fullscreen || zoom > 0;
   useEffect(() => {
-    let disposed = false;
-    void loadOnHandPlate(view).then((data) => {
+    const controller = new AbortController();
+    void loadOnHandPlate(view, highQuality, controller.signal).then((data) => {
       const target = canvas.current;
-      if (disposed || !target) return;
+      if (controller.signal.aborted || !target) return;
       const context = target.getContext("2d");
       if (!context) { setPlate("failed"); return; }
-      target.width = data.source.width;
-      target.height = data.source.height;
-      const output = new ImageData(new Uint8ClampedArray(data.source.data), target.width, target.height);
-      const paint = (value: number) => paintSkinTone(context, data, output, value);
-      register(view, paint);
+      const { width, height, data: pixels } = data.source;
+      const output = new ImageData(new Uint8ClampedArray(pixels), width, height);
+      let lastTone: number | undefined;
+      const paint = (value: number) => {
+        if (value === lastTone) return;
+        paintSkinTone(context, data, output, value);
+        lastTone = value;
+      };
+      // Resize and paint in one task, keeping the previous frame until the new plate is ready.
+      target.width = width;
+      target.height = height;
       paint(tone.current);
+      register(view, paint);
+      painted.current = true;
       setPlate("ready");
-    }).catch(() => { if (!disposed) setPlate("failed"); });
-    return () => { disposed = true; register(view); };
-  }, [register, tone, view]);
+    }).catch(() => { if (!controller.signal.aborted && !painted.current) setPlate("failed"); });
+    return () => controller.abort();
+  }, [highQuality, register, tone, view]);
+  useEffect(() => () => register(view), [register, view]);
   useEffect(() => report(view, { key: requestKey, phase }), [phase, report, requestKey, view]);
   useEffect(() => () => report(view), [report, view]);
 
@@ -138,7 +149,7 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
       <div className={styles.photoRoom}>
         {activeScenes.map((view) => <PhotoScene key={`${view}:${attempts[view] ?? 0}`} name={name} view={view} source={source} requestKey={requestKey(view)}
           shown={view === currentView} outgoing={view === outgoing} calibration={photoCalibration(calibration, view)}
-          zoom={zoom} tone={tone} register={register} report={report} />)}
+          zoom={zoom} fullscreen={fullscreen} tone={tone} register={register} report={report} />)}
       </div>
       {mode === "model" && <div className={styles.modelSwitch} role="group" aria-label="Portrait model" data-model={model}>
         {models.map((option) => <button key={option} type="button" aria-pressed={model === option} onClick={() => setModel(option)}>
