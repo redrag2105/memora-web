@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Product Detail refinement · Phase 1
+
+- The existing Studio banner follows the product introduction, and Configure your ring groups the published options. The Studio link accepts a partial preset and keeps the existing account gate. Direct purchase continues through the Lunar ticket.
+- Narrow layouts place purchase before shopping benefits. Smart Focus clears corrected validation and accounts for the navbar and the fixed purchase jump. [Phase 1 audit and evidence](redesign/PDP_REFINEMENT_PHASE_1.md)
+
 ## On Hand and On Model skin tone
 
 - The Bar and Signet previews use their existing hand and portrait masters with three aligned lossless skin-region masks. The continuous slider preserves the original pixels at 50 and adjusts the photographed skin while protecting the ring layer and presentation-independent product configuration. Fullscreen and zoom render from the 1536 × 1024 masters.

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, AudioLines, Check, ChevronRight, CircleAlert, CircleSlash2, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Sparkles, Truck, Type } from "lucide-react";
+import { ArrowUpRight, AudioLines, Check, ChevronRight, CircleAlert, CircleSlash2, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Sparkles, Truck } from "lucide-react";
 import Image from "next/image";
 import { Collapsible } from "radix-ui";
 import { toast } from "sonner";
@@ -58,6 +58,20 @@ const engraving = {
   FINGERPRINT: { icon: Fingerprint, label: publicRingPackageNames.FINGERPRINT, detail: "Capture a fingerprint in store." },
   SOUNDWAVE: { icon: AudioLines, label: publicRingPackageNames.SOUNDWAVE, detail: "Turn your recording into an engraving." },
 };
+
+function productViewport(target: HTMLElement) {
+  const viewport = window.visualViewport;
+  const nav = document.querySelector("[data-nav-state]");
+  const ribbon = document.querySelector("[data-lunar-marquee]");
+  const purchaseBar = document.querySelector(`.${styles.mobilePurchase}[data-visible="true"]`);
+  const viewportTop = viewport?.offsetTop ?? 0;
+  const dock = Number.parseFloat(getComputedStyle(target).getPropertyValue("--pdp-nav-dock")) || 0;
+  const bar = purchaseBar?.getBoundingClientRect();
+  return {
+    top: Math.max(viewportTop, dock, nav?.getBoundingClientRect().bottom ?? 0, ribbon?.getBoundingClientRect().bottom ?? 0) + 12,
+    bottom: Math.min(viewportTop + (viewport?.height ?? window.innerHeight), bar?.height ? bar.top : Infinity) - 14,
+  };
+}
 
 function readConfiguration(catalog: PresetCatalog, search: Pick<URLSearchParams, "get">,
   preferredMaterial?: PublicCatalogMaterial["materialCode"]): Configuration {
@@ -240,7 +254,6 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const [consultationOpen, setConsultationOpen] = useState(false);
   const [editingSize, setEditingSize] = useState(false);
   const [validationRequest, setValidationRequest] = useState<{ target: string }>();
-  const attempted = Boolean(validationRequest);
   const validationFocus = useRef(false);
   const lunarTicket = useLunarCampaign();
   useLayoutEffect(() => {
@@ -248,15 +261,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     const field = document.getElementById(validationRequest.target);
     if (!field) return;
     const control = field.querySelector<HTMLElement>("[data-pdp-validation-control]:not(:disabled)") ?? field;
-    const viewport = window.visualViewport;
-    const nav = document.querySelector("[data-nav-state]");
-    const ribbon = document.querySelector("[data-lunar-marquee]");
-    const purchaseBar = document.querySelector(`.${styles.mobilePurchase}[data-visible="true"]`);
-    const viewportTop = viewport?.offsetTop ?? 0;
-    const dock = Number.parseFloat(getComputedStyle(field).getPropertyValue("--pdp-nav-dock")) || 0;
-    const top = Math.max(viewportTop, dock, nav?.getBoundingClientRect().bottom ?? 0, ribbon?.getBoundingClientRect().bottom ?? 0) + 12;
-    const bottom = Math.min(viewportTop + (viewport?.height ?? window.innerHeight),
-      purchaseBar?.getBoundingClientRect().top ?? Infinity) - 14;
+    const { top, bottom } = productViewport(field);
     validationFocus.current = true;
     control.focus({ preventScroll: true });
     validationFocus.current = false;
@@ -309,6 +314,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const unavailable = !variant || !catalog.packages.length || liveCatalog.standardStones === undefined;
   const blockedField = !sizeValid ? `${id}-size` : firstStoneIssue !== undefined ? `${id}-stone-${firstStoneIssue}-field`
     : stoneIssue ? `${id}-stones` : !packageValid ? `${id}-package` : undefined;
+  const attemptedField = validationRequest?.target === blockedField ? validationRequest?.target : undefined;
+  if (validationRequest && !attemptedField) setValidationRequest(undefined);
   const quoteSize = sizeValid ? size : variant?.standardSize;
   const canQuote = (!editingCheckout || checkoutEdit) && !unavailable && !stoneIssue && variant && quoteSize && pack && packageValid && (!configuration.size || sizeValid);
   const details = usePresetQuote(canQuote ? {
@@ -543,22 +550,18 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   }
 
   return <main className={styles.boutique} data-preset-product onFocusCapture={({ currentTarget, target }) => {
-    if (validationFocus.current || !(target instanceof HTMLElement) || !currentTarget.contains(target)) return;
-    const clearance = Number.parseFloat(getComputedStyle(currentTarget).getPropertyValue("--pdp-nav-dock"));
-    if (target.getBoundingClientRect().top < clearance + 8) {
-      target.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
-    }
+    if (validationFocus.current || !(target instanceof HTMLElement) || !currentTarget.contains(target) ||
+        target.closest(`.${styles.mobilePurchase}, .${styles.consultTrigger}, [data-pdp-media-stage]:fullscreen`)) return;
+    const { top, bottom } = productViewport(target);
+    const box = target.getBoundingClientRect();
+    if (box.top < top) window.scrollBy({ top: box.top - top, behavior: "instant" });
+    else if (box.bottom > bottom && box.height < bottom - top) window.scrollBy({ top: box.bottom - bottom, behavior: "instant" });
   }}>
     <section className={styles.purchase} aria-labelledby={`${id}-title`}>
       <nav className={styles.breadcrumb} aria-label="Breadcrumb">
         <Link href="/collection">Collections</Link><ChevronRight size={12} aria-hidden />
         <Link href={`/collection/${slide.id}#pieces`}>{slide.title}</Link>
       </nav>
-      <header className={styles.identity}>
-        <p className={styles.collectionName}>{collectionLabel}</p>
-        <h1 id={`${id}-title`}>{productName}{edition && <> <span className={styles.edition}>{edition}</span></>}</h1>
-        {product.description && <p className={styles.lead}>{product.description}</p>}
-      </header>
       <div className={styles.mediaColumn} ref={mediaColumn} data-pdp-media-column>
         <PresetProductMedia name={product.name} images={images} model={model} pauseRotation={consultationOpen || (memoryOpen && memoryEligible)}
           color={previewColor} gemstones={gemstonePreviews} onHandTemplate={onHandPilot ? product.id : undefined}
@@ -645,6 +648,27 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
           </CustomerNotice>}
         </section>
       </div>
+      <div className={styles.identityColumn}>
+        <header className={styles.identity}>
+          <p className={styles.collectionName}>{collectionLabel}</p>
+          <h1 id={`${id}-title`}>{productName}{edition && <> <span className={styles.edition}>{edition}</span></>}</h1>
+          {product.description && <p className={styles.lead}>{product.description}</p>}
+        </header>
+        <section className={styles.customPanel} aria-labelledby={`${id}-custom`}>
+          <div className={styles.customCopy}>
+            <h2 id={`${id}-custom`}>Make it truly yours.</h2>
+            <p>Explore stones and engraving in Studio.</p>
+            <Link className={`${styles.customLink} ${styles.customAction}`} aria-disabled={Boolean(pending) || undefined} tabIndex={pending ? -1 : undefined}
+              href={`/design/${product.id}?${new URLSearchParams({ preset: "1", ...Object.fromEntries(custom) })}`}
+              onClick={(event) => { if (pending) event.preventDefault(); else cancelQuoteIntent(); }}>
+              Customize this ring <ArrowUpRight size={14} aria-hidden />
+            </Link>
+          </div>
+          {customArtwork && <div className={styles.customArt} data-tone={customArtwork.endsWith("-rg18k.webp") ? "rose-gold" : undefined}>
+            <Image src={customArtwork} alt="" fill sizes="(min-width: 960px) 145px, 100px" />
+          </div>}
+        </section>
+      </div>
       <div className={styles.information}>
         {editingCheckout && <div className={`${styles.checkoutEdit} mb-4 grid gap-2 text-sm`}>
           <Link href={returnToCheckout} className={styles.feedbackAction}>Back to checkout</Link>
@@ -654,7 +678,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
         <fieldset className={styles.options} id={`${id}-options`} tabIndex={-1}
           disabled={Boolean(pending || (editingCheckout && (!checkoutEdit || editMustReopen)))} aria-label="Ring configuration">
           <section className={styles.optionGroup} aria-labelledby={`${id}-ring`}>
-            <h2 className={styles.groupTitle} id={`${id}-ring`}>Your ring</h2>
+            <h2 className={styles.groupTitle} id={`${id}-ring`}>Configure your ring</h2>
             {catalog.materials.length > 0 && <fieldset className={styles.field}>
               <legend className={styles.materialLegend}><span><strong>Material</strong><span>{material?.name}</span></span></legend>
               <div className={styles.swatches}>
@@ -667,27 +691,27 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
               </div>
             </fieldset>}
             {variant && <PresetSizeWheel id={`${id}-size`} variants={variants} variant={variant} value={configuration.size}
-              issue={sizeIssue && attempted ? sizeIssue : undefined} resizeFee={confirmed?.breakdown.resizeFee}
+              issue={sizeIssue && attemptedField === `${id}-size` ? sizeIssue : undefined} resizeFee={confirmed?.breakdown.resizeFee}
               onChoose={chooseSize} onEdit={(editing) => { if (editing) cancelQuoteIntent(); setEditingSize(editing); }} />}
             {variant && <fieldset className={styles.field}>
               <legend>Gemstone</legend>
               <div id={`${id}-stones`} tabIndex={-1}
-                aria-describedby={attempted && globalStoneIssue ? `${id}-stones-issue` : undefined}>
+                aria-describedby={attemptedField === `${id}-stones` && globalStoneIssue ? `${id}-stones-issue` : undefined}>
                 {liveCatalog.standardStones === undefined && <p className={styles.muted} role="status">
                   {catalogRetry.loading ? "Loading compatible stones…" : <>Gemstone options could not be loaded. <button type="button"
                     className={styles.textAction} onClick={catalogRetry.refresh}>Try again</button></>}
                 </p>}
                 {liveCatalog.standardStones !== undefined && !positions.length && <p className={styles.muted}>
                   {catalog.slotTypes && !Object.keys(catalog.slotTypes).length ? "This design has no gemstone settings."
-                    : "No compatible gemstones for this metal."}
+                    : catalog.slotTypes ? "No gemstones are available for the selected metal." : "No compatible gemstone options are listed for this configuration."}
                 </p>}
                 {positions.map((position) => <StoneChoice key={`${variant.id}:${position.slotNumber}`} position={position}
                   templateId={product.id} variantId={variant.id} stones={stones} onChoose={chooseStone}
-                  issue={attempted ? stoneIssues.get(position.slotNumber) : undefined}
+                  issue={attemptedField === `${id}-stone-${position.slotNumber}-field` ? stoneIssues.get(position.slotNumber) : undefined}
                   slotType={catalog.slotTypes?.[position.slotNumber]} multiple={positions.length > 1}
                   quotedFee={confirmed ? quotedStones.find(({ slotNumber }) => slotNumber === position.slotNumber)?.price : undefined}
                   stone={stones.find((stone) => stone.slotNumber === position.slotNumber)} />)}
-                {attempted && globalStoneIssue && <div>
+                {attemptedField === `${id}-stones` && globalStoneIssue && <div>
                   <p className={styles.fieldError} role="status" id={`${id}-stones-issue`}>
                     <CircleAlert size={14} aria-hidden />A saved gemstone is unavailable for this ring.
                   </p>
@@ -701,8 +725,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
           </section>
           {catalog.packages.length > 0 && <section className={styles.personalization} aria-labelledby={`${id}-personalize`}>
             <h2 className={styles.groupTitle} id={`${id}-personalize`}>Personalization</h2>
-            <fieldset className={styles.field} id={`${id}-package`} tabIndex={-1} data-invalid={attempted && !packageValid || undefined}
-              aria-describedby={attempted && !packageValid ? `${id}-package-issue` : undefined}>
+            <fieldset className={styles.field} id={`${id}-package`} tabIndex={-1} data-invalid={attemptedField === `${id}-package` || undefined}
+              aria-describedby={attemptedField === `${id}-package` ? `${id}-package-issue` : undefined}>
               <legend className="sr-only">Engraving</legend>
               <div className={styles.packageOptions}>
                 {packageOrder.filter((value) => catalog.packages.includes(value)).map((value) => {
@@ -711,7 +735,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                   return <label key={value}>
                     <input type="radio" name={`${id}-personalization`} value={value} checked={pack === value} aria-label={label}
                       data-pdp-validation-control=""
-                      aria-describedby={attempted && !packageValid ? `${id}-package-issue` : undefined}
+                      aria-describedby={attemptedField === `${id}-package` ? `${id}-package-issue` : undefined}
                       disabled={checkoutEdit?.scope === "guest" && value !== "NONE"}
                       onChange={() => { remember({ ...configuration, package: value, memoryEnabled: value !== "NONE" && memoryEnabled }); setNotice(""); }} />
                     <Icon size={19} strokeWidth={1.5} aria-hidden />
@@ -719,15 +743,11 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                       <span className={styles.packageFee}>{fee === undefined ? "Priced in estimate" : fee === 0 ? "Included" : `+${formatVND(fee)}`}</span></span>
                   </label>;
                 })}
-                {!editingCheckout && <label>
-                  <input type="radio" name={`${id}-personalization`} aria-label="Free text engraving" disabled />
-                  <Type size={19} strokeWidth={1.5} aria-hidden />
-                  <span className={styles.packageName}><strong>Free text engraving</strong><span className={styles.packageFee}>Coming soon</span></span>
-                </label>}
               </div>
+              {!editingCheckout && <p className={styles.muted}>Text engraving is currently unavailable.</p>}
               {checkoutEdit?.scope === "guest" && <p className={styles.muted}>Guest checkout is available for No engraving.</p>}
               {pack && pack !== "NONE" && <p className={styles.muted}>{engraving[pack].detail} Engraving begins after your first deposit and consent.</p>}
-              {attempted && !packageValid && <p id={`${id}-package-issue`} className={styles.fieldError} role="status">
+              {attemptedField === `${id}-package` && <p id={`${id}-package-issue`} className={styles.fieldError} role="status">
                 <CircleAlert size={14} aria-hidden />Choose a personalization option.
               </p>}
             </fieldset>
@@ -743,20 +763,6 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
             </Collapsible.Root>
           </section>}
         </fieldset>
-        <section className={styles.customPanel} aria-labelledby={`${id}-custom`}>
-          <div className={styles.customCopy}>
-            <h2 id={`${id}-custom`}>Make it truly yours.</h2>
-            <p>New shape or stone placement in mind? Start with this ring in Studio.</p>
-            <Link className={`${styles.customLink} ${styles.customAction}`} aria-disabled={Boolean(pending) || undefined} tabIndex={pending ? -1 : undefined}
-              href={`/design/${product.id}?${new URLSearchParams({ preset: "1", ...Object.fromEntries(custom) })}`}
-              onClick={(event) => { if (pending) event.preventDefault(); else cancelQuoteIntent(); }}>
-              Design yours <ArrowUpRight size={15} aria-hidden />
-            </Link>
-          </div>
-          {customArtwork && <div className={styles.customArt} data-tone={customArtwork.endsWith("-rg18k.webp") ? "rose-gold" : undefined}>
-            <Image src={customArtwork} alt="" fill sizes="(min-width: 960px) 180px, 140px" />
-          </div>}
-        </section>
       </div>
     </section>
     {!editingCheckout && <MobilePurchaseJump ticket={ticketRef} total={lunarPrice?.total ?? visiblePrice}
