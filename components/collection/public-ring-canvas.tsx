@@ -18,13 +18,22 @@ import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import gsap from "gsap";
 import { RingPointerControls, type RingViewFit } from "./ring-pointer-controls";
 
-const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, studio }: { onUnavailable: () => void; studio?: boolean }) {
+const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, studio, portrait }: {
+  onUnavailable: () => void; studio?: boolean; portrait?: boolean;
+}) {
   const canvas = useThree((state) => state.gl.domElement);
 
   useEffect(() => {
     canvas.addEventListener("webglcontextlost", onUnavailable);
     return () => canvas.removeEventListener("webglcontextlost", onUnavailable);
   }, [canvas, onUnavailable]);
+
+  if (portrait) return <Environment resolution={128}>
+    <color attach="background" args={["#74665b"]} />
+    <Lightformer intensity={3.4} position={[-3, 3, 1]} target={[0, 0, 0]} scale={[4, 5, 1]} />
+    <Lightformer intensity={1.3} position={[2, 2, -3]} target={[0, 0, 0]} scale={[2, 4, 1]} />
+    <Lightformer intensity={.9} position={[1, -2, 1]} target={[0, 0, 0]} scale={[4, 2, 1]} />
+  </Environment>;
 
   return (
     <Environment resolution={128}>
@@ -311,7 +320,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
     dpr={snapshot ? 1 : [1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
     className={pageScroll ? "touch-pan-y touch-pinch-zoom [&_canvas]:touch-pan-y! [&_canvas]:touch-pinch-zoom!" : "touch-none [&_canvas]:touch-none!"}>
-    <PreviewEnvironment studio onUnavailable={onUnavailable} />
+    <PreviewEnvironment studio portrait={snapshot?.fittedProjection?.lighting === "portrait"} onUnavailable={onUnavailable} />
     <Suspense fallback={null}>
       <StudioView key={snapshot?.id ?? modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady}
         pageScroll={pageScroll} rotationSpeed={rotationSpeed} onInteraction={onInteraction} {...look} />

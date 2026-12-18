@@ -1,0 +1,52 @@
+.header {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 calc(-1 * var(--ticket-padding)) 9px;
+  padding: 9px var(--ticket-padding);
+  border-radius: calc(var(--ticket-radius) - 1px) calc(var(--ticket-radius) - 1px) 0 0;
+  border-block-end: 1px solid #d5c6a7;
+  background: linear-gradient(106deg, #ede2c8, #f5edda 52%, #e8dabc);
+  color: #755b31;
+}
+.lunarTitle { min-width: 0; }
+.lunarTitle > span { display: flex; align-items: center; gap: 6px; font-size: .61rem; font-weight: 680; letter-spacing: .15em; }
+.lunarTitle svg { flex: none; }
+.lunarTitle p { margin-top: 3px; font: 500 clamp(1.05rem, 1.75vw, 1.56rem)/1.13 var(--font-serif); }
+.lunarOffer { flex: none; display: grid; justify-items: end; font-size: .61rem; font-weight: 620; line-height: 1.1; }
+.lunarOffer > :last-child { letter-spacing: .09em; }
+.lunarOffer strong { font: 500 clamp(1.65rem, 2.6vw, 2.4rem)/.97 var(--font-serif); letter-spacing: -.02em; }
+
+.figures {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: start; gap: 5px 12px;
+  color: #526473; font-size: .77rem; line-height: 1.3;
+}
+.total, .deposit { display: grid; gap: 3px; }
+.amount, .deposit dd { color: #142b3c; font-variant-numeric: lining-nums tabular-nums; overflow-wrap: anywhere; }
+.amount { font: 500 clamp(2rem, 3.4vw, 3.25rem)/.98 var(--font-serif); letter-spacing: -.025em; }
+.amount small { font-size: .54em; vertical-align: .12em; }
+.deposit { text-align: end; }
+.deposit dd { font: 500 clamp(1.15rem, 1.9vw, 1.68rem)/1 var(--font-serif); }
+.savings { display: flex; flex-wrap: wrap; column-gap: .75rem; row-gap: .1rem; color: #755b31; }
+.original { color: #626b72; text-decoration-thickness: 1px; }
+
+@media (max-width: 390px) {
+  .header { gap: 8px; }
+  .lunarTitle > span { gap: 5px; letter-spacing: .11em; }
+  .figures:has(.deposit) { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 6px 10px; }
+}
+@media (max-width: 359px) {
+  .figures:has(.deposit) { grid-template-columns: minmax(0, 1fr); }
+  .deposit { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; text-align: start; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .header[data-animated]::before {
+    content: ""; position: absolute; z-index: -1; inset: 0 -15%; pointer-events: none;
+    background: linear-gradient(108deg, transparent 27%, #fffcf24d 50%, transparent 73%);
+    animation: lunar-ticket-sweep 12s linear .65s infinite paused;
+  }
+  .header[data-sweep-playing]::before { animation-play-state: running; }
+}
+@keyframes lunar-ticket-sweep {
+  0% { transform: translateX(-85%); }
+  22%, 100% { transform: translateX(85%); }
+}

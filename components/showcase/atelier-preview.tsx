@@ -159,7 +159,7 @@ export function AtelierPreview() {
   const [notice, setNotice] = useState("");
   const [failedPoster, setFailedPoster] = useState<string>();
   const [theme, setTheme] = useState<Theme>("light");
-  const baseId = useId();
+  const baseId = "atelier-preview";
   const onInvalidate = useCallback((invalidate?: () => void) => { orbit.current.invalidate = invalidate; }, []);
 
   const settle = useCallback((yaw: number, pitch: number, duration: number) => {

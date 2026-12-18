@@ -3,6 +3,7 @@ import { exactCheckoutDraftIds } from "@/lib/catalog/studio-retail";
 import { redirect } from "next/navigation";
 import { publicRingTemplateIdSchema } from "@/lib/catalog/public-catalog";
 import { CheckoutDeposit } from "@/components/cart/checkout-deposit";
+import { checkoutPhonePreviewEnabled } from "@/server/cart/checkout-phone-preview";
 
 export const metadata = { title: "Checkout | Memora" };
 
@@ -20,6 +21,11 @@ export default async function Page({ searchParams }: {
   if (ids.length && ringIds.length !== ids.length) redirect("/cart");
   const purchase = typeof query.purchase === "string" ? query.purchase : undefined;
   return <CheckoutPage key={purchase ? `studio:${purchase}` : ringIds.join(":")} ringIds={ringIds} purchase={purchase}
+    phonePreview={checkoutPhonePreviewEnabled()}
+    pickupStore={{
+      address: process.env.OPERATIONS_DELIVERY_STORE_ADDRESS?.trim() || process.env.MEMORA_STORE_ADDRESS?.trim(),
+      phone: process.env.OPERATIONS_DELIVERY_STORE_PHONE?.trim() || process.env.MEMORA_STORE_PHONE?.trim(),
+    }}
     resumeGuest={!purchase && ringIds.length > 0 && query.resume === "guest"}
     origin={purchase || query.from === "studio" ? "studio" : undefined} />;
 }

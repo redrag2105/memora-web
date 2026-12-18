@@ -4,6 +4,8 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { useLunarCampaign } from "@/components/ui/lunar-campaign";
+import { LunarPreviewFigures, LunarTicketHeader } from "@/components/ui/lunar-ticket";
 import { publicRingPackageNames, type PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { estimateFirstDeposit, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import { studioRingSchema } from "@/lib/catalog/studio-retail";
@@ -12,6 +14,7 @@ import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { formatVND } from "@/lib/formatters";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import { lunarPreviewPrice } from "@/lib/ui/lunar-campaign";
 import { CartCheckoutQuotePreview } from "./cart-checkout-quote";
 import { ringPhysicalDetails, RingMetadata } from "./cart-product";
 import { ConfiguredDesignThumbnail } from "./configured-design-thumbnail";
@@ -61,25 +64,31 @@ export function CheckoutSummary({ items, quote, editHref, placementUnavailable }
     ? items.reduce((sum, { estimatedPrice }) => sum + estimatedPrice, 0) : undefined;
   const total = quote?.finalTotal ?? knownEstimate;
   const deposit = quote?.autoFinalQuoteEligible && !placementUnavailable ? estimateFirstDeposit(quote) : undefined;
-  return <aside ref={summary} aria-labelledby={title} className={styles.summary}>
+  const lunarMode = useLunarCampaign();
+  const lunarPrice = lunarPreviewPrice(lunarMode, placementUnavailable ? undefined : quote?.finalTotal);
+  return <aside ref={summary} aria-labelledby={title} className={styles.summary} data-seasonal={Boolean(lunarMode) || undefined}>
+    {lunarMode && <LunarTicketHeader mode={lunarMode} />}
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">
       <h2 id={title} className={styles.sectionTitle}>Order summary</h2>
       {editHref && <Link href={editHref} className={cn(customerUi.focus, "inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4")}>Edit ring</Link>}
     </div>
-    <dl className="border-y border-(--color-customer-border) py-3 text-sm" aria-live="polite">
-      {deposit !== undefined && <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <dt className="font-semibold">Estimated first deposit <span className="whitespace-nowrap text-customer-muted">· 30%</span></dt>
-        <dd className={cn(styles.summaryTotal, styles.depositAmount)}>{formatVND(deposit)}</dd>
-      </div>}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <dt className={deposit === undefined ? "font-semibold" : "text-customer-muted"}>{quote?.autoFinalQuoteEligible ? "Order total" : quote ? "Estimated total" : "Saved estimate"}</dt>
-        <dd className={cn(styles.summaryTotal, "font-semibold", deposit === undefined && "text-xl")}>{total === undefined ? "—" : formatVND(total)}</dd>
-      </div>
-      {deposit !== undefined && quote && <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <dt className="text-customer-muted">Estimated remaining balance</dt>
-        <dd className={styles.summaryTotal}>{formatVND(quote.finalTotal - deposit)}</dd>
-      </div>}
-    </dl>
+    <div aria-live="polite">
+      {lunarPrice && <div className={styles.lunarPreview}><LunarPreviewFigures price={lunarPrice} showDeposit={deposit !== undefined} /></div>}
+      <dl className="border-y border-(--color-customer-border) py-3 text-sm">
+        {deposit !== undefined && <div className={cn("flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1", lunarPrice ? "mb-1" : "mb-3")}>
+          <dt className="font-semibold">{lunarPrice ? "Current first deposit estimate" : "Estimated first deposit"} <span className="whitespace-nowrap text-customer-muted">· 30%</span></dt>
+          <dd className={cn(styles.summaryTotal, lunarPrice ? "font-semibold" : styles.depositAmount)}>{formatVND(deposit)}</dd>
+        </div>}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <dt className={deposit === undefined ? "font-semibold" : "text-customer-muted"}>{lunarPrice ? "Current order total" : quote?.autoFinalQuoteEligible ? "Order total" : quote ? "Estimated total" : "Saved estimate"}</dt>
+          <dd className={cn(styles.summaryTotal, "font-semibold", deposit === undefined && !lunarPrice && "text-xl")}>{total === undefined ? "—" : formatVND(total)}</dd>
+        </div>
+        {deposit !== undefined && quote && <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <dt className="text-customer-muted">Estimated remaining balance</dt>
+          <dd className={styles.summaryTotal}>{formatVND(quote.finalTotal - deposit)}</dd>
+        </div>}
+      </dl>
+    </div>
     <button type="button" className={cn(customerUi.focus, "mt-1 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-sm border-t border-customer-border/25 text-sm font-medium lg:hidden")}
       aria-expanded={expanded} aria-controls={detailId} onClick={() => setExpanded(!expanded)}>
       {expanded ? "Hide order details" : "View order details"} <ChevronDown size={16} aria-hidden className={cn("motion-safe:transition-transform", expanded && "rotate-180")} />

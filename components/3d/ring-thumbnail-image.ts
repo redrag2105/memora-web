@@ -3,6 +3,7 @@ export type FittedRingProjection = {
   span: number;
   fingerRadius: number;
   fingerOffsetY: number;
+  lighting?: "portrait";
 };
 
 export function captureRingThumbnail(source: HTMLCanvasElement, onCapture: (blob: Blob | null) => void, preserveFraming = false) {

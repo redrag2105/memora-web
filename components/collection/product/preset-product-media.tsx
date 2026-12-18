@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { Box, ChevronDown, ChevronUp, Hand, ImageIcon, Maximize2, Minimize2, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
+import { Box, ChevronDown, ChevronUp, Hand, ImageIcon, Maximize2, Minimize2, Minus, Pause, Play, Plus, RotateCcw, UserRound } from "lucide-react";
 import { memo, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
@@ -10,8 +10,8 @@ import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleto
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
 import type { GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
 import { usePresetConfiguredImage, type PresetModel } from "./preset-configured-image";
-import { useRenderedRingImage } from "@/components/cart/use-rendered-ring-image";
-import { getOnHandCalibration } from "./on-hand-calibration";
+import { getOnHandCalibration, supportsOnModel, type FittedPhotoView } from "./on-hand-calibration";
+import type { FittedPhotoMode } from "./on-hand-stage";
 import { reducedMotionQuery } from "@/lib/motion";
 import styles from "./preset-product.module.css";
 
@@ -19,8 +19,8 @@ const RingCanvas = dynamic(() => import("@/components/collection/public-ring-can
 const OnHandStage = dynamic(() => import("./on-hand-stage").then((m) => m.OnHandStage), { ssr: false });
 export type { PresetModel } from "./preset-configured-image";
 
-function warmHandPlate() {
-  void import("./on-hand-skin").then(({ loadOnHandPlate }) => loadOnHandPlate()).catch(() => {});
+function warmPlate(view: FittedPhotoView) {
+  void import("./on-hand-skin").then(({ loadOnHandPlate }) => loadOnHandPlate(view)).catch(() => {});
 }
 
 function ModelUnavailable({ onUnavailable }: { onUnavailable: () => void }) {
@@ -124,30 +124,16 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
   const [visible, setVisible] = useState(false);
   const [previewStarted, setPreviewStarted] = useState(false);
   const [canRender, setCanRender] = useState(false);
-  const [handMode, setHandMode] = useState<"unvisited" | "requested" | "leaving" | "idle">("unvisited");
-  const handRequested = handMode === "requested";
-  const [plateReady, setPlateReady] = useState(false);
-  const [plateFailed, setPlateFailed] = useState(false);
-  const [decodedRing, setDecodedRing] = useState<string>();
-  const onPlateReady = useCallback(() => setPlateReady(true), []);
-  const onPlateError = useCallback(() => setPlateFailed(true), []);
+  const [photoMode, setPhotoMode] = useState<FittedPhotoMode | null>();
+  const [displayedPhoto, setDisplayedPhoto] = useState<FittedPhotoMode | null>(null);
   const modelUrl = !failed && asset?.modelUrl ? asset.modelUrl : undefined;
   const calibration = getOnHandCalibration(onHandTemplate, modelUrl);
-  const ring = useRenderedRingImage(calibration && modelUrl && (handRequested || handMode === "leaving") && !plateFailed && onHandConfigurationReady ? {
-    key: JSON.stringify([calibration.version, modelUrl, color, gemstones, asset?.gemstoneAnchorMetadata]),
-    modelUrl, metalColor: color, gemstones, anchors: asset?.gemstoneAnchorMetadata, fittedProjection: calibration.projection,
-  } : undefined);
-  const canDisplayHand = Boolean(calibration && onHandConfigurationReady && !plateFailed && (ring.url || ring.loading));
-  const ringReady = Boolean(ring.url && ring.url === decodedRing);
-  const showHand = handRequested && canDisplayHand && plateReady && Boolean(decodedRing);
-  useEffect(() => {
-    if (handMode !== "leaving") return;
-    const timer = window.setTimeout(() => {
-      setDecodedRing(undefined);
-      setHandMode("idle");
-    }, window.matchMedia(reducedMotionQuery).matches ? 0 : 230);
-    return () => window.clearTimeout(timer);
-  }, [handMode]);
+  const canShowPortrait = calibration && supportsOnModel(calibration);
+  const showFittedPhoto = Boolean(calibration && photoMode && displayedPhoto);
+  const fittedSource = calibration && modelUrl && onHandConfigurationReady ? {
+    key: JSON.stringify([modelUrl, color, gemstones, asset?.gemstoneAnchorMetadata]),
+    modelUrl, metalColor: color, gemstones, anchors: asset?.gemstoneAnchorMetadata,
+  } : undefined;
   const captureAsset = modelUrl && previewStarted ? asset : undefined;
   const front = usePresetConfiguredImage(captureAsset, color, gemstones, 180);
   const right = usePresetConfiguredImage(captureAsset, color, gemstones, 280, 90);
@@ -197,7 +183,7 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
   }
   const isModel = active === "model" && Boolean(modelUrl);
   function chooseView(view: MediaView) {
-    setHandMode((mode) => mode === "requested" ? "leaving" : mode);
+    setPhotoMode((mode) => mode === undefined ? undefined : null);
     setActive(view);
   }
   const angleIndex = modelUrl ? views.findIndex(({ angle }) => active === `angle-${angle}`) : -1;
@@ -228,20 +214,25 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
   }
   return <>
     <div className={styles.mediaRail} data-fixed-modes={calibration ? "true" : undefined}>
-      {calibration && <div className={styles.mediaModes} role="group" aria-label="Ring visualization modes">
-        <button type="button" aria-pressed={isModel && !showHand} aria-label="3D view" onClick={() => chooseView("model")}>
-          <Box size={20} aria-hidden /> <span>3D</span>
-        </button>
-        <button type="button" aria-pressed={showHand} aria-label="On Hand view"
-          onPointerEnter={warmHandPlate} onFocus={warmHandPlate}
-          onClick={() => setHandMode("requested")}>
-          <Hand size={20} strokeWidth={1.55} aria-hidden /> <span>On Hand</span>
-        </button>
-      </div>}
       <button type="button" className={styles.mediaChevron} aria-label="Scroll product views up"
         aria-disabled={!scrollEdges.previous} onClick={() => { if (scrollEdges.previous) scrollThumbnails(-1); }}>
         <ChevronUp size={17} aria-hidden />
       </button>
+      {calibration && <div className={styles.mediaModes} role="group" aria-label="Ring visualization modes">
+        <button type="button" aria-pressed={isModel && !showFittedPhoto} aria-label="3D view" onClick={() => chooseView("model")}>
+          <Box size={20} aria-hidden /> <span>3D</span>
+        </button>
+        <button type="button" aria-pressed={showFittedPhoto && displayedPhoto === "hand"} aria-label="On Hand view"
+          onPointerEnter={() => warmPlate("hand")} onFocus={() => warmPlate("hand")}
+          onClick={() => setPhotoMode("hand")}>
+          <Hand size={20} strokeWidth={1.55} aria-hidden /> <span>On Hand</span>
+        </button>
+        {canShowPortrait && <button type="button" aria-pressed={showFittedPhoto && displayedPhoto === "model"}
+          aria-label="On Model view" onPointerEnter={() => warmPlate("female")} onFocus={() => warmPlate("female")}
+          onClick={() => setPhotoMode("model")}>
+          <UserRound size={20} strokeWidth={1.55} aria-hidden /> <span>On Model</span>
+        </button>}
+      </div>}
       <div ref={thumbnails} className={styles.mediaThumbnails} role="group" aria-label="Product views" data-lenis-prevent onScroll={updateRail}>
       {!calibration && <button type="button" aria-pressed={isModel} aria-label="3D view" disabled={!modelUrl}
         onClick={() => chooseView("model")}>
@@ -249,7 +240,7 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
       </button>}
       {modelUrl ? views.map(({ angle, label }, index) => {
         const capture = captures[index];
-        const selected = !showHand && angleIndex === index;
+        const selected = !showFittedPhoto && angleIndex === index;
         return <button type="button" key={angle} aria-pressed={selected}
           aria-label={`Configured image · ${label}`} title={label} onClick={() => chooseView(`angle-${angle}`)}>
           {capture.url
@@ -267,17 +258,17 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
       </button>
     </div>
     <div className={styles.mediaFrame} ref={frame} data-pdp-media-stage>
-      {asset && modelUrl && <div className={styles.modelLayer} data-hidden={!isModel} inert={!isModel || showHand}
-        aria-hidden={!isModel || showHand || undefined}>
+      {asset && modelUrl && <div className={styles.modelLayer} data-hidden={!isModel} inert={!isModel || showFittedPhoto}
+        aria-hidden={!isModel || showFittedPhoto || undefined}>
         <RingCanvasErrorBoundary fallback={<ModelUnavailable onUnavailable={fallback} />}>
           <Model asset={{ ...asset, modelUrl }} color={color} gemstones={gemstones} onUnavailable={fallback}
             fullscreen={full} onFullscreen={fullAvailable ? toggleFullscreen : undefined}
-            visible={canRender && !pauseRotation && isModel && !showHand && (visible || full)} />
+            visible={canRender && !pauseRotation && isModel && !showFittedPhoto && (visible || full)} />
         </RingCanvasErrorBoundary>
       </div>}
       {!isModel && (photo ? <Dialog>
-        <DialogTrigger asChild><button type="button" className={styles.imageTrigger} inert={showHand}
-          aria-hidden={showHand || undefined} aria-label={`Enlarge ${name} ${label.toLowerCase()}`}>
+        <DialogTrigger asChild><button type="button" className={styles.imageTrigger} inert={showFittedPhoto}
+          aria-hidden={showFittedPhoto || undefined} aria-label={`Enlarge ${name} ${label.toLowerCase()}`}>
           <Image key={photo} src={photo} alt={`${name} ${label.toLowerCase()}`} fill unoptimized={Boolean(still)}
             onError={still?.onError} sizes="(min-width: 960px) 52vw, 100vw"
             className={still ? styles.configuredPhoto : styles.heroPhoto} />
@@ -291,13 +282,9 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
         </DialogContent>
       </Dialog> : still && (!previewStarted || still.loading) ? <ModelPreviewSkeleton />
         : <p role="status" className={styles.mediaNotice}>{still ? "This angle is unavailable. Try the 3D view." : "A preview is unavailable for this piece."}</p>)}
-      {calibration && handMode !== "unvisited" && <OnHandStage name={name} calibration={calibration} shown={showHand}
-        ringUrl={ring.url} ringReady={ringReady} updating={!ringReady} fullscreen={full}
-        onFullscreen={fullAvailable ? toggleFullscreen : undefined} onRingReady={setDecodedRing} onRingError={ring.onError}
-        onPlateReady={onPlateReady} onPlateError={onPlateError} />}
-      {calibration && handRequested && !showHand && <p role="status" className={styles.modelCaption}>
-        {canDisplayHand ? "Preparing On Hand preview…" : "On Hand is unavailable for this configuration."}
-      </p>}
+      {calibration && photoMode !== undefined && <OnHandStage name={name} calibration={calibration} mode={photoMode}
+        source={fittedSource} fullscreen={full} onFullscreen={fullAvailable ? toggleFullscreen : undefined}
+        onDisplayed={setDisplayedPhoto} />}
     </div>
     {!modelUrl && Boolean(photo) && <span className={styles.mediaStatus} role="status">3D unavailable. Showing the catalog photograph.</span>}
   </>;

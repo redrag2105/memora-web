@@ -1,7 +1,7 @@
 "use client";
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { useId, useRef, type ReactNode, type Ref } from "react";
+import { useRef, type ReactNode, type Ref } from "react";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { ArrowLeft, Ellipsis, Orbit, Plus, RotateCcw, ShoppingBag, ZoomIn, ZoomOut } from "lucide-react";
 import { MemoraLogo } from "@/components/ui/memora-logo";
@@ -128,8 +128,7 @@ export function StudioConfiguration({ step, ringId, children, actions, loading =
 }) {
   const body = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const loadingTitle = useId();
-  const titleId = loading ? loadingTitle : "studio-step-title";
+  const titleId = loading ? undefined : "studio-step-title";
   const index = typeof step === "string" ? studioSteps.findIndex(({ id }) => id === step) : step.index;
   const current = typeof step === "string" ? studioSteps[index] : step;
   const total = typeof step === "string" ? studioSteps.length : step.total;
@@ -139,7 +138,7 @@ export function StudioConfiguration({ step, ringId, children, actions, loading =
     gsap.from(content.current, { opacity: .94, duration: motionTiming.micro / 1000, ease: "power1.out", clearProps: "opacity" });
   }, { scope: body, dependencies: [current.label, ringId, loading], revertOnUpdate: true });
 
-  return <section aria-labelledby={titleId} className="flex min-h-0 min-w-0 flex-col border-t border-ring-primary/15 bg-white/50 min-[768px]:border-t-0 min-[768px]:border-l min-[768px]:border-ring-primary/8">
+  return <section aria-labelledby={titleId} aria-label={loading ? current.label : undefined} className="flex min-h-0 min-w-0 flex-col border-t border-ring-primary/15 bg-white/50 min-[768px]:border-t-0 min-[768px]:border-l min-[768px]:border-ring-primary/8">
     <div className="shrink-0 px-5 pt-6 pb-4 sm:px-7 xl:px-9">
       <p className="mb-1 text-xs font-medium tracking-[.16em] text-shop-muted">STEP {String(index + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}</p>
       <h2 id={titleId} tabIndex={-1} className="scroll-mt-4 font-serif text-3xl leading-tight xl:text-4xl">{current.label}</h2>

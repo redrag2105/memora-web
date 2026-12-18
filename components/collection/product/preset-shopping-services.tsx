@@ -57,12 +57,12 @@ export function PresetConsultation({ contact, onOpenChange }: {
   const phone = contact?.phone;
   return <Dialog onOpenChange={onOpenChange}>
     <DialogTrigger asChild>
-      <button type="button" className={styles.consultTrigger} data-memora-advice="">
+      <button type="button" className={styles.consultTrigger} data-memora-advice="" aria-controls="preset-advice-dialog">
         {phone ? <Phone size={15} aria-hidden /> : <MessageCircle size={15} aria-hidden />}
         <span>Get Advice</span>
       </button>
     </DialogTrigger>
-    <DialogContent appearance="customer" className={styles.consultDialog} overlayClassName={styles.consultOverlay}>
+    <DialogContent id="preset-advice-dialog" appearance="customer" className={styles.consultDialog} overlayClassName={styles.consultOverlay}>
       <div className={styles.consultHeading}>
         <DialogTitle>Talk to MEMORA</DialogTitle>
         <DialogDescription>Need help choosing a size, stone or engraving?</DialogDescription>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import { gemstoneChoices, sameGemstoneChoice, type GemstoneChoice } from "@/lib/catalog/gemstone-selection";
 import type { PublicRingPackage } from "@/lib/catalog/public-catalog";
@@ -40,13 +40,7 @@ export function usePresetQuote(selection: PresetQuoteInput | undefined, packages
   const basis = input && JSON.stringify([input.templateId, input.templateCode, input.variantId, input.targetSize, input.gemstones]);
   const request = useCatalogRequest(key ? estimatePath : undefined, key, 150, quoteTTL, undefined, true, true);
   const verified = verifyQuote(request.data, input);
-  const [expiredAt, setExpiredAt] = useState<number>();
   const expiry = request.expiresAt;
-  useEffect(() => {
-    if (!expiry || expiry <= Date.now()) return;
-    const timer = window.setTimeout(() => setExpiredAt(expiry), expiry - Date.now() + 1);
-    return () => window.clearTimeout(timer);
-  }, [expiry]);
   const [prefetch, setPrefetch] = useState<Prefetch>();
   const [prefetchDone, setPrefetchDone] = useState(false);
   const [feeHistory, setFeeHistory] = useState<{ basis: string; values: Partial<Record<PublicRingPackage, Fee>> }>();
@@ -81,7 +75,6 @@ export function usePresetQuote(selection: PresetQuoteInput | undefined, packages
   }
 
   const now = currentTime();
-  const expired = Boolean(verified && expiry && (expiry === expiredAt || expiry <= now));
   function engravingFee(pack: PublicRingPackage) {
     if (pack === "NONE") return 0;
     const known = updatedFees[pack];
@@ -89,11 +82,11 @@ export function usePresetQuote(selection: PresetQuoteInput | undefined, packages
   }
   return {
     key, basis, expiry, trace: request.trace, requestAttempt: request.attempt,
-    verified: expired ? undefined : verified, engravingFee,
+    // Keep the matched estimate readable. The purchase handler checks cache freshness before using it.
+    verified, engravingFee,
     isFresh: (expires: number) => expires > now,
     loading: request.loading, refresh: request.refresh,
     error: request.error || (request.data !== undefined && !verified ? "The estimate could not be verified." : ""),
-    expired,
     async revalidate(signal: AbortSignal) {
       const result = await request.revalidate(signal);
       const matched = verifyQuote(result.payload, input);

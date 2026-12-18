@@ -1,5 +1,26 @@
 # Memora web handoff
 
+## Lunar pricing across Product Detail and Checkout
+
+- Product Detail keeps its matched estimate visible after the 30-second client cache window. Buy Now, Add to bag and Save & return revalidate an older estimate before submitting and require confirmation if the price changed.
+- Product Detail, Edit ring and Checkout share the Lunar header and development preview figures. The preview derives the original amount, proposed savings, adjusted total and applicable deposit from the selected estimate. Checkout also shows the current transaction amounts. Cart writes and order review use Gateway pricing.
+
+## Compact Product Detail ticket and validation · 2026-12-18
+
+- Buy Now and Add to bag surface missing selections by the affected size, gemstone setting or personalization control. The first issue receives focus, with native scrolling only when the field falls outside the unobscured viewport. Choosing a size resumes estimate updates and leaves purchase initiation with the customer.
+- The compact Lunar Edition Ticket keeps the navy benefits above the price. Its champagne header uses the central campaign schedule and the dev-only 5% preview. The current quote and estimated deposit use the existing financial contract. The lighter ticket frees space for the gallery.
+- The female and male On Model portraits use updated ring-finger centers, angles and camera poses for the Bar and Signet GLBs. [Calibration and evidence](redesign/ON_MODEL_PHASE_2.md)
+
+## Checkout phone verification preview · 2026-12-18
+
+- Development checkout requires a matching phone verification and valid contact details before opening the Deposit preview. The server accepts the test code `123456` only in development. Set `MEMORA_CHECKOUT_SMS_PREVIEW=0` to exercise the existing checkout locally. The preview creates no order or PayOS payment.
+- Store pickup displays the Operations store address and phone when provided to the web runtime. Set `OPERATIONS_DELIVERY_STORE_ADDRESS` and `OPERATIONS_DELIVERY_STORE_PHONE`, or supply the same public values through `MEMORA_STORE_ADDRESS` and `MEMORA_STORE_PHONE`. The deployed customer Gateway has no checkout store-details endpoint.
+- Production guest checkout uses the verified email tied to the active cart. Live SMS needs Gateway issuance, resend, expiration and attempt policies, verification bound to the checkout actor and normalized number, and enforcement during order creation.
+
+## Product Detail On Model pilot · 2026-12-18
+
+- Bar Ring and Signet Fingerprint Classic have an On Model gallery mode with two calibrated portraits, shared skin-tone control, and configured metal and gemstone rendering. Gallery scroll controls appear at the outer ends. The navy shopping-benefits strip appears above the price when editing a ring from checkout, too. [Assets, architecture and verification](redesign/ON_MODEL_PHASE_2.md)
+
 ## Lunar New Year 2027 presentation · 2026-12-18
 
 - Development displays the labelled seasonal design preview on eligible routes by default. A bounded production editorial window is optional. The current Gateway needs campaign eligibility and persisted financial breakdowns before 5% is advertised or applied as a live offer. [Architecture and backend handoff](redesign/LUNAR_NEW_YEAR_2027.md)

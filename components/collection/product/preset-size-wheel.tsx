@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Pencil, Plus, ArrowUpRight } from "lucide-react";
+import { Minus, Pencil, Plus, ArrowUpRight, CircleAlert } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { memoraSizeMeasurements } from "@/lib/catalog/memora-size-measurements";
@@ -36,6 +36,9 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
   const [draft, setDraft] = useState<string>();
   const [invalid, setInvalid] = useState(false);
   const editing = draft !== undefined;
+  const message = invalid ? "Enter a size available in this metal." : issue;
+  const issueId = `${id}-issue`;
+  const describedBy = `${id}-range${message ? ` ${issueId}` : ""}`;
 
   useLayoutEffect(() => {
     const row = rail.current;
@@ -111,7 +114,8 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
     if (restoreFocus) requestAnimationFrame(() => editControl.current?.focus({ preventScroll: true }));
   }
 
-  return <div id={id} tabIndex={-1} role="group" aria-labelledby={`${id}-label`} className={styles.field}>
+  return <div id={id} tabIndex={-1} role="group" aria-labelledby={`${id}-label`} className={styles.field}
+    aria-describedby={describedBy}>
     <div className={styles.fieldHeading}>
       <h2 id={`${id}-label`}>Ring size <output className={styles.sizeValue}>
         {candidate === undefined ? (valid ? parsed : "—") : options[candidate]}
@@ -120,14 +124,15 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
         Size guide <ArrowUpRight size={13} aria-hidden />
       </Link>
     </div>
-    <div className={styles.wheel}>
+    <div className={styles.wheel} data-invalid={Boolean(message) || undefined}>
       <button type="button" className={styles.wheelStep} disabled={editing || previous < 0}
         aria-label="Decrease size" onClick={() => commit(previous)}><Minus size={17} aria-hidden /></button>
       <div className={styles.wheelCenter}>
         {editing ? <>
           <label htmlFor={inputId} className="sr-only">Memora ring size</label>
           <input id={inputId} type="text" inputMode="decimal" maxLength={12} autoComplete="off" autoFocus
-            aria-invalid={invalid} aria-describedby={`${id}-range`} className={styles.wheelInput} value={draft}
+            aria-invalid={Boolean(message) || undefined} aria-describedby={describedBy} className={styles.wheelInput} value={draft}
+            data-pdp-validation-control=""
             onChange={(event) => { if (studioSizeInputPattern.test(event.target.value)) { setDraft(event.target.value); setInvalid(false); } }}
             onBlur={() => finishEditing(true)}
             onKeyDown={(event) => {
@@ -141,15 +146,20 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
           onWheel={(event) => { if (event.deltaX || event.shiftKey) programTarget.current = undefined; }}
           onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
           onKeyDown={(event) => {
-            const index = ({ ArrowLeft: previous, ArrowRight: next, Home: 0, End: options.length - 1 } as Record<string, number>)[event.key];
+            const buttons = event.currentTarget.querySelectorAll("button");
+            const focused = Array.from(buttons).findIndex((button) => button === event.target);
+            const cursor = focused < 0 ? anchor : focused;
+            const index = ({ ArrowLeft: cursor - 1, ArrowRight: cursor + 1, Home: 0, End: options.length - 1 } as Record<string, number>)[event.key];
             if (index === undefined) return;
             event.preventDefault();
             if (options[index] === undefined) return;
             commit(index);
-            rail.current?.querySelectorAll("button")[index]?.focus({ preventScroll: true });
+            buttons[index]?.focus({ preventScroll: true });
           }}>
           {options.map((option, index) => <button type="button" key={option}
             aria-label={`Size ${option}`} aria-pressed={selected === index} tabIndex={index === anchor ? 0 : -1}
+            data-pdp-validation-control={index === anchor ? "" : undefined}
+            aria-describedby={message ? describedBy : undefined}
             data-current={(candidate ?? selected) === index || undefined}
             data-major={Number.isInteger(option) || undefined}
             onClick={() => {
@@ -162,15 +172,15 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
         aria-label="Increase size" onClick={() => commit(next)}><Plus size={17} aria-hidden /></button>
     </div>
     <div className={styles.measurements}>
-      {metrics ? <dl className={styles.wheelMetrics}>
+      {message ? <p className={styles.fieldError} role="status" id={issueId}><CircleAlert size={14} aria-hidden />{message}</p>
+        : metrics ? <dl className={styles.wheelMetrics}>
         <div><dt>Circumference</dt><dd>{metrics[0]} mm</dd></div>
         <div><dt>Inner diameter</dt><dd>{metrics[1]} mm</dd></div>
       </dl> : valid && <p className={styles.muted}>Measurements are unavailable for this size.</p>}
     </div>
     <div className={styles.wheelFoot}>
-      <p className={invalid || issue ? styles.fieldError : styles.muted} id={`${id}-range`}>
-        {invalid ? "Enter a size available in this metal." : issue ?? (variant.minSize === variant.maxSize
-          ? `Standard size ${variant.standardSize}` : `Sizes ${variant.minSize}–${variant.maxSize} for this blank`)}
+      <p className={styles.muted} id={`${id}-range`}>
+        {variant.minSize === variant.maxSize ? `Standard size ${variant.standardSize}` : `Sizes ${variant.minSize}–${variant.maxSize} for this blank`}
         {valid && resizeFee !== undefined && <span>{resizeFee ? ` · Resize +${formatVND(resizeFee)}` : ""}</span>}
       </p>
       {variants.some(({ minSize, maxSize }) => minSize !== maxSize) && (editing

@@ -12,12 +12,15 @@ import { useGuestCart } from "./use-guest-cart";
 import { readStudioCheckout } from "@/components/shop/designer/studio-cart-add";
 import { sharedCheckoutPackage, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
 import type { CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import type { PickupStore } from "@/lib/catalog/checkout-phone";
 import type { CheckoutItem } from "./checkout-summary";
 import { cartCheckoutHref, studioCartHref } from "@/lib/catalog/studio-retail";
 import { accountSignInHref } from "@/lib/account-destination";
 import { guestOrderSyncHref } from "@/lib/guest-order-sync";
 import { GuestOrderSyncLink } from "@/components/account/guest-order-sync";
 import { rememberGuestCheckout } from "@/lib/catalog/guest-checkout-return";
+import { Button } from "@/components/ui/button";
+import styles from "./checkout.module.css";
 
 const stockIssue = "A selected material or gemstone is out of stock. Return to your cart to update the selection.";
 
@@ -71,13 +74,29 @@ function StudioCheckoutRecovery({ items, studioHref }: { items: CheckoutItem[]; 
   </>;
 }
 
-function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, ...order }: Omit<ComponentProps<typeof CartPlaceOrder>, "priceReview" | "onPriceReview" | "updatedTotal" | "onOrderLock"> & {
-  items: CheckoutItem[]; quote?: CartCheckoutQuote; origin?: "studio"; reviewNotice?: ReactNode;
+function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, phonePreview, ...order }: Omit<ComponentProps<typeof CartPlaceOrder>, "priceReview" | "onPriceReview" | "updatedTotal" | "onOrderLock" | "onPreviewDeposit"> & {
+  items: CheckoutItem[]; quote?: CartCheckoutQuote; origin?: "studio"; reviewNotice?: ReactNode; phonePreview: boolean;
 }) {
   const [placement, setPlacement] = useState<{ ticket: string; review: CheckoutPriceReview }>();
   const [orderLocked, setOrderLocked] = useState(false);
+  const [previewTicket, setPreviewTicket] = useState<string>();
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  const details = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef(false);
   const [lastQuote, setLastQuote] = useState<{ ticket: string; total: number; changed: boolean }>();
   const { ticket } = order;
+  const previewDeposit = Boolean(phonePreview && ticket && previewTicket === ticket);
+  useEffect(() => {
+    if (!previewDeposit) {
+      if (returnFocus.current) {
+        returnFocus.current = false;
+        details.current?.querySelector<HTMLElement>("[name='recipientName']")?.focus();
+      }
+      return;
+    }
+    previewHeading.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [previewDeposit]);
   const priceReview = ticket && placement?.ticket === ticket ? placement.review : undefined;
   if (ticket && quote && lastQuote?.ticket !== ticket) {
     const previousTotal = placement && placement.ticket === lastQuote?.ticket && "checkoutQuote" in placement.review
@@ -89,16 +108,29 @@ function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, .
     const ring = currentQuote.rings.find(({ draftId }) => draftId === item.draftId);
     return ring ? { ...item, estimatedPrice: ring.lines.reduce((total, line) => total + line.amount, 0) } : item;
   }) : items;
-  return <CheckoutFrame items={currentItems} quote={currentQuote} origin={origin} scope={order.scope} orderLocked={orderLocked}>
+  return <CheckoutFrame items={currentItems} quote={currentQuote} origin={origin} scope={order.scope} orderLocked={orderLocked}
+    stage={previewDeposit ? "deposit" : "details"}>
     {reviewNotice}
-    <CartPlaceOrder {...order} priceReview={priceReview} onOrderLock={setOrderLocked}
+    {previewDeposit && <section aria-labelledby="deposit-preview-title" className="grid gap-3">
+      <h2 id="deposit-preview-title" ref={previewHeading} tabIndex={-1} className={styles.sectionTitle}>Deposit preview</h2>
+      <p className="text-sm leading-relaxed text-customer-muted">Phone verification is complete for this development preview. No order or payment was created.</p>
+      <Button type="button" variant="customer-secondary" size="customer" className="w-fit" onClick={() => {
+        returnFocus.current = true;
+        setPreviewTicket(undefined);
+      }}>Back to details</Button>
+    </section>}
+    <div ref={details} hidden={previewDeposit}>
+      <CartPlaceOrder {...order} priceReview={priceReview} onOrderLock={setOrderLocked}
       updatedTotal={ticket && lastQuote?.ticket === ticket && lastQuote.changed ? lastQuote.total : undefined}
       onPriceReview={(review) => { if (ticket) setPlacement({ ticket, review }); }}
-      onReviewAgain={onReviewAgain} />
+      onReviewAgain={onReviewAgain} onPreviewDeposit={phonePreview ? () => setPreviewTicket(ticket) : undefined} />
+    </div>
   </CheckoutFrame>;
 }
 
-export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
+type CheckoutOptions = { phonePreview: boolean; pickupStore: PickupStore };
+
+export function CheckoutPage({ ringIds, purchase, resumeGuest, origin, phonePreview, pickupStore }: CheckoutOptions & {
   ringIds: string[]; purchase?: string; resumeGuest: boolean; origin?: "studio";
 }) {
   const { state, selected, review, reviewing, reviewError, checkEstimates, refresh } = useAccountCart(true);
@@ -114,11 +146,13 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
         : state.access ? <Link className={link} href={accountSignInHref(originalCheckout)}>Sign in again</Link>
         : <button type="button" className={link + " cursor-pointer"} onClick={() => void refresh()}>Retry checkout</button>}
     </CheckoutNotice></CheckoutFrame>;
-  if (state.phase === "signed-out") return <GuestCheckout ringIds={ringIds} purchase={purchase} origin={origin} />;
+  if (state.phase === "signed-out") return <GuestCheckout ringIds={ringIds} purchase={purchase} origin={origin}
+    phonePreview={phonePreview} pickupStore={pickupStore} />;
   const visibleIds = issue && handoff ? handoff.draftIds : selected;
   const items = state.account.cart.items.filter(({ draftId }) => visibleIds.includes(draftId));
   const quote = !reviewing && !reviewError && review?.isValid ? review.checkoutQuote : undefined;
   if (!issue) return <ReviewedCheckout key={identity} items={items} quote={quote} origin={origin} scope="account" draftKey={`account:${identity}`}
+    phonePreview={phonePreview} pickupStore={pickupStore}
     ticket={quote && review?.isValid ? review.checkoutTicket : undefined} preP1Notice={review?.isValid ? review.preP1Notice : undefined}
     signInHref={accountSignInHref(cartCheckoutHref(selected, false, origin))}
     reviewNotice={reviewError ? <CheckoutNotice error>{reviewError.message}
@@ -138,7 +172,7 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin }: {
   </CheckoutFrame>;
 }
 
-function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purchase?: string; origin?: "studio" }) {
+function GuestCheckout({ ringIds, purchase, origin, phonePreview, pickupStore }: CheckoutOptions & { ringIds: string[]; purchase?: string; origin?: "studio" }) {
   const { state, selected, review, pending, feedback, checkEstimates, load } = useGuestCart();
   const handoff = purchase && state.phase === "ready" ? readStudioCheckout() : undefined;
   const issue = state.phase === "ready" ? selectionIssue(selected, ringIds, purchase, handoff) : undefined;
@@ -169,7 +203,7 @@ function GuestCheckout({ ringIds, purchase, origin }: { ringIds: string[]; purch
         onClick={() => rememberGuestCheckout(selected)}>Continue with an account</Link>
     </CheckoutNotice> : !ticket ? <CheckoutNotice error>{checkoutIssue(review)}</CheckoutNotice> : undefined;
   if (!issue && !personalized && !blocked) return <ReviewedCheckout key={identity} items={items} quote={quote} origin={origin} scope="guest" draftKey={`guest:${identity}`}
-    ticket={ticket} reviewNotice={reviewNotice} onReviewAgain={() => void checkEstimates()} />;
+    ticket={ticket} reviewNotice={reviewNotice} onReviewAgain={() => void checkEstimates()} phonePreview={phonePreview} pickupStore={pickupStore} />;
   return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="guest" placementUnavailable
     requestedDraftId={ringIds.length === 1 ? ringIds[0] : undefined}
     studioReturnHref={issue ? handoff?.studioHref : undefined}>

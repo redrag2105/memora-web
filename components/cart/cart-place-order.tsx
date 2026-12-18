@@ -5,7 +5,7 @@ import { Collapsible } from "radix-ui";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useRouter } from "next/navigation";
 import { useStorefrontNavigation } from "@/components/page-transition-layer";
-import { ArrowRight, Check, CircleAlert, Store, Truck } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, MapPin, Phone, Store, Truck } from "lucide-react";
 import { z } from "zod";
 import { CheckoutDeliveryAddress } from "@/components/account/order-delivery-address";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -15,9 +15,11 @@ import { formatVND } from "@/lib/formatters";
 import { guestOrderSyncHref, guestOrderSyncRequired } from "@/lib/guest-order-sync";
 import { cartPickerInvalidated } from "@/lib/catalog/guest-cart-concurrency";
 import { checkoutDeliveryExpiresAt, type checkoutDeliveryReview } from "@/lib/delivery-address-lookup";
+import type { PickupStore } from "@/lib/catalog/checkout-phone";
 import { cn } from "@/lib/utils";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { clearCheckoutDetails, hasUnresolvedPlacement, markUnresolvedPlacement, readCheckoutDetails, rememberCheckoutDetails, subscribeToPlacement } from "./checkout-details-draft";
+import { CheckoutPhoneCode, useCheckoutPhoneVerification } from "./checkout-phone-verification";
 import styles from "./checkout.module.css";
 
 const errorSchema = z.object({ code: z.string().optional(), error: z.string().max(250), priceReview: checkoutPriceReview.optional() });
@@ -40,6 +42,7 @@ const recipientFields = [
   { name: "recipientPhone", label: "Phone number", type: "tel", autoComplete: "tel", maxLength: 32, message: "Enter a valid phone number with 8 to 15 digits." },
   { name: "recipientEmail", label: "Email address", type: "email", autoComplete: "email", maxLength: 254, message: "Enter a valid email address." },
 ] as const;
+const previewRecipientFields = [recipientFields[0], recipientFields[2], recipientFields[1]] as const;
 const receivingChoices = [
   ["PICKUP", "Store pickup", "Collect your ring when it’s ready.", Store],
   ["DELIVERY", "Home delivery", "Have your ring delivered to a verified address.", Truck],
@@ -64,7 +67,7 @@ async function post(path: string, body: unknown) {
   return { response, payload, error: errorSchema.safeParse(payload).data };
 }
 
-export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1Notice, sharedPackage, signInHref, priceReview, updatedTotal, onPriceReview, onReviewAgain, onOrderLock }: {
+export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1Notice, sharedPackage, signInHref, priceReview, updatedTotal, onPriceReview, onReviewAgain, onOrderLock, pickupStore, onPreviewDeposit }: {
   scope: "account" | "guest"; draftKey: string; ticket?: string;
   preP1Notice?: CheckoutNotice;
   sharedPackage?: "FINGERPRINT" | "SOUNDWAVE";
@@ -74,12 +77,15 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   onPriceReview: (review: CheckoutPriceReview) => void;
   onReviewAgain: () => void;
   onOrderLock: (locked: boolean) => void;
+  pickupStore: PickupStore;
+  onPreviewDeposit?: () => void;
 }) {
   const router = useRouter();
   const navigate = useStorefrontNavigation();
   const guest = scope === "guest";
   const ordersHref = guest ? "/order-status?view=guest" : "/order-status";
   const ticket = originalTicket && (priceReview && "checkoutTicket" in priceReview ? priceReview.checkoutTicket : originalTicket);
+  const contactFields = onPreviewDeposit ? previewRecipientFields : recipientFields;
   const [restored] = useState(() => readCheckoutDetails(draftKey));
   const [recipient, setRecipient] = useState(restored?.recipient ?? { recipientName: "", recipientPhone: "", recipientEmail: "" });
   const [touched, setTouched] = useState<Partial<Record<keyof Recipient, boolean>>>({});
@@ -108,6 +114,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   const readDepositTerms = Boolean(preP1Notice && termsVersion === preP1Notice.version);
   const [operation, setOperation] = useState<Operation>();
   const pending = Boolean(operation);
+  const phonePreview = useCheckoutPhoneVerification(recipient.recipientPhone, onPreviewDeposit ? ticket : undefined);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState<OrderCommand>();
   const [stale, setStale] = useState(false);
@@ -224,14 +231,14 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
 
   async function placeOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ticket || stale || retryNeedsRecovery || recoveryOnly || busy.current || success.current) return;
+    if (!ticket || stale || retryNeedsRecovery || recoveryOnly || busy.current || success.current || phonePreview.action) return;
     const checkoutForm = event.currentTarget;
     const details = checkoutRecipient.safeParse(recipient).data;
     if (!retry) {
       setTouched({ recipientName: true, recipientPhone: true, recipientEmail: true });
       const addressExpired = delivery && checkoutDeliveryExpiresAt(delivery) <= Date.now();
       const errors = {
-        verification: guest && normalizedEmail && !emailVerified ? "Verify your email to continue." : undefined,
+        verification: guest && !onPreviewDeposit && normalizedEmail && !emailVerified ? "Verify your email to continue." : undefined,
         receiving: !fulfillmentMode ? "Choose how you would like to receive your ring." : undefined,
         delivery: fulfillmentMode === "DELIVERY" && (!delivery || addressExpired) ? addressExpired
           ? "The address review expired. Select your address again."
@@ -243,8 +250,13 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         setDelivery(undefined);
       }
       if (!details) {
-        const firstInvalid = recipientFields.find(({ name }) => !checkoutRecipient.shape[name].safeParse(recipient[name]).success);
+        const firstInvalid = contactFields.find(({ name }) => !checkoutRecipient.shape[name].safeParse(recipient[name]).success);
         if (firstInvalid) focusField(checkoutForm.querySelector(`[name='${firstInvalid.name}']`));
+        return;
+      }
+      if (onPreviewDeposit && !phonePreview.verified) {
+        phonePreview.requireVerification();
+        focusField(checkoutForm.querySelector(phonePreview.session?.state === "challenge" ? "[name='phoneCode']" : "[name='recipientPhone']"));
         return;
       }
       if (errors.verification || errors.receiving || errors.delivery) {
@@ -272,6 +284,10 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     }).data;
     if (!command) {
       setError("Review the current ring estimate and try again.");
+      return;
+    }
+    if (onPreviewDeposit) {
+      if (await phonePreview.continuePreview(command.recipientName)) onPreviewDeposit();
       return;
     }
     await run("place", async () => {
@@ -344,7 +360,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     : !ticket ? "A current checkout estimate is required to place the order."
     : stale ? needsAccountSetup ? "Account access is required to place this order." :
     updates ? "Save the updated ring estimates to continue." : "Review your order status or the selected rings before trying again." : undefined;
-  const formDisabled = pending || Boolean(retry) || recoveryOnly;
+  const formDisabled = pending || Boolean(phonePreview.action) || Boolean(retry) || recoveryOnly;
   return <section aria-label="Checkout details" className="grid min-w-0 gap-5">
       {placed ? <div className="grid gap-3">
         <p role="status" className="wrap-anywhere">Order {placed.number} was placed.</p>
@@ -355,17 +371,19 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           <section aria-labelledby={`${formId}-contact`} className={styles.formSection}>
             <h2 id={`${formId}-contact`} className={styles.sectionTitle}>Contact details</h2>
             <fieldset aria-labelledby={`${formId}-contact`} disabled={formDisabled} className="grid min-w-0 gap-4 sm:grid-cols-2">
-            {recipientFields.map(({ name, label, message, ...input }) => {
+            {contactFields.map(({ name, label, message, ...input }) => {
               const invalid = touched[name] && !checkoutRecipient.shape[name].safeParse(recipient[name]).success;
               const hint = `${formId}-${name}`;
               const emailField = name === "recipientEmail";
+              const phoneField = name === "recipientPhone";
               const emailError = emailField && !invalid ? fieldErrors.verification : undefined;
-              return <div key={name} className={cn("grid min-w-0 content-start gap-1.5", emailField && "sm:col-span-2")}>
+              return <div key={name} className={cn("grid min-w-0 content-start gap-1.5",
+                (onPreviewDeposit ? phoneField : emailField) && "sm:col-span-2")}>
                 <label htmlFor={`${hint}-input`} className={customerUi.label}>{label}</label>
                 <div className="flex min-w-0 items-start gap-2">
                   <input {...input} id={`${hint}-input`} className={cn(field, "w-full min-w-0")} name={name} required
                     value={recipient[name]} spellCheck={name === "recipientName"}
-                    aria-invalid={invalid || undefined} aria-describedby={invalid || emailError ? hint : undefined}
+                    aria-invalid={invalid || undefined} aria-describedby={invalid || emailError ? hint : onPreviewDeposit && phoneField ? `${formId}-phone-hint` : undefined}
                     onBlur={() => setTouched((current) => ({ ...current, [name]: true }))}
                     onChange={(event) => {
                       const value = event.currentTarget.value;
@@ -376,19 +394,31 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
                         setFieldErrors((current) => ({ ...current, verification: undefined, code: undefined }));
                       }
                     }} />
-                  {emailField && guest && ticket && !stale && !emailVerified && !challenge && <Button type="button"
+                  {onPreviewDeposit && phoneField && !phonePreview.verified && phonePreview.session?.state !== "challenge" &&
+                    <Button type="button" variant="customer-secondary" size="customer" className="min-h-11 shrink-0"
+                      disabled={!ticket || stale} pending={phonePreview.action === "send"} pendingLabel="Sending…"
+                      onClick={() => {
+                        if (!phonePreview.phone) {
+                          setTouched((current) => ({ ...current, recipientPhone: true }));
+                          focusField(form.current?.querySelector("[name='recipientPhone']"));
+                          return;
+                        }
+                        void phonePreview.send();
+                      }}>Send code</Button>}
+                  {!onPreviewDeposit && emailField && guest && ticket && !stale && !emailVerified && !challenge && <Button type="button"
                     variant="customer-secondary" size="customer" className="min-h-11 shrink-0"
                     pending={operation === "request"} pendingLabel="Sending…" onClick={() => void verifyEmail(false)}>Send code</Button>}
                 </div>
                 {invalid ? <FieldError id={hint}>{name === "recipientName" && /\p{Cc}/u.test(recipient[name])
                   ? "Remove control characters from your name." : message}</FieldError> : emailError && <FieldError id={hint}>{emailError}</FieldError>}
-                {emailField && guest && <p tabIndex={emailVerified ? -1 : undefined} ref={verificationStatus} role="status"
+                {!onPreviewDeposit && emailField && guest && <p tabIndex={emailVerified ? -1 : undefined} ref={verificationStatus} role="status"
                   className={emailVerified ? "flex w-fit items-center gap-2 text-sm font-semibold text-customer-success" : "sr-only"}>
                   {emailVerified && <><Check size={16} aria-hidden />Email verified</>}
                 </p>}
               </div>;
             })}
-            {guest && <Collapsible.Root open={codeOpen} className="contents">
+            {onPreviewDeposit && <CheckoutPhoneCode id={`${formId}-phone`} phone={phonePreview} />}
+            {!onPreviewDeposit && guest && <Collapsible.Root open={codeOpen} className="contents">
               <Collapsible.Content inert={!codeOpen} className={cn(styles.reveal, "sm:col-span-2")}>
                 <div className="grid min-w-0 gap-2 rounded-xl bg-customer-surface px-3.5 py-3">
                   <p role="status" className="text-sm text-customer-secondary">We sent a six-digit code to your email.</p>
@@ -456,7 +486,25 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
               </label>)}
           </fieldset>
           {fieldErrors.receiving && <FieldError id={`${formId}-receiving-error`}>{fieldErrors.receiving}</FieldError>}
-          {fulfillmentMode === "PICKUP" && <p className="mt-3 text-sm leading-relaxed text-customer-muted">Book pickup in Order Detail after your ring is ready.</p>}
+          <Collapsible.Root open={fulfillmentMode === "PICKUP"}>
+            <Collapsible.Content inert={fulfillmentMode !== "PICKUP"} className={styles.reveal}>
+              <div className="grid gap-2 pt-3 text-sm">
+                {(pickupStore.address || pickupStore.phone) && <div className="grid gap-2 rounded-xl border border-customer-border bg-customer-elevated px-3.5 py-3">
+                  {pickupStore.address && <p className="flex items-start gap-2 wrap-anywhere">
+                    <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden /><span>{pickupStore.address}</span>
+                  </p>}
+                  {pickupStore.phone && <a href={`tel:${pickupStore.phone.replace(/[^+\d]/g, "")}`}
+                    className="flex min-h-11 w-fit items-center gap-2 font-medium underline underline-offset-4">
+                    <Phone className="size-4 shrink-0" aria-hidden /><span className="sr-only">Call the store at </span>{pickupStore.phone}
+                  </a>}
+                </div>}
+                <p className="leading-relaxed text-customer-muted">
+                  {!pickupStore.address && !pickupStore.phone && "Store contact details are currently unavailable. "}
+                  Book pickup in Order Detail after your ring is ready.
+                </p>
+              </div>
+            </Collapsible.Content>
+          </Collapsible.Root>
           <Collapsible.Root open={fulfillmentMode === "DELIVERY"}>
             <Collapsible.Content inert={fulfillmentMode !== "DELIVERY"} className={styles.reveal}>
               <div className="grid gap-3 pt-3">
@@ -523,15 +571,16 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           {stale && ticket && !retry && !recoveryOnly && !guestSessionEnded && !updates && !needsGuestSync && !needsAccountSetup && !signIn &&
             <Button type="button" variant="customer-secondary" size="customer" className="w-fit" onClick={onReviewAgain}>Review checkout again</Button>}
           <div className={cn(styles.formSection, "grid gap-2")}>
-            <Button type="submit" variant="customer-primary" size="customer-lg" className="w-full sm:w-fit sm:min-w-52"
-              disabled={pending || Boolean(blocked)} pending={operation === "place"} pendingLabel="Placing order…"
+            <Button type="submit" variant="customer-primary" size="customer-lg" className={cn(styles.placeOrder, "w-full")}
+              disabled={pending || Boolean(phonePreview.action) || Boolean(blocked)} pending={operation === "place" || phonePreview.action === "continue"}
+              pendingLabel={onPreviewDeposit ? "Opening preview…" : "Placing order…"}
               aria-describedby={`${formId}-requirements`}>
-              {retry ? "Retry this order" : reviewedTotal !== undefined && !updates ? "Confirm new price and place order"
+              {onPreviewDeposit ? "Place order" : retry ? "Retry this order" : reviewedTotal !== undefined && !updates ? "Confirm new price and place order"
                 : guest ? "Place order & continue to deposit" : "Place order"}
             </Button>
             <div aria-live="polite">
               <p id={`${formId}-requirements`} className="text-sm leading-snug text-customer-muted">
-                {blocked ?? (guest ? "You’ll review and pay your deposit in the next step." : "")}
+                {blocked ?? (onPreviewDeposit ? "Preview only. No order or payment will be created." : guest ? "You’ll review and pay your deposit in the next step." : "")}
               </p>
             </div>
           </div>

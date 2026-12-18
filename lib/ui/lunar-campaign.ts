@@ -1,6 +1,7 @@
 export const lunarCampaign = {
   id: "lunar-new-year-2027",
   name: "Lunar New Year 2027",
+  editionLabel: "MEMORA · LUNAR 2027",
   headline: "A New Year, A New Memory",
   celebration: "Celebrate Tết with MEMORA",
   supporting: "A little gift for every meaningful beginning",
@@ -9,6 +10,13 @@ export const lunarCampaign = {
 
 export type LunarWindow = { startsAt: number; endsAt: number };
 export type LunarPresentation = "editorial" | "preview";
+
+export function lunarPreviewPrice(mode: LunarPresentation | null, original: number | undefined) {
+  if (mode !== "preview" || original === undefined || !Number.isSafeInteger(original) || original <= 0) return;
+  const savings = Math.round(original * (lunarCampaign.proposedRate / 100));
+  if (!savings) return;
+  return { original, savings, total: original - savings };
+}
 
 function businessInstant(value: string | undefined) {
   if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+07:00$/.test(value)) return NaN;

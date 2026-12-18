@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowUpRight, AudioLines, Check, ChevronRight, CircleSlash2, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Sparkles, Truck, Type } from "lucide-react";
+import { ArrowUpRight, AudioLines, Check, ChevronRight, CircleAlert, CircleSlash2, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Sparkles, Truck, Type } from "lucide-react";
 import Image from "next/image";
 import { Collapsible } from "radix-ui";
 import { toast } from "sonner";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
@@ -38,7 +38,9 @@ import { PresetProductMedia, type PresetModel } from "./preset-product-media";
 import { PresetSizeWheel } from "./preset-size-wheel";
 import { MemoryDiscoveryDrawer } from "./memory-discovery-drawer";
 import { MobilePurchaseJump, PresetConsultation, type PresetContactChannels } from "./preset-shopping-services";
-import { LunarOfferNote } from "@/components/ui/lunar-campaign";
+import { useLunarCampaign } from "@/components/ui/lunar-campaign";
+import { LunarPreviewFigures, LunarTicketHeader } from "@/components/ui/lunar-ticket";
+import { lunarPreviewPrice } from "@/lib/ui/lunar-campaign";
 import { usePresetQuote } from "./use-preset-quote";
 import { usePresetMediaFit } from "./use-preset-media-fit";
 import { PresetCheckoutEditError, savePresetCheckoutEdit, usePresetCheckoutEdit } from "./use-preset-checkout-edit";
@@ -82,13 +84,13 @@ function readConfiguration(catalog: PresetCatalog, search: Pick<URLSearchParams,
   };
 }
 
-function StoneChoice({ position, variantId, templateId, stone, stones, slotType, multiple, quotedFee, onChoose }: {
+function StoneChoice({ position, variantId, templateId, stone, stones, slotType, multiple, quotedFee, issue, onChoose }: {
   position: StudioGemstonePosition; variantId: string; templateId: string; stone?: GemstoneChoice; stones: GemstoneChoice[];
-  slotType?: string; multiple: boolean; quotedFee?: number;
+  slotType?: string; multiple: boolean; quotedFee?: number; issue?: string;
   onChoose: (slot: number, stone?: GemstoneChoice) => void;
 }) {
   const [certifiedOpen, setCertifiedOpen] = useState(false);
-  const labelId = useId();
+  const labelId = `preset-${templateId}-stone-${position.slotNumber}`;
   const certTrigger = useRef<HTMLButtonElement>(null);
   const { slotNumber, standard, certified, required } = position;
   const noOptions = standard.length === 0 && certified.length === 0;
@@ -97,18 +99,21 @@ function StoneChoice({ position, variantId, templateId, stone, stones, slotType,
   const chosen = cert ? certified.find(({ optionId }) => optionId === stone?.optionId) : standard.find(({ optionId }) => optionId === stone?.optionId);
   const role = slotType === "CENTER_STONE" ? "Center stone" : slotType === "SIDE_STONE" ? "Side stone" : undefined;
   const setting = role && !multiple ? role : [`Setting ${slotNumber}`, role].filter(Boolean).join(" · ");
-  return <div className={styles.stonePosition}>
+  const issueId = issue ? `${labelId}-issue` : undefined;
+  return <div className={styles.stonePosition} id={`${labelId}-field`} tabIndex={-1} role="group"
+    aria-labelledby={labelId} aria-describedby={issueId} data-invalid={Boolean(issue) || undefined}>
     <div className={styles.stoneHeading}>
       <span id={labelId} className={styles.stoneLabel}>{setting}{required ? " · Required" : ""}</span>
       <span>{chosen?.name ?? (cert ? "Certified gemstone" : stone ? undefined : required ? "Choose a gemstone" : "No gemstone")}</span>
     </div>
     {noOptions ? <p className={styles.muted}>No compatible gemstones for this setting and metal.</p>
-      : <div className={styles.gemSwatches} role="radiogroup" aria-labelledby={labelId} aria-required={required || undefined}>
-        {!required && <StoneSwatch group={labelId} name="No gemstone" selected={!stone} onSelect={() => onChoose(slotNumber)} />}
+      : <div className={styles.gemSwatches} role="radiogroup" aria-labelledby={labelId} aria-required={required || undefined}
+        aria-invalid={Boolean(issue) || undefined} aria-describedby={issueId}>
+        {!required && <StoneSwatch group={labelId} name="No gemstone" selected={!stone} issueId={issueId} onSelect={() => onChoose(slotNumber)} />}
         {standard.map(({ optionId, name, shape, color, inStock }) => <StoneSwatch key={optionId} group={labelId}
-          name={name} shape={shape} color={color} unavailable={inStock === false} selected={!cert && stone?.optionId === optionId}
+          name={name} shape={shape} color={color} unavailable={inStock === false} selected={!cert && stone?.optionId === optionId} issueId={issueId}
           onSelect={() => onChoose(slotNumber, { optionId, slotNumber })} />)}
-        {cert && <StoneSwatch group={labelId} name={chosen?.name ?? "Certified gemstone"} shape={chosen?.shape}
+        {cert && <StoneSwatch group={labelId} name={chosen?.name ?? "Certified gemstone"} shape={chosen?.shape} issueId={issueId}
           color={chosen?.color} selected onSelect={() => setCertifiedOpen(true)} />}
       </div>}
     {stone && quotedFee !== undefined && <p className={styles.stoneFee}>Selected stone · +{formatVND(quotedFee)}</p>}
@@ -116,6 +121,7 @@ function StoneChoice({ position, variantId, templateId, stone, stones, slotType,
       <p className={styles.muted}>Compatible gemstones are out of stock.</p>}
     {certified.length > 0 && <div className={styles.certifiedAction}>
       <button type="button" ref={certTrigger} className={styles.textAction} aria-expanded={certifiedOpen}
+        data-pdp-validation-control="" aria-describedby={issueId}
         onClick={() => setCertifiedOpen(!certifiedOpen)}>{cert ? "Change certified gemstone" : "Browse certified gemstones"}
         <ArrowUpRight size={13} aria-hidden /></button>
       {certifiedOpen && <CertifiedStonePicker templateId={templateId} variantId={variantId} slotNumber={slotNumber}
@@ -127,16 +133,18 @@ function StoneChoice({ position, variantId, templateId, stone, stones, slotType,
           certTrigger.current?.focus();
         }} />}
     </div>}
+    {issue && <p id={issueId} className={styles.fieldError} role="status"><CircleAlert size={14} aria-hidden />{issue}</p>}
   </div>;
 }
 
-function StoneSwatch({ group, name, shape, color, selected, unavailable, onSelect }: {
-  group: string; name: string; shape?: string; color?: string; selected: boolean; unavailable?: boolean; onSelect: () => void;
+function StoneSwatch({ group, name, shape, color, selected, unavailable, issueId, onSelect }: {
+  group: string; name: string; shape?: string; color?: string; selected: boolean; unavailable?: boolean; issueId?: string; onSelect: () => void;
 }) {
   const noStone = name === "No gemstone";
   const swatch = gemstoneSwatchColor(color);
   return <label className={styles.gemSwatch}>
-    <input type="radio" className="sr-only" name={group} checked={selected} disabled={unavailable} aria-label={name} onChange={onSelect} />
+    <input type="radio" className="sr-only" name={group} checked={selected} disabled={unavailable} aria-label={name}
+      data-pdp-validation-control="" aria-describedby={issueId} onChange={onSelect} />
     <span aria-hidden className={styles.gemWell}>
       {noStone ? <CircleSlash2 size={16} strokeWidth={1.4} /> : <span className={styles.gemFacet} data-shape={shape}
         style={{ "--gem-color": swatch ?? "#acb8c4" } as CSSProperties} />}
@@ -167,7 +175,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     mounted.current = true;
     return () => { mounted.current = false; quoteCheck.current?.abort(); quoteCheck.current = undefined; };
   }, []);
-  const id = useId();
+  const id = `preset-${product.id}`;
   const [configuration, setConfiguration] = useState(() => readConfiguration(catalog, search, preferredMaterial));
   const editingCheckout = search.has(presetCheckoutDraftParam);
   const checkoutDraftId = publicRingTemplateIdSchema.safeParse(search.get(presetCheckoutDraftParam)).data;
@@ -231,7 +239,38 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [consultationOpen, setConsultationOpen] = useState(false);
   const [editingSize, setEditingSize] = useState(false);
-  const [attempted, setAttempted] = useState(false);
+  const [validationRequest, setValidationRequest] = useState<{ target: string }>();
+  const attempted = Boolean(validationRequest);
+  const validationFocus = useRef(false);
+  const lunarTicket = useLunarCampaign();
+  useLayoutEffect(() => {
+    if (!validationRequest) return;
+    const field = document.getElementById(validationRequest.target);
+    if (!field) return;
+    const control = field.querySelector<HTMLElement>("[data-pdp-validation-control]:not(:disabled)") ?? field;
+    const viewport = window.visualViewport;
+    const nav = document.querySelector("[data-nav-state]");
+    const ribbon = document.querySelector("[data-lunar-marquee]");
+    const purchaseBar = document.querySelector(`.${styles.mobilePurchase}[data-visible="true"]`);
+    const viewportTop = viewport?.offsetTop ?? 0;
+    const dock = Number.parseFloat(getComputedStyle(field).getPropertyValue("--pdp-nav-dock")) || 0;
+    const top = Math.max(viewportTop, dock, nav?.getBoundingClientRect().bottom ?? 0, ribbon?.getBoundingClientRect().bottom ?? 0) + 12;
+    const bottom = Math.min(viewportTop + (viewport?.height ?? window.innerHeight),
+      purchaseBar?.getBoundingClientRect().top ?? Infinity) - 14;
+    validationFocus.current = true;
+    control.focus({ preventScroll: true });
+    validationFocus.current = false;
+    const box = field.getBoundingClientRect();
+    const reduced = prefersReducedMotion();
+    if (box.top < top || box.bottom > bottom) {
+      const padding = Math.max(0, Math.min(32, (bottom - top - box.height) / 2));
+      window.scrollBy({ top: box.top - top - padding, behavior: reduced ? "instant" : "smooth" });
+    }
+    if (reduced) return;
+    const halo = field.animate([{ boxShadow: "0 0 0 1px #87343855" }, { boxShadow: "0 0 0 6px #87343800" }],
+      { duration: 760, easing: "ease-out" });
+    return () => halo.cancel();
+  }, [validationRequest]);
   const variant = catalog.variants.find(({ id }) => id === configuration.variantId);
   const material = catalog.materials.find(({ id }) => id === variant?.materialId);
   const variants = catalog.variants.filter(({ materialId, inStock }) => materialId === material?.id && inStock !== false);
@@ -257,11 +296,19 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const packageValid = Boolean(pack && catalog.packages.includes(pack));
   const missingRequired = positions.some(({ required, slotNumber }) => required && !stones.some((stone) => stone.slotNumber === slotNumber));
   const hasStaleStones = stones.length !== configuration.stones.length;
-  const sizeIssue = !sizeValid && (configuration.size ? "Choose a size available in this metal." : "Choose your ring size.");
+  const stoneIssues = new Map(positions.flatMap<[number, string]>(({ required, slotNumber }) => {
+    if (stones.some((stone) => stone.slotNumber === slotNumber)) return [];
+    if (configuration.stones.some((stone) => stone.slotNumber === slotNumber)) return [[slotNumber, "Choose a compatible gemstone for this setting."]];
+    return required ? [[slotNumber, "Choose a gemstone for this setting."]] : [];
+  }));
+  const firstStoneIssue = stoneIssues.keys().next().value;
+  const globalStoneIssue = hasStaleStones && configuration.stones.some((stone) => !positions.some(({ slotNumber }) => slotNumber === stone.slotNumber));
+  const sizeIssue = !sizeValid && (configuration.size ? "Choose a size available in this metal." : "Please select your ring size.");
   const stoneIssue = hasStaleStones ? "Review your gemstone choices."
     : missingRequired ? "Choose a gemstone for each required setting." : "";
   const unavailable = !variant || !catalog.packages.length || liveCatalog.standardStones === undefined;
-  const blockedField = !sizeValid ? "size" : stoneIssue ? "stones" : !packageValid ? "package" : undefined;
+  const blockedField = !sizeValid ? `${id}-size` : firstStoneIssue !== undefined ? `${id}-stone-${firstStoneIssue}-field`
+    : stoneIssue ? `${id}-stones` : !packageValid ? `${id}-package` : undefined;
   const quoteSize = sizeValid ? size : variant?.standardSize;
   const canQuote = (!editingCheckout || checkoutEdit) && !unavailable && !stoneIssue && variant && quoteSize && pack && packageValid && (!configuration.size || sizeValid);
   const details = usePresetQuote(canQuote ? {
@@ -283,6 +330,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     nextFee !== undefined ? lastQuote.total - lastQuote.fee + nextFee : undefined;
   const visiblePrice = confirmed?.estimatedTotal ?? provisional ?? lastQuote?.total;
   const deposit = confirmed && sizeValid && pack === "NONE" ? estimateFirstDeposit({ finalTotal: confirmed.estimatedTotal }) : undefined;
+  const lunarPrice = lunarPreviewPrice(lunarTicket, confirmed?.estimatedTotal);
   const priceCaption = confirmed ? (sizeValid ? "Estimated total" : `Reference estimate · Size ${quoteSize}`)
     : provisional !== undefined ? "Provisional estimate" : visiblePrice !== undefined ? "Previous estimate" : "Estimate";
   const quoteStatusKey = details.loading ? JSON.stringify([details.key, details.requestAttempt]) : undefined;
@@ -293,15 +341,6 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     return () => window.clearTimeout(timer);
   }, [quoteStatusKey]);
   const checkingPrice = Boolean(checking || (quoteStatusKey && quoteStatusKey === slowQuote));
-  const amountRef = useRef<HTMLElement>(null);
-  const lastShown = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    const prior = lastShown.current;
-    lastShown.current = visiblePrice;
-    if (!amountRef.current || prior === undefined || visiblePrice === undefined || prior === visiblePrice || prefersReducedMotion()) return;
-    const animation = amountRef.current.animate([{ opacity: .68 }, { opacity: 1 }], { duration: 190, easing: "ease-out" });
-    return () => animation.cancel();
-  }, [visiblePrice]);
   useEffect(() => {
     if (verifiedAmount !== undefined && details.trace) reportQuoteTiming("rendered-price", { trace: details.trace });
   }, [verifiedAmount, details.expiry, details.trace]);
@@ -316,6 +355,9 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const purchaseKey = JSON.stringify([details.key, memoryEnabled]);
   const saved = sizeValid && purchase?.key === purchaseKey && purchase.draftId ? purchase : undefined;
   const currentApproval = approval?.key === purchaseKey ? approval : undefined;
+  const pricingMessage = checkingPrice ? "Checking price…"
+    : currentApproval ? `Price updated to ${formatVND(currentApproval.total)}. Confirm to continue.`
+      : failed;
   const exactPreviousTotal = details.key && lastQuote?.key === details.key ? lastQuote.total : undefined;
   const canStartPurchase = Boolean(confirmed || (exactPreviousTotal !== undefined && !details.loading));
   const actionsBlocked = Boolean(pending || editingSize || unavailable || purchase?.inspectCart || (saved && !saved.canCheckout) ||
@@ -403,8 +445,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     if (actionsBlocked || purchaseLock.current || quoteCheck.current || (currentApproval && currentApproval.mode !== mode)) return;
     if (accountPending || accountUnavailable) return;
     if (blockedField) {
-      setAttempted(true);
-      document.getElementById(`${id}-${blockedField}`)?.focus();
+      setValidationRequest({ target: blockedField });
       return;
     }
     if (signInRequired) {
@@ -502,7 +543,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   }
 
   return <main className={styles.boutique} data-preset-product onFocusCapture={({ currentTarget, target }) => {
-    if (!(target instanceof HTMLElement) || !currentTarget.contains(target)) return;
+    if (validationFocus.current || !(target instanceof HTMLElement) || !currentTarget.contains(target)) return;
     const clearance = Number.parseFloat(getComputedStyle(currentTarget).getPropertyValue("--pdp-nav-dock"));
     if (target.getBoundingClientRect().top < clearance + 8) {
       target.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
@@ -522,7 +563,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
         <PresetProductMedia name={product.name} images={images} model={model} pauseRotation={consultationOpen || (memoryOpen && memoryEligible)}
           color={previewColor} gemstones={gemstonePreviews} onHandTemplate={onHandPilot ? product.id : undefined}
           onHandConfigurationReady={Boolean(variant && !hasStaleStones && !missingRequired && liveCatalog.standardStones !== undefined)} />
-        {!editingCheckout && <ul className={styles.shoppingBenefits} aria-label="Shopping benefits">
+        <ul className={styles.shoppingBenefits} aria-label="Shopping benefits">
           <li>
             <Truck size={19} strokeWidth={1.6} aria-hidden />
             <span><strong>Free home delivery</strong><small>Eligible HCMC addresses</small></span>
@@ -537,27 +578,30 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
             <span><strong>{lifetimeCarePublished ? "Free lifetime polishing" : "Polishing & care"}</strong><small>Warranty details</small></span>
             <ChevronRight size={14} aria-hidden />
           </a></li>
-        </ul>}
-        <section ref={ticketRef} className={styles.purchaseSummary} id="purchase-your-ring" tabIndex={-1} aria-label="Purchase your ring">
-          {!editingCheckout && <LunarOfferNote placement="purchase" />}
-          <div className={styles.purchaseFigures}>
+        </ul>
+        <section ref={ticketRef} className={styles.purchaseSummary} id="purchase-your-ring" tabIndex={-1} aria-label="Purchase your ring"
+          data-seasonal={Boolean(lunarTicket) || undefined}>
+          {lunarTicket && <LunarTicketHeader mode={lunarTicket} animated />}
+          {lunarPrice ? <LunarPreviewFigures price={lunarPrice} showDeposit={deposit !== undefined}
+            referenceSize={!sizeValid && quoteSize ? quoteSize : undefined} /> : <div className={styles.purchaseFigures}>
             <div className={styles.price}>
               <span>{priceCaption}</span>
-              <strong ref={amountRef} data-previous={!confirmed || undefined}>{visiblePrice !== undefined ? formatVND(visiblePrice) : "—"}</strong>
+              <strong data-previous={!confirmed || undefined}>{lunarTicket && visiblePrice !== undefined
+                ? <>{formatVND(visiblePrice).replace(/\s*₫$/u, "")} <small>₫</small></>
+                : visiblePrice !== undefined ? formatVND(visiblePrice) : "—"}</strong>
             </div>
-            <div className={styles.deposit} aria-hidden={deposit === undefined} data-empty={deposit === undefined || undefined}>
-              <span>Estimated first deposit</span><strong>{deposit === undefined ? "—" : formatVND(deposit)}</strong>
-            </div>
-          </div>
+            {deposit !== undefined && <div className={styles.deposit}>
+              <span>Estimated first deposit</span><strong>{formatVND(deposit)}</strong>
+            </div>}
+          </div>}
           {variant && pack && <p className={styles.purchaseSelection}>{[material?.name,
-            sizeValid ? `Size ${size}` : undefined, engraving[pack].label].filter(Boolean).join(" · ")}</p>}
-          <div className={styles.priceStatus}>
+            sizeValid ? `Size ${size}` : undefined, ...gemstonePreviews.map(({ name }) => name), engraving[pack].label].filter(Boolean).join(" · ")}</p>}
+          {purchaseHint && <p className={styles.purchaseHint}>{purchaseHint}</p>}
+          <div className={styles.priceStatus} data-note={Boolean(pricingMessage || accountUnavailable) || undefined}>
             <span role="status" aria-atomic="true">
-              {checkingPrice ? <><LoaderCircle size={13} className="motion-safe:animate-spin" aria-hidden /> Checking price…</>
-                : currentApproval ? `Price updated to ${formatVND(currentApproval.total)}. Confirm to continue.`
-                  : failed ? failed : details.expired ? "Quote expired. We’ll check the price when you continue."
-                    : purchaseHint}
-              {confirmed && sizeValid && <span className="sr-only">Verified estimate {formatVND(confirmed.estimatedTotal)}</span>}
+              {checkingPrice && <LoaderCircle size={13} className="motion-safe:animate-spin" aria-hidden />}
+              {pricingMessage}
+              {!pricingMessage && confirmed && sizeValid && <span className="sr-only">Verified estimate {formatVND(confirmed.estimatedTotal)}</span>}
             </span>
             {(checking || currentApproval) && <button type="button" onClick={cancelQuoteIntent}>Cancel</button>}
             {failed && !checking && !currentApproval && <button type="button" onClick={details.refresh}>Retry estimate</button>}
@@ -589,9 +633,6 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
               <ShoppingBag size={16} aria-hidden /> {currentApproval?.mode === "bag" ? "Confirm & add" : "Add to bag"}
             </Button>}
           </div>
-          {!attempted && blockedField && !unavailable && <p className={styles.readiness}>
-            {blockedField === "size" ? "Choose your ring size to continue." : blockedField === "stones" ? stoneIssue : "Choose a personalization option."}
-          </p>}
           {purchase?.text && (!purchase.draftId || saved) && <CustomerNotice className={styles.feedback} appearance="panel"
             tone={purchase.retry ? "error" : saved?.canCheckout ? "success" : saved ? "warning" : "error"}>
             {purchase.text}
@@ -626,11 +667,12 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
               </div>
             </fieldset>}
             {variant && <PresetSizeWheel id={`${id}-size`} variants={variants} variant={variant} value={configuration.size}
-              issue={sizeIssue && (attempted || configuration.size) ? sizeIssue : undefined} resizeFee={confirmed?.breakdown.resizeFee}
+              issue={sizeIssue && attempted ? sizeIssue : undefined} resizeFee={confirmed?.breakdown.resizeFee}
               onChoose={chooseSize} onEdit={(editing) => { if (editing) cancelQuoteIntent(); setEditingSize(editing); }} />}
             {variant && <fieldset className={styles.field}>
               <legend>Gemstone</legend>
-              <div id={`${id}-stones`} tabIndex={-1}>
+              <div id={`${id}-stones`} tabIndex={-1}
+                aria-describedby={attempted && globalStoneIssue ? `${id}-stones-issue` : undefined}>
                 {liveCatalog.standardStones === undefined && <p className={styles.muted} role="status">
                   {catalogRetry.loading ? "Loading compatible stones…" : <>Gemstone options could not be loaded. <button type="button"
                     className={styles.textAction} onClick={catalogRetry.refresh}>Try again</button></>}
@@ -641,17 +683,26 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                 </p>}
                 {positions.map((position) => <StoneChoice key={`${variant.id}:${position.slotNumber}`} position={position}
                   templateId={product.id} variantId={variant.id} stones={stones} onChoose={chooseStone}
+                  issue={attempted ? stoneIssues.get(position.slotNumber) : undefined}
                   slotType={catalog.slotTypes?.[position.slotNumber]} multiple={positions.length > 1}
                   quotedFee={confirmed ? quotedStones.find(({ slotNumber }) => slotNumber === position.slotNumber)?.price : undefined}
                   stone={stones.find((stone) => stone.slotNumber === position.slotNumber)} />)}
-                {stoneIssue && <p className={styles.fieldError}>{stoneIssue}</p>}
+                {attempted && globalStoneIssue && <div>
+                  <p className={styles.fieldError} role="status" id={`${id}-stones-issue`}>
+                    <CircleAlert size={14} aria-hidden />A saved gemstone is unavailable for this ring.
+                  </p>
+                  <button type="button" data-pdp-validation-control="" className={styles.textAction}
+                    aria-describedby={`${id}-stones-issue`}
+                    onClick={() => remember({ ...configuration, stones })}>Remove unavailable gemstones</button>
+                </div>}
               </div>
             </fieldset>}
             {notice && <CustomerNotice tone="warning" appearance="panel">{notice}</CustomerNotice>}
           </section>
           {catalog.packages.length > 0 && <section className={styles.personalization} aria-labelledby={`${id}-personalize`}>
             <h2 className={styles.groupTitle} id={`${id}-personalize`}>Personalization</h2>
-            <fieldset className={styles.field} id={`${id}-package`} tabIndex={-1}>
+            <fieldset className={styles.field} id={`${id}-package`} tabIndex={-1} data-invalid={attempted && !packageValid || undefined}
+              aria-describedby={attempted && !packageValid ? `${id}-package-issue` : undefined}>
               <legend className="sr-only">Engraving</legend>
               <div className={styles.packageOptions}>
                 {packageOrder.filter((value) => catalog.packages.includes(value)).map((value) => {
@@ -659,6 +710,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                   const fee = details.engravingFee(value);
                   return <label key={value}>
                     <input type="radio" name={`${id}-personalization`} value={value} checked={pack === value} aria-label={label}
+                      data-pdp-validation-control=""
+                      aria-describedby={attempted && !packageValid ? `${id}-package-issue` : undefined}
                       disabled={checkoutEdit?.scope === "guest" && value !== "NONE"}
                       onChange={() => { remember({ ...configuration, package: value, memoryEnabled: value !== "NONE" && memoryEnabled }); setNotice(""); }} />
                     <Icon size={19} strokeWidth={1.5} aria-hidden />
@@ -674,10 +727,12 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
               </div>
               {checkoutEdit?.scope === "guest" && <p className={styles.muted}>Guest checkout is available for No engraving.</p>}
               {pack && pack !== "NONE" && <p className={styles.muted}>{engraving[pack].detail} Engraving begins after your first deposit and consent.</p>}
-              {attempted && !packageValid && <p className={styles.fieldError}>Choose a personalization option.</p>}
+              {attempted && !packageValid && <p id={`${id}-package-issue`} className={styles.fieldError} role="status">
+                <CircleAlert size={14} aria-hidden />Choose a personalization option.
+              </p>}
             </fieldset>
             <Collapsible.Root open={memoryEligible} className="contents">
-              <Collapsible.Content className={styles.memoryReveal} inert={!memoryEligible}>
+              <Collapsible.Content id={`${id}-memory-benefits`} className={styles.memoryReveal} inert={!memoryEligible}>
                 <section className={styles.memoryOffer} aria-labelledby={`${id}-memory`}>
                   <h3 id={`${id}-memory`}>More than an engraving</h3>
                   <MemoryDiscoveryDrawer onOpenChange={setMemoryOpen} />
@@ -704,7 +759,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
         </section>
       </div>
     </section>
-    {!editingCheckout && <MobilePurchaseJump ticket={ticketRef} total={visiblePrice} caption={priceCaption}
+    {!editingCheckout && <MobilePurchaseJump ticket={ticketRef} total={lunarPrice?.total ?? visiblePrice}
+      caption={lunarPrice ? "Lunar preview total" : priceCaption}
       paused={editingSize || consultationOpen || (memoryOpen && memoryEligible)} />}
     <ProductDetailNotes catalogPhoto={images[1] ?? images[0]} model={model} color={previewColor}
       product={product} chapter={slide.id} collectionName={slide.title} siblings={siblings} lifetimeCarePublished={lifetimeCarePublished}

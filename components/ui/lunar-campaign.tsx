@@ -88,7 +88,7 @@ export function LunarMarquee({ mode, obscured }: { mode: LunarPresentation; obsc
   </div>;
 }
 
-export function LunarOfferNote({ placement }: { placement: "collection" | "purchase" | "studio" }) {
+export function LunarOfferNote({ placement }: { placement: "collection" | "studio" }) {
   const mode = useLunarCampaign();
   if (!mode) return null;
   const preview = mode === "preview";
