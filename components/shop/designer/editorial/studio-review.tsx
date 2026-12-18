@@ -6,6 +6,7 @@ import type { PublicRingStudioStep, StudioRingProgress } from "@/components/coll
 import { formatVND } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type { PriceLine } from "@/lib/catalog/studio-pricing";
+import type { AtelierMessage } from "@/lib/catalog/atelier-creative-state";
 
 export type StudioReviewRing = {
   id: string;
@@ -22,6 +23,22 @@ export type StudioReviewRing = {
   issue?: string;
   locked: boolean;
 };
+
+export function StudioCustomReview({ rings, onEdit }: {
+  rings: { id: string; name: string; applied: AtelierMessage[] }[]; onEdit: (id: string) => void;
+}) {
+  return <section aria-label="Custom quotation review" className="grid gap-3">
+    <p className="text-sm text-(--luminous-muted)">Your requests are saved in this device brief. A separate atelier review and quotation are needed. The preview shows the configured catalog ring.</p>
+    {rings.filter(({ applied }) => applied.length).map(({ id, name, applied }) => <article key={id} className="border-t border-ring-primary/12 pt-3">
+      <h3 className="text-base font-semibold">{name}</h3>
+      <ul className="mt-2 grid list-disc gap-1 pl-5 text-sm">{applied.map((message) => <li key={message.id} className="wrap-anywhere whitespace-pre-wrap">
+        {message.text}{message.size && <span className="block text-xs">MEMORA size {message.size}</span>}
+        {message.placement && <span className="block text-xs">Placement · {message.placement}</span>}
+      </li>)}</ul>
+      <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={() => onEdit(id)}>Edit this brief</button>
+    </article>)}
+  </section>;
+}
 
 function estimateLabel(amount?: number, updating?: boolean) {
   return amount === undefined ? (updating ? "Updating estimate…" : "Price unavailable") : formatVND(amount);

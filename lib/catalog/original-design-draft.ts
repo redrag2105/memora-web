@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { atelierBriefSchema } from "./atelier-brief.ts";
+import { atelierCreativeSchema } from "./atelier-creative-state.ts";
 import { studioDraftLifetime } from "./studio-draft.ts";
 
 export const originalDesignId = z.uuid();
@@ -10,6 +11,10 @@ const originalDraft = z.strictObject({
   gemstone: z.string().max(90),
   profile: z.string().max(90),
   brief: atelierBriefSchema,
+  creative: atelierCreativeSchema.optional(),
+  size: z.string().max(32).optional(),
+  finish: z.string().max(90).optional(),
+  personalization: z.string().max(90).optional(),
 });
 const originalRecord = z.strictObject({
   version: z.literal(1), origin: z.literal("CREATE_FROM_SCRATCH"), id: originalDesignId,

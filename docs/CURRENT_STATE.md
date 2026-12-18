@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Luminous Atelier · Phase 02
+
+- Customize now uses a ring-scoped device conversation. Writing a draft keeps the catalog price and eligibility. Sending creates a local candidate request. Applying that request puts it into a separate custom review, while pending requests require explicit confirmation before a catalog purchase.
+- Preset and original designs share the composer. Private images are device-only, original catalog references are locked, and original-design preferences and inspiration use the same local brief. Production Atelier conversation, remote images, generated geometry and custom quotation require verified contracts. [Architecture, capability matrix and browser evidence](redesign/LUMINOUS_ATELIER_PHASE_02.md)
+
 ## Luminous Atelier · Phase 01B
 
 - Configure brings the four catalog fields together, shares the Product Detail size rail and reaches Review through the estimate. The viewer uses a separate toolbar and a flexible fullscreen canvas.

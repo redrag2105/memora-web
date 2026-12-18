@@ -1,4 +1,4 @@
-import { publicCatalogMaterialCodeSchema, publicRingTemplateIdSchema } from "@/lib/catalog/public-catalog";
+import { publicCatalogMaterialCodeSchema, publicRingGallery, publicRingTemplateIdSchema } from "@/lib/catalog/public-catalog";
 import { studioChapterSchema } from "@/lib/catalog/studio-retail";
 import { loadPublishedCollectionPieceMaterial, loadPublishedRing, loadPublishedRingAsset, loadStudioCollections, loadStudioRing, refreshPublishedRingAsset } from "@/server/catalog/published-ring";
 
@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   const material = publicCatalogMaterialCodeSchema.safeParse(query.get("material")).data;
   const id = publicRingTemplateIdSchema.safeParse(query.get("ring")).data;
   const part = query.get("part");
-  if (part && (!id || (part !== "model" && part !== "gemstones"))) {
+  if (part && (!id || (part !== "model" && part !== "gemstones" && part !== "references"))) {
     return Response.json({ error: "Choose a published ring." }, { status: 400 });
   }
   if ((!id && query.has("ring")) || (!chapter && query.has("chapter")) || (!material && query.has("material"))) {
@@ -23,6 +23,7 @@ export async function GET(request: Request) {
     if (!ring || (collection && collection.state !== "ready")) {
       return Response.json({ error: "This ring is unavailable." }, { status: 404 });
     }
+    if (part === "references") return Response.json({ templateId: ring.id, photos: publicRingGallery(ring).slice(0, 3) });
     if (part === "model") {
       const asset = await (query.get("fresh") === "1" ? refreshPublishedRingAsset(ring) : loadPublishedRingAsset(ring));
       return asset ? Response.json(asset, { headers: { "Cache-Control": "no-store" } })

@@ -10,7 +10,7 @@ import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleto
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-const shell = "min-h-dvh bg-(--luminous-porcelain) text-(--luminous-ocean) [font-family:var(--luminous-sans)] [&_button]:[font-family:var(--luminous-sans)]! [&_h1]:[font-family:var(--luminous-sans)]! [&_h2]:[font-family:var(--luminous-sans)]! [&_h3]:[font-family:var(--luminous-sans)]!";
+const shell = "min-h-dvh bg-(--luminous-porcelain) text-(--luminous-ocean) [font-family:var(--luminous-sans)] [&_button]:font-inherit [&_:is(h1,h2,h3):not([data-atelier-editorial])]:[font-family:var(--luminous-sans)] [&_[data-atelier-editorial]]:[font-family:var(--luminous-emphasis)]";
 const inset = "mx-auto w-full max-w-[106rem] px-4 sm:px-7 xl:px-9";
 const grid = "grid min-w-0 items-start gap-4 pb-8 md:gap-5 md:grid-cols-[minmax(0,1.46fr)_minmax(19rem,1fr)]";
 const control = "inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current motion-reduce:transition-none";
@@ -125,10 +125,9 @@ export function AtelierPanel({ title, headingId = "studio-step-title", children,
 }) {
   return <section id={mode ? `atelier-panel-${mode}` : undefined} role={mode ? "tabpanel" : undefined}
     aria-labelledby={mode ? `atelier-mode-${mode}` : headingId} hidden={hidden}
-    className={cn("min-w-0 overflow-hidden rounded-2xl border border-(--luminous-ocean)/12 bg-white/72",
-      mode && "motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-150")}>
-    <h2 id={headingId} tabIndex={-1} className={cn("px-4 pt-5 pb-3 text-xl font-bold tracking-tight sm:px-5 sm:text-[1.38rem]",
-      editorial && "[font-family:var(--luminous-emphasis)]! text-3xl! font-medium italic")}>
+    className="min-w-0 overflow-hidden rounded-2xl border border-(--luminous-ocean)/12 bg-white/72">
+    <h2 id={headingId} tabIndex={-1} data-atelier-editorial={editorial || undefined}
+      className={cn("px-4 pt-5 pb-3 sm:px-5", editorial ? "text-3xl font-medium leading-tight sm:text-4xl" : "text-xl font-bold tracking-tight sm:text-[1.38rem]")}>
       {title}
     </h2>
     <div className="min-w-0 flex-1 px-4 pb-5 sm:px-5">{children}</div>

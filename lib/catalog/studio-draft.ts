@@ -5,6 +5,7 @@ import { publicRingPackageSchema, storefrontTemplateCodeSchema } from "./public-
 import { studioChapterSchema, type StudioRing } from "./studio-retail.ts";
 import { studioSizeInputPattern, studioSizeNumber } from "./studio-size.ts";
 import { atelierBriefSchema } from "./atelier-brief.ts";
+import { atelierCreativeSchema, hasCreativeWork } from "./atelier-creative-state.ts";
 
 export const studioDraftLifetime = 7 * 24 * 60 * 60 * 1000;
 export const studioDraftStep = z.enum(["material", "gemstone", "size", "package", "ready"]);
@@ -32,12 +33,14 @@ const draftRing = z.discriminatedUnion("kind", [
 export const studioWorkspace = z.strictObject({
   templateId: exactId,
   creativeBrief: atelierBriefSchema.optional(),
+  creativeByRing: z.record(ringId, atelierCreativeSchema).optional(),
   editing: z.strictObject({ draftId: exactId, revision: z.iso.datetime({ offset: true }) }).optional(),
   confirmedHandoff: z.partialRecord(z.enum(["material", "size", "gemstone", "package"]), z.string().max(8500)).optional(),
   active: ringId,
   rings: z.array(draftRing).min(1).max(2),
-}).refine(({ active, rings, editing, templateId }) =>
+}).refine(({ active, rings, editing, templateId, creativeByRing }) =>
   rings.some(({ id }) => id === active) && new Set(rings.map(({ id }) => id)).size === rings.length &&
+  Object.keys(creativeByRing ?? {}).every((key) => rings.some(({ id }) => id === key)) &&
   (!editing || (rings.length === 1 && rings[0].kind === "design" && rings[0].templateId === templateId)));
 const recordSchema = z.strictObject({
   version: z.literal(1), owner: ownerKey, updatedAt: z.int().positive(), workspace: studioWorkspace,
@@ -91,7 +94,8 @@ export function readStudioDraft(storage: StorageAccess, scope: StudioDraftScope,
 export function writeStudioDraft(storage: StorageAccess, scope: StudioDraftScope, workspace: StudioDraftWorkspace | undefined, now = Date.now(), keepSavedRings = false) {
   try {
     const key = studioDraftKey(scope);
-    if (!workspace || (!keepSavedRings && workspace.rings.every(({ kind }) => kind === "cart"))) {
+    if (!workspace || (!keepSavedRings && workspace.rings.every(({ kind }) => kind === "cart") &&
+        !workspace.creativeBrief && !Object.values(workspace.creativeByRing ?? {}).some(hasCreativeWork))) {
       storage.removeItem(key);
     } else {
       const record = recordSchema.parse({ version: 1, owner: scope.owner, workspace, updatedAt: now });
@@ -153,7 +157,7 @@ export function studioConfigurationKey(snapshot: StudioConfigurationSnapshot, co
 }
 
 export function studioWorkspaceKey(workspace: StudioDraftWorkspace) {
-  return JSON.stringify([workspace.editing ?? null, workspace.confirmedHandoff ?? null, workspace.creativeBrief ?? null, workspace.active, workspace.rings.map((ring) => ring.kind === "cart"
+  return JSON.stringify([workspace.editing ?? null, workspace.confirmedHandoff ?? null, workspace.creativeByRing ?? workspace.creativeBrief ?? null, workspace.active, workspace.rings.map((ring) => ring.kind === "cart"
     ? [ring.id, ring.draftId] : [ring.id, ring.templateId, ring.step, Boolean(ring.checkCart), studioConfigurationKey(ring.configuration)])]);
 }
 

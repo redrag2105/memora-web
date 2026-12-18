@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { Box, Maximize2, Minimize2 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
@@ -35,7 +35,7 @@ function PreviewMessage({ children, atelier }: { children: string; atelier?: boo
   return <p role="status" className={cn("absolute inset-0 grid place-items-center px-5 text-center text-sm", atelier ? "text-(--luminous-glacier)" : "text-shop-muted")}>{children}</p>;
 }
 
-export function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting }: {
+export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting }: {
   ringId: string;
   ring?: StudioRing;
   saved: boolean;
@@ -220,6 +220,7 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
     </div>
     <StudioPreviewCaption title={name} ready={ready && !photoMode} autoRotate={autoRotate} atelier={atelier} hideControls={Boolean(photoMode)}
       onView={(action) => setCommand({ action })} onOrbit={() => setAutoRotate((value) => !value)} sectionHeading={sectionHeading}>
+      {atelier && ready && !photoMode && <span className="block">{material ? "Configured catalog preview" : "Original preset"}</span>}
       {photoMode ? engraving ? "Catalog fitting · Engraving is shown in 3D View" : "Configured catalog fitting" : engravingAnchor === null ? "Base ring preview" : hint}
       {atelier && (!fittedSource || !calibration || !supportsOnModel(calibration)) && <span id="atelier-fitting-state" className="block">
         {fittedSource ? "On Model is unavailable for this ring." : "Fitting preview unavailable for this configuration."}
@@ -227,4 +228,4 @@ export function StudioProductStage({ ringId, ring, saved, savedPreview, name, ma
       </span>}
     </StudioPreviewCaption>
   </figure>;
-}
+});
