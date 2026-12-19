@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Luminous Atelier · Phase 02A
+
+- The tool strip now sits apart from ring identity. Configure uses the shared catalog controls, with an eligible-only Digital Memory section. Customize uses a single private composer, contextual choice controls and a compact way to reveal additional starters.
+- Inspiration stays separate from typed text. Saved notes retain their own image and inspiration references. Original autosave advances the saved snapshot only after storage succeeds. Catalog Review and custom brief review have distinct actions. [Implementation, state rules and verification](redesign/LUMINOUS_ATELIER_PHASE_02A.md)
+
 ## Luminous Atelier · Phase 02
 
 - Customize now uses a ring-scoped device conversation. Writing a draft keeps the catalog price and eligibility. Sending creates a local candidate request. Applying that request puts it into a separate custom review, while pending requests require explicit confirmation before a catalog purchase.

@@ -32,7 +32,7 @@ export function StudioCustomReview({ rings, onEdit }: {
     {rings.filter(({ applied }) => applied.length).map(({ id, name, applied }) => <article key={id} className="border-t border-ring-primary/12 pt-3">
       <h3 className="text-base font-semibold">{name}</h3>
       <ul className="mt-2 grid list-disc gap-1 pl-5 text-sm">{applied.map((message) => <li key={message.id} className="wrap-anywhere whitespace-pre-wrap">
-        {message.text}{message.size && <span className="block text-xs">MEMORA size {message.size}</span>}
+        {message.text}{message.size && message.text !== `Requested size: ${message.size}` && <span className="block text-xs">MEMORA size {message.size}</span>}
         {message.placement && <span className="block text-xs">Placement · {message.placement}</span>}
       </li>)}</ul>
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={() => onEdit(id)}>Edit this brief</button>
@@ -116,10 +116,10 @@ export function StudioReview({ rings, busy, onEdit }: {
 }
 
 export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, edit, quietBlocker, customQuote,
-  onReview, onRepair, onPrimary, onAdd }: {
+  pendingNotes, onReview, onRepair, onPrimary, onAdd, onRefine }: {
   step: PublicRingStudioStep; price?: number; total?: number; showTotal: boolean; updatingTotal?: boolean;
   progress?: StudioRingProgress; busy: boolean; blocker?: string; checkCart: boolean; actionLabel: string;
-  edit: boolean; quietBlocker?: boolean; customQuote?: string; onReview: () => void; onRepair?: () => void;
+  edit: boolean; quietBlocker?: boolean; customQuote?: string; pendingNotes?: boolean; onReview: () => void; onRepair?: () => void; onRefine?: () => void;
   onPrimary: () => void; onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const review = step === "ready";
@@ -130,9 +130,9 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   const error = review ? blocker : progress?.estimateError;
   const canPurchase = !blocker && !checkCart;
   return <section aria-label="Pricing and review" className="bg-white/65 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
-    {review && !edit && <LunarOfferNote placement="studio" />}
+    {review && !edit && !customQuote && <LunarOfferNote placement="studio" />}
     <div className="flex min-h-8 flex-wrap items-baseline justify-between gap-2">
-      <span className="text-xs font-semibold text-(--luminous-muted)">{customQuote ? "Estimated catalog price" : showTotal ? "Estimated total · both rings" : progress ? "Estimated price" : value !== undefined ? "Saved ring estimate" : "Estimated price"}</span>
+      <span className="text-xs font-semibold text-(--luminous-muted)">{customQuote ? "Original configuration estimate" : showTotal ? "Estimated total · both rings" : progress ? "Estimated price" : value !== undefined ? "Saved ring estimate" : "Estimated price"}</span>
       <strong aria-live="polite" className={cn("text-right tabular-nums", value === undefined ? "text-sm font-semibold"
         : "font-serif text-[1.75rem] leading-tight font-medium lining-nums")}>{status}</strong>
     </div>
@@ -142,13 +142,15 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={progress.retryEstimate}>Retry estimate</button>}
     <div className="mt-2.5 flex flex-wrap gap-2">
       {review && onAdd && canPurchase && <Button type="button" variant="customer-secondary" size="customer" disabled={busy} onClick={onAdd}>Add to bag</Button>}
-      {review && !canPurchase && onRepair && !checkCart && !quietBlocker
+      {review && customQuote && onRefine ? <Button type="button" variant="customer-primary" size="customer" className="min-w-0 flex-1"
+        onClick={onRefine}>Return to design notes</Button>
+        : review && !canPurchase && onRepair && !checkCart && !quietBlocker
         ? <Button type="button" variant="customer-primary" size="customer" className="min-w-0 flex-1" disabled={busy} onClick={onRepair}>Review selection</Button>
         : <Button type="button" variant="customer-primary" size="customer" className={cn("min-w-0 flex-1",
           review && !edit && "bg-(--luminous-purchase) enabled:hover:bg-(--luminous-purchase-hover)")}
           disabled={busy || (review && !canPurchase)} pending={busy && review} pendingLabel={edit ? "Saving changes…" : "Updating bag…"}
           aria-describedby={error && !checkCart ? "studio-action-reason" : undefined}
-          onClick={review ? onPrimary : onReview}>{review ? actionLabel : "Review design"}</Button>}
+          onClick={review ? onPrimary : onReview}>{review ? actionLabel : customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design"}</Button>}
     </div>
   </section>;
 }

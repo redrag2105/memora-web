@@ -1,17 +1,18 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { buttonVariants } from "@/components/ui/button";
 import { useDirtyNavigation } from "@/components/ui/use-dirty-navigation";
 import { emptyAtelierBrief } from "@/lib/catalog/atelier-brief";
-import { creativeRequests, recoverLegacyCreative, type AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
-import { listOriginalDesigns, readOriginalDesign, saveOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
-import { AtelierContext, AtelierPanel, AtelierShell, type AtelierMode } from "./atelier-shell";
+import { creativeRequests, recoverLegacyCreative, toggleAtelierInspiration, type AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
+import { hasOriginalDesignWork, originalDesignWorkKey, listOriginalDesigns, readOriginalDesign, saveOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
+import { AtelierContext, AtelierNewDesignDialog, AtelierPanel, AtelierShell, AtelierWorkspaceTabs, type AtelierMode } from "./atelier-shell";
 import { AtelierDesignBrief, EmptyAtelierCanvas, OriginalDesignLoading } from "./atelier-creative";
 import { AtelierConversation } from "./atelier-conversation";
+import { AtelierChoices } from "./atelier-choices";
 import { PresetMaterialSwatch } from "@/components/collection/product/preset-material-swatch";
 import productStyles from "@/components/collection/product/preset-product.module.css";
 import { StudioOwnerContext, useStudioOwner } from "./use-studio-owner";
@@ -80,12 +81,16 @@ function OriginalDraft({ id, owner }: { id: string; owner: string }) {
   const [error, setError] = useState("");
   const [mode, setMode] = useState<AtelierMode>("customize");
   const [leave, setLeave] = useState<LeaveIntent>();
+  const [newWorkspace, setNewWorkspace] = useState(false);
   const lastFocus = useRef<HTMLElement | null>(null);
-  const creative = draft.creative ?? recoverLegacyCreative(draft.brief);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved ?? initial);
+  const pauseSave = useRef(false);
+  const creative = useMemo(() => draft.creative ?? recoverLegacyCreative(draft.brief), [draft.creative, draft.brief]);
+  const hasWork = hasOriginalDesignWork(draft);
+  const workKey = originalDesignWorkKey(draft);
+  const dirty = workKey !== originalDesignWorkKey(saved ?? initial);
   const allowNavigation = useDirtyNavigation({
     dirty, unload: dirty, storefront: true,
-    onLeave(intent) { lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setLeave(intent); },
+    onLeave(intent) { pauseSave.current = true; lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setLeave(intent); },
   });
 
   useEffect(() => {
@@ -102,7 +107,7 @@ function OriginalDraft({ id, owner }: { id: string; owner: string }) {
   function save(snapshot = draft) {
     try {
       saveOriginalDesign(localStorage, owner, id, snapshot);
-      setSaved(snapshot);
+      setSaved(hasOriginalDesignWork(snapshot) ? snapshot : undefined);
       setError("");
       return true;
     } catch {
@@ -111,18 +116,20 @@ function OriginalDraft({ id, owner }: { id: string; owner: string }) {
     }
   }
 
+  const autosave = useEffectEvent(() => { if (!pauseSave.current && dirty) save(); });
   useEffect(() => {
-    if (!ready || !dirty) return;
-    const persist = () => { try { saveOriginalDesign(localStorage, owner, id, draft); } catch { /* Manual save reports storage errors. */ } };
+    if (!ready || !dirty || leave) return;
+    const persist = () => autosave();
+    const hide = () => { if (document.visibilityState === "hidden") persist(); };
     const timer = window.setTimeout(persist, 420);
     window.addEventListener("pagehide", persist);
-    document.addEventListener("visibilitychange", persist);
+    document.addEventListener("visibilitychange", hide);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("pagehide", persist);
-      document.removeEventListener("visibilitychange", persist);
+      document.removeEventListener("visibilitychange", hide);
     };
-  }, [ready, dirty, owner, id, draft]);
+  }, [ready, dirty, workKey, leave]);
 
   function changeCreative(update: (state: AtelierCreativeState) => AtelierCreativeState) {
     setDraft((current) => ({ ...current, brief: emptyAtelierBrief, creative: update(current.creative ?? recoverLegacyCreative(current.brief)) }));
@@ -135,6 +142,7 @@ function OriginalDraft({ id, owner }: { id: string; owner: string }) {
 
   function startAnother() {
     if (dirty && !save()) return;
+    setNewWorkspace(false);
     allowNavigation(() => router.push(newDesign()));
   }
 
@@ -142,18 +150,21 @@ function OriginalDraft({ id, owner }: { id: string; owner: string }) {
   const title = draft.title.trim() || "Untitled ring";
   const applied = creativeRequests(creative).applied;
   const status = error ? "Draft could not be saved" : saved ? "Device draft" : "Private draft";
-  return <AtelierShell origin="CREATE_FROM_SCRATCH" back={{ href: "/design", label: "Studio entry" }} header={{ status, onSave: () => save(), onNew: startAnother }}
-    context={<AtelierContext name={title} source="Original design" status={status} mode={mode} onMode={setMode} />}
-    overlays={<StudioLeaveDialog open={Boolean(leave)} mode="unfinished" busy={false} canSave={false} canKeepDraft error={error || undefined}
-      onClose={() => setLeave(undefined)} onCart={() => {}} onCheckCart={() => {}}
-      onDraft={() => { if (leave && save()) depart(leave); }} onDiscard={() => { if (leave) depart(leave); }}
-      restoreFocus={() => lastFocus.current?.focus({ preventScroll: true })} />}>
+  return <AtelierShell origin="CREATE_FROM_SCRATCH" back={{ href: "/design", label: "Studio entry" }}
+    header={{ status, onSave: () => save(), saveDisabled: !hasWork && !dirty, onNew: () => hasWork ? setNewWorkspace(true) : startAnother() }}
+    context={<AtelierContext name={title} source="Original design" status={status} />}
+    tools={<AtelierWorkspaceTabs mode={mode} onMode={setMode} />}
+    overlays={<><AtelierNewDesignDialog open={newWorkspace} onClose={() => setNewWorkspace(false)} onContinue={startAnother} />
+      <StudioLeaveDialog open={Boolean(leave)} mode="unfinished" busy={false} canSave={false} canKeepDraft error={error || undefined}
+        onClose={() => { pauseSave.current = false; setLeave(undefined); }} onCart={() => {}} onCheckCart={() => {}}
+        onDraft={() => { if (leave && save()) depart(leave); }} onDiscard={() => {
+          if (!leave) return;
+          setDraft(saved ?? initial);
+          depart(leave);
+        }} restoreFocus={() => lastFocus.current?.focus({ preventScroll: true })} /></>}>
     <div className="min-w-0">
-      <EmptyAtelierCanvas onInspire={(prompt) => {
-        changeCreative((state) => ({ ...state, topic: "inspiration", draft: [state.draft, prompt].filter(Boolean).join("\n").slice(0, 1200) }));
-        setMode("customize"); requestAnimationFrame(() => document.getElementById("atelier-prompt")?.focus());
-      }} />
-      <AtelierDesignBrief summary="Your design preferences" onEdit={() => setMode("configure")}
+      <EmptyAtelierCanvas selected={creative.inspiration} onInspire={(id) => changeCreative((state) => toggleAtelierInspiration(state, id))} />
+      <AtelierDesignBrief onEdit={() => { setMode("configure"); requestAnimationFrame(() => document.getElementById("studio-step-title")?.focus()); }}
         fields={[
           { label: "Shape", value: draft.profile }, { label: "Material", value: draft.material }, { label: "Gemstone", value: draft.gemstone },
           { label: "Ring size", value: draft.size }, { label: "Finish", value: draft.finish }, { label: "Personalization", value: draft.personalization },
@@ -169,14 +180,9 @@ function OriginalDraft({ id, owner }: { id: string; owner: string }) {
         return true;
       }} />
       <AtelierPanel mode="configure" title="Shape your brief" hidden={mode !== "configure"} editorial>
-        <p className="mb-4 text-sm text-(--luminous-muted)">These preferences are part of your brief. Compatibility is confirmed during design review.</p>
-        <div className="grid gap-x-4 gap-y-4 min-[450px]:grid-cols-2">
-          <label className="grid gap-1.5 text-sm font-semibold">Design title<input className={preferenceInput} value={draft.title} maxLength={90}
-            onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></label>
-          <label className="grid gap-1.5 text-sm font-semibold">Size preference<input className={preferenceInput} value={draft.size ?? ""} maxLength={32}
-            placeholder="Not decided" onChange={(event) => setDraft({ ...draft, size: event.target.value })} />
-            <Link className="text-xs underline underline-offset-4" href="/sizing">Size guide</Link></label>
-          <fieldset className={`min-w-0 min-[450px]:col-span-2 ${productStyles.controlTokens}`}><legend className="mb-1.5 text-sm font-semibold">Material preference</legend>
+        <p className="mb-6 text-sm text-(--luminous-muted)">Choose preferences for your design brief. The atelier checks feasibility during review.</p>
+        <div className="grid gap-6 divide-y divide-ring-primary/10 [&>div]:pt-4">
+          <fieldset className={`min-w-0 ${productStyles.controlTokens}`}><legend className="mb-2 text-sm font-semibold">Material preference</legend>
             <div className={productStyles.swatches}>
               {draft.material && !metals.some(({ label }) => label === draft.material) && <p className="w-full text-sm">From your brief · {draft.material}</p>}
               {metals.map(({ label, code }) => <button type="button" key={label} aria-pressed={draft.material === label}
@@ -184,24 +190,29 @@ function OriginalDraft({ id, owner }: { id: string; owner: string }) {
             </div>
             <button type="button" className="min-h-11 px-2 text-xs underline" aria-pressed={!draft.material} onClick={() => setDraft({ ...draft, material: "" })}>Help me choose</button>
           </fieldset>
+          <div><label className="grid gap-2 text-sm font-semibold">Size preference<input className={preferenceInput} value={draft.size ?? ""} maxLength={32}
+            placeholder="Not decided" onChange={(event) => setDraft({ ...draft, size: event.target.value })} /></label>
+            <Link className="inline-flex min-h-11 items-center text-sm underline underline-offset-4" href="/sizing">Size guide</Link></div>
           {(Object.keys(preferences) as (keyof typeof preferences)[]).map((key) => {
             const { label, choices } = preferences[key];
             const value = draft[key] ?? "";
-            return <label key={key} className="grid gap-1.5 text-sm font-semibold">{label}
-              <select className={preferenceInput} value={value} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}>
-                <option value="">Not decided</option>
-                {value && !choices.some((choice) => choice === value) && <option>{value}</option>}
-                {choices.map((choice) => <option key={choice}>{choice}</option>)}
-              </select>
-            </label>;
+            const options = value && !choices.some((choice) => choice === value) ? [...choices, value] : choices;
+            return <div key={key}><AtelierChoices label={label} value={value}
+              choices={[...options.map((item) => ({ label: item, value: item })), { label: "Not decided", value: "" }]}
+              onChange={(next) => setDraft({ ...draft, [key]: next })} /></div>;
           })}
+          <div><details><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Design title <span className="ml-2 text-xs font-normal text-shop-muted">Optional</span></summary>
+            <input aria-label="Design title" className={preferenceInput} value={draft.title} maxLength={90}
+              onChange={(event) => setDraft({ ...draft, title: event.target.value })} /></details></div>
         </div>
       </AtelierPanel>
-      <section aria-label="Pricing" className="rounded-xl border border-ring-primary/12 bg-white/72 p-4">
-        <p className="text-sm font-bold">Quotation required</p>
-        <p className="mt-1 text-sm text-(--luminous-muted)">An estimate is available after a design has been reviewed.</p>
-        <button type="button" className={buttonVariants({ variant:"customer-secondary", size:"customer", className:"mt-3" })} onClick={() => save()}>Save draft</button>
-      </section>
+      {hasWork && <section aria-label="Original design actions" className="flex flex-wrap items-center justify-between gap-2 border-t border-ring-primary/15 px-4 py-3">
+        <p className="text-sm text-(--luminous-muted)">Original designs need a separate atelier quotation.</p>
+        <button type="button" className={buttonVariants({ variant: "customer-secondary", size: "customer" })} onClick={() => {
+          const brief = document.querySelector<HTMLDetailsElement>("#atelier-design-brief");
+          if (brief) { brief.open = true; brief.querySelector("summary")?.focus(); }
+        }}>Review brief</button>
+      </section>}
     </div>
   </AtelierShell>;
 }

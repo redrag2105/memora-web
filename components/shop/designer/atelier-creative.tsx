@@ -5,6 +5,7 @@ import { ChevronDown, LockKeyhole } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AtelierPanel, AtelierShell, previewFrame } from "./atelier-shell";
+import { atelierInspiration, type AtelierInspirationId } from "@/lib/catalog/atelier-creative-state";
 
 export function LockedPresetReference({ name, photos }: { name: string; photos: readonly string[] }) {
   const [missing, setMissing] = useState<string[]>([]);
@@ -45,7 +46,7 @@ export function AtelierDesignBrief({ summary, highlights, fields, onEdit }: {
         </button> : <div className="min-h-11 px-1.5 py-1"><span className="block text-xs text-(--luminous-muted)">{label}</span><span className="block wrap-anywhere text-sm font-bold">{value || "Unspecified"}</span></div>}</dd>
       </div>)}
     </dl>}
-    <details className="group/brief min-w-0 rounded-xl border border-ring-primary/12 bg-white/64">
+    <details id="atelier-design-brief" className="group/brief min-w-0 rounded-xl border border-ring-primary/12 bg-white/64">
     <summary className="flex min-h-13 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
       <span><span className="block text-sm font-bold">Design brief</span>{summary && <span className="mt-0.5 block text-xs text-(--luminous-muted)">{summary}</span>}</span>
       <ChevronDown size={17} className="shrink-0 transition-transform group-open/brief:rotate-180 motion-reduce:transition-none" aria-hidden />
@@ -64,24 +65,21 @@ export function AtelierDesignBrief({ summary, highlights, fields, onEdit }: {
   </div>;
 }
 
-const inspirations = [
-  { name: "Soft curves", image: "rose-bypass", prompt: "I’m drawn to a soft, asymmetric silhouette with a gentle curve." },
-  { name: "Sculptural signet", image: "yellow-signet", prompt: "I’d like a sculptural signet with a bold face and a softly rounded edge." },
-  { name: "Quiet geometry", image: "white-bar", prompt: "I’m drawn to a clean, linear profile with a restrained finish." },
-];
-
-export function EmptyAtelierCanvas({ onInspire }: { onInspire?: (prompt: string) => void }) {
+export function EmptyAtelierCanvas({ selected = [], onInspire }: { selected?: readonly AtelierInspirationId[]; onInspire?: (id: AtelierInspirationId) => void }) {
   return <figure aria-label="Design Canvas" className={previewFrame}>
     <figcaption className="px-4 pt-4 sm:px-6 sm:pt-6"><h2 className="text-2xl font-medium sm:text-3xl" data-atelier-editorial>Your inspiration canvas</h2>
-      <p className="mt-1 text-sm text-(--luminous-glacier)">Catalog examples to start a brief. Choose a direction to add it to your prompt.</p></figcaption>
-    <ul className="grid grid-cols-3 gap-1.5 px-3 pt-2 pb-4 sm:gap-3 sm:p-6">{inspirations.map(({ name, image, prompt }) =>
+      <p className="mt-1 text-sm text-(--luminous-glacier)">Choose catalog examples to reference in your next note.</p></figcaption>
+    <ul className="grid grid-cols-3 gap-1.5 px-3 pt-2 pb-4 sm:gap-3 sm:p-6">{(Object.keys(atelierInspiration) as AtelierInspirationId[]).map((id) => {
+      const { name, image } = atelierInspiration[id];
+      return (
       <li key={image} className="min-w-0 rounded-xl bg-white/5">
-        <button type="button" disabled={!onInspire} onClick={() => onInspire?.(prompt)}
-          className="h-full w-full rounded-xl pb-2 text-xs font-semibold transition-colors hover:bg-white/12 motion-reduce:transition-none sm:text-sm">
+        <button type="button" disabled={!onInspire} onClick={() => onInspire?.(id)} aria-pressed={selected.includes(id)}
+          className="h-full w-full rounded-xl border border-transparent pb-2 text-xs font-semibold transition-colors hover:bg-white/12 aria-pressed:border-(--luminous-solid-gold) aria-pressed:bg-white/12 motion-reduce:transition-none sm:text-sm">
           <Image src={`/showcase/atelier/${image}.webp`} alt="" width={360} height={360} unoptimized className="aspect-square w-full object-contain" />
-          <span className="block px-1">{name}</span>
+          <span className="block px-1">{name}{selected.includes(id) && <span aria-hidden> ✓</span>}</span>
         </button>
-      </li>)}</ul>
+      </li>);
+    })}</ul>
   </figure>;
 }
 

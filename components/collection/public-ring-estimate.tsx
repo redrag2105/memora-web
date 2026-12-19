@@ -5,7 +5,7 @@ import { PresetSizeWheel } from "./product/preset-size-wheel";
 import { PresetMaterialSwatch } from "./product/preset-material-swatch";
 import productStyles from "./product/preset-product.module.css";
 import { PublishedGemstonePanel, type StudioGemstoneCategory } from "@/components/shop/designer/panels/published-gemstone-panel";
-import { PublishedPersonalizationPanel } from "@/components/shop/designer/panels/published-options";
+import { PublishedMemoryPanel, PublishedPersonalizationPanel } from "@/components/shop/designer/panels/published-options";
 
 import { isStudioSize, studioSizeNumber } from "@/lib/catalog/studio-size";
 import { studioGemstonePositions } from "@/lib/catalog/studio-gemstones";
@@ -291,7 +291,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
           const selected = packages.find((item) => bioByPackage[item] === bio);
           if (selected) setPackage(selected);
         }}
-        memory={includeMemory} onMemory={setIncludeMemory} legacyCare={includeCarePlan ? retailCarePlanLabel : undefined} />;
+        legacyCare={includeCarePlan ? retailCarePlanLabel : undefined} />;
     }
   }
   if (step === "ready") return null;
@@ -305,9 +305,9 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
       ["size", "Ring size", undefined],
       ["gemstone", "Gemstone", undefined],
       ["package", "Personalization", undefined],
-    ] as const).map(([tool, title, summary]) => <section key={tool} className="scroll-mt-4 py-4 first:pt-0" aria-label={title}>
+    ] as const).map(([tool, title, summary]) => <section key={tool} className="scroll-mt-4 py-6 first:pt-0" aria-label={title}>
       {tool !== "size" && <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id={`studio-field-${tool}`} tabIndex={-1} className="text-sm font-bold">{title}</h3>
+        <h3 id={`studio-field-${tool}`} tabIndex={-1} className="text-base font-bold">{title}</h3>
         {summary && <span className="text-xs text-shop-muted">{summary}</span>}
       </div>}
       {field(tool)}
@@ -316,5 +316,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
         {tool === "gemstone" ? "Explore custom stone placement" : tool === "package" ? "Explore text engraving" : "Request a custom size"}
       </button>}
     </section>)}
+    {packageAvailable && (personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE") &&
+      <PublishedMemoryPanel value={includeMemory} onChange={setIncludeMemory} />}
   </div>;
 }

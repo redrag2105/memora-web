@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { atelierBriefSchema } from "./atelier-brief.ts";
-import { atelierCreativeSchema } from "./atelier-creative-state.ts";
+import { atelierCreativeSchema, hasCreativeWork, recoverLegacyCreative } from "./atelier-creative-state.ts";
 import { studioDraftLifetime } from "./studio-draft.ts";
 
 export const originalDesignId = z.uuid();
@@ -24,6 +24,20 @@ export type OriginalDesignDraft = z.infer<typeof originalDraft>;
 type OriginalDesignRecord = z.infer<typeof originalRecord>;
 const prefix = (owner: string) => `memora:studio-draft:${owner}:original:`;
 
+export function hasOriginalDesignWork(draft: OriginalDesignDraft) {
+  const { brief, creative, ...preferences } = draft;
+  return Object.values(preferences).some((value) => value?.trim()) || hasCreativeWork(creative ?? recoverLegacyCreative(brief));
+}
+
+export function originalDesignWorkKey(draft: OriginalDesignDraft) {
+  const { brief, creative, ...preferences } = draft;
+  const state = creative ?? recoverLegacyCreative(brief);
+  const fields = Object.entries(preferences).filter(([, value]) => value?.trim()).sort(([a], [b]) => a.localeCompare(b));
+  const { topic, ...work } = state;
+  void topic;
+  return JSON.stringify([fields, hasCreativeWork(state) ? work : null]);
+}
+
 export function readOriginalDesign(storage: Storage, owner: string, id: string, now = Date.now()) {
   const key = prefix(owner) + id;
   const raw = storage.getItem(key);
@@ -37,7 +51,9 @@ export function readOriginalDesign(storage: Storage, owner: string, id: string, 
 
 export function saveOriginalDesign(storage: Storage, owner: string, id: string, draft: OriginalDesignDraft, now = Date.now()) {
   const record = originalRecord.parse({ version: 1, origin: "CREATE_FROM_SCRATCH", id, owner, updatedAt: now, draft });
-  storage.setItem(prefix(owner) + id, JSON.stringify(record));
+  const key = prefix(owner) + id;
+  if (hasOriginalDesignWork(draft)) storage.setItem(key, JSON.stringify(record));
+  else storage.removeItem(key);
 }
 
 export function listOriginalDesigns(storage: Storage, owner: string) {
@@ -47,7 +63,7 @@ export function listOriginalDesigns(storage: Storage, owner: string) {
     const key = storage.key(index);
     if (!key?.startsWith(ownerPrefix)) continue;
     const record = readOriginalDesign(storage, owner, key.slice(ownerPrefix.length));
-    if (record) result.push(record);
+    if (record && hasOriginalDesignWork(record.draft)) result.push(record);
   }
   return result.sort((a, b) => b.updatedAt - a.updatedAt);
 }

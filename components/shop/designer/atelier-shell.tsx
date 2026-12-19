@@ -5,6 +5,7 @@ import { useRef, type ReactNode, type Ref } from "react";
 import { ArrowLeft, CircleCheck, Ellipsis, Plus, Save, ShoppingBag, Sparkles, SwatchBook } from "lucide-react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,10 +13,10 @@ import { cn } from "@/lib/utils";
 
 const shell = "min-h-dvh bg-(--luminous-porcelain) text-(--luminous-ocean) [font-family:var(--luminous-sans)] [&_button]:font-inherit [&_:is(h1,h2,h3):not([data-atelier-editorial])]:[font-family:var(--luminous-sans)] [&_[data-atelier-editorial]]:[font-family:var(--luminous-emphasis)]";
 const inset = "mx-auto w-full max-w-[106rem] px-4 sm:px-7 xl:px-9";
-const grid = "grid min-w-0 items-start gap-4 pb-8 md:gap-5 md:grid-cols-[minmax(0,1.46fr)_minmax(19rem,1fr)]";
+const grid = "grid min-w-0 items-start gap-5 pb-8 md:gap-6 md:grid-cols-[minmax(0,1.33fr)_minmax(19rem,1fr)]";
 const control = "inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current motion-reduce:transition-none";
 export const previewFrame = "relative isolate min-w-0 overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_48%_44%,color-mix(in_srgb,var(--luminous-glacier)_38%,var(--luminous-ocean))_0%,var(--luminous-ocean)_56%,var(--luminous-midnight)_100%)] text-(--luminous-porcelain)";
-export const previewCanvas = "relative h-[clamp(15rem,65vw,23rem)] min-w-0 md:h-[clamp(22rem,calc(100dvh-18rem),35rem)]";
+export const previewCanvas = "relative aspect-[4/3] min-h-60 max-h-[35rem] min-w-0";
 
 export type AtelierHeaderActions = { status?: string; onSave?: () => void; onNew?: () => void; busy?: boolean; saveDisabled?: boolean };
 
@@ -49,7 +50,7 @@ function AtelierHeader({ back, cart, cartRef, count = 0, status, onSave, onNew, 
       </Link>}
       {onNew && <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label="Design actions" disabled={busy} className={control}><Ellipsis size={19} aria-hidden /></button>
+          <button type="button" data-atelier-design-actions aria-label="Design actions" disabled={busy} className={control}><Ellipsis size={19} aria-hidden /></button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end"><DropdownMenuItem className="min-h-11" onSelect={onNew}>
           <Plus size={15} aria-hidden /> Start a new design
@@ -63,17 +64,16 @@ function AtelierHeader({ back, cart, cartRef, count = 0, status, onSave, onNew, 
 type Ring = { id: string; name: string; status: string; saved: boolean };
 export type AtelierMode = "configure" | "customize";
 
-export function AtelierContext({ name, collection, source, status, rings = [], activeId, disabled, onSwitch, onAdd, onRemove, mode, onMode }: {
+export function AtelierContext({ name, collection, source, status, rings = [], activeId, disabled, onSwitch, onAdd, onRemove }: {
   name: string; collection?: string; source?: string; status?: string; rings?: Ring[]; activeId?: string;
   disabled?: boolean; onSwitch?: (id: string) => void; onAdd?: () => void; onRemove?: (id: string) => void;
-  mode?: AtelierMode; onMode?: (mode: AtelierMode) => void;
 }) {
   const [title, ...edition] = name.split(/\s+[-–—]\s+/);
   const removing = useRef(false);
   return <div className="flex min-w-0 flex-col gap-3 border-b border-(--luminous-ocean)/13 py-4 sm:flex-row sm:items-end sm:justify-between sm:py-5">
     <div className="min-w-0">
       {(collection || source) && <p className="mb-1 text-xs font-semibold text-(--luminous-muted)">{[collection, source].filter(Boolean).join(" · ")}</p>}
-      <h1 className="wrap-anywhere text-[clamp(1.35rem,2.5vw,2rem)] leading-tight font-bold tracking-tight">{title}
+      <h1 className="wrap-anywhere text-[clamp(1.35rem,2.5vw,1.875rem)] leading-tight font-bold tracking-tight">{title}
         {!!edition.length && <span className="mt-0.5 block text-[.72em] leading-tight font-medium italic tracking-normal [font-family:var(--luminous-emphasis)] sm:ml-3 sm:inline">{edition.join(" – ")}</span>}
       </h1>
       <p aria-live="polite" className={cn("text-xs text-(--luminous-muted) xl:sr-only", status && "mt-1")}>{status}</p>
@@ -96,7 +96,13 @@ export function AtelierContext({ name, collection, source, status, rings = [], a
         </DropdownMenuContent>
       </DropdownMenu>}
     </div>}
-    {mode && onMode && <div role="tablist" aria-label="Design workspace" className="relative isolate grid w-full grid-cols-2 rounded-xl border border-ring-primary/12 bg-white/65 p-1 sm:w-auto">
+    </div>
+  </div>;
+}
+
+export function AtelierWorkspaceTabs({ mode, onMode }: { mode: AtelierMode; onMode: (mode: AtelierMode) => void }) {
+  return <div className="border-b border-ring-primary/12 py-3" aria-label="Workspace tools">
+    <div role="tablist" aria-label="Design workspace" className="relative isolate grid w-full max-w-96 grid-cols-2 rounded-xl border border-ring-primary/12 bg-white/65 p-1">
       <span aria-hidden className={cn("pointer-events-none absolute inset-y-1 left-1 -z-10 w-[calc(50%-0.25rem)] rounded-lg bg-(--luminous-ocean) transition-transform duration-200 ease-(--luminous-ease) motion-reduce:transition-none",
         mode === "customize" && "translate-x-full")} />
       {(["configure", "customize"] as const).map((value) => {
@@ -115,9 +121,23 @@ export function AtelierContext({ name, collection, source, status, rings = [], a
           {value === "configure" ? "Configure" : "Customize"}
         </button>;
       })}
-    </div>}
     </div>
   </div>;
+}
+
+export function AtelierNewDesignDialog({ open, onClose, onContinue }: { open: boolean; onClose: () => void; onContinue: () => void }) {
+  return <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+    <DialogContent appearance="customer" onCloseAutoFocus={(event) => {
+      event.preventDefault(); document.querySelector<HTMLElement>("[data-atelier-design-actions]")?.focus();
+    }}>
+      <DialogTitle>Start a new design?</DialogTitle>
+      <DialogDescription>Keep this design on this device and return to it from its current page. Your new design starts with a fresh brief.</DialogDescription>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="customer-secondary" size="customer" onClick={onClose}>Stay here</Button>
+        <Button type="button" variant="customer-primary" size="customer" onClick={onContinue}>Keep draft and start new</Button>
+      </div>
+    </DialogContent>
+  </Dialog>;
 }
 
 export function AtelierPanel({ title, headingId = "studio-step-title", children, actions, hidden, mode, editorial }: {
@@ -125,9 +145,9 @@ export function AtelierPanel({ title, headingId = "studio-step-title", children,
 }) {
   return <section id={mode ? `atelier-panel-${mode}` : undefined} role={mode ? "tabpanel" : undefined}
     aria-labelledby={mode ? `atelier-mode-${mode}` : headingId} hidden={hidden}
-    className="min-w-0 overflow-hidden rounded-2xl border border-(--luminous-ocean)/12 bg-white/72">
+    className="min-w-0 rounded-2xl bg-white/55">
     <h2 id={headingId} tabIndex={-1} data-atelier-editorial={editorial || undefined}
-      className={cn("px-4 pt-5 pb-3 sm:px-5", editorial ? "text-3xl font-medium leading-tight sm:text-4xl" : "text-xl font-bold tracking-tight sm:text-[1.38rem]")}>
+      className={cn("px-4 pt-5 pb-4 sm:px-5", editorial ? "text-[1.75rem] font-medium leading-tight sm:text-[2.125rem]" : "text-lg font-bold tracking-tight")}>
       {title}
     </h2>
     <div className="min-w-0 flex-1 px-4 pb-5 sm:px-5">{children}</div>
@@ -135,14 +155,15 @@ export function AtelierPanel({ title, headingId = "studio-step-title", children,
   </section>;
 }
 
-export function AtelierShell({ back, cart, cartRef, count, header, context, children, overlays, loading, origin }: {
+export function AtelierShell({ back, cart, cartRef, count, header, context, tools, children, overlays, loading, origin }: {
   back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; count?: number; header?: AtelierHeaderActions;
-  context: ReactNode; children: ReactNode; overlays?: ReactNode; loading?: boolean; origin?: "PRESET_REFINEMENT" | "CREATE_FROM_SCRATCH";
+  context: ReactNode; tools?: ReactNode; children: ReactNode; overlays?: ReactNode; loading?: boolean; origin?: "PRESET_REFINEMENT" | "CREATE_FROM_SCRATCH";
 }) {
   return <main data-luminous-atelier="" data-design-origin={origin} data-catalog-loading={loading ? "studio" : undefined} className={shell}>
     <AtelierHeader back={back} cart={cart} cartRef={cartRef} count={count} {...header} />
     <div className={inset}>
       {context}
+      {tools}
       <div className={cn(grid, "mt-4 md:mt-5")}>{children}</div>
     </div>
     {overlays}

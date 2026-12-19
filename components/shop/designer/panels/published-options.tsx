@@ -45,13 +45,11 @@ function EngravingSelector({ preview, styles, selected, select, retry, useDefaul
   </section>;
 }
 
-export function PublishedPersonalizationPanel({ value, allowed, prices, onPackage, memory, onMemory, legacyCare, retryPrices, engraving }: {
+export function PublishedPersonalizationPanel({ value, allowed, prices, onPackage, legacyCare, retryPrices, engraving }: {
   value?: BioOption;
   allowed: BioOption[];
   prices: Partial<Record<BioOption, string>>;
   onPackage: (value: BioOption) => void;
-  memory: boolean;
-  onMemory: (value: boolean) => void;
   legacyCare?: string;
   retryPrices?: () => void;
   engraving?: EngravingSelectorProps;
@@ -73,17 +71,18 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
       <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-semibold">Illustrative engraving styles</summary>
       <EngravingSelector {...engraving} />
     </details>}
-    {(value === "fingerprint" || value === "soundwave") && <>
-      <section aria-label="Included benefits" className="border-b border-ring-primary/15 px-2 pb-2">
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-          <input type="checkbox" className="size-4 shrink-0 cursor-pointer accent-ring-primary" checked={memory}
-            onChange={(event) => onMemory(event.currentTarget.checked)} />
-          <span className="min-w-0 flex-1 font-medium">Digital Memory and WebAR</span>
-          <span className={priceRail}>Included</span>
-        </label>
-        <div className="flex flex-wrap gap-x-3 pl-7"><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
-      </section>
-    </>}
     {legacyCare && <p className="text-sm text-shop-muted">Saved cart benefit · {legacyCare}</p>}
   </div>;
+}
+
+export function PublishedMemoryPanel({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
+  return <section aria-labelledby="studio-digital-memory" className="py-6">
+    <h3 id="studio-digital-memory" className="text-base font-bold">Digital Memory</h3>
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+      <input type="checkbox" className="size-4 shrink-0 cursor-pointer accent-ring-primary" checked={value}
+        onChange={(event) => onChange(event.currentTarget.checked)} />
+      <span className="min-w-0 flex-1 font-medium">Include Digital Memory and WebAR</span><span className={priceRail}>Included</span>
+    </label>
+    <div className="flex flex-wrap gap-x-3 pl-7"><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
+  </section>;
 }
