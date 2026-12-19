@@ -273,7 +273,7 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
           <span className={styles.modelCaption}>{still && gemstones.length ? `${label} · model-supported stones` : label}</span>
           <span className={styles.enlarge}><Maximize2 size={17} aria-hidden /></span>
         </button></DialogTrigger>
-        <DialogContent appearance="customer" className="!max-w-[min(900px,calc(100vw-2rem))] p-4 sm:p-8" aria-describedby={undefined}>
+        <DialogContent appearance="luminous" layout="media" className="p-4 sm:p-8 sm:max-w-[56.25rem]" aria-describedby={undefined}>
           <DialogTitle>{name}</DialogTitle>
           <div className="relative h-[min(74dvh,740px)]"><Image src={photo} alt={`${name} ${label.toLowerCase()}`} fill unoptimized={Boolean(still)}
             sizes="(min-width: 960px) 840px, 90vw" className="object-contain" /></div>

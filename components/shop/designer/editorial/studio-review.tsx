@@ -146,8 +146,7 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
         onClick={onRefine}>Return to design notes</Button>
         : review && !canPurchase && onRepair && !checkCart && !quietBlocker
         ? <Button type="button" variant="customer-primary" size="customer" className="min-w-0 flex-1" disabled={busy} onClick={onRepair}>Review selection</Button>
-        : <Button type="button" variant="customer-primary" size="customer" className={cn("min-w-0 flex-1",
-          review && !edit && "bg-(--luminous-purchase) enabled:hover:bg-(--luminous-purchase-hover)")}
+        : <Button type="button" variant={review && !edit ? "customer-purchase" : "customer-primary"} size="customer" className="min-w-0 flex-1"
           disabled={busy || (review && !canPurchase)} pending={busy && review} pendingLabel={edit ? "Saving changes…" : "Updating bag…"}
           aria-describedby={error && !checkCart ? "studio-action-reason" : undefined}
           onClick={review ? onPrimary : onReview}>{review ? actionLabel : customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design"}</Button>}

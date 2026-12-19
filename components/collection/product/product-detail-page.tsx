@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowUpRight, AudioLines, Check, ChevronRight, CircleAlert, CircleSlash2, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Sparkles, Truck } from "lucide-react";
+import { ArrowUpRight, AudioLines, ChevronRight, CircleAlert, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Sparkles, Truck } from "lucide-react";
 import { Collapsible } from "radix-ui";
 import { toast } from "sonner";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
@@ -17,7 +17,9 @@ import { addStudioCartRings } from "@/components/shop/designer/studio-cart-add";
 import { accountSignInHref } from "@/lib/account-destination";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
-import { gemstoneSwatchColor, type GemstonePreview } from "@/lib/catalog/gemstone-preview";
+import type { GemstonePreview } from "@/lib/catalog/gemstone-preview";
+import { StoneSwatch } from "./gemstone-swatch";
+import { DigitalMemoryBenefit } from "./digital-memory-benefit";
 import { estimateFirstDeposit } from "@/lib/catalog/cart-checkout-quote";
 import type { GemstoneChoice } from "@/lib/catalog/gemstone-selection";
 import { publicRingPackageNames, publicRingTemplateIdSchema, type PublicCatalogMaterial, type PublicRingPackage } from "@/lib/catalog/public-catalog";
@@ -110,15 +112,15 @@ function StoneChoice({ position, variantId, templateId, stone, stones, slotType,
       <span id={labelId} className={styles.stoneLabel}>{setting}{required ? " · Required" : ""}</span>
       <span>{chosen?.name ?? (cert ? "Certified gemstone" : stone ? undefined : required ? "Choose a gemstone" : "No gemstone")}</span>
     </div>
-    {noOptions ? <p className={styles.muted}>No compatible gemstones for this setting and metal.</p>
-      : <div className={styles.gemSwatches} role="radiogroup" aria-labelledby={labelId} aria-required={required || undefined}
+    {noOptions && <p className={styles.muted}>No compatible gemstones for this setting and metal.</p>}
+    {(!noOptions || !required) && <div className={styles.gemSwatches} role="radiogroup" aria-labelledby={labelId} aria-required={required || undefined}
         aria-invalid={Boolean(issue) || undefined} aria-describedby={issueId}>
         {!required && <StoneSwatch group={labelId} name="No gemstone" selected={!stone} issueId={issueId} onSelect={() => onChoose(slotNumber)} />}
         {standard.map(({ optionId, name, shape, color, inStock }) => <StoneSwatch key={optionId} group={labelId}
           name={name} shape={shape} color={color} unavailable={inStock === false} selected={!cert && stone?.optionId === optionId} issueId={issueId}
           onSelect={() => onChoose(slotNumber, { optionId, slotNumber })} />)}
         {cert && <StoneSwatch group={labelId} name={chosen?.name ?? "Certified gemstone"} shape={chosen?.shape} issueId={issueId}
-          color={chosen?.color} selected onSelect={() => setCertifiedOpen(true)} />}
+          color={chosen?.color} selected onSelect={() => setCertifiedOpen(true)} onReselect={() => setCertifiedOpen(true)} />}
       </div>}
     {stone && quotedFee !== undefined && <p className={styles.stoneFee}>Selected stone · +{formatVND(quotedFee)}</p>}
     {standard.length > 0 && !certified.length && standard.every(({ inStock }) => inStock === false) &&
@@ -139,24 +141,6 @@ function StoneChoice({ position, variantId, templateId, stone, stones, slotType,
     </div>}
     {issue && <p id={issueId} className={styles.fieldError} role="status"><CircleAlert size={14} aria-hidden />{issue}</p>}
   </div>;
-}
-
-function StoneSwatch({ group, name, shape, color, selected, unavailable, issueId, onSelect }: {
-  group: string; name: string; shape?: string; color?: string; selected: boolean; unavailable?: boolean; issueId?: string; onSelect: () => void;
-}) {
-  const noStone = name === "No gemstone";
-  const swatch = gemstoneSwatchColor(color);
-  return <label className={styles.gemSwatch}>
-    <input type="radio" className="sr-only" name={group} checked={selected} disabled={unavailable} aria-label={name}
-      data-pdp-validation-control="" aria-describedby={issueId} onChange={onSelect} />
-    <span aria-hidden className={styles.gemWell}>
-      {noStone ? <CircleSlash2 size={16} strokeWidth={1.4} /> : <span className={styles.gemFacet} data-shape={shape}
-        style={{ "--gem-color": swatch ?? "#acb8c4" } as CSSProperties} />}
-      {selected && <Check className={styles.gemChecked} size={13} />}
-    </span>
-    <span>{name}</span>
-    {(shape || unavailable) && <small>{unavailable ? "Out of stock" : shape?.toLowerCase().replaceAll("_", " ")}</small>}
-  </label>;
 }
 
 export function ProductDetailPage({ slide, product, siblings, model, catalog, preferredMaterial, lifetimeCarePublished, contact }: {
@@ -638,12 +622,10 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
             </fieldset>
             <Collapsible.Root open={memoryEligible} className="contents">
               <Collapsible.Content id={`${id}-memory-benefits`} className={styles.memoryReveal} inert={!memoryEligible}>
-                <section className={styles.memoryOffer} aria-labelledby={`${id}-memory`}>
-                  <h3 id={`${id}-memory`}>More than an engraving</h3>
+                <DigitalMemoryBenefit variant="compact" selected={memoryEnabled}
+                  onChange={(value) => remember({ ...configuration, memoryEnabled: value })}>
                   <MemoryDiscoveryDrawer onOpenChange={setMemoryOpen} />
-                  <label><input type="checkbox" checked={memoryEnabled} onChange={({ currentTarget }) =>
-                    remember({ ...configuration, memoryEnabled: currentTarget.checked })} /> Add Digital Memory at no extra cost</label>
-                </section>
+                </DigitalMemoryBenefit>
               </Collapsible.Content>
             </Collapsible.Root>
           </section>}

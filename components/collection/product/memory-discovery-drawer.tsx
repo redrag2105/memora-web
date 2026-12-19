@@ -12,9 +12,8 @@ import { createDrawerMemoryOpening } from "@/components/showcase/digital-memory/
 import { EnvelopeScene } from "@/components/showcase/digital-memory/envelope-scene";
 import { envelopeArtboard, envelopeFor, prepareEnvelope } from "@/components/showcase/digital-memory/envelope-registry";
 import { memoryArchiveEntries, type MemoryArchiveEntry } from "@/components/showcase/memory-archive-data";
-import { memoryKitThumbnail } from "@/lib/memory-kit";
 import styles from "./memory-discovery-drawer.module.css";
-import productStyles from "./preset-product.module.css";
+import { BenefitPreviewButton, benefitPreviewGrid } from "./digital-memory-benefit";
 
 const views = ["Experience", "Templates", "WebAR"] as const;
 type DiscoveryView = typeof views[number];
@@ -174,21 +173,11 @@ export function MemoryDiscoveryDrawer({ onOpenChange }: { onOpenChange: (open: b
   }
 
   return <Dialog open={open} onOpenChange={(next) => { setOpen(next); onOpenChange(next); }}>
-    <div className={productStyles.memoryCards}>
-      <article>
-        <Image src={memoryKitThumbnail({ id: "sweet-ribbon", version: 1 })} width={64} height={84} alt="" unoptimized />
-        <div><h4>Digital Memory</h4><p>A photo and message, kept with your ring.</p>
-          <button type="button" className={productStyles.textAction} aria-haspopup="dialog"
-            onClick={(event) => openFrom("Templates", event.currentTarget)}>Explore templates</button></div>
-      </article>
-      <article>
-        <Image src="/showcase/memory-lens/promo-poster.webp" width={64} height={84} alt="" unoptimized />
-        <div><h4>Web AR</h4><p>Scan an eligible ring to reveal its keepsake.</p>
-          <button type="button" className={productStyles.textAction} aria-haspopup="dialog"
-            onClick={(event) => openFrom("WebAR", event.currentTarget)}>See how it works</button></div>
-      </article>
+    <div className={benefitPreviewGrid}>
+      <BenefitPreviewButton kind="memory" action="Explore templates" onClick={(event) => openFrom("Templates", event.currentTarget)} />
+      <BenefitPreviewButton kind="ar" action="See how it works" onClick={(event) => openFrom("WebAR", event.currentTarget)} />
     </div>
-    <DialogContent appearance="customer" className={styles.drawer} overlayClassName={styles.overlay} showCloseButton={false}
+    <DialogContent appearance="luminous" layout="media" className={styles.drawer} overlayClassName={styles.overlay} showCloseButton={false}
       onOpenAutoFocus={(event) => { event.preventDefault(); close.current?.focus({ preventScroll: true }); }}
       onCloseAutoFocus={(event) => { event.preventDefault(); trigger.current?.focus({ preventScroll: true }); }}>
       <Tabs value={view} onValueChange={changeView} className={styles.tabs}>

@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## Luminous Atelier · Phase 02B
+
+- PDP and Studio share jewelry swatches and a Digital Memory / WebAR benefits presentation. Relevant dialogs adopt the Luminous Radix appearance. Studio exit distinguishes unsaved edits from an existing device draft and keeps cart reconciliation available.
+- `/design` presents preset and original paths. Hero, Mini Studio, Collections, navbar and footer link to the existing routes. [Component inventory, routes and verification](redesign/LUMINOUS_ATELIER_PHASE_02B.md)
+
 ## Luminous Atelier · Phase 02A
 
 - The tool strip now sits apart from ring identity. Configure uses the shared catalog controls, with an eligible-only Digital Memory section. Customize uses a single private composer, contextual choice controls and a compact way to reveal additional starters.

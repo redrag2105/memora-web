@@ -83,7 +83,8 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
     const topic = presetHandoff?.intent && creativeIntents[presetHandoff.intent as keyof typeof creativeIntents];
     return topic ? { [initialId]: { ...emptyCreative, topic } } : {};
   });
-  const [catalogConfirmation, setCatalogConfirmation] = useState<{ proceed: () => void; trigger?: HTMLElement }>();
+  const [catalogConfirmation, setCatalogConfirmation] = useState<{ proceed: () => void }>();
+  const catalogConfirmationTrigger = useRef<HTMLElement>(null);
   const [newWorkspace, setNewWorkspace] = useState(false);
   const [mode, setMode] = useState<AtelierMode>(() => {
     const intent = presetHandoff?.intent;
@@ -199,7 +200,8 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   const hasCreative = Object.values(creativeByRing).some(hasCreativeWork);
   const isDirty = hasCreative || hasStudioChanges(workspace, initialRing, edit?.seed, false, confirmedEdit?.configuration);
   const commerceDirty = edit ? hasStudioChanges(workspace, initialRing, edit.seed, true, confirmedEdit?.configuration) : isDirty;
-  const recovery = useStudioRecovery({ owner, workspace, dirty: isDirty || unknownMutationOutcome || Boolean(confirmedHandoff), writing: saving, handoff: presetHandoff?.scope });
+  const recovery = useStudioRecovery({ owner, workspace, dirty: isDirty || unknownMutationOutcome || Boolean(confirmedHandoff),
+    writing: saving || Boolean(intent), handoff: presetHandoff?.scope });
   const candidate = recovery.recovery.record?.workspace;
   const previousPreset = Boolean(presetHandoff && recovery.recovery.previous);
   const waitingForDraft = suspended || recovery.recovery.state === "reading" || Boolean(candidate) || recovering;
@@ -223,8 +225,8 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   const canCommitToCart = !saveBlockReason && !saving;
 
   const allowNavigation = useDirtyNavigation({
-    dirty: isDirty || saving || unknownMutationOutcome,
-    unload: saving || ((isDirty || unknownMutationOutcome) && !recovery.preserved),
+    dirty: saving || unknownMutationOutcome || Boolean(edit && commerceDirty) || (isDirty && !recovery.preserved),
+    unload: saving || unknownMutationOutcome || (isDirty && !recovery.preserved),
     storefront: true,
     onLeave(next) {
       leaveFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -292,7 +294,10 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   }
 
   function confirmCatalogAction(proceed: () => void, trigger?: HTMLElement) {
-    if (hasPendingRequests && !needsCustomQuote) setCatalogConfirmation({ proceed, trigger: trigger ?? undefined });
+    if (hasPendingRequests && !needsCustomQuote) {
+      catalogConfirmationTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      setCatalogConfirmation({ proceed });
+    }
     else proceed();
   }
 
@@ -487,7 +492,7 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
       onPick={(ring) => addSecondRing({ ring })} onPickSaved={(saved) => addSecondRing({ saved })} />}
     <StudioRemoveRing target={suspended ? undefined : removal} disabled={!canManage} onConfirm={removeRing} onClose={() => setRemoval(undefined)} restoreFocus={restoreHeaderFocus} />
     <Dialog open={Boolean(catalogConfirmation)} onOpenChange={(open) => { if (!open) setCatalogConfirmation(undefined); }}>
-      <DialogContent appearance="customer" onCloseAutoFocus={(event) => { event.preventDefault(); catalogConfirmation?.trigger?.focus(); }}>
+      <DialogContent appearance="luminous" onCloseAutoFocus={(event) => { event.preventDefault(); catalogConfirmationTrigger.current?.focus(); }}>
         <DialogTitle>Continue with the catalog ring?</DialogTitle>
         <DialogDescription>Your design notes stay in the device draft. This purchase uses the configuration shown in Review.</DialogDescription>
         <div className="flex flex-wrap gap-2">
@@ -504,14 +509,14 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
       onCart={() => { if (intent) confirmCatalogAction(() => void saveDesign(intent)); }}
       onDraft={() => { if (intent) saveDraft(intent); }}
       onDiscard={() => {
-        if (!intent || savingRef.current) return;
-        if (recovery.discard()) depart(intent);
-        else setLeaveError("The saved draft could not be removed on this device.");
+        if (!intent || savingRef.current || unknownMutationOutcome) return;
+        depart(intent);
       }}
       onCheckCart={() => saveDraft({ href: cartHref, proceed: () => openRoute(cartHref) })}
       restoreFocus={() => { if (leaveFocus.current?.isConnected) leaveFocus.current.focus(); }} />
     <StudioFreshDialog open={confirmFresh && !suspended} uncertain={candidate?.rings.some((ring) => ring.kind === "design" && ring.checkCart)}
       onClose={() => setConfirmFresh(false)} onConfirm={() => {
+        if (candidate?.rings.some((ring) => ring.kind === "design" && ring.checkCart)) return;
         if (!recovery.discard()) setResumeError("The saved draft could not be removed on this device.");
         setConfirmFresh(false);
       }} />

@@ -127,7 +127,7 @@ export function AtelierWorkspaceTabs({ mode, onMode }: { mode: AtelierMode; onMo
 
 export function AtelierNewDesignDialog({ open, onClose, onContinue }: { open: boolean; onClose: () => void; onContinue: () => void }) {
   return <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-    <DialogContent appearance="customer" onCloseAutoFocus={(event) => {
+    <DialogContent appearance="luminous" onCloseAutoFocus={(event) => {
       event.preventDefault(); document.querySelector<HTMLElement>("[data-atelier-design-actions]")?.focus();
     }}>
       <DialogTitle>Start a new design?</DialogTitle>

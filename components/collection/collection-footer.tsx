@@ -5,7 +5,7 @@ const collectionFooter: SiteFooterContent = {
   description: "Find your ring size and explore the forms, finishes, and engravings that make a ring yours.",
   action: { href: "/sizing", label: "Ring sizing" },
   links: [
-    { href: "/#atelier", label: "Design a ring" },
+    { href: "/design", label: "Design Studio" },
     { href: "/#capabilities", label: "Fingerprint & SoundWave" },
     { href: "/about", label: "About Memora" },
     { href: "/order-status", label: "My orders" },

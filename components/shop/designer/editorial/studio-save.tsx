@@ -118,9 +118,7 @@ export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDra
       : mode === "complete" ? "You've made changes to your ring. Save your design before leaving so you can return to it later."
         : "Your design isn't ready for the cart yet. Keep a draft on this device and finish it later.";
   return <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
-    <DialogContent appearance="customer" showCloseButton={false}
-      overlayClassName="supports-backdrop-filter:backdrop-blur-none data-open:duration-180 data-closed:duration-150"
-      className="data-open:slide-in-from-bottom-1 data-open:zoom-in-[.985] data-open:duration-200 ease-out data-closed:duration-150 motion-reduce:animate-none"
+    <DialogContent appearance="luminous" showCloseButton={false}
       onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus(); }}
       onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}
       onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
@@ -128,18 +126,20 @@ export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDra
       <DialogTitle ref={title} tabIndex={-1} className="font-serif text-3xl leading-tight">{heading}</DialogTitle>
       <DialogDescription className="text-sm leading-relaxed text-shop-muted">{description}</DialogDescription>
       {error && <p role="alert" className="text-sm leading-relaxed text-customer-error">{error}</p>}
-      <div className="grid justify-items-start gap-2">
-        {canSave ? <Button type="button" variant="editorial-midnight" size="customer" pending={busy} pendingLabel="Saving…" onClick={onCart}>
-          {edit ? "Save changes & leave" : "Save to cart & leave"}
-        </Button> : mode === "unknown" ? <Button type="button" variant="editorial-midnight" size="customer" onClick={onCheckCart}>
+      <div className="grid gap-2">
+        {mode === "unknown" ? <Button type="button" variant="customer-primary" size="customer" disabled={busy} onClick={onCheckCart}>
           Keep draft & check cart
-        </Button> : canKeepDraft && <Button type="button" variant="editorial-midnight" size="customer" onClick={onDraft}>Keep draft & leave</Button>}
-        {canSave && canKeepDraft && <Button type="button" variant="customer-secondary" size="customer" disabled={busy}
-          onClick={onDraft}>Keep draft on this device</Button>}
-        <div className="flex flex-wrap gap-x-2">
-          <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onClose}>Continue editing</Button>
-          {mode !== "unknown" && <Button type="button" variant="customer-tertiary" size="customer" disabled={busy}
-            onClick={onDiscard}>{edit ? "Discard changes" : "Leave without saving"}</Button>}
+        </Button> : <>
+          {edit && canSave && <Button type="button" variant="customer-primary" size="customer" pending={busy} pendingLabel="Saving…" onClick={onCart}>Save changes & leave</Button>}
+          {canKeepDraft && <Button type="button" variant={edit && canSave ? "customer-secondary" : "customer-primary"} size="customer" disabled={busy}
+            onClick={onDraft}>Save draft & leave</Button>}
+          {!edit && canSave && <Button type="button" variant={canKeepDraft ? "customer-secondary" : "customer-primary"} size="customer"
+            pending={busy} pendingLabel="Adding to bag…" onClick={onCart}>Add to bag & leave</Button>}
+        </>}
+        <div className="flex flex-wrap justify-between gap-x-2 border-t border-ring-primary/12 pt-1">
+          <Button type="button" variant="customer-tertiary" size="customer" className="px-1" disabled={busy} onClick={onClose}>Continue editing</Button>
+          {mode !== "unknown" && <Button type="button" variant="customer-danger-link" size="customer" className="px-1" disabled={busy}
+            onClick={onDiscard}>{edit ? "Keep cart item unchanged" : mode === "complete" ? "Leave without saving" : "Discard unsaved changes"}</Button>}
         </div>
       </div>
     </DialogContent>
@@ -150,14 +150,14 @@ export function StudioFreshDialog({ open, uncertain, onClose, onConfirm }: {
   open: boolean; uncertain?: boolean; onClose: () => void; onConfirm: () => void;
 }) {
   return <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-    <DialogContent appearance="customer">
+    <DialogContent appearance="luminous">
       <DialogTitle className="font-serif text-3xl">Start a fresh design?</DialogTitle>
       <DialogDescription className="text-shop-muted">{uncertain
-        ? "Check your cart for the previous save first. Starting fresh removes the unfinished draft on this device."
+        ? "Check your cart for the previous save before starting a fresh design. Your device draft is still available."
         : "This removes the unfinished draft on this device. Rings already saved in your cart stay there."}</DialogDescription>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="editorial-ivory" size="customer" onClick={onConfirm}>Start fresh</Button>
-        <Button type="button" variant="customer-tertiary" size="customer" onClick={onClose}>Keep draft</Button>
+        <Button type="button" variant="customer-primary" size="customer" onClick={onClose}>Keep draft</Button>
+        {!uncertain && <Button type="button" variant="customer-danger-link" size="customer" onClick={onConfirm}>Start fresh</Button>}
       </div>
     </DialogContent>
   </Dialog>;

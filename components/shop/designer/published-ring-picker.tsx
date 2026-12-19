@@ -178,7 +178,7 @@ export function PublishedRingPicker({ chapter, templateCode, excludeDraftId, own
   const savedRings = presented?.mode === "cart" ? presented.rings.filter(({ draftId }) => draftId !== excludeDraftId) : [];
 
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-    <DialogContent data-lenis-prevent className="max-h-[min(90dvh,46rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-2xl border border-ring-primary/20 bg-ring-background p-0 sm:max-w-2xl"
+    <DialogContent appearance="luminous" layout="selection" className="max-h-[min(90dvh,46rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:p-0"
       onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}>
       <header className="border-b border-ring-primary/10 px-6 py-5 pr-12">
         {mode && <button type="button" onClick={() => goTo()} className={cn(pickerLink, "mb-2")}>

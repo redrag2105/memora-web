@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ArrowRight, ArrowUp, ArrowUpRight, Moon, Pause, Play, RotateCcw, Rotate3D, Shuffle, Sparkle, Sun } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { StorefrontLink } from "@/components/ui/storefront-link";
+import { DesignFromScratchLink } from "@/components/ui/design-from-scratch-link";
 import { gemstoneSwatchColor } from "@/lib/catalog/gemstone-preview";
 import { reducedMotionQuery } from "@/lib/motion";
 import { gsap, requestScrollRefresh, useGSAP } from "@/lib/gsap-setup";
@@ -575,9 +576,12 @@ export function AtelierPreview() {
           <p className={styles.eyebrow}>The Creative Atelier</p>
           <h2 id="atelier-title" className={styles.title}>Designed <em>around you.</em></h2>
           <p className={styles.lead}>Explore a sample design, then try its available metals, stones and engravings in 3D.</p>
-          <StorefrontLink href={selection ? studioHref(selection) : `/design/${posterForm.templateId}`} className={styles.cta} data-atelier-cta prefetch={false}>
-            Design your own ring <ArrowUpRight size={17} strokeWidth={1.65} aria-hidden />
-          </StorefrontLink>
+          <div className={styles.entryActions}>
+            <StorefrontLink href={selection ? studioHref(selection) : `/design/${posterForm.templateId}`} className={styles.cta} data-atelier-cta prefetch={false}>
+              Customize this design <ArrowUpRight size={17} strokeWidth={1.65} aria-hidden />
+            </StorefrontLink>
+            <DesignFromScratchLink className={styles.originalLink}>Design from scratch <ArrowUpRight size={14} aria-hidden /></DesignFromScratchLink>
+          </div>
         </header>
 
         <div className={styles.lighting} role="group" aria-label="Studio lighting">

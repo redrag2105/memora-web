@@ -37,6 +37,7 @@ export function isProductDetailPath(pathname: string) {
 
 export function storefrontNavSection(pathname: string) {
   if (pathname.startsWith("/collection/")) return "/collection";
+  if (pathname === "/design/" || (pathname.startsWith("/design/") && pathname !== "/design/shared")) return "/design";
   if (pathname.startsWith("/account/") || pathname.startsWith("/privacy/") || pathname === "/consultation") return "/profile";
   return pathname;
 }
@@ -46,7 +47,6 @@ export function usesLuminousNavbar(pathname: string) {
 }
 
 export function storefrontFooterDestination(href: string, landing: boolean) {
-  if (href === "#atelier") return "/about";
   if (!landing && href === "#capabilities") return "/collection";
   return !landing && href.startsWith("#") ? `/${href}` : href;
 }

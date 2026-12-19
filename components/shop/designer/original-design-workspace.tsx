@@ -1,6 +1,8 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
+import Image from "next/image";
+import { DesignFromScratchLink } from "@/components/ui/design-from-scratch-link";
 import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
@@ -44,17 +46,30 @@ export function AtelierEntry() {
     });
     return () => cancelAnimationFrame(frame);
   }, [owner]);
-  return <main className="mx-auto min-h-[65dvh] w-full max-w-4xl px-5 py-14 text-ring-primary sm:px-8 sm:py-20">
-    <h1 className="mb-7 text-4xl leading-tight">Design Studio</h1>
+  return <main className="min-h-[65dvh] bg-(--luminous-porcelain) px-5 py-10 text-(--luminous-ocean) [font-family:var(--luminous-sans)] sm:px-8 sm:py-16">
+    <div className="mx-auto max-w-6xl">
+    <h1 className="mb-6 text-5xl leading-tight italic [font-family:var(--luminous-emphasis)] sm:text-6xl">Design Studio</h1>
     <div className="grid gap-4 sm:grid-cols-2">
-      <Link href="/design/new" prefetch={false} className="rounded-2xl bg-(--luminous-ocean) p-5 text-white transition-colors hover:bg-(--luminous-midnight) motion-reduce:transition-none">
-        <span className="flex items-center justify-between gap-3 text-lg font-bold">Create from scratch <ArrowUpRight size={18} aria-hidden /></span>
-        <span className="mt-2 block text-sm text-(--luminous-glacier)">Start an independent ring brief.</span>
-      </Link>
-      <Link href="/collection" className="rounded-2xl border border-ring-primary/18 bg-white/70 p-5 transition-colors hover:bg-white motion-reduce:transition-none">
-        <span className="flex items-center justify-between gap-3 text-lg font-bold">Browse existing designs <ArrowUpRight size={18} aria-hidden /></span>
-        <span className="mt-2 block text-sm text-(--luminous-muted)">Choose a published ring to configure or refine.</span>
-      </Link>
+      <article className="flex flex-col overflow-hidden rounded-2xl border border-ring-primary/14 bg-white/65">
+        <div className="grid aspect-[2.2] place-items-center bg-(--luminous-glacier)/45">
+          <Image src="/showcase/atelier/yellow-signet.webp" alt="Gold Memora signet from the catalog" width={400} height={400} className="aspect-square h-full max-h-58 w-auto object-contain" />
+        </div>
+        <div className="grid flex-1 gap-3 p-5 sm:p-7">
+          <h2 className="text-2xl [font-family:var(--luminous-sans)]">Start with a preset</h2>
+          <p className="text-sm leading-relaxed text-(--luminous-muted)">Browse a signature design and personalize its details.</p>
+          <Link href="/collection" className={buttonVariants({ variant: "customer-secondary", size: "customer", className: "justify-self-start" })}>Browse collections <ArrowUpRight size={16} aria-hidden /></Link>
+        </div>
+      </article>
+      <article className="flex flex-col overflow-hidden rounded-2xl bg-(--luminous-ocean) text-(--luminous-porcelain)">
+        <div className="grid aspect-[2.2] place-items-center bg-[radial-gradient(ellipse_at_center,var(--luminous-lapis),var(--luminous-midnight))]">
+          <Image src="/showcase/atelier/rose-bypass.webp" alt="Rose-gold ring shown as design inspiration" width={400} height={400} className="aspect-square h-full max-h-58 w-auto object-contain" />
+        </div>
+        <div className="grid flex-1 gap-3 p-5 sm:p-7">
+          <h2 className="text-2xl [font-family:var(--luminous-sans)]">Start from scratch</h2>
+          <p className="text-sm leading-relaxed text-(--luminous-glacier)">Create a new ring brief inspired by your own idea.</p>
+          <DesignFromScratchLink className={buttonVariants({ variant: "customer-inverse", size: "customer", className: "justify-self-start" })}>Create a new design <ArrowUpRight size={16} aria-hidden /></DesignFromScratchLink>
+        </div>
+      </article>
     </div>
     {owner?.accountId && saved?.owner === owner.key && saved.designs.length > 0 && <section className="mt-10" aria-label="Saved original designs">
       <h2 className="text-xl font-semibold">Saved on this device</h2>
@@ -64,6 +79,7 @@ export function AtelierEntry() {
         </Link></li>)}
       </ul>
     </section>}
+    </div>
   </main>;
 }
 

@@ -62,7 +62,7 @@ export function PresetConsultation({ contact, onOpenChange }: {
         <span>Get Advice</span>
       </button>
     </DialogTrigger>
-    <DialogContent id="preset-advice-dialog" appearance="customer" className={styles.consultDialog} overlayClassName={styles.consultOverlay}>
+    <DialogContent id="preset-advice-dialog" appearance="luminous" className={styles.consultDialog} overlayClassName={styles.consultOverlay}>
       <div className={styles.consultHeading}>
         <DialogTitle>Talk to MEMORA</DialogTitle>
         <DialogDescription>Need help choosing a size, stone or engraving?</DialogDescription>

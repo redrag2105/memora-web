@@ -54,7 +54,7 @@ function CartOptions({ label, disabled, duplicate, share, destructive, refresh, 
       </DropdownMenuContent>
     </DropdownMenu>
     {share && <Dialog open={dialog === "share"} onOpenChange={(open) => { if (!open) setDialog(null); }}>
-      <DialogContent appearance="customer" onCloseAutoFocus={restore}>
+      <DialogContent appearance="luminous" onCloseAutoFocus={restore}>
         <DialogHeader>
           <DialogTitle>Share design</DialogTitle>
           <DialogDescription>Manage the preview link and Design Code for this ring.</DialogDescription>
@@ -63,7 +63,7 @@ function CartOptions({ label, disabled, duplicate, share, destructive, refresh, 
       </DialogContent>
     </Dialog>}
     {destructive && <AlertDialog open={dialog === "destructive"} onOpenChange={(open) => { if (!open) setDialog(null); }}>
-      <AlertDialogContent appearance="customer" className="wrap-anywhere" onCloseAutoFocus={restore}>
+      <AlertDialogContent appearance="luminous" className="wrap-anywhere" onCloseAutoFocus={restore}>
         <AlertDialogHeader>
           <AlertDialogTitle>{destructive.title}</AlertDialogTitle>
           <AlertDialogDescription>{destructive.description}</AlertDialogDescription>

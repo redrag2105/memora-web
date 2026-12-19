@@ -29,7 +29,7 @@ async function PublishedAnthology() {
     images: await loadChapterImages(chapter.id, collection.state === "ready" ? collection.matches : [], portrait),
   })));
 
-  return <AnthologyMotion><Cabinet lastChapter={chapters.at(-1)?.chapter.id}
+  return <AnthologyMotion><Cabinet
     chapters={chapters.length > 0 && chapters.map(({ chapter, images }) =>
     <CollectionChapter key={chapter.id} id={chapter.id} name={chapter.title} images={images} />
   )}>

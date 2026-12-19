@@ -6,9 +6,9 @@ import { BIO_OPTIONS, type BioOption } from "@/components/shop-3d/ring-studio-co
 
 import type { StudioEngravingPreview, StudioEngravingStyle } from "@/lib/catalog/studio-engraving";
 import { StudioBenefitPreview } from "../studio-benefit-preview";
+import { benefitPreviewGrid, DigitalMemoryBenefit } from "@/components/collection/product/digital-memory-benefit";
 import { AudioLines, CircleSlash, Fingerprint } from "lucide-react";
 
-const priceRail = "max-w-[52%] shrink-0 text-right text-sm font-medium text-ring-primary tabular-nums wrap-anywhere";
 const packageIcons = { none: CircleSlash, fingerprint: Fingerprint, soundwave: AudioLines };
 
 type EngravingSelectorProps = {
@@ -76,13 +76,7 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
 }
 
 export function PublishedMemoryPanel({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
-  return <section aria-labelledby="studio-digital-memory" className="py-6">
-    <h3 id="studio-digital-memory" className="text-base font-bold">Digital Memory</h3>
-    <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-      <input type="checkbox" className="size-4 shrink-0 cursor-pointer accent-ring-primary" checked={value}
-        onChange={(event) => onChange(event.currentTarget.checked)} />
-      <span className="min-w-0 flex-1 font-medium">Include Digital Memory and WebAR</span><span className={priceRail}>Included</span>
-    </label>
-    <div className="flex flex-wrap gap-x-3 pl-7"><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
-  </section>;
+  return <div className="py-6"><DigitalMemoryBenefit selected={value} onChange={onChange}>
+    <div className={benefitPreviewGrid}><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
+  </DigitalMemoryBenefit></div>;
 }

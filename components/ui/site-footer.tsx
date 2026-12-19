@@ -65,9 +65,10 @@ export function SiteFooter({
   const maskId = `footer-curve-mask-${useId().replace(/:/g, "")}`;
   const hasSurfaceOverride = className.includes("bg-");
   const knockout = curveSilk && !hasSurfaceOverride;
-  const links = content?.links ?? PROMO_FOOTER.links.map((link) => ({
+  const footerLinks = content?.links ?? PROMO_FOOTER.links.map((link) => ({
     ...link, href: storefrontFooterDestination(link.href, landing),
   }));
+  const links = footerLinks.some(({ href }) => href === "/design") ? footerLinks : [...footerLinks, { href: "/design", label: "Design Studio" }];
 
   useGSAP(
     () => {

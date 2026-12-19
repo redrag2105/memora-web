@@ -54,3 +54,12 @@ export const customerUi = {
   dialog:
     "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md gap-5 overflow-y-auto overscroll-contain rounded-2xl border border-customer-border/35 bg-customer-elevated p-5 text-customer-ink ring-0 sm:max-w-md sm:p-7",
 } as const;
+
+export const luminousDialog = {
+  overlay: "bg-(--luminous-midnight)/45 supports-backdrop-filter:backdrop-blur-none data-open:duration-200 data-closed:duration-150 motion-reduce:animate-none",
+  surface: "max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] gap-4 overflow-y-auto overscroll-contain rounded-[1.125rem] border border-ring-primary/15 bg-(--luminous-porcelain) p-5 text-(--luminous-ocean) ring-0 shadow-2xl sm:p-8 [font-family:var(--luminous-sans)] data-open:zoom-in-100 data-closed:zoom-out-100 data-open:slide-in-from-bottom-1 data-open:duration-200 data-closed:duration-150 ease-(--luminous-ease) motion-reduce:animate-none [&_[data-slot=dialog-title]]:text-[1.875rem] [&_[data-slot=dialog-title]]:leading-tight [&_[data-slot=dialog-title]]:font-medium [&_[data-slot=dialog-title]]:[font-family:var(--luminous-emphasis)] [&_[data-slot=alert-dialog-title]]:text-[1.875rem] [&_[data-slot=alert-dialog-title]]:leading-tight [&_[data-slot=alert-dialog-title]]:font-medium [&_[data-slot=alert-dialog-title]]:[font-family:var(--luminous-emphasis)]",
+  confirmation: "max-w-[29rem] sm:max-w-[29rem]",
+  selection: "max-w-[42rem] sm:max-w-[42rem]",
+  media: "max-w-[48rem] sm:max-w-[48rem]",
+  actions: "flex flex-wrap justify-end gap-2 [&>*]:min-h-11",
+} as const;

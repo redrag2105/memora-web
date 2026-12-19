@@ -58,23 +58,28 @@
 }
 .description { max-width: 425px; margin-top: 24px; color: #dce5ed; font-size: clamp(16px, 1.23vw, 18px); line-height: 1.62; }
 .content .description { text-wrap: balance; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .action, .jump { display: inline-flex; align-items: center; font-weight: 650; pointer-events: auto; }
 .action {
   justify-content: space-between;
-  gap: 18px;
-  min-height: 58px;
-  width: min(260px, 100%);
-  margin-top: 25px;
-  padding: 11px 23px;
+  gap: 10px;
+  min-height: 48px;
+  max-width: 100%;
+  padding: 9px 13px;
+  border: 1px solid transparent;
   border-radius: 5px;
   color: var(--luminous-ocean);
   background: var(--luminous-porcelain);
-  font-size: 16px;
+  font-size: 14px;
   transition: background 200ms var(--luminous-ease);
 }
 .action svg { transition: translate 200ms var(--luminous-ease); }
 .action:hover { background: var(--luminous-glacier); }
 .action:hover svg { translate: 4px -2px; }
+.secondary { color: var(--luminous-porcelain); border-color: color-mix(in srgb, var(--luminous-porcelain) 57%, transparent); background: transparent; }
+.secondary svg { color: var(--luminous-solid-gold); }
+.secondary:hover { background: color-mix(in srgb, var(--luminous-porcelain) 12%, transparent); }
+.action svg { flex: none; }
 .jump {
   position: absolute;
   inset: auto auto 34px var(--luminous-gutter);
@@ -96,7 +101,7 @@
   .content { max-width: 540px; }
   .title { font-size: clamp(41px, 10.7vw, 66px); }
   .description { max-width: 365px; margin-top: 15px; font-size: 15px; }
-  .action { margin-top: 17px; min-height: 54px; font-size: 15px; width: min(244px, 100%); }
+  .actions { margin-top: 14px; }
   .jump { position: static; justify-self: start; margin-top: 10px; }
 }
 
@@ -109,10 +114,16 @@
   .frame { min-height: var(--stage-height); align-content: center; padding: 76px var(--luminous-gutter) 51px; }
   .content { max-width: 48%; }
   .title { font-size: clamp(35px, 5.6vw, 66px); }
-  .description, .action { margin-top: 12px; }
+  .description, .actions { margin-top: 12px; }
   .description { font-size: 15px; line-height: 1.45; }
-  .action { min-height: 50px; font-size: 15px; }
+  .action { min-height: 44px; }
   .jump { position: absolute; inset: auto auto 4px var(--luminous-gutter); }
+}
+
+@media (max-width: 395px) {
+  .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .action { justify-content: center; text-align: center; min-height: 44px; padding-inline: 4px; font-size: 12px; }
+  .action svg { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

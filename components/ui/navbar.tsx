@@ -17,6 +17,7 @@ import {
   Menu,
   PackageSearch,
   ShoppingBag,
+  Sparkles,
   UserRound,
   X,
 } from "lucide-react";
@@ -26,6 +27,7 @@ import { useEffect, useState } from "react";
 const menuLinks = [
   { label: "Home", href: "/" },
   { label: "Collection", href: "/collection" },
+  { label: "Studio", href: "/design" },
   { label: "Orders", href: "/order-status" },
   { label: "Cart", href: "/cart" },
   { label: "About", href: "/about" },
@@ -128,6 +130,7 @@ export function Navbar({ pathname }: { pathname: string }) {
             >
               Collection
             </Link>
+            <Link href="/design" aria-current={current("/design")} className={primaryNavLink}>Studio</Link>
             <Link
               href={ordersPath}
               aria-current={current(ordersPath)}
@@ -145,6 +148,10 @@ export function Navbar({ pathname }: { pathname: string }) {
           </nav>
 
           <div data-nav-actions="" className={cn(styles.actions, "flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]")}>
+            {!isFlat && <Link href="/design" aria-current={current("/design")} aria-label="Design Studio" title="Design Studio"
+              className={cn(navAction, "hidden sm:inline-flex")} onNavigate={navigateFromMenu}>
+              <Sparkles className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
+            </Link>}
             <Link href={ordersPath} aria-current={current(ordersPath)} aria-label="Orders" title="Orders"
               className={cn(navAction, styles.orders, !luminous && isFlat && "lg:invisible lg:pointer-events-none")} onNavigate={navigateFromMenu}>
               <PackageSearch className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />

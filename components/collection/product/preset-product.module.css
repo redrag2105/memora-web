@@ -10,7 +10,6 @@
   --pdp-cta: var(--luminous-purchase);
   --pdp-cta-hover: var(--luminous-purchase-hover);
   --pdp-selected-surface: color-mix(in srgb, var(--pdp-ink) 7%, var(--pdp-paper));
-  --pdp-benefit-surface: color-mix(in srgb, var(--luminous-solid-gold) 16%, var(--pdp-paper));
   --pdp-ease: var(--luminous-ease, ease-out);
 }
 .boutique {
@@ -125,6 +124,8 @@
 .swatches i { flex: none; width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 1px #142b4026;
   background-color: currentColor; background-image: linear-gradient(137deg, #fff8 6%, transparent 44%, #142b4036 57%, transparent 94%); }
 .swatches i[data-material^="YG"] { background-color: #bd972d; }
+.swatches i svg { display: none; }
+.swatches [aria-pressed="true"] i svg { display: block; position: absolute; right: -4px; bottom: -2px; box-sizing: content-box; border: 1px solid white; padding: 1px; border-radius: 50%; background: var(--pdp-ink); color: white; }
 .fieldHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-top: -8px; }
 .fieldHeading h2 { display: flex; align-items: center; gap: 8px; }
 .sizeValue { display: inline-grid; place-items: center; min-width: 38px; min-height: 29px; padding-inline: 6px; border-radius: 6px; border: 1px solid var(--pdp-rule); font-size: .84rem; font-variant-numeric: tabular-nums; }
@@ -159,7 +160,7 @@
 .stoneHeading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; color: var(--pdp-muted); font-size: .8rem; }
 .stoneLabel { color: var(--pdp-ink); font-weight: 690; }
 .gemSwatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 74px), 1fr)); gap: 6px 4px; }
-.gemSwatch { display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0; padding: 6px 3px; border-radius: 10px; color: var(--pdp-muted); text-align: center; font-size: .82rem; line-height: 1.24; overflow-wrap: anywhere; cursor: pointer; }
+.gemSwatch { display: grid; justify-items: center; align-content: start; gap: 7px; min-width: 0; min-height: 61px; padding: 6px 3px; border-radius: 10px; color: var(--pdp-muted); text-align: center; font-size: .82rem; line-height: 1.24; overflow-wrap: anywhere; cursor: pointer; }
 .gemSwatch:has(:checked) { color: var(--pdp-ink); font-weight: 730; }
 .gemSwatch:has(:disabled) { color: var(--pdp-muted); cursor: default; }
 .gemSwatch:has(:focus-visible) { outline: 2px solid var(--luminous-lapis); outline-offset: 1px; }
@@ -183,16 +184,6 @@
 .packageOptions input { accent-color: var(--pdp-ink); width: 15px; height: 15px; }
 .packageOptions strong { font-size: .91rem; font-weight: 710; }
 .packageFee { color: var(--pdp-muted); font-weight: 650; font-size: .76rem; font-variant-numeric: tabular-nums; }
-.memoryOffer { display: grid; gap: 10px; padding: 13px 14px 0; border: 1px solid var(--luminous-solid-gold); background: var(--pdp-benefit-surface); border-radius: 13px; }
-.memoryOffer h3 { font: 730 1rem/1.3 var(--luminous-sans); }
-.memoryCards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.memoryCards article { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: start; gap: 9px; }
-.memoryCards img { width: 38px; height: 50px; border-radius: 5px; object-fit: cover; }
-.memoryCards h4 { font-size: .84rem; font-weight: 740; }
-.memoryCards .textAction { text-align: start; font-size: .78rem; line-height: 1.2; text-underline-offset: 3px; }
-.memoryOffer p { margin-top: 3px; color: var(--pdp-muted); font-size: .81rem; line-height: 1.45; }
-.memoryOffer label { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-height: 44px; padding-block: 6px; border-top: 1px solid #ba935e50; font-size: .81rem; font-weight: 650; cursor: pointer; }
-.memoryOffer input { flex: none; width: 16px; height: 16px; accent-color: var(--pdp-ink); }
 .field:disabled .packageOptions label { cursor: default; }
 .feedback { margin-top: 10px; }
 .muted, .fieldError { color: var(--pdp-muted); font-size: .82rem; line-height: 1.5; margin-top: 6px; }
@@ -383,7 +374,6 @@
   .boutique :is([id], [tabindex], a, button, input, select, summary) { scroll-margin-block-end: calc(72px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 450px) {
-  .memoryCards { grid-template-columns: 1fr; }
   .packageOptions strong { font-size: .83rem; }
   .shoppingBenefits li:not(:has(a)), .shoppingBenefits a { flex-wrap: wrap; align-content: start; min-height: 77px; gap: 5px; text-align: center; }
   .shoppingBenefits span { flex-basis: 100%; }
@@ -447,14 +437,12 @@
   :is(.actions button:enabled, .actions a, .swatches button:enabled, .wheelStep:enabled, .gemSwatch:not(:has(input:disabled)), .packageOptions label:not(:has(input:disabled)), .modelControls button):active { scale: .98; }
   .memoryReveal[data-state="open"] { animation: memory-in 290ms var(--pdp-ease) both; }
   .memoryReveal[data-state="closed"] { animation: memory-out 250ms ease-in both; }
-  .memoryReveal[data-state="open"] .memoryCards { animation: memory-values 270ms ease-out both; }
   .consultDialog[data-state="open"] { animation: consult-in 230ms ease-out both; }
   .consultDialog[data-state="closed"] { animation: consult-in 200ms ease-in reverse both; }
   .consultOverlay[data-state="open"] { animation: media-in 230ms ease-out; }
   .mobilePurchase[data-visible="true"] { animation: purchase-in 190ms var(--pdp-ease) both; }
   @keyframes purchase-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
   @keyframes consult-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-  @keyframes memory-values { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
   @keyframes memory-in {
     from { height: 0; opacity: 0; overflow: clip; }
     to { height: var(--radix-collapsible-content-height); opacity: 1; overflow: clip; }

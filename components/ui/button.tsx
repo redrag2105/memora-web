@@ -29,6 +29,7 @@ const buttonStyles = cva(
           "bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30",
         link: "text-primary underline-offset-4 hover:underline",
         "customer-primary": cn(customerAction, "bg-customer-ink text-txt-inverse hover:bg-ring-secondary active:bg-customer-ink/85"),
+        "customer-purchase": cn(customerAction, "bg-(--luminous-purchase) text-white hover:bg-(--luminous-purchase-hover) active:bg-(--luminous-purchase-hover)"),
         "customer-secondary": cn(customerAction, "border-customer-border/65 bg-customer-elevated text-customer-ink hover:bg-customer-page active:bg-customer-disabled"),
         "customer-tertiary": cn(customerAction, "justify-start text-left text-customer-ink underline decoration-customer-border underline-offset-4 hover:bg-customer-disabled/55 hover:decoration-current active:bg-customer-disabled"),
         "customer-destructive": cn(customerAction, "bg-customer-error text-white hover:bg-customer-error/90 active:bg-customer-error/80 focus-visible:outline-customer-error"),

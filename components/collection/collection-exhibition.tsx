@@ -3,6 +3,8 @@ import { Suspense, type ReactNode } from "react";
 import { collectionAnchor, collectionCopy } from "@/lib/catalog/collection-presentation";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { StorefrontLink } from "@/components/ui/storefront-link";
+import { DesignFromScratchLink } from "@/components/ui/design-from-scratch-link";
+import { buttonVariants } from "@/components/ui/button";
 import { LunarOfferNote } from "@/components/ui/lunar-campaign";
 import type { ExhibitionPortrait } from "@/server/catalog/collection-exhibition";
 import { ExhibitImage } from "./exhibition-image";
@@ -10,12 +12,9 @@ import { CollectionFooter } from "./collection-footer";
 import type { CollectionChapter } from "./collection-data";
 import styles from "./collection-exhibition.module.css";
 
-export function Cabinet({ children, chapters, lastChapter, loading = false }: {
-  children: ReactNode; chapters?: ReactNode; lastChapter?: string; loading?: boolean;
+export function Cabinet({ children, chapters, loading = false }: {
+  children: ReactNode; chapters?: ReactNode; loading?: boolean;
 }) {
-  const dark = lastChapter === "nocturne";
-  const footerFill = dark ? "var(--luminous-ocean)" : lastChapter === "rose-memory" ? "#f0e2d9"
-    : lastChapter ? "#f3eee5" : "var(--luminous-porcelain)";
   return <main className={styles.page} data-collection-cabinet={loading ? undefined : ""} data-route-loading={loading ? "Collection" : undefined}>
     <div className={styles.room} data-cabinet-room>
       <div className={styles.container}>
@@ -25,10 +24,21 @@ export function Cabinet({ children, chapters, lastChapter, loading = false }: {
           {!loading && <LunarOfferNote placement="collection" />}
         </header>
         {children}
+        {!loading && <div className="mt-5 flex flex-wrap items-center gap-x-4 text-sm text-(--luminous-muted)">
+          <p>Have something different in mind?</p>
+          <DesignFromScratchLink className={buttonVariants({ variant: "customer-tertiary", size: "customer" })}>Design from scratch <ArrowUpRight size={15} aria-hidden /></DesignFromScratchLink>
+        </div>}
       </div>
     </div>
     {chapters}
-    {!loading && <CollectionFooter curveFill={footerFill} darkCurve={dark} />}
+    {!loading && <>
+      {chapters && <section aria-labelledby="collection-atelier-title" className="bg-(--luminous-porcelain) px-(--luminous-gutter) py-14 text-center text-(--luminous-ocean) sm:py-20">
+        <h2 id="collection-atelier-title" className="text-4xl italic [font-family:var(--luminous-emphasis)] sm:text-5xl">Imagine something different.</h2>
+        <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-(--luminous-muted)">If you haven’t found the ring you imagined, start with an idea of your own.</p>
+        <DesignFromScratchLink className={buttonVariants({ variant: "editorial-midnight", size: "customer", className: "mt-5" })}>Design from scratch <ArrowUpRight size={16} aria-hidden /></DesignFromScratchLink>
+      </section>}
+      <CollectionFooter curveFill="var(--luminous-porcelain)" />
+    </>}
   </main>;
 }
 

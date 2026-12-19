@@ -21,7 +21,7 @@ export function LockedPresetReference({ name, photos }: { name: string; photos: 
           className="block rounded-lg border border-ring-primary/10 bg-white">
           <Image src={src} unoptimized alt="" width={58} height={58} className="size-13 rounded-lg object-contain"
             onError={() => setMissing((previous) => [...previous, src])} />
-        </button></DialogTrigger><DialogContent appearance="customer" className="max-w-xl">
+        </button></DialogTrigger><DialogContent appearance="luminous" layout="media">
           <DialogTitle>Original catalog reference</DialogTitle><DialogDescription>{name}</DialogDescription>
           <Image src={src} unoptimized alt={`${name}, catalog view ${index + 1}`} width={720} height={720} className="max-h-[65dvh] w-full object-contain" />
         </DialogContent></Dialog></li>)}</ul>}

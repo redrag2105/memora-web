@@ -5,7 +5,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { customerUi } from "@/lib/ui/memora-tw"
+import { customerUi, luminousDialog } from "@/lib/ui/memora-tw"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Cancel01Icon } from "@hugeicons/core-free-icons"
 
@@ -51,23 +51,27 @@ function DialogContent({
   children,
   showCloseButton = true,
   appearance = "default",
+  layout = "confirmation",
   overlayClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
-  appearance?: "default" | "customer"
+  appearance?: "default" | "customer" | "luminous"
+  layout?: "confirmation" | "selection" | "media"
   overlayClassName?: string
 }) {
   const customer = appearance === "customer"
+  const luminous = appearance === "luminous"
   return (
     <DialogPortal>
-      <DialogOverlay className={cn(customer && "bg-customer-ink/35 backdrop-blur-none motion-reduce:animate-none", overlayClassName)} />
+      <DialogOverlay className={cn(customer && "bg-customer-ink/35 backdrop-blur-none motion-reduce:animate-none", luminous && luminousDialog.overlay, overlayClassName)} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
-        data-lenis-prevent={customer ? "" : undefined}
+        data-lenis-prevent={customer || luminous ? "" : undefined}
         className={cn(
           "bg-background data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 ring-foreground/10 grid max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm ring-1 duration-100 sm:max-w-sm fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 outline-none",
           customer && cn(customerUi.dialog, "duration-150 motion-reduce:animate-none"),
+          luminous && cn(luminousDialog.surface, luminousDialog[layout]),
           className
         )}
         {...props}

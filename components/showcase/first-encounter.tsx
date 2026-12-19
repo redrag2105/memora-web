@@ -1,5 +1,6 @@
-import { ArrowDown, ArrowUpRight } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Sparkles } from "lucide-react";
 import { StorefrontLink } from "@/components/ui/storefront-link";
+import { DesignFromScratchLink } from "@/components/ui/design-from-scratch-link";
 import { FlagshipHeroImage } from "./flagship-motion";
 import styles from "./first-encounter.module.css";
 
@@ -17,8 +18,11 @@ export function FirstEncounter() {
             <span className={styles.titleLine}><span data-hero-line>Your story.</span></span>{" "}
             <span className={styles.titleLine}><em data-hero-line>Made tangible.</em></span>
           </h1>
-          <p className={styles.description}>Design a ring personalized with your fingerprint or a meaningful sound.</p>
-          <StorefrontLink href="/collection" className={styles.action}>Explore the collection <ArrowUpRight size={20} aria-hidden /></StorefrontLink>
+          <p className={styles.description}>Personalize a signature ring from our collections, or bring an entirely new idea to life.</p>
+          <div className={styles.actions}>
+            <StorefrontLink href="/collection" className={styles.action}>Explore the collection <ArrowUpRight size={17} aria-hidden /></StorefrontLink>
+            <DesignFromScratchLink className={`${styles.action} ${styles.secondary}`}>Design from scratch <Sparkles size={16} aria-hidden /></DesignFromScratchLink>
+          </div>
         </div>
         <a href="#capabilities" className={styles.jump}>Discover how it works <ArrowDown size={17} aria-hidden /></a>
       </div>
