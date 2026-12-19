@@ -40,6 +40,7 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
   const group = useId();
   const hasStandard = Boolean(position?.standard.length);
   const hasCertified = Boolean(position?.certified.length);
+  const multiple = positions.length > 1;
   const standard = selectedAtPosition?.kind === "standard" ? selectedAtPosition : undefined;
   const certified = selectedAtPosition?.kind === "certified" ? selectedAtPosition : undefined;
   const usedCertificates = selected.flatMap(({ stone }) =>
@@ -53,7 +54,7 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
     }
     const certifiedChoice = certified && slot.certified.find(({ optionId }) => optionId === certified.optionId);
     return <div className={productStyles.gemSwatches} role="radiogroup" aria-required={slot.required || undefined}
-      aria-label={`Gemstones for Position ${slot.slotNumber}`}>
+      aria-label={multiple ? `Gemstones for Position ${slot.slotNumber}` : "Gemstone options"}>
       {!slot.required && <StoneSwatch group={group} name="No gemstone" selected={!selectedAtPosition} onSelect={() => onRemove(slot.slotNumber)} />}
       {slot.standard.map((option) => <StoneSwatch key={option.optionId} group={group}
         name={option.name} shape={option.shape} color={option.color} unavailable={option.inStock === false}
@@ -64,20 +65,17 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
     </div>;
   }
 
-  return <div className="space-y-4">
+  return <div className="space-y-3">
     {needsReview && <p role="status" className="text-sm text-red-800">Choose a compatible gemstone for this material. You can leave optional positions empty.</p>}
-    {position && <div>
-      <p className="mb-2 text-sm font-medium">Gemstone position</p>
-      {positions.length > 1 ? <div role="group" aria-label="Gemstone position" className="flex flex-wrap gap-2">
+    {position && multiple && <div role="group" aria-label="Gemstone position" className="flex flex-wrap gap-1.5">
         {positions.map(({ slotNumber, required }) => <button key={slotNumber} type="button" className={studioSelection}
           aria-pressed={slotNumber === position.slotNumber} onClick={() => onSlot(slotNumber)}>
           Position {slotNumber}{required && " · Required"}
         </button>)}
-      </div> : <p className="text-sm text-shop-muted">Position {position.slotNumber}{position.required && " · Required"}</p>}
     </div>}
-    {selected.length > 0 && <ul aria-label="Selected gemstones" className="divide-y divide-ring-primary/10 border-l-2 border-ring-accent px-3">
-      {selected.map(({ stone, name, valid }) => <li key={stone.slotNumber} className="flex items-center justify-between gap-2 text-xs leading-relaxed text-shop-muted">
-        <span className="min-w-0 wrap-anywhere"><strong className="font-semibold text-ring-primary">{name}</strong> · Position {stone.slotNumber}
+    {selected.some(({ stone, valid }) => multiple || !valid || stone.kind === "certified") && <ul aria-label="Selected gemstones" className="divide-y divide-ring-primary/10 border-l border-ring-accent pl-3">
+      {selected.filter(({ stone, valid }) => multiple || !valid || stone.kind === "certified").map(({ stone, name, valid }) => <li key={stone.slotNumber} className="flex items-center justify-between gap-2 text-xs leading-relaxed text-shop-muted">
+        <span className="min-w-0 wrap-anywhere"><strong className="font-semibold text-ring-primary">{name}</strong>{multiple && ` · Position ${stone.slotNumber}`}
           {stone.kind === "certified" && <> · {[stone.provider, stone.certificate].filter(Boolean).join(" ")}</>}
           {!valid && !unavailable && <span className="block text-red-800">Review this selection</span>}
         </span>
@@ -96,7 +94,8 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
       <p role="status" className="text-sm text-shop-muted">{hasSettings ? "No compatible gemstones for this material." : "This preset has no gemstone settings."}</p>
       {hasSettings && <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })} onClick={changeMaterial}>Change material</button>}
     </div> : <>
-      {position.required && !selectedAtPosition && <p role="status" className="text-sm text-shop-muted">Choose a gemstone for this required position.</p>}
+      {position.required && !selectedAtPosition && <p role="status" className="text-sm text-shop-muted">{multiple
+        ? "Choose a gemstone for this required position." : "Choose a gemstone to continue."}</p>}
       {(hasStandard || !position.required || certified) && renderOptions("standard", position)}
       {selectedAtPosition && quotePrice !== undefined && <p className={productStyles.stoneFee}>Selected stone · +{formatVND(quotePrice)}</p>}
       {hasCertified && <details open={category === "certified" || !hasStandard}

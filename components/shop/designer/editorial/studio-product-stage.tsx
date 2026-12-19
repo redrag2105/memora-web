@@ -10,7 +10,7 @@ import type { EngravingPreviewResult } from "@/components/3d/studio-engraving";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { buttonVariants } from "@/components/ui/button";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
-import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
+import { metalPreviewColor, presetMetalPreviewColor } from "@/lib/catalog/ring-model-options";
 import type { GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
 import type { StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
 import { studioAssetSchema, type StudioRing } from "@/lib/catalog/studio-retail";
@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 const StudioRingCanvas = dynamic(() => import("@/components/collection/public-ring-canvas").then(({ StudioRingCanvas }) => StudioRingCanvas), { ssr: false });
 const OnHandStage = dynamic(() => import("@/components/collection/product/on-hand-stage").then(({ OnHandStage }) => OnHandStage), { ssr: false });
 const keyboardOrbit = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" } as const;
-const viewerButton = "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-xs font-bold transition-colors enabled:hover:bg-white/20 aria-pressed:bg-white aria-pressed:text-(--luminous-ocean) disabled:opacity-65 motion-reduce:transition-none sm:px-2";
+const viewerButton = "inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-bold transition-colors enabled:hover:bg-white/12 focus-visible:outline-2 focus-visible:outline-(--luminous-solid-gold) aria-pressed:bg-(--luminous-porcelain) aria-pressed:text-(--luminous-ocean) disabled:opacity-65 motion-reduce:transition-none sm:px-3";
 const ignorePhotoReport = () => {};
 
 function PreviewMessage({ children, atelier }: { children: string; atelier?: boolean }) {
@@ -78,7 +78,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const failed = currentAsset?.status === "failed";
   const modelFailed = failed || (!modelUrl && !model.loading && Boolean(model.error || model.data !== undefined || attempt));
   const calibration = atelier ? getOnHandCalibration(ring?.templateId, modelUrl) : undefined;
-  const metalColor = metalPreviewColor(material ?? "");
+  const metalColor = atelier ? presetMetalPreviewColor(material ?? "") : metalPreviewColor(material ?? "");
   const fittedSource = useMemo(() => catalogFittingSource(calibration, Boolean(fitting), modelUrl, metalColor, gemstones, gemstoneAnchorMetadata),
     [fitting, calibration, modelUrl, metalColor, gemstones, gemstoneAnchorMetadata]);
   const photoMode = fittedSource && fittedView?.ringId === ringId ? fittedView.mode : null;
@@ -165,8 +165,8 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
     data-preview-ready={atelier ? Boolean(ready) : undefined}
     data-engraving-diagnostic={process.env.NODE_ENV === "development" && engravingStatus?.status === "unavailable" ? engravingStatus.reason : undefined}
     className={atelier ? cn(previewFrame, "flex flex-col fullscreen:h-dvh fullscreen:w-full fullscreen:rounded-none") : studioStage}>
-      {atelier && <div className="relative z-10 flex shrink-0 items-start justify-between gap-1 border-b border-white/12 px-2 py-1.5 sm:px-3">
-        <div role="group" aria-label="Preview modes" className="flex flex-wrap gap-0.5 rounded-xl bg-(--luminous-midnight)/78 p-1 text-white">
+      {atelier && <div className="relative z-10 flex shrink-0 items-center justify-between gap-1 px-2 pt-2 sm:px-3 sm:pt-3">
+        <div role="group" aria-label="Preview modes" className="flex min-w-0 flex-wrap gap-0.5 rounded-full bg-(--luminous-midnight)/70 p-0.5 text-white">
           <button type="button" className={viewerButton} aria-pressed={!photoMode} onClick={() => setFittedView(undefined)}>
             <Box size={13} className="hidden min-[390px]:block" aria-hidden /> 3D View
           </button>
@@ -177,7 +177,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
               onClick={() => setFittedView({ ringId, mode })}>{mode === "hand" ? "On Hand" : "On Model"}</button>;
           })}
         </div>
-        {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(viewerButton, "min-w-11 justify-center bg-(--luminous-midnight)/78 text-white")}
+        {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(viewerButton, "min-w-11 shrink-0 justify-center border border-white/14 text-white")}
           aria-label={full ? "Exit fullscreen" : "Fullscreen"} onClick={toggleFullscreen}>
           {full ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
         </button>}
@@ -206,7 +206,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
               setCommand({ action });
             }}>
             <StudioRingCanvas modelUrl={modelUrl} metalColor={metalColor} command={command} pageScroll={Boolean(atelier && !full)}
-              autoRotate={autoRotate && !photoMode} onReady={onReady} onUnavailable={onUnavailable}
+              autoRotate={autoRotate && !photoMode} atelierLighting={atelier} onReady={onReady} onUnavailable={onUnavailable}
               gemstoneAnchorMetadata={gemstoneAnchorMetadata} gemstones={gemstones} onGemstoneStatus={onGemstoneStatus}
               artwork={artwork} engravingAnchor={engravingAnchor} engravingKind={engraving?.kind} engravingRingId={ringId} clearMissingArtwork={clearMissingArtwork}
               templateCode={ring?.templateCode} onEngravingStatus={onEngravingStatus} />

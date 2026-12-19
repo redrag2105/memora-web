@@ -1,4 +1,6 @@
-import { ArrowDown, ArrowUpRight, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUpRight, PencilLine } from "lucide-react";
+import { ActionMedallion } from "@/components/ui/action-medallion";
+import { buttonVariants } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { DesignFromScratchLink } from "@/components/ui/design-from-scratch-link";
 import { FlagshipHeroImage } from "./flagship-motion";
@@ -20,8 +22,12 @@ export function FirstEncounter() {
           </h1>
           <p className={styles.description}>Personalize a signature ring from our collections, or bring an entirely new idea to life.</p>
           <div className={styles.actions}>
-            <StorefrontLink href="/collection" className={styles.action}>Explore the collection <ArrowUpRight size={17} aria-hidden /></StorefrontLink>
-            <DesignFromScratchLink className={`${styles.action} ${styles.secondary}`}>Design from scratch <Sparkles size={16} aria-hidden /></DesignFromScratchLink>
+            <StorefrontLink href="/collection" className={buttonVariants({ variant: "sculptural-porcelain", size: "sculptural", className: styles.action })}>
+              <span>Explore the collection</span> <ActionMedallion icon={ArrowUpRight} className="motion-safe:group-hover:[&>svg]:translate-x-0.5 motion-safe:group-hover:[&>svg]:-translate-y-0.5" />
+            </StorefrontLink>
+            <DesignFromScratchLink className={buttonVariants({ variant: "sculptural-inverse", size: "sculptural", className: styles.action })}>
+              <span>Design an original ring</span> <ActionMedallion icon={PencilLine} tone="champagne" />
+            </DesignFromScratchLink>
           </div>
         </div>
         <a href="#capabilities" className={styles.jump}>Discover how it works <ArrowDown size={17} aria-hidden /></a>

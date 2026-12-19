@@ -10,24 +10,23 @@ import { atelierInspiration, type AtelierInspirationId } from "@/lib/catalog/ate
 export function LockedPresetReference({ name, photos }: { name: string; photos: readonly string[] }) {
   const [missing, setMissing] = useState<string[]>([]);
   const available = photos.slice(0, 3).filter((src) => !missing.includes(src));
-  return <details open className="group/reference rounded-xl border border-ring-primary/12 bg-(--luminous-porcelain)/55">
-    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-sm font-bold [&::-webkit-details-marker]:hidden">
-      Design reference <span className="flex items-center gap-1 text-xs font-medium text-(--luminous-muted)"><LockKeyhole size={12} aria-hidden /> Locked</span>
+  return <details open className="group/reference border-b border-ring-primary/14">
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-bold [&::-webkit-details-marker]:hidden">
+      <LockKeyhole size={14} aria-hidden className="text-(--luminous-muted)" /> Catalog reference <span className="text-xs font-medium text-(--luminous-muted)">Locked</span>
       <ChevronDown size={15} className="ml-auto transition-transform group-open/reference:rotate-180 motion-reduce:transition-none" aria-hidden />
     </summary>
-    <div className="flex flex-wrap items-center gap-3 px-3 pb-3">
+    <div className="flex flex-wrap items-center gap-3 pb-2.5">
       {available.length > 0 && <ul className="flex flex-wrap gap-1.5">{available.map((src, index) =>
         <li key={src}><Dialog><DialogTrigger asChild><button type="button" aria-label={`Enlarge original catalog view ${index + 1}`}
-          className="block rounded-lg border border-ring-primary/10 bg-white">
-          <Image src={src} unoptimized alt="" width={58} height={58} className="size-13 rounded-lg object-contain"
+          className="block overflow-hidden rounded-full bg-white/80 ring-1 ring-ring-primary/12 transition-colors hover:ring-ring-primary/45 motion-reduce:transition-none">
+          <Image src={src} unoptimized alt="" width={48} height={48} className="size-11 object-contain"
             onError={() => setMissing((previous) => [...previous, src])} />
         </button></DialogTrigger><DialogContent appearance="luminous" layout="media">
           <DialogTitle>Original catalog reference</DialogTitle><DialogDescription>{name}</DialogDescription>
           <Image src={src} unoptimized alt={`${name}, catalog view ${index + 1}`} width={720} height={720} className="max-h-[65dvh] w-full object-contain" />
         </DialogContent></Dialog></li>)}</ul>}
       <div className="min-w-28 flex-1">
-        <p className="text-sm font-semibold">{name}</p>
-        <p className="text-xs text-(--luminous-muted)">{available.length ? "Original catalog imagery" : "See the original form in the Design Canvas."}</p>
+        <p className="text-xs font-semibold text-(--luminous-muted)">{available.length ? name : "See the catalog form in the Design Canvas."}</p>
       </div>
     </div>
   </details>;

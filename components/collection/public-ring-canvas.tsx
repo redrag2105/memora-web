@@ -18,8 +18,8 @@ import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import gsap from "gsap";
 import { RingPointerControls, type RingViewFit } from "./ring-pointer-controls";
 
-const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, studio, portrait }: {
-  onUnavailable: () => void; studio?: boolean; portrait?: boolean;
+const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, studio, portrait, atelierLighting }: {
+  onUnavailable: () => void; studio?: boolean; portrait?: boolean; atelierLighting?: boolean;
 }) {
   const canvas = useThree((state) => state.gl.domElement);
 
@@ -37,11 +37,11 @@ const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, stu
 
   return (
     <Environment resolution={128}>
-      <color attach="background" args={[studio ? "#9a9a9a" : "#737577"]} />
-      <Lightformer intensity={3} position={[2, 3, 2]} target={[0, 0, 0]} scale={[3, 4, 1]} />
-      <Lightformer intensity={1.6} position={[-3, 1, 2]} target={[0, 0, 0]} scale={[1.5, 4, 1]} />
+      <color attach="background" args={[atelierLighting ? "#828588" : studio ? "#9a9a9a" : "#737577"]} />
+      <Lightformer intensity={3} position={[2, 3, 2]} target={[0, 0, 0]} scale={atelierLighting ? [3.5, 4, 1] : [3, 4, 1]} />
+      <Lightformer intensity={1.6} position={[-3, 1, 2]} target={[0, 0, 0]} scale={atelierLighting ? [1, 4, 1] : [1.5, 4, 1]} />
       <Lightformer intensity={2} position={[0, 2, -3]} target={[0, 0, 0]} scale={[4, 2, 1]} />
-      {studio && <Lightformer intensity={1.5} position={[0, -3, 1]} target={[0, 0, 0]} scale={[5, 3, 1]} />}
+      {studio && <Lightformer intensity={atelierLighting ? 1.05 : 1.5} position={[0, -3, 1]} target={[0, 0, 0]} scale={[5, 3, 1]} />}
     </Environment>
   );
 });
@@ -303,7 +303,7 @@ function fittedCamera({ viewpoint, span }: FittedRingProjection) {
   return camera;
 }
 
-export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, rotationSpeed, onInteraction,
+export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, rotationSpeed, onInteraction, atelierLighting,
   ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
@@ -316,11 +316,12 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   pageScroll?: boolean;
   rotationSpeed?: number;
   onInteraction?: () => void;
+  atelierLighting?: boolean;
 }) {
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
     dpr={snapshot ? 1 : [1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
     className={pageScroll ? "touch-pan-y touch-pinch-zoom [&_canvas]:touch-pan-y! [&_canvas]:touch-pinch-zoom!" : "touch-none [&_canvas]:touch-none!"}>
-    <PreviewEnvironment studio portrait={snapshot?.fittedProjection?.lighting === "portrait"} onUnavailable={onUnavailable} />
+    <PreviewEnvironment studio portrait={snapshot?.fittedProjection?.lighting === "portrait"} atelierLighting={atelierLighting && !snapshot} onUnavailable={onUnavailable} />
     <Suspense fallback={null}>
       <StudioView key={snapshot?.id ?? modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady}
         pageScroll={pageScroll} rotationSpeed={rotationSpeed} onInteraction={onInteraction} {...look} />

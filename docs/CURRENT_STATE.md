@@ -1,5 +1,15 @@
 # Memora web handoff
 
+## The Ivory Gateway · Phase A
+
+- `/design` is a light architectural entrance with one shared Three.js scene. Its two portals lead to the existing Collections and Original Design routes. Reduced motion, mobile and unavailable WebGL use a still from the same scene.
+- The portal camera crosses the entrance geometry, then hands off to the shared storefront navigation cover. Owner-scoped draft rows resume the original design ID and can use an excerpt from a saved note. [Implementation and browser evidence](redesign/IVORY_GATEWAY_PHASE_A.md)
+
+## Luminous Atelier · Phase 02C
+
+- Landing and Collections use sculptural actions. The Studio entry presents Preset Design and Original Design through separate jewelry and inspiration compositions. Device drafts show their real title and a Resume action.
+- Studio groups its mode switch with ring identity on wide screens, uses an icon palette for creative requests and keeps 3D, On Hand and On Model controls together. Its live metal preview uses the Product Detail color mapping. [Design ownership and before/after browser evidence](redesign/LUMINOUS_ATELIER_PHASE_02C.md)
+
 ## Luminous Atelier · Phase 02B
 
 - PDP and Studio share jewelry swatches and a Digital Memory / WebAR benefits presentation. Relevant dialogs adopt the Luminous Radix appearance. Studio exit distinguishes unsaved edits from an existing device draft and keeps cart reconciliation available.

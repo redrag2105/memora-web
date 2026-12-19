@@ -44,8 +44,8 @@ export function StudioPreviewCaption({ title, children, ready, autoRotate = fals
   hideControls?: boolean;
 }) {
   const Heading = sectionHeading ? "h2" : "h1";
-  const viewButton = atelier ? cn(viewControlClass, "border-white/25 bg-white/9 text-white enabled:hover:bg-white/18") : viewControlClass;
-  return <figcaption className={atelier ? "flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-white/15 bg-(--luminous-midnight)/40 px-3 py-2 sm:px-4" : "shrink-0 px-4 pt-2 pb-4 text-center sm:px-6 min-[768px]:pb-7"}>
+  const viewButton = atelier ? cn(viewControlClass, "rounded-full border-white/12 bg-transparent text-white enabled:hover:bg-white/12 aria-pressed:border-(--luminous-solid-gold) aria-pressed:bg-white/12 aria-pressed:text-(--luminous-solid-gold)") : viewControlClass;
+  return <figcaption className={atelier ? "flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 sm:px-4" : "shrink-0 px-4 pt-2 pb-4 text-center sm:px-6 min-[768px]:pb-7"}>
     {!atelier && <Heading className="mx-auto max-w-[20ch] wrap-anywhere font-serif text-[clamp(1.6rem,2.55vw,3.35rem)] leading-[1.02]">{title}</Heading>}
     {!hideControls && <div role="group" aria-label="3D view controls" className={atelier ? "flex gap-1" : "mt-3 flex justify-center gap-1.5 sm:mt-4"}>
       {viewControls.map(({ label, Icon, action }) => <button key={action} type="button" className={viewButton} disabled={!ready}

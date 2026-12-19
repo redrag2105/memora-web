@@ -1,6 +1,9 @@
 "use client";
 
-import { ArrowUp, ChevronDown, Gem, ImagePlus, PencilLine, Ruler, Shapes, Sparkles } from "lucide-react";
+import { ArrowUp, ChevronDown, Ellipsis, Gem, Heart, ImagePlus, Paintbrush, PencilLine, Ruler, Shapes } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { ActionMedallion } from "@/components/ui/action-medallion";
+import { cn } from "@/lib/utils";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { atelierMessageLimit, changeAtelierTopic, creativeRequests, creativeTopics, recordAtelierMessage, setAtelierRequestApplied, toggleAtelierInspiration,
   type AtelierCreativeState, type AtelierTopic } from "@/lib/catalog/atelier-creative-state";
@@ -13,9 +16,9 @@ import { AtelierChoices } from "./atelier-choices";
 import { LockedPresetReference } from "./atelier-creative";
 import { AtelierPanel } from "./atelier-shell";
 
-const presetTools = { engraving: "Engraving", shape: "Shape & details", stone: "Gemstones", size: "Custom size", other: "Something else" };
+const presetTools = { engraving: "Engraving", shape: "Shape & details", stone: "Gemstones", size: "Custom size", other: "Other" };
 const originalTools = { shape: "Describe a shape", style: "Explore a style", inspiration: "Add inspiration", memory: "Start with a memory" };
-const icons = { engraving: PencilLine, shape: Shapes, stone: Gem, size: Ruler, style: Sparkles, inspiration: ImagePlus, memory: Sparkles, other: Sparkles };
+const icons = { engraving: PencilLine, shape: Shapes, stone: Gem, size: Ruler, style: Paintbrush, inspiration: ImagePlus, memory: Heart, other: Ellipsis };
 const hints: Record<AtelierTopic, string> = {
   engraving: "What words should the ring carry?", shape: "Describe the silhouette or profile you have in mind…",
   stone: "Describe where and how you’d place the stone…", size: "Add any sizing context…",
@@ -126,7 +129,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   }
 
   return <AtelierPanel mode="customize" title={reference ? "Make the details yours." : "Begin with an idea."} headingId="atelier-creative-title" hidden={hidden} editorial>
-    <div className="grid gap-5">
+    <div className="grid gap-4">
       {reference && <LockedPresetReference name={reference.name} photos={photos} />}
       {creative.messages.length > 0 && <section aria-label="Design notes">
         <ol className="grid gap-3">{creative.messages.map((message) => {
@@ -155,17 +158,20 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
         Explore another detail <ChevronDown size={15} className={`transition-transform duration-200 motion-reduce:transition-none ${exploring ? "rotate-180" : ""}`} aria-hidden />
       </button>}
       <div id="atelier-starters" hidden={creative.messages.length > 0 && !exploring}
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Design suggestions">
+        className={cn("grid gap-1", reference ? "grid-cols-5 max-[359px]:grid-cols-3" : "grid-cols-4")} role="group" aria-label="Design suggestions">
         {Object.entries(reference ? presetTools : originalTools).map(([key, label]) => {
           const topic = key as AtelierTopic;
           const Icon = icons[topic];
           return <button key={key} type="button" disabled={locked} aria-pressed={creative.topic === topic}
-            className="flex min-h-12 items-center gap-2 rounded-xl border border-ring-primary/15 bg-white/60 px-2.5 text-left text-sm font-semibold transition-colors duration-150 hover:bg-white aria-pressed:border-ring-primary aria-pressed:bg-(--luminous-glacier) motion-reduce:transition-none"
-            onClick={() => chooseTopic(topic)}><Icon size={14} aria-hidden />{label}</button>;
+            className="group grid min-h-16 min-w-0 cursor-pointer content-start justify-items-center gap-1.5 rounded-xl px-0.5 py-1 text-center text-[11px] leading-tight font-semibold text-(--luminous-ocean) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:opacity-55 sm:text-xs"
+            onClick={() => chooseTopic(topic)}>
+            <ActionMedallion icon={Icon} tone="soft" className="size-10 border border-transparent transition-colors group-hover:border-ring-primary/25 group-aria-pressed:bg-(--luminous-ocean) group-aria-pressed:text-(--luminous-solid-gold) motion-reduce:transition-none sm:size-11" />
+            <span>{label}</span>
+          </button>;
         })}
       </div>
       </div>
-      <form onSubmit={(event) => void send(event)} className="grid gap-2 rounded-2xl border border-ring-primary/20 bg-(--luminous-porcelain) p-2.5 focus-within:border-ring-primary/60 sm:p-3">
+      <form onSubmit={(event) => void send(event)} className="grid gap-2 rounded-2xl border border-ring-primary/18 bg-white/75 p-2.5 focus-within:border-ring-primary/55 sm:p-3">
         <label htmlFor="atelier-prompt" className="sr-only">Design prompt</label>
         <textarea ref={prompt} id="atelier-prompt" rows={2} maxLength={1200} spellCheck disabled={locked}
           aria-describedby="atelier-composer-status" value={creative.draft}
@@ -210,14 +216,13 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
             const image = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void addReference(image);
           }} />
           <button type="button" disabled={locked || savingFile || creative.attachments.length >= 3} onClick={() => file.current?.click()}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-xs font-semibold hover:bg-ring-primary/8 disabled:opacity-55">
-            <ImagePlus size={17} aria-hidden /> Add reference
+            className={buttonVariants({ variant: "sculptural-utility", size: "customer", className: "gap-1.5 px-1 pr-2 text-xs" })}>
+            <ActionMedallion icon={ImagePlus} tone="soft" className="size-7" /> Add reference
           </button>
           {phase === "sending" ? <button type="button" className={link} onClick={() => request.current?.abort()}>Cancel</button>
-            : <button type="submit" disabled={locked || savingFile || maxReached || !canSend}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-(--luminous-ocean) px-3 text-sm font-semibold text-white hover:bg-(--luminous-midnight) disabled:opacity-55">
+            : <Button type="submit" variant="sculptural-studio" size="customer" disabled={locked || savingFile || maxReached || !canSend}>
               {phase === "failed" ? "Retry" : "Save note"}<ArrowUp size={16} aria-hidden />
-            </button>}
+            </Button>}
         </div>
         <p id="atelier-composer-status" role="status" className="px-1 text-xs leading-relaxed text-(--luminous-muted)">
           {qa && "QA conversation adapter · "}
@@ -226,7 +231,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
         </p>
         {fileStatus && <p role="status" className="px-1 text-xs text-(--luminous-muted)">{fileStatus}</p>}
       </form>
-      {reference && creative.topic === "shape" && onNewDesign && <button type="button" className={`${link} justify-self-start`} onClick={onNewDesign}>Start a new design for a different silhouette</button>}
+      {reference && creative.topic === "shape" && onNewDesign && <button type="button" className={`${link} justify-self-start`} onClick={onNewDesign}>Start an original design</button>}
     </div>
   </AtelierPanel>;
 }

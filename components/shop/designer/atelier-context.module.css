@@ -1,0 +1,27 @@
+.context {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "identity" "tools" "rings";
+  align-items: center;
+  gap: .625rem 1.25rem;
+}
+
+.identity { grid-area: identity; }
+.tools { grid-area: tools; }
+.rings { grid-area: rings; }
+
+@media (min-width: 640px) {
+  .context {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "identity rings" "tools tools";
+  }
+  .rings { justify-content: flex-end; }
+}
+
+@media (min-width: 1120px) {
+  .context {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "identity tools rings";
+  }
+}

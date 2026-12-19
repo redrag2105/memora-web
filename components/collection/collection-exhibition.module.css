@@ -481,3 +481,18 @@
   .page a:is(:hover, :focus-visible) :is(.action, .label) svg { transform: none; }
   .loadingMark { animation: none; }
 }
+.atelierInvitation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 14px 28px;
+  padding-block: clamp(16px, 2.6vw, 28px) 0;
+  margin-block-start: 18px;
+  border-block-start: 1px solid color-mix(in srgb, var(--luminous-ocean) 16%, transparent);
+}
+.atelierInvitation h2 {
+  color: var(--luminous-ocean);
+  font: italic 500 clamp(1.65rem, 3vw, 2.35rem)/1 var(--luminous-emphasis);
+}
+.atelierInvitation p { margin-top: 5px; color: var(--luminous-muted); font-size: .875rem; }

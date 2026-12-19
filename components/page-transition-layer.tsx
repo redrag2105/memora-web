@@ -6,9 +6,10 @@ import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { restorePageScroll, scrollToElement, scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
 import { isProductDetailPath } from "@/lib/ui/storefront-navigation";
 
-type NavigationOptions = { replace?: boolean; scroll?: boolean };
+type NavigationOptions = { replace?: boolean; scroll?: boolean; focusContent?: boolean; feedbackTimeout?: number; presentation?: "ivory-gateway" };
 type ChapterAnchorHistory = { href: string; top: number; focusId?: string };
 const PendingNavigationContext = createContext<string | null>(null);
+const PendingPresentationContext = createContext<NavigationOptions["presentation"]>(undefined);
 const NavigateContext = createContext<((href: string, options?: NavigationOptions) => void) | null>(null);
 type LeaveBlocker = (href: string, proceed: () => void) => boolean;
 const RegisterNavigationBlocker = createContext<((blocker: LeaveBlocker) => () => void) | null>(null);
@@ -23,6 +24,10 @@ export function useStorefrontNavigation() {
 
 export function usePendingStorefrontRoute() {
   return useContext(PendingNavigationContext);
+}
+
+export function usePendingStorefrontPresentation() {
+  return useContext(PendingPresentationContext);
 }
 
 function anchorTarget(hash: string) {
@@ -60,11 +65,12 @@ export function followLocalAnchor(url: URL, replace = false) {
 export function NavigationFeedbackProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [destination, setDestination] = useState<{ from: string; to: string; search: string } | null>(null);
+  const [destination, setDestination] = useState<{ from: string; to: string; search: string; feedbackTimeout?: number; presentation?: NavigationOptions["presentation"] } | null>(null);
   const [isPending, startTransition] = useTransition();
   const previousPath = useRef(pathname);
   const historyPath = useRef<string>(undefined);
   const keepScroll = useRef<string>(undefined);
+  const focusOnDeparture = useRef<string>(undefined);
   const destinationAnchor = useRef<{ path: string; hash: string }>(undefined);
   const blocker = useRef<LeaveBlocker | null>(null);
   const register = useCallback((guard: LeaveBlocker) => {
@@ -72,6 +78,11 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
     return () => { if (blocker.current === guard) blocker.current = null; };
   }, []);
   const pending = isPending && destination?.from === pathname ? destination : null;
+  useEffect(() => {
+    if (!pending?.feedbackTimeout) return;
+    const timer = window.setTimeout(() => setDestination((current) => current === pending ? null : current), pending.feedbackTimeout);
+    return () => clearTimeout(timer);
+  }, [pending]);
 
   // The layout effect runs after the destination or its skeleton replaces Home in the DOM.
   useLayoutEffect(() => {
@@ -82,6 +93,13 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
       historyPath.current = undefined;
       keepScroll.current = undefined;
     }
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!focusOnDeparture.current || focusOnDeparture.current === pathname) return;
+    focusOnDeparture.current = undefined;
+    const frame = requestAnimationFrame(() => document.getElementById("storefront-content")?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
   }, [pathname]);
 
   useEffect(() => {
@@ -107,6 +125,7 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
       const samePage = location.pathname === previousPath.current;
       historyPath.current = samePage ? undefined : location.pathname;
       setDestination(null);
+      focusOnDeparture.current = undefined;
       destinationAnchor.current = undefined;
       cancelAnimationFrame(frame);
       if (!samePage) return;
@@ -142,12 +161,13 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
     };
   }, []);
 
-  const navigate = useCallback((href: string, { replace, scroll }: NavigationOptions = {}) => {
+  const navigate = useCallback((href: string, { replace, scroll, focusContent, feedbackTimeout, presentation }: NavigationOptions = {}) => {
     const openDestination = () => {
       const { pathname: to, search, hash } = new URL(href, window.location.href);
       destinationAnchor.current = hash && scroll !== false ? { path: to, hash } : undefined;
       keepScroll.current = scroll === false ? to : undefined;
-      setDestination(to === pathname ? null : { from: pathname, to, search });
+      focusOnDeparture.current = focusContent && to !== pathname ? pathname : undefined;
+      setDestination(to === pathname ? null : { from: pathname, to, search, feedbackTimeout, presentation });
       startTransition(() => {
         if (replace) router.replace(href, { scroll: hash ? false : scroll });
         else router.push(href, { scroll: hash ? false : scroll });
@@ -159,7 +179,9 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
   return (
     <NavigateContext.Provider value={navigate}>
       <RegisterNavigationBlocker.Provider value={register}>
-        <PendingNavigationContext.Provider value={pending ? pending.to + pending.search : null}>{children}</PendingNavigationContext.Provider>
+        <PendingNavigationContext.Provider value={pending ? pending.to + pending.search : null}>
+          <PendingPresentationContext.Provider value={pending?.presentation}>{children}</PendingPresentationContext.Provider>
+        </PendingNavigationContext.Provider>
       </RegisterNavigationBlocker.Provider>
     </NavigateContext.Provider>
   );

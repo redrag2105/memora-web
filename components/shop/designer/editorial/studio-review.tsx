@@ -142,11 +142,11 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={progress.retryEstimate}>Retry estimate</button>}
     <div className="mt-2.5 flex flex-wrap gap-2">
       {review && onAdd && canPurchase && <Button type="button" variant="customer-secondary" size="customer" disabled={busy} onClick={onAdd}>Add to bag</Button>}
-      {review && customQuote && onRefine ? <Button type="button" variant="customer-primary" size="customer" className="min-w-0 flex-1"
+      {review && customQuote && onRefine ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1"
         onClick={onRefine}>Return to design notes</Button>
         : review && !canPurchase && onRepair && !checkCart && !quietBlocker
-        ? <Button type="button" variant="customer-primary" size="customer" className="min-w-0 flex-1" disabled={busy} onClick={onRepair}>Review selection</Button>
-        : <Button type="button" variant={review && !edit ? "customer-purchase" : "customer-primary"} size="customer" className="min-w-0 flex-1"
+        ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1" disabled={busy} onClick={onRepair}>Review selection</Button>
+        : <Button type="button" variant={review && !edit ? "customer-purchase" : "sculptural-studio"} size="customer" className="min-w-0 flex-1"
           disabled={busy || (review && !canPurchase)} pending={busy && review} pendingLabel={edit ? "Saving changes…" : "Updating bag…"}
           aria-describedby={error && !checkCart ? "studio-action-reason" : undefined}
           onClick={review ? onPrimary : onReview}>{review ? actionLabel : customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design"}</Button>}

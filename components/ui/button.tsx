@@ -12,6 +12,7 @@ const customerAction = cn(
 );
 const editorialAction = cn(customerAction,
   "editorial-action border-(--editorial-border) transition-[translate,box-shadow] duration-200");
+const sculpturalAction = cn(customerAction, "group justify-between rounded-full border-transparent text-left font-bold transition-colors duration-200 ease-(--luminous-ease)");
 
 const buttonStyles = cva(
   "inline-flex shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-(--radius-action) border border-transparent bg-clip-padding text-sm font-medium outline-none transition-colors duration-150 motion-reduce:transition-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-60 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -39,6 +40,11 @@ const buttonStyles = cva(
         "customer-inverse-secondary": cn(customerAction, "border-txt-inverse/50 text-txt-inverse hover:border-txt-inverse/75 hover:bg-white/10 active:bg-white/15 focus-visible:outline-ring-accent-soft"),
         "editorial-ivory": cn(editorialAction, "editorial-action-ivory text-customer-ink"),
         "editorial-midnight": cn(editorialAction, "editorial-action-midnight text-txt-inverse"),
+        "sculptural-porcelain": cn(sculpturalAction, "bg-(--luminous-porcelain) text-(--luminous-ocean) hover:bg-white"),
+        "sculptural-creative": cn(sculpturalAction, "bg-(--luminous-ocean) text-(--luminous-porcelain) hover:bg-(--luminous-midnight)"),
+        "sculptural-inverse": cn(sculpturalAction, "border-white/60 text-(--luminous-porcelain) hover:bg-white/12 focus-visible:outline-(--luminous-porcelain)"),
+        "sculptural-studio": cn(customerAction, "rounded-xl bg-(--luminous-ocean) text-(--luminous-porcelain) hover:bg-(--luminous-midnight)"),
+        "sculptural-utility": cn(customerAction, "group rounded-full text-(--luminous-ocean) hover:bg-ring-primary/7 active:bg-ring-primary/12"),
       },
       size: {
         default:
@@ -56,6 +62,7 @@ const buttonStyles = cva(
         "customer-lg": "min-h-12 gap-2 px-5 py-2.5 text-[15px]",
         "customer-icon-sm": "size-9 p-0",
         "customer-icon": "size-11 p-0",
+        sculptural: "min-h-13 gap-3 py-1.5 pr-1.5 pl-5 text-sm sm:min-h-14 sm:pl-6",
       },
     },
     defaultVariants: {

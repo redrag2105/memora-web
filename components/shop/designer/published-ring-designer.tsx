@@ -463,10 +463,10 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
     cart={cartHref} cartRef={cartIconRef} count={cartCount}
     header={{ status: contextStatus, onSave: () => saveDraft(), onNew: edit ? undefined : () => isDirty ? setNewWorkspace(true) : startAnother(),
       busy: saving || waitingForDraft || unknownMutationOutcome || (isDirty && !canSaveLocalDraft), saveDisabled: !canSaveLocalDraft || !isDirty }}
-    tools={!edit && <AtelierWorkspaceTabs mode={showConfigure ? "configure" : mode} onMode={setMode} />}
     context={<AtelierContext name={activeReview.name}
+      tools={!edit && <AtelierWorkspaceTabs mode={showConfigure ? "configure" : mode} onMode={setMode} />}
       collection={active.ring?.chapter ? getCollectionChapterById(active.ring.chapter)?.title : undefined}
-      source={edit ? "Editing a bag item" : presetHandoff ? "Based on your selection" : undefined}
+      source={edit ? "Editing a bag item" : "Preset Design"}
       status={contextStatus} activeId={active.id} disabled={saving || !canManage}
       rings={reviewItems.map(({ id, name, locked, issue }) => ({
         id, name, saved: locked, status: locked ? "saved in bag" : issue ? "needs review" : "in progress",

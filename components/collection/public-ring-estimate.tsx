@@ -303,9 +303,10 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     {([
       ["material", "Material", materialName],
       ["size", "Ring size", undefined],
-      ["gemstone", "Gemstone", undefined],
+      ["gemstone", "Gemstone", positions.length === 1 ? selected.find(({ stone, valid }) =>
+        valid && stone.kind === "standard" && stone.slotNumber === position?.slotNumber)?.name : undefined],
       ["package", "Personalization", undefined],
-    ] as const).map(([tool, title, summary]) => <section key={tool} className="scroll-mt-4 py-6 first:pt-0" aria-label={title}>
+    ] as const).map(([tool, title, summary]) => <section key={tool} className="scroll-mt-4 py-4 first:pt-0 sm:py-5" aria-label={title}>
       {tool !== "size" && <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h3 id={`studio-field-${tool}`} tabIndex={-1} className="text-base font-bold">{title}</h3>
         {summary && <span className="text-xs text-shop-muted">{summary}</span>}

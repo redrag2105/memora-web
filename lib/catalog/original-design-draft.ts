@@ -4,6 +4,7 @@ import { atelierCreativeSchema, hasCreativeWork, recoverLegacyCreative } from ".
 import { studioDraftLifetime } from "./studio-draft.ts";
 
 export const originalDesignId = z.uuid();
+export const untitledOriginalDesign = "Untitled original design";
 const ownerId = z.string().regex(/^account-[a-f0-9]{64}$/);
 const originalDraft = z.strictObject({
   title: z.string().max(90),

@@ -580,7 +580,7 @@ export function AtelierPreview() {
             <StorefrontLink href={selection ? studioHref(selection) : `/design/${posterForm.templateId}`} className={styles.cta} data-atelier-cta prefetch={false}>
               Customize this design <ArrowUpRight size={17} strokeWidth={1.65} aria-hidden />
             </StorefrontLink>
-            <DesignFromScratchLink className={styles.originalLink}>Design from scratch <ArrowUpRight size={14} aria-hidden /></DesignFromScratchLink>
+            <DesignFromScratchLink className={styles.originalLink}>Design an original ring <ArrowUpRight size={14} aria-hidden /></DesignFromScratchLink>
           </div>
         </header>
 
