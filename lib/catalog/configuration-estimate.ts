@@ -36,3 +36,9 @@ export function verifyCatalogEstimate(data: unknown, input?: Pick<CatalogEstimat
   if (!Number.isSafeInteger(total) || total !== quote.estimatedTotal) return;
   return { quote, priced };
 }
+
+export function catalogEstimateMoney({ quote, priced }: NonNullable<ReturnType<typeof verifyCatalogEstimate>>) {
+  return JSON.stringify([quote.estimatedTotal, quote.breakdown.baseBlankPrice, quote.breakdown.resizeFee,
+    quote.breakdown.personalizationFee, quote.carePlan?.fee,
+    [...priced].sort((a, b) => a.slotNumber - b.slotNumber).map(({ slotNumber, price }) => [slotNumber, price])]);
+}

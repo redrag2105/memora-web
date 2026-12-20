@@ -91,7 +91,8 @@ export function PresetStudioSignInBack({ templateId, reference, productPath }: {
     });
     return () => cancelAnimationFrame(frame);
   }, [templateId, reference, productPath]);
-  return href ? <Link href={href} className="mt-3 inline-flex py-2 font-medium text-customer-ink underline underline-offset-4">
-    Back to product
-  </Link> : null;
+  const back = href ?? productPath ?? "/collection";
+  return <Link href={back} className="mt-3 inline-flex py-2 font-medium text-customer-ink underline underline-offset-4">
+    {back === "/collection" ? "Back to collections" : "Back to product"}
+  </Link>;
 }

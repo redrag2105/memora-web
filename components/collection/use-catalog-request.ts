@@ -132,7 +132,7 @@ export function useCatalogRequest(url: string | undefined, body?: string, delay 
     if (key) responses.delete(key);
     setAttempt((previous) => previous + 1);
   }, [key, setAttempt]);
-  async function revalidate(signal: AbortSignal) {
+  const revalidate = useCallback(async (signal: AbortSignal) => {
     if (!url || !key) throw new Error("Choose a valid ring configuration.");
     signal.throwIfAborted();
     const observation = observeRequest(url, body, key, ttl, abortUnused, true);
@@ -148,7 +148,7 @@ export function useCatalogRequest(url: string | undefined, body?: string, delay 
       signal.removeEventListener("abort", stop);
       stop();
     }
-  }
+  }, [url, key, body, ttl, abortUnused, attempt]);
   const response = cached ?? result?.response;
   return {
     data: response?.payload, expiresAt: response?.expires, trace: response?.trace, attempt,

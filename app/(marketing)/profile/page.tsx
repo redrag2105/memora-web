@@ -35,8 +35,10 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const productReference = path && isProductDetailPath(path) ? presetProductReference(selection) : undefined;
   const signInBack = studioId && reference ? <PresetStudioSignInBack templateId={studioId} reference={reference} />
     : path && productReference ? <PresetStudioSignInBack templateId={path.split("/")[3]} reference={productReference} productPath={path} />
-    : source?.collection ? <StorefrontLink href={presetProductHref(source)}
-      className="mt-3 inline-flex py-2 font-medium text-customer-ink underline underline-offset-4">Back to product</StorefrontLink> : undefined;
+    : studioId ? <StorefrontLink href={source?.collection ? presetProductHref(source) : "/collection"}
+      className="mt-3 inline-flex py-2 font-medium text-customer-ink underline underline-offset-4">
+      {source?.collection ? "Back to product" : "Back to collections"}
+    </StorefrontLink> : undefined;
   return account
     ? <MemoraAccount consultationEnabled={isAccountConsultationEnabled()} googleAvailable={Boolean(account.origin)}
       destination={destination} initialView={profileSection(params.section)} signInBack={signInBack}

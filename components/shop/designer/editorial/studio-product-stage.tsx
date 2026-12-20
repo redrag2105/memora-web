@@ -221,7 +221,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
     <StudioPreviewCaption title={name} ready={ready && !photoMode} autoRotate={autoRotate} atelier={atelier} hideControls={Boolean(photoMode)}
       onView={(action) => setCommand({ action })} onOrbit={() => setAutoRotate((value) => !value)} sectionHeading={sectionHeading}>
       {atelier && ready && !photoMode && <span className="block">{material ? "Configured catalog preview" : "Original preset"}</span>}
-      {photoMode ? engraving ? "Catalog fitting · Engraving is shown in 3D View" : "Configured catalog fitting" : engravingAnchor === null ? "Base ring preview" : hint}
+      {photoMode ? engraving ? "Illustrative fitting · Engraving is shown in 3D View" : "Illustrative fitting" : engravingAnchor === null ? "Base ring preview" : hint}
       {atelier && (!fittedSource || !calibration || !supportsOnModel(calibration)) && <span id="atelier-fitting-state" className="block">
         {fittedSource ? "On Model is unavailable for this ring." : "Fitting preview unavailable for this configuration."}
         {!calibration && productHref?.startsWith("/collection/") && <> <Link href={productHref} className="underline">View product</Link></>}

@@ -9,7 +9,7 @@ export function PresetStudioEntry({ id, href, artwork, pending, onNavigate }: {
   return <section className={styles.customPanel} aria-labelledby={id}>
     <div className={styles.customCopy}>
       <h2 id={id}>Preset Design</h2>
-      <p>Explore stones and engraving in Studio.</p>
+      <p>Refine this design beyond the available options.</p>
       <StorefrontLink prefetch={false} className={`${styles.customLink} ${styles.customAction}`} aria-disabled={pending || undefined} tabIndex={pending ? -1 : undefined}
         href={href} onClick={(event) => { if (pending) event.preventDefault(); else onNavigate(); }}>
         Make it truly yours <ArrowUpRight size={14} aria-hidden />

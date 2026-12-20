@@ -1,5 +1,9 @@
 # Memora web handoff
 
+## MF01 · Phase M2
+
+- M2 covers PDP and Preset Studio continuity on the current Web catalog and commerce contracts. See the [M2 implementation and verification](mf01/M2_VERIFICATION.md) for the M1 corrections, D07–D09, release gates and test coverage. Target engraving editors and M3 require separate authorization.
+
 ## MF01 · Phase M1
 
 - The M1 brief authorizes the shared configuration foundation. See the [M1 implementation and evidence](mf01/M1_VERIFICATION.md). Target profiles, Text, combined-service writes and new-policy terms remain contract-gated. M2 and later work require separate authorization.

@@ -23,7 +23,10 @@ const configuration = z.strictObject({
   includeMemory: z.boolean(),
   includeCare: z.boolean(),
   styles: z.strictObject({ fingerprint: styleCode.optional(), soundwave: styleCode.optional() }),
-});
+  review: z.strictObject({ version: z.literal(1), stonesUnverified: z.literal(true).optional(),
+    certificates: z.array(z.int().min(0).max(99_999_999)).max(gemstoneLimit).refine((slots) => new Set(slots).size === slots.length) }).optional(),
+}).refine(({ review, stones }) => !review || review.certificates.every((slot) =>
+  stones.some(({ slotNumber, certifiedGemstoneId }) => slot === slotNumber && certifiedGemstoneId)));
 const draftRing = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("design"), id: ringId, ...template, configuration,
     step: studioDraftStep, checkCart: z.boolean().optional() }),
@@ -141,8 +144,8 @@ export function initialStudioConfiguration(ring: StudioRing, seed?: CartDesignSe
     variantId: seed?.variantId ?? variant?.id ?? "", size: String(seed?.targetSize ?? (ring.defaultSize === null ? "" : ring.defaultSize ?? variant?.standardSize ?? "")),
     package: pack,
     stones: studioStoneChoices(initialStudioStones(ring, seed)),
-    includeMemory: seed?.memoryEnabled ?? Boolean(pack && pack !== "NONE" && ring.defaultMemory),
-    includeCare: seed?.carePlan ?? false, styles: {},
+    includeMemory: seed?.memoryEnabled ?? Boolean(ring.defaultMemory && (pack ? pack !== "NONE" : ring.defaultPackage === null)),
+    includeCare: seed?.carePlan ?? false, styles: {}, ...(ring.initialReview && !seed && { review: ring.initialReview }),
   };
 }
 
@@ -153,7 +156,7 @@ export function studioConfigurationKey(snapshot: StudioConfigurationSnapshot, co
   const memory = commerce && choices.package === "NONE" ? false : choices.includeMemory;
   const number = studioSizeNumber(size);
   return JSON.stringify([choices.variantId, commerce && Number.isFinite(number) ? number : size, choices.package, memory,
-    choices.includeCare, normalized, commerce ? undefined : [styles.fingerprint, styles.soundwave]]);
+    choices.includeCare, normalized, commerce ? undefined : [styles.fingerprint, styles.soundwave, choices.review]]);
 }
 
 export function studioWorkspaceKey(workspace: StudioDraftWorkspace) {

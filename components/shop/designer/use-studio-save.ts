@@ -11,7 +11,8 @@ import { sameStudioOwner, type StudioOwner } from "./use-studio-owner";
 import { changeStudioRing, studioRingChecked, studioRingSaved, type StudioMutationSnapshot } from "./studio-workspace-data";
 
 type Edit = { scope: "guest" | "account"; draftId: string; revision: string };
-type CartRing = { id: string; selection?: AccountCartAddSelection; receipt?: StudioCartReceipt };
+type CartRing = { id: string; selection?: AccountCartAddSelection; receipt?: StudioCartReceipt;
+  recheckEstimate?: (signal: AbortSignal) => Promise<boolean> };
 type Status = { text: string; error?: boolean; needsGuestSync?: boolean; reviewCart?: boolean; editDraftIds?: string[]; editRingId?: string };
 const editFailure = z.object({ error: z.string().min(1), code: z.string().optional() });
 
@@ -52,6 +53,24 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
     };
   }
 
+  async function reviewBeforeWrite(items: CartRing[]) {
+    const signal = AbortSignal.timeout(22_000);
+    try {
+      for (const item of items) {
+        if (item.receipt) continue;
+        if (!item.recheckEstimate) throw new Error("Review the current estimate before continuing.");
+        if (!await item.recheckEstimate(signal)) {
+          setStatus({ text: "The price changed. Review the updated estimate, then confirm to continue.", error: true });
+          return false;
+        }
+      }
+      return true;
+    } catch (cause) {
+      setStatus({ text: cause instanceof Error && !signal.aborted ? cause.message : "The price check took too long. Try again.", error: true });
+      return false;
+    }
+  }
+
   async function saveRings(items: CartRing[], owner: StudioOwner, checkpoint: StudioMutationSnapshot, onBegin?: () => void) {
     const unsaved = items.flatMap(({ id, selection, receipt }) => !receipt && selection ? [{ id, selection }] : []);
     if (!unsaved.length || !begin("Saving to cart…")) return false;
@@ -59,6 +78,7 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
     let priceChanged = false;
     let count = 0;
     try {
+      if (!await reviewBeforeWrite(items)) return false;
       onBegin?.();
       await addStudioCartRings(unsaved, (id, receipt) => {
         const entry = unsaved.find((ring) => ring.id === id)!;
@@ -81,6 +101,7 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
   async function checkout(items: CartRing[], owner: StudioOwner, checkpoint: StudioMutationSnapshot) {
     if (!begin("Checking availability…")) return;
     setOpeningCheckout(true);
+    if (!await reviewBeforeWrite(items)) { finish(); return; }
     const lifecycle = tracking(owner, checkpoint);
     const href = await prepareStudioCheckout(items, {
       ...lifecycle,
@@ -107,6 +128,7 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
     checkpoint.persist(checkpoint.current);
     let posted = false;
     try {
+      if (!await reviewBeforeWrite([ring])) return false;
       return await withCurrentAccountSession(async (session) => {
         if (!sameStudioOwner(owner, session) || (edit.scope === "account" && session.state !== "signed-in")) {
           throw new Error("The cart session changed. Reopen the saved design to continue.");

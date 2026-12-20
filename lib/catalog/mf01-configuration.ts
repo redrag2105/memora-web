@@ -1,6 +1,7 @@
+import { z } from "zod";
 import type { ConfigurationIssue } from "./configuration-validation.ts";
 import type { GemstoneChoice } from "./gemstone-selection.ts";
-import { distinctGemstoneChoices } from "./gemstone-selection.ts";
+import { distinctGemstoneChoices, gemstoneChoiceSchema, gemstoneLimit } from "./gemstone-selection.ts";
 import { publicRingPackageSchema, type PublicRingPackage } from "./public-catalog.ts";
 import type { StudioConfigurationSnapshot } from "./studio-draft.ts";
 
@@ -16,9 +17,9 @@ export type RingIdentity = { ownerScope: string; localRingId: string;
 export type EngravingService = "TEXT" | "FINGERPRINT" | "SOUNDWAVE";
 export type SourceState = "MISSING" | "INVALID" | "PROCESSING" | "PENDING_CONFIRMATION" | "CONFIRMED" | "REVOKED";
 export type EngravingIntent = { service: EngravingService; zoneId?: string; fontId?: string;
-  source?: { state: SourceState; ref?: string; previewRef?: string; deferred?: boolean;
+  source?: { state: SourceState; ref?: string; version?: string; previewRef?: string; deferred?: boolean;
     consent?: { version: string; scope: string; status: "granted" | "revoked" };
-    confirmation?: { version: string; designRevision: string } } };
+    confirmation?: { version: string; designRevision: string; sourceVersion?: string; consentVersion?: string } } };
 export type EngravingSelection =
   | { state: "incomplete" | "invalid" }
   | { state: "selected"; services: readonly EngravingIntent[] };
@@ -87,6 +88,18 @@ const stoneKey = ({ slotNumber, optionId, certifiedGemstoneId, priceVersionId }:
   [slotNumber, optionId, certifiedGemstoneId, priceVersionId];
 const serviceKey = (services: readonly EngravingService[]) => [...services].sort().join(",");
 
+const binding = z.string().trim().min(1).max(160);
+const serviceSchema = z.strictObject({
+  service: z.enum(["TEXT", "FINGERPRINT", "SOUNDWAVE"]), zoneId: binding.optional(), fontId: binding.optional(),
+  source: z.strictObject({ state: z.enum(["MISSING", "INVALID", "PROCESSING", "PENDING_CONFIRMATION", "CONFIRMED", "REVOKED"]),
+    ref: binding.optional(), version: binding.optional(), previewRef: binding.optional(), deferred: z.boolean().optional(),
+    consent: z.strictObject({ version: binding, scope: binding, status: z.enum(["granted", "revoked"]) }).optional(),
+    confirmation: z.strictObject({ version: binding, designRevision: binding, sourceVersion: binding.optional(),
+      consentVersion: binding.optional() }).optional() }).optional(),
+});
+const selectedServices = z.strictObject({ state: z.literal("selected"), services: z.array(serviceSchema).max(3) })
+  .refine(({ services }) => new Set(services.map(({ service }) => service)).size === services.length);
+
 /** Monetary identity omits content, source, consent and preview references. */
 export function configurationPriceFingerprint(ring: RingConfiguration) {
   return JSON.stringify([ring.identity.ownerScope, ring.identity.localRingId, ring.designRevision, ring.policy,
@@ -120,7 +133,8 @@ function validateTargetStones(stones: RingConfiguration["stones"], evidence?: Ap
 
 function validateTargetEngraving(selection: EngravingSelection, stones: RingConfiguration["stones"],
   evidence?: ApprovedRingCapability["engraving"]): ConfigurationIssue[] {
-  if (selection.state !== "selected") return [{ field: "engraving", kind: selection.state === "incomplete" ? "incomplete" : "incompatible" }];
+  if (!selectedServices.safeParse(selection).success) return [{ field: "engraving", kind: selection?.state === "incomplete" ? "incomplete" : "incompatible" }];
+  if (selection.state !== "selected") return [{ field: "engraving", kind: "incompatible" }];
   if (!evidence) return [{ field: "engraving", kind: "unknown" }];
   const services = selection.services;
   if (new Set(services.map(({ service }) => service)).size !== services.length) return [{ field: "engraving", kind: "incompatible" }];
@@ -142,25 +156,36 @@ function validateTargetEngraving(selection: EngravingSelection, stones: RingConf
   return [];
 }
 
-export function engravingSourceReadiness(selection: EngravingSelection, revision: string) {
-  if (selection.state !== "selected") return { readyForReview: false, pendingAfterDeposit: [] };
+export function engravingSourceReadiness(selection: unknown, revision: string, policy?: { allowSoundwaveDeferral: boolean }) {
+  const parsed = selectedServices.safeParse(selection).data;
+  if (!parsed) return { readyForReview: false, sourcesComplete: false, pendingAfterDeposit: [] };
   const pendingAfterDeposit: EngravingService[] = [];
   let readyForReview = true;
-  for (const { service, source } of selection.services) {
-    if ((service === "FINGERPRINT" && (!source || source.state === "MISSING")) ||
-        (service === "SOUNDWAVE" && source?.state === "MISSING" && source.deferred)) {
+  for (const { service, source } of parsed.services) {
+    if (source?.state === "REVOKED" || source?.consent?.status === "revoked") {
+      readyForReview = false;
+    } else if ((service === "FINGERPRINT" && (!source || source.state === "MISSING")) ||
+        (service === "SOUNDWAVE" && policy?.allowSoundwaveDeferral && source?.state === "MISSING" && source.deferred)) {
       pendingAfterDeposit.push(service);
-    } else if (source?.state !== "CONFIRMED" || !source.ref || !source.confirmation?.version ||
-      source.confirmation.designRevision !== revision ||
-      (service !== "TEXT" && (source.consent?.status !== "granted" || !source.consent.version || !source.consent.scope))) {
+    } else if (source?.state !== "CONFIRMED" || !source.ref || !source.version || !source.confirmation ||
+      source.confirmation.sourceVersion !== source.version || source.confirmation.designRevision !== revision ||
+      (service !== "TEXT" && (source.consent?.status !== "granted" || source.confirmation.consentVersion !== source.consent.version))) {
       readyForReview = false;
     }
   }
-  return { readyForReview, pendingAfterDeposit };
+  return { readyForReview, sourcesComplete: readyForReview && !pendingAfterDeposit.length, pendingAfterDeposit };
 }
 
 export function validateTargetConfiguration(ring: RingConfiguration, approved?: ApprovedRingCapability) {
   const issues: ConfigurationIssue[] = [];
+  if (!ring?.identity?.ownerScope || !ring.identity.localRingId || !ring.designRevision || !ring.origin ||
+      !ring.policy || !ring.intent || !z.array(gemstoneChoiceSchema).max(gemstoneLimit).safeParse(ring.stones).success) {
+    return { issues: [{ field: "variant", kind: "unknown" }] as ConfigurationIssue[], memoryEligible: false };
+  }
+  if (ring.origin.kind !== "PRESET" || ring.origin.templateId !== ring.templateId || !ring.origin.sourceRevision ||
+      !ring.origin.snapshot || ring.classification !== "PRESET") {
+    return { issues: [{ field: "variant", kind: "incompatible" }] as ConfigurationIssue[], memoryEligible: false };
+  }
   if (!approved || ring.policy.kind !== "target" || approved.policyVersion !== ring.policy.version) {
     issues.push({ field: "variant", kind: "unknown" });
   } else {
@@ -174,7 +199,7 @@ export function validateTargetConfiguration(ring: RingConfiguration, approved?: 
       ring.size.value < approved.size.min || ring.size.value > approved.size.max) issues.push({ field: "size", kind: "incompatible" });
     issues.push(...validateTargetStones(ring.stones, approved.slots), ...validateTargetEngraving(ring.engraving, ring.stones, approved.engraving));
   }
-  const memoryEligible = ring.engraving.state === "selected" && !issues.length &&
+  const memoryEligible = !issues.length && ring.engraving?.state === "selected" &&
     ring.engraving.services.some(({ service }) => service === "FINGERPRINT" || service === "SOUNDWAVE");
   return { issues, memoryEligible };
 }

@@ -16,9 +16,10 @@ const care = [
 export type RelatedPreset = CollectionProduct & { catalogRender?: string };
 
 export function ProductDetailNotes({ catalogPhoto, model, color, product, chapter, collectionName, siblings, material, size, gemstones,
-  personalization, memoryEnabled, lifetimeCarePublished }: {
+  personalization, memoryEnabled, lifetimeCarePublished, unresolved }: {
   catalogPhoto?: string; model: Promise<PresetModel | undefined>; color: string; product: CollectionProduct; chapter: string; collectionName: string; siblings: RelatedPreset[];
   material?: string; size?: number; gemstones: GemstonePreview[]; personalization?: PublicRingPackage; memoryEnabled: boolean; lifetimeCarePublished: boolean;
+  unresolved: { metal: boolean; size: boolean; gemstones: boolean; personalization: boolean };
 }) {
   return <>
     <section className={`${styles.lower} ${styles.finer}`} aria-label="The Finer Details">
@@ -28,12 +29,16 @@ export function ProductDetailNotes({ catalogPhoto, model, color, product, chapte
         <dl className={styles.specifications}>
           <div><dt>Collection</dt><dd>{collectionName}</dd></div>
           {material && <div><dt>Metal</dt><dd>{material}</dd></div>}
+          {unresolved.metal && <div><dt>Metal</dt><dd>Needs review</dd></div>}
           {size !== undefined && <div><dt>Selected size</dt><dd>{size}</dd></div>}
+          {unresolved.size && <div><dt>Selected size</dt><dd>Needs review</dd></div>}
           {gemstones.map(({ name, slotNumber, shape, dimensionLengthMm, dimensionWidthMm }) => <div key={slotNumber}>
             <dt>{`Gemstone · Setting ${slotNumber}`}</dt>
             <dd>{[name, shape?.toLowerCase().replaceAll("_", " "), dimensionLengthMm && dimensionWidthMm && `${dimensionLengthMm} × ${dimensionWidthMm} mm`].filter(Boolean).join(" · ")}</dd>
           </div>)}
+          {unresolved.gemstones && <div><dt>Gemstones</dt><dd>Some selections need review</dd></div>}
           {personalization && <div><dt>Engraving</dt><dd>{personalization === "NONE" ? "No engraving" : publicRingPackageNames[personalization]}</dd></div>}
+          {unresolved.personalization && <div><dt>Engraving</dt><dd>Needs review</dd></div>}
           {memoryEnabled && <div><dt>Digital Memory</dt><dd>Included with this ring</dd></div>}
         </dl>
       </div>

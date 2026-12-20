@@ -25,8 +25,8 @@ import { formatVND } from "@/lib/formatters";
 import { useCatalogEstimateFreshness, useCatalogRequest } from "./use-catalog-request";
 import { studioConfigurationIssue, type GemstoneCatalogStatus, type StudioConfigurationIssue, type StudioStep } from "@/lib/catalog/studio-save-readiness";
 import { Button } from "@/components/ui/button";
-import { presetStoneOption, reviewPresetSize, reviewPresetStones } from "@/lib/catalog/configuration-validation";
-import { canonicalCatalogEstimate, verifyCatalogEstimate } from "@/lib/catalog/configuration-estimate";
+import { presetStoneOption, publishedEngravingChoice, reviewPresetSize, reviewPresetStones } from "@/lib/catalog/configuration-validation";
+import { canonicalCatalogEstimate, catalogEstimateMoney, verifyCatalogEstimate } from "@/lib/catalog/configuration-estimate";
 
 const bioByPackage: Record<PublicRingPackage, BioOption> = {
   NONE: "none", FINGERPRINT: "fingerprint", SOUNDWAVE: "soundwave",
@@ -52,6 +52,7 @@ export type StudioRingProgress = {
   estimateError?: string;
   retryEstimate?: () => void;
   refreshEstimate: () => void;
+  recheckEstimate?: (signal: AbortSignal) => Promise<boolean>;
   stockIssue: boolean;
   stoneIssue: boolean;
   gemstoneOptionsValid?: boolean;
@@ -81,11 +82,12 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const [targetSize, setTargetSize] = useState(initial.size);
   const [personalizationPackage, setPackage] = useState(initial.package);
   const [stones, setStones] = useState<StudioDesignStone[]>(() => restored ? restoredStudioStones(restored.stones) : initialStudioStones(ring, seed));
-  const [certificateReviews, setCertificateReviews] = useState<number[]>([]);
+  const [certificateReviews, setCertificateReviews] = useState(() => initial.review?.certificates ?? []);
+  const [stonesUnverified, setStonesUnverified] = useState(Boolean(initial.review?.stonesUnverified));
   const [browsingSlot, setBrowsingSlot] = useState(stones[0]?.slotNumber);
   const [browsingCategory, setBrowsingCategory] = useState<StudioGemstoneCategory>(stones[0]?.kind ?? "standard");
   const [adjustmentNote, setAdjustmentNote] = useState("");
-  const includeCarePlan = Boolean(seed?.carePlan);
+  const includeCarePlan = initial.includeCare;
   const [includeMemory, setIncludeMemory] = useState(initial.includeMemory);
   const [engravingCodes, setEngravingCodes] = useState<Partial<Record<EngravingExampleKind, string>>>(initial.styles);
   const engravingKind = personalizationPackage === "SOUNDWAVE" ? "soundwave" : personalizationPackage === "FINGERPRINT" ? "fingerprint" : undefined;
@@ -126,7 +128,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const position = positions.find(({ slotNumber }) => slotNumber === browsingSlot) ??
     positions.find(({ slotNumber }) => slotNumber === stones[0]?.slotNumber) ?? positions[0];
   const selectedAtPosition = selected.find(({ stone }) => stone.slotNumber === position?.slotNumber)?.stone;
-  const selectionNeedsReview = gemstoneCatalog === "ready" && selected.some(({ valid }) => !valid);
+  const selectionNeedsReview = stonesUnverified || gemstoneCatalog === "ready" && selected.some(({ valid }) => !valid);
   const missingRequired = stoneReview.issues.some(({ kind }) => kind === "incomplete");
   const materialName = variant?.materialName ?? "";
   const packageLabel = personalizationPackage ? publicRingPackageNames[personalizationPackage] : "Choose a package";
@@ -141,13 +143,16 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const configuration = useMemo(() => ({
     variantId, size: targetSize, package: personalizationPackage, stones: choices,
     includeMemory, includeCare: includeCarePlan, styles: engravingCodes,
-  }), [variantId, targetSize, personalizationPackage, choices, includeMemory, includeCarePlan, engravingCodes]);
+    ...((certificateReviews.length || stonesUnverified) && { review: { version: 1 as const, certificates: certificateReviews,
+      stonesUnverified: stonesUnverified ? true as const : undefined } }),
+  }), [variantId, targetSize, personalizationPackage, choices, includeMemory, includeCarePlan, engravingCodes, certificateReviews, stonesUnverified]);
   const request = useMemo(() => personalizationPackage && canonicalCatalogEstimate({
     templateCode, templateId, variantId, targetSize: size, personalizationPackage,
     ...(choices.length && { gemstones: choices }),
     ...(includeCarePlan && { maintenancePlan: retailCarePlanCode }),
   }), [templateCode, templateId, variantId, size, personalizationPackage, choices, includeCarePlan]);
-  const packageAvailable = personalizationPackage !== undefined && packages.includes(personalizationPackage);
+  const availablePackage = publishedEngravingChoice(packages, personalizationPackage);
+  const packageAvailable = Boolean(availablePackage);
   const materialStatus = !variant ? "missing" : variant.inStock === false ? "out-of-stock" : "ready";
   const configurationIssue = studioConfigurationIssue({
     material: materialStatus,
@@ -155,6 +160,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   });
   const canEstimate = !configurationIssue && !saved;
   const estimate = useCatalogRequest(canEstimate && request ? "/api/catalog/estimate" : undefined, JSON.stringify(request), 250, 30_000, freshness, true);
+  const revalidateEstimate = estimate.revalidate;
   const estimateFresh = useCatalogEstimateFreshness(estimate.expiresAt);
   // Quote package fees against a stable configuration.
   const hasRequiredSlots = Boolean(catalog.requiredSlots?.length);
@@ -203,15 +209,21 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
       ...(quotedStones.length && { gemstones: quotedStones.map(({ name, ...stone }) => { void name; return stone; }) }),
       carePlan: quote.carePlan,
     } : undefined;
+    const recheckEstimate = selection && verified ? async (signal: AbortSignal) => {
+      const updated = await revalidateEstimate(signal);
+      const checked = verifyCatalogEstimate(updated.payload, request);
+      if (!checked || updated.expires <= Date.now()) throw new Error("The current estimate could not be verified. Try again.");
+      return catalogEstimateMoney(checked) === catalogEstimateMoney(verified);
+    } : undefined;
     onConfiguration(ringId, { configuration, material: materialName, size: targetSize, packageLabel, gemstone: gemstoneName, gemstoneSummary, gemstonePreviews,
       selection, previousEstimate, estimating: estimate.loading, issue, configurationIssue, gemstoneCatalog,
-      estimateError, retryEstimate, refreshEstimate: estimate.refresh, sizeValid,
+      estimateError, retryEstimate, refreshEstimate: estimate.refresh, recheckEstimate, sizeValid,
       stockIssue, stoneIssue: selectionNeedsReview, gemstoneOptionsValid: gemstoneCatalog === "ready" && !missingRequired && !selectionNeedsReview,
       adjustmentNote, memory, care, engraving,
       breakdown: selection && quote ? studioPriceBreakdown(quote, packageLabel, memory) : undefined });
   }, [ringId, onConfiguration, materialName, targetSize, packageLabel, gemstoneName, gemstoneSummary, gemstonePreviews, variantId,
     quoteMatches, quote, previousEstimate, personalizationPackage, templateCode, templateId, size, includeMemory, quotedStones, estimate.loading,
-    issue, configurationIssue, gemstoneCatalog, estimateError, retryEstimate, estimate.refresh, sizeValid,
+    issue, configurationIssue, gemstoneCatalog, estimateError, retryEstimate, estimate.refresh, revalidateEstimate, request, verified, sizeValid,
     stockIssue, selectionNeedsReview, missingRequired, adjustmentNote, memory, care, engraving, configuration]);
 
   function chooseVariant(id: string) {
@@ -228,6 +240,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     if (choice.kind === "certified" && stones.some((stone) =>
       stone.slotNumber !== choice.slotNumber && stone.kind === "certified" && stone.id.toLowerCase() === choice.id.toLowerCase())) return;
     setCertificateReviews((current) => current.filter((slot) => slot !== choice.slotNumber));
+    setStonesUnverified(false);
     setStones((current) => {
       return [...current.filter(({ slotNumber }) => slotNumber !== choice.slotNumber), choice]
         .sort((a, b) => a.slotNumber - b.slotNumber);
@@ -270,7 +283,10 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
         onChoose={(value) => { setTargetSize(value); setAdjustmentNote(""); }} onOutsideRange={onCustomize && ((size) => onCustomize("size", size))} />
         : <p className="text-sm text-shop-muted">Choose a material to see its available sizes.</p>;
     case "gemstone":
-      return <PublishedGemstonePanel templateId={templateId} variantId={variantId}
+      return <>{stonesUnverified && <p className="mb-2 text-sm text-shop-muted" role="status">
+        Some saved gemstones could not be read. <button type="button" className="min-h-11 underline"
+          onClick={() => setStonesUnverified(false)}>Remove unreadable selections</button>
+      </p>}<PublishedGemstonePanel templateId={templateId} variantId={variantId}
         hasSettings={Boolean(catalog.standardStones?.length || catalog.certifiedSlots.length || catalog.requiredSlots?.length)}
         pending={gemstoneCatalog === "loading"} unavailable={gemstoneCatalog !== "ready"} retry={gemstoneRequest.refresh}
         positions={positions} position={position} category={browsingCategory}
@@ -282,9 +298,9 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
           setCertificateReviews((current) => current.filter((value) => value !== slot));
         }}
         onStandard={(option) => chooseStone({ kind: "standard", optionId: option.optionId, slotNumber: option.slotNumber })}
-        onCertified={(stone) => chooseStone({ kind: "certified", ...stone })} />;
+        onCertified={(stone) => chooseStone({ kind: "certified", ...stone })} /></>;
     case "package":
-      return <PublishedPersonalizationPanel value={packageAvailable ? bioByPackage[personalizationPackage] : undefined}
+      return <PublishedPersonalizationPanel value={availablePackage ? bioByPackage[availablePackage] : undefined}
         allowed={packages.map((item) => bioByPackage[item])}
         prices={{ none: "Included", fingerprint: fingerprintPrice.text, soundwave: soundWavePrice.text }}
         retryPrices={fingerprintPrice.retry || soundWavePrice.retry ? () => {
@@ -307,9 +323,6 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   if (step === "ready") return null;
 
   return <div className={`${productStyles.controlTokens} divide-y divide-ring-primary/12`}>
-    {!seed && initial.includeCare && <p role="status" className="pb-3 text-sm text-shop-muted">
-      The former polishing plan was removed from this draft. Review the updated estimate before purchasing.
-    </p>}
     {([
       ["material", "Material", materialName],
       ["size", "Ring size", undefined],
@@ -324,7 +337,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
       {field(tool)}
       {onCustomize && tool !== "material" && <button type="button" className="min-h-11 text-xs font-semibold underline decoration-ring-primary/35 underline-offset-4"
         onClick={() => onCustomize(tool === "gemstone" ? "stone" : tool === "package" ? "engraving" : "size")}>
-        {tool === "gemstone" ? "Explore custom stone placement" : tool === "package" ? "Explore text engraving" : "Request a custom size"}
+        {tool === "gemstone" ? "Explore custom stone placement" : tool === "package" ? "Discuss a bespoke engraving" : "Request a custom size"}
       </button>}
     </section>)}
     {packageAvailable && (personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE") &&

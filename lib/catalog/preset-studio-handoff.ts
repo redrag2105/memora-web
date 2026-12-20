@@ -3,9 +3,9 @@ import { publicCatalogMaterialCodeSchema, publicRingPackageSchema, publicRingTem
 import { studioChapterSchema, type StudioChapter, type StudioRing } from "./studio-retail.ts";
 import { studioGemstonePositions } from "./studio-gemstones.ts";
 import { isStudioSize, studioSizeNumber } from "./studio-size.ts";
-import type { GemstoneChoice } from "./gemstone-selection.ts";
+import { gemstoneLimit, type GemstoneChoice } from "./gemstone-selection.ts";
 
-const fields = ["collection", "variant", "material", "size", "stones", "package", "memory", "intent"] as const;
+const fields = ["collection", "variant", "material", "size", "stones", "package", "memory", "intent", "review"] as const;
 type Field = typeof fields[number];
 const catalogTools = ["material", "gemstone", "size", "package"] as const;
 const intents = ["configure", ...catalogTools, "customize", "custom-size", "text-engraving", "stone-placement"] as const;
@@ -16,7 +16,7 @@ type Query = URLSearchParams | Record<string, string | string[] | undefined>;
 type CoverageCheck = (variantId: string, stone: GemstoneChoice) => Promise<"current" | "unavailable" | "unknown">;
 export const presetStudioPath = /^\/design\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
 const presetProductPath = /^\/collection\/(aurelia|rose-memory|nocturne)\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
-export const presetStudioUrlLimit = 4800;
+export const presetStudioUrlLimit = 5600;
 export const presetStudioSignInLimit = 512;
 
 export type PresetStudioHandoff = {
@@ -29,7 +29,18 @@ export type PresetStudioHandoff = {
   package?: StudioRing["packages"][number];
   memory?: boolean;
   intent?: PresetStudioIntent;
+  review?: PresetSelectionReview;
 };
+
+export type PresetSelectionReview = { package?: boolean; stones?: boolean; variant?: boolean; certificates?: number[] };
+
+function readReview(value: string): PresetSelectionReview | undefined {
+  const [version, ...tokens] = value.split(".");
+  if (version !== "1" || !tokens.length || tokens.length > gemstoneLimit + 3 || new Set(tokens).size !== tokens.length ||
+      tokens.some((token) => !/^(?:p|s|v|c(?:0|[1-9]\d{0,7}))$/.test(token))) return;
+  return { package: tokens.includes("p"), stones: tokens.includes("s"), variant: tokens.includes("v"),
+    certificates: tokens.filter((token) => token.startsWith("c")).map((token) => Number(token.slice(1))) };
+}
 
 function values(query: Query, key: string) {
   if (query instanceof URLSearchParams) return query.getAll(key);
@@ -48,6 +59,7 @@ export function readPresetStudioHandoff(productId: string, query: Query) {
     if (parsed === undefined) invalid.push(key);
     return parsed;
   }
+  const review = field("review", readReview);
   const source: PresetStudioHandoff = {
     templateId,
     collection: field("collection", (value) => studioChapterSchema.safeParse(value).data),
@@ -58,8 +70,16 @@ export function readPresetStudioHandoff(productId: string, query: Query) {
     package: field("package", (value) => publicRingPackageSchema.safeParse(value).data),
     memory: field("memory", (value) => value === "1" ? true : undefined),
     intent: field("intent", (value) => intents.find((item) => item === value)),
+    review,
   };
   return { source, invalid };
+}
+
+export function requestedPresetSelection({ source, invalid }: NonNullable<ReturnType<typeof readPresetStudioHandoff>>): PresetStudioHandoff {
+  const review = source.review;
+  return { ...source, review: { package: review?.package || invalid.includes("package") || invalid.includes("memory"),
+    stones: review?.stones || invalid.includes("stones") || invalid.includes("review"),
+    variant: review?.variant || invalid.includes("variant") || invalid.includes("material"), certificates: review?.certificates } };
 }
 
 export function presetSelectionParams(source: Omit<PresetStudioHandoff, "templateId">) {
@@ -70,6 +90,12 @@ export function presetSelectionParams(source: Omit<PresetStudioHandoff, "templat
   if (source.package) params.set("package", source.package);
   if (source.memory) params.set("memory", "1");
   if (source.stones.length) params.set("stones", encodeHandoffStones([...source.stones].sort((a, b) => a.slotNumber - b.slotNumber)));
+  const review = source.review;
+  const marked = new Set(review?.certificates);
+  const tokens = [review?.package && "p", review?.stones && "s", review?.variant && "v",
+    ...source.stones.filter(({ slotNumber, certifiedGemstoneId }) => certifiedGemstoneId && marked.has(slotNumber))
+      .map(({ slotNumber }) => slotNumber).sort((a, b) => a - b).map((slot) => `c${slot}`)].filter(Boolean);
+  if (tokens.length) params.set("review", ["1", ...tokens].join("."));
   return params;
 }
 
@@ -88,7 +114,7 @@ export function presetStudioHref(source: PresetStudioHandoff) {
 export function presetProductHref(source: PresetStudioHandoff) {
   if (!source.collection) return "/collection";
   const query = presetSelectionParams(source);
-  return `/collection/${source.collection}/${source.templateId}${query.size ? `?${query}` : ""}`;
+  return `/collection/${source.collection}/${source.templateId}${query.size > 0 ? `?${query}` : ""}`;
 }
 
 export function presetProductReference(params: URLSearchParams) {
@@ -147,18 +173,21 @@ export async function validatePresetStudioHandoff(
   const issues: Issue[] = [];
   const available = ring.variants.filter(({ inStock }) => inStock !== false);
   const requested = available.find(({ id }) => id === source.variant);
-  const variant = requested ?? available.find(({ materialCode }) => source.material && source.material === materialCode) ??
-    available.find(({ id }) => id === ring.defaultVariantId) ?? available[0];
-  if ((source.variant && !requested) || invalid.includes("variant") || invalid.includes("material") ||
-      (source.material && source.material !== variant?.materialCode)) {
-    issues.push({ tool: "material", text: "Review the selected metal. The requested variant is no longer available or does not match." });
+  const material = available.find(({ materialCode }) => source.material === materialCode && Boolean(source.material));
+  const defaults = available.find(({ id }) => id === ring.defaultVariantId) ?? available[0];
+  const variant = source.review?.variant || invalid.includes("variant") || invalid.includes("material") ? undefined
+    : source.variant ? requested : source.material ? material : defaults;
+  if (!variant || (source.material && source.material !== variant.materialCode)) {
+    issues.push({ tool: "material", text: ring.variants.some(({ id, inStock }) => id === source.variant && inStock === false)
+      ? "The previous metal is out of stock. Choose another available metal."
+      : "Review the selected metal. Its availability could not be verified for this ring." });
   }
   const size = source.size && isStudioSize(source.size, variant) ? studioSizeNumber(source.size) : undefined;
   if (invalid.includes("size") || (source.size && size === undefined)) {
     issues.push({ tool: "size", text: "Review your ring size. The previous size is unavailable in this configuration." });
   }
-  const pack = source.package && ring.packages.includes(source.package) ? source.package : undefined;
-  if (invalid.includes("package") || (source.package && !pack) || invalid.includes("memory") ||
+  const pack = !source.review?.package && source.package && ring.packages.includes(source.package) ? source.package : undefined;
+  if (source.review?.package || invalid.includes("package") || (source.package && !pack) || invalid.includes("memory") ||
       (source.memory && (!pack || pack === "NONE"))) {
     issues.push({ tool: "package", text: "Review your personalization or Digital Memory selection." });
   }
@@ -169,23 +198,20 @@ export async function validatePresetStudioHandoff(
   const unresolved: number[] = [];
   for (const stone of source.stones) {
     if (ring.standardStones === undefined || !variant) {
-      stones.push(stone);
       unresolved.push(stone.slotNumber);
     } else if (!compatiblePresetStone(positions, stone)) {
       rejected.push(stone.slotNumber);
     } else if (stone.certifiedGemstoneId) {
       const result = checkCertificate ? await checkCertificate(variant.id, stone) : "unknown";
       if (result === "unavailable") rejected.push(stone.slotNumber);
-      else {
-        stones.push(stone);
-        if (result === "unknown") unresolved.push(stone.slotNumber);
-      }
+      else if (result === "unknown") unresolved.push(stone.slotNumber);
+      else stones.push(stone);
     } else stones.push(stone);
   }
-  if (invalid.includes("stones")) issues.push({ tool: "gemstone", text: "The gemstone selection could not be read. Review the settings." });
+  if (source.review?.stones || invalid.includes("stones") || invalid.includes("review")) issues.push({ tool: "gemstone", text: "The gemstone selection could not be read. Review the settings." });
   if (rejected.length) issues.push({ tool: "gemstone", text: `Review unavailable gemstones at settings ${rejected.join(", ")}.` });
   if (unresolved.length) issues.push({ tool: "gemstone", text: `Verify the gemstones at settings ${unresolved.join(", ")} before purchase.` });
-  if (positions.some(({ required, slotNumber }) => required && !stones.some((stone) => stone.slotNumber === slotNumber))) {
+  if (positions.some(({ required, slotNumber }) => required && !source.stones.some((stone) => stone.slotNumber === slotNumber))) {
     issues.push({ tool: "gemstone", text: "Choose a gemstone for each required setting." });
   }
   const memory = Boolean(pack && pack !== "NONE" && source.memory);
@@ -194,5 +220,7 @@ export async function validatePresetStudioHandoff(
     stones, package: pack, memory,
   };
   const initialTool = catalogTools.find((tool) => tool === source.intent) ?? issues[0]?.tool ?? "material";
-  return { validated, issues, initialTool, size, pack };
+  const certificateReviews = source.stones.filter(({ slotNumber, certifiedGemstoneId }) => certifiedGemstoneId &&
+    !stones.some((stone) => stone.slotNumber === slotNumber)).map(({ slotNumber }) => slotNumber);
+  return { requested: requestedPresetSelection({ source, invalid }), validated, issues, initialTool, size, pack, certificateReviews };
 }

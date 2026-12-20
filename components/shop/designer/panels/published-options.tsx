@@ -8,6 +8,7 @@ import type { StudioEngravingPreview, StudioEngravingStyle } from "@/lib/catalog
 import { StudioBenefitPreview } from "../studio-benefit-preview";
 import { benefitPreviewGrid, DigitalMemoryBenefit } from "@/components/collection/product/digital-memory-benefit";
 import { AudioLines, CircleSlash, Fingerprint } from "lucide-react";
+import { PublishedEngravingSlot } from "@/components/collection/product/published-engraving-slot";
 
 const packageIcons = { none: CircleSlash, fingerprint: Fingerprint, soundwave: AudioLines };
 
@@ -67,10 +68,13 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
       })}
     </div>
     {retryPrices && <button type="button" onClick={retryPrices} className={buttonVariants({ variant: "customer-tertiary", size: "customer" })}>Retry package prices</button>}
-    {engraving && value === engraving.preview.kind && <details className="rounded-lg border border-ring-primary/12 px-2">
+    {engraving && <PublishedEngravingSlot selected={value === "fingerprint" ? "FINGERPRINT" : value === "soundwave" ? "SOUNDWAVE" : undefined}
+      service={engraving.preview.kind === "fingerprint" ? "FINGERPRINT" : "SOUNDWAVE"}>
+      <details className="rounded-lg border border-ring-primary/12 px-2">
       <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-semibold">Illustrative engraving styles</summary>
       <EngravingSelector {...engraving} />
-    </details>}
+      </details>
+    </PublishedEngravingSlot>}
     {legacyCare && <p className="text-sm text-shop-muted">Saved cart benefit · {legacyCare}</p>}
   </div>;
 }

@@ -13,7 +13,7 @@ import { hasStudioChanges, initialRingId as initialId, initialStudioConfiguratio
   type StudioDraftRing, type StudioDraftWorkspace } from "@/lib/catalog/studio-draft";
 import { gemstoneChoices } from "@/lib/catalog/gemstone-selection";
 import { publicRingPackageNames, storefrontTemplateCodeSchema } from "@/lib/catalog/public-catalog";
-import { presetStudioHref, type PresetStudioIntent, type PresetStudioTool } from "@/lib/catalog/preset-studio-handoff";
+import { presetProductHref, presetStudioHref, type PresetStudioIntent, type PresetStudioTool } from "@/lib/catalog/preset-studio-handoff";
 import { changeAtelierTopic, creativeRequests, creativeTopics, emptyCreative, hasCreativeWork, restoreCreativeByRing,
   type AtelierCreativeState, type AtelierTopic } from "@/lib/catalog/atelier-creative-state";
 import { handoffFieldValue, needsHandoffReview } from "@/lib/catalog/studio-handoff-review";
@@ -163,9 +163,11 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
       issue: saved?.issue ?? (!receipt ? config?.issue : undefined),
       locked: Boolean(receipt),
       selection: config?.selection,
+      recheckEstimate: config?.recheckEstimate,
       certificateIds: saved?.certificateIds ?? receipts[item.id]?.certificateIds ?? certificatesFor(config?.selection),
       receipt,
-    } satisfies StudioReviewRing & { receipt?: StudioCartReceipt; selection?: StudioRingProgress["selection"]; certificateIds: string[] };
+    } satisfies StudioReviewRing & { receipt?: StudioCartReceipt; selection?: StudioRingProgress["selection"];
+      recheckEstimate?: StudioRingProgress["recheckEstimate"]; certificateIds: string[] };
   });
   const activeReview = reviewItems.find(({ id }) => id === active.id) ?? reviewItems[0];
   const current = activeReview.locked ? "ready" : stepsByRing[active.id] ?? "material";
@@ -450,11 +452,17 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   const creativeRing = active.ring ?? initialRing;
   const creativeConfiguration = activeProgress?.configuration ?? initialStudioConfiguration(creativeRing);
   const creativeVariant = creativeRing.variants.find(({ id }) => id === creativeConfiguration.variantId);
-  const creativeDestination = presetStudioHref({
+  const workingPreset = {
     templateId: creativeRing.templateId, collection: creativeRing.chapter, variant: creativeConfiguration.variantId || undefined,
-    size: activeProgress?.sizeValid ? activeProgress.size : undefined, stones: creativeConfiguration.stones,
-    package: creativeConfiguration.package, memory: creativeConfiguration.includeMemory, intent: "customize",
-  });
+    material: creativeVariant?.materialCode, size: creativeConfiguration.size || undefined, stones: creativeConfiguration.stones,
+    package: creativeConfiguration.package, memory: creativeConfiguration.includeMemory,
+    review: { certificates: creativeConfiguration.review?.certificates, stones: creativeConfiguration.review?.stonesUnverified },
+  };
+  const creativeDestination = presetStudioHref({ ...workingPreset, intent: "customize" });
+  const appliedHref = !edit && active.id === initialId && items.length === 1 && !waitingForDraft && complete &&
+    !needsCustomQuote && activeReview.selection && creativeRing.chapter &&
+    studioConfigurationKey(creativeConfiguration, true) !== studioConfigurationKey(initialStudioConfiguration(initialRing), true)
+    ? presetProductHref(workingPreset) : undefined;
   const briefFields = [
     { label: "Material", value: activeReview.material, edit: activeReview.locked ? undefined : () => goTo("material", active.id, true) },
     { label: "Ring size", value: activeReview.size, edit: activeReview.locked ? undefined : () => goTo("size", active.id, true) },
@@ -538,6 +546,8 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
         ]} />
     </div>
     <div className="min-w-0 space-y-3">
+      {!waitingForDraft && !resumedDraft && !isDirty && presetHandoff?.carried &&
+        <p role="status" className="text-sm text-shop-muted">Your selections are carried over.</p>}
       {!edit && (owner?.accountId
         ? <AtelierConversation key={active.id} owner={owner.key} hidden={showConfigure} creative={creative} onChange={changeCreative} onAccept={acceptCreative}
           disabled={!canRefine || saving} reference={{ name: activeReview.name, photos: active.ring?.templateId === initialRing.templateId ? photos : undefined,
@@ -583,8 +593,6 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
           comparison={previousPreset ? { current: selectionSummary(initialStudioConfiguration(initialRing)),
             previous: selectionSummary(previousRing?.kind === "design" ? previousRing.configuration : undefined) } : undefined}
           onResume={() => void resumeDraft()} onFresh={() => previousPreset ? recovery.accept() : setConfirmFresh(true)} />}
-        {!waitingForDraft && !resumedDraft && !isDirty && presetHandoff?.carried &&
-          <p role="status" className="mb-3 text-sm text-shop-muted">Your current selections have been carried over.</p>}
         {!waitingForDraft && handoffIssues.length > 0 && <div aria-label="Selections to review" className="mb-3 grid gap-2 rounded-lg bg-(--luminous-porcelain) px-3 py-2 text-sm text-shop-muted">
           {handoffIssues.map(({ tool, text }) => <div key={text} className="flex flex-wrap items-baseline justify-between gap-x-2">
             <span>{text}</span>
@@ -625,6 +633,8 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
           onAdd={!edit && !allSaved ? (event) => { const button = event.currentTarget; confirmCatalogAction(() => void saveDesign(undefined, button), button); } : undefined}
           onPrimary={edit ? () => void saveDesign() : () => confirmCatalogAction(() => void continueToCheckout(), document.activeElement instanceof HTMLElement ? document.activeElement : undefined)} />
       </div>
+      {appliedHref && <Button type="button" variant="customer-tertiary" size="customer" disabled={saving}
+        onClick={() => saveDraft({ href: appliedHref, proceed: () => openRoute(appliedHref) })}>Apply selections &amp; return</Button>}
     </div>
   </AtelierShell>;
 }

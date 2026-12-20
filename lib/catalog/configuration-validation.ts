@@ -1,9 +1,14 @@
 import { certifiedPricePair, distinctGemstoneChoices, gemstoneChoiceSchema, type GemstoneChoice } from "./gemstone-selection.ts";
 import type { StudioGemstonePosition } from "./studio-gemstones.ts";
 import { isStudioSize } from "./studio-size.ts";
+import type { PublicRingPackage } from "./public-catalog.ts";
 
 export type ConfigurationIssueKind = "incomplete" | "unknown" | "unsupported" | "unavailable" | "incompatible";
 export type ConfigurationIssue = { kind: ConfigurationIssueKind; field: "variant" | "size" | "stone" | "engraving"; slotNumber?: number };
+
+export function publishedEngravingChoice(available: readonly PublicRingPackage[], requested?: PublicRingPackage, unresolved = false) {
+  if (!unresolved) return available.find((pack) => pack === requested);
+}
 
 export function reviewPresetSize(size: string, variant?: { minSize: number; maxSize: number; inStock?: boolean }) {
   if (!variant) return { kind: "unknown", field: "variant" } as const;

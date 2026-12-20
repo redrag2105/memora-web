@@ -147,7 +147,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
               {message.inspiration?.map((id) => <AtelierInspirationPreview key={id} id={id} />)}
             </ul>}
             {(isApplied || isPending) && <button type="button" disabled={locked} className={link} onClick={() => onChange((state) => setAtelierRequestApplied(state, message.id, !isApplied))}>
-              {isApplied ? "Remove from brief" : "Add to design brief"}
+              {isApplied ? "Remove from brief" : "Add as a custom request"}
             </button>}
           </li>;
         })}</ol>

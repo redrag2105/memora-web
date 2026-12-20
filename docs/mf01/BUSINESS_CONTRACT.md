@@ -53,7 +53,7 @@ Guests may browse Collection, PDP and public Gateway, configure published Preset
 |---|---|
 | Guest verification and tracking | `APPROVED_TARGET` Phone required, phone OTP verification and verified-phone guest tracking, email optional. Phone alone grants no access. `ACTIVE_RUNTIME` Checkout uses verified email bound to guest checkout; contact name, phone and email remain required. `BLOCKED_BY_CONTRACT` Phone proof, tracking, recovery and legacy coexistence. The development SMS preview provides no production proof. |
 | Personalized order login | `APPROVED_TARGET` Account for FP/SW and protected source access. `PRODUCT_DECISION_REQUIRED` V3 assumes login for Text-only. Keep this assumption in planning. It has no standalone product confirmation or current Text purchase route. |
-| Studio account gate | `APPROVED_TARGET` Private design creation requires account. `ACTIVE_RUNTIME` Original and resolved Preset handoff are guarded. The direct published Studio compatibility branch does not use the same gate. Existing server order/admission guards remain binding. |
+| Studio account gate | `APPROVED_TARGET` Private design creation requires account. `ACTIVE_RUNTIME` Original and preset design entry share the verified account gate, including direct preset links. The public catalog and authorized guest cart editing retain their existing scope. Protected reads and mutations enforce actor ownership in server handlers. |
 
 ## Per-ring Digital Memory and WebAR
 
