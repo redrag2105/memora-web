@@ -36,9 +36,11 @@ function SelectTrigger({
   className,
   size = "default",
   children,
+  indicator,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
   size?: "sm" | "default"
+  indicator?: React.ReactElement
 }) {
   return (
     <SelectPrimitive.Trigger
@@ -52,7 +54,7 @@ function SelectTrigger({
     >
       {children}
       <SelectPrimitive.Icon asChild>
-        <HugeiconsIcon icon={UnfoldMoreIcon} strokeWidth={2} className="text-muted-foreground size-4 pointer-events-none" />
+        {indicator ?? <HugeiconsIcon icon={UnfoldMoreIcon} strokeWidth={2} className="text-muted-foreground size-4 pointer-events-none" />}
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   )

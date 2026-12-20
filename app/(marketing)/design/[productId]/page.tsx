@@ -7,6 +7,7 @@ import { studioChapterSchema, type StudioRing } from "@/lib/catalog/studio-retai
 import { loadPublishedCollectionPieceMaterial, loadPublishedRing, loadStudioRing } from "@/server/catalog/published-ring";
 import { presetProductHref, presetStudioHref, presetStudioReference, readPresetStudioHandoff, requestedPresetSelection } from "@/lib/catalog/preset-studio-handoff";
 import { resolvePresetStudio } from "@/server/catalog/preset-studio";
+import { signatureDemoEnabled, signatureDemoHref, signatureDemoParam } from "@/lib/catalog/signature-demo-route";
 
 type DesignProductPageProps = {
   params: Promise<{
@@ -49,6 +50,10 @@ export default async function DesignProductPage({
     defaultStones: requested.stones, defaultMemory: requested.memory,
     initialReview: certificateReviews.length || requested.review?.stones || requested.review?.size ? { version: 1, certificates: certificateReviews,
       stonesUnverified: requested.review?.stones ? true : undefined, sizeUnverified: requested.review?.size ? true : undefined } : undefined };
+  if (query.preset === "1" && chapter && query[signatureDemoParam] === "1" && signatureDemoEnabled(query[signatureDemoParam])) {
+    return <PublishedRingDesigner initialRing={initialRing} collectionHref={signatureDemoHref(back)} backLabel="Back to product"
+      photos={photos} signatureDemo demoExitHref={back} />;
+  }
   return <CustomDesignAccess key={destination} destination={destination} returnHref={chapter ? back : undefined}>
     <PublishedRingDesigner initialRing={initialRing} collectionHref={back} backLabel={chapter ? "Back to product" : "Collection"} photos={photos}
       presetHandoff={{ scope, initialTool, intent: requested.intent, issues, carried: !issues.length &&

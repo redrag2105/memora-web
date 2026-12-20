@@ -17,10 +17,11 @@ import {
 import { readCachedMemoraCatalog } from "@/lib/memora-public-api";
 import { loadPublishedCollection, loadPublishedRing, loadPublishedRingAsset } from "@/server/catalog/published-ring";
 import { optionalCertifiedSlots } from "@/lib/catalog/public-certified-stones";
+import { signatureDemoEnabled, signatureDemoParam } from "@/lib/catalog/signature-demo-route";
 
 type PageProps = {
   params: Promise<{ id: string; productId: string }>;
-  searchParams: Promise<{ material?: string | string[] }>;
+  searchParams: Promise<{ material?: string | string[]; [signatureDemoParam]?: string | string[] }>;
 };
 
 export const dynamic = "force-dynamic";
@@ -103,6 +104,8 @@ export default async function CollectionProductDetailRoute({
     model={model}
     siblings={products.filter(({ id }) => id !== ring.id)}
     catalog={catalog}
+    signatureDemo={signatureDemoEnabled(query[signatureDemoParam])}
+    offerSignatureDemo={process.env.NODE_ENV === "development"}
     contact={contact}
     lifetimeCarePublished={process.env.MEMORA_RING_CARE_POLICY_VERSION === "lifetime-care-six-months-v1"}
     preferredMaterial={requested ?? collection.material.materialCode}

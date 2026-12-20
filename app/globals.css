@@ -5,6 +5,15 @@
 @import "./luminous-tokens.css";
 @import "./motion.css";
 
+body[data-signature-atelier] :is([data-ai-chat-root], [data-memora-advice]) { visibility: hidden; }
+[data-signature-ring] { scroll-margin-top: 82px; }
+@media (max-width: 959px) {
+  body[data-signature-atelier] [data-signature-model-frame]:not(:fullscreen) {
+    height: clamp(166px, 26dvh, 240px);
+    min-height: 0;
+  }
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

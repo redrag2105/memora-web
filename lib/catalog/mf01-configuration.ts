@@ -140,7 +140,7 @@ function validateTargetStones(stones: RingConfiguration["stones"], evidence?: Ap
   return issues;
 }
 
-function validateTargetEngraving(selection: EngravingSelection, stones: RingConfiguration["stones"],
+export function validateTargetEngraving(selection: EngravingSelection, stones: RingConfiguration["stones"],
   evidence?: ApprovedRingCapability["engraving"]): ConfigurationIssue[] {
   const parsed = selectedServices.safeParse(selection).data;
   if (!parsed) return [{ field: "engraving", kind: selection?.state === "incomplete" ? "incomplete" : "incompatible" }];

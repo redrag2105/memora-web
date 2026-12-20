@@ -7,7 +7,7 @@ import type { GemstonePreview } from "@/lib/catalog/gemstone-preview";
 import type { StudioRing } from "@/lib/catalog/studio-retail";
 import styles from "./preset-product.module.css";
 
-export type PresetModel = Pick<StudioRing, "modelUrl" | "gemstoneAnchorMetadata">;
+export type PresetModel = Pick<StudioRing, "modelUrl" | "gemstoneAnchorMetadata" | "engravingAnchor" | "mappingVersion">;
 
 export function usePresetConfiguredImage(asset: PresetModel | undefined, color: string, gemstones: GemstonePreview[], delay = 0, azimuth = 0) {
   const modelUrl = asset?.modelUrl;

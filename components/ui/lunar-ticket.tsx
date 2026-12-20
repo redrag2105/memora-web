@@ -38,15 +38,16 @@ export function LunarTicketHeader({ mode, animated = false }: { mode: LunarPrese
   </div>;
 }
 
-export function LunarPreviewFigures({ price, showDeposit, referenceSize }: {
+export function LunarPreviewFigures({ price, showDeposit, referenceSize, simulated }: {
   price: NonNullable<ReturnType<typeof lunarPreviewPrice>>;
   showDeposit: boolean;
   referenceSize?: number;
+  simulated?: boolean;
 }) {
   const deposit = showDeposit ? estimateFirstDeposit({ finalTotal: price.total }) : undefined;
   return <dl className={styles.figures} aria-label="Lunar promotion preview">
     <div className={styles.total}>
-      <dt>{referenceSize === undefined ? "Lunar preview total" : `Lunar preview · Size ${referenceSize}`}</dt>
+      <dt>{simulated ? "Simulated Lunar estimate" : referenceSize === undefined ? "Lunar preview total" : `Lunar preview · Size ${referenceSize}`}</dt>
       <dd className={styles.amount}>{formatVND(price.total).replace(/\s*₫$/u, "")} <small>₫</small></dd>
       <dd className={styles.savings}>
         <s className={styles.original}><span className="sr-only">Original price </span>{formatVND(price.original)}</s>
@@ -54,7 +55,7 @@ export function LunarPreviewFigures({ price, showDeposit, referenceSize }: {
       </dd>
     </div>
     {deposit !== undefined && <div className={styles.deposit}>
-      <dt>Preview first deposit</dt><dd>{formatVND(deposit)}</dd>
+      <dt>{simulated ? "Simulated first deposit" : "Preview first deposit"}</dt><dd>{formatVND(deposit)}</dd>
     </div>}
   </dl>;
 }

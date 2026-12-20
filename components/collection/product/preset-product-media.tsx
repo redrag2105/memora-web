@@ -3,11 +3,14 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { Box, ChevronDown, ChevronUp, Hand, ImageIcon, Maximize2, Minimize2, Minus, Pause, Play, Plus, RotateCcw, UserRound } from "lucide-react";
-import { memo, Suspense, use, useCallback, useEffect, useRef, useState } from "react";
+import { memo, Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
+import type { EngravingPreviewResult } from "@/components/3d/studio-engraving";
+import type { StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
+import type { StudioRing } from "@/lib/catalog/studio-retail";
 import type { GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
 import { usePresetConfiguredImage, type PresetModel } from "./preset-configured-image";
 import { catalogFittingSource, getOnHandCalibration, supportsOnModel, type FittedPhotoView } from "./on-hand-calibration";
@@ -28,10 +31,14 @@ function ModelUnavailable({ onUnavailable }: { onUnavailable: () => void }) {
   return <p className={styles.mediaNotice} role="status">3D is unavailable for this piece.</p>;
 }
 
-function Model({ asset, color, gemstones, onUnavailable, fullscreen, onFullscreen, visible }: {
+function Model({ asset, color, gemstones, onUnavailable, fullscreen, onFullscreen, visible, engraving, engravingContext, engravingFocus, onEngravingStatus }: {
   asset: PresetModel & { modelUrl: string }; color: string; gemstones: GemstonePreview[]; onUnavailable: () => void;
   fullscreen: boolean; onFullscreen?: () => void;
   visible: boolean;
+  engraving?: StudioEngravingPreview;
+  engravingContext?: ProductMediaProps["engravingContext"];
+  engravingFocus?: string;
+  onEngravingStatus: (result: EngravingPreviewResult) => void;
 }) {
   const [ready, setReady] = useState(false);
   const [allowsMotion, setAllowsMotion] = useState(false);
@@ -79,6 +86,10 @@ function Model({ asset, color, gemstones, onUnavailable, fullscreen, onFullscree
         if (action) { event.preventDefault(); changeView(action); }
       }}>
       <RingCanvas modelUrl={asset.modelUrl} gemstoneAnchorMetadata={asset.gemstoneAnchorMetadata}
+        engravingFocus={engravingFocus}
+        templateCode={engravingContext?.templateCode} engravingRingId={engravingContext?.ringId} engravingAnchor={asset.engravingAnchor}
+        engravingKind={engraving?.kind} artwork={engraving?.status === "ready" ? engraving.artwork : undefined}
+        onEngravingStatus={onEngravingStatus} clearMissingArtwork
         metalColor={color} gemstones={gemstones} pageScroll autoRotate={ready && visible && rotating} command={command}
         rotationSpeed={.17} metalTransitionSeconds={.22} onInteraction={pause}
         onReady={markReady} onUnavailable={onUnavailable} onGemstoneStatus={readGemstones} />
@@ -103,6 +114,9 @@ type ProductMediaProps = {
   pauseRotation?: boolean;
   onHandTemplate?: string;
   onHandConfigurationReady?: boolean;
+  engraving?: StudioEngravingPreview;
+  engravingFocus?: string;
+  engravingContext?: { ringId: string; templateCode: StudioRing["templateCode"] };
 };
 const views = [
   { angle: 0, label: "Three-quarter view" },
@@ -112,7 +126,7 @@ const views = [
 ] as const;
 type MediaView = number | "model" | `angle-${typeof views[number]["angle"]}`;
 
-function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandTemplate, onHandConfigurationReady }: ProductMediaProps) {
+function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandTemplate, onHandConfigurationReady, engraving, engravingContext, engravingFocus }: ProductMediaProps) {
   const asset = use(model);
   const [active, setActive] = useState<MediaView>("model");
   const [failed, setFailed] = useState(false);
@@ -127,6 +141,11 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
   const [photoMode, setPhotoMode] = useState<FittedPhotoMode | null>();
   const [displayedPhoto, setDisplayedPhoto] = useState<FittedPhotoMode | null>(null);
   const modelUrl = !failed && asset?.modelUrl ? asset.modelUrl : undefined;
+  const sampleKey = useMemo(() => ({ engraving, modelUrl, anchor: asset?.engravingAnchor, mapping: asset?.mappingVersion }),
+    [engraving, modelUrl, asset?.engravingAnchor, asset?.mappingVersion]);
+  const [sampleResult, setSampleResult] = useState<{ key: typeof sampleKey; result: EngravingPreviewResult }>();
+  const readEngraving = useCallback((result: EngravingPreviewResult) => setSampleResult({ key: sampleKey, result }), [sampleKey]);
+  const currentSample = sampleResult?.key === sampleKey ? sampleResult.result : undefined;
   const calibration = getOnHandCalibration(onHandTemplate, asset?.modelUrl);
   const canShowPortrait = calibration && supportsOnModel(calibration);
   const fittedSource = catalogFittingSource(calibration, Boolean(onHandConfigurationReady), asset?.modelUrl,
@@ -180,6 +199,14 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
     void change.catch(() => {});
   }
   const isModel = active === "model" && Boolean(modelUrl);
+  let engravingCaption: string | undefined;
+  if (engraving && modelUrl) {
+    if (!isModel || showFittedPhoto) engravingCaption = "Sample engraving is shown in 3D View.";
+    else if (!asset?.engravingAnchor || currentSample?.status === "unavailable") engravingCaption = "Sample engraving is unavailable on this model.";
+    else if (engraving.status === "unavailable") engravingCaption = "Sample engraving could not load.";
+    else if (engraving.status === "ready" && currentSample?.status === "shown") engravingCaption = `Sample engraving · ${engraving.artwork.name}`;
+    else engravingCaption = "Updating sample engraving…";
+  }
   function chooseView(view: MediaView) {
     setPhotoMode((mode) => mode === undefined ? undefined : null);
     setActive(view);
@@ -255,11 +282,13 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
         <ChevronDown size={17} aria-hidden />
       </button>
     </div>
-    <div className={styles.mediaFrame} ref={frame} data-pdp-media-stage>
+    <div className={styles.mediaFrame} ref={frame} data-pdp-media-stage data-signature-model-frame>
       {asset && modelUrl && <div className={styles.modelLayer} data-hidden={!isModel} inert={!isModel || showFittedPhoto}
         aria-hidden={!isModel || showFittedPhoto || undefined}>
         <RingCanvasErrorBoundary fallback={<ModelUnavailable onUnavailable={fallback} />}>
           <Model asset={{ ...asset, modelUrl }} color={color} gemstones={gemstones} onUnavailable={fallback}
+            engraving={engraving} engravingContext={engravingContext} onEngravingStatus={readEngraving}
+            engravingFocus={isModel && !showFittedPhoto ? engravingFocus : undefined}
             fullscreen={full} onFullscreen={fullAvailable ? toggleFullscreen : undefined}
             visible={canRender && !pauseRotation && isModel && !showFittedPhoto && (visible || full)} />
         </RingCanvasErrorBoundary>
@@ -284,6 +313,10 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
         source={fittedSource} fullscreen={full} onFullscreen={fullAvailable ? toggleFullscreen : undefined}
         onDisplayed={setDisplayedPhoto} />}
     </div>
+    {engravingCaption && <p className={styles.mediaStatus} role="status"
+      data-engraving-diagnostic={process.env.NODE_ENV === "development" && currentSample?.status === "unavailable" ? currentSample.reason : undefined}>
+      {engravingCaption}
+    </p>}
     {!modelUrl && Boolean(photo) && <span className={styles.mediaStatus} role="status">3D unavailable. Showing the catalog photograph.</span>}
   </>;
 }

@@ -1,5 +1,15 @@
 # Memora web handoff
 
+## MF01 · The Signature Atelier
+
+- Product Detail and Preset Studio share an in-place engraving editor. Mobile uses a collapsible sheet. The mounted ring remains available behind the editor, and Fingerprint and SoundWave drafts use the published engraving preview and verified model placement.
+- Text and extra placement proofs remain in the development adapter. Discard restores the prior sample, and checkout remains bound to the last explicitly saved configuration. [Implementation, verification and contract gaps](mf01/SIGNATURE_ATELIER.md)
+
+## MF01 · Phase M3.1
+
+- The normal Product Detail URL in Next dev shows the multi-service selector in the existing personalization layout. **Make it truly yours** carries the same local configuration into Preset Studio. Published single packages still use the live PDP estimate and purchase gates. Text, combined services and early recordings use the simulated ticket.
+- Product Detail and Preset Studio now share official Fingerprint and SoundWave samples and render the selected sample directly on the published 3D ring once its anchor and GLB placement pass validation. The deployed single-package path benefits from the same preview. [Implementation and verification](mf01/M3_1_VERIFICATION.md)
+
 ## MF01 · Phase M3
 
 - M3 adds the shared Personal Signature sample experience in PDP and Preset Studio and closes the scoped M2 recovery gaps. See the [M3 implementation and verification](mf01/M3_VERIFICATION.md). The current post-deposit source flows still own real input. Text, early SoundWave and combined-service writes require the documented contract and rollout gates before activation.

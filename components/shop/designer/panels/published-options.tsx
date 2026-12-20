@@ -3,7 +3,6 @@ import { BIO_OPTIONS, type BioOption } from "@/components/shop-3d/ring-studio-co
 
 
 import type { EngravingExampleKind } from "@/lib/engraving-examples";
-import type { StudioEngravingStyle } from "@/lib/catalog/studio-engraving";
 import { StudioBenefitPreview } from "../studio-benefit-preview";
 import { benefitPreviewGrid, DigitalMemoryBenefit } from "@/components/collection/product/digital-memory-benefit";
 import { AudioLines, CircleSlash, Fingerprint } from "lucide-react";
@@ -13,9 +12,7 @@ const packageIcons = { none: CircleSlash, fingerprint: Fingerprint, soundwave: A
 
 type EngravingSelectorProps = {
   kind: EngravingExampleKind;
-  styles?: StudioEngravingStyle[];
-  selected?: string;
-  select: (code: string) => void;
+  setup: (trigger: HTMLElement) => void;
 };
 
 export function PublishedPersonalizationPanel({ value, allowed, prices, onPackage, legacyCare, retryPrices, engraving }: {
@@ -42,7 +39,7 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
     {retryPrices && <button type="button" onClick={retryPrices} className={buttonVariants({ variant: "customer-tertiary", size: "customer" })}>Retry package prices</button>}
     {engraving && <PublishedEngravingSlot selected={value === "fingerprint" ? "FINGERPRINT" : value === "soundwave" ? "SOUNDWAVE" : undefined}
       service={engraving.kind === "fingerprint" ? "FINGERPRINT" : "SOUNDWAVE"}
-      editor={{ options: engraving.styles, selected: engraving.selected, apply: engraving.select }} />}
+        onSetup={engraving.setup} />}
     {legacyCare && <p className="text-sm text-shop-muted">Saved cart benefit · {legacyCare}</p>}
   </div>;
 }

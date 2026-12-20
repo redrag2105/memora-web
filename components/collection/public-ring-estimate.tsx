@@ -6,6 +6,10 @@ import { PresetMaterialSwatch } from "./product/preset-material-swatch";
 import productStyles from "./product/preset-product.module.css";
 import { PublishedGemstonePanel, type StudioGemstoneCategory } from "@/components/shop/designer/panels/published-gemstone-panel";
 import { PublishedMemoryPanel, PublishedPersonalizationPanel } from "@/components/shop/designer/panels/published-options";
+import { PersonalizationSection } from "./product/personalization-section";
+import { useRingEngravingPreview } from "./product/use-signature-demo";
+import { engravingKind as publicEngravingKind, newDemoChoice } from "@/lib/catalog/signature-demo";
+import type { SignatureAtelierController } from "./product/use-signature-atelier";
 
 import { isStudioSize, studioSizeNumber } from "@/lib/catalog/studio-size";
 import { studioGemstonePositions } from "@/lib/catalog/studio-gemstones";
@@ -19,7 +23,7 @@ import { studioRingSchema, type StudioRing } from "@/lib/catalog/studio-retail";
 import { initialStudioConfiguration, initialStudioStones, restoredStudioStones, studioStoneChoices,
   type StudioConfigurationSnapshot, type StudioDesignStone } from "@/lib/catalog/studio-draft";
 import { studioPriceBreakdown, type PriceLine } from "@/lib/catalog/studio-pricing";
-import { parseStudioEngravingStyles, studioEngravingStyle, studioSampleResponse, type StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
+import type { StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
 import type { EngravingExampleKind } from "@/lib/engraving-examples";
 import { formatVND } from "@/lib/formatters";
 import { useCatalogEstimateFreshness, useCatalogRequest } from "./use-catalog-request";
@@ -65,7 +69,12 @@ export type StudioRingProgress = {
   engraving?: StudioEngravingPreview;
 };
 
-export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, freshness, onConfiguration, onChangeMaterial, onReviewGemstone, onCustomize }: {
+export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, freshness, onConfiguration, onChangeMaterial, onReviewGemstone, onCustomize,
+  signatureDemo, demoExitHref, shareSignaturePreview, atelier }: {
+  signatureDemo?: boolean;
+  demoExitHref?: string;
+  shareSignaturePreview?: boolean;
+  atelier: SignatureAtelierController;
   ringId: string;
   ring: StudioRing;
   step?: PublicRingStudioStep;
@@ -93,21 +102,11 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const includeCarePlan = initial.includeCare;
   const [includeMemory, setIncludeMemory] = useState(initial.includeMemory);
   const [engravingCodes, setEngravingCodes] = useState<Partial<Record<EngravingExampleKind, string>>>(initial.styles);
-  const engravingKind = personalizationPackage === "SOUNDWAVE" ? "soundwave" : personalizationPackage === "FINGERPRINT" ? "fingerprint" : undefined;
-  const engravingEndpoint = engravingKind ? `/api/engraving-examples/${engravingKind}` : undefined;
-  const styles = useCatalogRequest(engravingEndpoint ? `${engravingEndpoint}?view=styles` : undefined);
-  const styleSet = useMemo(() => engravingKind ? parseStudioEngravingStyles(engravingKind, styles.data) : undefined, [engravingKind, styles.data]);
+  const engravingKind = publicEngravingKind(personalizationPackage);
   const storedStyle = engravingKind ? engravingCodes[engravingKind] : undefined;
-  const styleMissing = Boolean(storedStyle && styleSet && !styleSet.options.some(({ code }) => code === storedStyle));
-  const chosenStyle = styleMissing ? undefined : studioEngravingStyle(styleSet, storedStyle);
-  const sample = useCatalogRequest(engravingEndpoint && chosenStyle ? `${engravingEndpoint}?sample=${encodeURIComponent(chosenStyle.code)}` : undefined,
-    undefined, 0, 15 * 60_000);
-  const sampleSvg = studioSampleResponse.safeParse(sample.data).data?.sampleSvg;
-  const engraving = useMemo<StudioEngravingPreview | undefined>(() => engravingKind ? (chosenStyle && sampleSvg
-    ? { kind: engravingKind, status: "ready", artwork: { ...chosenStyle, kind: engravingKind, sampleSvg } }
-    : styles.loading || sample.loading ? { kind: engravingKind, status: "loading" }
-      : { kind: engravingKind, status: "unavailable", reason: styleMissing ? "stored-style" : chosenStyle ? "sample" : "styles" }) : undefined,
-  [engravingKind, chosenStyle, sampleSvg, styles.loading, sample.loading, styleMissing]);
+  const signature = useRingEngravingPreview(templateId, packages, Boolean(signatureDemo), engravingKind, signatureDemo ? undefined : storedStyle,
+    undefined, signatureDemo || shareSignaturePreview || false);
+  const engraving = signature.sample.preview;
   const variant = variants.find(({ id }) => id === variantId);
   const size = studioSizeNumber(targetSize);
   const sizeValid = !sizeUnverified && !reviewPresetSize(targetSize, variant);
@@ -161,7 +160,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     material: materialStatus,
     gemstones: gemstoneCatalog, incompatible: selectionNeedsReview, missingRequired, validSize: sizeValid, validPackage: packageAvailable,
   });
-  const canEstimate = !configurationIssue && !saved;
+  const canEstimate = !signatureDemo && !configurationIssue && !saved;
   const estimate = useCatalogRequest(canEstimate && request ? "/api/catalog/estimate" : undefined, JSON.stringify(request), 250, 30_000, freshness, true);
   const revalidateEstimate = estimate.revalidate;
   const estimateFresh = useCatalogEstimateFreshness(estimate.expiresAt);
@@ -170,7 +169,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const referenceVariant = hasRequiredSlots ? variant : variants.find(({ inStock }) => inStock !== false);
   const priceReference = { templateCode, templateId, variantId: referenceVariant?.id, targetSize: referenceVariant?.standardSize,
     ...(hasRequiredSlots && { gemstones: choices }) };
-  const priceEndpoint = !saved && step && step !== "ready" && referenceVariant && gemstoneCatalog === "ready" &&
+  const priceEndpoint = !signatureDemo && !saved && step && step !== "ready" && referenceVariant && gemstoneCatalog === "ready" &&
     (!hasRequiredSlots || (!missingRequired && !selectionNeedsReview)) ? "/api/catalog/estimate" : undefined;
   const verified = useMemo(() => verifyCatalogEstimate(estimate.data, request), [estimate.data, request]);
   const quote = verified?.quote;
@@ -307,6 +306,8 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
         onStandard={(option) => chooseStone({ kind: "standard", optionId: option.optionId, slotNumber: option.slotNumber })}
         onCertified={(stone) => chooseStone({ kind: "certified", ...stone })} /></>;
     case "package":
+      if (signatureDemo) return <PersonalizationSection ringId={templateId} exitHref={demoExitHref} heading={false} atelier={atelier}
+        supported={packages} />;
       return <PublishedPersonalizationPanel value={availablePackage ? bioByPackage[availablePackage] : undefined}
         allowed={packages.map((item) => bioByPackage[item])}
         prices={{ none: "Included", fingerprint: fingerprintPrice.text, soundwave: soundWavePrice.text }}
@@ -314,9 +315,16 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
           fingerprintPrice.retry?.();
           soundWavePrice.retry?.();
         } : undefined}
-        engraving={engravingKind ? {
-          kind: engravingKind, styles: styleSet?.options, selected: styleMissing ? undefined : chosenStyle?.code,
-          select: (code) => setEngravingCodes((current) => ({ ...current, [engravingKind]: code })),
+        engraving={engravingKind && personalizationPackage && personalizationPackage !== "NONE" ? {
+          kind: engravingKind,
+          setup: (trigger) => atelier.open({
+            choice: newDemoChoice(personalizationPackage), style: signature.sample.code,
+            commit: (_, code) => {
+              if (!code) return;
+              signature.select(code);
+              setEngravingCodes((current) => ({ ...current, [engravingKind]: code }));
+            },
+          }, trigger),
         } : undefined}
         onPackage={(bio) => {
           const selected = packages.find((item) => bioByPackage[item] === bio);
@@ -345,7 +353,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
         {tool === "gemstone" ? "Explore custom stone placement" : tool === "package" ? "Discuss a bespoke engraving" : "Request a custom size"}
       </button>}
     </section>)}
-    {packageAvailable && (personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE") &&
+    {!signatureDemo && packageAvailable && (personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE") &&
       <PublishedMemoryPanel value={includeMemory} onChange={setIncludeMemory} />}
   </div>;
 }

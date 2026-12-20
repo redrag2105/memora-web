@@ -35,7 +35,7 @@ function PreviewMessage({ children, atelier }: { children: string; atelier?: boo
   return <p role="status" className={cn("absolute inset-0 grid place-items-center px-5 text-center text-sm", atelier ? "text-(--luminous-glacier)" : "text-shop-muted")}>{children}</p>;
 }
 
-export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting }: {
+export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting, pauseRotation, engravingFocus }: {
   ringId: string;
   ring?: StudioRing;
   saved: boolean;
@@ -51,6 +51,8 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   atelier?: boolean;
   productHref?: string;
   fitting?: boolean;
+  pauseRotation?: boolean;
+  engravingFocus?: string;
 }) {
   const endpoint = ring ? `/api/catalog/studio?ring=${ring.templateId}&part=model` : undefined;
   const model = useCatalogRequest(ring && needsStudioAsset(ring, Boolean(engraving)) ? endpoint : undefined);
@@ -99,6 +101,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const hint = !ready ? "" : engravingStatus?.status === "shown" ? `${engravingLabel ?? "Illustrative engraving"} · Drag to rotate`
     : engravingStatus?.status === "unavailable" ? (engravingStatus.retained
     ? "Showing the previous engraving preview." : "This engraving preview is unavailable.")
+      : engraving?.status === "unavailable" ? "Sample engraving could not load."
     : missing ? "Some selected gemstones cannot be shown in 3D."
       : engraving?.status === "loading" || (artwork && !engravingStatus) || (gemstones?.length && !results.length)
         ? "Updating preview…" : "Drag to rotate";
@@ -182,7 +185,8 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
           {full ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
         </button>}
       </div>}
-    <div className={atelier ? full ? "relative min-h-0 min-w-0 flex-1" : previewCanvas : studioCanvas}>
+    <div className={atelier ? full ? "relative min-h-0 min-w-0 flex-1" : previewCanvas : studioCanvas}
+      data-signature-model-frame={atelier && !full || undefined}>
       {loading || retrying || (!modelUrl && model.loading) ? <ModelPreviewSkeleton /> : modelFailed ?
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-5 text-center">
           <p role="status" className={atelier ? "text-sm text-white" : "text-sm text-shop-muted"}>The 3D preview could not load.</p>
@@ -206,7 +210,8 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
               setCommand({ action });
             }}>
             <StudioRingCanvas modelUrl={modelUrl} metalColor={metalColor} command={command} pageScroll={Boolean(atelier && !full)}
-              autoRotate={autoRotate && !photoMode} atelierLighting={atelier} onReady={onReady} onUnavailable={onUnavailable}
+              autoRotate={autoRotate && !photoMode && !pauseRotation} atelierLighting={atelier} onReady={onReady} onUnavailable={onUnavailable}
+              engravingFocus={!photoMode ? engravingFocus : undefined}
               gemstoneAnchorMetadata={gemstoneAnchorMetadata} gemstones={gemstones} onGemstoneStatus={onGemstoneStatus}
               artwork={artwork} engravingAnchor={engravingAnchor} engravingKind={engraving?.kind} engravingRingId={ringId} clearMissingArtwork={clearMissingArtwork}
               templateCode={ring?.templateCode} onEngravingStatus={onEngravingStatus} />

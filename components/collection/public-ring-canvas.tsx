@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import { Box3, Color, Group, Mesh, MeshStandardMaterial, OrthographicCamera, Sphere, Vector3, type Material, type PerspectiveCamera } from "three";
@@ -57,12 +57,13 @@ type StudioModelLook = {
   engravingAnchor?: EngravingAnchor | null;
   engravingKind?: EngravingExampleKind;
   engravingRingId?: string;
+  onEngravingNormal?: (normal: Vector3 | undefined) => void;
   templateCode?: string;
   onEngravingStatus?: (result: EngravingPreviewResult) => void;
 };
 
 function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, onBounds, metalTransitionSeconds = .3,
-  gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, engravingAnchor, engravingKind, engravingRingId,
+  gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, engravingAnchor, engravingKind, engravingRingId, onEngravingNormal,
   templateCode, onEngravingStatus, clearMissingArtwork }: DesignLook & StudioModelLook & {
   rotation: number;
   onReady: () => void;
@@ -127,6 +128,19 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   [group, studio, engravingRingId, templateCode, engravingKind, engravingAnchor]);
   const engravingPreview = useMemo(() => engraving?.surface && createStudioEngravingPreview(engraving.surface.mesh, invalidate),
     [engraving, invalidate]);
+  useLayoutEffect(() => {
+    if (!onEngravingNormal) return;
+    const mesh = engraving?.surface?.mesh;
+    const normals = mesh?.geometry.getAttribute("normal");
+    if (!mesh || !normals?.count || engravingAnchor?.surfaceType !== "PLANE") {
+      onEngravingNormal(undefined);
+      return;
+    }
+    mesh.updateWorldMatrix(true, false);
+    const normal = new Vector3().fromBufferAttribute(normals, 0).transformDirection(mesh.matrixWorld);
+    if (normal.dot(new Box3().setFromObject(mesh).getCenter(new Vector3())) < 0) normal.negate();
+    onEngravingNormal(normal.lengthSq() ? normal : undefined);
+  }, [engraving, engravingAnchor?.surfaceType, onEngravingNormal]);
   useLayoutEffect(() => () => engravingPreview?.clear(), [engravingPreview]);
   useLayoutEffect(() => {
     if (!artwork || engravingAnchor === null) {
@@ -197,7 +211,7 @@ export type StudioViewCommand = { action: "in" | "out" | "reset" | "left" | "rig
 const viewDirection = new Vector3(1.45, 1, 1.8).normalize();
 const viewCenter = new Vector3();
 
-function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, pageScroll, rotationSpeed = .24, onInteraction,
+function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, pageScroll, rotationSpeed = .24, onInteraction, engravingFocus,
   ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
@@ -208,6 +222,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   pageScroll?: boolean;
   rotationSpeed?: number;
   onInteraction?: () => void;
+  engravingFocus?: string;
 }) {
   const dragging = useRef(false);
   const camera = useThree(({ camera }) => camera) as PerspectiveCamera;
@@ -215,6 +230,42 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   const invalidate = useThree(({ invalidate }) => invalidate);
   const fit = useRef<RingViewFit>({ radius: 0, distance: 0 });
   const previousCommand = useRef(command);
+  const lastFocus = useRef<string>(undefined);
+  const direction = useRef<{ kind: StudioModelLook["engravingKind"]; normal?: Vector3 }>(undefined);
+  const focusTween = useRef<gsap.core.Tween>(undefined);
+  const stopFocus = useCallback(() => {
+    focusTween.current?.kill();
+    focusTween.current = undefined;
+  }, []);
+  const aimAtEngraving = useCallback(() => {
+    if (!engravingFocus) { stopFocus(); return; }
+    if (lastFocus.current === engravingFocus || direction.current?.kind !== look.engravingKind) return;
+    const normal = direction.current?.normal;
+    if (!normal || !fit.current.distance || dragging.current) return;
+    lastFocus.current = engravingFocus;
+    if (prefersReducedMotion()) return;
+    stopFocus();
+    const distance = camera.position.length();
+    const start = camera.position.clone().normalize();
+    const target = start.clone().multiplyScalar(.42).addScaledVector(normal, .95).normalize();
+    if (start.angleTo(target) < .12) return;
+    const cursor = { progress: 0 };
+    focusTween.current = gsap.to(cursor, {
+      progress: 1, duration: .53, ease: "power3.out",
+      onUpdate: () => {
+        camera.position.lerpVectors(start, target, cursor.progress).setLength(distance);
+        camera.lookAt(viewCenter);
+        invalidate();
+      },
+    });
+  }, [camera, engravingFocus, invalidate, look.engravingKind, stopFocus]);
+  const receiveNormal = useCallback((normal: Vector3 | undefined) => {
+    direction.current = { kind: look.engravingKind, normal };
+    aimAtEngraving();
+  }, [aimAtEngraving, look.engravingKind]);
+  useLayoutEffect(() => { aimAtEngraving(); }, [aimAtEngraving]);
+  useEffect(() => stopFocus, [stopFocus]);
+  const handleInteraction = useCallback(() => { stopFocus(); onInteraction?.(); }, [onInteraction, stopFocus]);
   useFrame((_, elapsed) => {
     if (autoRotate && !dragging.current) {
       camera.position.applyAxisAngle(camera.up, Math.min(elapsed, 0.05) * rotationSpeed);
@@ -237,6 +288,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
     const distanceFit = fit.current.distance;
     if (!command || previousCommand.current === command || !distanceFit) return;
     previousCommand.current = command;
+    stopFocus();
     if (command.action === "reset") {
       camera.position.copy(viewDirection).multiplyScalar(distanceFit);
       camera.up.set(0, 1, 0);
@@ -253,11 +305,12 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
     }
     camera.lookAt(viewCenter);
     invalidate();
-  }, [camera, command, invalidate]);
+  }, [camera, command, invalidate, stopFocus]);
 
   return <>
-    <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={!pageScroll} pageScroll={pageScroll} onInteraction={onInteraction} />
-    <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} rotation={0} studio onBounds={fitRing} onReady={onReady} {...look} />
+    <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={!pageScroll} pageScroll={pageScroll} onInteraction={handleInteraction} />
+    <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} rotation={0} studio onBounds={fitRing} onReady={onReady}
+      {...look} onEngravingNormal={receiveNormal} />
   </>;
 }
 
@@ -303,7 +356,7 @@ function fittedCamera({ viewpoint, span }: FittedRingProjection) {
   return camera;
 }
 
-export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, rotationSpeed, onInteraction, atelierLighting,
+export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, rotationSpeed, onInteraction, atelierLighting, engravingFocus,
   ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
@@ -317,6 +370,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   rotationSpeed?: number;
   onInteraction?: () => void;
   atelierLighting?: boolean;
+  engravingFocus?: string;
 }) {
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
     dpr={snapshot ? 1 : [1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
@@ -324,7 +378,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
     <PreviewEnvironment studio portrait={snapshot?.fittedProjection?.lighting === "portrait"} atelierLighting={atelierLighting && !snapshot} onUnavailable={onUnavailable} />
     <Suspense fallback={null}>
       <StudioView key={snapshot?.id ?? modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady}
-        pageScroll={pageScroll} rotationSpeed={rotationSpeed} onInteraction={onInteraction} {...look} />
+        pageScroll={pageScroll} rotationSpeed={rotationSpeed} onInteraction={onInteraction} engravingFocus={engravingFocus} {...look} />
     </Suspense>
     {snapshot && <StudioSnapshot key={snapshot.id} {...snapshot} />}
   </Canvas>;

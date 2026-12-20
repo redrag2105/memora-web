@@ -185,6 +185,39 @@
 .packageOptions strong { font-size: .91rem; font-weight: 710; }
 .packageFee { color: var(--pdp-muted); font-weight: 650; font-size: .76rem; font-variant-numeric: tabular-nums; }
 .field:disabled .packageOptions label { cursor: default; }
+.packageOptions .noEngraving { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 8px; min-height: 60px; padding: 8px 9px; border: 1px solid var(--pdp-rule); border-radius: 11px; text-align: left; }
+.packageOptions .noEngraving[aria-pressed="true"] { border-color: var(--pdp-ink); background: var(--pdp-selected-surface); }
+.packageOptions .noEngraving:focus-visible { outline: 2px solid var(--luminous-lapis); outline-offset: 2px; }
+.noneIndicator { display: grid; width: 15px; height: 15px; place-items: center; border: 1px solid currentColor; border-radius: 50%; }
+.noEngraving[aria-pressed="true"] .noneIndicator::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.engravingSelect { display: grid; min-width: 0; gap: 6px; color: var(--luminous-ocean); font-weight: 600; }
+.engravingTrigger {
+  width: 100%; min-height: 46px; padding-inline: 13px; border: 1px solid color-mix(in srgb, var(--luminous-ocean) 18%, transparent);
+  border-radius: 10px; background: color-mix(in srgb, white 62%, var(--luminous-porcelain)); color: var(--luminous-ocean);
+  font-weight: 500; box-shadow: none; transition: background-color 140ms, border-color 140ms;
+}
+.engravingTrigger:hover, .engravingTrigger[data-state="open"] { border-color: var(--luminous-ocean); background: white; }
+.engravingTrigger[aria-invalid="true"] { border-color: var(--color-customer-error); }
+.engravingTrigger:focus-visible { outline: 2px solid var(--luminous-lapis); outline-offset: 2px; }
+.engravingChevron { transition: rotate 150ms var(--luminous-ease); }
+.engravingTrigger[data-state="open"] .engravingChevron { rotate: 180deg; }
+.engravingMenu {
+  z-index: 65; width: var(--radix-select-trigger-width); padding: 5px; translate: none;
+  border: 1px solid color-mix(in srgb, var(--luminous-ocean) 14%, transparent);
+  border-radius: 12px; background: var(--luminous-porcelain); color: var(--luminous-ocean);
+  box-shadow: 0 10px 26px rgb(19 41 59 / .12); overscroll-behavior: contain;
+}
+.engravingMenu[data-state="open"] { animation: engraving-options-in 150ms cubic-bezier(.2, .7, .3, 1) both; }
+.engravingMenu[data-state="closed"] { animation: engraving-options-out 105ms ease-in both; }
+.engravingMenu[data-side="top"] { --engraving-menu-shift: 3px; }
+.engravingOption { min-height: 40px; padding-inline: 9px 30px; border-radius: 7px; transition: background-color 120ms; }
+.engravingOption[data-state="checked"] { background: color-mix(in srgb, var(--luminous-ocean) 7%, transparent); font-weight: 650; }
+.engravingOption[data-highlighted] { background: color-mix(in srgb, var(--luminous-ocean) 12%, transparent); color: var(--luminous-ocean); }
+@keyframes engraving-options-in { from { opacity: 0; transform: translateY(var(--engraving-menu-shift, -3px)); } to { opacity: 1; transform: translateY(0); } }
+@keyframes engraving-options-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .engravingMenu[data-state], .engravingTrigger, .engravingChevron, .engravingOption { animation: none; transition: none; }
+}
 .feedback { margin-top: 10px; }
 .muted, .fieldError { color: var(--pdp-muted); font-size: .82rem; line-height: 1.5; margin-top: 6px; }
 .fieldError { display: flex; align-items: flex-start; gap: 6px; color: #873438; }
