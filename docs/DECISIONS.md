@@ -1,8 +1,10 @@
 # Memora product decisions
 
-Last updated 2026-12-17. Use the [Portal main flows](../../memora-portal/docs/new-flow/) as the current product baseline. This file records customer web behavior and decisions. The customer web's `new-flows/` copy is historical.
+Runtime decisions baseline 2026-12-17, annotated during M0 on 2026-12-20. This file records current Web and historical order behavior. Consult the Portal main flows when available for their consumer behavior. The customer web's `new-flows/` copy is historical.
 
-## Current rules
+The [MF01 business contract](mf01/BUSINESS_CONTRACT.md) governs new-policy targets. Email verification, the single package, post-deposit source rules, 30% P1 and applicable P2/P3 below describe existing behavior and preserved order policies. Proposed phone proof, independent services, optional early Soundwave, direct Custom quotation and 50% activation require the [verified contracts and rollout gates](mf01/API_CONTRACT_GAPS.md).
+
+## Existing runtime and legacy rules
 
 - Guests can browse published designs and manage eligible Cart items. All-NONE can check out as a guest after verifying email in the dedicated checkout page. Design Yours and saving or ordering Fingerprint or SoundWave configurations require an account. Older personalized guest drafts stay available for account recovery and review. [Contract and implementation audit](redesign/GUEST_CHECKOUT.md)
 - Checkout requires name, phone, and email. Contact details belong to the order. Browser-saved details only prefill future checkouts. They do not authenticate ownership.

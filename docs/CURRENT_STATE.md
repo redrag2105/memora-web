@@ -1,5 +1,10 @@
 # Memora web handoff
 
+## MF01 · Phase M0
+
+- The [MF01 business contract](mf01/BUSINESS_CONTRACT.md) is canonical for approved target behavior. The [matrix](mf01/FLOW_AND_STATE_MATRIX.md), [UI guardrails](mf01/UI_UX_GUARDRAILS.md), [contract gaps](mf01/API_CONTRACT_GAPS.md) and [Roadmap V3](mf01/MIGRATION_ROADMAP.md) define the migration and evidence gates.
+- M0 is documentation-only. Existing Web policy, older financial obligations, signed snapshots, consent, capture boundaries, guest recovery and protected UI continue under their current contracts. M1 and A2 are separate authorization gates.
+
 ## Collection entrance and Gateway media
 
 - The Studio Gateway uses the new five-second 1080p clips. The left entrance opens Collections and the right entrance opens Original Design.

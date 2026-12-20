@@ -1,5 +1,7 @@
 # Preset Buy Now and Guest Checkout
 
+> **Existing runtime and legacy evidence.** The [MF01 business contract](../mf01/BUSINESS_CONTRACT.md) governs targets for new-policy orders. This report documents the current email-verified guest flow, 30% estimate and locally isolated phone preview. Production phone proof, optional email and 50% terms require the [M6 release gates](../mf01/API_CONTRACT_GAPS.md).
+
 ## Checkout contact, verification and receiving
 
 Phase 2 retains the Bright Porcelain shell and uses the Gateway, IAM, and Commerce contracts checked at backend revision `b0df136a`. The web component collects the recipient for this order. Profile and registration stay outside the guest form.

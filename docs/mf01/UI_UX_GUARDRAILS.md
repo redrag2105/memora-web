@@ -1,0 +1,29 @@
+# MF01 UI and UX guardrails
+
+Read before customer-facing MF01 work. Use the [business contract](BUSINESS_CONTRACT.md) and the authorized [phase](MIGRATION_ROADMAP.md). M0 changes documentation only.
+
+## Protected surfaces and owners
+
+| Surface | Preserve and reuse |
+|---|---|
+| Homepage, Hero and campaign | Current Luminous/Landmark composition, Hero introduction and reveal, Lunar campaign and media. [Art direction](../redesign/ART_DIRECTION.md) and [current handoff](../CURRENT_STATE.md) |
+| Navigation and motion | Collection Gateway/Cabinet and door opening, Studio Gateway and passages, approved navbar animation, shared route handoff, focus/history, reduced motion and one route-aware scroll owner. [Motion system](../redesign/MOTION_SYSTEM.md) and [route inventory](../redesign/ROUTE_INVENTORY.md) |
+| Product Detail | Gallery, 3D/On Hand/On Model, layout and identity, size selector, compatible gemstone controls, promotion and Lunar Edition Ticket, purchase controls, Finer Details and the approved warranty/care presentation. Existing purchased care remains valid and new configurations do not restore the former three-year plan. |
+| Studio | Luminous Atelier V2, viewer, editor/canvas layout, mode controls, locked preset references, owned draft and leave protection, shared buttons/dialogs/drawers. [Studio baseline](../redesign/LUMINOUS_ATELIER_V2_PHASE_01.md) and [handoff](../redesign/PDP_STUDIO_HANDOFF_PHASE_2.md) |
+| Checkout | Golden Thread Details → Review & Pay → Complete visual language, account/guest recovery, purchase CTA hierarchy and server-backed confirmation. The financial and identity mappings change only in their authorized phases. [Existing checkout](../redesign/GUEST_CHECKOUT.md) |
+
+Use Porcelain/Ivory surfaces, Navy/Deep Ocean for identity and selection, Champagne Gold for premium emphasis, Ruby Red for strong purchase actions, Manrope and Newsreader, and the current spacing, radius and semantic tokens. Prefer clear groupings and progressive disclosure. Avoid competing actions, generic dashboard panels, decorative copy, redundant statuses, excessive borders/shadows and motion that delays shopping. Keep keyboard navigation, focus visibility, semantic controls, touch target sizes, accessibility labels, contrast and reduced motion.
+
+## Existing layouts and smallest acceptable change
+
+- **PDP** · Product identity, preview, discoverable **Make it truly yours**, published options, optional personalization, server-grounded price, **Buy Now** and **Add to Bag**, then product/care content. Preserve the relative prominence of purchase and Studio CTAs and the gallery/price symmetry in the approved responsive layout. Missing selections surface at the relevant field, focus that field and scroll only when necessary. Preserve selections through validation and refreshes. Keep action completion notifications separate from field errors. Keep pricing text clear of error stacks.
+- **Preset Studio** · Configure and Customize share immutable preset identity, locked references and one validated configuration. Retain price while selection remains catalog-valid. Use the existing 3D/On Hand/On Model viewer when approved assets support the current design. Preserve scroll, media state, valid choices and draft context across mode switching. Original Design is reached deliberately through navigation and draft protection. It does not become a third working tab.
+- **PDP handoff** · Automatically carry valid size, metal, variants, stones and supported personalization intent, show concise carry confirmation, and allow exact Back/return through shared guards. Prompt only when replacing draft work, losing meaningful state or explicitly converting to Custom. M2 can prepare progressive disclosure slots; real Text/SW/FP editors and writes are gated in M3. Keep the source Preset unchanged on conversion.
+- **Original Studio** · Dedicated independent workspace. M4A alone authorizes the Ivory Creative Universe refinement, with guided questions for missing details, a useful draft/brief review and a direct non-AI path. Preset references do not appear as if they were customer originals. M4B may integrate verified generation, show true pending/failure states and label estimated outputs. It must not present static catalog art as a newly generated model.
+- **Checkout** · Clearly distinguish total, amount due now, previously paid and balance. Keep the existing Golden Thread composition. Identity, capture store and expiry validation live where users can correct them. Sample preview, simulation, order placed, payment pending and authoritative success have distinct labels. The HTML preview supplies behavior examples and no production status, copy, prices, sizing defaults or enforcement rules.
+
+## Implementation review before changing a surface
+
+Record the business or UX problem, authorized phase, affected route/component, why the current control is insufficient, smallest suitable change, shared owner/component and regression risk. Reuse catalog validators, size/stone options, estimate/quote state, consent/auth guards, models/viewer controls, notifications, focus and transition infrastructure. Keep state and display separate, with TypeScript and shared Zod schemas where appropriate. Use existing Tailwind v4 `className` utilities, tokens and scoped CSS modules for motion. Avoid JSX inline styles, Web `StyleSheet`, NativeWind on Web and second UI kits.
+
+Before acceptance, compare against the current route on desktop and mobile (390 px plus 320 px where the repo requires). Include keyboard/focus, screen-reader semantics, Vietnamese text, valid/invalid/missing inputs, stale requests, touch/scroll, Back/Forward/deep links and reduced motion as applicable. Record screenshots or recordings for touched UI and preserve unrelated surfaces. A green build does not replace interaction and ownership evidence.

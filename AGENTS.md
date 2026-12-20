@@ -4,10 +4,18 @@ Start with [the current handoff](docs/CURRENT_STATE.md). Renaissance work follow
 
 ## Product and data
 
-- Read [product decisions](docs/DECISIONS.md) and the current [Portal main flows](../memora-portal/docs/new-flow/) before changing domain behavior. The local `docs/new-flows/` copy is historical.
-- Keep catalog, Studio and Cart available to guests. Creating an order with any Fingerprint or SoundWave item requires a signed-in customer. All-NONE guest checkout requires verified email. Preserve guest-cart transfer, independent guest ownership and verified order access.
+- Read [product decisions](docs/DECISIONS.md) and the relevant Portal main flows when accessible before changing domain behavior. The local `docs/new-flows/` copy is historical. Use the MF01 section below for new-policy work.
+- Under the currently implemented policy, keep public browsing, eligible Cart and supported public Studio entry available to guests. Creating an order with any Fingerprint or SoundWave item requires a signed-in customer. All-NONE guest checkout requires verified email. Preserve guest-cart transfer, independent guest ownership and verified order access.
 - Retain server authorization, exact revision and receipt binding, consent, privacy, and the deployed Gateway contracts. Manager approval and production authorization stay with their established actors. Present success after the matching authoritative response. Preserve existing records and handle uncertain writes through a readback.
 - Keep synthetic data in isolated QA or clearly identified showcase examples. Use authorized synthetic inputs for protected QA. Keep credentials, customer records and biometric data out of project notes, public assets, fixtures and external tools.
+
+## MF01 migration
+
+- Before relevant work, read the canonical [business contract](docs/mf01/BUSINESS_CONTRACT.md), [flow and state matrix](docs/mf01/FLOW_AND_STATE_MATRIX.md), [UI/UX guardrails](docs/mf01/UI_UX_GUARDRAILS.md), [API contract gaps](docs/mf01/API_CONTRACT_GAPS.md) and [migration roadmap](docs/mf01/MIGRATION_ROADMAP.md).
+- Identify the implementation phase explicitly authorized by the user. The current authorization covers M0 documentation. A2 and M1–M8 require separate authorization. Inspect current source, branch, HEAD and working tree before edits. Document any conflict rather than importing a requirement from a later phase.
+- Inspect existing components, domain schemas, validation and API adapters before adding code. Preserve approved UI, motion and interaction defaults. Explain why the smallest change is needed and reuse the existing design system.
+- Keep approved target, active runtime, legacy, contract-blocked, unverified and open product decisions distinct. Historical rules cannot override the approved target for new-policy orders. Approved target rules cannot activate features without verified backend and consumer contracts.
+- Preserve existing authorization, data ownership and account/guest recovery, exact revisions, source and pricing evidence, existing benefits, payments and receipts under their recorded policy. Do not remove legacy support without a verified migration and rollback plan. Never infer eligibility, production readiness or payment success from mock data, navigation or UI.
 
 ## Design and interaction
 
