@@ -35,3 +35,5 @@ Gateway routes below are relative to its API base. Web routes starting with `/ap
 ## Release posture
 
 M0 confirms documented intent and records blockers. A runtime capability is enabled only when its named consumer and service have verified environment-specific evidence, exact payloads and approved failure handling. Existing APIs can contribute evidence for adapters but cannot supply missing authorization, policy, ownership, Money, capacity or source-version decisions by inference.
+
+The [M1 verification record](M1_VERIFICATION.md) adds current source revisions, exact adapter fixtures and acceptance gates for G01, G02, G03, G06 and G11. Those gates remain open for target release.

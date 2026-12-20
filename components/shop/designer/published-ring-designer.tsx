@@ -1,5 +1,7 @@
 "use client";
 
+import { distinctCertifiedUnits } from "@/lib/catalog/configuration-validation";
+
 import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useStorefrontNavigation } from "@/components/page-transition-layer";
@@ -170,7 +172,7 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   const complete = !handoffBlocker && reviewItems.every(({ selection, receipt, issue }) => !issue && (selection || receipt));
   const allSaved = reviewItems.every(({ receipt }) => receipt);
   const certificates = reviewItems.flatMap(({ certificateIds }) => certificateIds);
-  const duplicateCertificate = new Set(certificates).size !== certificates.length;
+  const duplicateCertificate = !distinctCertifiedUnits(certificates);
   const total = complete ? reviewItems.reduce((sum, { estimate }) => sum + (estimate ?? 0), 0) : undefined;
   const blocker = handoffBlocker?.text || (duplicateCertificate ? "Choose a different certified gemstone for each position."
     : complete ? undefined

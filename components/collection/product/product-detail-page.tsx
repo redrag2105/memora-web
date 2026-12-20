@@ -21,17 +21,17 @@ import type { GemstonePreview } from "@/lib/catalog/gemstone-preview";
 import { StoneSwatch } from "./gemstone-swatch";
 import { DigitalMemoryBenefit } from "./digital-memory-benefit";
 import { estimateFirstDeposit } from "@/lib/catalog/cart-checkout-quote";
-import type { GemstoneChoice } from "@/lib/catalog/gemstone-selection";
+import { distinctGemstoneChoices, type GemstoneChoice } from "@/lib/catalog/gemstone-selection";
 import { publicRingPackageNames, publicRingTemplateIdSchema, type PublicCatalogMaterial, type PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { presetMetalPreviewColor } from "@/lib/catalog/ring-model-options";
 import { PresetMaterialSwatch } from "./preset-material-swatch";
 import { orderRingThumbnailPath } from "@/lib/catalog/order-ring-thumbnail";
-import { compatiblePresetStone, presetStonesForVariant, presetVariant, type PresetCatalog, type PresetMaterial,
+import { compatiblePresetStone, presetVariant, type PresetCatalog, type PresetMaterial,
   type PresetVariant } from "@/lib/catalog/preset-configuration";
 import { studioGemstonePositions, type StudioGemstonePosition } from "@/lib/catalog/studio-gemstones";
 import { cartCheckoutHref, studioCartHref, studioChapterSchema, studioRingSchema } from "@/lib/catalog/studio-retail";
 import { presetCheckoutDraftParam, rememberPresetCheckout } from "@/lib/catalog/preset-checkout-return";
-import { isStudioSize, studioSizeNumber } from "@/lib/catalog/studio-size";
+import { studioSizeNumber } from "@/lib/catalog/studio-size";
 import { formatVND } from "@/lib/formatters";
 import { presetProductHref, presetProductReference, presetSelectionParams, presetStudioHref, presetStudioSignInLimit, readPresetStudioHandoff, type PresetStudioHandoff } from "@/lib/catalog/preset-studio-handoff";
 import { readPresetStudioSignIn, storePresetStudioSignIn } from "@/lib/catalog/preset-studio-session";
@@ -45,13 +45,15 @@ import { useLunarCampaign } from "@/components/ui/lunar-campaign";
 import { LunarPreviewFigures, LunarTicketHeader } from "@/components/ui/lunar-ticket";
 import { lunarPreviewPrice } from "@/lib/ui/lunar-campaign";
 import { usePresetQuote } from "./use-preset-quote";
+import { reviewPresetSize, reviewPresetStones } from "@/lib/catalog/configuration-validation";
 import { usePresetMediaFit } from "./use-preset-media-fit";
 import { usePresetValidationFocus } from "./use-preset-validation-focus";
 import { PresetStudioEntry } from "./preset-studio-entry";
 import { PresetCheckoutEditError, savePresetCheckoutEdit, usePresetCheckoutEdit } from "./use-preset-checkout-edit";
 import styles from "./preset-product.module.css";
 
-type Configuration = { variantId: string | undefined; size: string; stones: GemstoneChoice[]; package?: PublicRingPackage; memoryEnabled: boolean };
+type Configuration = { variantId: string | undefined; size: string; stones: GemstoneChoice[]; package?: PublicRingPackage;
+  memoryEnabled: boolean; certificateReviews?: number[]; stonesUnverified?: boolean };
 type PurchaseIssue = { text: string; draftId?: string; key?: string; inspectCart?: boolean; canCheckout?: boolean;
   retry?: PurchaseMode; reviewOptions?: boolean; signIn?: boolean };
 type PurchaseMode = "checkout" | "bag";
@@ -66,27 +68,32 @@ const engraving = {
 
 function readConfiguration(catalog: PresetCatalog, search: URLSearchParams,
   preferredMaterial?: PublicCatalogMaterial["materialCode"]): Configuration {
-  const source = readPresetStudioHandoff(catalog.templateId, search)?.source;
+  const handoff = readPresetStudioHandoff(catalog.templateId, search);
+  const source = handoff?.source;
   const requestedPackage = source?.package;
-  const pack = requestedPackage && catalog.packages.includes(requestedPackage) ? requestedPackage
-    : catalog.packages.includes("NONE") ? "NONE" : undefined;
+  const pack = requestedPackage ? catalog.packages.find((value) => value === requestedPackage)
+    : !handoff?.invalid.includes("package") && catalog.packages.includes("NONE") ? "NONE" : undefined;
   const selectedId = source?.variant;
-  const variant = catalog.variants.find(({ id, inStock }) => id === selectedId && inStock !== false);
-  if (!variant) {
+  const variant = catalog.variants.find(({ id }) => id === selectedId);
+  if (!selectedId && !handoff?.invalid.includes("variant")) {
     const code = source?.material ?? preferredMaterial;
     const preferred = catalog.materials.find(({ materialCode }) => materialCode === code);
     const first = presetVariant(catalog.variants.filter(({ materialId }) => materialId === preferred?.id), "")
       ?? presetVariant(catalog.variants, "");
-    return { variantId: first?.id, size: "", stones: [], package: pack, memoryEnabled: false };
+    return { variantId: first?.id, size: source?.size ?? "", stones: source?.stones ?? [], package: pack,
+      memoryEnabled: Boolean(pack && pack !== "NONE" && source?.memory), stonesUnverified: handoff?.invalid.includes("stones"),
+      certificateReviews: source?.stones.filter(({ certifiedGemstoneId }) => certifiedGemstoneId).map(({ slotNumber }) => slotNumber) };
   }
   const size = source?.size ?? "";
   const stones = source?.stones ?? [];
   return {
-    variantId: variant.id,
-    size: size.length <= 12 && isStudioSize(size, variant) ? size : "",
-    stones: catalog.standardStones === undefined ? stones : presetStonesForVariant(catalog, variant, stones, false),
+    variantId: selectedId,
+    size,
+    stones,
+    stonesUnverified: handoff?.invalid.includes("stones"),
     package: pack,
     memoryEnabled: Boolean(pack && pack !== "NONE" && source?.memory),
+    certificateReviews: !variant ? stones.filter(({ certifiedGemstoneId }) => certifiedGemstoneId).map(({ slotNumber }) => slotNumber) : undefined,
   };
 }
 
@@ -110,7 +117,7 @@ function StoneChoice({ position, variantId, templateId, stone, stones, slotType,
     aria-labelledby={labelId} aria-describedby={issueId} data-invalid={Boolean(issue) || undefined}>
     <div className={styles.stoneHeading}>
       <span id={labelId} className={styles.stoneLabel}>{setting}{required ? " · Required" : ""}</span>
-      <span>{chosen?.name ?? (cert ? "Certified gemstone" : stone ? undefined : required ? "Choose a gemstone" : "No gemstone")}</span>
+      <span>{chosen?.name ?? (cert ? "Certified gemstone" : stone ? "Review selection" : required ? "Choose a gemstone" : "No gemstone")}</span>
     </div>
     {noOptions && <p className={styles.muted}>No compatible gemstones for this setting and metal.</p>}
     {(!noOptions || !required) && <div className={styles.gemSwatches} role="radiogroup" aria-labelledby={labelId} aria-required={required || undefined}
@@ -260,28 +267,30 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     certifiedSlots: loadedCatalog.certifiedSlots, certifiedOptions: loadedCatalog.certifiedOptions,
     requiredSlots: loadedCatalog.requiredSlots } : catalog, [catalog, loadedCatalog]);
   const positions = useMemo(() => variant ? studioGemstonePositions(liveCatalog, variant.id) : [], [liveCatalog, variant]);
-  const stones = useMemo(() => configuration.stones.filter((stone) => compatiblePresetStone(positions, stone)), [configuration.stones, positions]);
+  const stoneReview = useMemo(() => reviewPresetStones(liveCatalog.standardStones !== undefined, positions,
+    configuration.stones, configuration.certificateReviews),
+  [liveCatalog.standardStones, positions, configuration.stones, configuration.certificateReviews]);
+  const stones = stoneReview.effective;
   const gemstonePreviews = useMemo<GemstonePreview[]>(() => stones.flatMap((stone) => {
     const option = compatiblePresetStone(positions, stone);
     return option ? [{ ...option, name: option.name ?? "Certified gemstone", slotNumber: stone.slotNumber }] : [];
   }), [positions, stones]);
-  const sizeValid = isStudioSize(configuration.size, variant);
+  const sizeValid = !reviewPresetSize(configuration.size, variant);
   const size = studioSizeNumber(configuration.size);
   const pack = configuration.package;
   const packageValid = Boolean(pack && catalog.packages.includes(pack));
-  const missingRequired = positions.some(({ required, slotNumber }) => required && !stones.some((stone) => stone.slotNumber === slotNumber));
-  const hasStaleStones = stones.length !== configuration.stones.length;
-  const stoneIssues = new Map(positions.flatMap<[number, string]>(({ required, slotNumber }) => {
-    if (stones.some((stone) => stone.slotNumber === slotNumber)) return [];
-    if (configuration.stones.some((stone) => stone.slotNumber === slotNumber)) return [[slotNumber, "Choose a compatible gemstone for this setting."]];
-    return required ? [[slotNumber, "Choose a gemstone for this setting."]] : [];
+  const stoneIssues = new Map(stoneReview.issues.flatMap<[number, string]>(({ kind, slotNumber }) => {
+    if (slotNumber === undefined || !positions.some((position) => position.slotNumber === slotNumber)) return [];
+    return [[slotNumber, kind === "incomplete" ? "Choose a gemstone for this setting."
+      : kind === "unknown" ? "Confirm the certified gemstone for this metal or choose another."
+        : kind === "unavailable" ? "This gemstone is out of stock. Choose another." : "Choose a compatible gemstone for this setting."]];
   }));
   const firstStoneIssue = stoneIssues.keys().next().value;
-  const globalStoneIssue = hasStaleStones && configuration.stones.some((stone) => !positions.some(({ slotNumber }) => slotNumber === stone.slotNumber));
+  const globalStoneIssue = configuration.stonesUnverified || liveCatalog.standardStones !== undefined &&
+    stoneReview.issues.some(({ slotNumber }) => slotNumber === undefined || !positions.some((position) => position.slotNumber === slotNumber));
   const sizeIssue = !sizeValid && (configuration.size ? "Choose a size available in this metal." : "Please select your ring size.");
-  const stoneIssue = hasStaleStones ? "Review your gemstone choices."
-    : missingRequired ? "Choose a gemstone for each required setting." : "";
-  const unavailable = !variant || !catalog.packages.length || liveCatalog.standardStones === undefined;
+  const stoneIssue = configuration.stonesUnverified || stoneReview.requiresResolution;
+  const unavailable = !variant || variant.inStock === false || !catalog.packages.length || liveCatalog.standardStones === undefined;
   const blockedField = !sizeValid ? `${id}-size` : firstStoneIssue !== undefined ? `${id}-stone-${firstStoneIssue}-field`
     : stoneIssue ? `${id}-stones` : !packageValid ? `${id}-package` : undefined;
   const attemptedField = validationRequest?.target === blockedField ? validationRequest?.target : undefined;
@@ -292,15 +301,16 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     templateCode: catalog.templateCode, templateId: product.id, variantId: variant.id,
     targetSize: quoteSize, personalizationPackage: pack, ...(stones.length && { gemstones: stones }),
   } : undefined, catalog.packages);
-  const confirmed = details.verified?.quote;
+  const latestQuote = details.verified?.quote;
+  const confirmed = details.fresh ? latestQuote : undefined;
   const quotedStones = details.verified?.priced ?? [];
   const verifiedAmount = confirmed?.estimatedTotal;
   const failed = details.error;
   const [lastQuote, setLastQuote] = useState<{ key: string; basis: string; expires: number; total: number; fee: number }>();
-  if (confirmed && details.key && details.basis && details.expiry &&
+  if (latestQuote && details.key && details.basis && details.expiry &&
       (lastQuote?.key !== details.key || lastQuote.expires !== details.expiry)) {
     setLastQuote({ key: details.key, basis: details.basis, expires: details.expiry,
-      total: confirmed.estimatedTotal, fee: confirmed.breakdown.personalizationFee });
+      total: latestQuote.estimatedTotal, fee: latestQuote.breakdown.personalizationFee });
   }
   const nextFee = pack && details.engravingFee(pack);
   const provisional = details.loading && lastQuote && lastQuote.key !== details.key && lastQuote.basis === details.basis && details.isFresh(lastQuote.expires) &&
@@ -367,10 +377,13 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     const url = new URL(window.location.href);
     const chosen = catalog.variants.find(({ id }) => id === next.variantId);
     const code = catalog.materials.find(({ id }) => id === chosen?.materialId)?.materialCode;
+    const requestedSize = studioSizeNumber(next.size);
     const parameters = presetSelectionParams({ variant: chosen?.id, material: code,
-      size: isStudioSize(next.size, chosen) ? String(studioSizeNumber(next.size)) : undefined,
+      size: Number.isFinite(requestedSize) && requestedSize > 0 ? String(requestedSize) : undefined,
       stones: next.stones, package: next.package, memory: next.package !== undefined && next.package !== "NONE" && next.memoryEnabled });
     for (const name of ["variant", "material", "size", "stones", "package", "memory"]) {
+      if ((name === "package" && next.package === undefined) || (name === "stones" && next.stonesUnverified) ||
+          (name === "variant" && !chosen)) continue;
       const value = parameters.get(name);
       if (value) url.searchParams.set(name, value); else url.searchParams.delete(name);
     }
@@ -380,19 +393,20 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   }
 
   function updateVariant(next: PresetVariant, nextSize: string, explanation = "") {
-    const kept = presetStonesForVariant(liveCatalog, next, stones, next.id !== variant?.id);
-    remember({ ...configuration, variantId: next.id, size: nextSize, stones: kept });
-    const changes = [explanation, kept.length < stones.length ? "Choose compatible stones for this configuration." : ""].filter(Boolean);
-    setNotice(changes.join(" "));
+    const certificateReviews = configuration.stones.filter(({ certifiedGemstoneId }) => certifiedGemstoneId).map(({ slotNumber }) => slotNumber);
+    const review = reviewPresetStones(liveCatalog.standardStones !== undefined, studioGemstonePositions(liveCatalog, next.id),
+      configuration.stones, certificateReviews);
+    remember({ ...configuration, variantId: next.id, size: nextSize, certificateReviews });
+    setNotice(explanation || (review.issues.some(({ kind }) => kind !== "incomplete") ? "Review your selected gemstones for this metal." : ""));
     if (!purchase?.inspectCart && !purchase?.draftId) setPurchase(undefined);
   }
 
   function chooseMaterial(next: PresetMaterial) {
-    if (next.id === material?.id) return;
+    if (next.id === material?.id && variant?.inStock !== false) return;
     const available = catalog.variants.filter(({ materialId }) => materialId === next.id);
     const matched = presetVariant(available, configuration.size);
     const candidate = matched ?? presetVariant(available, "");
-    if (candidate) updateVariant(candidate, matched ? configuration.size : "",
+    if (candidate) updateVariant(candidate, configuration.size,
       !matched && configuration.size ? "Choose a size for this material." : "");
   }
 
@@ -403,8 +417,11 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   }
 
   function chooseStone(slotNumber: number, stone?: GemstoneChoice) {
-    const rest = stones.filter((value) => value.slotNumber !== slotNumber);
-    remember({ ...configuration, stones: stone ? [...rest, stone].sort((a, b) => a.slotNumber - b.slotNumber) : rest });
+    const rest = configuration.stones.filter((value) => value.slotNumber !== slotNumber);
+    const requested = stone ? [...rest, stone].sort((a, b) => a.slotNumber - b.slotNumber) : rest;
+    if (!distinctGemstoneChoices(requested)) return;
+    remember({ ...configuration, stones: requested,
+      certificateReviews: configuration.certificateReviews?.filter((slot) => slot !== slotNumber) });
     setNotice("");
   }
 
@@ -526,7 +543,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
       <div className={styles.mediaColumn} data-pdp-media-column>
         <PresetProductMedia name={product.name} images={images} model={model} pauseRotation={consultationOpen || (memoryOpen && memoryEligible)}
           color={previewColor} gemstones={gemstonePreviews} onHandTemplate={product.id}
-          onHandConfigurationReady={Boolean(variant && (!stones.length || (!hasStaleStones && liveCatalog.standardStones !== undefined)))} />
+          onHandConfigurationReady={Boolean(variant && !configuration.stonesUnverified &&
+            (!configuration.stones.length || stones.length === configuration.stones.length))} />
       </div>
       <div className={styles.information}>
         <div className={styles.identityColumn}>
@@ -574,18 +592,18 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                     : catalog.slotTypes ? "No gemstones are available for the selected metal." : "No compatible gemstone options are listed for this configuration."}
                 </p>}
                 {positions.map((position) => <StoneChoice key={`${variant.id}:${position.slotNumber}`} position={position}
-                  templateId={product.id} variantId={variant.id} stones={stones} onChoose={chooseStone}
+                  templateId={product.id} variantId={variant.id} stones={configuration.stones} onChoose={chooseStone}
                   issue={attemptedField === `${id}-stone-${position.slotNumber}-field` ? stoneIssues.get(position.slotNumber) : undefined}
                   slotType={catalog.slotTypes?.[position.slotNumber]} multiple={positions.length > 1}
                   quotedFee={confirmed ? quotedStones.find(({ slotNumber }) => slotNumber === position.slotNumber)?.price : undefined}
-                  stone={stones.find((stone) => stone.slotNumber === position.slotNumber)} />)}
+                  stone={configuration.stones.find((stone) => stone.slotNumber === position.slotNumber)} />)}
                 {attemptedField === `${id}-stones` && globalStoneIssue && <div>
                   <p className={styles.fieldError} role="status" id={`${id}-stones-issue`}>
-                    <CircleAlert size={14} aria-hidden />A saved gemstone is unavailable for this ring.
+                    <CircleAlert size={14} aria-hidden />Some saved gemstones could not be verified for this ring.
                   </p>
                   <button type="button" data-pdp-validation-control="" className={styles.textAction}
                     aria-describedby={`${id}-stones-issue`}
-                    onClick={() => remember({ ...configuration, stones })}>Remove unavailable gemstones</button>
+                    onClick={() => { remember({ ...configuration, stones, certificateReviews: [], stonesUnverified: false }); setNotice(""); }}>Remove unresolved gemstones</button>
                 </div>}
               </div>
             </fieldset>}

@@ -13,19 +13,20 @@ import type { GemstonePreview } from "@/lib/catalog/gemstone-preview";
 import type { BioOption } from "@/components/shop-3d/ring-studio-config";
 import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
 import type { CartDesignSeed, DesignStone } from "@/lib/catalog/cart-design";
-import { gemstoneChoices, sameGemstoneChoice } from "@/lib/catalog/gemstone-selection";
 import { publicRingPackageNames, type PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { retailCarePlanCode, retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
-import { studioEstimateSchema, studioRingSchema, type StudioRing } from "@/lib/catalog/studio-retail";
+import { studioRingSchema, type StudioRing } from "@/lib/catalog/studio-retail";
 import { initialStudioConfiguration, initialStudioStones, restoredStudioStones, studioStoneChoices,
   type StudioConfigurationSnapshot, type StudioDesignStone } from "@/lib/catalog/studio-draft";
 import { studioPriceBreakdown, type PriceLine } from "@/lib/catalog/studio-pricing";
 import { parseStudioEngravingStyles, studioEngravingStyle, studioSampleResponse, type StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
 import type { EngravingExampleKind } from "@/lib/engraving-examples";
 import { formatVND } from "@/lib/formatters";
-import { useCatalogRequest } from "./use-catalog-request";
+import { useCatalogEstimateFreshness, useCatalogRequest } from "./use-catalog-request";
 import { studioConfigurationIssue, type GemstoneCatalogStatus, type StudioConfigurationIssue, type StudioStep } from "@/lib/catalog/studio-save-readiness";
 import { Button } from "@/components/ui/button";
+import { presetStoneOption, reviewPresetSize, reviewPresetStones } from "@/lib/catalog/configuration-validation";
+import { canonicalCatalogEstimate, verifyCatalogEstimate } from "@/lib/catalog/configuration-estimate";
 
 const bioByPackage: Record<PublicRingPackage, BioOption> = {
   NONE: "none", FINGERPRINT: "fingerprint", SOUNDWAVE: "soundwave",
@@ -42,6 +43,7 @@ export type StudioRingProgress = {
   gemstoneSummary: string;
   gemstonePreviews: GemstonePreview[];
   selection?: AccountCartAddSelection;
+  previousEstimate?: number;
   estimating: boolean;
   sizeValid: boolean;
   issue?: string;
@@ -79,6 +81,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const [targetSize, setTargetSize] = useState(initial.size);
   const [personalizationPackage, setPackage] = useState(initial.package);
   const [stones, setStones] = useState<StudioDesignStone[]>(() => restored ? restoredStudioStones(restored.stones) : initialStudioStones(ring, seed));
+  const [certificateReviews, setCertificateReviews] = useState<number[]>([]);
   const [browsingSlot, setBrowsingSlot] = useState(stones[0]?.slotNumber);
   const [browsingCategory, setBrowsingCategory] = useState<StudioGemstoneCategory>(stones[0]?.kind ?? "standard");
   const [adjustmentNote, setAdjustmentNote] = useState("");
@@ -102,7 +105,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   [engravingKind, chosenStyle, sampleSvg, styles.loading, sample.loading, styleMissing]);
   const variant = variants.find(({ id }) => id === variantId);
   const size = studioSizeNumber(targetSize);
-  const sizeValid = isStudioSize(targetSize, variant);
+  const sizeValid = !reviewPresetSize(targetSize, variant);
   const gemstoneRequest = useCatalogRequest(ring.standardStones === undefined
     ? `/api/catalog/studio?ring=${templateId}&part=gemstones` : undefined, undefined, 0, 10_000);
   const retryRing = useMemo(() => studioRingSchema.safeParse(gemstoneRequest.data).data, [gemstoneRequest.data]);
@@ -110,21 +113,21 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     retryRing.standardStones !== undefined ? retryRing : ring;
   const gemstoneCatalog = catalog.standardStones !== undefined ? "ready" : gemstoneRequest.loading ? "loading" : "unavailable";
   const positions = useMemo(() => studioGemstonePositions(catalog, variantId), [catalog, variantId]);
-  const selected = useMemo(() => stones.map((stone) => {
-    const slot = positions.find(({ slotNumber }) => slotNumber === stone.slotNumber);
-    const option = (stone.kind === "standard" ? slot?.standard : slot?.certified)?.find(({ optionId }) => optionId === stone.optionId);
+  const choices = useMemo(() => studioStoneChoices(stones), [stones]);
+  const stoneReview = useMemo(() => reviewPresetStones(gemstoneCatalog === "ready", positions, choices, certificateReviews),
+    [gemstoneCatalog, positions, choices, certificateReviews]);
+  const selected = useMemo(() => stones.map((stone, index) => {
+    const option = presetStoneOption(positions, choices[index]);
     const knownOption = (stone.kind === "standard" ? catalog.standardStones : catalog.certifiedOptions)
       ?.find(({ optionId, slotNumber }) => optionId === stone.optionId && slotNumber === stone.slotNumber);
     return { stone, option, name: option?.name ?? knownOption?.name ?? (stone.kind === "certified" ? "Certified gemstone" : "Standard gemstone"),
-      valid: Boolean(option && (!("inStock" in option) || option.inStock !== false)) };
-  }), [stones, positions, catalog]);
+      valid: stoneReview.effective.includes(choices[index]) };
+  }), [stones, positions, catalog, choices, stoneReview.effective]);
   const position = positions.find(({ slotNumber }) => slotNumber === browsingSlot) ??
     positions.find(({ slotNumber }) => slotNumber === stones[0]?.slotNumber) ?? positions[0];
   const selectedAtPosition = selected.find(({ stone }) => stone.slotNumber === position?.slotNumber)?.stone;
   const selectionNeedsReview = gemstoneCatalog === "ready" && selected.some(({ valid }) => !valid);
-  const missingRequired = gemstoneCatalog === "ready" && positions.some((slot) => slot.required && !selected.some(
-    ({ stone, valid }) => valid && stone.slotNumber === slot.slotNumber,
-  ));
+  const missingRequired = stoneReview.issues.some(({ kind }) => kind === "incomplete");
   const materialName = variant?.materialName ?? "";
   const packageLabel = personalizationPackage ? publicRingPackageNames[personalizationPackage] : "Choose a package";
   const gemstoneSummary = selected.length > 1 ? `${selected.length} gemstones` : selected[0]?.name ?? "No gemstone";
@@ -135,16 +138,15 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     name, slotNumber: stone.slotNumber, shape: option?.shape, color: option?.color,
     dimensionLengthMm: option?.dimensionLengthMm, dimensionWidthMm: option?.dimensionWidthMm,
   }] : []), [selected]);
-  const choices = useMemo(() => studioStoneChoices(stones), [stones]);
   const configuration = useMemo(() => ({
     variantId, size: targetSize, package: personalizationPackage, stones: choices,
     includeMemory, includeCare: includeCarePlan, styles: engravingCodes,
   }), [variantId, targetSize, personalizationPackage, choices, includeMemory, includeCarePlan, engravingCodes]);
-  const request = {
+  const request = useMemo(() => personalizationPackage && canonicalCatalogEstimate({
     templateCode, templateId, variantId, targetSize: size, personalizationPackage,
     ...(choices.length && { gemstones: choices }),
     ...(includeCarePlan && { maintenancePlan: retailCarePlanCode }),
-  };
+  }), [templateCode, templateId, variantId, size, personalizationPackage, choices, includeCarePlan]);
   const packageAvailable = personalizationPackage !== undefined && packages.includes(personalizationPackage);
   const materialStatus = !variant ? "missing" : variant.inStock === false ? "out-of-stock" : "ready";
   const configurationIssue = studioConfigurationIssue({
@@ -152,7 +154,8 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     gemstones: gemstoneCatalog, incompatible: selectionNeedsReview, missingRequired, validSize: sizeValid, validPackage: packageAvailable,
   });
   const canEstimate = !configurationIssue && !saved;
-  const estimate = useCatalogRequest(canEstimate ? "/api/catalog/estimate" : undefined, JSON.stringify(request), 250, undefined, freshness);
+  const estimate = useCatalogRequest(canEstimate && request ? "/api/catalog/estimate" : undefined, JSON.stringify(request), 250, 30_000, freshness, true);
+  const estimateFresh = useCatalogEstimateFreshness(estimate.expiresAt);
   // Quote package fees against a stable configuration.
   const hasRequiredSlots = Boolean(catalog.requiredSlots?.length);
   const referenceVariant = hasRequiredSlots ? variant : variants.find(({ inStock }) => inStock !== false);
@@ -160,22 +163,24 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     ...(hasRequiredSlots && { gemstones: choices }) };
   const priceEndpoint = !saved && step && step !== "ready" && referenceVariant && gemstoneCatalog === "ready" &&
     (!hasRequiredSlots || (!missingRequired && !selectionNeedsReview)) ? "/api/catalog/estimate" : undefined;
-  const quote = useMemo(() => studioEstimateSchema.safeParse(estimate.data).data, [estimate.data]);
+  const verified = useMemo(() => verifyCatalogEstimate(estimate.data, request), [estimate.data, request]);
+  const quote = verified?.quote;
   const selectedPlanUnpriced = includeCarePlan && (estimate.data as { code?: string } | undefined)?.code === "plan-unpriced";
   const fingerprintQuote = useCatalogRequest(packages.includes("FINGERPRINT") ? priceEndpoint : undefined,
     JSON.stringify({ ...priceReference, personalizationPackage: "FINGERPRINT" }));
   const soundWaveQuote = useCatalogRequest(packages.includes("SOUNDWAVE") ? priceEndpoint : undefined,
     JSON.stringify({ ...priceReference, personalizationPackage: "SOUNDWAVE" }));
-  const quotedStones = useMemo(() => quote ? gemstoneChoices(quote) : [], [quote]);
-  const quoteMatches = Boolean(canEstimate && !estimate.loading && quote && personalizationPackage &&
-    quotedStones.length === choices.length && choices.every((stone) => quotedStones.some((quoted) => sameGemstoneChoice(stone, quoted))) &&
+  const quotedStones = useMemo(() => verified?.priced ?? [], [verified]);
+  const quoteMatches = Boolean(estimateFresh && canEstimate && !estimate.loading && quote &&
     stones.every((stone) => stone.kind !== "certified" || stone.price === undefined ||
-      quotedStones.some((quoted) => quoted.slotNumber === stone.slotNumber && quoted.price === stone.price)) &&
-    quote.carePlan?.code === (includeCarePlan ? retailCarePlanCode : undefined) &&
-    (personalizationPackage !== "NONE" || quote.breakdown.personalizationFee === 0));
+      quotedStones.some((quoted) => quoted.slotNumber === stone.slotNumber && quoted.price === stone.price)));
+  const [lastEstimate, setLastEstimate] = useState<number>();
+  if (quoteMatches && quote && lastEstimate !== quote.estimatedTotal) setLastEstimate(quote.estimatedTotal);
+  const previousEstimate = quoteMatches ? undefined : lastEstimate;
   function packagePrice(result: typeof fingerprintQuote, kind: PublicRingPackage) {
     const currentFee = quoteMatches && personalizationPackage === kind ? quote?.breakdown.personalizationFee : undefined;
-    const fee = currentFee ?? studioEstimateSchema.safeParse(result.data).data?.breakdown.personalizationFee;
+    const fee = currentFee ?? verifyCatalogEstimate(result.data,
+      { personalizationPackage: kind, gemstones: priceReference.gemstones })?.quote.breakdown.personalizationFee;
     return {
       text: fee === undefined ? (result.loading ? "Loading price…" : "Price unavailable") : fee > 0 ? `+${formatVND(fee)}` : "Included",
       retry: fee === undefined && !result.loading && (result.error || result.data !== undefined) ? result.refresh : undefined,
@@ -184,7 +189,8 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const fingerprintPrice = packagePrice(fingerprintQuote, "FINGERPRINT");
   const soundWavePrice = packagePrice(soundWaveQuote, "SOUNDWAVE");
   const estimateError = estimate.error ?? (estimate.data !== undefined && !quoteMatches ? (selectedPlanUnpriced
-    ? "The saved care benefit could not be repriced. Review this item in your bag." : unavailable) : undefined);
+    ? "The saved care benefit could not be repriced. Review this item in your bag."
+    : quote && !estimateFresh ? "Check the current estimate again before continuing." : unavailable) : undefined);
   const issue = configurationIssue?.message ?? estimateError;
   const retryEstimate = estimateError && !selectedPlanUnpriced ? estimate.refresh : undefined;
   const memory = personalizationPackage && personalizationPackage !== "NONE" ? (includeMemory ? "Included" : "Declined") : undefined;
@@ -198,13 +204,13 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
       carePlan: quote.carePlan,
     } : undefined;
     onConfiguration(ringId, { configuration, material: materialName, size: targetSize, packageLabel, gemstone: gemstoneName, gemstoneSummary, gemstonePreviews,
-      selection, estimating: estimate.loading, issue, configurationIssue, gemstoneCatalog,
+      selection, previousEstimate, estimating: estimate.loading, issue, configurationIssue, gemstoneCatalog,
       estimateError, retryEstimate, refreshEstimate: estimate.refresh, sizeValid,
       stockIssue, stoneIssue: selectionNeedsReview, gemstoneOptionsValid: gemstoneCatalog === "ready" && !missingRequired && !selectionNeedsReview,
       adjustmentNote, memory, care, engraving,
       breakdown: selection && quote ? studioPriceBreakdown(quote, packageLabel, memory) : undefined });
   }, [ringId, onConfiguration, materialName, targetSize, packageLabel, gemstoneName, gemstoneSummary, gemstonePreviews, variantId,
-    quoteMatches, quote, personalizationPackage, templateCode, templateId, size, includeMemory, quotedStones, estimate.loading,
+    quoteMatches, quote, previousEstimate, personalizationPackage, templateCode, templateId, size, includeMemory, quotedStones, estimate.loading,
     issue, configurationIssue, gemstoneCatalog, estimateError, retryEstimate, estimate.refresh, sizeValid,
     stockIssue, selectionNeedsReview, missingRequired, adjustmentNote, memory, care, engraving, configuration]);
 
@@ -215,13 +221,14 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     setAdjustmentNote(hasSize ? "" : targetSize
       ? `Size ${targetSize} is unavailable in this metal. Choose a replacement size.` : adjustmentNote);
     setVariantId(next.id);
-    if (!hasSize) setTargetSize("");
+    setCertificateReviews(stones.filter(({ kind }) => kind === "certified").map(({ slotNumber }) => slotNumber));
   }
 
   function chooseStone(choice: DesignStone) {
+    if (choice.kind === "certified" && stones.some((stone) =>
+      stone.slotNumber !== choice.slotNumber && stone.kind === "certified" && stone.id.toLowerCase() === choice.id.toLowerCase())) return;
+    setCertificateReviews((current) => current.filter((slot) => slot !== choice.slotNumber));
     setStones((current) => {
-      if (choice.kind === "certified" && current.some((stone) =>
-        stone.slotNumber !== choice.slotNumber && stone.kind === "certified" && stone.id === choice.id)) return current;
       return [...current.filter(({ slotNumber }) => slotNumber !== choice.slotNumber), choice]
         .sort((a, b) => a.slotNumber - b.slotNumber);
     });
@@ -270,7 +277,10 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
         selected={selected} selectedAtPosition={selectedAtPosition} needsReview={selectionNeedsReview}
         quotePrice={quoteMatches ? quotedStones.find(({ slotNumber }) => slotNumber === position?.slotNumber)?.price : undefined}
         changeMaterial={onChangeMaterial} onSlot={setBrowsingSlot} onCategory={setBrowsingCategory}
-        onRemove={(slot) => setStones((current) => current.filter(({ slotNumber }) => slotNumber !== slot))}
+        onRemove={(slot) => {
+          setStones((current) => current.filter(({ slotNumber }) => slotNumber !== slot));
+          setCertificateReviews((current) => current.filter((value) => value !== slot));
+        }}
         onStandard={(option) => chooseStone({ kind: "standard", optionId: option.optionId, slotNumber: option.slotNumber })}
         onCertified={(stone) => chooseStone({ kind: "certified", ...stone })} />;
     case "package":

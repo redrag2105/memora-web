@@ -1,5 +1,9 @@
 # Memora web handoff
 
+## MF01 · Phase M1
+
+- The M1 brief authorizes the shared configuration foundation. See the [M1 implementation and evidence](mf01/M1_VERIFICATION.md). Target profiles, Text, combined-service writes and new-policy terms remain contract-gated. M2 and later work require separate authorization.
+
 ## MF01 · Phase M0
 
 - The [MF01 business contract](mf01/BUSINESS_CONTRACT.md) is canonical for approved target behavior. The [matrix](mf01/FLOW_AND_STATE_MATRIX.md), [UI guardrails](mf01/UI_UX_GUARDRAILS.md), [contract gaps](mf01/API_CONTRACT_GAPS.md) and [Roadmap V3](mf01/MIGRATION_ROADMAP.md) define the migration and evidence gates.

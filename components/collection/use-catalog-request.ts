@@ -86,6 +86,18 @@ export async function loadCatalogRead(url: string, refresh = false) {
   try { return (await request.response).payload; } finally { request.release?.(); }
 }
 
+const catalogClock = () => Date.now();
+
+export function useCatalogEstimateFreshness(expiresAt?: number) {
+  const [expired, setExpired] = useState<number>();
+  useEffect(() => {
+    if (expiresAt === undefined) return;
+    const timer = window.setTimeout(() => setExpired(expiresAt), Math.max(0, expiresAt - catalogClock()));
+    return () => window.clearTimeout(timer);
+  }, [expiresAt]);
+  return expiresAt !== undefined && expired !== expiresAt && expiresAt > catalogClock();
+}
+
 export function useCatalogRequest(url: string | undefined, body?: string, delay = 0, ttl = 120_000, freshness?: string,
   abortUnused = false, retainExpired = false) {
   const key = url === undefined ? undefined : JSON.stringify([url, body, freshness]);

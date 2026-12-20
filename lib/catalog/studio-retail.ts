@@ -71,18 +71,18 @@ export const studioRingSchema = studioAssetSchema.partial().extend({
 export type StudioRing = z.infer<typeof studioRingSchema>;
 
 const studioQuotedGemstone = gemstoneChoiceSchema.extend({
-  name: z.string().trim().min(1), price: z.number().positive(),
-});
+  name: z.string().trim().min(1), price: z.int().positive(),
+}).refine(certifiedPricePair);
 export const studioEstimateSchema = z.object({
   currency: z.literal("VND"),
-  estimatedTotal: z.number().positive(),
+  estimatedTotal: z.int().positive(),
   breakdown: z.object({
-    baseBlankPrice: z.number().positive(), personalizationFee: z.number().nonnegative(), resizeFee: z.number().nonnegative(),
+    baseBlankPrice: z.int().positive(), personalizationFee: z.int().nonnegative(), resizeFee: z.int().nonnegative(),
   }),
   gemstone: studioQuotedGemstone.optional(),
-  gemstones: z.array(studioQuotedGemstone).max(gemstoneLimit).optional(),
+  gemstones: z.array(studioQuotedGemstone).max(gemstoneLimit).refine(distinctGemstoneChoices).optional(),
   carePlan: retailCarePlanQuote.optional(),
-});
+}).refine(({ gemstone, gemstones }) => !(gemstone && gemstones));
 
 function normalizeRingIds(values: readonly string[]) {
   return [...new Set(values.flatMap((value) => {

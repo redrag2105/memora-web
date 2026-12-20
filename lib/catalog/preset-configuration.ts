@@ -1,8 +1,9 @@
 import type { PublicCatalogMaterial, PublicRingPackage } from "./public-catalog.ts";
 import type { StudioRing } from "./studio-retail.ts";
 import { isStudioSize, studioSizeNumber } from "./studio-size.ts";
-import { studioGemstonePositions, type StudioGemstonePosition } from "./studio-gemstones.ts";
+import type { StudioGemstonePosition } from "./studio-gemstones.ts";
 import { distinctGemstoneChoices, gemstoneChoiceSchema, certifiedPricePair, gemstoneLimit, type GemstoneChoice } from "./gemstone-selection.ts";
+import { presetStoneOption } from "./configuration-validation.ts";
 
 export type PresetMaterial = { id: string; name: string; materialCode?: PublicCatalogMaterial["materialCode"] };
 export type PresetVariant = StudioRing["variants"][number] & { materialId: string };
@@ -19,16 +20,8 @@ export function presetVariant(variants: PresetVariant[], size: string, previous?
 }
 
 export function compatiblePresetStone(positions: StudioGemstonePosition[], stone: GemstoneChoice) {
-  const position = positions.find(({ slotNumber }) => slotNumber === stone.slotNumber);
-  return stone.certifiedGemstoneId
-    ? position?.certified.find(({ optionId }) => optionId === stone.optionId)
-    : position?.standard.find(({ optionId, inStock }) => optionId === stone.optionId && inStock !== false);
-}
-
-export function presetStonesForVariant(catalog: PresetCatalog, variant: PresetVariant, stones: GemstoneChoice[], variantChanged: boolean) {
-  const positions = studioGemstonePositions(catalog, variant.id);
-  // The availability of an exact certified unit was read for its original variant.
-  return stones.filter((stone) => (!variantChanged || !stone.certifiedGemstoneId) && compatiblePresetStone(positions, stone));
+  const option = presetStoneOption(positions, stone);
+  return option && (!("inStock" in option) || option.inStock !== false) ? option : undefined;
 }
 
 export function encodePresetStones(stones: GemstoneChoice[]) {

@@ -1,46 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { useCatalogRequest } from "@/components/collection/use-catalog-request";
-import { gemstoneChoices, sameGemstoneChoice, type GemstoneChoice } from "@/lib/catalog/gemstone-selection";
+import { useCatalogEstimateFreshness, useCatalogRequest } from "@/components/collection/use-catalog-request";
 import type { PublicRingPackage } from "@/lib/catalog/public-catalog";
-import { studioEstimateSchema } from "@/lib/catalog/studio-retail";
+import { canonicalCatalogEstimate, currentEstimateEvidence, verifyCatalogEstimate, type CatalogEstimateInput } from "@/lib/catalog/configuration-estimate";
 import { estimatePath } from "@/lib/catalog/quote-timing";
 
-type PresetQuoteInput = {
-  templateId: string; templateCode: string; variantId: string; targetSize: number;
-  personalizationPackage: PublicRingPackage; gemstones?: GemstoneChoice[];
-};
+type PresetQuoteInput = Omit<CatalogEstimateInput, "maintenancePlan">;
 type Prefetch = { input: PresetQuoteInput; source: string };
 type Fee = { amount: number; expires: number };
 const quoteTTL = 30_000;
 const currentTime = () => Date.now();
 
-function verifyQuote(data: unknown, input?: PresetQuoteInput) {
-  if (!input) return;
-  const quote = studioEstimateSchema.safeParse(data).data;
-  if (!quote || quote.carePlan || (input.personalizationPackage === "NONE" && quote.breakdown.personalizationFee !== 0)) return;
-  const selections = input.gemstones ?? [];
-  const priced = gemstoneChoices(quote);
-  if (selections.length !== priced.length || !selections.every((stone) => priced.some((line) => sameGemstoneChoice(stone, line)))) return;
-  const { baseBlankPrice, resizeFee, personalizationFee } = quote.breakdown;
-  if (quote.estimatedTotal !== baseBlankPrice + resizeFee + personalizationFee + priced.reduce((sum, line) => sum + line.price, 0)) return;
-  return { quote, priced };
-}
-
-function canonicalQuoteInput({ templateId, templateCode, variantId, targetSize, personalizationPackage, gemstones }: PresetQuoteInput): PresetQuoteInput {
-  const stones = gemstones?.map(({ slotNumber, optionId, certifiedGemstoneId, priceVersionId }) =>
-    ({ slotNumber, optionId, certifiedGemstoneId, priceVersionId })).sort((a, b) => a.slotNumber - b.slotNumber);
-  return { templateId, templateCode, variantId, targetSize, personalizationPackage, ...(stones?.length && { gemstones: stones }) };
-}
-
 export function usePresetQuote(selection: PresetQuoteInput | undefined, packages: readonly PublicRingPackage[]) {
-  const input = selection && canonicalQuoteInput(selection);
+  const input = selection && canonicalCatalogEstimate(selection);
   const key = input && JSON.stringify(input);
   const basis = input && JSON.stringify([input.templateId, input.templateCode, input.variantId, input.targetSize, input.gemstones]);
   const request = useCatalogRequest(key ? estimatePath : undefined, key, 150, quoteTTL, undefined, true, true);
-  const verified = verifyQuote(request.data, input);
+  const verified = verifyCatalogEstimate(request.data, input);
   const expiry = request.expiresAt;
+  const fresh = useCatalogEstimateFreshness(expiry);
   const [prefetch, setPrefetch] = useState<Prefetch>();
   const [prefetchDone, setPrefetchDone] = useState(false);
   const [feeHistory, setFeeHistory] = useState<{ basis: string; values: Partial<Record<PublicRingPackage, Fee>> }>();
@@ -55,7 +34,7 @@ export function usePresetQuote(selection: PresetQuoteInput | undefined, packages
   const warm = useCatalogRequest(!prefetchDone && canPrefetch ? estimatePath : undefined,
     warmKey, 750, quoteTTL, undefined, true);
   if (!prefetchDone && prefetch && (!canPrefetch || warm.data !== undefined || warm.error)) setPrefetchDone(true);
-  const alternateQuote = verifyQuote(warm.data, prefetch?.input);
+  const alternateQuote = verifyCatalogEstimate(warm.data, prefetch?.input);
   const pickedPackage = input?.personalizationPackage;
   const alternatePackage = prefetch?.input.personalizationPackage;
   const currentFee = verified?.quote.breakdown.personalizationFee;
@@ -83,14 +62,14 @@ export function usePresetQuote(selection: PresetQuoteInput | undefined, packages
   return {
     key, basis, expiry, trace: request.trace, requestAttempt: request.attempt,
     // Keep the matched estimate readable. The purchase handler checks cache freshness before using it.
-    verified, engravingFee,
+    verified, fresh, engravingFee,
     isFresh: (expires: number) => expires > now,
     loading: request.loading, refresh: request.refresh,
     error: request.error || (request.data !== undefined && !verified ? "The estimate could not be verified." : ""),
     async revalidate(signal: AbortSignal) {
       const result = await request.revalidate(signal);
-      const matched = verifyQuote(result.payload, input);
-      if (!matched || result.expires <= Date.now()) throw new Error("The estimate could not be verified.");
+      const matched = verifyCatalogEstimate(result.payload, input);
+      if (!matched || !key || !currentEstimateEvidence(key, { key, expires: result.expires })) throw new Error("The estimate could not be verified.");
       return { ...matched, expires: result.expires };
     },
   };
