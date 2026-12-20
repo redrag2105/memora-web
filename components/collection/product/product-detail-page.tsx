@@ -56,7 +56,7 @@ import styles from "./preset-product.module.css";
 
 type Configuration = { variantId: string | undefined; size: string; stones: GemstoneChoice[]; package?: PublicRingPackage;
   material?: PresetMaterial["materialCode"]; memoryEnabled: boolean; certificateReviews?: number[]; stonesUnverified?: boolean;
-  packageUnverified?: boolean; variantUnverified?: boolean };
+  packageUnverified?: boolean; variantUnverified?: boolean; sizeUnverified?: boolean };
 type PurchaseIssue = { text: string; draftId?: string; key?: string; inspectCart?: boolean; canCheckout?: boolean;
   retry?: PurchaseMode; reviewOptions?: boolean; signIn?: boolean };
 type PurchaseMode = "checkout" | "bag";
@@ -64,9 +64,9 @@ type PriceApproval = { key: string; mode: PurchaseMode; total: number; money: st
 
 const packageOrder = ["NONE", "FINGERPRINT", "SOUNDWAVE"] as const;
 const engraving = {
-  NONE: { icon: Sparkles, label: "No engraving", detail: "Keep the original finish." },
-  FINGERPRINT: { icon: Fingerprint, label: publicRingPackageNames.FINGERPRINT, detail: "Capture a fingerprint in store." },
-  SOUNDWAVE: { icon: AudioLines, label: publicRingPackageNames.SOUNDWAVE, detail: "Turn your recording into an engraving." },
+  NONE: { icon: Sparkles, label: "No engraving" },
+  FINGERPRINT: { icon: Fingerprint, label: publicRingPackageNames.FINGERPRINT },
+  SOUNDWAVE: { icon: AudioLines, label: publicRingPackageNames.SOUNDWAVE },
 };
 
 function readConfiguration(catalog: PresetCatalog, search: URLSearchParams,
@@ -88,6 +88,7 @@ function readConfiguration(catalog: PresetCatalog, search: URLSearchParams,
     stones,
     stonesUnverified: review?.stones,
     packageUnverified: review?.package,
+    sizeUnverified: review?.size,
     variantUnverified: review?.variant || Boolean(source?.material && source.material !== resolvedMaterial?.materialCode),
     package: pack,
     memoryEnabled: Boolean(source?.memory),
@@ -182,18 +183,28 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const returnToCheckout = checkoutDraftId ? cartCheckoutHref([checkoutDraftId]) : "/cart";
   const [checking, setChecking] = useState<PurchaseMode>();
   const [account, setAccount] = useState<"signed-in" | "signed-out" | "unavailable">();
+  const [priceActor, setPriceActor] = useState<string>();
   const [sessionAttempt, retrySession] = useState(0);
   useEffect(() => {
     let revision = 0;
     const refresh = () => {
       const requested = ++revision;
-      void accountClient.session().then(({ state }) => {
-        if (requested === revision) setAccount(state);
+      void accountClient.session().then((session) => {
+        if (requested !== revision) return;
+        setAccount(session.state);
+        setPriceActor(session.state === "signed-in" ? session.account.id : undefined);
       }, () => {
-        if (requested === revision) setAccount("unavailable");
+        if (requested === revision) { setAccount("unavailable"); setPriceActor(undefined); }
       });
     };
-    const refreshAfterSessionChange = () => { setAccount(undefined); refresh(); };
+    const refreshAfterSessionChange = () => {
+      quoteCheck.current?.abort();
+      quoteCheck.current = undefined;
+      setChecking(undefined);
+      setAccount(undefined);
+      setPriceActor(undefined);
+      refresh();
+    };
     const channel = getAccountSessionChannel();
     const onMessage = ({ data }: MessageEvent<unknown>) => { if (data === accountSessionChanged) refreshAfterSessionChange(); };
     const onRestore = ({ persisted }: PageTransitionEvent) => { if (persisted) refreshAfterSessionChange(); };
@@ -274,7 +285,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     const option = compatiblePresetStone(positions, stone);
     return option ? [{ ...option, name: option.name ?? "Certified gemstone", slotNumber: stone.slotNumber }] : [];
   }), [positions, stones]);
-  const sizeValid = !reviewPresetSize(configuration.size, variant);
+  const sizeValid = !configuration.sizeUnverified && !reviewPresetSize(configuration.size, variant);
   const size = studioSizeNumber(configuration.size);
   const pack = publishedEngravingChoice(catalog.packages, configuration.package, configuration.packageUnverified);
   const packageValid = Boolean(pack);
@@ -340,7 +351,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const purchaseHint = accountUnavailable ? "Couldn’t check your account."
     : signInRequired ? "Sign in to order engraving. Your selections will be saved."
       : pack === "NONE" && account === "signed-out" ? "Guest checkout is available with email verification." : undefined;
-  const purchaseKey = JSON.stringify([details.key, memoryEnabled]);
+  const purchaseKey = JSON.stringify([details.key, memoryEnabled, account, priceActor, checkoutEdit?.seed.revision]);
   const saved = sizeValid && purchase?.key === purchaseKey && purchase.draftId ? purchase : undefined;
   const currentApproval = approval?.key === purchaseKey ? approval : undefined;
   const pricingMessage = checkingPrice ? "Checking price…"
@@ -353,7 +364,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const preset: PresetStudioHandoff = { templateId: product.id, collection: studioChapterSchema.safeParse(slide.id).data, variant: configuration.variantId,
     material: configuration.material ?? material?.materialCode, package: configuration.package, size: configuration.size || undefined,
     stones: configuration.stones, memory: configuration.memoryEnabled,
-    review: { package: configuration.packageUnverified, stones: configuration.stonesUnverified,
+    review: { package: configuration.packageUnverified, stones: configuration.stonesUnverified, size: configuration.sizeUnverified,
       variant: configuration.variantUnverified, certificates: configuration.certificateReviews } };
   const images = useMemo(() => [...new Set(product.gallery.length ? product.gallery : product.image ? [product.image] : [])],
     [product.gallery, product.image]);
@@ -384,7 +395,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     const parameters = presetSelectionParams({ variant: next.variantId, material: next.material ?? code,
       size: Number.isFinite(requestedSize) && requestedSize > 0 ? String(requestedSize) : undefined,
       stones: next.stones, package: next.package, memory: next.memoryEnabled,
-      review: { package: next.packageUnverified, stones: next.stonesUnverified, variant: next.variantUnverified, certificates: next.certificateReviews } });
+      review: { package: next.packageUnverified, stones: next.stonesUnverified, variant: next.variantUnverified,
+        size: next.sizeUnverified, certificates: next.certificateReviews } });
     for (const name of ["variant", "material", "size", "stones", "package", "memory", "review"]) {
       if ((name === "package" && next.packageUnverified && !next.package) || (name === "stones" && next.stonesUnverified && !next.stones.length)) continue;
       const value = parameters.get(name);
@@ -395,12 +407,12 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     }
   }
 
-  function updateVariant(next: PresetVariant, nextSize: string, explanation = "") {
+  function updateVariant(next: PresetVariant, nextSize: string, explanation = "", sizeUnverified = configuration.sizeUnverified) {
     const certificateReviews = configuration.stones.filter(({ certifiedGemstoneId }) => certifiedGemstoneId).map(({ slotNumber }) => slotNumber);
     const review = reviewPresetStones(liveCatalog.standardStones !== undefined, studioGemstonePositions(liveCatalog, next.id),
       configuration.stones, certificateReviews);
     const nextMaterial = catalog.materials.find(({ id }) => id === next.materialId)?.materialCode;
-    remember({ ...configuration, variantId: next.id, material: nextMaterial, variantUnverified: false, size: nextSize, certificateReviews });
+    remember({ ...configuration, variantId: next.id, material: nextMaterial, variantUnverified: false, size: nextSize, sizeUnverified, certificateReviews });
     setNotice(explanation || (review.issues.some(({ kind }) => kind !== "incomplete") ? "Review your selected gemstones for this metal." : ""));
     if (!purchase?.inspectCart && !purchase?.draftId) setPurchase(undefined);
   }
@@ -416,8 +428,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
 
   function chooseSize(value: string) {
     const next = presetVariant(variants, value, variant?.id);
-    if (next && next.id !== variant?.id) updateVariant(next, value);
-    else { remember({ ...configuration, size: value }); setNotice(""); }
+    if (next && next.id !== variant?.id) updateVariant(next, value, "", false);
+    else { remember({ ...configuration, size: value, sizeUnverified: false }); setNotice(""); }
   }
 
   function chooseStone(slotNumber: number, stone?: GemstoneChoice) {
@@ -544,7 +556,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
       <div className={styles.mediaColumn} data-pdp-media-column>
         <PresetProductMedia name={product.name} images={images} model={model} pauseRotation={consultationOpen || (memoryOpen && memoryEligible)}
           color={previewColor} gemstones={gemstonePreviews} onHandTemplate={product.id}
-          onHandConfigurationReady={Boolean(variant && !configuration.stonesUnverified &&
+          onHandConfigurationReady={Boolean(!materialBlocked && !configuration.stonesUnverified &&
             (!configuration.stones.length || stones.length === configuration.stones.length))} />
       </div>
       <div className={styles.information}>
@@ -635,9 +647,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                 })}
               </div>
               {checkoutEdit?.scope === "guest" && <p className={styles.muted}>Guest checkout is available for No engraving.</p>}
-              {pack && pack !== "NONE" && <PublishedEngravingSlot selected={pack} service={pack}>
-                <p className={styles.muted}>{engraving[pack].detail} Engraving begins after your first deposit and consent.</p>
-              </PublishedEngravingSlot>}
+              {pack && pack !== "NONE" && <PublishedEngravingSlot selected={pack} service={pack} />}
               {attemptedField === `${id}-package` && <p id={`${id}-package-issue`} className={styles.fieldError} role="status">
                 <CircleAlert size={14} aria-hidden />Choose a personalization option.
               </p>}
@@ -745,7 +755,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
       product={product} chapter={slide.id} collectionName={slide.title} siblings={siblings} lifetimeCarePublished={lifetimeCarePublished}
       material={!materialBlocked ? material?.name : undefined} size={sizeValid ? size : undefined} gemstones={gemstonePreviews}
       unresolved={{ metal: Boolean(configuration.variantId || configuration.variantUnverified) && materialBlocked,
-        size: Boolean(configuration.size) && !sizeValid, gemstones: Boolean(configuration.stones.length || configuration.stonesUnverified) && Boolean(stoneIssue),
+        size: Boolean(configuration.size || configuration.sizeUnverified) && !sizeValid,
+        gemstones: Boolean(configuration.stones.length || configuration.stonesUnverified) && Boolean(stoneIssue),
         personalization: Boolean(configuration.package || configuration.packageUnverified) && !packageValid }}
       personalization={pack} memoryEnabled={memoryEnabled} />
     {!editingCheckout && <PresetConsultation contact={contact} onOpenChange={setConsultationOpen} />}

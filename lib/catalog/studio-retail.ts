@@ -69,7 +69,7 @@ export const studioRingSchema = studioAssetSchema.partial().extend({
   })).optional(),
 });
 export type StudioRing = z.infer<typeof studioRingSchema> & {
-  initialReview?: { version: 1; certificates: number[]; stonesUnverified?: true };
+  initialReview?: { version: 1; certificates: number[]; stonesUnverified?: true; sizeUnverified?: true };
 };
 
 const studioQuotedGemstone = gemstoneChoiceSchema.extend({

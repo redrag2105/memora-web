@@ -2,7 +2,7 @@
 
 import { distinctCertifiedUnits } from "@/lib/catalog/configuration-validation";
 
-import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-navigation";
@@ -135,7 +135,7 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   const originalProgress = progress[initialId];
   const handoffConfiguration = originalProgress?.configuration;
   const handoffValid: Record<PresetStudioTool, boolean> = {
-    material: Boolean(handoffConfiguration?.variantId && !originalProgress?.stockIssue),
+    material: Boolean(originalProgress?.materialValid),
     size: Boolean(originalProgress?.sizeValid),
     gemstone: Boolean(originalProgress?.gemstoneOptionsValid),
     package: Boolean(handoffConfiguration?.package && originalRing?.ring?.packages.includes(handoffConfiguration.package)),
@@ -217,6 +217,16 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
     return [{ id, name, ...requests }];
   });
   const needsCustomQuote = creativeReviews.some(({ applied }) => applied.length > 0);
+  const purchaseRevision = JSON.stringify([owner?.key, suspended, workspace.editing?.revision, needsCustomQuote,
+    workspace.rings.map((ring) => ring.kind === "cart" ? [ring.id, ring.draftId] : [ring.id, studioConfigurationKey(ring.configuration)])]);
+  const latestPurchaseRevision = useRef<string>(undefined);
+  useLayoutEffect(() => {
+    latestPurchaseRevision.current = purchaseRevision;
+    return () => { latestPurchaseRevision.current = undefined; };
+  }, [purchaseRevision]);
+  function purchaseCheckpoint() {
+    return { current: workspace, persist: recovery.persist, isCurrent: () => latestPurchaseRevision.current === purchaseRevision };
+  }
   const hasPendingRequests = creativeReviews.some(({ pending }) => pending.length > 0);
   const customQuote = needsCustomQuote ? "Custom quotation required. This estimate covers the catalog configuration." : undefined;
   const saveBlockReason = !owner ? "Confirm your session to save to cart."
@@ -309,7 +319,7 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
     if (!canCommitToCart || !owner || savingRef.current) return;
     setLocalFeedback(undefined);
     setLeaveError(undefined);
-    const checkpoint = { current: workspace, persist: recovery.persist };
+    const checkpoint = purchaseCheckpoint();
     if (edit && workspace.editing && workspace.rings[0].kind === "design") {
       const current = workspace.rings[0];
       const receipt = await mutation.saveEdit({ scope: edit.scope, ...workspace.editing }, activeReview, owner, checkpoint);
@@ -329,7 +339,7 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
 
   async function continueToCheckout() {
     if (!owner || !complete || needsCustomQuote || duplicateCertificate || waitingForDraft || savingRef.current || unknownMutationOutcome) return;
-    const href = await mutation.checkout(reviewItems, owner, { current: workspace, persist: recovery.persist });
+    const href = await mutation.checkout(reviewItems, owner, purchaseCheckpoint());
     if (href) depart({ href, proceed: () => openRoute(href) });
   }
 
@@ -456,7 +466,8 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
     templateId: creativeRing.templateId, collection: creativeRing.chapter, variant: creativeConfiguration.variantId || undefined,
     material: creativeVariant?.materialCode, size: creativeConfiguration.size || undefined, stones: creativeConfiguration.stones,
     package: creativeConfiguration.package, memory: creativeConfiguration.includeMemory,
-    review: { certificates: creativeConfiguration.review?.certificates, stones: creativeConfiguration.review?.stonesUnverified },
+    review: { certificates: creativeConfiguration.review?.certificates, stones: creativeConfiguration.review?.stonesUnverified,
+      size: activeProgress?.sizeUnverified ?? creativeRing.initialReview?.sizeUnverified },
   };
   const creativeDestination = presetStudioHref({ ...workingPreset, intent: "customize" });
   const appliedHref = !edit && active.id === initialId && items.length === 1 && !waitingForDraft && complete &&
@@ -534,7 +545,7 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
     <div className="min-w-0 lg:sticky lg:top-3">
       <StudioProductStage atelier ringId={active.id} ring={active.ring} saved={Boolean(active.saved)} savedPreview={active.saved?.preview}
         productHref={active.id === initialId && presetHandoff ? collectionHref : undefined}
-        fitting={Boolean(activeProgress?.configuration.variantId &&
+        fitting={Boolean(activeProgress?.materialValid && (active.id !== initialId || !handoffIssues.some(({ tool }) => tool === "material")) &&
           (!activeProgress.configuration.stones.length || (activeProgress.gemstoneCatalog === "ready" && !activeProgress.stoneIssue)))}
         name={activeReview.name} material={activeReview.material} gemstones={activeProgress?.gemstonePreviews} engraving={activeProgress?.engraving} />
       <AtelierDesignBrief highlights={briefFields} summary={activeRequests.applied.length ? "Custom requests in brief" : undefined}

@@ -13,6 +13,7 @@ import { changeStudioRing, studioRingChecked, studioRingSaved, type StudioMutati
 type Edit = { scope: "guest" | "account"; draftId: string; revision: string };
 type CartRing = { id: string; selection?: AccountCartAddSelection; receipt?: StudioCartReceipt;
   recheckEstimate?: (signal: AbortSignal) => Promise<boolean> };
+type PurchaseSnapshot = StudioMutationSnapshot & { isCurrent: () => boolean };
 type Status = { text: string; error?: boolean; needsGuestSync?: boolean; reviewCart?: boolean; editDraftIds?: string[]; editRingId?: string };
 const editFailure = z.object({ error: z.string().min(1), code: z.string().optional() });
 
@@ -53,7 +54,7 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
     };
   }
 
-  async function reviewBeforeWrite(items: CartRing[]) {
+  async function reviewBeforeWrite(items: CartRing[], checkpoint: PurchaseSnapshot) {
     const signal = AbortSignal.timeout(22_000);
     try {
       for (const item of items) {
@@ -64,6 +65,7 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
           return false;
         }
       }
+      if (!checkpoint.isCurrent()) throw new Error("The design or account changed. Review the current selection before continuing.");
       return true;
     } catch (cause) {
       setStatus({ text: cause instanceof Error && !signal.aborted ? cause.message : "The price check took too long. Try again.", error: true });
@@ -71,14 +73,14 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
     }
   }
 
-  async function saveRings(items: CartRing[], owner: StudioOwner, checkpoint: StudioMutationSnapshot, onBegin?: () => void) {
+  async function saveRings(items: CartRing[], owner: StudioOwner, checkpoint: PurchaseSnapshot, onBegin?: () => void) {
     const unsaved = items.flatMap(({ id, selection, receipt }) => !receipt && selection ? [{ id, selection }] : []);
     if (!unsaved.length || !begin("Saving to cart…")) return false;
     let failed = false;
     let priceChanged = false;
     let count = 0;
     try {
-      if (!await reviewBeforeWrite(items)) return false;
+      if (!await reviewBeforeWrite(items, checkpoint)) return false;
       onBegin?.();
       await addStudioCartRings(unsaved, (id, receipt) => {
         const entry = unsaved.find((ring) => ring.id === id)!;
@@ -98,10 +100,10 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
     } finally { finish(); }
   }
 
-  async function checkout(items: CartRing[], owner: StudioOwner, checkpoint: StudioMutationSnapshot) {
+  async function checkout(items: CartRing[], owner: StudioOwner, checkpoint: PurchaseSnapshot) {
     if (!begin("Checking availability…")) return;
     setOpeningCheckout(true);
-    if (!await reviewBeforeWrite(items)) { finish(); return; }
+    if (!await reviewBeforeWrite(items, checkpoint)) { finish(); return; }
     const lifecycle = tracking(owner, checkpoint);
     const href = await prepareStudioCheckout(items, {
       ...lifecycle,
@@ -122,13 +124,13 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
     return href;
   }
 
-  async function saveEdit(edit: Edit, ring: CartRing, owner: StudioOwner, checkpoint: StudioMutationSnapshot) {
+  async function saveEdit(edit: Edit, ring: CartRing, owner: StudioOwner, checkpoint: PurchaseSnapshot) {
     const selection = ring.selection;
     if (!selection || !begin("Saving changes…")) return false;
     checkpoint.persist(checkpoint.current);
     let posted = false;
     try {
-      if (!await reviewBeforeWrite([ring])) return false;
+      if (!await reviewBeforeWrite([ring], checkpoint)) return false;
       return await withCurrentAccountSession(async (session) => {
         if (!sameStudioOwner(owner, session) || (edit.scope === "account" && session.state !== "signed-in")) {
           throw new Error("The cart session changed. Reopen the saved design to continue.");

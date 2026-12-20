@@ -45,10 +45,10 @@ export default async function DesignProductPage({
   const requestedSize = Number(requested.size);
   const initialRing: StudioRing = { ...studioRing, defaultVariantId: validated.variant ?? requested.variant ?? null,
     defaultPackage: requested.review?.package ? null : requested.package ?? studioRing.defaultPackage,
-    defaultSize: Number.isFinite(requestedSize) && requestedSize > 0 ? requestedSize : null,
+    defaultSize: !requested.review?.size && Number.isFinite(requestedSize) && requestedSize > 0 ? requestedSize : null,
     defaultStones: requested.stones, defaultMemory: requested.memory,
-    initialReview: certificateReviews.length || requested.review?.stones ? { version: 1, certificates: certificateReviews,
-      stonesUnverified: requested.review?.stones ? true : undefined } : undefined };
+    initialReview: certificateReviews.length || requested.review?.stones || requested.review?.size ? { version: 1, certificates: certificateReviews,
+      stonesUnverified: requested.review?.stones ? true : undefined, sizeUnverified: requested.review?.size ? true : undefined } : undefined };
   return <CustomDesignAccess key={destination} destination={destination} returnHref={chapter ? back : undefined}>
     <PublishedRingDesigner initialRing={initialRing} collectionHref={back} backLabel={chapter ? "Back to product" : "Collection"} photos={photos}
       presetHandoff={{ scope, initialTool, intent: requested.intent, issues, carried: !issues.length &&

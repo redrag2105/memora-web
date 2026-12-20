@@ -1,5 +1,9 @@
 # Memora web handoff
 
+## MF01 · Phase M3
+
+- M3 adds the shared Personal Signature sample experience in PDP and Preset Studio and closes the scoped M2 recovery gaps. See the [M3 implementation and verification](mf01/M3_VERIFICATION.md). The current post-deposit source flows still own real input. Text, early SoundWave and combined-service writes require the documented contract and rollout gates before activation.
+
 ## MF01 · Phase M2
 
 - M2 covers PDP and Preset Studio continuity on the current Web catalog and commerce contracts. See the [M2 implementation and verification](mf01/M2_VERIFICATION.md) for the M1 corrections, D07–D09, release gates and test coverage. Target engraving editors and M3 require separate authorization.

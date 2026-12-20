@@ -125,7 +125,7 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   const review = step === "ready";
   const estimating = showTotal ? updatingTotal : progress?.estimating;
   const previous = !showTotal && price === undefined ? progress?.previousEstimate : undefined;
-  const value = showTotal ? total : price ?? previous;
+  const value = showTotal ? total : price ?? previous?.amount;
   const status = value !== undefined ? formatVND(value) : estimating ? "Updating estimate…"
     : progress?.estimateError ? "Price unavailable" : progress?.configurationIssue?.priceLabel ?? "Estimate pending";
   const error = review ? blocker : progress?.estimateError;
@@ -133,7 +133,7 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   return <section aria-label="Pricing and review" className="bg-white/65 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
     {review && !edit && !customQuote && <LunarOfferNote placement="studio" />}
     <div className="flex min-h-8 flex-wrap items-baseline justify-between gap-2">
-      <span className="text-xs font-semibold text-(--luminous-muted)">{previous !== undefined ? "Previous estimate" : customQuote ? "Original configuration estimate" : showTotal ? "Estimated total · both rings" : progress ? "Estimated price" : value !== undefined ? "Saved ring estimate" : "Estimated price"}</span>
+      <span className="text-xs font-semibold text-(--luminous-muted)">{previous ? previous.sameSelection ? "Previous estimate" : "Previous selection estimate" : customQuote ? "Original configuration estimate" : showTotal ? "Estimated total · both rings" : progress ? "Estimated price" : value !== undefined ? "Saved ring estimate" : "Estimated price"}</span>
       <strong aria-live="polite" className={cn("text-right tabular-nums", value === undefined ? "text-sm font-semibold"
         : "font-serif text-[1.75rem] leading-tight font-medium lining-nums")}>{status}</strong>
     </div>

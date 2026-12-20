@@ -14,12 +14,9 @@ export type DesignIntent = { mode: "CONFIGURE" | "CUSTOMIZE"; intention: "EXPLOR
   conversion?: { decision: "proposed" | "confirmed" | "declined"; designRevision: string } };
 export type RingIdentity = { ownerScope: string; localRingId: string;
   draft?: { id: string; revision: string }; cartLineId?: string; orderItemId?: string; physicalRingId?: string };
-export type EngravingService = "TEXT" | "FINGERPRINT" | "SOUNDWAVE";
-export type SourceState = "MISSING" | "INVALID" | "PROCESSING" | "PENDING_CONFIRMATION" | "CONFIRMED" | "REVOKED";
-export type EngravingIntent = { service: EngravingService; zoneId?: string; fontId?: string;
-  source?: { state: SourceState; ref?: string; version?: string; previewRef?: string; deferred?: boolean;
-    consent?: { version: string; scope: string; status: "granted" | "revoked" };
-    confirmation?: { version: string; designRevision: string; sourceVersion?: string; consentVersion?: string } } };
+export type EngravingService = z.infer<typeof serviceType>;
+export type SourceState = NonNullable<EngravingIntent["source"]>["state"];
+export type EngravingIntent = z.infer<typeof serviceSchema>;
 export type EngravingSelection =
   | { state: "incomplete" | "invalid" }
   | { state: "selected"; services: readonly EngravingIntent[] };
@@ -59,7 +56,7 @@ export function toLegacyConfiguration<T extends LegacySnapshot>(fields: T, engra
   if (engraving.state !== "selected") return { state: engraving.state };
   const [service] = engraving.services;
   if (policy.kind !== "legacy" || profile || engraving.services.length > 1 ||
-      (service && (service.service === "TEXT" || service.zoneId || service.source || service.fontId)) ||
+      (service && (service.service === "TEXT" || service.zoneId || service.source || service.fontId || service.styleId || service.layoutAcknowledgement)) ||
       (!service && fields.includeMemory)) return { state: "unsupported" };
   const pack = publicRingPackageSchema.safeParse(service?.service ?? "NONE").data;
   return pack ? { state: "ready", snapshot: { ...fields, package: pack } } : { state: "unsupported" };
@@ -79,7 +76,7 @@ export type ApprovedRingCapability = {
   };
   engraving?: {
     combinations: readonly (readonly EngravingService[])[];
-    zones: readonly { id: string; services: readonly EngravingService[]; fontIds?: readonly string[];
+    zones: readonly { id: string; services: readonly EngravingService[]; fontIds?: readonly string[]; styleIds?: readonly string[];
       conflictsWith: readonly string[]; blockedBySlots: readonly number[] }[];
   };
 };
@@ -88,17 +85,29 @@ const stoneKey = ({ slotNumber, optionId, certifiedGemstoneId, priceVersionId }:
   [slotNumber, optionId, certifiedGemstoneId, priceVersionId];
 const serviceKey = (services: readonly EngravingService[]) => [...services].sort().join(",");
 
-const binding = z.string().trim().min(1).max(160);
+const binding = z.string().regex(/^[a-zA-Z\d][a-zA-Z\d._-]{0,159}$/);
+const serviceType = z.enum(["TEXT", "FINGERPRINT", "SOUNDWAVE"]);
+export const signatureScopeSchema = z.strictObject({ ownerScope: binding, ringId: binding, policyVersion: binding });
+export type SignatureScope = z.infer<typeof signatureScopeSchema>;
+const layoutBinding = signatureScopeSchema.extend({ designRevision: binding, service: serviceType, zoneId: binding,
+  fontId: binding.optional(), styleId: binding.optional() });
+export type SignatureLayout = z.infer<typeof layoutBinding>;
 const serviceSchema = z.strictObject({
-  service: z.enum(["TEXT", "FINGERPRINT", "SOUNDWAVE"]), zoneId: binding.optional(), fontId: binding.optional(),
+  service: serviceType, zoneId: binding.optional(), fontId: binding.optional(), styleId: binding.optional(),
+  layoutAcknowledgement: layoutBinding.optional(),
   source: z.strictObject({ state: z.enum(["MISSING", "INVALID", "PROCESSING", "PENDING_CONFIRMATION", "CONFIRMED", "REVOKED"]),
-    ref: binding.optional(), version: binding.optional(), previewRef: binding.optional(), deferred: z.boolean().optional(),
+    ref: binding.optional(), version: binding.optional(), deferred: z.boolean().optional(),
+    layout: layoutBinding.optional(),
+    preview: z.strictObject({ ref: binding, version: binding, kind: z.enum(["source", "sample"]),
+      sourceRef: binding, sourceVersion: binding, layout: layoutBinding }).optional(),
     consent: z.strictObject({ version: binding, scope: binding, status: z.enum(["granted", "revoked"]) }).optional(),
     confirmation: z.strictObject({ version: binding, designRevision: binding, sourceVersion: binding.optional(),
-      consentVersion: binding.optional() }).optional() }).optional(),
+      previewRef: binding.optional(), previewVersion: binding.optional(), consentVersion: binding.optional() }).optional() }).optional(),
 });
 const selectedServices = z.strictObject({ state: z.literal("selected"), services: z.array(serviceSchema).max(3) })
   .refine(({ services }) => new Set(services.map(({ service }) => service)).size === services.length);
+const signaturePolicy = z.strictObject({ allowSoundwaveDeferral: z.boolean(), stage: z.enum(["shopping", "post-deposit"]),
+  scope: signatureScopeSchema, soundwaveConsentScope: binding.optional(), fingerprintConsentScope: binding.optional() });
 
 /** Monetary identity omits content, source, consent and preview references. */
 export function configurationPriceFingerprint(ring: RingConfiguration) {
@@ -107,7 +116,7 @@ export function configurationPriceFingerprint(ring: RingConfiguration) {
     ring.profile && [ring.profile.id, ring.profile.version], [...ring.stones].sort((a, b) => a.slotNumber - b.slotNumber).map(stoneKey),
     ring.engraving.state === "selected"
       ? [ring.engraving.state, [...ring.engraving.services].sort((a, b) => a.service.localeCompare(b.service))
-        .map(({ service, zoneId, fontId }) => [service, zoneId, fontId])]
+        .map(({ service, zoneId, fontId, styleId }) => [service, zoneId, fontId, styleId])]
       : [ring.engraving.state], ring.memorySelected]);
 }
 
@@ -133,43 +142,69 @@ function validateTargetStones(stones: RingConfiguration["stones"], evidence?: Ap
 
 function validateTargetEngraving(selection: EngravingSelection, stones: RingConfiguration["stones"],
   evidence?: ApprovedRingCapability["engraving"]): ConfigurationIssue[] {
-  if (!selectedServices.safeParse(selection).success) return [{ field: "engraving", kind: selection?.state === "incomplete" ? "incomplete" : "incompatible" }];
-  if (selection.state !== "selected") return [{ field: "engraving", kind: "incompatible" }];
+  const parsed = selectedServices.safeParse(selection).data;
+  if (!parsed) return [{ field: "engraving", kind: selection?.state === "incomplete" ? "incomplete" : "incompatible" }];
   if (!evidence) return [{ field: "engraving", kind: "unknown" }];
-  const services = selection.services;
-  if (new Set(services.map(({ service }) => service)).size !== services.length) return [{ field: "engraving", kind: "incompatible" }];
+  const { services } = parsed;
   const key = serviceKey(services.map(({ service }) => service));
   if (!evidence.combinations.some((combo) => serviceKey(combo) === key)) return [{ field: "engraving", kind: "unsupported" }];
   for (const [index, choice] of services.entries()) {
     const zone = evidence.zones.find(({ id }) => id === choice.zoneId);
-    if (!choice.zoneId || (choice.service === "TEXT" && zone?.fontIds?.length && !choice.fontId)) {
+    if (!choice.zoneId || (choice.service === "TEXT" && !choice.fontId)) {
       return [{ field: "engraving", kind: "incomplete" }];
     }
+    if (zone && choice.service === "TEXT" && !zone.fontIds) return [{ field: "engraving", kind: "unknown" }];
     if (!zone || !zone.services.includes(choice.service) ||
         (choice.fontId && !zone.fontIds?.includes(choice.fontId)) ||
+        (choice.styleId && !zone.styleIds?.includes(choice.styleId)) ||
         stones.some(({ slotNumber }) => zone.blockedBySlots.includes(slotNumber)) ||
         services.some((other, i) => i !== index && other.zoneId &&
-          (other.zoneId === zone.id || zone.conflictsWith.includes(other.zoneId)))) {
+          (other.zoneId === zone.id || zone.conflictsWith.includes(other.zoneId) ||
+            evidence.zones.some((otherZone) => otherZone.id === other.zoneId && otherZone.conflictsWith.includes(zone.id))))) {
       return [{ field: "engraving", kind: "incompatible" }];
     }
   }
   return [];
 }
 
-export function engravingSourceReadiness(selection: unknown, revision: string, policy?: { allowSoundwaveDeferral: boolean }) {
+export function sameSignatureLayout(a?: SignatureLayout, b?: SignatureLayout) {
+  return Boolean(a && b && a.ownerScope === b.ownerScope && a.ringId === b.ringId && a.policyVersion === b.policyVersion &&
+    a.designRevision === b.designRevision && a.service === b.service && a.zoneId === b.zoneId && a.fontId === b.fontId && a.styleId === b.styleId);
+}
+
+export function signaturePreviewMatches(preview: NonNullable<NonNullable<EngravingIntent["source"]>["preview"]>,
+  source: NonNullable<EngravingIntent["source"]>, layout: SignatureLayout) {
+  return preview.kind === "source" && preview.sourceRef === source.ref && preview.sourceVersion === source.version &&
+    sameSignatureLayout(source.layout, layout) && sameSignatureLayout(preview.layout, layout);
+}
+
+export function engravingSourceReadiness(selection: unknown, revision: string, context?: unknown) {
   const parsed = selectedServices.safeParse(selection).data;
   if (!parsed) return { readyForReview: false, sourcesComplete: false, pendingAfterDeposit: [] };
+  const policy = signaturePolicy.safeParse(context).data;
   const pendingAfterDeposit: EngravingService[] = [];
   let readyForReview = true;
-  for (const { service, source } of parsed.services) {
-    if (source?.state === "REVOKED" || source?.consent?.status === "revoked") {
+  for (const { service, zoneId, fontId, styleId, source, layoutAcknowledgement } of parsed.services) {
+    const scope = policy?.scope;
+    if (!scope || !zoneId || !revision || source?.state === "REVOKED" || source?.consent?.status === "revoked") {
       readyForReview = false;
-    } else if ((service === "FINGERPRINT" && (!source || source.state === "MISSING")) ||
-        (service === "SOUNDWAVE" && policy?.allowSoundwaveDeferral && source?.state === "MISSING" && source.deferred)) {
+      continue;
+    }
+    const layout = { ...scope, service, designRevision: revision, zoneId, fontId, styleId };
+    const sourceMissing = !source || (source.state === "MISSING" && !source.ref && !source.version && !source.preview && !source.confirmation &&
+      (!source.layout || sameSignatureLayout(source.layout, layout)));
+    if (service === "FINGERPRINT" && policy?.stage === "shopping") {
+      if (sourceMissing && sameSignatureLayout(layoutAcknowledgement, layout)) pendingAfterDeposit.push(service);
+      else readyForReview = false;
+    } else if (service === "SOUNDWAVE" && policy?.stage === "shopping" && policy.allowSoundwaveDeferral &&
+        sourceMissing && source?.deferred) {
       pendingAfterDeposit.push(service);
     } else if (source?.state !== "CONFIRMED" || !source.ref || !source.version || !source.confirmation ||
+      source.deferred || !source.preview || !signaturePreviewMatches(source.preview, source, layout) ||
       source.confirmation.sourceVersion !== source.version || source.confirmation.designRevision !== revision ||
-      (service !== "TEXT" && (source.consent?.status !== "granted" || source.confirmation.consentVersion !== source.consent.version))) {
+      source.confirmation.previewRef !== source.preview.ref || source.confirmation.previewVersion !== source.preview.version ||
+      (service !== "TEXT" && (source.consent?.status !== "granted" || source.confirmation.consentVersion !== source.consent.version ||
+        source.consent.scope !== (service === "SOUNDWAVE" ? policy?.soundwaveConsentScope : policy?.fingerprintConsentScope)))) {
       readyForReview = false;
     }
   }
@@ -178,6 +213,7 @@ export function engravingSourceReadiness(selection: unknown, revision: string, p
 
 export function validateTargetConfiguration(ring: RingConfiguration, approved?: ApprovedRingCapability) {
   const issues: ConfigurationIssue[] = [];
+  let stockIssue: ConfigurationIssue | undefined;
   if (!ring?.identity?.ownerScope || !ring.identity.localRingId || !ring.designRevision || !ring.origin ||
       !ring.policy || !ring.intent || !z.array(gemstoneChoiceSchema).max(gemstoneLimit).safeParse(ring.stones).success) {
     return { issues: [{ field: "variant", kind: "unknown" }] as ConfigurationIssue[], memoryEligible: false };
@@ -193,7 +229,7 @@ export function validateTargetConfiguration(ring: RingConfiguration, approved?: 
     else if (ring.variantId !== approved.variantId || ring.skuId !== approved.skuId || ring.templateId !== approved.templateId ||
       ring.materialId !== approved.materialId || ring.profile?.id !== approved.profile?.id ||
       ring.profile?.version !== approved.profile?.version) issues.push({ field: "variant", kind: "incompatible" });
-    else if (approved.availability !== "available") issues.push({ field: "variant", kind: approved.availability });
+    else if (approved.availability !== "available") stockIssue = { field: "variant", kind: approved.availability };
     if (!ring.size) issues.push({ field: "size", kind: "incomplete" });
     else if (ring.size.unit !== approved.size.unit || !Number.isFinite(ring.size.value) ||
       ring.size.value < approved.size.min || ring.size.value > approved.size.max) issues.push({ field: "size", kind: "incompatible" });
@@ -201,5 +237,5 @@ export function validateTargetConfiguration(ring: RingConfiguration, approved?: 
   }
   const memoryEligible = !issues.length && ring.engraving?.state === "selected" &&
     ring.engraving.services.some(({ service }) => service === "FINGERPRINT" || service === "SOUNDWAVE");
-  return { issues, memoryEligible };
+  return { issues: stockIssue ? [stockIssue, ...issues] : issues, memoryEligible };
 }

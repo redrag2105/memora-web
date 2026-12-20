@@ -138,14 +138,18 @@ export function studioStoneChoices(stones: readonly StudioDesignStone[]) {
 
 export function initialStudioConfiguration(ring: StudioRing, seed?: CartDesignSeed): StudioConfigurationSnapshot {
   const variant = ring.defaultVariantId === undefined ? ring.variants[0] : ring.variants.find(({ id }) => id === ring.defaultVariantId);
-  const pack = seed?.personalizationPackage ?? (ring.defaultPackage === null ? undefined : ring.defaultPackage && ring.packages.includes(ring.defaultPackage)
-    ? ring.defaultPackage : (ring.packages.includes("NONE") ? "NONE" : ring.packages[0]));
+  const pack = seed?.personalizationPackage ?? (ring.defaultPackage === null ? undefined
+    : ring.defaultPackage ?? (ring.packages.includes("NONE") ? "NONE" : ring.packages[0]));
+  const review = ring.initialReview;
   return {
     variantId: seed?.variantId ?? variant?.id ?? "", size: String(seed?.targetSize ?? (ring.defaultSize === null ? "" : ring.defaultSize ?? variant?.standardSize ?? "")),
     package: pack,
     stones: studioStoneChoices(initialStudioStones(ring, seed)),
     includeMemory: seed?.memoryEnabled ?? Boolean(ring.defaultMemory && (pack ? pack !== "NONE" : ring.defaultPackage === null)),
-    includeCare: seed?.carePlan ?? false, styles: {}, ...(ring.initialReview && !seed && { review: ring.initialReview }),
+    includeCare: seed?.carePlan ?? false, styles: {},
+    ...(review && !seed && (review.certificates.length || review.stonesUnverified) && {
+      review: { version: 1 as const, certificates: review.certificates, stonesUnverified: review.stonesUnverified },
+    }),
   };
 }
 

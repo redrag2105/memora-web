@@ -32,13 +32,13 @@ export type PresetStudioHandoff = {
   review?: PresetSelectionReview;
 };
 
-export type PresetSelectionReview = { package?: boolean; stones?: boolean; variant?: boolean; certificates?: number[] };
+export type PresetSelectionReview = { package?: boolean; stones?: boolean; variant?: boolean; size?: boolean; certificates?: number[] };
 
 function readReview(value: string): PresetSelectionReview | undefined {
   const [version, ...tokens] = value.split(".");
-  if (version !== "1" || !tokens.length || tokens.length > gemstoneLimit + 3 || new Set(tokens).size !== tokens.length ||
-      tokens.some((token) => !/^(?:p|s|v|c(?:0|[1-9]\d{0,7}))$/.test(token))) return;
-  return { package: tokens.includes("p"), stones: tokens.includes("s"), variant: tokens.includes("v"),
+  if (version !== "1" || !tokens.length || tokens.length > gemstoneLimit + 4 || new Set(tokens).size !== tokens.length ||
+      tokens.some((token) => !/^(?:p|s|v|z|c(?:0|[1-9]\d{0,7}))$/.test(token))) return;
+  return { package: tokens.includes("p"), stones: tokens.includes("s"), variant: tokens.includes("v"), size: tokens.includes("z"),
     certificates: tokens.filter((token) => token.startsWith("c")).map((token) => Number(token.slice(1))) };
 }
 
@@ -79,7 +79,8 @@ export function requestedPresetSelection({ source, invalid }: NonNullable<Return
   const review = source.review;
   return { ...source, review: { package: review?.package || invalid.includes("package") || invalid.includes("memory"),
     stones: review?.stones || invalid.includes("stones") || invalid.includes("review"),
-    variant: review?.variant || invalid.includes("variant") || invalid.includes("material"), certificates: review?.certificates } };
+    variant: review?.variant || invalid.includes("variant") || invalid.includes("material"),
+    size: review?.size || invalid.includes("size"), certificates: review?.certificates } };
 }
 
 export function presetSelectionParams(source: Omit<PresetStudioHandoff, "templateId">) {
@@ -92,7 +93,7 @@ export function presetSelectionParams(source: Omit<PresetStudioHandoff, "templat
   if (source.stones.length) params.set("stones", encodeHandoffStones([...source.stones].sort((a, b) => a.slotNumber - b.slotNumber)));
   const review = source.review;
   const marked = new Set(review?.certificates);
-  const tokens = [review?.package && "p", review?.stones && "s", review?.variant && "v",
+  const tokens = [review?.package && "p", review?.stones && "s", review?.variant && "v", review?.size && "z",
     ...source.stones.filter(({ slotNumber, certifiedGemstoneId }) => certifiedGemstoneId && marked.has(slotNumber))
       .map(({ slotNumber }) => slotNumber).sort((a, b) => a - b).map((slot) => `c${slot}`)].filter(Boolean);
   if (tokens.length) params.set("review", ["1", ...tokens].join("."));
@@ -182,8 +183,8 @@ export async function validatePresetStudioHandoff(
       ? "The previous metal is out of stock. Choose another available metal."
       : "Review the selected metal. Its availability could not be verified for this ring." });
   }
-  const size = source.size && isStudioSize(source.size, variant) ? studioSizeNumber(source.size) : undefined;
-  if (invalid.includes("size") || (source.size && size === undefined)) {
+  const size = !source.review?.size && source.size && isStudioSize(source.size, variant) ? studioSizeNumber(source.size) : undefined;
+  if (source.review?.size || invalid.includes("size") || (source.size && size === undefined)) {
     issues.push({ tool: "size", text: "Review your ring size. The previous size is unavailable in this configuration." });
   }
   const pack = !source.review?.package && source.package && ring.packages.includes(source.package) ? source.package : undefined;

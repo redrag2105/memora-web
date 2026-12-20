@@ -1,10 +1,9 @@
-import { studioSelection } from "@/components/shop/designer/editorial/studio-controls";
 import { buttonVariants } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { BIO_OPTIONS, type BioOption } from "@/components/shop-3d/ring-studio-config";
 
 
-import type { StudioEngravingPreview, StudioEngravingStyle } from "@/lib/catalog/studio-engraving";
+import type { EngravingExampleKind } from "@/lib/engraving-examples";
+import type { StudioEngravingStyle } from "@/lib/catalog/studio-engraving";
 import { StudioBenefitPreview } from "../studio-benefit-preview";
 import { benefitPreviewGrid, DigitalMemoryBenefit } from "@/components/collection/product/digital-memory-benefit";
 import { AudioLines, CircleSlash, Fingerprint } from "lucide-react";
@@ -13,38 +12,11 @@ import { PublishedEngravingSlot } from "@/components/collection/product/publishe
 const packageIcons = { none: CircleSlash, fingerprint: Fingerprint, soundwave: AudioLines };
 
 type EngravingSelectorProps = {
-  preview: StudioEngravingPreview;
+  kind: EngravingExampleKind;
   styles?: StudioEngravingStyle[];
   selected?: string;
   select: (code: string) => void;
-  retry: () => void;
-  useDefault?: () => void;
 };
-
-function EngravingSelector({ preview, styles, selected, select, retry, useDefault }: EngravingSelectorProps) {
-  const utilityAction = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
-  return <section className="space-y-2 border-b border-ring-primary/15 px-2 pt-2 pb-3">
-    <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-2">
-      <h3 className="font-sans text-sm font-medium" id="studio-engraving-styles">{preview.kind === "soundwave" ? "Engraving style" : "Fingerprint frame"}</h3>
-      <a href="#studio-3d-preview" className={`${utilityAction} min-[768px]:hidden`}>3D preview</a>
-    </div>
-    {styles ? <div role="group" aria-labelledby="studio-engraving-styles" className="flex flex-wrap gap-2">
-      {styles.map((style) => <button type="button" key={style.code} className={studioSelection}
-        aria-pressed={selected === style.code} onClick={() => select(style.code)}>{style.name}</button>)}
-    </div> : preview.status === "loading" && <div role="status" className="flex gap-2">
-      <span className="sr-only">Loading engraving options…</span>
-      <Skeleton className="h-11 w-20" /><Skeleton className="h-11 w-24" />
-    </div>}
-    {preview.status === "unavailable" && <div className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
-      <p role="status">{preview.reason === "stored-style" ? "The saved preview style is unavailable. Choose another style."
-        : preview.reason === "styles" ? "Engraving options unavailable." : "Engraving sample unavailable."}</p>
-      <button type="button" className={utilityAction} onClick={useDefault ?? retry}>
-        {useDefault ? "Use default preview style" : preview.reason === "styles" ? "Retry styles" : "Retry sample"}
-      </button>
-    </div>}
-    <p className="text-xs leading-relaxed text-shop-muted">Sample preview only. Personalize after checkout.</p>
-  </section>;
-}
 
 export function PublishedPersonalizationPanel({ value, allowed, prices, onPackage, legacyCare, retryPrices, engraving }: {
   value?: BioOption;
@@ -69,12 +41,8 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
     </div>
     {retryPrices && <button type="button" onClick={retryPrices} className={buttonVariants({ variant: "customer-tertiary", size: "customer" })}>Retry package prices</button>}
     {engraving && <PublishedEngravingSlot selected={value === "fingerprint" ? "FINGERPRINT" : value === "soundwave" ? "SOUNDWAVE" : undefined}
-      service={engraving.preview.kind === "fingerprint" ? "FINGERPRINT" : "SOUNDWAVE"}>
-      <details className="rounded-lg border border-ring-primary/12 px-2">
-      <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-semibold">Illustrative engraving styles</summary>
-      <EngravingSelector {...engraving} />
-      </details>
-    </PublishedEngravingSlot>}
+      service={engraving.kind === "fingerprint" ? "FINGERPRINT" : "SOUNDWAVE"}
+      editor={{ options: engraving.styles, selected: engraving.selected, apply: engraving.select }} />}
     {legacyCare && <p className="text-sm text-shop-muted">Saved cart benefit · {legacyCare}</p>}
   </div>;
 }

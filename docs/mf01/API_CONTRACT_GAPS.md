@@ -39,3 +39,5 @@ M0 confirms documented intent and records blockers. A runtime capability is enab
 The [M1 verification record](M1_VERIFICATION.md) adds current source revisions, exact adapter fixtures and acceptance gates for G01, G02, G03, G06 and G11. Those gates remain open for target release.
 
 The [M2 verification record](M2_VERIFICATION.md) documents scoped authentication, requested versus validated selections, estimate rechecks and current gaps. D07–D09 continue under the legacy payloads and authorized routes.
+
+The [M3 verification record](M3_VERIFICATION.md) records public signature samples, the existing protected Audio Studio contract and the gates for Text, early SoundWave, fingerprint store discovery and combined engraving.
