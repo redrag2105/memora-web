@@ -4,7 +4,7 @@ Start with [the current handoff](docs/CURRENT_STATE.md). Renaissance work follow
 
 ## Product and data
 
-- Read [product decisions](docs/DECISIONS.md) and the relevant Portal main flows when accessible before changing domain behavior. The local `docs/new-flows/` copy is historical. Use the MF01 section below for new-policy work.
+- Read [mainflows/LATEST](../mainflows/LATEST/README.md) for current business rules and [product decisions](docs/DECISIONS.md) for runtime policy. The local `docs/new-flows/` copy is historical. Use the MF01 section below for phase scope, contracts and evidence.
 - Under the currently implemented policy, keep public browsing, eligible Cart and supported public Studio entry available to guests. Creating an order with any Fingerprint or SoundWave item requires a signed-in customer. All-NONE guest checkout requires verified email. Preserve guest-cart transfer, independent guest ownership and verified order access.
 - Retain server authorization, exact revision and receipt binding, consent, privacy, and the deployed Gateway contracts. Manager approval and production authorization stay with their established actors. Present success after the matching authoritative response. Preserve existing records and handle uncertain writes through a readback.
 - Keep synthetic data in isolated QA or clearly identified showcase examples. Use authorized synthetic inputs for protected QA. Keep credentials, customer records and biometric data out of project notes, public assets, fixtures and external tools.

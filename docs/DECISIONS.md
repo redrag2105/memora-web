@@ -1,8 +1,8 @@
 # Memora product decisions
 
-Runtime decisions baseline 2026-12-17, annotated during M0 on 2026-12-20. This file records current Web and historical order behavior. Consult the Portal main flows when available for their consumer behavior. The customer web's `new-flows/` copy is historical.
+Runtime decisions baseline 2026-12-17, annotated during M0 on 2026-12-20. This file records current Web and historical order behavior. Read [mainflows/LATEST](../../mainflows/LATEST/README.md) for product targets confirmed on 21 December. The customer web's `new-flows/` copy is historical.
 
-The [MF01 business contract](mf01/BUSINESS_CONTRACT.md) governs new-policy targets. Email verification, the single package, post-deposit source rules, 30% P1 and applicable P2/P3 below describe existing behavior and preserved order policies. Proposed phone proof, independent services, optional early Soundwave, direct Custom quotation and 50% activation require the [verified contracts and rollout gates](mf01/API_CONTRACT_GAPS.md).
+The [MF01 business contract](mf01/BUSINESS_CONTRACT.md) records the target and pre-release behavior. The web has yet to launch or sell any real orders. The 30% P1 and applicable P2/P3 below describe the current implementation. No migration of sold orders is required for the first release. Guest Preset is confirmed, and the current checkout verifies email. Phone verification remains an M0 proposal. Verify the contracts for independent services, optional early Soundwave, direct Custom quotation and the first-release 50% payment policy. [Contract evidence](mf01/API_CONTRACT_GAPS.md)
 
 ## Existing runtime and legacy rules
 
