@@ -20,8 +20,8 @@ export function FirstEncounter() {
             <span className={styles.titleLine}><span data-hero-line>Your story.</span></span>{" "}
             <span className={styles.titleLine}><em data-hero-line>Made tangible.</em></span>
           </h1>
-          <p className={styles.description}>Personalize a signature ring from our collections, or bring an entirely new idea to life.</p>
-          <div className={styles.actions}>
+          <p className={styles.description} data-hero-opening-content>Personalize a signature ring from our collections, or bring an entirely new idea to life.</p>
+          <div className={styles.actions} data-hero-opening-content>
             <StorefrontLink href="/collection" className={buttonVariants({ variant: "sculptural-porcelain", size: "sculptural", className: styles.action })}>
               <span>Explore the collection</span> <ActionMedallion icon={ArrowUpRight} className="motion-safe:group-hover:[&>svg]:translate-x-0.5 motion-safe:group-hover:[&>svg]:-translate-y-0.5" />
             </StorefrontLink>
@@ -30,7 +30,7 @@ export function FirstEncounter() {
             </DesignFromScratchLink>
           </div>
         </div>
-        <a href="#capabilities" className={styles.jump}>Discover how it works <ArrowDown size={17} aria-hidden /></a>
+        <a href="#capabilities" className={styles.jump} data-hero-opening-content>Discover how it works <ArrowDown size={17} aria-hidden /></a>
       </div>
     </section>
   );

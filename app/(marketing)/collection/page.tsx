@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Cabinet, CabinetExhibit, CabinetReserve } from "@/components/collection/collection-exhibition";
-import { CabinetMotion, CatalogRetry } from "@/components/collection/exhibition-interaction";
+import { Cabinet, CabinetExhibit, CollectionArrival } from "@/components/collection/collection-exhibition";
+import { CabinetMotion, CatalogRetry, CollectionEntrance } from "@/components/collection/exhibition-interaction";
 import { AnthologyMotion } from "@/components/collection/anthology/anthology-motion";
 import { CollectionChapter } from "@/components/collection/anthology/collection-chapter";
 import { loadCabinetExhibitions, loadChapterImages } from "@/server/catalog/collection-exhibition";
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default function CollectionPage() {
-  return <Suspense fallback={<Cabinet loading><CabinetReserve /></Cabinet>}><PublishedAnthology /></Suspense>;
+  return <Suspense fallback={<CollectionArrival />}><PublishedAnthology /></Suspense>;
 }
 
 async function PublishedAnthology() {
@@ -29,7 +29,7 @@ async function PublishedAnthology() {
     images: await loadChapterImages(chapter.id, collection.state === "ready" ? collection.matches : [], portrait),
   })));
 
-  return <AnthologyMotion><Cabinet
+  return <><CollectionEntrance /><AnthologyMotion><Cabinet
     chapters={chapters.length > 0 && chapters.map(({ chapter, images }) =>
     <CollectionChapter key={chapter.id} id={chapter.id} name={chapter.title} images={images} />
   )}>
@@ -45,5 +45,5 @@ async function PublishedAnthology() {
         {partial && <CatalogRetry />}
       </div>}
     </div>
-  </Cabinet></AnthologyMotion>;
+  </Cabinet></AnthologyMotion></>;
 }

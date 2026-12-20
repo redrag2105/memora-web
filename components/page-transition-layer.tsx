@@ -6,10 +6,15 @@ import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { restorePageScroll, scrollToElement, scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
 import { isProductDetailPath } from "@/lib/ui/storefront-navigation";
 
-type NavigationOptions = { replace?: boolean; scroll?: boolean; focusContent?: boolean; feedbackTimeout?: number; presentation?: "ivory-gateway" };
+type NavigationOptions = { replace?: boolean; scroll?: boolean; focusContent?: boolean; feedbackTimeout?: number;
+  presentation?: { kind: "ivory-gateway"; finalFrame?: string } };
+type StorefrontPresentation = NonNullable<NavigationOptions["presentation"]> & { id: number; from: string; to: string };
 type ChapterAnchorHistory = { href: string; top: number; focusId?: string };
+type CollectionBrowsingHistory = Pick<ChapterAnchorHistory, "href" | "top">;
+const collectionScene = "[data-collection-cabinet], [data-collection-salon]";
 const PendingNavigationContext = createContext<string | null>(null);
-const PendingPresentationContext = createContext<NavigationOptions["presentation"]>(undefined);
+const StorefrontPresentationContext = createContext<StorefrontPresentation | undefined>(undefined);
+const CollectionEntryContext = createContext<"document" | "intentional" | "restore" | "gateway">("document");
 const NavigateContext = createContext<((href: string, options?: NavigationOptions) => void) | null>(null);
 type LeaveBlocker = (href: string, proceed: () => void) => boolean;
 const RegisterNavigationBlocker = createContext<((blocker: LeaveBlocker) => () => void) | null>(null);
@@ -26,8 +31,12 @@ export function usePendingStorefrontRoute() {
   return useContext(PendingNavigationContext);
 }
 
-export function usePendingStorefrontPresentation() {
-  return useContext(PendingPresentationContext);
+export function useStorefrontPresentation() {
+  return useContext(StorefrontPresentationContext);
+}
+
+export function useCollectionEntry() {
+  return useContext(CollectionEntryContext);
 }
 
 function anchorTarget(hash: string) {
@@ -65,13 +74,16 @@ export function followLocalAnchor(url: URL, replace = false) {
 export function NavigationFeedbackProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [destination, setDestination] = useState<{ from: string; to: string; search: string; feedbackTimeout?: number; presentation?: NavigationOptions["presentation"] } | null>(null);
+  const [destination, setDestination] = useState<{ from: string; to: string; search: string; feedbackTimeout?: number; presentation?: StorefrontPresentation } | null>(null);
+  const presentationId = useRef(0);
   const [isPending, startTransition] = useTransition();
+  const [restoredPath, setRestoredPath] = useState<string>();
   const previousPath = useRef(pathname);
   const historyPath = useRef<string>(undefined);
   const keepScroll = useRef<string>(undefined);
   const focusOnDeparture = useRef<string>(undefined);
   const destinationAnchor = useRef<{ path: string; hash: string }>(undefined);
+  const collectionRestore = useRef<CollectionBrowsingHistory>(undefined);
   const blocker = useRef<LeaveBlocker | null>(null);
   const register = useCallback((guard: LeaveBlocker) => {
     blocker.current = guard;
@@ -94,6 +106,39 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
       keepScroll.current = undefined;
     }
   }, [pathname]);
+
+  useEffect(() => {
+    const snapshot = collectionRestore.current;
+    if (restoredPath !== pathname || !snapshot || snapshot.href !== location.href) return;
+    let frame = 0;
+    const observer = new ResizeObserver(queue);
+    const timeout = window.setTimeout(() => restore(true), 2500);
+    function clear() {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      clearTimeout(timeout);
+    }
+    function restore(allowClamp = false) {
+      if (!snapshot || collectionRestore.current !== snapshot || snapshot.href !== location.href) { clear(); return; }
+      const available = document.documentElement.scrollHeight - window.innerHeight;
+      if (!document.querySelector(collectionScene)) {
+        if (allowClamp) clear();
+        return;
+      }
+      if (!allowClamp && available < snapshot.top - 1) return;
+      collectionRestore.current = undefined;
+      restorePageScroll(Math.min(snapshot.top, Math.max(0, available)));
+      clear();
+    }
+    function queue() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => restore());
+    }
+    const content = document.getElementById("storefront-content");
+    if (content) observer.observe(content);
+    queue();
+    return clear;
+  }, [pathname, restoredPath]);
 
   useEffect(() => {
     if (!focusOnDeparture.current || focusOnDeparture.current === pathname) return;
@@ -124,13 +169,17 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
     const restoreHistory = (event: PopStateEvent) => {
       const samePage = location.pathname === previousPath.current;
       historyPath.current = samePage ? undefined : location.pathname;
+      if (!samePage) setRestoredPath(location.pathname);
       setDestination(null);
       focusOnDeparture.current = undefined;
       destinationAnchor.current = undefined;
       cancelAnimationFrame(frame);
-      if (!samePage) return;
       const href = location.href;
-      const snapshot = (event.state as { anthologyAnchor?: ChapterAnchorHistory } | null)?.anthologyAnchor;
+      const state = event.state as { anthologyAnchor?: ChapterAnchorHistory; collectionBrowsing?: CollectionBrowsingHistory } | null;
+      const browsing = state?.collectionBrowsing;
+      collectionRestore.current = browsing?.href === href && Number.isFinite(browsing.top) ? browsing : undefined;
+      if (!samePage) return;
+      const snapshot = state?.anthologyAnchor;
       const target = anchorTarget(location.hash);
       if (snapshot?.href !== href && !target?.hasAttribute("data-anthology-chapter")) return;
       frame = requestAnimationFrame(() => {
@@ -164,10 +213,19 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
   const navigate = useCallback((href: string, { replace, scroll, focusContent, feedbackTimeout, presentation }: NavigationOptions = {}) => {
     const openDestination = () => {
       const { pathname: to, search, hash } = new URL(href, window.location.href);
+      if (to !== pathname) {
+        setRestoredPath(undefined);
+        collectionRestore.current = undefined;
+        if (!replace && document.querySelector(collectionScene)) {
+          const snapshot: CollectionBrowsingHistory = { href: location.href, top: window.scrollY };
+          history.replaceState({ ...history.state, collectionBrowsing: snapshot }, "");
+        }
+      }
       destinationAnchor.current = hash && scroll !== false ? { path: to, hash } : undefined;
       keepScroll.current = scroll === false ? to : undefined;
       focusOnDeparture.current = focusContent && to !== pathname ? pathname : undefined;
-      setDestination(to === pathname ? null : { from: pathname, to, search, feedbackTimeout, presentation });
+      setDestination(to === pathname ? null : { from: pathname, to, search, feedbackTimeout,
+        presentation: presentation && { ...presentation, from: pathname, to, id: ++presentationId.current } });
       startTransition(() => {
         if (replace) router.replace(href, { scroll: hash ? false : scroll });
         else router.push(href, { scroll: hash ? false : scroll });
@@ -176,11 +234,17 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
     if (!blocker.current?.(href, openDestination)) openDestination();
   }, [pathname, router]);
 
+  const arriving = destination?.to === pathname ? destination : null;
+  const collectionEntry = restoredPath === pathname ? "restore"
+    : arriving?.presentation?.kind === "ivory-gateway" ? "gateway"
+    : arriving ? "intentional" : "document";
   return (
     <NavigateContext.Provider value={navigate}>
       <RegisterNavigationBlocker.Provider value={register}>
         <PendingNavigationContext.Provider value={pending ? pending.to + pending.search : null}>
-          <PendingPresentationContext.Provider value={pending?.presentation}>{children}</PendingPresentationContext.Provider>
+          <StorefrontPresentationContext.Provider value={destination?.presentation}>
+            <CollectionEntryContext.Provider value={collectionEntry}>{children}</CollectionEntryContext.Provider>
+          </StorefrontPresentationContext.Provider>
         </PendingNavigationContext.Provider>
       </RegisterNavigationBlocker.Provider>
     </NavigateContext.Provider>

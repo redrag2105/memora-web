@@ -13,19 +13,34 @@ import { CollectionFooter } from "./collection-footer";
 import type { CollectionChapter } from "./collection-data";
 import styles from "./collection-exhibition.module.css";
 
-export function Cabinet({ children, chapters, loading = false }: {
-  children: ReactNode; chapters?: ReactNode; loading?: boolean;
+function CabinetHeading() {
+  return <header className={styles.intro}>
+    <h1>The collections.</h1>
+    <p>Find the form that feels like you.</p>
+    <LunarOfferNote placement="collection" />
+  </header>;
+}
+
+export function CollectionArrival() {
+  return <main className={styles.page} data-collection-arrival>
+    <div className={styles.room}>
+      <div className={styles.container}>
+        <CabinetHeading />
+        <p role="status" className={styles.arrivalStatus}>Opening the showroom…</p>
+      </div>
+    </div>
+  </main>;
+}
+
+export function Cabinet({ children, chapters }: {
+  children: ReactNode; chapters?: ReactNode;
 }) {
-  return <main className={styles.page} data-collection-cabinet={loading ? undefined : ""} data-route-loading={loading ? "Collection" : undefined}>
+  return <main className={styles.page} data-collection-cabinet>
     <div className={styles.room} data-cabinet-room>
       <div className={styles.container}>
-        <header className={styles.intro}>
-          <h1>The collections.</h1>
-          <p>Find the form that feels like you.</p>
-          {!loading && <LunarOfferNote placement="collection" />}
-        </header>
+        <CabinetHeading />
         {children}
-        {!loading && <aside aria-labelledby="cabinet-atelier-title" className={styles.atelierInvitation}>
+        <aside aria-labelledby="cabinet-atelier-title" className={styles.atelierInvitation}>
           <div>
             <h2 id="cabinet-atelier-title">Something entirely yours.</h2>
             <p>Begin with your imagination, not an existing design.</p>
@@ -33,26 +48,17 @@ export function Cabinet({ children, chapters, loading = false }: {
           <DesignFromScratchLink className={buttonVariants({ variant: "sculptural-creative", size: "sculptural" })}>
             Design an original ring <ActionMedallion tone="champagne" icon={PencilLine} />
           </DesignFromScratchLink>
-        </aside>}
+        </aside>
       </div>
     </div>
     {chapters}
-    {!loading && <>
-      {chapters && <section aria-labelledby="collection-atelier-title" className="bg-(--luminous-porcelain) px-(--luminous-gutter) py-14 text-center text-(--luminous-ocean) sm:py-20">
+    {chapters && <section aria-labelledby="collection-atelier-title" className="bg-(--luminous-porcelain) px-(--luminous-gutter) py-14 text-center text-(--luminous-ocean) sm:py-20">
         <h2 id="collection-atelier-title" className="text-4xl italic [font-family:var(--luminous-emphasis)] sm:text-5xl">Imagine something different.</h2>
         <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-(--luminous-muted)">If you haven’t found the ring you imagined, start with an idea of your own.</p>
         <DesignFromScratchLink className={buttonVariants({ variant: "sculptural-creative", size: "sculptural", className: "mt-5" })}>Design an original ring <ActionMedallion tone="champagne" icon={PencilLine} /></DesignFromScratchLink>
-      </section>}
-      <CollectionFooter curveFill="var(--luminous-porcelain)" />
-    </>}
+    </section>}
+    <CollectionFooter curveFill="var(--luminous-porcelain)" />
   </main>;
-}
-
-export function CabinetReserve() {
-  return <div className={styles.cabinetReserve} data-loading-region="cabinet-exhibits" role="status">
-    <span className={styles.loadingMark} aria-hidden="true" />
-    <span>Checking published collections…</span>
-  </div>;
 }
 
 export function CabinetExhibit({ id, name, portrait, priority }: {

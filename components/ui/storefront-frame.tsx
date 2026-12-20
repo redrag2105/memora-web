@@ -7,26 +7,31 @@ import { SiteFooter } from "./site-footer";
 import { RouteReveal } from "./route-reveal";
 import { storefrontPolicy } from "@/lib/ui/storefront-navigation";
 import { cn } from "@/lib/utils";
-import { usePendingStorefrontPresentation, usePendingStorefrontRoute } from "@/components/page-transition-layer";
+import { useStorefrontPresentation, usePendingStorefrontRoute } from "@/components/page-transition-layer";
 import { StorefrontRouteLoading } from "./storefront-route-loading";
 import { CustomerUtilityFooter } from "./customer-utility-footer";
 import { motionTiming, reducedMotionQuery, storefrontMotion } from "@/lib/motion";
 import { LunarMarquee, useLunarCampaign } from "./lunar-campaign";
 import { showsLunarMarquee } from "@/lib/ui/lunar-campaign";
+import { GatewayHandoff } from "@/components/shop/designer/studio-gate/gateway-handoff";
 
 export function StorefrontFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const lunar = useLunarCampaign();
   const pendingHref = usePendingStorefrontRoute();
-  const pendingPresentation = usePendingStorefrontPresentation();
+  const presentation = useStorefrontPresentation();
   const pendingPath = pendingHref?.split("?", 1)[0];
-  const nextCover = pendingPath && pendingPath !== "/" ? pendingHref : null;
-  const [transition, setTransition] = useState({ pathname, active: nextCover, exiting: null as string | null, covered: false, ivory: false });
-  const incomingIvory = pendingPresentation === "ivory-gateway";
-  if (transition.pathname !== pathname || transition.active !== nextCover || (nextCover && transition.ivory !== incomingIvory)) {
+  const isCollectionEntry = pendingPath === "/collection";
+  const nextCover = pendingPath && pendingPath !== "/" && pendingPath !== "/design" && !isCollectionEntry &&
+    presentation?.kind !== "ivory-gateway" ? pendingHref : null;
+  const passageFrame = presentation && (pathname === presentation.from || pathname === presentation.to ||
+    presentation.to === "/design/new" && (pathname.startsWith("/design/new/") || pathname === "/profile"))
+    ? presentation.finalFrame : undefined;
+  const [transition, setTransition] = useState({ pathname, active: nextCover, exiting: null as string | null, covered: false });
+  if (transition.pathname !== pathname || transition.active !== nextCover) {
     const changed = transition.pathname !== pathname;
     const previous = transition.active;
-    setTransition({ pathname, active: nextCover, exiting: nextCover ? null : previous, ivory: nextCover ? incomingIvory : transition.ivory,
+    setTransition({ pathname, active: nextCover, exiting: nextCover ? null : previous,
       covered: changed ? previous?.split("?", 1)[0] === pathname : transition.covered });
   }
   const cover = nextCover ?? transition.exiting;
@@ -60,15 +65,19 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
       navbar === "reserved" && !hasFrameFooter && "[--customer-page-min-height:calc(100dvh-4rem)]",
       hasFrameFooter && "flex min-h-dvh flex-col bg-customer-page [--customer-page-min-height:0px]",
     )}>
-      <RouteReveal pathname={pathname} covered={transition.covered}
+      <RouteReveal pathname={pathname} covered={transition.covered || pathname === "/collection"}
+        passage={Boolean(passageFrame)}
         className={cn("min-w-0", hasFrameFooter && "flex flex-1 flex-col [&>main]:flex-1")}>
         {children}
       </RouteReveal>
       {policy.footer === "frame" && <SiteFooter animate={false} curveFill={policy.footerCurveFill} />}
       {footer === "utility" && <CustomerUtilityFooter />}
     </div>
-    {pendingPath === "/" && <div className="pointer-events-none fixed inset-x-0 top-0 z-[51] h-0.5 bg-ring-accent" role="status">
-      <span className="sr-only">Opening home…</span>
+    {presentation && passageFrame && <GatewayHandoff key={presentation.id} frame={passageFrame}
+      pathname={pathname} origin={presentation.from} target={presentation.to} />}
+    {(pendingPath === "/" || pendingPath === "/design" || isCollectionEntry && !passageFrame) &&
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-[51] h-0.5 bg-ring-accent" role="status">
+      <span className="sr-only">{isCollectionEntry ? "Opening collections…" : pendingPath === "/design" ? "Opening Studio…" : "Opening home…"}</span>
     </div>}
     {coverPath && <div key={cover} id="storefront-loading" tabIndex={-1} data-page-scroll
       data-route-pending={skeleton} data-storefront-cover={skeleton ? "enter" : "exit"}
@@ -77,9 +86,7 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
       !skeleton && "pointer-events-none",
       coverNavbar === "reserved" ? "bg-customer-page pt-16" : "bg-ring-background",
     )}>
-      {transition.ivory ? <div role="status" className="grid min-h-full place-items-center bg-(--luminous-porcelain) px-6 text-center text-sm font-medium text-(--luminous-muted)">
-        <span>{coverPath === "/collection" ? "Opening the collections…" : "Opening Original Design…"}</span>
-      </div> : <StorefrontRouteLoading pathname={coverPath} search={new URLSearchParams(coverSearch)} />}
+      <StorefrontRouteLoading pathname={coverPath} search={new URLSearchParams(coverSearch)} />
     </div>}
   </>;
 }

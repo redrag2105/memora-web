@@ -6,8 +6,6 @@ import { gsap, requestScrollRefresh, ScrollTrigger, useGSAP } from "@/lib/gsap-s
 import { homeScrollProfile } from "@/lib/motion";
 import { foldGeometry } from "./silk-fold";
 
-let openingPlayed = false;
-
 export function FlagshipHeroImage() {
   const [fallback, setFallback] = useState(false);
   const image = useRef<HTMLImageElement>(null);
@@ -46,11 +44,9 @@ export function FlagshipMotion() {
     const light = fabric?.querySelector("[data-silk-light]");
     const hem = fabric?.querySelector("[data-silk-hem]");
     const glint = fabric?.querySelector("[data-silk-glint]");
-    const portrait = hero?.querySelector("[data-hero-entrance]");
-    const headline = hero?.querySelector("h1");
     const copy = hero?.querySelector<HTMLElement>("[data-curtain-outgoing-copy]");
     const controls = Array.from(hero?.querySelectorAll<HTMLElement>("a[href]") ?? []);
-    if (!scene || !hero || !incoming || !anchor || !path || !fabric || !shadow || !silk || !light || !hem || !glint || !portrait || !headline || !copy) return;
+    if (!scene || !hero || !incoming || !anchor || !path || !fabric || !shadow || !silk || !light || !hem || !glint || !copy) return;
     const initialHash = location.hash;
     const target = initialHash && initialHash !== "#top" ? document.getElementById(initialHash.slice(1)) : null;
     let anchorFrame = 0;
@@ -80,19 +76,6 @@ export function FlagshipMotion() {
       motion: "(prefers-reduced-motion: no-preference)",
     }, ({ conditions }) => {
       if (!conditions?.motion) return;
-      let opening: gsap.core.Timeline | undefined;
-      if (!openingPlayed) {
-        openingPlayed = true;
-        const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-        if (!target && window.scrollY < 35 && navigation?.type !== "back_forward") {
-          opening = gsap.timeline({ defaults: { ease: "power3.out" } })
-            .from(portrait, { scale: 1.037, y: 12, duration: .84 }, 0)
-            .from(headline, { y: 14, opacity: .84, duration: .60 }, .075);
-        }
-      }
-      const openingSettle = opening && gsap.to(opening, { timeScale: 1.55, duration: .18, ease: "power1.inOut", paused: true });
-      let openingInterrupted = false;
-
       if (!(conditions.desktop || conditions.narrow) || !CSS.supports("clip-path", "url(#memora-curtain)") ||
         incoming.dataset.curtainReadiness === "pending") return;
 
@@ -141,10 +124,6 @@ export function FlagshipMotion() {
       };
       const paint = () => {
         const progress = lift.progress;
-        if (!openingInterrupted && opening?.isActive() && progress > .025) {
-          openingInterrupted = true;
-          openingSettle?.play();
-        }
         // The front of the campaign retreats with the seam. The hem and its shadow have separate profiles.
         const narrow = Boolean(conditions.narrow);
         const fold = foldGeometry(progress, height, narrow, fabricMotion);

@@ -1,14 +1,25 @@
 "use client";
 
-import { ArrowUpRight, FilePenLine } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowUpRight, Bookmark, FilePenLine } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ActionMedallion } from "@/components/ui/action-medallion";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { StorefrontLink } from "@/components/ui/storefront-link";
+import { accountSignInHref } from "@/lib/account-destination";
 import { listOriginalDesigns, untitledOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
 import { useStudioOwner } from "../use-studio-owner";
 import styles from "./studio-gate.module.css";
 
 type SavedDesign = { id: string; title: string; updatedAt: number };
+const mobileQuery = "(max-width: 640px)";
+const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+
+function subscribeViewport(listener: () => void) {
+  const query = matchMedia(mobileQuery);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
 
 function titleFor(draft: OriginalDesignDraft) {
   if (draft.title.trim()) return draft.title.trim();
@@ -18,8 +29,9 @@ function titleFor(draft: OriginalDesignDraft) {
   return letters.length > 64 ? `${letters.slice(0, 64).join("").trimEnd()}…` : excerpt || untitledOriginalDesign;
 }
 
-export function GatewayDrafts() {
-  const { owner, checking } = useStudioOwner();
+export function GatewayDrafts({ disabled }: { disabled: boolean }) {
+  const { owner, checking, failed, retry } = useStudioOwner();
+  const mobile = useSyncExternalStore(subscribeViewport, () => matchMedia(mobileQuery).matches, () => false);
   const [saved, setSaved] = useState<{ owner: string; designs: SavedDesign[] | null }>();
   useEffect(() => {
     if (!owner?.accountId) return;
@@ -39,21 +51,35 @@ export function GatewayDrafts() {
     };
   }, [owner]);
   const designs = owner?.accountId && saved?.owner === owner.key ? saved.designs : undefined;
-  if (checking || designs === undefined || designs?.length === 0) return null;
-  if (!designs) return <p role="status" className={styles.draftError}>Saved drafts on this device couldn’t be read.</p>;
-
-  return <section className={styles.drafts} aria-labelledby="gateway-drafts-title">
-    <h2 id="gateway-drafts-title">Saved on this device</h2>
-    <ul>{designs.map(({ id, title, updatedAt }) => <li key={id}>
+  return <Sheet>
+    <SheetTrigger asChild>
+      <Button type="button" variant="customer-secondary" size="customer" disabled={disabled} className={styles.draftTrigger}>
+        <Bookmark size={16} aria-hidden /> Saved designs {Boolean(designs?.length) && <span className={styles.count}>{designs?.length}</span>}
+      </Button>
+    </SheetTrigger>
+    <SheetContent side={mobile ? "bottom" : "right"} className={styles.draftSheet}>
+      <SheetTitle className={styles.draftTitle}>Saved designs</SheetTitle>
+      <SheetDescription>Original designs saved to this device.</SheetDescription>
+      {checking ? <p role="status">Reading your saved designs…</p>
+        : failed ? <div><p role="status">Your account could not be checked.</p>
+          <Button type="button" variant="customer-secondary" onClick={retry}>Try again</Button></div>
+        : !owner?.accountId ? <StorefrontLink href={accountSignInHref("/design")} className={styles.resume}>
+          Sign in to view saved designs <ArrowUpRight size={16} aria-hidden />
+        </StorefrontLink>
+        : designs === undefined ? <p role="status">Reading your saved designs…</p>
+        : designs === null ? <p role="status">Saved drafts on this device couldn’t be read.</p>
+        : designs.length === 0 ? <p>You don’t have any saved designs on this device yet.</p>
+        : <ul className={styles.drafts}>{designs.map(({ id, title, updatedAt }) => <li key={id}>
       <StorefrontLink className={styles.draft} href={`/design/new/${id}`} prefetch={false}>
         <ActionMedallion icon={FilePenLine} tone="soft" />
         <span className={styles.draftIdentity}><strong>{title}</strong>
           <span>Original Design · Draft · <time dateTime={new Date(updatedAt).toISOString()}>
-            {new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(updatedAt)}
+            {dateFormat.format(updatedAt)}
           </time></span>
         </span>
         <span className={styles.resume}>Resume <ArrowUpRight size={16} aria-hidden /></span>
       </StorefrontLink>
-    </li>)}</ul>
-  </section>;
+    </li>)}</ul>}
+    </SheetContent>
+  </Sheet>;
 }

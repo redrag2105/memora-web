@@ -28,11 +28,12 @@ function fadeFallback(copy: HTMLElement, layer: HTMLElement, bounds: DOMRect) {
   fade.addEventListener("finish", () => visual.remove(), { once: true });
 }
 
-export function RouteReveal({ pathname, children, className, covered }: {
+export function RouteReveal({ pathname, children, className, covered, passage = false }: {
   pathname: string;
   children: ReactNode;
   className?: string;
   covered: boolean;
+  passage?: boolean;
 }) {
   const target = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -45,7 +46,7 @@ export function RouteReveal({ pathname, children, className, covered }: {
     const routeChanged = previousPath.current !== pathname;
     previousPath.current = pathname;
     const motion = window.matchMedia(reducedMotionQuery);
-    if (motion.matches || typeof root.animate !== "function") return;
+    if (passage || motion.matches || typeof root.animate !== "function") return;
     const policy = storefrontMotion(pathname);
     if (policy === "transaction") return;
     const tracked = new Map<HTMLElement, { copy: HTMLElement; bounds: DOMRect }>();
@@ -106,7 +107,7 @@ export function RouteReveal({ pathname, children, className, covered }: {
       motion.removeEventListener("change", clearMotion);
       leaving.replaceChildren();
     };
-  }, [covered, pathname]);
+  }, [covered, passage, pathname]);
 
   return <div ref={target} data-route-content data-route-covered={covered || undefined} className={cn("relative", className)}>
     {children}

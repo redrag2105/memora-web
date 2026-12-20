@@ -1,5 +1,26 @@
 # Memora web handoff
 
+## Collection entrance and Gateway media
+
+- The Studio Gateway uses the new five-second 1080p clips. The left entrance opens Collections and the right entrance opens Original Design.
+- Intentional Collection entries play the double-door opening. The Gateway keeps the clip endpoint across navigation and reveals the ready destination with a mask moving from the selected entrance. History restores the saved Cabinet or Salon scroll position. [Implementation and verification](redesign/COLLECTION_ENTRANCE_AND_GATEWAY_MEDIA.md)
+
+## The House of MEMORA · Phase A1
+
+- `/design` uses the supplied shared lobby frame and two muted architectural passages. The doorways link to Collections and the existing Original Design entry. Portrait, reduced-motion and media-failure paths keep both links usable.
+- Saved designs is visible from the first view and resumes owner-scoped original designs by their existing ID. [Implementation, media and browser evidence](redesign/HOUSE_OF_MEMORA_PHASE_A1.md)
+
+## Homepage · The O Reveal
+
+- A first direct visit opens with MEMORA on porcelain, then the O becomes an aperture for two published ring images and the existing responsive Hero portrait. The aperture expands to the measured media stage and the real Hero copy settles over it. [Implementation and timing](redesign/O_REVEAL.md)
+- Skip, Escape, resize and navigation settle the intro and release scrolling. The existing silk reveal still runs when visitors scroll into Chapter II.
+- Local development replays the intro at `/?intro=1`. Chrome verified replay after refresh with a previously viewed tab, successful completion with a 2.2 s image delay, and scroll recovery without marking the intro as viewed when the image times out.
+
+## The House of MEMORA · Phase A Revision
+
+- `/design` is a wall-to-wall boutique with distinct gallery and atelier rooms. Standard links sit in the foreground. The camera follows clear aisles, with a single in-scene status if the storefront route is still loading.
+- Account holders open their owner-scoped saved designs from the initial viewport. The shared Sheet provides the desktop drawer and mobile bottom sheet. [Implementation, assets and browser evidence](redesign/HOUSE_OF_MEMORA_PHASE_A_REVISION.md)
+
 ## The Ivory Gateway · Phase A
 
 - `/design` is a light architectural entrance with one shared Three.js scene. Its two portals lead to the existing Collections and Original Design routes. Reduced motion, mobile and unavailable WebGL use a still from the same scene.
