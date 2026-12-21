@@ -59,7 +59,8 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
       </a>
       <Navbar pathname={visiblePath} />
     </>}
-    {lunar && showsLunarMarquee(pathname) && navbar !== "none" && <LunarMarquee mode={lunar} obscured={Boolean(skeleton)} />}
+    {lunar && showsLunarMarquee(pathname) && navbar !== "none" &&
+      <LunarMarquee mode={lunar} obscured={Boolean(skeleton)} home={pathname === "/"} />}
     <div id="storefront-content" tabIndex={-1} inert={Boolean(skeleton)} className={cn(
       navbar === "reserved" && "scroll-mt-16 bg-customer-page pt-16",
       navbar === "reserved" && !hasFrameFooter && "[--customer-page-min-height:calc(100dvh-4rem)]",

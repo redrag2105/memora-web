@@ -13,6 +13,7 @@ import type { ProfilePatch, ProfileSection } from "@/lib/account-profile-edit";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { AccountAuthForm, screens, type Mode } from "./account-auth-form";
+import { AccountGoogleConnection } from "./account-google-connection";
 import { AccountWorkspace } from "./profile/account-workspace";
 import { AccountWorkspaceLoading } from "./profile/account-workspace-loading";
 import type { ProfileSecurityAction } from "./profile/account-security";
@@ -27,8 +28,9 @@ function codeNotice(expiresInSeconds?: number) {
   return `Check your email for a six-digit code. It expires in ${expiresIn} ${unit}${expiresIn === 1 ? "" : "s"}.`;
 }
 
-export function MemoraAccount({ consultationEnabled, googleAvailable, destination, initialView, preset, signInBack }: {
+export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle = false, destination, initialView, preset, signInBack }: {
   consultationEnabled: boolean; googleAvailable: boolean; destination?: string; initialView: ProfileSection;
+  linkGoogle?: boolean;
   preset?: { name: ReactNode; size: string; engraving?: string };
   signInBack?: ReactNode;
 }) {
@@ -112,8 +114,8 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
 
   const signedIn = session?.state === "signed-in" ? session.account : null;
   useEffect(() => {
-    if (signedIn && destination) window.location.replace(destination);
-  }, [signedIn, destination]);
+    if (signedIn && destination && !linkGoogle) window.location.replace(destination);
+  }, [signedIn, destination, linkGoogle]);
   const title = !session ? "Memora account" : signedIn ? "Your Memora account" : screens[mode].title;
 
   useEffect(() => {
@@ -265,9 +267,11 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
     });
   }
 
-  if ((!session && checking) || (signedIn && destination)) {
+  if ((!session && checking) || (signedIn && destination && !linkGoogle)) {
     return <AccountWorkspaceLoading consultationEnabled={consultationEnabled} section={initialView} />;
   }
+
+  if (signedIn && linkGoogle) return <AccountGoogleConnection key={signedIn.id} account={signedIn} destination={destination} />;
 
   if (signedIn) return <AccountWorkspace key={signedIn.id} account={signedIn} consultationEnabled={consultationEnabled} initialView={initialView}
     pending={pending} checkingIdentity={checkingIdentity} checkingSession={checking} sessionError={sessionError} feedback={feedback}
@@ -281,6 +285,9 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
         <CustomerPageHeading id="memora-account-title" ref={heading} tabIndex={-1} className="text-[clamp(2.5rem,5vw,3.5rem)]">
           {title}
         </CustomerPageHeading>
+        {linkGoogle && mode === "login" && <p className="mt-3 text-sm text-customer-muted">
+          Use your existing Memora password. You can connect Google once you’re signed in.
+        </p>}
         {preset && destination && <div className="mt-3 grid gap-1.5 text-sm text-customer-muted">
           {preset.name}
           <p>{[`Size ${preset.size}`, preset.engraving].filter(Boolean).join(" · ")}</p>
@@ -294,7 +301,7 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, destinatio
           : <AccountAuthForm mode={mode} pending={pending} hasFeedback={Boolean(feedback)} openingGoogle={openingGoogle}
             feedbackId={feedbackId} invalidField={invalidField} clearFieldError={() => setFeedback(null)}
             setOpeningGoogle={setOpeningGoogle} email={email} emailInput={emailInput} setEmail={setEmail} submit={submit}
-            resendCode={resendCode} chooseMode={chooseMode} googleAvailable={googleAvailable} destination={destination} />}
+            resendCode={resendCode} chooseMode={chooseMode} googleAvailable={googleAvailable && !linkGoogle} destination={destination} />}
       </section>
     </main>
   );

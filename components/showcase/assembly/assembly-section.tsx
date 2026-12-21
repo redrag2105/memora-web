@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { restorePageScroll } from "@/components/landing/lenis-scroll-bridge";
 import { gsap, requestScrollRefresh, useGSAP } from "@/lib/gsap-setup";
 import { homeScrollProfile } from "@/lib/motion";
@@ -112,7 +112,7 @@ export function AssemblySection() {
   const annotations = useRef(new Map<AssemblyNote["id"], HTMLDivElement>());
   const specimens = useRef(new Map<AssemblyTrace["id"], HTMLElement>());
   const frame = useRef<AssemblyFrame>({ progress: 0, scroll: 0 });
-  const cancelMotion = useRef<(() => void) | undefined>(undefined);
+  const releaseRenderer = useRef<(() => void) | undefined>(undefined);
   const [models, setModels] = useState<AssemblyModels>();
   const [live, setLive] = useState(false);
   const [phase, setPhase] = useState(0);
@@ -136,7 +136,7 @@ export function AssemblySection() {
     }
   }, []);
   const ready = useCallback(() => { rendererReady.current = true; offerLive(); }, [offerLive]);
-  const failed = useCallback(() => { cancelMotion.current?.(); }, []);
+  const failed = useCallback(() => { releaseRenderer.current?.(); }, []);
   const onInvalidate = useCallback((invalidate?: () => void) => { frame.current.invalidate = invalidate; }, []);
 
   useEffect(() => {
@@ -166,7 +166,7 @@ export function AssemblySection() {
       const network = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
       if (!window.WebGL2RenderingContext || network?.saveData) return;
       const sharedFrame = frame.current;
-      const request = new AbortController();
+      let request: AbortController | undefined;
       let resources: AssemblyModels | undefined;
       let running = true;
       let started = false;
@@ -175,6 +175,7 @@ export function AssemblySection() {
       let lastNote: AssemblyNote | undefined;
       let lastOverlay = -1;
       let deadline = 0;
+      let retryTimer = 0;
       let width = 0, height = 0;
       let pulse = 0;
       let shown: HTMLDivElement | undefined;
@@ -321,6 +322,7 @@ export function AssemblySection() {
         publish(surface, "--heading-amount", String(1 - weightedGlide((score.scroll - .026) / .064)));
         publish(surface, "--heading-shift", (-56 * weightedGlide(score.scroll / .1)).toFixed(2) + "px");
         publish(surface, "--disclosure-amount", String(1 - smooth((score.scroll - .947) / .041)));
+        if (!presented.current) publish(surface, "--poster-pose", progress.toFixed(4));
         const reveal = smooth((raw - showroomRevealStart) / (showroomRevealProgress - showroomRevealStart));
         if (showroom?.hasAttribute("data-showroom-journey")) {
           publish(showroom, "--showroom-entry", String(reveal));
@@ -343,9 +345,10 @@ export function AssemblySection() {
         if (onScreen && !document.hidden && rendererReady.current) {
           const note = assemblyNote(phaseScroll);
           const trace = assemblyTrace(phaseScroll, progress);
-          // A hold only needs another GPU frame when its copy or sample is moving.
-          const noteResting = note && phaseScroll >= note.inBy && phaseScroll <= note.fade;
-          const overlay = trace ? phaseScroll : noteResting ? note.inBy : note ? phaseScroll : -1;
+          // The camera keeps travelling during stable object poses while the page scrolls.
+          // Quantise camera-only changes to avoid repainting the last pixels of the scrub.
+          const overlay = trace || (note && (phaseScroll < note.inBy || phaseScroll > note.fade))
+            ? phaseScroll : Math.round(phaseScroll * 1200) / 1200;
           if (progress !== lastPose || note !== lastNote || overlay !== lastOverlay) {
             lastPose = progress;
             lastNote = note;
@@ -370,27 +373,54 @@ export function AssemblySection() {
       });
       timeline.to(score, { scroll: 1, duration: 1, ease: "none" });
 
-      const prepare = () => {
-        if (started || !running) return;
-        started = true;
-        window.removeEventListener("scroll", prime);
-        deadline = window.setTimeout(() => cancelMotion.current?.(), 20000);
-        const modelsTask = import("./assembly-models").then(({ prepareAssembly }) => prepareAssembly(request.signal));
+      const loadPreview = (canRetry: boolean) => {
+        if (!running) return;
+        const attempt = new AbortController();
+        request = attempt;
+        function fallback() {
+          if (request !== attempt) return;
+          request = undefined;
+          window.clearTimeout(deadline);
+          attempt.abort();
+          if (canRetry) retryTimer = window.setTimeout(() => loadPreview(false), 800);
+        }
+        deadline = window.setTimeout(fallback, 20000);
+        const modelsTask = import("./assembly-models").then(({ prepareAssembly }) => prepareAssembly(attempt.signal));
         void Promise.allSettled([modelsTask, loadStage()]).then(([result, renderer]) => {
           if (result.status === "rejected") throw result.reason;
           if (renderer.status === "rejected") { result.value.dispose(); throw renderer.reason; }
           return result.value;
         }).then((result) => {
-          if (!running) { result.dispose(); return; }
+          if (!running || request !== attempt) { result.dispose(); return; }
+          request = undefined;
           window.clearTimeout(deadline);
           resources = result;
           setModels(result);
         }, (problem: unknown) => {
-          if (running) {
+          if (running && request === attempt) {
             if (process.env.NODE_ENV === "development") console.warn("MEMORA Chapter II preview:", problem instanceof Error ? problem.message : "asset unavailable");
-            cancelMotion.current?.();
+            fallback();
           }
         });
+      };
+      const prepare = () => {
+        if (started || !running) return;
+        started = true;
+        window.removeEventListener("scroll", prime);
+        loadPreview(true);
+      };
+      const dropRenderer = () => {
+        const owned = resources;
+        resources = undefined;
+        rendererReady.current = false;
+        presented.current = false;
+        setModels(undefined);
+        setLive(false);
+        if (owned) requestAnimationFrame(() => owned.dispose());
+      };
+      releaseRenderer.current = () => {
+        dropRenderer();
+        paint();
       };
       const visible = new IntersectionObserver(([entry]) => {
         if (entry.isIntersecting && (window.scrollY > 16 || document.readyState === "complete")) prepare();
@@ -431,8 +461,9 @@ export function AssemblySection() {
         const wasInStage = window.scrollY >= start() && window.scrollY < end();
         const showroomTop = showroom?.getBoundingClientRect().top;
         const wasPastStage = window.scrollY >= end();
-        request.abort();
+        request?.abort();
         window.clearTimeout(deadline);
+        window.clearTimeout(retryTimer);
         cancelAnimationFrame(pulse);
         visible.disconnect();
         visibility.disconnect();
@@ -450,6 +481,7 @@ export function AssemblySection() {
         surface?.style.removeProperty("--heading-amount");
         surface?.style.removeProperty("--heading-shift");
         surface?.style.removeProperty("--disclosure-amount");
+        surface?.style.removeProperty("--poster-pose");
         showroom?.style.removeProperty("--showroom-entry");
         if (showroom) showroom.inert = false;
         surface?.removeAttribute("data-assembly-raw");
@@ -462,15 +494,8 @@ export function AssemblySection() {
         setStep(0);
         sharedFrame.progress = 0;
         sharedFrame.scroll = 0;
-        rendererReady.current = false;
-        presented.current = false;
         setPhase(0);
-        setLive(false);
-        setModels(undefined);
-        if (resources) {
-          const owned = resources;
-          requestAnimationFrame(() => owned.dispose());
-        }
+        dropRenderer();
         if (scene?.isConnected) {
           pulse = requestAnimationFrame(() => {
             if (!scene.isConnected) return;
@@ -483,10 +508,9 @@ export function AssemblySection() {
           });
         }
       }
-      cancelMotion.current = cleanup;
       return cleanup;
     }, surface);
-    return () => { media.revert(); cancelMotion.current = undefined; };
+    return () => { media.revert(); releaseRenderer.current = undefined; };
   }, { scope: container });
 
   const item = assemblyPhases[phase];
@@ -500,9 +524,14 @@ export function AssemblySection() {
           <h2 id="engraving-title">Made personal.<br /><em>Piece by piece.</em></h2>
           <p className={styles.intro}>Choose a form, then make it yours with a fingerprint or soundwave.</p>
         </header>
-        <div className={styles.poster} data-foundation={phase === 0 || undefined}
-          style={phase === 0 ? undefined : { backgroundImage: "url(" + item.image + ")" }}
-          role="img" aria-label={item.alt} aria-hidden={live} />
+        <div className={styles.poster} role="img" aria-label={item.alt} aria-hidden={live}>
+          {assemblyPhases.slice(Math.max(0, phase - 1), phase + 2).map((still) => (
+            <div className={styles.posterImage} key={still.id} data-foundation={still.start === 0 || undefined}
+              style={still.start === 0 ? undefined : {
+                "--poster-start": still.start - .025, backgroundImage: `url(${still.image})`,
+              } as CSSProperties} />
+          ))}
+        </div>
         <div className={styles.canvas} role="img" aria-hidden={!live}
           aria-label="3D illustration of two published Memora rings, one with Fingerprint and one with SoundWave, followed by packaging and delivery.">
           {models && <StageBoundary onFailure={failed}>

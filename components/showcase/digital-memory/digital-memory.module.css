@@ -68,7 +68,7 @@
 }
 
 /* Pinned desktop score. */
-.memory[data-mode="scroll"]::after { content: ""; display: block; height: 82svh; }
+.memory[data-mode="scroll"]::after { content: ""; display: block; height: 105svh; }
 .memory[data-mode="scroll"] .stage {
   position: sticky;
   top: 0;

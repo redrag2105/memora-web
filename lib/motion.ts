@@ -13,12 +13,20 @@ type ScrollProfile = {
   assemblyScrub: number;
 };
 
-// Keep the measured wheel response and let the Assembly's pose easing carry
-// most of the weight. The scrub only bridges small changes in document position.
 const selectedHomeScroll: ScrollProfile = {
   ...scrollProfiles.responsive,
-  assemblyScrub: .52,
+  lerp: .085,
+  assemblyScrub: .28,
 };
+
+// Preserve small wheel deltas and soften only large wheel pulses on Home.
+export function showcaseWheelDelta(delta: number) {
+  const magnitude = Math.abs(delta);
+  const direct = 110;
+  if (magnitude <= direct) return delta;
+  const excess = magnitude - direct;
+  return Math.sign(delta) * (direct + excess / (1 + excess / 360));
+}
 
 export function storefrontMotion(pathname: string) {
   const path = pathname.replace(/\/+$/, "") || "/";

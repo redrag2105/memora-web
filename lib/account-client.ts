@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { googleAuthorizationUrl } from "./account-google.ts";
 
 const signedOutSchema = z.object({ state: z.literal("signed-out") });
 const refreshRequiredSchema = z.object({ state: z.literal("refresh-required") });
@@ -84,7 +85,7 @@ export class AccountRequestError extends Error {
 }
 
 async function requestAccount<T>(
-  action: "session" | "session?verify=1" | "login" | "register" | "confirm" | "resend" | "refresh" | "logout" | "forgot-password" | "reset-password" | SettingsAction,
+  action: "session" | "session?verify=1" | "login" | "register" | "confirm" | "resend" | "refresh" | "logout" | "forgot-password" | "reset-password" | "connect-google" | SettingsAction,
   schema: z.ZodType<T>,
   body?: object,
 ): Promise<T> {
@@ -167,6 +168,13 @@ export const accountClient = {
     notifyAccountSessionChange(submitSettings("password", body)),
   disconnectGoogle: (body: { accountId: string; currentPassword: string }) =>
     notifyAccountSessionChange(submitSettings("disconnect-google", body)),
+  connectGoogle: (body: { accountId: string; currentPassword: string }) =>
+    withCurrentAccountSession((current) => {
+      if (current.state !== "signed-in" || current.account.id !== body.accountId) {
+        throw new Error("The signed-in account changed. Check your account before continuing.");
+      }
+      return requestAccount("connect-google", z.object({ authorizationUrl: z.string().refine(googleAuthorizationUrl) }), body);
+    }),
   logoutAll: (accountId: string) => notifyAccountSessionChange(submitSettings("logout-all", { accountId })),
   forgotPassword: (email: string) => requestAccount("forgot-password", recoveryAcceptedSchema, { email }),
   resetPassword: (body: { requestId: string; password: string; confirmPassword: string }) =>

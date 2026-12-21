@@ -53,21 +53,24 @@
 }
 .posterCaption strong { display: block; margin-bottom: 12px; font: italic 500 clamp(32px, 3vw, 48px)/1 var(--luminous-emphasis); letter-spacing: -.03em; }
 .posterCaption p { margin: 0; color: #435164; font-size: clamp(16px, 1.2vw, 19px); line-height: 1.45; }
-.poster {
+.posterImage {
   --poster-width: min(66vw, 850px);
+  position: absolute;
+  inset: 0;
   background-size: var(--poster-width) auto;
   background-position: center 51%;
   background-repeat: no-repeat;
 }
 /* The phase stills are opaque 16:10 frames; feather their sides and foot into the room's
    gradient. Some rings reach the top of their frame, so the top edge stays whole. */
-.poster:not([data-foundation]) {
+.posterImage:not([data-foundation]) {
+  opacity: clamp(0, (var(--poster-pose, 0) - var(--poster-start)) * 40, 1);
   mask:
     linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent) center 51% / var(--poster-width) calc(var(--poster-width) * .625) no-repeat,
     linear-gradient(#000 88%, transparent) center 51% / var(--poster-width) calc(var(--poster-width) * .625) no-repeat;
   mask-composite: intersect;
 }
-.poster[data-foundation] {
+.posterImage[data-foundation] {
   background-image: url("/showcase/assembly/form.webp");
   background-size: auto 100%;
   background-position: center;
@@ -257,8 +260,8 @@
   .heading { top: 96px; left: var(--gutter); }
   .heading > p:first-child { font-size: 12px; margin-bottom: 10px; }
   .chapter .heading h2 { font-size: clamp(38px, 11vw, 50px); }
-  .poster { --poster-width: min(112vw, 700px); }
-  .poster[data-foundation] { background-image: url("/showcase/assembly/form-mobile.webp"); background-size: 100% auto; }
+  .posterImage { --poster-width: min(112vw, 700px); }
+  .posterImage[data-foundation] { background-image: url("/showcase/assembly/form-mobile.webp"); background-size: 100% auto; }
   .annotation { width: min(290px, calc(100vw - 48px)); }
   .annotation::before { width: 24px; margin-bottom: 10px; }
   .chapter .noteTitle { font-size: clamp(30px, 8.6vw, 36px); }

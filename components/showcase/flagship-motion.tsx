@@ -35,6 +35,7 @@ export function FlagshipMotion() {
   useGSAP(() => {
     const scene = marker.current?.closest<HTMLElement>("[data-curtain-scene]");
     const hero = scene?.querySelector<HTMLElement>("[data-flagship-hero]");
+    const stage = hero?.querySelector<HTMLElement>("[data-hero-stage]");
     const incoming = scene?.querySelector<HTMLElement>("[data-curtain-incoming]");
     const anchor = scene?.querySelector<HTMLElement>("#capabilities");
     const path = scene?.querySelector<SVGPathElement>("[data-curtain-path]");
@@ -46,7 +47,7 @@ export function FlagshipMotion() {
     const glint = fabric?.querySelector("[data-silk-glint]");
     const copy = hero?.querySelector<HTMLElement>("[data-curtain-outgoing-copy]");
     const controls = Array.from(hero?.querySelectorAll<HTMLElement>("a[href]") ?? []);
-    if (!scene || !hero || !incoming || !anchor || !path || !fabric || !shadow || !silk || !light || !hem || !glint || !copy) return;
+    if (!scene || !hero || !stage || !incoming || !anchor || !path || !fabric || !shadow || !silk || !light || !hem || !glint || !copy) return;
     const initialHash = location.hash;
     const target = initialHash && initialHash !== "#top" ? document.getElementById(initialHash.slice(1)) : null;
     let anchorFrame = 0;
@@ -105,12 +106,14 @@ export function FlagshipMotion() {
       const fabricMotion = { tension: 0, hem: 0 };
       const unit = gsap.utils.clamp(0, 1);
       let height = hero.offsetHeight;
+      let stageHeight = stage.offsetHeight;
       let shift = 0;
       let copyTop = 0;
       let linkBounds: Array<{ top: number; bottom: number }> = [];
       const measure = () => {
         const frame = hero.getBoundingClientRect();
         height = frame.height;
+        stageHeight = stage.offsetHeight;
         copyTop = copy.getBoundingClientRect().top - frame.top + shift;
         linkBounds = controls.map((link) => {
           const rect = link.getBoundingClientRect();
@@ -131,9 +134,13 @@ export function FlagshipMotion() {
         const pace = follow * follow * (3 - 2 * follow);
         const bodyTravel = fold.travel + fold.foldDepth / 1000 * .68;
         shift = bodyTravel * height;
-        const photoTravel = bodyTravel * gsap.utils.interpolate(narrow ? .61 : .66, 1, pace);
+        const photoTravel = shift * gsap.utils.interpolate(narrow ? .61 : .66, 1, pace);
+        // The existing portrait can retreat only as far as the deepest visible part of the fold.
+        const photoLimit = Math.max(0, stageHeight - fold.backingEdge * height);
+        const blend = Math.max(0, 12 - Math.abs(photoTravel - photoLimit));
+        const photoShift = Math.max(0, Math.min(photoTravel, photoLimit) - blend * blend / 48);
         hero.style.setProperty("--curtain-shift", -shift + "px");
-        hero.style.setProperty("--curtain-photo-shift", -photoTravel * height + "px");
+        hero.style.setProperty("--curtain-photo-shift", -photoShift + "px");
         path.setAttribute("d", fold.clip);
         shadow.setAttribute("d", fold.shadow);
         silk.setAttribute("d", fold.cloth);

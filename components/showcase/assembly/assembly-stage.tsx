@@ -167,10 +167,10 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
     const usher = ease(p, .682, .727);
     const lower = ease(p, .719, cues["ring-placement"]);
     const parkBox = MathUtils.smootherstep(p, .824, .851);
-    const vanEntry = MathUtils.smootherstep(p, cues["vehicle-enter"], cues["vehicle-stop"]);
-    const dock = MathUtils.smootherstep(p, cues["door-open"], .873);
-    const liftBox = MathUtils.smootherstep(p, cues["cargo-lift"], cues["cargo-level"]);
-    const load = MathUtils.smootherstep(p, cues["cargo-level"], cues["cargo-loaded"]);
+    const vanEntry = ease(p, cues["vehicle-enter"], cues["vehicle-stop"]);
+    const dock = ease(p, cues["door-open"], cues["cargo-dock"]);
+    const liftBox = ease(p, cues["cargo-lift"], cues["cargo-level"]);
+    const load = ease(p, cues["cargo-level"], cues["cargo-loaded"]);
     const departure = between(p, cues["vehicle-depart"], cues["vehicle-clear"]);
     const leave = departure * departure * (2 - departure);
     const out = ease(p, .641, .711);
@@ -197,15 +197,15 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
     const packaging = box.current;
     const boxScale = mix(1, cargoBoxScale, parkBox);
     const boxHeading = mix(-.16, 0, ease(p, cues["box-close"], .850));
-    lid.current.rotation.x = -1.94 * ease(p, .655, .695) * (1 - MathUtils.smootherstep(p, .767, cues["box-close"]));
+    lid.current.rotation.x = -1.94 * ease(p, .655, .695) * (1 - ease(p, cues["lid-lower"], cues["box-close"]));
     const vanObject = van.current;
     vanObject.position.copy(road.getPointAt(leave, world)).lerp(entrance, 1 - vanEntry);
     road.getTangentAt(leave, direction);
     vanObject.rotation.y = -Math.atan2(direction.z, direction.x) * ease(p, cues["vehicle-depart"], .935);
     const wheelDistance = approachLength * vanEntry + roadLength * leave;
     wheels.current.forEach((wheel) => { if (wheel) wheel.rotation.z = (approachLength * vanEntry - roadLength * leave) / .322; });
-    door.current.rotation.y = -cargoDoorOpen * MathUtils.smootherstep(p, cues["vehicle-stop"], cues["door-open"]) *
-      (1 - MathUtils.smootherstep(p, .899, cues["door-closed"]));
+    door.current.rotation.y = -cargoDoorOpen * ease(p, cues["vehicle-stop"], cues["door-open"]) *
+      (1 - ease(p, cues["door-close"], cues["door-closed"]));
     if (p < cues["cargo-level"]) {
       packaging.position.set(mix(mix(boxX(p), -.58, parkBox), vanAt.x + cargoApproach, dock),
         mix(mix(boxY(p), 0, parkBox), cargoFloor, liftBox), mix(.09, vanAt.z, dock));
@@ -237,7 +237,7 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
       shadowOpacity(seatShadow.current, mix(.09, .32, lower));
     }
 
-    positionAssemblyCamera(camera, p, size.width / size.height, mobile, focus, sight);
+    positionAssemblyCamera(camera, p, size.width / size.height, mobile, focus, sight, frame.current.scroll);
     const hasVehicle = p >= cues["vehicle-enter"];
     if (hasVehicle) {
       resetProjection();

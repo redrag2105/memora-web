@@ -21,7 +21,7 @@ async function PresetName({ id }: { id: string }) {
   return ring && <p className="font-semibold text-customer-ink [overflow-wrap:anywhere]">{ring.name}</p>;
 }
 
-export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ next?: string | string[]; section?: string | string[] }> }) {
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ next?: string | string[]; section?: string | string[]; link?: string | string[] }> }) {
   const account = getAccountConfig();
   const params = await searchParams;
   const destination = accountDestination(params.next);
@@ -41,6 +41,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     </StorefrontLink> : undefined;
   return account
     ? <MemoraAccount consultationEnabled={isAccountConsultationEnabled()} googleAvailable={Boolean(account.origin)}
+      linkGoogle={params.link === "google" && Boolean(account.origin)}
       destination={destination} initialView={profileSection(params.section)} signInBack={signInBack}
       preset={presetSize ? { name: <Suspense><PresetName id={path.split("/")[3]} /></Suspense>, size: presetSize,
         engraving: packageType === "NONE" ? "No engraving" : packageType && publicRingPackageNames[packageType] } : undefined} />

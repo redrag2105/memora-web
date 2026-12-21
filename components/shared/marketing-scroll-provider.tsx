@@ -7,7 +7,7 @@ import { requestScrollRefresh, ScrollTrigger } from "@/lib/gsap-setup";
 import { LenisContext } from "@/components/landing/lenis-context";
 import { createSmoothScroll } from "@/lib/smooth-scroll";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
-import { homeScrollProfile, homeScrollTiming, reducedMotionQuery, scrollProfiles, storefrontMotion } from "@/lib/motion";
+import { homeScrollProfile, homeScrollTiming, reducedMotionQuery, scrollProfiles, showcaseWheelDelta, storefrontMotion } from "@/lib/motion";
 import { isProductDetailPath } from "@/lib/ui/storefront-navigation";
 
 function subscribeMotion(notify: () => void) {
@@ -30,11 +30,20 @@ export function MarketingScrollProvider({
   const lenisRef = useRef<Lenis | null>(null);
 
   useLayoutEffect(() => {
-    const profile = policy === "showcase" ? homeScrollProfile() : scrollProfiles.responsive;
+    const showcase = policy === "showcase";
+    const profile = showcase ? homeScrollProfile() : scrollProfiles.responsive;
     const child = useLenis ? createSmoothScroll({
       lerp: profile.lerp,
       wheelMultiplier: profile.wheelMultiplier,
-      ...(policy === "showcase" ? homeScrollTiming() : undefined),
+      ...(showcase && {
+        ...homeScrollTiming(),
+        virtualScroll: (input) => {
+          if (input.event.type === "wheel" && Math.abs(input.deltaY) >= Math.abs(input.deltaX)) {
+            input.deltaY = showcaseWheelDelta(input.deltaY);
+          }
+          return true;
+        },
+      }),
     }) : undefined;
     lenisRef.current = child?.lenis ?? null;
     const boot = window as Window & { __memoraHomeReload?: ScrollRestoration };
@@ -43,6 +52,7 @@ export function MarketingScrollProvider({
       delete boot.__memoraHomeReload;
       scrollToPageTop();
       ScrollTrigger.clearScrollMemory(restoration);
+      ScrollTrigger.update();
       requestScrollRefresh();
     }
     document.documentElement.dataset.scrollPolicy = policy;
@@ -61,6 +71,23 @@ export function MarketingScrollProvider({
     lenisRef.current?.resize();
     requestScrollRefresh();
   }, [pathname, useLenis]);
+
+  useLayoutEffect(() => {
+    const syncVisibleScroll = () => {
+      if (document.hidden) return;
+      ScrollTrigger.update();
+      requestScrollRefresh();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) syncVisibleScroll();
+    };
+    document.addEventListener("visibilitychange", syncVisibleScroll);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      document.removeEventListener("visibilitychange", syncVisibleScroll);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, []);
 
   return (
     <LenisContext.Provider value={useLenis ? lenis : null}>{children}</LenisContext.Provider>

@@ -260,6 +260,28 @@ export async function POST(request: Request, { params }: Context) {
       case "disconnect-google":
       case "logout-all":
         return await updateAccountSettings(request, config, upstream, action);
+      case "connect-google": {
+        const form = z.strictObject({ accountId, currentPassword: password }).safeParse(await readForm(request));
+        if (!form.success) return error("Enter your current Memora password.", 400);
+        const session = readSession(request, config);
+        if (!session || session.accessExpiresAt <= Date.now()) return error("Check your session and sign in again if needed.", 401);
+        const current = await upstream.getMe(session);
+        if (current.id !== form.data.accountId || current.authProvider !== "LOCAL") {
+          return error("Your sign-in methods or account changed. Refresh the account page before continuing.", 409);
+        }
+        try {
+          const authorizationUrl = await upstream.connectGoogle(session, form.data.currentPassword);
+          return json({ authorizationUrl });
+        } catch (cause) {
+          if (cause instanceof AccountUpstreamError && [400, 401].includes(cause.status)) {
+            return error("Google could not be connected. Check your current Memora password and try again.", 400);
+          }
+          if (cause instanceof AccountUpstreamError && cause.status === 403) {
+            return error("Google cannot be connected for this Memora account.", 403);
+          }
+          throw cause;
+        }
+      }
       case "refresh":
       case "logout": {
         const session = readSession(request, config);
@@ -298,6 +320,10 @@ export async function POST(request: Request, { params }: Context) {
       }
       if (action === "disconnect-google") {
         return error("We couldn't confirm whether Google was disconnected. Refresh the account page to check.", 502);
+      }
+      if (action === "connect-google") {
+        if (cause.status === 401) return error("Your session ended. Sign in again to connect Google.", 401);
+        return error("Google could not be connected. Try again from your account.", 502);
       }
       if (action === "forgot-password" || action === "reset-password") {
         return error("Password recovery is temporarily unavailable. Please try again.", 502);

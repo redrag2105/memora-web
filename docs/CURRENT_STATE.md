@@ -1,5 +1,23 @@
 # Memora web handoff
 
+## Landing scroll pacing
+
+- New destinations start at the top. The route reset clears ScrollTrigger's previous measurement position while browser history and section links keep their normal placement. If the Chapter II assets fail, the timeline continues with scroll-linked stills and the model load retries once. Navbar uses a 15 px Menu label where space permits and a gold profile badge. [Verification](redesign/QA_REPORT.md#scroll-recovery-and-route-placement)
+
+- The packing and delivery follow-up gives the lid, van arrival, doors, lift and loading separate scroll distances. The pinned Assembly stage uses 700 svh on desktop and 600 svh on narrow viewports. Gallery starts to appear when the van departs. The Gallery overview sizes each picture above its own label, including the two stacked panels. [Landing rhythm and verification](redesign/QA_REPORT.md#landing-scroll-rhythm)
+
+- The recording exposed stationary poses in Delivery and short bursts of motion in Gallery and Digital Memory. Home uses continuous scroll-to-pose pacing for the hero curtain, Assembly and the desktop Memory opening. Assembly keeps physical contact cues while spreading the finished engravings, box closure and dispatch over more scroll. Gallery spends more of its runway opening and changing exhibits. Its featured panel keeps growing while the two smaller panels separate and rise.
+- Small wheel deltas retain their travel, and touch and reduced motion remain native. Gallery artwork tracks scroll during short reading holds, and Mini Studio holds for 4 svh before the Memory overlap.
+- The compact storefront navbar keeps the 39 px icon-center spacing and anchors the action row near the trailing edge. Edge measured 8 px of trailing padding at 1440, 390 and 320 px.
+
+## Google sign-in recovery and storefront navbar
+
+- The duplicate-email Google callback offers password sign-in and an explicit same-email connection via Gateway `POST /auth/google/link`. The page opens the verified Google destination in a separate tab and checks the current account before resuming the original destination. Gateway fixtures covered the authenticated link start and redirect validation. Live Google consent and link completion still need account acceptance.
+- Home keeps the Lunar banner and the portrait in their approved positions. The silk gently rises from the bottom of the campaign. The portrait remains underneath the troughs in the fabric through the handoff. The narrow hero keeps the original navy gradient below the portrait where the introductory text sits.
+- The Home navbar starts compacting at 48 px and starts expanding on the way back at 32 px from the top. It uses one tween per threshold crossing. The compact action row keeps 44 px tall targets. The glass blur runs only once the pill reaches its compact size. Product Detail retains scroll clearance for focused controls and keeps the area around the floating navbar visible.
+- Edge checked the curtain in both directions at 1440 and 390 px. At desktop widths the portrait covered the deepest visible part of the mask throughout the sampled handoff. The compact icon centers measured 39 px apart. Browser checks also covered the signed-in row at 320 px with reduced motion and at 1536 px with motion enabled.
+- A browser fixture confirmed the Google collision recovery returns to the original order after the account reports a linked Google identity.
+
 ## Emotional Signature Typography
 
 The homepage uses an opt-in signature treatment for “Made tangible.” and “of forever.” The local Great Vibes Regular WOFF2 includes English and Vietnamese coverage and carries its OFL 1.1 notice. Studio entry continues to use its established editorial and functional type hierarchy. [Font provenance, specimens and browser verification](redesign/EMOTIONAL_SIGNATURE_TYPE.md)

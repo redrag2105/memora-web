@@ -10,8 +10,7 @@ type Shot = {
   narrowTarget?: [number, number, number];
 };
 
-// Camera moves use pose progress. The camera settles with the model while the
-// reader is inside a scroll hold, then changes angle for the next detail.
+// The authored shots use pose progress, with a small orbit during reading poses.
 const shots: Shot[] = [
   { move: [0, 0], target: [-.045, .10, .05], eye: [1.55, 2.18, 5], desktop: 3.69, narrow: 3.19 },
   { move: [.012, .200], target: [-.045, .52, .05], eye: [1.55, 2.53, 5], desktop: 3.31, narrow: 2.80 },
@@ -26,9 +25,10 @@ const shots: Shot[] = [
 ];
 
 const nextEye = new Vector3();
+const vertical = new Vector3(0, 1, 0);
 
 export function positionAssemblyCamera(camera: PerspectiveCamera, progress: number, aspect: number, narrow: boolean,
-  focus: Vector3, eye: Vector3) {
+  focus: Vector3, eye: Vector3, scroll?: number) {
   let active = 0;
   for (let index = 1; index < shots.length && progress >= shots[index].move[0]; index++) active = index;
   const shot = shots[active], back = Math.max(0, active - 1), previous = shots[back];
@@ -37,6 +37,10 @@ export function positionAssemblyCamera(camera: PerspectiveCamera, progress: numb
   const to = narrow && shot.narrowTarget ? shot.narrowTarget : shot.target;
   focus.set(MathUtils.lerp(from[0], to[0], blend), MathUtils.lerp(from[1], to[1], blend), MathUtils.lerp(from[2], to[2], blend));
   eye.fromArray(previous.eye).lerp(nextEye.fromArray(shot.eye), blend);
+  if (scroll !== undefined) {
+    const orbit = Math.sin(scroll * Math.PI) * Math.sin(scroll * 4 * Math.PI);
+    eye.applyAxisAngle(vertical, orbit * (narrow ? .035 : .065));
+  }
   const distance = MathUtils.lerp(5.3, 6, MathUtils.smootherstep(progress, .810, .864));
   const span = narrow ? MathUtils.lerp(previous.narrow, shot.narrow, blend) / aspect
     : MathUtils.lerp(previous.desktop, shot.desktop, blend);

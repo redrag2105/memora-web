@@ -1,6 +1,6 @@
 import type { AccountConfig } from "./config.ts";
 import { trustedGatewayHeaders } from "../trusted-client-ip.ts";
-import { googleAttemptIdPattern } from "../../lib/account-google.ts";
+import { googleAttemptIdPattern, googleAuthorizationUrl } from "../../lib/account-google.ts";
 import {
   cookieMatchesPath, isAccountSessionCurrent, isCookieName, isCookiePath, isCookieValue,
   type AccountSession, type UpstreamCookie,
@@ -254,6 +254,14 @@ export function createAccountUpstream(config: AccountConfig, fetcher: typeof fet
         method: "DELETE", bearer: accessToken(session), body: { password },
       });
       return readUser(await unwrap(response));
+    },
+    async connectGoogle(session: AccountSession, password: string) {
+      const response = await send("/auth/google/link", { bearer: accessToken(session), body: { password } });
+      const data = obj(await unwrap(response));
+      const url = googleAuthorizationUrl(data?.authorizationUrl);
+      if (!url || typeof data?.state !== "string" || !data.state || url.searchParams.getAll("state").length !== 1 ||
+        url.searchParams.get("state") !== data.state) throw new AccountUpstreamError(502);
+      return url.href;
     },
     async forgotPassword(email: string) {
       const response = await send("/auth/password/forgot", { body: { email } });

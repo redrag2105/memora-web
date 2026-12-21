@@ -3,6 +3,7 @@
 import { useRef, type RefObject } from "react";
 import { CustomEase, gsap, requestScrollRefresh, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
 import { envelopeById, envelopeOpenAngle } from "./envelope-registry";
+import { createScrollPace } from "../scroll-pace";
 
 /** Pinned, scroll-scored opening. Everything else follows the document and opens on request. */
 export const scrollScoreQuery = "(min-width: 981px) and (min-height: 700px) and (prefers-reduced-motion: no-preference)";
@@ -10,6 +11,9 @@ export const scrollScoreQuery = "(min-width: 981px) and (min-height: 700px) and 
 const settledAt = .86;
 const sealedAt = .15;
 const pocketClearAt = .60;
+const memoryScrollPace = createScrollPace([
+  [0, 0], [.10, .11], [.20, .20], [.33, .31], [.49, .47], [.64, pocketClearAt], [.85, .77], [1, 1],
+]);
 
 type Geometry = {
   arrive: number; inX: number; inY: number; inScale: number; riseY: number; drop: number;
@@ -108,27 +112,33 @@ const scoreProperties = Object.keys(sealedFrame({
   arrive: 0, inX: 0, inY: 0, inScale: 1, riseY: 0, drop: 0, turnScale: 1, lift: 0, orientation: 0,
 })).map((key) => `--${key}`);
 
-function write(target: HTMLElement, state: Frame) {
+function write(target: HTMLElement, state: Frame, written: Partial<Frame>) {
   for (const [key, value] of Object.entries(state) as [keyof Frame, number][]) {
-    target.style.setProperty(`--${key}`, `${Math.round(value * 1e4) / 1e4}${units[key] ?? ""}`);
+    const rounded = Math.round(value * 1e4) / 1e4;
+    if (written[key] === rounded) continue;
+    written[key] = rounded;
+    target.style.setProperty(`--${key}`, `${rounded}${units[key] ?? ""}`);
   }
 }
 
-function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progress: number) => void) {
+function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progress: number) => void, scrollMode = false) {
   const settle = CustomEase.create("", "M0,0 C.18,.62 .32,1 1,1");
   const slide = CustomEase.create("", "M0,0 C.38,0 .22,1 1,1");
   const turn = CustomEase.create("", "M0,0 C.3,0 .18,1 1,1");
   const spread = CustomEase.create("", "M0,0 C.22,0 .24,.37 .48,.72 .67,.93 .84,1 1,1");
   const g = geometry;
   const state = sealedFrame(g());
+  const written: Partial<Frame> = {};
   const score = gsap.timeline({
     paused: true, defaults: { ease: "none", immediateRender: false },
-    onUpdate: () => { write(target, state); onUpdate(score.progress()); },
+    onUpdate: () => { write(target, state, written); onUpdate(score.progress()); },
   });
   const at = (position: number, from: gsap.TweenVars, to: gsap.TweenVars) => score.fromTo(state, from, to, position);
 
-  // 0–15 · the sealed envelope arrives and settles, then holds.
-  at(0, { ey: () => g().arrive, er: -2.4, "env-lift": 1 }, { ey: 0, er: 0, "env-lift": 0, duration: .13, ease: settle });
+  // In the scroll score, the envelope is still settling when the seal starts to lift.
+  at(0, { ey: () => g().arrive, er: -2.4, "env-lift": 1 }, {
+    ey: 0, er: 0, "env-lift": 0, duration: scrollMode ? .19 : .13, ease: scrollMode ? "sine.out" : settle,
+  });
   at(.14, { ho: 0 }, { ho: 1, duration: 0 });
   // 16–31 · the wax seal lifts, then is set down on the pocket.
   at(.16, { "seal-lift": 0 }, { "seal-lift": 1, duration: .065, ease: "sine.inOut" });
@@ -152,7 +162,7 @@ function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progr
   at(.60, { ey: () => g().drop, es: 1 }, { ey: () => g().drop + 32, es: .94, duration: .17, ease: "power1.inOut" });
   at(.65, { eo: 1 }, { eo: 0, duration: .14, ease: "power1.in" });
   // Neighbouring memories open out together as the first paper settles.
-  at(.72, { fan: 0 }, { fan: 1, duration: .13, ease: spread });
+  at(.72, { fan: 0 }, { fan: 1, duration: scrollMode ? .26 : .13, ease: spread });
   // 85–100 · the gallery settles and holds.
   at(.80, { tools: 0 }, { tools: 1, duration: .06, ease: "sine.out" });
   score.to({}, { duration: .1 }, .9);
@@ -163,7 +173,7 @@ function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progr
     score.progress(1, true).progress(0, true);
     Object.assign(state, sealedFrame(g()));
     score.progress(progress, true);
-    write(target, state);
+    write(target, state, written);
     onUpdate(progress);
   };
   renderAt(0);
@@ -275,7 +285,7 @@ export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled
           handoff = false;
         }
       };
-      const { score, renderAt } = compose(stage, current, sync);
+      const { score, renderAt } = compose(stage, current, sync, scrollMode);
       const remeasure = () => { geometry = measure(root, scrollMode) ?? geometry; };
       let playback: gsap.core.Tween | undefined;
       let replayOrigin: number | undefined;
@@ -311,7 +321,7 @@ export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled
       if (scrollMode) {
         const archiveTop = () => root.getBoundingClientRect().top + window.scrollY;
         const followScroll = ({ progress }: ScrollTrigger) => {
-          if (replayOrigin === undefined) score.progress(progress);
+          if (replayOrigin === undefined) score.progress(memoryScrollPace(progress));
         };
         trigger = ScrollTrigger.create({
           id: "memora-sealed-memory",

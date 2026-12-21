@@ -12,6 +12,8 @@ const compact = { compact: 1, inset: 1, drop: 1, reveal: 0, radius: 27 };
 const legacyCompactWidth = 440;
 const productCompactAt = 88;
 const productExpandAt = 24;
+const homeExpandAt = 32;
+const homeCompactAt = 48;
 
 // Shape the width and height separately so interrupted morphs keep a continuous edge.
 const menuWidthCurve = "M0,0 C0.036,0 0.28,0 0.328,0.024 C0.429,0.076 0.461,0.221 0.566,0.542 C0.572,0.562 0.693,1 1,1";
@@ -58,8 +60,12 @@ export function useStorefrontMenu(pathname: string) {
     const geometry = { ...flat };
     const compactSize = { width: legacyCompactWidth };
     const widthMotion = { duration: .61, ease: CustomEase.create("", menuWidthCurve) };
+    const home = pathname === "/";
     const productDetail = isProductDetailPath(pathname);
-    const scrollWidthMotion = productDetail ? { duration: .28, ease: "power2.out" } : widthMotion;
+    const scrollWidthMotion = home ? { duration: .36, ease: "power2.out" }
+      : productDetail ? { duration: .28, ease: "power2.out" } : widthMotion;
+    const expandAt = home ? homeExpandAt : productDetail ? productExpandAt : 50;
+    const compactAt = home ? homeCompactAt : productDetail ? productCompactAt : 50;
     const links = panel.querySelectorAll("[data-nav-link]");
     const aside = panel.querySelectorAll("[data-nav-aside]");
     let viewportWidth = 0;
@@ -71,8 +77,9 @@ export function useStorefrontMenu(pathname: string) {
     let panelHeight = 0;
     let primaryWidth = 0;
     let primaryVisible = false;
+    let compactSettled = false;
     let primaryMinShell = 0;
-    let atTop = window.scrollY < (productDetail ? productCompactAt : 50);
+    let atTop = window.scrollY < compactAt;
     let wantedOpen = false;
     let menuEngaged = false;
     let scrollMotion: gsap.core.Tween | undefined;
@@ -95,6 +102,11 @@ export function useStorefrontMenu(pathname: string) {
         shell.toggleAttribute("data-primary-ready", fits);
       }
       const height = headerHeight - (headerHeight - compactHeight) * geometry.compact;
+      const settled = geometry.compact >= .999 && !menuEngaged;
+      if (compactSettled !== settled) {
+        compactSettled = settled;
+        shell.toggleAttribute("data-nav-settled", settled);
+      }
       shell.style.setProperty("--nav-drawn-height", height + "px");
       shell.style.setProperty("--nav-compact-progress", String(geometry.compact));
       shell.style.height = height + panelHeight * geometry.reveal + "px";
@@ -120,10 +132,11 @@ export function useStorefrontMenu(pathname: string) {
       // The action row cannot shrink and its gaps are independent of the morph.
       const maxWidth = width - gutter * 2;
       // Leave room for the inbox while session resolution can add it to the row.
-      const inboxAllowance = luminous && number("--nav-reserve-inbox") === 1 ? 44 + number("--nav-utility-gap") : 0;
+      const inboxAllowance = luminous && number("--nav-reserve-inbox") === 1
+        ? number("--nav-icon-target") + number("--nav-utility-gap") : 0;
       const desired = luminous
         ? Math.min(maxWidth, Math.ceil(actions.getBoundingClientRect().width + number("--nav-compact-symbol")
-          + number("--nav-brand-clearance") + 2 * number("--nav-compact-padding") + 2 + inboxAllowance))
+          + number("--nav-brand-clearance") + number("--nav-compact-start") + number("--nav-compact-end") + 2 + inboxAllowance))
         : Math.min(maxWidth, legacyCompactWidth);
       if (measuredWidth !== desired) {
         contentResize?.kill();
@@ -137,9 +150,12 @@ export function useStorefrontMenu(pathname: string) {
       }
       draw();
     };
-    Object.assign(geometry, atTop ? flat : compact);
+    const closedGeometry = () => atTop ? flat : { ...compact, radius: compactRadius };
+
+    Object.assign(geometry, closedGeometry());
     measure();
-    if (!atTop) { geometry.radius = compactRadius; draw(); }
+    Object.assign(geometry, closedGeometry());
+    draw();
     setAtTop(atTop);
     setPanelExpanded(false);
     setPanelReady(false);
@@ -162,10 +178,12 @@ export function useStorefrontMenu(pathname: string) {
     resize.observe(panel);
     resize.observe(primary);
     resize.observe(actions);
+    const sessionState = new MutationObserver(measure);
+    sessionState.observe(shell, { attributeFilter: ["data-nav-session-pending", "data-nav-signed-in"] });
 
     const moveClosed = contextSafe(() => {
       scrollMotion?.kill();
-      const next = atTop ? flat : { ...compact, radius: compactRadius };
+      const next = closedGeometry();
       if (reduced.matches) {
         Object.assign(geometry, next);
         draw();
@@ -179,8 +197,9 @@ export function useStorefrontMenu(pathname: string) {
       unlock();
       panel.style.visibility = "hidden";
       setPanelExpanded(false);
-      const next = atTop ? flat : { ...compact, radius: compactRadius };
+      const next = closedGeometry();
       if (geometry.compact !== next.compact || geometry.radius !== next.radius) moveClosed();
+      else draw();
     };
 
     // Keep one reversible sequence. Its starting frame follows the current scroll morph.
@@ -231,19 +250,18 @@ export function useStorefrontMenu(pathname: string) {
     });
 
     const updateAtTop = (scrollY: number) => {
-      const next = productDetail
-        ? scrollY <= productExpandAt || (atTop && scrollY < productCompactAt)
-        : scrollY < 50;
+      const next = scrollY <= expandAt || (atTop && scrollY < compactAt);
       if (next === atTop) return;
       atTop = next;
       setAtTop(next);
       if (!menuEngaged) moveClosed();
     };
-    const onProductScroll = () => updateAtTop(window.scrollY);
-    const unsubscribe = productDetail
+    const useDocumentScroll = home || productDetail;
+    const onDocumentScroll = () => updateAtTop(window.scrollY);
+    const unsubscribe = useDocumentScroll
       ? undefined
       : subscribeScroll(updateAtTop);
-    if (productDetail) window.addEventListener("scroll", onProductScroll, { passive: true });
+    if (useDocumentScroll) window.addEventListener("scroll", onDocumentScroll, { passive: true });
     const updateMotion = () => {
       if (!reduced.matches) return;
       if (menuEngaged) driveMenu.current?.(wantedOpen);
@@ -252,8 +270,9 @@ export function useStorefrontMenu(pathname: string) {
     reduced.addEventListener("change", updateMotion);
     return () => {
       unsubscribe?.();
-      if (productDetail) window.removeEventListener("scroll", onProductScroll);
+      if (useDocumentScroll) window.removeEventListener("scroll", onDocumentScroll);
       resize.disconnect();
+      sessionState.disconnect();
       contentResize?.kill();
       reduced.removeEventListener("change", updateMotion);
       driveMenu.current = null;
@@ -261,6 +280,7 @@ export function useStorefrontMenu(pathname: string) {
       unlock();
       panel.style.removeProperty("visibility");
       shell.removeAttribute("data-primary-ready");
+      shell.removeAttribute("data-nav-settled");
       for (const property of ["width", "height", "translate", "border-radius", "--nav-drawn-height", "--nav-compact-progress", "--nav-compact-width"]) {
         shell.style.removeProperty(property);
       }

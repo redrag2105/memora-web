@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { usePathname, useRouter } from "next/navigation";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { restorePageScroll, scrollToElement, scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
+import { ScrollTrigger } from "@/lib/gsap-setup";
 import { isProductDetailPath } from "@/lib/ui/storefront-navigation";
 
 type NavigationOptions = { replace?: boolean; scroll?: boolean; focusContent?: boolean; feedbackTimeout?: number;
@@ -101,7 +102,12 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
     const previous = previousPath.current;
     previousPath.current = pathname;
     if (previous !== pathname) {
-      if (historyPath.current !== pathname && keepScroll.current !== pathname && !window.location.hash) scrollToPageTop();
+      if (historyPath.current !== pathname && keepScroll.current !== pathname && !window.location.hash) {
+        scrollToPageTop();
+        // A refresh may still hold the departing chapter's scroll position.
+        ScrollTrigger.clearScrollMemory();
+        ScrollTrigger.update();
+      }
       historyPath.current = undefined;
       keepScroll.current = undefined;
     }

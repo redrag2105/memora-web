@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { chromium } from "@playwright/test";
+import { assemblyCues, assemblyScrollAt } from "../../components/showcase/assembly/assembly-score.ts";
 import { assemblyGeometry } from "./assembly-capture.mjs";
 import { sampleShowroom, showroomLayouts, showroomScore } from "../../components/showcase/showroom-score.ts";
 
@@ -58,10 +59,14 @@ async function pictureReadiness(page) {
   })));
 }
 
-const geometry = (page) => page.locator("#showroom").evaluate((section) => ({
-  start: section.getBoundingClientRect().top + window.scrollY,
-  travel: section.offsetHeight - innerHeight,
-}));
+const geometry = (page) => page.locator("#showroom").evaluate((section) => {
+  const overlap = Math.max(0, -parseFloat(getComputedStyle(section).marginTop));
+  return {
+    start: section.getBoundingClientRect().top + window.scrollY + overlap,
+    travel: section.offsetHeight - innerHeight - overlap,
+    overlap,
+  };
+});
 
 async function seek(page, { start, travel }, value, expected) {
   await page.evaluate((top) => scrollTo({ top, behavior: "instant" }), Math.round(start + travel * value));
@@ -82,6 +87,7 @@ function boxes() {
   const cards = Array.from(section.querySelectorAll("[data-showroom-exhibition]"));
   const columns = cards.map((card) => ({
     panel: bounds(card), artwork: bounds(card.querySelector("[data-showroom-art]")),
+    label: bounds(card.querySelector("[data-showroom-overview]")),
     modes: Array.from(card.querySelectorAll("[data-showroom-overview],[data-showroom-story],[data-showroom-rail]")).map((mode) => ({
       inert: mode.inert, opacity: getComputedStyle(mode).opacity, children: [...mode.querySelectorAll("h3, p, a, button > span:last-of-type")]
         .map(bounds),
@@ -98,9 +104,10 @@ async function viewportFit(viewport) {
     await page.locator("[data-showroom-journey]").waitFor();
     await pictureReadiness(page);
     const geo = await geometry(page);
-    assert(geo.travel / viewport.height > 2.5 && geo.travel / viewport.height < 3.2);
+    const totalTravel = (geo.travel + geo.overlap) / viewport.height;
+    assert(Math.abs(totalTravel - score.travel / 100) < .025);
     report.states = [];
-    for (const [value, beat] of [[.045, "overview"], ...score.holds.map(({ destination }, index) => [destination, String(index)])]) {
+    for (const [value, beat] of [[score.overview[0] / 2, "overview"], ...score.holds.map(({ destination }, index) => [destination, String(index)])]) {
       await seek(page, geo, value, beat);
       const measured = await page.evaluate(boxes);
       const inside = (box) => box.top >= measured.nav.bottom + 3 && box.bottom <= viewport.height && box.x >= 0 && box.right <= viewport.width + .1;
@@ -109,6 +116,10 @@ async function viewportFit(viewport) {
       assert.equal(measured.rootScrollbar, "none");
       for (const panel of measured.columns) {
         assert(inside(panel.panel));
+        if (beat === "overview") {
+          assert(Math.abs(panel.artwork.bottom - panel.label.top) < .8, "Each overview image ends at its own label");
+          assert(Math.abs(panel.label.bottom - panel.panel.bottom) < .8);
+        }
         const visible = panel.modes.find(({ inert }) => !inert);
         assert(visible && Number(visible.opacity) > .98);
         for (const box of visible.children) {
@@ -132,9 +143,9 @@ async function viewportFit(viewport) {
       await traces(page, image);
       report.states.push({ beat, ...measured, photo: before, image });
     }
-    await seek(page, geo, .055, "overview");
+    await seek(page, geo, score.overview[0] * .25, "overview");
     const first = await page.evaluate(boxes);
-    await seek(page, geo, .105, "overview");
+    await seek(page, geo, score.overview[0] * .75, "overview");
     const second = await page.evaluate(boxes);
     for (const [index, before] of first.columns.entries()) {
       const after = second.columns[index];
@@ -167,9 +178,9 @@ async function motion() {
     await page.evaluate((top) => scrollTo(0, top), assembly.start + .028 * assembly.travel);
     await page.locator("[data-assembly-live=true]").waitFor({ state: "attached", timeout: 45000 });
     const geo = await geometry(page);
-    await page.evaluate((top) => scrollTo(0, top), assembly.start + assembly.travel * .89);
+    await page.evaluate((top) => scrollTo(0, top), assembly.start + assembly.travel * assemblyScrollAt(assemblyCues["lid-lower"]));
     await page.mouse.move(1300, 590);
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 84; i++) {
       await page.mouse.wheel(0, 78);
       await page.waitForTimeout(110);
       if (await page.evaluate((end) => scrollY > end, geo.start + geo.travel + 300)) break;
@@ -184,9 +195,19 @@ async function motion() {
     }
     await page.waitForFunction(() => document.querySelector("#showroom").dataset.showroomBeat === "overview");
     await traces(page, "reverse-overview");
+    const overview = await page.evaluate(() => scrollY);
     await page.mouse.wheel(0, Math.ceil(geo.travel * 1.35));
+    await page.waitForFunction((start) => scrollY > start + 160, overview);
+    await page.waitForTimeout(950);
+    const afterPulse = await page.evaluate(() => scrollY);
+    assert(afterPulse - overview < 480, "One large wheel pulse stays inside the Gallery journey");
+    for (let i = 0; i < 32 && await page.evaluate((end) => scrollY < end, geo.start + geo.travel); i++) {
+      await page.mouse.wheel(0, 145);
+      await page.waitForTimeout(95);
+    }
     await page.waitForFunction(() => document.querySelector("#showroom").dataset.showroomProgress === "1.0000");
-    report.handoff = { galleryStart: geo.start, travel: geo.travel, atelierTop: await page.locator("#atelier").evaluate((node) => node.getBoundingClientRect().top) };
+    report.handoff = { galleryStart: geo.start, travel: geo.travel, wheelPulse: afterPulse - overview,
+      atelierTop: await page.locator("#atelier").evaluate((node) => node.getBoundingClientRect().top) };
   });
   await run("transition-frames", {}, async (page, report) => {
     await ready(page);
@@ -196,13 +217,20 @@ async function motion() {
     report.frames = [];
     const phases = [score.overview, ...score.holds.slice(0, -1).map((hold, i) => [hold.end, score.holds[i + 1].begin])];
     for (const [phase, [begin, end]] of phases.entries()) {
+      let previousLeadWidth = 0;
       for (let step = 0; step <= 10; step++) {
         const progress = begin + (end - begin) * step / 10;
         await seek(page, geo, progress);
         const measured = await page.evaluate(boxes);
         assert.equal(measured.overflow, 0);
         assert(measured.columns.every(({ panel }) => panel.right <= desktop.width));
-        for (const [index, { panel }] of measured.columns.entries()) {
+        if (phase === 0) {
+          const leadWidth = measured.columns[0].panel.width;
+          assert(leadWidth - previousLeadWidth > 1, "The lead panel must keep moving during the split and rise");
+          previousLeadWidth = leadWidth;
+        }
+        for (const [index, { panel, artwork }] of measured.columns.entries()) {
+          if (phase === 0) assert(artwork.bottom <= panel.bottom + .8, "Overview artwork stays inside its panel through the morph");
           for (const { panel: other } of measured.columns.slice(index + 1)) {
             assert(panel.right <= other.x + .8 || other.right <= panel.x + .8 ||
               panel.bottom <= other.top + .8 || other.bottom <= panel.top + .8);
@@ -216,10 +244,12 @@ async function motion() {
     await seek(page, geo, score.holds[2].destination, "2");
     await page.locator("#showroom [data-showroom-story]:not([inert]) a").click();
     await page.waitForURL("**/collection/rose-memory");
+    await page.locator("[data-collection-salon]").waitFor();
     if (await page.evaluate(() => typeof window.memoraReadScroll === "function")) {
       await page.waitForFunction(() => !window.memoraReadScroll(true).triggers.includes("memora-gallery-journey"));
       report.cleanup = true;
     }
+    assert(await page.evaluate(() => scrollY) <= 2, "Explore Roseraie starts the destination at the top");
     await page.goBack();
     await page.waitForURL("**/#showroom");
     await page.locator("[data-showroom-gallery]").waitFor();
@@ -309,7 +339,7 @@ async function assetFallback() {
     await page.waitForFunction(() => document.querySelectorAll("[data-showroom-image] source").length === 0);
     await fail("fallback");
     await page.waitForFunction(() => document.querySelectorAll("[data-showroom-image] img").length === 0);
-    await seek(page, await geometry(page), .055, "overview");
+    await seek(page, await geometry(page), score.overview[0] / 2, "overview");
     assert.equal(await page.locator("#showroom canvas").count(), 0);
     await traces(page, "image-error");
     report.aborted = blocked.length;

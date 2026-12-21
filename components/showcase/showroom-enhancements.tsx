@@ -7,7 +7,7 @@ import { StorefrontLink } from "@/components/ui/storefront-link";
 import { scrollToUserPosition } from "@/components/landing/lenis-scroll-bridge";
 import { CustomEase, gsap, requestScrollRefresh, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
 import type { PublishedExhibition } from "@/server/catalog/published-showroom";
-import { sampleShowroom, showroomLayer, showroomLayouts, showroomScore } from "./showroom-score";
+import { openShowroomOverview, sampleShowroom, showroomGeometry, showroomLayer, showroomLayouts, showroomScore } from "./showroom-score";
 import styles from "./showroom.module.css";
 
 const immersive = "(min-width: 64em) and (min-height: 40em) and (prefers-reduced-motion: no-preference)";
@@ -77,6 +77,7 @@ export function ShowroomJourney() {
     if (!gallery || !section || !headingLink) return;
     const exhibits = Array.from(gallery.querySelectorAll<HTMLElement>("[data-showroom-exhibition]")).map((node) => ({
       node,
+      artwork: node.querySelector<HTMLElement>("[data-showroom-image]")!,
       overview: node.querySelector<HTMLElement>("[data-showroom-overview]")!,
       story: node.querySelector<HTMLElement>("[data-showroom-story]")!,
       rail: node.querySelector<HTMLButtonElement>("[data-showroom-rail]")!,
@@ -88,7 +89,9 @@ export function ShowroomJourney() {
       const score = showroomScore(count);
       section.style.setProperty("--journey-run", `${score.travel}svh`);
       section.dataset.showroomJourney = "";
-      let gap = parseFloat(getComputedStyle(gallery).columnGap);
+      const galleryStyle = getComputedStyle(gallery);
+      const labelHeight = parseFloat(galleryStyle.getPropertyValue("--overview-label-height"));
+      let gap = parseFloat(galleryStyle.columnGap);
       let width = gallery.clientWidth, height = gallery.clientHeight;
       let layouts = showroomLayouts(count, width, height, gap);
       let previous = -1;
@@ -112,33 +115,30 @@ export function ShowroomJourney() {
       function sequential(progress: number) {
         const { from, to, local, layout } = sampleShowroom(progress, score);
         const settled = from === to;
+        const opening = from === -1 && to === 0 && count === 3
+          ? openShowroomOverview(layouts[0], layouts[1], width, gap, local)
+          : undefined;
+        const fade = (start: number, end: number) => showroomGeometry((local - start) / (end - start));
         const panels = exhibits.map((_, index): PanelFrame => {
-          let a = layouts[from + 1][index];
-          let b = layouts[to + 1][index];
-          let geometry = layout;
-          if (from === -1 && to === 0 && count === 3) {
-            // The two smaller bays separate sideways before growing to full height.
-            const width = (layouts[0][1].width - gap) / 2;
-            const midway = index ? { ...a, width, x: a.x + (index === 2 ? width + gap : 0) } : a;
-            if (local < .45) { b = midway; geometry = showroomLayer(local, 0, .45); }
-            else { a = midway; geometry = showroomLayer(local, .45, 1); }
-          }
-          const overview = settled ? Number(to < 0) : from < 0 ? 1 - showroomLayer(local, .08, .38) : 0;
-          const story = settled ? Number(index === to) : index === from ? 1 - showroomLayer(local, .10, .31)
-            : index === to ? showroomLayer(local, .57, .93) : 0;
+          const a = layouts[from + 1][index];
+          const b = layouts[to + 1][index];
+          const overview = settled ? Number(to < 0) : from < 0 ? 1 - fade(.04, .55) : 0;
+          const story = settled ? Number(index === to) : index === from ? 1 - fade(.02, .50)
+            : index === to ? fade(.43, .97) : 0;
           const rail = settled ? Number(to >= 0 && index !== to) : index === to
-            ? (from < 0 ? 0 : 1 - showroomLayer(local, .02, .28))
-            : from < 0 || index === from ? showroomLayer(local, .57, .91) : 1;
+            ? (from < 0 ? 0 : 1 - fade(.02, .56))
+            : from < 0 || index === from ? fade(.46, .96) : 1;
           const art = settled ? Number(to < 0 || index === to) : index === to
-            ? (from < 0 ? 1 : showroomLayer(local, .22, .66))
-            : (from < 0 || index === from ? 1 - showroomLayer(local, .24, .77) : 0);
-          const width = mix(a.width, b.width, geometry), height = mix(a.height, b.height, geometry);
+            ? (from < 0 ? 1 : fade(.12, .84))
+            : (from < 0 || index === from ? 1 - fade(.16, .87) : 0);
+          const rect = opening?.[index] ?? { x: mix(a.x, b.x, layout), y: mix(a.y, b.y, layout),
+            width: mix(a.width, b.width, layout), height: mix(a.height, b.height, layout) };
           const desktopActiveWidth = layouts[to + 1][Math.max(0, to)].width * .49;
           const artWidth = from < 0 ? mix(layouts[0][index].width, desktopActiveWidth, settled ? 0 : layout)
             : desktopActiveWidth;
-          const artHeight = from < 0 ? height - (1 - layout * Number(to >= 0)) * 70 : height;
-          return { x: mix(a.x, b.x, geometry), y: mix(a.y, b.y, geometry), width, height,
-            artWidth, artHeight, storyWidth: desktopActiveWidth, overview, story, rail, art };
+          const labelSpace = from < 0 ? mix(labelHeight, 0, to < 0 ? 0 : layout) : 0;
+          const artHeight = Math.max(0, rect.height - labelSpace);
+          return { ...rect, artWidth, artHeight, storyWidth: desktopActiveWidth, overview, story, rail, art };
         });
         return { panels, hold: settled ? to : undefined };
       }
@@ -146,6 +146,11 @@ export function ShowroomJourney() {
       function render(progress: number) {
         if (progress === previous) return;
         previous = progress;
+        // Let the artwork keep moving during reading holds without resizing the panel.
+        const scale = (1 + progress * .115).toFixed(4);
+        for (const { artwork } of exhibits) {
+          if (artwork.style.scale !== scale) artwork.style.scale = scale;
+        }
         let panels: PanelFrame[];
         let hold: number | undefined;
         if (direct) {
@@ -283,8 +288,9 @@ export function ShowroomJourney() {
         delete section.dataset.showroomBeat;
         delete section.dataset.showroomProgress;
         section.style.removeProperty("--journey-run");
-        for (const { node, overview, story, rail } of exhibits) {
+        for (const { node, artwork, overview, story, rail } of exhibits) {
           node.removeAttribute("style");
+          artwork.style.removeProperty("scale");
           toggle(overview, false);
           toggle(story, true);
           toggle(rail, false);

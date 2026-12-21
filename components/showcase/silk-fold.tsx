@@ -1,3 +1,5 @@
+import { createScrollPace } from "./scroll-pace";
+
 export function SilkFold() {
   return (
     <svg data-curtain-fabric viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" focusable="false">
@@ -45,6 +47,7 @@ export function SilkFold() {
 
 const crossSection = [0, 145, 330, 505, 688, 860, 1000];
 const drape = [.43, .72, .95, 1.04, .83, .6, .47];
+const curtainTravel = createScrollPace([[0, 0], [.12, .035], [.32, .20], [.66, .64], [.89, .91], [1, 1]]);
 const smooth = (t: number) => {
   const u = Math.max(0, Math.min(1, t));
   return u * u * (3 - 2 * u);
@@ -72,8 +75,7 @@ function ribbon(top: number[], bottom: number[]) {
 export type SilkMotion = { tension: number; hem: number };
 
 export function foldGeometry(progress: number, height: number, narrow: boolean, motion: SilkMotion = { tension: 0, hem: 0 }) {
-  const travel = .16 * smooth(progress / .35) +
-    .71 * smooth((progress - .12) / .71) + .13 * smooth((progress - .73) / .235);
+  const travel = curtainTravel(progress);
   const wave = smooth(progress / .22) * (1 - smooth((progress - .63) / .34));
   const foldDepth = wave * (narrow ? 34 : 72) / height * 1000;
   const boundary = 1000 * (1 - travel);
@@ -94,9 +96,12 @@ export function foldGeometry(progress: number, height: number, narrow: boolean, 
   const hem = lower.map((y, index) => y - foldDepth * (.09 + .15 * drape[index] + .04 * motion.hem));
   const highlight = upper.map((y, index) => y + (lower[index] - y) *
     (.35 + .11 * waveAt(crossSection[index] / 1000, -1.3) + .05 * motion.tension));
+  // Keep a little campaign artwork under the cloth while its leading edge fades in.
+  const backing = upper.map((y) => y + foldDepth * .16);
   return {
     travel, foldDepth, safeEdge: Math.min(...upper) / 1000,
-    clip: "M0 0H1000V" + upper[upper.length - 1] + contour(upper, true) + "Z",
+    backingEdge: Math.min(1, (Math.max(...backing) + foldDepth * .14) / 1000),
+    clip: "M0 0H1000V" + backing[backing.length - 1] + contour(backing, true) + "Z",
     cloth: ribbon(upper, lower),
     shadow: ribbon(upper, shadow),
     hem: ribbon(hem, lower),

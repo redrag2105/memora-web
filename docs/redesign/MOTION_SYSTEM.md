@@ -13,9 +13,9 @@ Movement gives a piece of jewelry weight, shows a change of state or confirms an
 
 `lib/motion.ts` decides the active policy. `MarketingScrollProvider` in the root layout owns Lenis setup and teardown. Lenis writes to the real document scroller. GSAP subscribes through its native ScrollTrigger integration. One GSAP ticker advances the Lenis instance. Overlay content, nested scrollers and product canvases declare local input ownership. Reduced motion disables Lenis and hands scroll to the document. Use a single measurement refresh when the route or motion policy changes.
 
-Next and the browser retain history placement. Link actions begin navigation immediately. Same-page hashes preserve URL and useful focus, then use the shared anchor bridge. A homepage reload clears the section hash and starts at the campaign. Opening a direct section URL and using browser history keep their normal placement.
+New route entries reset the document and ScrollTrigger's temporary measurement position before the next refresh. Next and the browser retain history placement. Link actions begin navigation immediately. Same-page hashes preserve URL and useful focus, then use the shared anchor bridge. A homepage reload clears the section hash and starts at the campaign. Opening a direct section URL and using browser history keep their normal placement.
 
-Home and discovery use lerp `.10` and wheel multiplier `.90` for wheel input. Home's silk follows document position directly, with local tension and hem follow preserving the fabric response. Assembly uses .52 s scrub and keeps its pose easing and authored rests. The browser comparison selected the responsive document input after small deltas reached the first visible frame faster and settled sooner. Lenis wheel input stays lerp-only in production. [Profile measurements](QA_REPORT.md)
+Home uses lerp `.085` and wheel multiplier `.90`. It softens wheel deltas above 110 px before Lenis applies the multiplier. Discovery keeps lerp `.10` and multiplier `.90`. Home's silk follows document position directly, with local tension and hem follow preserving the fabric response. Assembly uses a .28 s scrub. Lenis wheel input stays lerp-only in production.
 
 User-initiated anchor and exhibit navigation use the scroll bridge with an explicit easing and a bounded duration. Wheel, pointer and navigation input can cancel the programmatic movement. Immediate restoration and initial geometry correction remain separate. Reference-counted dialog locks tolerate repeated release and lock the document root to preserve sticky stage geometry. The route provider and showcase geometry changes coalesce explicit global refresh requests onto one animation frame.
 
@@ -35,13 +35,13 @@ The Luminous shell interpolates its header between 64 and 52 px, its radius betw
 
 ## V8 showcase choreography
 
-The curtain samples primary scroll once per GSAP tick. The opening blends from its current transform into the canonical pose when scroll takes over. Tension and trailing hem settle at different rates, with bounded movement from velocity. An idle curtain resolves back to the same geometry at any scroll position.
+The curtain samples primary scroll once per GSAP tick. The opening blends from its current transform into the canonical pose when scroll takes over. After that, the curtain travels slowly while the fold forms, gathers speed across the center and meets the stage on one continuous curve. Tension and trailing hem settle at different rates, with bounded movement from velocity. An idle curtain resolves back to the same geometry at any scroll position.
 
-The assembly scrubs one scalar through eleven moves in `assembly-score.ts`. Each move uses an eased onset, a glide and a longer settle (32% / 24% / 44%). The fingerprint and recording samples each have a short hold before transfer. The finished Signet, finished Bar and paired composition each have a stable pose and camera. The camera takes its look direction and framing from pose rather than raw scroll, so the product and camera settle together. A note's rule, title and copy share one amount with an 11 px entrance and 8 px exit. Later changes of dock travel over 720 ms. Demand rendering skips resting frames when the pose and overlays are stable, and the van carries its remaining momentum into the Gallery handoff.
+The assembly maps scroll to physical poses through the marks in `assembly-score.ts`. Neighbouring beats share velocity at their boundary. The 700 svh desktop and 600 svh narrow runways give the finished engravings time to read and give the packing actions separate distances. The van rolls in, opens its doors, receives the raised box and closes the doors at a deliberate pace. The departure gets the fast accent. Notes and sample traces follow their pose cues, as do gemstone contact, ring placement and cargo clearance. A note's rule, title and copy share one amount with an 11 px entrance and 8 px exit. Later changes of dock travel over 720 ms. Demand rendering stops when scroll and overlays settle.
 
 The enclosing scroll measures the actual Gallery entry. Its clip uses the structural scroll position, while the product remains on the eased score until the stage reaches its sticky boundary. At release the score reaches its terminal pose, one final frame invalidates the Canvas, and the real Gallery leaves its temporary inert state. Scrolling upward restores the same state in reverse. [Measured geometry and transitions](QA_REPORT.md)
 
-Chapter III uses the assembly's single structural clip through the `.913`–`.988` window. The road edge clears most of the overlap during the middle of that window, giving the heading and artwork time to appear within the same plane. The art stays stable on hover, focus and native scroll. The root document and the full-page route loading cover hide their scrollbar indicators through CSS. Horizontal rails, local panel controls and the document's native scroll behavior keep their own affordances.
+Chapter III uses the assembly's structural clip from the van's departure cue at `.948` to the release at `.988`. The cargo and closed doors remain in view before Gallery starts to rise. The road edge follows one easing curve over that window. The root document and the full-page route loading cover hide their scrollbar indicators through CSS. Horizontal rails, local panel controls and the document's native scroll behavior keep their own affordances.
 
 ## Gallery of Identities · Scroll journey
 
@@ -49,20 +49,22 @@ The gallery has a single native sticky viewport and one scoped ScrollTrigger. As
 
 | Three-exhibit score | Normalized travel |
 | --- | --- |
-| Overview hold | 0–12% |
-| Architecture opens into Aurelia | 12–25% |
-| Aurelia hold | 25–39% |
-| Nocturne opens | 39–52% |
-| Nocturne hold | 52–66% |
-| Roseraie opens | 66–80% |
-| Roseraie hold | 80–94% |
-| Natural release | 94–100% |
+| Overview hold | 0–3.5% |
+| Architecture opens into Aurelia | 3.5–28.5% |
+| Aurelia hold | 28.5–36.9% |
+| Nocturne opens | 36.9–59.1% |
+| Nocturne hold | 59.1–67.4% |
+| Roseraie opens | 67.4–89.6% |
+| Roseraie hold | 89.6–98% |
+| Natural release | 98–100% |
 
-Three exhibits use 277 svh of vertical travel. The score adapts to the count from the published catalog. ScrollTrigger samples the existing document scroller and Lenis continues as the wheel owner. Manual scrolling interpolates measured rectangles with a bounded quintic curve and passes through the authored holds. On rail activation the same renderer takes the currently painted rectangles to the target hold. Lenis supplies the progress and uses the target's original document position. Adjacent and distant selections use 760 ms and 840 ms with the curve `M0,0 C.22,.04 .12,1 1,1`. The panel aperture crops stable artwork, and the editorial content fades as a group gated by the available width. A wheel or keyboard interruption blends the painted geometry back to the document score. Resize cancels the old destination and recomputes the geometry. Focus moves into the story only after the requested hold settles.
+Three exhibits use 252 svh of vertical travel including the Assembly overlap. The score adapts to the count from the published catalog. ScrollTrigger samples the existing document scroller and Lenis continues as the wheel owner. Manual scrolling interpolates measured rectangles with a bounded cubic curve. In the opening, the featured panel grows throughout while the stacked panels make space to separate and rise. Each overview picture ends at its panel label and stays clipped to its panel as that panel moves. Artwork scales gently inside its crop during reading holds. On rail activation the same renderer takes the currently painted rectangles to the target hold. Lenis supplies the progress and uses the target's original document position. Adjacent and distant selections use 760 ms and 840 ms with the curve `M0,0 C.22,.04 .12,1 1,1`. Editorial content fades as a group gated by the available width. A wheel or keyboard interruption blends the painted geometry back to the document score. Resize cancels the old destination and recomputes the geometry. Focus moves into the story only after the requested hold settles.
 
 Direct navigation computes the destination rectangles once per selection and reuses them throughout the move. The renderer only publishes changed panel properties. A refresh leaves an in-flight selection active when the measured gallery dimensions and trigger range are unchanged. A rejected scroll request releases the direct selection through the existing 320 ms recovery.
 
 The immersive stage starts at `64em` wide and `40em` high for visitors who allow motion. Other sizes and reduced motion see the same stories in normal flow. Only the currently accessible label, rail or story receives focus. [Verification](QA_REPORT.md)
+
+Digital Memory uses 105 svh of pinned travel on eligible desktop viewports. The seal starts lifting while the envelope settles. Continuous pacing gives the flap, poster lift, rotation and final spread their own visible distance. Mobile opens the envelope on tap.
 
 ## Tokens
 
@@ -113,7 +115,7 @@ The Gallery releases into the Atelier in document flow. One scoped entrance reve
 
 The material radio updates immediately. The 660 ms sweep moves a reflection across the metal, blends color and roughness and settles the small turn back to the chosen view. A new choice starts from the current surface and stops the previous tween. Mouse drag and two rotation buttons share a bounded view angle. Wheel and vertical touch remain available for page scroll.
 
-The scene mounts near the viewport, renders on demand and releases its owned scene on exit or document hide. The matched posters support reduced motion and failed live rendering while retaining the catalog controls and Studio link.
+The scene mounts near the viewport, renders on demand and releases its owned scene on exit or document hide. The matched posters support reduced motion and failed live rendering while retaining the catalog controls and Studio link. With motion enabled, the Assembly retains its scroll timeline through a renderer failure. Its neighbouring stills blend by pose during loading and after the one automatic retry.
 ## Chapter IV refinement · The Personal Atelier
 
 One demand-rendered canvas owns the prepared model. Form changes keep the current ring visible until the target loads, then seat the new silhouette in the same camera. Metal blends its PBR response under a short light sweep. Gemstones hold their seat while a facet light peaks and settles. Sample engravings reveal through the shared UV relief shader.

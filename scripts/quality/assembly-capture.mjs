@@ -1,34 +1,35 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { rename } from "node:fs/promises";
+import { assemblyCues, assemblyScrollAt, sampleAssemblyPose } from "../../components/showcase/assembly/assembly-score.ts";
 
 const chapter = "[data-curtain-incoming]";
 const live = chapter + "[data-assembly-live=true]";
-// Scroll positions follow the beats in assembly-score.ts. Named holds sit inside the rest between beats.
+// Readable checkpoints follow the physical poses as scroll timing evolves.
 const samples = [
-  ["foundation", .035, "blank"],
-  ["stone-standing", .100],
-  ["stone-contact", .144, "stone"],
-  ["fingerprint-transfer", .296],
-  ["fingerprint-macro", .355, "fingerprint"],
-  ["soundwave-transfer", .520],
-  ["soundwave-macro", .572, "soundwave"],
-  ["finished-pair", .660, "finished-pair"],
-  ["seated-ring", .771],
-  ["branded-box", .812, "latch"],
-  ["cargo-approach", .885],
-  ["loaded-cargo", .915, "cargo"],
-  ["departure", .959],
-  ["showroom", 1.075],
-];
+  ["foundation", .048, "blank"],
+  ["stone-standing", .176],
+  ["stone-contact", assemblyCues["stone-seat"] + .002, "stone"],
+  ["fingerprint-transfer", .411],
+  ["fingerprint-macro", .458, "fingerprint"],
+  ["soundwave-transfer", .55],
+  ["soundwave-macro", .592, "soundwave"],
+  ["finished-pair", .665, "finished-pair"],
+  ["seated-ring", assemblyCues["ring-placement"] + .004],
+  ["branded-box", assemblyCues["box-close"] + .004, "latch"],
+  ["cargo-approach", .876],
+  ["loaded-cargo", .901, "cargo"],
+  ["departure", .94],
+].map(([name, pose, note]) => [name, assemblyScrollAt(pose), note]).concat([["showroom", 1.075]]);
 
 export function assemblyGeometry(page) {
   return page.evaluate(() => {
     const anchor = document.querySelector("#capabilities");
     const scene = anchor.parentElement;
     const chapter = scene.querySelector("[data-curtain-incoming]");
-    const start = anchor.offsetTop - (scene.hasAttribute("data-curtain-active") ? parseFloat(getComputedStyle(anchor).scrollMarginTop) : 0);
-    const runway = scene.offsetHeight - chapter.offsetHeight - start;
+    const localStart = anchor.offsetTop - (scene.hasAttribute("data-curtain-active") ? parseFloat(getComputedStyle(anchor).scrollMarginTop) : 0);
+    const start = scene.getBoundingClientRect().top + scrollY + localStart;
+    const runway = scene.offsetHeight - chapter.offsetHeight - localStart;
     return { start, runway, travel: runway / .988 };
   });
 }
@@ -89,11 +90,12 @@ export async function captureAssembly(page, viewport, base, output) {
     // The renderer takes over at the foundation, after the curtain has released (see capture-v8 `ready`).
     await page.evaluate((y) => scrollTo(0, y), Math.round(coords.start + coords.travel * .028));
     await page.locator(live).waitFor({ state: "attached", timeout: 34000 });
-    assert.equal((await read(page)).progress, 0);
+    await seek(page, coords, .028);
+    assert(Math.abs((await read(page)).progress - sampleAssemblyPose(.028)) < .004);
     assert.equal(await page.locator(chapter + " canvas").count(), 1);
     const detailed = (width === 1440 || width === 390);
     if (!detailed) {
-      await seek(page, coords, .355);
+      await seek(page, coords, assemblyScrollAt(.458));
       await capture("fingerprint-macro");
       return result;
     }
@@ -110,12 +112,9 @@ export async function captureAssembly(page, viewport, base, output) {
       await capture(name);
     }
     result.poses = rows;
-    await seek(page, coords, .152);
-    assert.equal((await read(page)).progress, rows["stone-contact"].progress);
-    await seek(page, coords, .384);
-    assert.equal((await read(page)).progress, rows["fingerprint-macro"].progress);
-    await seek(page, coords, .773);
-    assert.equal((await read(page)).progress, rows["seated-ring"].progress);
+    await seek(page, coords, assemblyScrollAt(.469));
+    const readingPose = (await read(page)).progress;
+    assert(readingPose > rows["fingerprint-macro"].progress && readingPose < .474);
     if (rows["stone-contact"].metrics) {
       assert(rows["stone-standing"].metrics.stoneLift > 0);
       assert(Math.abs(rows["stone-contact"].metrics.stoneLift) < .001);
@@ -140,7 +139,7 @@ export async function captureAssembly(page, viewport, base, output) {
       const top = document.querySelector("[data-showroom-stage]").getBoundingClientRect().top;
       return top >= -2 && top < 180;
     });
-    result.checks.push("Gear and model ready, stable holds, contact and reverse poses, showroom entry, hard reload and direct link");
+    result.checks.push("Gear and model ready, continuous reading beat, contact and reverse poses, showroom entry, hard reload and direct link");
   } catch (error) {
     result.error = error.stack;
   }

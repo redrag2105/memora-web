@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { chromium } from "@playwright/test";
 import sharp from "sharp";
-import { assemblyBeats, assemblyCues, sampleAssemblyPose, showroomRevealProgress } from "../../components/showcase/assembly/assembly-score.ts";
+import { assemblyCues, assemblyPace, assemblyScrollAt, sampleAssemblyPose } from "../../components/showcase/assembly/assembly-score.ts";
 import { cargoClearances } from "../../components/showcase/assembly/assembly-blocking.ts";
 import { assemblyGeometry, recordAssembly } from "./assembly-capture.mjs";
 import { captureCurtain, recordCurtain } from "./curtain-capture.mjs";
@@ -56,7 +56,7 @@ async function seek(page, geometry, scroll) {
 
 async function ready(page, record = false) {
   await page.addInitScript(() => { window.memoraAssemblyInspect = true; });
-  await page.goto(base.href);
+  await page.goto(base.href, { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.locator("[data-assembly-active]").waitFor({ state: "attached" });
   const geometry = await assemblyGeometry(page);
   await page.evaluate((top) => scrollTo(0, top), geometry.start + geometry.travel * .028);
@@ -66,12 +66,12 @@ async function ready(page, record = false) {
 }
 
 const keyframes = [
-  ["foundation", .035], ["stone-alignment", .121], ["stone-descent", .143], ["stone-contact", .186],
-  ["fingerprint-transfer", .294], ["fingerprint-macro", .335], ["soundwave-transfer", .412], ["finished-pair", .493],
-  ["ring-insertion", .584], ["open-box", .625], ["lid-sweep", .663], ["closed-box", .707],
-  ["vehicle-arrival", .763], ["door-open", .85], ["cargo-lift", .862], ["cargo-crossing", .872], ["cargo-loaded", .885],
-  ["door-closure", .935], ["vehicle-departure", .952], ["vehicle-clear", showroomRevealProgress], ["gallery-arrival", 1.055],
-];
+  ["foundation", .048], ["stone-alignment", .158], ["stone-descent", .217], ["stone-contact", assemblyCues["stone-seat"] + .002],
+  ["fingerprint-transfer", .411], ["fingerprint-macro", .46], ["soundwave-transfer", .555], ["finished-pair", .663],
+  ["ring-insertion", .735], ["open-box", assemblyCues["ring-placement"] + .002], ["lid-sweep", .787], ["closed-box", .813],
+  ["vehicle-arrival", .841], ["door-open", .867], ["cargo-lift", .874], ["cargo-crossing", .885], ["cargo-loaded", .899],
+  ["door-closure", .915], ["vehicle-departure", .943], ["vehicle-clear", .974],
+].map(([name, pose]) => [name, assemblyScrollAt(pose)]).concat([["gallery-arrival", 1.055]]);
 
 async function stage(page, viewport) {
   const geometry = await ready(page);
@@ -95,7 +95,7 @@ async function stage(page, viewport) {
   const key = (name) => samples.find((row) => row.name === name).state;
   assert(key("stone-descent").stoneLift > 0);
   assert(Math.abs(key("stone-contact").stoneLift) < .003);
-  assert(Math.abs(key("open-box").pose - assemblyCues["ring-placement"]) < .001);
+  assert(key("open-box").pose > assemblyCues["ring-placement"] && key("open-box").pose < assemblyCues["ring-placement"] + .004);
   assert(Math.abs(key("open-box").contactGap) < .002);
   assert.equal(key("open-box").boxScale, 1);
   assert.equal(key("closed-box").boxScale, 1);
@@ -105,8 +105,11 @@ async function stage(page, viewport) {
   assert(key("cargo-loaded").cargo > .99);
   assert(Math.abs(key("door-closure").doorAngle) < .05);
   assert.equal(key("vehicle-clear").vanVisible, false);
+  for (const { entry, state } of samples) {
+    if (state.pose <= assemblyCues["door-closed"]) assert.equal(entry, 0, "Keep the cargo sequence visible until departure");
+  }
   assert(samples.every(({ state }) => state.geometryClearance.doorClear && state.geometryClearance.passageClear));
-  await seek(page, geometry, .625);
+  await seek(page, geometry, keyframes.find(([name]) => name === "open-box")[1]);
   const reverse = JSON.parse(await page.locator(live + " canvas").getAttribute("data-assembly-inspection"));
   assert.equal(reverse.boxScale, key("open-box").boxScale);
   assert(Math.abs(reverse.lidAngle - key("open-box").lidAngle) < .002);
@@ -167,6 +170,47 @@ async function fallbacks(page) {
   return { shortViewport: true, reducedMotion: true, noWebGL: true, hashPosition, reload: 0 };
 }
 
+async function previewRecovery(page, permanentFailure) {
+  await page.addInitScript(() => {
+    window.memoraAssemblyInspect = true;
+    sessionStorage.setItem("memora:home-opening:v1", "seen");
+  });
+  let attempts = 0;
+  await page.route((url) => url.pathname === "/api/catalog/studio" && url.searchParams.has("ring") &&
+    !url.searchParams.has("part"), (route) => {
+    attempts++;
+    return permanentFailure || attempts <= 2
+      ? route.fulfill({ status: 503, json: { message: "Test preview outage" } }) : route.continue();
+  });
+  await page.goto(new URL("#capabilities", base).href, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.locator("[data-assembly-active]").waitFor({ state: "attached" });
+  const geometry = await assemblyGeometry(page);
+  await seek(page, geometry, .046);
+  await expectPreviewRequests();
+  if (permanentFailure) {
+    const frames = [];
+    for (const scroll of [.046, .052, .046]) {
+      await seek(page, geometry, scroll);
+      frames.push(await page.locator('[data-curtain-incoming] [style*="stone.webp"]').evaluate((node) =>
+        Number(getComputedStyle(node).opacity)));
+    }
+    assert(frames[0] > 0 && frames[1] > frames[0] && frames[1] < 1);
+    assert(Math.abs(frames[0] - frames[2]) < .1);
+    assert.equal(await page.locator("[data-assembly-active]").count(), 1);
+    assert.equal(await page.locator("[data-curtain-incoming] canvas").count(), 0);
+    return { attempts, frames };
+  }
+  await page.locator(live + " canvas[data-assembly-inspection]").waitFor({ state: "attached", timeout: 35000 });
+  await seek(page, geometry, .61);
+  assert(await page.locator(live).evaluate((node) => Number(node.dataset.assemblyProgress)) > .6);
+  return { attempts, live: true };
+
+  async function expectPreviewRequests() {
+    for (let step = 0; attempts < 4 && step < 80; step++) await page.waitForTimeout(100);
+    assert.equal(attempts, 4, "The two published rings load again once");
+  }
+}
+
 async function posters(page, viewport) {
   const geometry = await ready(page, true);
   await seek(page, geometry, .008);
@@ -182,29 +226,39 @@ async function posters(page, viewport) {
 
 function verifyScore() {
   let previous = 0;
-  for (let i = 0; i <= 1024; i++) {
+  const speeds = [];
+  for (let i = 1; i <= 1024; i++) {
     const scroll = i / 1024;
     const current = sampleAssemblyPose(scroll);
     assert(current >= previous && current >= 0 && current <= 1);
+    speeds.push((current - previous) * 1024);
     previous = current;
   }
-  for (const { from, to, pose } of assemblyBeats) {
-    assert(Math.abs(sampleAssemblyPose(to) - pose) < 1e-9);
-    for (const scroll of [from, to]) {
-      if (scroll <= 0 || scroll >= 1) continue;
-      const delta = .00001, current = sampleAssemblyPose(scroll);
-      const before = (current - sampleAssemblyPose(scroll - delta)) / delta;
-      const after = (sampleAssemblyPose(scroll + delta) - current) / delta;
-      assert(Math.abs(before - after) < .05);
-    }
+  const minimum = Math.min(...speeds), maximum = Math.max(...speeds);
+  assert(minimum > .15 && maximum < 2.3, "Equal scroll steps must advance the pose without a stall or a speed spike");
+  for (const [scroll, pose] of assemblyPace) {
+    assert(Math.abs(sampleAssemblyPose(scroll) - pose) < 1e-9);
+    if (scroll <= 0 || scroll >= 1) continue;
+    const delta = .00001;
+    const before = (pose - sampleAssemblyPose(scroll - delta)) / delta;
+    const after = (sampleAssemblyPose(scroll + delta) - pose) / delta;
+    assert(Math.abs(before - after) < .05);
   }
   const cargo = cargoClearances();
   assert(cargo.side > 0 && cargo.top > 0 && cargo.front > 0 && cargo.rear > 0 && cargo.doorClear && cargo.passageClear);
+  const travelFor = (from, to) => assemblyScrollAt(assemblyCues[to]) - assemblyScrollAt(assemblyCues[from]);
+  const departure = travelFor("vehicle-depart", "vehicle-clear");
+  for (const [from, to] of [
+    ["lid-lower", "box-close"], ["vehicle-enter", "vehicle-stop"], ["vehicle-stop", "door-open"],
+    ["door-open", "cargo-dock"], ["cargo-lift", "cargo-level"], ["cargo-level", "cargo-loaded"], ["door-close", "door-closed"],
+  ]) {
+    assert(travelFor(from, to) > departure * 1.15, `Give ${from} to ${to} more scroll than departure`);
+  }
   const curves = Array.from({ length: 401 }, (_, i) => {
     const progress = i / 400, pose = sampleAssemblyPose(progress);
     return { progress, pose, velocity: i ? (pose - sampleAssemblyPose((i - 1) / 400)) * 400 : 0 };
   });
-  return { cargo, curves };
+  return { cargo, curves, speed: { minimum, maximum } };
 }
 
 try {
@@ -223,6 +277,10 @@ try {
   if (action === "all" || action === "interruptions") {
     await inspect("opening-interruptions", desktop, opening);
     await inspect("fallbacks-and-reload", desktop, fallbacks);
+  }
+  if (action === "all" || action === "recovery") {
+    await inspect("persistent-preview-outage", desktop, (page) => previewRecovery(page, true));
+    await inspect("transient-preview-outage", desktop, (page) => previewRecovery(page, false));
   }
   if (action === "all" || action === "record") {
     for (const mode of ["slow", "wheel", "reverse", "fast", "trackpad", "touch"]) {

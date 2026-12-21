@@ -38,7 +38,7 @@ export function LunarCampaignProvider({ window: schedule, now, allowPreview, chi
 
 export function useLunarCampaign() { return useContext(Context); }
 
-export function LunarMarquee({ mode, obscured }: { mode: LunarPresentation; obscured: boolean }) {
+export function LunarMarquee({ mode, obscured, home }: { mode: LunarPresentation; obscured: boolean; home: boolean }) {
   const slot = useRef<HTMLDivElement>(null);
   const group = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -71,7 +71,7 @@ export function LunarMarquee({ mode, obscured }: { mode: LunarPresentation; obsc
     return () => { resize.disconnect(); intersection.disconnect(); };
   }, []);
 
-  return <div className={styles.slot} ref={slot} data-lunar-slot="" data-obscured={obscured || undefined}>
+  return <div className={styles.slot} ref={slot} data-lunar-slot="" data-home-marquee={home || undefined} data-obscured={obscured || undefined}>
     <aside aria-label={lunarCampaign.name} className={styles.bar} data-lunar-marquee="" data-paused={paused || undefined}>
       <div className={styles.viewport}>
         <span className="sr-only">{staticCopy}</span>

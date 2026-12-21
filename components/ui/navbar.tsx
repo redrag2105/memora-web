@@ -148,10 +148,10 @@ export function Navbar({ pathname }: { pathname: string }) {
           </nav>
 
           <div data-nav-actions="" className={cn(styles.actions, "flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]")}>
-            {!isFlat && <Link href="/design" aria-current={current("/design")} aria-label="Design Studio" title="Design Studio"
-              className={cn(navAction, "hidden sm:inline-flex")} onNavigate={navigateFromMenu}>
+            <Link href="/design" aria-current={current("/design")} aria-label="Design Studio" title="Design Studio"
+              className={cn(navAction, "hidden sm:inline-flex", isFlat && "invisible pointer-events-none")} onNavigate={navigateFromMenu}>
               <Sparkles className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
-            </Link>}
+            </Link>
             <Link href={ordersPath} aria-current={current(ordersPath)} aria-label="Orders" title="Orders"
               className={cn(navAction, styles.orders, !luminous && isFlat && "lg:invisible lg:pointer-events-none")} onNavigate={navigateFromMenu}>
               <PackageSearch className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
@@ -176,11 +176,14 @@ export function Navbar({ pathname }: { pathname: string }) {
               aria-label={accountLabel}
               aria-current={current(accountPath)}
               title={accountLabel}
-              className={cn(navAction, styles.account, profileInitial === null && "gap-1.5 px-3")}
+              className={cn(navAction, styles.account, typeof profileInitial === "string" && styles.avatar,
+                profileInitial === null && "gap-1.5 px-3")}
               onNavigate={navigateFromMenu}
             >
-              {profileInitial
-                ? <span aria-hidden className="text-[13px] font-medium text-ring-accent">{profileInitial}</span>
+              {typeof profileInitial === "string"
+                ? <span aria-hidden className={cn("text-[13px] font-medium", styles.avatarInitial)}>
+                  {profileInitial || <UserRound size={16} strokeWidth={1.6} />}
+                </span>
                 : <UserRound className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />}
               {profileInitial === null && <span className={luminous ? styles.signInText : undefined}>Sign in</span>}
             </Link>

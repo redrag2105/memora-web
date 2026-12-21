@@ -12,6 +12,10 @@
   z-index: 49;
   height: var(--lunar-height);
 }
+.slot[data-home-marquee] {
+  /* Match the cool top edge of the campaign portrait without moving its crop. */
+  background: linear-gradient(90deg, #0c253e, #143652 48%, #141722 80%, #201e2a);
+}
 .bar {
   position: absolute;
   inset: 4rem 0 auto;
@@ -25,7 +29,7 @@
   letter-spacing: .095em;
   text-transform: uppercase;
 }
-.slot[data-offscreen] .bar, .slot[data-obscured] .bar,
+.slot[data-obscured] .bar,
 :global(body:has([data-nav-state="open"], [data-nav-state="closing"])) .bar { visibility: hidden; }
 .viewport { position: relative; flex: 1; min-width: 0; overflow: hidden; display: flex; align-items: center; }
 .track { display: flex; width: 100%; visibility: hidden; }
@@ -68,6 +72,7 @@
 }
 @media (max-width: 639px) {
   .slot { --lunar-height: 30px; }
+  .slot[data-home-marquee] { background: linear-gradient(90deg, #0e2e4b, #15243a 55%, #121319); }
   .staticCopy { font-size: .625rem; letter-spacing: .065em; }
 }
 @media (prefers-reduced-motion: reduce) {
