@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { Check, CircleAlert, Minus } from "lucide-react";
@@ -8,6 +8,7 @@ import type { PublicRingStudioStep } from "@/components/collection/public-ring-e
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { studioSteps } from "./studio-layout";
 import { Skeleton } from "@/components/ui/skeleton";
+import { motionEasing, reducedMotionQuery } from "@/lib/motion";
 
 gsap.registerPlugin(useGSAP);
 
@@ -38,7 +39,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
 
   useGSAP(() => {
     const rail = nav.current;
-    if (!rail) return;
+    if (!rail || variant) return;
     const reduce = prefersReducedMotion();
     const prior = previous.current;
     previous.current = current ?? null;
@@ -71,33 +72,64 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
       rail.scrollTo({ left: offset - (rail.clientWidth - activeButton.offsetWidth) / 2,
         behavior: reduce ? "instant" : "smooth" });
     }
+  }, { scope: nav, dependencies: [current, describesProgress, variant] });
+
+  useLayoutEffect(() => {
+    const rail = nav.current;
     const indicator = marker.current;
-    const row = activeButton?.closest("li");
-    if (!indicator || !row) return;
-    const markerPosition = () => {
-      const vertical = window.matchMedia("(min-width: 1120px)").matches;
-      return vertical ? { x: 0, y: row.offsetTop + row.offsetHeight / 2, width: 54 }
-        : { x: row.offsetLeft, y: 0, width: row.offsetWidth };
-    };
-    let position = markerPosition();
-    const placeMarker = (animate: boolean) => {
-      const properties = position;
-      if (animate) gsap.to(indicator, { ...properties, duration: .32, ease: "power3.out", overwrite: true });
-      else {
-        gsap.killTweensOf(indicator);
-        gsap.set(indicator, properties);
+    const row = rail?.querySelector('[aria-current="step"]')?.closest("li");
+    if (!variant || !rail || !indicator || !row) return;
+    const vertical = window.matchMedia("(min-width: 1120px)");
+    const reduced = window.matchMedia(reducedMotionQuery);
+    let movement: Animation | undefined;
+    let destination: Keyframe | undefined;
+
+    function positionMarker(animate: boolean) {
+      if (!indicator || !row) return;
+      const isVertical = vertical.matches;
+      const next = {
+        transform: isVertical
+          ? `translateY(${row.offsetTop + (row.offsetHeight - indicator.offsetHeight) / 2}px)`
+          : `translateX(${row.offsetLeft}px)`,
+        width: isVertical ? "48px" : `${row.offsetWidth}px`,
+      };
+      if (next.transform === destination?.transform && next.width === destination.width && !reduced.matches) return;
+      const style = getComputedStyle(indicator);
+      const start = { transform: style.transform, width: style.width };
+      movement?.cancel();
+      destination = next;
+      Object.assign(indicator.style, next);
+      if (animate && start.transform !== "none" && !reduced.matches) {
+        movement = indicator.animate([start, next], { duration: 320, easing: motionEasing.enter });
+      }
+    }
+
+    const containActive = () => {
+      if (!vertical.matches && rail.scrollWidth > rail.clientWidth) {
+        rail.scrollTo({ left: row.offsetLeft - (rail.clientWidth - row.offsetWidth) / 2,
+          behavior: reduced.matches ? "instant" : "smooth" });
       }
     };
-    placeMarker(Boolean(prior && prior !== current && !reduce));
-    const resize = new ResizeObserver(() => {
-      const next = markerPosition();
-      if (next.x === position.x && next.y === position.y && next.width === position.width) return;
-      position = next;
-      placeMarker(false);
-    });
+    positionMarker(true);
+    containActive();
+    const realign = () => positionMarker(false);
+    const resize = new ResizeObserver(realign);
     resize.observe(rail);
-    return () => resize.disconnect();
-  }, { scope: nav, dependencies: [current, describesProgress, variant] });
+    resize.observe(row);
+    if (row.parentElement) resize.observe(row.parentElement);
+    reduced.addEventListener("change", realign);
+    vertical.addEventListener("change", realign);
+    return () => {
+      resize.disconnect();
+      reduced.removeEventListener("change", realign);
+      vertical.removeEventListener("change", realign);
+      if (movement?.playState === "running") {
+        const style = getComputedStyle(indicator);
+        Object.assign(indicator.style, { transform: style.transform, width: style.width });
+      }
+      movement?.cancel();
+    };
+  }, [current, variant]);
 
   const StudioProgressRow = onSelect ? "button" : "div";
   return <nav ref={nav} aria-label={variant ? "Original design journey" : "Configuration steps"} data-lenis-prevent data-progress-variant={variant}
@@ -106,7 +138,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
       {variant && <li aria-hidden className="pointer-events-none absolute inset-0"><span ref={marker} data-journey-marker /></li>}
       {steps.map(({ id, label }, index) => <li key={id} data-ruler-step={id} data-ruler-status={statuses && (statuses[id] ?? "pending")}
         className="relative min-w-max flex-[1_0_auto] min-[1120px]:h-[clamp(5.1rem,13.3dvh,7.5rem)] min-[1120px]:min-w-0 min-[1120px]:flex-none">
-        {index < steps.length - 1 && <span aria-hidden="true" className="pointer-events-none hidden min-[1120px]:block">
+        {index < steps.length - 1 && <span data-ruler-subticks aria-hidden="true" className="pointer-events-none hidden min-[1120px]:block">
           <span className="absolute top-3/4 left-0 h-px w-2 bg-ring-primary/25" />
           <span className="absolute top-full left-0 h-px w-4 bg-ring-primary/25" />
           <span className="absolute top-[125%] left-0 h-px w-2 bg-ring-primary/25" />
@@ -115,18 +147,18 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
           aria-label={statuses ? [...new Set([label, id === current && "Current step", statusLabels[statuses[id] ?? "pending"], values?.[id]].filter(Boolean))].join(", ") : undefined}
           {...(onSelect && { type: "button", disabled: disabled?.(id), onClick: () => onSelect(id) })}
           className={`group/ruler relative grid h-full w-full select-none grid-cols-[auto_1fr] items-center gap-x-2 border-b-2 border-transparent px-3 py-3 text-left text-shop-muted transition-colors duration-200 enabled:hover:text-ring-primary focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring-primary aria-[current=step]:border-ring-primary aria-[current=step]:text-ring-primary disabled:cursor-default disabled:text-shop-muted motion-reduce:transition-none min-[1120px]:border-0 min-[1120px]:py-0 min-[1120px]:pr-7 min-[1120px]:pl-[3.375rem] min-[1120px]:focus-visible:outline-none xl:pl-[3.75rem] ${onSelect ? "cursor-pointer min-[1120px]:block" : "cursor-default min-[1120px]:flex"}`}>
-          <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-0 hidden h-px w-9 -translate-y-1/2 bg-ring-primary/55 opacity-0 transition-opacity duration-150 group-hover/ruler:opacity-100 group-disabled/ruler:opacity-0 group-aria-[current=step]/ruler:opacity-0 motion-reduce:transition-none min-[1120px]:block xl:w-10" />
+          {!variant && <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-0 hidden h-px w-9 -translate-y-1/2 bg-ring-primary/55 opacity-0 transition-opacity duration-150 group-hover/ruler:opacity-100 group-disabled/ruler:opacity-0 group-aria-[current=step]/ruler:opacity-0 motion-reduce:transition-none min-[1120px]:block xl:w-10" />}
           <span data-ruler-tick aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-0 hidden h-0.5 w-15 origin-left -translate-y-1/2 transform-[scaleX(.46)] group-aria-[current=step]/ruler:transform-[scaleX(1)] min-[1120px]:block xl:w-17">
             <span className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-ring-primary/45" />
-            <span data-ruler-ink className="absolute inset-0 bg-ring-accent opacity-0 group-aria-[current=step]/ruler:opacity-100" />
+            {!variant && <span data-ruler-ink className="absolute inset-0 bg-ring-accent opacity-0 group-aria-[current=step]/ruler:opacity-100" />}
           </span>
-          <span aria-hidden="true" className="text-[0.68rem] tabular-nums min-[1120px]:hidden">{String(index + 1).padStart(2, "0")}</span>
+          <span data-ruler-index aria-hidden="true" className="text-[0.68rem] tabular-nums min-[1120px]:hidden">{String(index + 1).padStart(2, "0")}</span>
           <span data-ruler-copy className="block min-w-0 rounded-sm min-[1120px]:[transform:translateX(var(--ruler-shift,0rem))] min-[1120px]:group-focus-visible/ruler:outline-2 min-[1120px]:group-focus-visible/ruler:outline-offset-4 min-[1120px]:group-focus-visible/ruler:outline-ring-primary">
-            <span aria-hidden="true" className="hidden text-[0.67rem] leading-none tracking-[0.14em] tabular-nums min-[1120px]:mb-1 min-[1120px]:block">
+            <span data-ruler-index aria-hidden="true" className="hidden text-[0.67rem] leading-none tracking-[0.14em] tabular-nums min-[1120px]:mb-1 min-[1120px]:block">
               {String(index + 1).padStart(2, "0")}
             </span>
-            <span className={`${statuses ? "flex items-center gap-2" : "block"} text-sm font-semibold min-[1120px]:font-serif min-[1120px]:text-[clamp(1.45rem,1.64vw,1.85rem)] min-[1120px]:leading-none min-[1120px]:font-normal`}>
+            <span data-ruler-label className={`${statuses ? "flex items-center gap-2" : "block"} text-sm font-semibold min-[1120px]:font-serif min-[1120px]:text-[clamp(1.45rem,1.64vw,1.85rem)] min-[1120px]:leading-none min-[1120px]:font-normal`}>
               {label}
               {statuses && <span aria-hidden data-ruler-mark>
                 {statuses[id] === "completed" && <Check size={14} />}
@@ -134,7 +166,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
                 {statuses[id] === "attention" && <CircleAlert size={14} />}
               </span>}
             </span>
-            <span title={values?.[id]} className="sr-only min-[1120px]:not-sr-only min-[1120px]:mt-1.5 min-[1120px]:block min-[1120px]:h-8 min-[1120px]:overflow-hidden min-[1120px]:text-xs min-[1120px]:leading-4">
+            <span data-ruler-value title={values?.[id]} className="sr-only min-[1120px]:not-sr-only min-[1120px]:mt-1.5 min-[1120px]:block min-[1120px]:h-8 min-[1120px]:overflow-hidden min-[1120px]:text-xs min-[1120px]:leading-4">
               {values || id === "ready" ? <span className="min-[1120px]:line-clamp-2 min-[1120px]:wrap-anywhere">{values?.[id] ?? (!variant && id === "ready" ? "Check your design" : "")}</span>
                 : <Skeleton className="mt-1 h-2.5 w-20 rounded-full" />}
             </span>

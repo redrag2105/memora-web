@@ -56,6 +56,23 @@ async function acquireLock(path: string) {
   }
 }
 
+function submissionBlock(jobs: StoredJob[], actor: string, designId: string, budget: number, closeUnsubmitted = false) {
+  if (jobs.some(item => item.designId === designId && item.owner !== actor)) return "Unavailable.";
+  if (jobs.filter(item => item.owner === actor && item.designId === designId).length >= shapeAttemptLimit) {
+    return "This design has used all three generation attempts.";
+  }
+  if (!closeUnsubmitted && jobs.some(item => item.owner === actor && active.has(item.phase))) {
+    return "An earlier generation still needs to be checked.";
+  }
+  if (jobs.length >= 120 || !closeUnsubmitted && jobs.filter(item => !item.closedBeforeSubmit).length >= budget) {
+    return "The demo generation budget has been reached.";
+  }
+}
+
+export async function shapeSubmissionBlock(root: string, actor: string, designId: string, budget: number) {
+  return submissionBlock(await readJobs(root), actor, designId, budget);
+}
+
 export function reserveShapeJob(root: string, actor: string, designId: string, id: string, budget: number, closeUnsubmitted = false, inputFingerprint?: string) {
   return transaction(root, (jobs) => {
     const existing = jobs.find(item => item.id === id);
@@ -66,14 +83,9 @@ export function reserveShapeJob(root: string, actor: string, designId: string, i
       }
       return { existing };
     }
-    if (jobs.some(item => item.designId === designId && item.owner !== actor)) return { error: "Unavailable." };
-    const design = jobs.filter(item => item.owner === actor && item.designId === designId);
-    if (design.length >= shapeAttemptLimit) return { error: "This design has used all three generation attempts." };
     // One unresolved paid submission per account. Ambiguous submissions lock further spending until reviewed.
-    if (!closeUnsubmitted && jobs.some(item => item.owner === actor && active.has(item.phase))) return { error: "An earlier generation still needs to be checked." };
-    if (jobs.length >= 120 || !closeUnsubmitted && jobs.filter(item => !item.closedBeforeSubmit).length >= budget) {
-      return { error: "The demo generation budget has been reached." };
-    }
+    const error = submissionBlock(jobs, actor, designId, budget, closeUnsubmitted);
+    if (error) return { error };
     const job: StoredJob = { owner: actor, designId, id, createdAt: Date.now(),
       ...(closeUnsubmitted ? { phase: "cancelled" as const, closedBeforeSubmit: true as const } : { phase: "submitting" as const, inputFingerprint }) };
     jobs.push(job);

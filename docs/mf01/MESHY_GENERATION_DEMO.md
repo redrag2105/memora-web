@@ -2,7 +2,7 @@
 
 This records the initial integration and setup. The current capability and placement behavior are described in [AI-D1-R and AI-D2](STUDIO_GENERATION_HARDENING.md).
 
-Target `dev` at `55d89e4`, with the existing Pavilion P1 and six-step ruler edits preserved. Reference laboratory `MaiNhanKiet/studio` at `f94934506bb519a7ddba8963ad23b18fa21b5cc7`. Its API, prompt builder, store, ring viewer and surface logic were inspected. The demo does not take the laboratory UI, store, renderer, Blender worker or client API key mechanism.
+Target `dev` at `55d89e4`, with the existing Pavilion P1 and six-step ruler edits preserved. Reference laboratory `MaiNhanKiet/studio` at `f94934506bb519a7ddba8963ad23b18fa21b5cc7`. Its API, prompt builder, store, ring viewer and surface logic were inspebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcted. The demo does not take the laboratory UI, store, renderer, Blender worker or client API key mechanism.
 
 ## What changed
 

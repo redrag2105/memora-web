@@ -31,7 +31,7 @@ export function AtelierProgress({ step }: { step: typeof steps[number] }) {
     <li key={name} aria-current={name === step ? "step" : undefined} data-complete={index < current || undefined}>{name}</li>)}</ol>;
 }
 
-export function GuidedQuestion({ questionKey, demo, answer, onDraft, onAnswer, exploration, conflict, prompt, guidanceLabel, choices }: {
+export function GuidedQuestion({ questionKey, demo, answer, onDraft, onAnswer, exploration, conflict, prompt, guidanceLabel, choices, onOther }: {
   questionKey: AtelierPreferenceKey;
   demo: boolean;
   answer: string;
@@ -42,6 +42,7 @@ export function GuidedQuestion({ questionKey, demo, answer, onDraft, onAnswer, e
   prompt?: string;
   guidanceLabel?: string;
   choices?: readonly string[];
+  onOther?: () => void;
 }) {
   const question = atelierQuestions[questionKey];
   const Icon = symbols[questionKey];
@@ -61,10 +62,11 @@ export function GuidedQuestion({ questionKey, demo, answer, onDraft, onAnswer, e
       })}
     </div>
     <div className={styles.guideActions}>
-      <button type="button" className={styles.textAction} aria-expanded={other} onClick={() => setOther(!other)}>Other</button>
+      <button type="button" className={styles.textAction} aria-controls={onOther ? "atelier-prompt" : undefined}
+        aria-expanded={onOther ? undefined : other} onClick={onOther ?? (() => setOther(!other))}>Other</button>
       <button type="button" className={styles.textAction} onClick={() => onAnswer(questionKey, { status: "undecided" })}>I’m undecided</button>
     </div>
-    {other && <form className={styles.otherAnswer} onSubmit={(event) => {
+    {!onOther && other && <form className={styles.otherAnswer} onSubmit={(event) => {
       event.preventDefault();
       const value = answer.trim();
       if (value) onAnswer(questionKey, { status: "confirmed", value });

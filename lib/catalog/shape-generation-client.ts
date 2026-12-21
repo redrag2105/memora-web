@@ -1,6 +1,6 @@
 import { readAtelierReference } from "./atelier-reference-storage";
 import { runShapeFixture, type ShapeAttempt } from "./original-shape-session";
-import { generationResponse, referenceByteLimit, shapeGenerationPath, type GenerationResponse } from "./shape-generation";
+import { generationResponse, referenceByteLimit, shapeAvailability, shapeAvailabilityPath, shapeGenerationPath, type GenerationResponse } from "./shape-generation";
 
 export type ShapeGenerationProvider = {
   run(entry: ShapeAttempt, index: number, signal: AbortSignal, fail: boolean, submit: boolean,
@@ -8,6 +8,32 @@ export type ShapeGenerationProvider = {
 };
 export const fixtureGenerationProvider: ShapeGenerationProvider = { run: runShapeFixture };
 export class ShapeReferenceError extends Error {}
+
+export async function checkShapeAvailability(designId: string, signal: AbortSignal) {
+  try {
+    const response = await fetch(shapeAvailabilityPath(designId), {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]), cache: "no-store", redirect: "error",
+    });
+    const data: unknown = await response.json();
+    if (response.ok) return shapeAvailability.parse(data);
+    const message = (data as { message?: unknown } | null)?.message;
+    return { available: false, message: typeof message === "string" ? message : "Generation is unavailable." };
+  } catch {
+    return { available: false, message: "Availability could not be checked. Try again." };
+  }
+}
+
+async function generationReference(owner: string, id: string) {
+  const file = await readAtelierReference(owner, id);
+  if (!file || file.size > referenceByteLimit || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    throw new ShapeReferenceError("A reference is missing or unsupported. Remove it or attach a JPG, PNG or WebP image up to 2 MB.");
+  }
+  return file;
+}
+
+export async function checkGenerationReferences(owner: string, ids: readonly string[]) {
+  await Promise.all(ids.map((id) => generationReference(owner, id)));
+}
 
 function imageData(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -54,13 +80,8 @@ export function meshyGenerationProvider(owner: string): ShapeGenerationProvider 
     let payload: string | undefined;
     if (submit) {
       onPhase("submitting");
-      const images = await Promise.all(entry.referenceIds.map(async (id) => {
-        const file = await readAtelierReference(owner, id);
-        if (!file || file.size > referenceByteLimit || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-          throw new Error("A reference is missing or is larger than 2 MB. Remove it or attach a supported image.");
-        }
-        return imageData(file);
-      })).catch(() => undefined);
+      const images = await Promise.all(entry.referenceIds.map(async (id) =>
+        imageData(await generationReference(owner, id)))).catch(() => undefined);
       if (!images) throw new ShapeReferenceError("A reference is missing or unsupported. Edit the review and attach JPG, PNG or WebP images up to 2 MB each.");
       const { id, designId, parentId, prompt, referenceIds } = entry;
       payload = JSON.stringify({ job: { id, designId, parentId, prompt, referenceIds }, images, confirmed: true });

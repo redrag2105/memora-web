@@ -367,7 +367,7 @@ function fittedCamera({ viewpoint, span }: FittedRingProjection) {
 }
 
 export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, rotationSpeed, onInteraction, atelierLighting, engravingFocus,
-  ...look }: StudioModelLook & {
+  preserveView, ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
@@ -381,13 +381,14 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   onInteraction?: () => void;
   atelierLighting?: AtelierLighting;
   engravingFocus?: string;
+  preserveView?: boolean;
 }) {
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
     dpr={snapshot ? 1 : [1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
     className={pageScroll ? "touch-pan-y touch-pinch-zoom [&_canvas]:touch-pan-y! [&_canvas]:touch-pinch-zoom!" : "touch-none [&_canvas]:touch-none!"}>
     <PreviewEnvironment studio portrait={snapshot?.fittedProjection?.lighting === "portrait"} atelierLighting={atelierLighting && !snapshot} onUnavailable={onUnavailable} />
     <Suspense fallback={null}>
-      <StudioView key={snapshot?.id ?? modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady}
+      <StudioView key={snapshot?.id ?? (preserveView ? "shared-view" : modelUrl)} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady}
         pageScroll={pageScroll} rotationSpeed={rotationSpeed} onInteraction={onInteraction} engravingFocus={engravingFocus}
         pavilion={atelierLighting === "pavilion" && !snapshot} {...look} />
     </Suspense>

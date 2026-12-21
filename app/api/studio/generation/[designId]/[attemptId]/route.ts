@@ -11,7 +11,7 @@ import { readAccountSessionCookie } from "@/server/account/session";
 import { createAccountUpstream } from "@/server/account/upstream";
 import { meshyDemoConfig, studioGenerationMode } from "@/server/studio-generation/config";
 import { createMeshyProvider, MeshyResponseError, readBoundedBytes } from "@/server/studio-generation/meshy";
-import { findShapeJob, persistShapeAsset, reserveShapeJob, shapeAssetPath, updateShapeJob } from "@/server/studio-generation/store";
+import { findShapeJob, persistShapeAsset, reserveShapeJob, shapeAssetPath, shapeSubmissionBlock, updateShapeJob } from "@/server/studio-generation/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +28,10 @@ async function authorize(request: Request, context: Context, submit: boolean) {
   if (!accountConfig) return bad("Account verification is unavailable.", 503);
   if (submit && request.headers.get("Origin") !== (accountConfig.origin ?? new URL(request.url).origin)) return bad("Request could not be verified.", 403);
   const { designId, attemptId } = await context.params;
-  if (!z.uuid().safeParse(designId).success || !z.uuid().safeParse(attemptId).success) return bad("Invalid generation identifier.", 400);
+  const checkingAvailability = !submit && attemptId === "availability";
+  if (!z.uuid().safeParse(designId).success || (!checkingAvailability && !z.uuid().safeParse(attemptId).success)) {
+    return bad("Invalid generation identifier.", 400);
+  }
   const session = readAccountSessionCookie(request.headers.get("Cookie"), accountConfig.secret);
   if (!session) return bad("Sign in to access this design.", 401);
   const account = await createAccountUpstream(accountConfig).getMe(session).catch(() => null);
@@ -106,6 +109,17 @@ export async function GET(request: Request, context: Context) {
     const access = await authorize(request, context, false);
     if (access instanceof Response) return access;
     const { config, owner, designId, attemptId } = access;
+    if (attemptId === "availability") {
+      if (!config.key || !config.canSubmit) return json({ available: false, message: "Shape generation is not configured for this demo." });
+      const blocked = await shapeSubmissionBlock(config.root, owner, designId, config.budget);
+      if (blocked) return json({ available: false, message: blocked });
+      try {
+        return await createMeshyProvider(config.key, config.model).hasCredits()
+          ? json({ available: true }) : json({ available: false, message: "The provider has insufficient credits for a shape study." });
+      } catch {
+        return json({ available: false, message: "The provider could not confirm availability. Try checking again." });
+      }
+    }
     const query = new URL(request.url).searchParams;
     const job = await findShapeJob(config.root, owner, designId, attemptId);
     if (!job) return bad("There is no submitted task for this attempt.", 404);

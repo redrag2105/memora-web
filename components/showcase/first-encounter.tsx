@@ -4,6 +4,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { DesignFromScratchLink } from "@/components/ui/design-from-scratch-link";
 import { FlagshipHeroImage } from "./flagship-motion";
+import { brandSignatureCopy } from "@/lib/ui/brand-signature-copy";
 import styles from "./first-encounter.module.css";
 
 export function FirstEncounter() {
@@ -18,7 +19,9 @@ export function FirstEncounter() {
         <div className={styles.content} data-curtain-outgoing-copy>
           <h1 id="luminous-title" className={styles.title}>
             <span className={styles.titleLine}><span data-hero-line>Your story.</span></span>{" "}
-            <span className={styles.titleLine}><em data-hero-line>Made tangible.</em></span>
+            <span className={`${styles.titleLine} ${styles.signatureLine}`}>
+              <em className="font-signature" data-hero-line>{brandSignatureCopy.en.hero}</em>
+            </span>
           </h1>
           <p className={styles.description} data-hero-opening-content>Personalize a signature ring from our collections, or bring an entirely new idea to life.</p>
           <div className={styles.actions} data-hero-opening-content>

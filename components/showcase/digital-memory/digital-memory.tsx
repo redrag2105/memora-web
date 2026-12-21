@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { ArrowLeft, ArrowRight, Maximize2, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { brandSignatureCopy } from "@/lib/ui/brand-signature-copy";
 import { MemoryArchivePreview } from "../memory-archive-preview";
 import type { MemoryArchiveEntry } from "../memory-archive-data";
 import { useMemoryOpening } from "./digital-memory-motion";
@@ -145,7 +146,7 @@ export function DigitalMemory({ entries }: { entries: MemoryArchiveEntry[] }) {
       <div className={styles.stage} data-memory-stage>
         <header className={styles.heading} data-memory-heading>
           <p className={styles.eyebrow}>Digital Memory</p>
-          <h2 id="memory-title" tabIndex={-1}>A little piece <em>of forever.</em></h2>
+          <h2 id="memory-title" tabIndex={-1}>A little piece <em className="font-signature">{brandSignatureCopy.en.memory}</em></h2>
         </header>
         <p className={styles.intro}>Link photos and a message to an eligible ring, and choose who can view them.</p>
 

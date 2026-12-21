@@ -32,18 +32,31 @@ export function isShapePrompt(value: string) {
 export type ShapeGuideProvider = { guide: typeof localGuide };
 export const localShapeGuide: ShapeGuideProvider = { guide: localGuide };
 
+function explicitContours(notes: string) {
+  return notes.split(/[.!?;\n]/).flatMap((sentence) => {
+    const contour = /\b(?:shaped like|silhouette of|outline of)\s+(.+)$/i.exec(sentence)?.[1] ??
+      /\bwith\s+(an?\s+.+?\s+(?:silhouette|outline|contour))\b/i.exec(sentence)?.[1];
+    if (!contour) return [];
+    const clauseStarts = Array.from(contour.matchAll(/\s+(?:in|with|and)\s+|,/gi), (separator) => separator.index);
+    const detail = [contour.length, ...clauseStarts.reverse()].map((end) => contour.slice(0, end).trim()).find((part) =>
+      part.length <= 180 && !/\bprivate\b/i.test(part) && isShapePrompt(`Ring contour: ${part}`));
+    return detail ? [detail] : [];
+  });
+}
+
 function localGuide(creative: AtelierCreativeState, exploratory: boolean, refinement?: { base: string; from: number; direction?: string }) {
   const notes = creative.messages.map(({ text }) => text).join("\n");
   const answer = (key: "motif" | "style") => {
     const value = creative.preferences?.[key];
     return value?.status === "confirmed" ? value.value : undefined;
   };
-  // Default prompt extraction uses only known shape descriptors, never copies private note sentences.
+  // Extract explicit shape phrases. Keep surrounding notes and other preferences in the local brief.
   const selectedDirection = refinement ? refinement.direction : answer("motif") ?? answer("style");
   const changeNotes = refinement ? creative.messages.slice(refinement.from).map(({ text }) => text).join("\n") : notes;
   const shapeContext = [changeNotes, selectedDirection, translated(changeNotes, vietnameseShape)].join(" ");
   const describedForm = list(shapeContext, form);
   const motifs = list(shapeContext, motif).filter((word) => !/^eyes?$/.test(word));
+  const contours = [...new Set(explicitContours(changeNotes))].slice(-3);
   const references = [...new Map(creative.messages.flatMap(({ attachments }) =>
     (attachments ?? []).map((item) => [item.id, item] as const))).values()].slice(-3);
   const surfaceAreas = list(notes, area).filter((word) => word !== "band");
@@ -51,15 +64,21 @@ function localGuide(creative: AtelierCreativeState, exploratory: boolean, refine
   const hasIdea = Boolean(changeNotes || references.length || exploratory || selectedDirection || refinement);
   const clearMotif = /\b(?:shaped like|silhouette of|outline of|dang hinh|co hinh dang)\b/i.test(fold(changeNotes)) && motifs.length > 0;
   const novelMotif = /\b(?:shaped like|silhouette of|outline of|dang hinh|co hinh dang)\s+\S+/i.test(fold(changeNotes)) && !clearMotif;
-  const ready = Boolean(selectedDirection || describedForm.length || clearMotif);
+  const ready = Boolean(selectedDirection || describedForm.length || clearMotif || contours.length);
   const question = hasIdea && !ready ? !refinement && exploratory && !creative.preferences?.style ? "style" : "motif" : undefined;
-  const outline = describedForm.join(", ") || (selectedDirection === "Reference outline" ? "the chosen outline from the visual reference" : selectedDirection ? "the chosen silhouette" : "");
-  // Unrecognized detail remains visible in the private note beside the editable review.
-  const prompt = [
-    refinement ? `Refine this ring body. Previous reviewed shape: ${refinement.base.slice(0, 820)}` : "Create a bare ring body.",
+  const chosenOutline = selectedDirection === "Reference outline" ? "the chosen outline from the visual reference"
+    : selectedDirection && isShapePrompt(`Ring direction: ${selectedDirection}`) ? selectedDirection : "";
+  const outline = describedForm.join(", ");
+  const extraDirection = chosenOutline && chosenOutline.toLowerCase() !== outline ? `Selected direction: ${chosenOutline}.` : "";
+  const directions = [
     outline && `Shape direction: ${outline}.`,
+    extraDirection,
+    ...contours.map((detail) => `Contour detail: ${detail}.`),
     motifs.length && `Motif: ${motifs.join(", ")}.`,
     bodyFeatures,
+  ].filter(Boolean).join(" ");
+  const prompt = [refinement ? "Create a new ring body using this refined direction." : "Create a bare ring body.", directions,
+    refinement && `Previous reviewed shape: ${refinement.base}`,
   ].filter(Boolean).join(" ").slice(0, 1200);
   const preference = (key: "material" | "stone" | "size" | "engraving", fallback: string) => {
     const chosen = creative.preferences?.[key];

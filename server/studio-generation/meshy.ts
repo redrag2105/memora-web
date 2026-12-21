@@ -43,9 +43,9 @@ export function createMeshyProvider(key: string, model: string, fetcher: typeof 
   const options = { ai_model: model, should_texture: false, target_formats: ["glb"],
     should_remesh: true, topology: "triangle", target_polycount: 30000 };
 
-  async function request(path: string, body?: object) {
+  async function request(path: string, body?: object, timeout = 15_000) {
     const response = await fetcher(base + path, {
-      method: body ? "POST" : "GET", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000),
+      method: body ? "POST" : "GET", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeout),
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       ...(body && { body: JSON.stringify(body) }),
     });
@@ -55,6 +55,11 @@ export function createMeshyProvider(key: string, model: string, fetcher: typeof 
   }
 
   return {
+    async hasCredits() {
+      const { data } = await request("/balance", undefined, 5_000);
+      const { balance } = z.object({ balance: z.number().int().nonnegative() }).parse(data);
+      return balance >= (model === "meshy-6-lite" ? 5 : 20);
+    },
     async submit(prompt: string, images: string[]) {
       const result = !images.length ? await request("/text-to-3d", { ...options, prompt })
         : images.length === 1 ? await request("/image-to-3d", { ...options, image_url: images[0] })

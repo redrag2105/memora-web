@@ -50,11 +50,14 @@
 .title { font-size: clamp(56px, 5.85vw, 88px); font-weight: 680; letter-spacing: -.036em; line-height: 1.045; }
 .titleLine { display: block; overflow: clip; overflow-clip-margin: 5px; padding-inline-end: .1em; }
 .titleLine > :is(span, em) { display: block; }
-.title em {
-  display: block;
-  margin-top: .12em;
-  font: italic 500 .98em/1.08 var(--luminous-emphasis);
-  letter-spacing: -.017em;
+.signatureLine {
+  overflow-clip-margin: .18em;
+  padding-inline-start: .04em;
+}
+.signatureLine em {
+  margin-top: .05em;
+  font-size: .98em;
+  line-height: 1.3;
 }
 .description { max-width: 425px; margin-top: 24px; color: #dce5ed; font-size: clamp(16px, 1.23vw, 18px); line-height: 1.62; }
 .content .description { text-wrap: balance; }

@@ -1,12 +1,20 @@
 # Memora web handoff
 
+## Emotional Signature Typography
+
+The homepage uses an opt-in signature treatment for “Made tangible.” and “of forever.” The local Great Vibes Regular WOFF2 includes English and Vietnamese coverage and carries its OFL 1.1 notice. Studio entry continues to use its established editorial and functional type hierarchy. [Font provenance, specimens and browser verification](redesign/EMOTIONAL_SIGNATURE_TYPE.md)
+
 ## MF01 · Original Studio generation demo
 
 Original Design has an opt-in, server-backed Meshy adapter alongside the existing default fixtures. AI-D1-R binds attempt inputs and detects stale full-draft saves. AI-D2 enables normalized gemstone previews on generated bodies that pass the topology and through-hole checks. Other shapes remain view only. The capability check has no effect on physical fit, commerce or production access. [Hardening, capability matrix and evidence](mf01/STUDIO_GENERATION_HARDENING.md) · [Demo setup](mf01/MESHY_GENERATION_DEMO.md)
 
+AI-D2-P keeps one composer for the local shape guide, with a single generation action after input approval. The authorized demo preflight checks the provider's credit availability and the MEMORA ledger through a read-only request. Shape Study compares revisions in one 3D canvas. The workbench includes an in-place size guide and editable local review. [Implementation and verification](mf01/LIVING_PAVILION_AI_D2_P.md)
+
 ## MF01 · Living Pavilion P1
 
 Original Studio uses one six-step editorial ruler from Shape design through Review. The immersive variant leaves the composer centered. The workbench unlocks configuration after explicit selection and can reopen the selected Shape Study without consuming an attempt. The saved view and configuration remain revision-scoped. The preview uses the Pavilion-specific metal and camera profile, and the shared dock pauses incompatible actions during placement. [P1 implementation and browser evidence](mf01/LIVING_PAVILION_P1.md)
+
+The Original Studio ruler uses the existing Cormorant Garamond Medium and Semibold faces, full-opacity slate and navy copy, and a bronze marker. A localized ivory gradient gives the labels contrast over the Pavilion photograph. The same Manrope reading sizes carry from the composer through Review. [Typography verification and before/after captures](mf01/LIVING_PAVILION_P1.md#editorial-medium-typography-refinement)
 
 ## MF01 · Living Pavilion P0
 

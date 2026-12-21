@@ -54,8 +54,8 @@ export function StudioPreviewCaption({ title, children, ready, autoRotate = fals
       className={cn(atelier ? "flex gap-1" : "mt-3 flex justify-center gap-1.5 sm:mt-4", controlsClassName)}>
       {viewControls.map(({ label, Icon, action }) => <button key={action} type="button" className={viewButton} disabled={!ready}
         title={label} aria-label={label} onClick={() => onView?.(action)}><Icon size={17} aria-hidden /></button>)}
-      <button type="button" className={viewButton} disabled={!ready} aria-pressed={autoRotate} title="Auto-rotate" aria-label="Auto-rotate"
-        onClick={onOrbit}><Orbit size={17} aria-hidden /></button>
+      {onOrbit && <button type="button" className={viewButton} disabled={!ready} aria-pressed={autoRotate} title="Auto-rotate" aria-label="Auto-rotate"
+        onClick={onOrbit}><Orbit size={17} aria-hidden /></button>}
     </div>}
     <p role="status" className={atelier ? "max-w-48 text-xs leading-4 text-(--luminous-muted)" : "mt-2 flex min-h-16 flex-col justify-center text-xs leading-4 text-shop-muted"}>{children}</p>
   </figcaption>;

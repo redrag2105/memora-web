@@ -5,6 +5,8 @@ export type ShapeGenerationMode = "disabled" | "fixture" | "meshy";
 export const meshyPromptLimit = 800;
 export const referenceByteLimit = 2 * 1024 * 1024;
 export const generatedGlbByteLimit = 24 * 1024 * 1024;
+export const shapeAvailability = z.object({ available: z.boolean(), message: z.string().optional() });
+export const shapeAvailabilityPath = (designId: string) => `/api/studio/generation/${designId}/availability`;
 export const generationResponse = z.strictObject({
   phase: z.enum(["submitting", "queued", "generating", "retrieving", "succeeded", "failed", "cancelled", "uncertain"]),
   retryAfter: z.number().int().min(2).max(60).optional(),

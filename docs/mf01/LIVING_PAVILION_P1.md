@@ -36,6 +36,16 @@ The before and after captures use Edge and an isolated fixture account. The orig
 - The shared hydration warning referenced `RouteReveal` in the baseline and the adaptive-journey direct-route and history checks. The affected pages recovered and continued the verified flow. The shared storefront code was outside this phase and the warning remains intermittent.
 - The five read-only Product Detail, Signature Atelier, Preset Studio and Checkout regression scenarios passed again after the adaptive ruler change. The SoundWave Classic request that returned HTTP 502 in P0 returned HTTP 200 in the final regression. No engraving proxy or catalog code changed.
 
+## Editorial Medium typography refinement
+
+- The desktop ruler uses the existing Cormorant Garamond 500 and 600 faces at 25–28 px and 28–32 px respectively across the requested large-screen range. The Manrope step numbers use 500 at 13–14 px. The mobile ruler retains a consistent label width when the current step changes.
+- Navy and slate differentiate the labels, and the completed check, available dot and locked dash distinguish step eligibility. The ivory gradient fades across the ruler and into the photograph. Supporting copy uses role-based type sizes, with 19–22 px subtitles at large desktop widths and an unchanged Newsreader hero heading.
+- The bronze indicator moves for 320 ms with the existing enter easing. The ruler samples an interrupted movement from its current rendered position, and reduced motion snaps directly to the destination. Label color transitions use 220 ms. The workbench and its 3D canvas keep their existing composition.
+- The browser checks cover 1366×768, 1920×1080, 2560×1440, 3840×2160, 1366×600, 390×844 and 320×568. A Chromium tab used actual browser zoom at 125% and 200%. Edge verified the loaded font faces, step interruption, keyboard navigation, reduced motion and canvas identity using a local fixture account and ring.
+- Contrast sampling uses rendered text rectangles and the composited background with the glyphs hidden. The sampled ruler, subtitle, placeholder, reference action, composer notes and visible workbench panel copy reached at least 4.94:1. The desktop marker uses a darker bronze over the photo and measured at least 3.12:1 against its adjacent background. [WCAG 2.2 text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum) · [WCAG 2.2 non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast)
+- The [evidence archive](../../coverage/mf01-editorial-ruler/MEMORA-Studio-Editorial-Ruler.zip) includes entry and workbench before/after pairs at 1366×768 and 1920×1080, plus 1440p, 4K, mobile, short viewport, zoom and Vietnamese glyph captures. The checks used browser-rendered screens at the requested pixel dimensions. Physical projector output depends on the display and room light.
+- Focused ESLint and TypeScript passed.
+
 ## Remaining contracts
 
 | Gate | Dependency |

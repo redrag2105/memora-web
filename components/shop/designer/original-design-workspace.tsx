@@ -10,9 +10,9 @@ import { recoverLegacyCreative, removeAtelierReference, setAtelierPreference, se
 import { deleteAtelierReference } from "@/lib/catalog/atelier-reference-storage";
 import { hasOriginalDesignWork, originalDesignWorkKey, originalDraftSnapshotKey, readOriginalDesign, saveOriginalDesign, untitledOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
 import { confirmShapeReview, emptyShapeConfiguration, hasShapeConfirmation, initialShapeSession, originalStudioSteps, queueShape, recoverShapeSession, selectOriginalShape, settleShape, shapeAttemptLimit, shapeGeometry, type OriginalStudioStep, type ShapeAttempt, type ShapeConfiguration } from "@/lib/catalog/original-shape-session";
-import { localShapeGuide } from "@/lib/catalog/shape-guide";
-import { fixtureGenerationProvider, meshyGenerationProvider, ShapeReferenceError } from "@/lib/catalog/shape-generation-client";
-import { meshyPromptLimit, type GenerationResponse, type ShapeGenerationMode } from "@/lib/catalog/shape-generation";
+import { isShapePrompt, localShapeGuide } from "@/lib/catalog/shape-guide";
+import { checkGenerationReferences, checkShapeAvailability, fixtureGenerationProvider, meshyGenerationProvider, ShapeReferenceError } from "@/lib/catalog/shape-generation-client";
+import { meshyPromptLimit, referenceByteLimit, type GenerationResponse, type ShapeGenerationMode } from "@/lib/catalog/shape-generation";
 import { AtelierHeader, AtelierNewDesignDialog } from "./atelier-shell";
 import { OriginalDesignLoading } from "./atelier-creative";
 import { AtelierConversation } from "./atelier-conversation";
@@ -27,7 +27,7 @@ import styles from "./ivory-creation.module.css";
 const initial: OriginalDesignDraft = { title: "", profile: "", material: "", gemstone: "", brief: emptyAtelierBrief };
 const newDesign = () => `/design/new/${crypto.randomUUID()}`;
 type CreativeScreen = { kind: "guide"; parentId?: string; from?: number; direction?: string } | { kind: "prompt" | "review" } |
-  { kind: "shape" | "compare"; revisionId: string };
+  { kind: "shape"; revisionId: string } | { kind: "compare"; revisionId: string; pair: readonly [string, string] };
 type Screen = CreativeScreen | { kind: "manual" | "manual-saved"; returnTo?: CreativeScreen };
 type Job = { id: string; controller: AbortController };
 
@@ -52,6 +52,10 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const fixturesEnabled = generationMode === "fixture";
   const [leave, setLeave] = useState<LeaveIntent>();
   const [newWorkspace, setNewWorkspace] = useState(false);
+  const [revealedRevision, setRevealedRevision] = useState<string>();
+  const [otherQuestion, setOtherQuestion] = useState<string>();
+  const [checkVersion, setCheckVersion] = useState(0);
+  const [availability, setAvailability] = useState<{ key: string; available: boolean; message?: string }>();
   const pauseSave = useRef(false);
   const lastFocus = useRef<HTMLElement | null>(null);
   const jobRef = useRef<Job>(undefined);
@@ -100,6 +104,25 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   );
   const canCompose = phase === "ENTRY" || phase === "GUIDING" || phase === "REFINING" || phase === "MANUAL_BRIEF";
   const remaining = shapeAttemptLimit - attempts.length;
+  const referenceKey = referenceIds.join(",");
+  const checkKey = generationMode === "meshy" && ready && phase === "PROMPT_REVIEW" && remaining > 0
+    ? `${checkVersion}:${attempts.length}:${referenceKey}` : undefined;
+  const availabilityResult = availability?.key === checkKey ? availability : undefined;
+  const canGenerate = fixturesEnabled || availabilityResult?.available === true;
+  useEffect(() => {
+    if (!checkKey) return;
+    const controller = new AbortController();
+    void Promise.all([
+      checkShapeAvailability(id, controller.signal),
+      checkGenerationReferences(owner, referenceKey ? referenceKey.split(",") : []),
+    ]).then(([result]) => {
+      if (!controller.signal.aborted) setAvailability({ key: checkKey, ...result });
+    }).catch((cause: unknown) => {
+      if (!controller.signal.aborted) setAvailability({ key: checkKey, available: false,
+        message: cause instanceof ShapeReferenceError ? cause.message : "A reference could not be opened. Remove it and attach it again." });
+    });
+    return () => controller.abort();
+  }, [checkKey, id, owner, referenceKey]);
   const workKey = originalDesignWorkKey(draft);
   const dirty = workKey !== originalDesignWorkKey(saved ?? initial);
   const allowNavigation = useDirtyNavigation({
@@ -197,6 +220,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
     const shapeSession = review ? { ...session, review: { text: direction.prompt, parentId: parent?.id,
       refinementFrom: context?.from, direction: context?.direction, open: true } } : draft.shapeSession;
     if (!commit({ ...draft, creative: next, exploratory, shapeSession })) return false;
+    if (review) { setOtherQuestion(undefined); setCheckVersion((version) => version + 1); }
     if (screen?.kind !== "manual") open(review ? { kind: "prompt" } : {
       kind: "guide", parentId: parent?.id, from: context?.from, direction: context?.direction,
     });
@@ -204,7 +228,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   }
 
   async function generate() {
-    if (generationMode === "disabled" || jobRef.current || generationMode === "meshy" && (session.review?.text.length ?? 0) > meshyPromptLimit) return;
+    if (!canGenerate || jobRef.current || generationMode === "meshy" && (session.review?.text.length ?? 0) > meshyPromptLimit) return;
     const queued = queueShape(session, id, crypto.randomUUID(), referenceIds, generationMode === "meshy" ? "meshy" : undefined);
     const entry = queued?.attempts.at(-1);
     if (!queued || !entry) return;
@@ -259,6 +283,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
       saveOriginalDesign(localStorage, owner, id, snapshot);
       setDraft(snapshot);
       setSaved(snapshot);
+      if (result.status === "succeeded" && !settled.selectedId && !entry.parentId) setRevealedRevision(entry.id);
       open(result.status === "succeeded" ? { kind: "shape", revisionId: entry.id } : { kind: "prompt" });
     } catch {
       setDraft((previous) => ({ ...previous, shapeSession: recoverShapeSession(previous.shapeSession ?? session) }));
@@ -367,22 +392,42 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const confirmation = session.review && confirmShapeReview(session.review, referenceIds);
   const confirmed = hasShapeConfirmation(session.review, referenceIds);
   const mode = shapeTask ? "shape-task" : phase === "DESIGN_REVIEW" ? "review" : phase === "REVISION_COMPARISON" ? "compare" : phase === "WORKBENCH" ? "configure" : "choose";
-  const distinctShapes = new Set(shapes.map((item) => shapeGeometry(item).assetId)).size > 1;
+  const comparisonPeer = workbenchEntry && [selected, ...shapes.toReversed()].find((item) =>
+    item && shapeGeometry(item).assetId !== shapeGeometry(workbenchEntry).assetId);
+  const pair = screen?.kind === "compare" ? screen.pair.map((id) => shapes.find((item) => item.id === id)) : [];
+  const hasSelectedPlacements = selected && Boolean(session.configurations[selected.id]?.placements.length);
+  function openComparison(entry: ShapeAttempt) {
+    if (!comparisonPeer) return;
+    setRevealedRevision(undefined);
+    const ids = [comparisonPeer.id, entry.id] as const;
+    open({ kind: "compare", revisionId: entry.id, pair: ids }, "atelier-step-heading", true);
+  }
   const revisionName = (entry: ShapeAttempt) => `Revision ${attempts.indexOf(entry) + 1}`;
   const attemptText = `${remaining} of ${shapeAttemptLimit} ${fixturesEnabled ? "fixture " : ""}attempts remaining`;
   const promptTooLong = generationMode === "meshy" && (session.review?.text.length ?? 0) > meshyPromptLimit;
   const reconstructingReferences = generationMode === "meshy" && referenceIds.length > 0;
   const manual = phase === "MANUAL_BRIEF";
+  const activeQuestion = guide.question && (phase === "GUIDING" || needsRefinementQuestion) ? guide.question : undefined;
+  const answeringOther = Boolean(activeQuestion && activeQuestion === otherQuestion);
+  function acceptComposer(next: AtelierCreativeState) {
+    const detail = next.messages.at(-1)?.text.trim();
+    if (answeringOther && activeQuestion && detail && detail.length <= 180 && isShapePrompt(`Ring shape: ${detail}`)) {
+      return reviewIdea(setAtelierPreference(next, activeQuestion, { status: "confirmed", value: detail }), draft.exploratory, true, detail);
+    }
+    return reviewIdea(next);
+  }
   const composer = (canCompose || creative.messages.length > 0 && !shapeTask && phase !== "MANUAL_SAVED") &&
     <div className={styles.composer} data-docked={!canCompose || undefined}>
       <AtelierConversation owner={owner} creative={creative} onChange={changeCreative}
-        onAccept={(next) => reviewIdea(next)}
+        onAccept={acceptComposer}
         cinematic={{ localGuide: true, historyOnly: !canCompose, onSaveBrief: manual ? saveBrief : undefined,
+          referenceByteLimit: generationMode === "meshy" && !manual ? referenceByteLimit : undefined,
+          referenceCount: !manual ? guide.references.length : undefined,
           briefReferences: manual && guide.references.length > 0 && <ul className="flex flex-wrap gap-2" aria-label="Saved brief references">
             {guide.references.map((item) => <AtelierAttachmentPreview key={item.id} owner={owner} item={item} onRemove={() => removeReference(item.id)} />)}
           </ul>,
-          label: manual ? "Save brief" : phase === "REFINING" ? "Send refinement" : "Send",
-          placeholder: phase === "REFINING" ? "Add curves, alter the outline…" : "Describe a shape, a creature, a memory…",
+          label: manual ? "Save brief" : answeringOther ? "Send shape detail" : phase === "REFINING" ? "Send refinement" : "Send",
+          placeholder: answeringOther ? "Describe your own contour or detail…" : phase === "REFINING" ? "Add curves, alter the outline…" : "Describe a shape, a creature, a memory…",
           secondary: <div className={styles.quietActions}>
             {phase === "ENTRY" && <button type="button" className={styles.guide} onClick={() => reviewIdea(creative, true, false)}>I’m not sure yet · Guide me</button>}
             {phase === "ENTRY" || phase === "GUIDING" ? <button type="button" className={styles.quietLink} onClick={openManual}>Save an idea instead</button> : null}
@@ -392,10 +437,14 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
         }} />
     </div>;
   const guidePanel = <>
-        {(phase === "GUIDING" || needsRefinementQuestion) && guide.question && <div key={guide.question} className={styles.question}>
-          <GuidedQuestion questionKey={guide.question} demo={false} guidanceLabel="Local shape guide"
-            answer={creative.preferenceDrafts?.[guide.question] ?? ""} exploration={guide.question === "style"}
-            choices={guide.question === "motif" ? ["Wraparound", "Sculptural signet", "Open band"] : undefined}
+        {activeQuestion && <div key={activeQuestion} className={styles.question}>
+          <GuidedQuestion questionKey={activeQuestion} demo={false} guidanceLabel="Local rule-based shape guide"
+            answer={creative.preferenceDrafts?.[activeQuestion] ?? ""}
+            choices={activeQuestion === "motif" ? ["Wraparound", "Sculptural signet", "Open band"] : ["Rounded silhouette", "Angular silhouette", "Twisted band"]}
+            onOther={() => {
+              setOtherQuestion(activeQuestion);
+              document.getElementById("atelier-prompt")?.focus();
+            }}
             prompt={guide.novelMotif ? "Which contour or detail should carry that motif?" :
               phase === "REFINING" ? "What should change about this outline?" :
               guide.references.length ? "Which part of your reference should shape the ring?" :
@@ -410,7 +459,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
             <button type="button" className={styles.link} onClick={() => reviewIdea(
               setAtelierPreference(creative, "motif", { status: "confirmed", value: "Reference outline" }), draft.exploratory, true, "Reference outline")}>Use the reference outline</button>
           </>}
-          {creative.preferences?.[guide.question]?.status === "undecided" && <p className="mt-3 text-sm">You can leave the shape open and continue with the manual brief.</p>}
+          {creative.preferences?.[activeQuestion]?.status === "undecided" && <p className="mt-3 text-sm">You can leave the shape open and continue with the manual brief.</p>}
         </div>}
         {(phase === "GUIDING" || phase === "REFINING") && guide.ready && <div className={styles.actions}>
           <Button type="button" variant="customer-secondary" size="customer" onClick={() => reviewIdea(creative)}>Review shape prompt</Button>
@@ -418,39 +467,57 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
     </>;
   const promptPanel = phase === "PROMPT_REVIEW" && session.review && <section className={styles.brief} aria-label="Shape prompt">
           {issue && <p role="status" className={styles.statusNote}>{issue} {selected && `${revisionName(selected)} remains selected.`}</p>}
-          {guide.references.length > 0 && <ul className="flex flex-wrap gap-2" aria-label="Private references">
-            {guide.references.map((item) => <AtelierAttachmentPreview key={item.id} owner={owner} item={item} onRemove={() => removeReference(item.id)} />)}
-          </ul>}
-          {(guide.privateNote || guide.privateDirection) && <details><summary>Your private shape note</summary>
-            {guide.privateNote && <p className="whitespace-pre-wrap wrap-anywhere">{guide.privateNote}</p>}
-            {guide.privateDirection && <p className="mt-2 wrap-anywhere">Chosen direction · {guide.privateDirection}</p>}
-            <p className="mt-2">Add any missing artistic detail to the shape prompt below. The original note stays in your brief.</p>
-          </details>}
           <label className="grid gap-2 font-semibold">{reconstructingReferences ? "Shape brief (saved locally)" : "Shape-only prompt"}
-            <textarea className={styles.prompt} rows={5} maxLength={1200} spellCheck value={session.review.text} onChange={(event) => {
+            <textarea className={styles.prompt} rows={4} maxLength={1200} spellCheck value={session.review.text}
+              aria-invalid={promptTooLong || !confirmation || undefined} aria-describedby="shape-prompt-limit" onChange={(event) => {
               const text = event.target.value;
               setDraft({ ...draft, shapeSession: { ...session, review: { ...session.review, text, confirmed: undefined, confirmedContext: undefined } } });
             }} />
           </label>
+          <p id="shape-prompt-limit" className={styles.note} data-invalid={promptTooLong || undefined}>
+            {session.review.text.length} / {generationMode === "meshy" ? meshyPromptLimit : 1200} characters
+            {promptTooLong && " · Shorten the shape text before confirming."}
+          </p>
           {!confirmation && <p role="status">Describe the ring shape, and add any reference the prompt requires. Keep specifications and private details in your brief.</p>}
+          {guide.references.length > 0 && <div className={styles.referenceReview}><h3>Reference images for this study</h3>
+            <ul className="flex flex-wrap gap-2" aria-label="References for this study">
+              {guide.references.map((item) => <AtelierAttachmentPreview key={item.id} owner={owner} item={item} onRemove={() => removeReference(item.id)} />)}
+            </ul>
+          </div>}
           {savedPreferences.length > 0 && <details className={styles.preferences}><summary>Saved for configuration</summary>
             <dl className={styles.briefFields}>{savedPreferences.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          </details>}
+          {(guide.privateNote || guide.privateDirection) && <details><summary>Your private shape note</summary>
+            {guide.privateNote && <p className="whitespace-pre-wrap wrap-anywhere">{guide.privateNote}</p>}
+            {guide.privateDirection && <p className="mt-2 wrap-anywhere">Chosen direction · {guide.privateDirection}</p>}
+            <p className="mt-2">Check the editable prompt for any artistic details you want to include.</p>
           </details>}
           {generationMode !== "disabled" ? <>
             {generationMode === "meshy" && <p className={styles.note}>
               {reconstructingReferences
                 ? "This study reconstructs the approved images and may retain details shown in them. The written brief is saved locally. To generate from text, remove the references and review the prompt again. Use clear views of the same bare ring, front first, and share only images you have permission to use."
                 : "Only the exact confirmed shape text is sent for this ring-body study."}
-              {promptTooLong && " Shorten the shape text to 800 characters or fewer."}
             </p>}
-            <div className={styles.promptActions}>
-              <Button type="button" size="customer" variant="customer-secondary" disabled={!confirmation || confirmed || !remaining || promptTooLong} onClick={() => {
-                if (confirmation) commit({ ...draft, shapeSession: { ...session, review: confirmation } });
-              }}>{confirmed ? reconstructingReferences ? "Study confirmed" : "Prompt confirmed" : reconstructingReferences ? "Confirm reference study" : "Confirm shape prompt"}</Button>
-              <Button type="button" variant="sculptural-studio" size="customer" disabled={!confirmed || !remaining || promptTooLong}
-                onClick={() => void generate()}>{reconstructingReferences ? "Reconstruct reference shape" : issue && previousAttempt?.prompt === session.review.text ? "Retry shape" : "Create ring shape"}</Button>
+            {checkKey && <div className={styles.availability}>
+              <p role="status">{availabilityResult?.available ? "Generation is available." : availabilityResult?.message ?? "Checking generation availability…"}</p>
+              {availabilityResult?.available === false && <button type="button" className={styles.quietLink} onClick={() => setCheckVersion((version) => version + 1)}>Check again</button>}
+            </div>}
+            <div className={styles.reviewDecision}>
+              <label className={styles.confirmation}>
+                <input type="checkbox" checked={confirmed} disabled={!confirmation || !remaining || promptTooLong || !canGenerate}
+                  onChange={(event) => {
+                    if (!confirmation) return;
+                    const review = event.target.checked ? confirmation : { ...confirmation, confirmed: undefined, confirmedContext: undefined };
+                    commit({ ...draft, shapeSession: { ...session, review } });
+                  }} />
+                <span>{reconstructingReferences ? "I approve these images for reconstruction." : "I approve this shape prompt."}</span>
+              </label>
+              <div className={styles.promptActions}>
+                <p aria-live="polite" className={styles.note}>{attemptText}</p>
+                <Button type="button" variant="sculptural-studio" size="customer" disabled={!confirmed || !remaining || promptTooLong || !canGenerate}
+                  onClick={() => void generate()}>{reconstructingReferences ? "Reconstruct 3D shape" : "Generate 3D shape"}</Button>
+              </div>
             </div>
-            <p aria-live="polite" className={styles.note}>{attemptText}. Every started attempt counts.</p>
             {fixturesEnabled && <details><summary>Development fixture controls</summary>
               <label className="flex min-h-11 items-center gap-2">
                 <input type="checkbox" checked={forceFailure} onChange={(event) => setForceFailure(event.target.checked)} /> Simulate a failed attempt
@@ -464,13 +531,18 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
             {selected && <button type="button" className={styles.quietLink} onClick={returnToSelected}>Return to selected shape</button>}
           </div>
         </section>;
-  const generationPanel = phase === "GENERATING" && <div className={styles.generation}>
-    {!waitingPaused && canCheckPending && <span className={styles.spinner} aria-hidden />}
-    <p role="status">{pending?.engine ? !canCheckPending ? "Open this draft in its generation environment to check the existing attempt."
-      : waitingPaused ? "Waiting is paused. You can check this attempt again." :
-      generationPhase === "submitting" ? "Submitting your confirmed study." : generationPhase === "generating" ? "Creating the ring body." :
-      generationPhase === "retrieving" ? "Checking the model file." : "Waiting for the shape study." : "Preparing a simulated ring body."}
-      {selected ? " Your previous revision remains selected." : ""} {remaining} attempts left.</p>
+  const waiting = canCheckPending && !waitingPaused;
+  const generationStatus = !pending?.engine ? "Preparing a fixture shape"
+    : !canCheckPending ? "Open this draft in its generation environment to check the attempt"
+      : waitingPaused ? "Waiting paused" : generationPhase === "submitting" ? "Submitting confirmed study"
+        : generationPhase === "generating" ? "Creating the ring body" : generationPhase === "retrieving" ? "Validating the model file" : "Checking the provider queue";
+  const generationPanel = phase === "GENERATING" && <section className={styles.generation} aria-label="Generation status">
+    <div className={styles.generationSeal} data-waiting={waiting || undefined} aria-hidden><span /></div>
+    <div className={styles.generationStatus} role="status">
+      <strong key={generationStatus}>{generationStatus}</strong>
+      <p>{pending?.engine && waitingPaused && "The provider may continue working. Check this attempt when you’re ready. "}
+        {selected && "Your previous revision remains selected. "} {attemptText}.</p>
+    </div>
     {canCheckPending && (waitingPaused ? <Button type="button" variant="customer-secondary" size="customer"
       onClick={() => setWaitingPaused(false)}>Check existing attempt</Button> :
       <Button type="button" variant="customer-secondary" size="customer" onClick={() => jobRef.current?.controller.abort()}>
@@ -478,7 +550,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
       </Button>)}
     {selected && pending?.engine && (waitingPaused || !canCheckPending) && <button type="button" className={styles.quietLink}
       onClick={() => { setViewingSavedWhilePending(true); open({ kind: "shape", revisionId: selected.id }); }}>Return to selected shape</button>}
-  </div>;
+  </section>;
   const lead = phase === "ENTRY" ? "Start with the form of a ring. We’ll guide the shape, then you’ll make it yours."
     : phase === "GUIDING" ? referenceGuidance ? "Which part of this reference should inspire the ring?" : "One question at a time, only about the shape."
     : phase === "REFINING" ? "Describe a new contour or motif. Your selected study stays in place."
@@ -510,7 +582,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
         <h1 id="creation-title" tabIndex={-1} className={showWorkbench ? "sr-only" : undefined}>{heading}</h1>
         {error && <p role="alert" className="text-sm text-customer-error">{error}</p>}
         {!showWorkbench && <>
-          {lead && <p className={styles.intro}>{lead}</p>}
+          {lead && <p className={styles.intro} data-atelier-subtitle>{lead}</p>}
           {guidePanel}{promptPanel}{generationPanel}{composer}
           {phase === "MANUAL_SAVED" && <div className={styles.actions}>
             <Button type="button" variant="sculptural-studio" size="customer" onClick={openManual}>Open brief</Button>
@@ -528,14 +600,23 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
           onPlacementProgress={setPlacementProgress}
           onSaveReview={() => commit({ ...draft, shapeSession: { ...session, reviewedId: workbenchEntry.id } })}
           reviewSaved={session.reviewedId === workbenchEntry.id}
+          reveal={revealedRevision === workbenchEntry.id}
           shapeTaskTitle={heading}
           shapePanel={mode === "shape-task" && <>
-            {lead && <p>{lead}</p>}
+            {lead && <p data-atelier-subtitle>{lead}</p>}
             {guidePanel}{promptPanel}{generationPanel}{composer}
           </>}
-          revisions={mode !== "shape-task" && shapes.length > 1 && <div role="group" aria-label="Shape revisions" className={styles.revisions}>
+          revisions={mode === "compare" && screen?.kind === "compare" ? <div className={styles.comparison}>
+            <p className={styles.note}>Rotate or zoom either study. The other opens at the same angle and relative zoom.</p>
+            <div role="group" aria-label="Compare revisions A and B" className={styles.revisions}>
+              {pair.map((item, index) => item && <button key={item.id} type="button" aria-pressed={workbenchEntry.id === item.id}
+                onClick={() => setScreen({ ...screen, revisionId: item.id })}>
+                <b>{index === 0 ? "A" : "B"}</b> {revisionName(item)}{item === selected ? " · Selected" : ""}
+              </button>)}
+            </div>
+          </div> : mode === "choose" && shapes.length > 1 && <div role="group" aria-label="Shape revisions" className={styles.revisions}>
               {shapes.map((item) => <button key={item.id} type="button" aria-pressed={workbenchEntry.id === item.id}
-                onClick={() => open({ kind: mode === "compare" ? "compare" : "shape", revisionId: item.id })}>
+                onClick={() => { setRevealedRevision(undefined); setScreen({ kind: "shape", revisionId: item.id }); }}>
                 {revisionName(item)}{item === selected ? " · Selected" : ""}
               </button>)}
             </div>}
@@ -548,20 +629,26 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
             }}>Check pending study</button>}
             {!pending && remaining > 0 && <button type="button" className={styles.quietLink} onClick={() =>
               open({ kind: "guide", parentId: workbenchEntry.id, from: creative.messages.length }, "atelier-prompt")}>Refine shape</button>}
-            {distinctShapes && mode !== "choose" && <button type="button" className={styles.quietLink}
-              onClick={() => open({ kind: "compare", revisionId: workbenchEntry.id })}>Compare shapes</button>}
+            {comparisonPeer && mode !== "choose" && <button type="button" className={styles.quietLink}
+              onClick={() => openComparison(workbenchEntry)}>Compare revisions</button>}
             {mode === "choose" && <p className={styles.note}>{attemptText}</p>}
           </div>}
           footer={(mode === "choose" || mode === "compare") ? (previewReady) => <div className={styles.shapeActions}>
+            {hasSelectedPlacements && workbenchEntry !== selected && <p className={styles.statusNote}>
+              Gemstone placements stay with the revision where you saved them. Review placement separately for {revisionName(workbenchEntry)}.
+            </p>}
             <div className={styles.actions}>
               {workbenchEntry === selected ? <Button type="button" size="customer" variant="sculptural-studio"
                 onClick={() => selectJourneyStep(configurationStep)}>Continue configuration</Button>
                 : <Button type="button" size="customer" variant="sculptural-studio" disabled={!previewReady} onClick={() => {
                   const next = selectOriginalShape(session, workbenchEntry.id);
-                  if (next !== session && commit({ ...draft, shapeSession: next })) open(undefined, "atelier-step-heading", true);
+                  if (next !== session && commit({ ...draft, shapeSession: next })) {
+                    setRevealedRevision(undefined);
+                    open(undefined, "atelier-step-heading", true);
+                  }
                 }}>Use this shape</Button>}
-              {distinctShapes && mode !== "compare" && <button type="button" className={styles.link}
-                onClick={() => open({ kind: "compare", revisionId: workbenchEntry.id })}>Compare shapes</button>}
+              {comparisonPeer && mode !== "compare" && <button type="button" className={styles.link}
+                onClick={() => openComparison(workbenchEntry)}>Compare revisions</button>}
               {mode === "compare" && <button type="button" className={styles.link} onClick={() => open({ kind: "shape", revisionId: workbenchEntry.id })}>Close comparison</button>}
               {selected && selected !== workbenchEntry && <button type="button" className={styles.quietLink}
                 onClick={() => open({ kind: "shape", revisionId: selected.id }, "atelier-step-heading", true)}>Return to selected shape</button>}

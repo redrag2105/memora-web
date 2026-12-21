@@ -44,7 +44,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   disabled?: boolean; hidden?: boolean; onCatalogStones?: () => void; onCatalogSize?: () => void; onNewDesign?: () => void;
   known?: readonly AtelierPreferenceKey[]; introduction?: boolean;
   cinematic?: { label: string; secondary?: ReactNode; placeholder?: string; localGuide?: boolean; historyOnly?: boolean;
-    onSaveBrief?: () => void; briefReferences?: ReactNode };
+    onSaveBrief?: () => void; briefReferences?: ReactNode; referenceByteLimit?: number; referenceCount?: number };
 }) {
   const prompt = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -74,6 +74,8 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   const catalogSize = creative.topic === "size" && Boolean(range && isStudioSize(creative.size ?? "", { minSize: range[0], maxSize: range[1] }));
   const canSend = Boolean(creative.draft.trim() || (creative.topic === "size" && size > 0 && !catalogSize) || creative.attachments.length || creative.inspiration?.length);
   const canSaveBrief = Boolean(creative.draft.trim() || creative.attachments.length || creative.messages.length);
+  const imageLimit = cinematic?.referenceByteLimit ?? 5 * 1024 * 1024;
+  const referenceCount = creative.attachments.length + (cinematic?.referenceCount ?? 0);
   const maxReached = creative.messages.length >= atelierMessageLimit;
   function updatePreferenceDraft(key: AtelierPreferenceKey, value: string) {
     onChange((state) => setAtelierPreferenceDraft(state, key, value));
@@ -83,6 +85,33 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
     mounted.current = true;
     return () => { mounted.current = false; request.current?.abort(); };
   }, []);
+
+  useEffect(() => {
+    const textarea = prompt.current;
+    if (!cinematic?.localGuide || !textarea) return;
+    const viewport = window.visualViewport;
+    let frame = 0;
+    const keepComposerVisible = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (document.activeElement !== textarea || !window.matchMedia("(max-width: 767px)").matches) return;
+        const form = textarea.form?.getBoundingClientRect();
+        const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight);
+        if (form && form.bottom > bottom - 12 && form.height < (viewport?.height ?? window.innerHeight) - 76) {
+          window.scrollBy({ top: form.bottom - bottom + 12, behavior: "instant" });
+        }
+      });
+    };
+    textarea.addEventListener("focus", keepComposerVisible);
+    viewport?.addEventListener("resize", keepComposerVisible);
+    window.addEventListener("resize", keepComposerVisible);
+    return () => {
+      cancelAnimationFrame(frame);
+      textarea.removeEventListener("focus", keepComposerVisible);
+      viewport?.removeEventListener("resize", keepComposerVisible);
+      window.removeEventListener("resize", keepComposerVisible);
+    };
+  }, [cinematic?.historyOnly, cinematic?.localGuide]);
 
   useEffect(() => {
     if (process.env.NODE_ENV === "development") queueMicrotask(() => {
@@ -121,8 +150,8 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
 
   async function addReference(image?: File) {
     if (!image || disabled || fileBusy.current || request.current) return;
-    if (!/^image\/(jpeg|png|webp)$/.test(image.type) || !image.size || image.size > 5 * 1024 * 1024 || creative.attachments.length >= 3) {
-      setFileStatus("Choose up to three JPG, PNG or WebP images, 5 MB each.");
+    if (referenceCount >= 3 || !/^image\/(jpeg|png|webp)$/.test(image.type) || !image.size || image.size > imageLimit) {
+      setFileStatus(`Choose up to three JPG, PNG or WebP images, ${imageLimit / (1024 * 1024)} MB each.`);
       return;
     }
     fileBusy.current = true;
@@ -131,7 +160,12 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
     const item = { id: crypto.randomUUID(), name: image.name.slice(0, 160) };
     try {
       const bitmap = await createImageBitmap(image);
+      const tooSmall = cinematic?.referenceByteLimit && (bitmap.width < 32 || bitmap.height < 32);
       bitmap.close();
+      if (tooSmall) {
+        setFileStatus("Choose an image at least 32 × 32 pixels.");
+        return;
+      }
       await storeAtelierReference(owner, item.id, image);
       if (!mounted.current) { await deleteAtelierReference(owner, item.id); return; }
       onChange((state) => ({ ...state, attachments: [...state.attachments, item] }));
@@ -270,7 +304,8 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
           <input ref={file} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={(event) => {
             const image = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void addReference(image);
           }} />
-          <button type="button" disabled={locked || savingFile || creative.attachments.length >= 3} onClick={() => file.current?.click()}
+          <button type="button" data-atelier-reference-action={cinematic?.localGuide || undefined}
+            disabled={locked || savingFile || referenceCount >= 3} onClick={() => file.current?.click()}
             className={buttonVariants({ variant: "sculptural-utility", size: "customer", className: "gap-1.5 px-1 pr-2 text-xs" })}>
             <ActionMedallion icon={ImagePlus} tone="soft" className="size-7" /> Add reference
           </button>
@@ -283,7 +318,9 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
           {simulated && "Guided demo · "}
           {phase === "sending" ? simulated ? "Preparing the next question…" : "Saving idea…" : phase === "sent" ? "Idea saved on this device."
             : phase === "cancelled" ? "Cancelled. Your draft is still here."
-              : phase === "failed" ? "Could not continue. Your draft is still here." : maxReached ? "Your device brief has reached its note limit." : "Your brief and references stay on this device."}
+              : phase === "failed" ? "Could not continue. Your draft is still here." : maxReached ? "Your device brief has reached its note limit."
+                : cinematic?.referenceByteLimit ? "Notes stay on this device. Only approved input is shared for generation."
+                  : "Your brief and references stay on this device."}
         </p>
         {fileStatus && <p role="status" className="px-1 text-xs text-(--luminous-muted)">{fileStatus}</p>}
         {simulated && !locked && (!cinematic || phase === "failed") && <button type="button" className={`${styles.textAction} justify-self-start text-xs`} onClick={() => {

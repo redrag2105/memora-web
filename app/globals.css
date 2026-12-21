@@ -16,6 +16,14 @@ body[data-signature-atelier] :is([data-ai-chat-root], [data-memora-advice]) { vi
 
 @custom-variant dark (&:is(.dark *));
 
+@utility font-signature {
+  font-family: var(--font-brand-signature);
+  font-style: normal;
+  font-weight: 400;
+  font-synthesis: none;
+  letter-spacing: normal;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
