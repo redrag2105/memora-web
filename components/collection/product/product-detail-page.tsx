@@ -595,7 +595,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
             <h1 id={`${id}-title`}>{productName}{edition && <> <span className={styles.edition}>{edition}</span></>}</h1>
             {product.description && <p className={styles.lead}>{product.description}</p>}
           </header>
-          {!editingCheckout && <PresetStudioEntry id={`${id}-custom`} href={demo ? signatureDemoHref(presetStudioHref(demoPreset)) : presetStudioHref(preset)} artwork={customArtwork}
+          {!editingCheckout && <PresetStudioEntry id={`${id}-custom`} href={simulatedPurchase ? signatureDemoHref(presetStudioHref(demoPreset)) : presetStudioHref(preset)} artwork={customArtwork}
             pending={Boolean(pending)} onNavigate={() => {
               if (demo) updateSignatureDemo(product.id, (current) => current === emptySignatureDemo ? initialDemo : current);
               cancelQuoteIntent();

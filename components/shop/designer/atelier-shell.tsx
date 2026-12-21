@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
+import ivory from "./ivory-atelier.module.css";
 import { cn } from "@/lib/utils";
 import styles from "./atelier-context.module.css";
 
@@ -17,12 +18,12 @@ const shell = "min-h-dvh bg-(--luminous-porcelain) text-(--luminous-ocean) [font
 const inset = "mx-auto w-full max-w-[106rem] px-4 sm:px-7 xl:px-9";
 const grid = "grid min-w-0 items-start gap-5 pb-8 md:gap-6 md:grid-cols-[minmax(0,1.33fr)_minmax(19rem,1fr)]";
 const control = "inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current motion-reduce:transition-none";
-export const previewFrame = "relative isolate min-w-0 overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_48%_44%,color-mix(in_srgb,var(--luminous-glacier)_38%,var(--luminous-ocean))_0%,var(--luminous-ocean)_56%,var(--luminous-midnight)_100%)] text-(--luminous-porcelain)";
+export const previewFrame = `relative isolate min-w-0 overflow-hidden rounded-2xl ${ivory.exhibition}`;
 export const previewCanvas = "relative aspect-[4/3] min-h-60 max-h-[35rem] min-w-0";
 
 export type AtelierHeaderActions = { status?: string; onSave?: () => void; onNew?: () => void; busy?: boolean; saveDisabled?: boolean };
 
-function AtelierHeader({ back, cart, cartRef, count = 0, status, onSave, onNew, busy, saveDisabled }: {
+export function AtelierHeader({ back, cart, cartRef, count = 0, status, onSave, onNew, busy, saveDisabled }: {
   back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; count?: number;
 } & AtelierHeaderActions) {
   return <header data-studio-header className="bg-(image:--luminous-header) text-(--luminous-porcelain)">
@@ -145,7 +146,7 @@ export function AtelierPanel({ title, headingId = "studio-step-title", children,
 }) {
   return <section id={mode ? `atelier-panel-${mode}` : undefined} role={mode ? "tabpanel" : undefined}
     aria-labelledby={mode ? `atelier-mode-${mode}` : headingId} hidden={hidden}
-    className="min-w-0">
+    className={cn("min-w-0", mode && ivory.workspacePanel)}>
     <h2 id={headingId} tabIndex={-1} data-atelier-editorial={editorial || undefined}
       className={cn("px-4 pt-5 pb-4 sm:px-5", editorial ? "text-[1.75rem] font-medium leading-tight sm:text-[2.125rem]" : "text-lg font-bold tracking-tight")}>
       {title}

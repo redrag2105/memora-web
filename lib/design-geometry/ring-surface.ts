@@ -1,0 +1,273 @@
+import { Box3, BufferGeometry, DoubleSide, Matrix3, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Ray, Raycaster, Vector3,
+  type Object3D } from "three";
+import { customPlacementSchema, sameGeometry, stoneAppearanceSchema, type Anchor, type CustomPlacement, type GeometryRevision,
+  type PlacementResult, type PlacementWarning, type StoneAppearance, type Vec3 } from "./custom-placement.ts";
+
+const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)] as const;
+const epsilon = .0001;
+const excludedName = /(?:^|[_ .-])(?:gem(?:stone)?|stone|prong|setting|engraving|fingerprint|soundwave|helper|collider|collision|proxy)(?:[_ .-]|$)/i;
+const nonBodyRole = /gem|stone|setting|engraving|helper|collision|proxy/i;
+const array = (vector: Vector3): Vec3 => vector.toArray();
+const finite = (vector: Vector3) => array(vector).every(Number.isFinite);
+export const meshToModelMatrix = (frame: Object3D, node: Object3D) => {
+  node.updateWorldMatrix(true, false);
+  frame.updateWorldMatrix(true, false);
+  return new Matrix4().copy(frame.matrixWorld).invert().multiply(node.matrixWorld);
+};
+export function worldPointToModel(frame: Object3D, point: Vector3) {
+  frame.updateWorldMatrix(true, false);
+  return frame.worldToLocal(point.clone());
+}
+export function modelPointToWorld(frame: Object3D, point: Vector3) {
+  frame.updateWorldMatrix(true, false);
+  return frame.localToWorld(point.clone());
+}
+export function meshNormalToModel(frame: Object3D, mesh: Object3D, normal: Vector3) {
+  return normal.clone().applyNormalMatrix(new Matrix3().getNormalMatrix(meshToModelMatrix(frame, mesh)));
+}
+
+export type PhysicalScale = { revision: GeometryRevision; mmPerModelUnit: number; calibrationId: string };
+export type SurfaceHit = { revision: GeometryRevision; anchor: Anchor; point: Vector3; normal: Vector3 };
+type Body = { mesh: Mesh; path: number[]; normalMatrix: Matrix3 };
+type Hole = { center: Vector3; axis: Vector3 };
+type SurfaceOptions = { revision: GeometryRevision; bodyNodes?: readonly string[]; scale?: PhysicalScale;
+  protectedZones?: readonly Box3[]; prohibitedZones?: readonly Box3[] };
+type KnownSurface = { status: "ready"; revision: GeometryRevision; hole?: Hole;
+  mmPerModelUnit?: number; bounds: Box3; cast: (ray: Ray, options?: { twoSided?: boolean; path?: readonly number[]; far?: number }) => SurfaceHit | undefined;
+  pick: (worldRay: Ray) => SurfaceHit | undefined; protectedZones: readonly Box3[]; prohibitedZones: readonly Box3[]; dispose: () => void };
+export type RingSurface = KnownSurface | { status: "unavailable"; reason: "NO_BODY" | "AMBIGUOUS_BODY" | "INVALID_GEOMETRY" | "INVALID_FRAME" };
+
+function renderable(node: Object3D, frame: Object3D) {
+  for (let ancestor: Object3D | null = node; ancestor; ancestor = ancestor.parent) {
+    if (!ancestor.visible || excludedName.test(ancestor.name) || nonBodyRole.test(String(ancestor.userData.memora_role ?? ""))) return false;
+    if (ancestor === frame) return true;
+  }
+  return false;
+}
+
+function pathFrom(root: Object3D, node: Object3D): number[] {
+  const path: number[] = [];
+  for (let current = node; current !== root && current.parent; current = current.parent) path.unshift(current.parent.children.indexOf(current));
+  return path;
+}
+
+function validGeometry(geometry: BufferGeometry) {
+  const vertices = geometry.getAttribute("position");
+  if (!vertices || vertices.count < 3 || vertices.count > 500_000 || vertices.itemSize !== 3) return false;
+  if ((geometry.index?.count ?? vertices.count) % 3 !== 0) return false;
+  for (let i = 0; i < vertices.count; i++) {
+    if (![vertices.getX(i), vertices.getY(i), vertices.getZ(i)].every(Number.isFinite)) return false;
+  }
+  const index = geometry.index;
+  if (index) for (let i = 0; i < index.count; i++) {
+    const vertex = index.getX(i);
+    if (!Number.isInteger(vertex) || vertex < 0 || vertex >= vertices.count) return false;
+  }
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  for (let i = 0; i < (index?.count ?? vertices.count); i += 3) {
+    a.fromBufferAttribute(vertices, index ? index.getX(i) : i);
+    b.fromBufferAttribute(vertices, index ? index.getX(i + 1) : i + 1).sub(a);
+    c.fromBufferAttribute(vertices, index ? index.getX(i + 2) : i + 2).sub(a);
+    if (b.cross(c).lengthSq() > 0) return true;
+  }
+  return false;
+}
+
+export function surfaceOrientation(normal: Vector3) {
+  const axis = Math.abs(normal.x) < .9 ? axes[0] : axes[2];
+  const tangent = axis.clone().addScaledVector(normal, -axis.dot(normal)).normalize();
+  const bitangent = tangent.clone().cross(normal).normalize();
+  return { tangent, bitangent, rotation: new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(tangent, normal, bitangent)) };
+}
+
+function findHole(bounds: Box3, cast: KnownSurface["cast"]): Hole | undefined {
+  const center = bounds.getCenter(new Vector3());
+  const options = axes.filter((axis, index) => {
+    if ([1, -1].some((sign) => cast(new Ray(center, axis.clone().multiplyScalar(sign)), { twoSided: true }))) return false;
+    const u = axes[(index + 1) % 3], v = axes[(index + 2) % 3];
+    const radii = Array.from({ length: 8 }, (_, i) => {
+      const angle = i * Math.PI / 4;
+      const direction = u.clone().multiplyScalar(Math.cos(angle)).addScaledVector(v, Math.sin(angle));
+      const hit = cast(new Ray(center, direction));
+      return hit?.point.distanceTo(center) ?? 0;
+    });
+    return Math.min(...radii) >= .07 && Math.min(...radii) / Math.max(...radii) >= .55;
+  });
+  return options.length === 1 ? { center, axis: options[0].clone() } : undefined;
+}
+
+/** frame is the unscaled parent of the MEMORA-normalized model. Additions share this frame. */
+export function buildRingSurface(model: Object3D, frame: Object3D, options: SurfaceOptions): RingSurface {
+  const revision = { ...options.revision };
+  frame.updateWorldMatrix(true, true);
+  if (!Number.isFinite(frame.matrixWorld.determinant()) || Math.abs(frame.matrixWorld.determinant()) < 1e-10)
+    return { status: "unavailable", reason: "INVALID_FRAME" };
+  const possible: Mesh[] = [];
+  model.traverse((node) => {
+    if (!(node instanceof Mesh) || !renderable(node, frame)) return;
+    const materials = Array.isArray(node.material) ? node.material : [node.material];
+    if (materials.some(({ visible, opacity }) => visible && opacity > 0)) possible.push(node);
+  });
+  const selected = options.bodyNodes ? possible.filter((node) => options.bodyNodes?.includes(node.name)) : possible;
+  if (!selected.length) return { status: "unavailable", reason: "NO_BODY" };
+  if (options.bodyNodes ? selected.length !== options.bodyNodes.length || new Set(selected.map(({ name }) => name)).size !== selected.length
+    : selected.length !== 1) return { status: "unavailable", reason: "AMBIGUOUS_BODY" };
+  const frames = selected.map((mesh) => meshToModelMatrix(frame, mesh));
+  if (selected.some((mesh, index) => {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const determinant = frames[index].determinant();
+    return mesh.type !== "Mesh" || Object.values(mesh.geometry.morphAttributes).some((values) => values.length) ||
+      !materials.length || Array.isArray(mesh.material) && !mesh.geometry.groups.some(({ materialIndex }) => {
+        const groupMaterial = materials[materialIndex ?? 0];
+        return groupMaterial?.visible && groupMaterial.opacity > 0;
+      }) ||
+      !validGeometry(mesh.geometry) || !Number.isFinite(determinant) || Math.abs(determinant) < 1e-10;
+  })) return { status: "unavailable", reason: "INVALID_GEOMETRY" };
+
+  const material = new MeshBasicMaterial({ side: DoubleSide });
+  const bounds = new Box3();
+  const bodies = new Map<Mesh, Body>();
+  selected.forEach((mesh, index) => {
+    const matrix = frames[index];
+    // This CPU-only mesh borrows the buffers. Three lazily caches bounding volumes
+    // on geometry during raycasts, so give it private geometry metadata as well.
+    const source = mesh.geometry;
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", source.getAttribute("position"));
+    geometry.setIndex(source.index);
+    geometry.setDrawRange(source.drawRange.start, source.drawRange.count);
+    let proxyMaterial: MeshBasicMaterial | MeshBasicMaterial[] = material;
+    const sourceMaterials = mesh.material;
+    if (Array.isArray(sourceMaterials)) {
+      mesh.geometry.groups.forEach(({ start, count, materialIndex = 0 }) => {
+        const groupMaterial = sourceMaterials[materialIndex];
+        if (groupMaterial?.visible && groupMaterial.opacity > 0)
+          geometry.addGroup(start, count, materialIndex);
+      });
+      proxyMaterial = sourceMaterials.map(() => material);
+    }
+    const proxy = new Mesh(geometry, proxyMaterial);
+    proxy.matrixAutoUpdate = false;
+    proxy.matrixWorld.copy(matrix);
+    geometry.computeBoundingBox();
+    if (geometry.boundingBox) bounds.union(geometry.boundingBox.clone().applyMatrix4(matrix));
+    bodies.set(proxy, { mesh, path: pathFrom(model, mesh), normalMatrix: new Matrix3().getNormalMatrix(matrix) });
+  });
+  const proxies = [...bodies.keys()];
+  const cast: KnownSurface["cast"] = (ray, { twoSided, path, far = 4 } = {}) => {
+    if (!finite(ray.origin) || !finite(ray.direction) || Math.abs(ray.direction.lengthSq() - 1) > .001) return;
+    const raycaster = new Raycaster(ray.origin, ray.direction, epsilon, far);
+    for (const hit of raycaster.intersectObjects(proxies, false)) {
+      if (!(hit.object instanceof Mesh) || !hit.face || hit.faceIndex == null || hit.faceIndex < 0) continue;
+      const body = bodies.get(hit.object);
+      if (!body || path && (path.length !== body.path.length || path.some((part, i) => part !== body.path[i]))) continue;
+      const normal = hit.face.normal.clone().applyNormalMatrix(body.normalMatrix);
+      if (!finite(normal) || normal.lengthSq() < .9 || !twoSided && normal.dot(ray.direction) >= -epsilon) continue;
+      return { revision, point: hit.point, normal, anchor: { nodePath: body.path.slice(), nodeName: body.mesh.name, triangle: hit.faceIndex,
+        point: array(hit.point), normal: array(normal), orientation: surfaceOrientation(normal).rotation.toArray() } };
+    }
+  };
+  const scale = options.scale;
+  const mmPerModelUnit = scale && sameGeometry(scale.revision, revision) && scale.calibrationId.trim() &&
+    Number.isFinite(scale.mmPerModelUnit) && scale.mmPerModelUnit > 0 ? scale.mmPerModelUnit : undefined;
+  return {
+    status: "ready", revision, bounds, mmPerModelUnit, hole: findHole(bounds, cast), cast,
+    pick(worldRay) {
+      frame.updateWorldMatrix(true, false);
+      return cast(worldRay.clone().applyMatrix4(new Matrix4().copy(frame.matrixWorld).invert()));
+    },
+    protectedZones: options.protectedZones ?? [],
+    prohibitedZones: options.prohibitedZones ?? [],
+    dispose() {
+      proxies.forEach(({ geometry }) => geometry.dispose());
+      material.dispose();
+    },
+  };
+}
+
+export function stoneModelDimensions(stone: StoneAppearance, mmPerModelUnit?: number) {
+  const { unit, width, length, depth } = stone.dimensions;
+  const scale = unit === "normalized" ? 1 : mmPerModelUnit;
+  if (!scale || !Number.isFinite(scale) || scale <= 0) return undefined;
+  return { width: width / scale, length: length / scale, depth: depth / scale };
+}
+
+export function surfaceCandidate(surface: RingSurface, hit: SurfaceHit, radius: number, snap: boolean) {
+  if (surface.status !== "ready" || !sameGeometry(surface.revision, hit.revision) || !surface.hole || !snap) return hit;
+  const { axis, center } = surface.hole;
+  const axial = hit.point.clone().sub(center).dot(axis);
+  if (Math.abs(axial) > Math.min(.022, radius * .45)) return hit;
+  const midline = hit.point.clone().addScaledVector(axis, -axial);
+  const sample = surface.cast(new Ray(midline.addScaledVector(hit.normal, .035), hit.normal.clone().negate()), { far: .07, path: hit.anchor.nodePath });
+  return sample && sample.point.distanceTo(hit.point) <= Math.min(.022, radius * .45) && sample.normal.dot(hit.normal) > .85 ? sample : hit;
+}
+
+export function mirrorSurfaceHit(surface: RingSurface, hit: SurfaceHit) {
+  if (surface.status !== "ready" || !sameGeometry(surface.revision, hit.revision) || !surface.hole) return;
+  const { axis, center } = surface.hole;
+  const axial = hit.point.clone().sub(center).dot(axis);
+  if (Math.abs(axial) < .006) return;
+  const reflectedPoint = hit.point.clone().addScaledVector(axis, -2 * axial);
+  const reflectedNormal = hit.normal.clone().reflect(axis);
+  const sample = surface.cast(new Ray(reflectedPoint.clone().addScaledVector(reflectedNormal, .055), reflectedNormal.negate()), { far: .11 });
+  return sample && sample.point.distanceTo(reflectedPoint) <= .035 && sample.normal.dot(reflectedNormal.negate()) > .75 ? sample : undefined;
+}
+
+export function reanchorPlacement(surface: RingSurface, placement: CustomPlacement) {
+  if (surface.status !== "ready" || !sameGeometry(surface.revision, placement.revision)) return;
+  const point = new Vector3().fromArray(placement.anchor.point);
+  const normal = new Vector3().fromArray(placement.anchor.normal);
+  const sample = surface.cast(new Ray(point.clone().addScaledVector(normal, .002), normal.clone().negate()),
+    { far: .004, path: placement.anchor.nodePath });
+  return sample && sample.anchor.nodeName === placement.anchor.nodeName && sample.anchor.triangle === placement.anchor.triangle &&
+    sample.point.distanceTo(point) <= .001 && sample.normal.dot(normal) > .98 ? sample : undefined;
+}
+
+export function evaluatePlacement(surface: RingSurface, hit: SurfaceHit | undefined, request: {
+  id: string; revision: GeometryRevision; stone: StoneAppearance; setting: CustomPlacement["setting"]; placed: readonly CustomPlacement[];
+}): PlacementResult {
+  if (surface.status !== "ready") return { status: "blocked", reason: "BODY_UNAVAILABLE" };
+  if (!sameGeometry(request.revision, surface.revision)) return { status: "blocked", reason: "REVISION_MISMATCH" };
+  if (!hit) return { status: "blocked", reason: "RAY_MISS" };
+  if (!sameGeometry(hit.revision, surface.revision)) return { status: "blocked", reason: "REVISION_MISMATCH" };
+  if (!stoneAppearanceSchema.safeParse(request.stone).success) return { status: "blocked", reason: "INVALID_INPUT" };
+  const dim = stoneModelDimensions(request.stone, surface.mmPerModelUnit);
+  if (!dim) return { status: "blocked", reason: "SCALE_UNAVAILABLE" };
+  if (Math.max(dim.width, dim.length, dim.depth) > .35) return { status: "blocked", reason: "PROHIBITED_SURFACE" };
+  const radius = Math.max(dim.width, dim.length, dim.depth) / 2;
+  const previewCenter = hit.point.clone().addScaledVector(hit.normal, dim.depth / 2);
+  if (surface.protectedZones.some((zone) => zone.distanceToPoint(hit.point) <= radius))
+    return { status: "blocked", reason: "PROTECTED_ENGRAVING" };
+  if (surface.prohibitedZones.some((zone) => zone.distanceToPoint(hit.point) <= radius))
+    return { status: "blocked", reason: "PROHIBITED_SURFACE" };
+  const overlap = request.placed.some((stone) => {
+    if (stone.id === request.id || !sameGeometry(stone.revision, surface.revision)) return false;
+    const existing = stoneModelDimensions(stone.stone, surface.mmPerModelUnit);
+    if (!existing) return true;
+    const center = new Vector3().fromArray(stone.anchor.point).addScaledVector(new Vector3().fromArray(stone.anchor.normal), existing.depth / 2);
+    return center.distanceTo(previewCenter) < radius + Math.max(existing.width, existing.length, existing.depth) / 2 - epsilon;
+  });
+  if (overlap) return { status: "blocked", reason: "OVERLAP" };
+
+  const warnings: PlacementWarning[] = [];
+  if (!surface.mmPerModelUnit || request.stone.dimensions.unit === "normalized") warnings.push("UNCERTAIN_SCALE");
+  if (!surface.hole) warnings.push("UNCERTAIN_FIT");
+  const { tangent, bitangent } = surfaceOrientation(hit.normal);
+  const directions = [[tangent, dim.width], [bitangent, dim.length]] as const;
+  const samples = directions.flatMap(([direction, size]) => [-1, 1].map((sign) => surface.cast(
+    new Ray(hit.point.clone().addScaledVector(hit.normal, .045).addScaledVector(direction, size * .4 * sign), hit.normal.clone().negate()),
+    { far: .09, path: hit.anchor.nodePath })));
+  if (samples.some((sample) => !sample)) warnings.push("LIMITED_FOOTPRINT");
+  if (samples.some((sample) => sample && sample.normal.dot(hit.normal) < .88)) warnings.push("CURVED_SURFACE");
+  const thickness = surface.cast(new Ray(hit.point.clone().addScaledVector(hit.normal, -.002), hit.normal.clone().negate()),
+    { twoSided: true, far: .7, path: hit.anchor.nodePath });
+  if (thickness && thickness.normal.dot(hit.normal) < -.3 && thickness.point.distanceTo(hit.point) < dim.depth)
+    warnings.push("THIN_ESTIMATED_WALL");
+  else if (!thickness || thickness.normal.dot(hit.normal) >= -.3) {
+    if (!warnings.includes("UNCERTAIN_FIT")) warnings.push("UNCERTAIN_FIT");
+  }
+  const placement = customPlacementSchema.safeParse({ kind: "custom-surface", id: request.id, revision: surface.revision,
+    anchor: hit.anchor, stone: request.stone, setting: request.setting, warnings, review: "technical-review-required" }).data;
+  return placement ? { status: warnings.length ? "preview-with-concerns" : "valid-preview", placement }
+    : { status: "blocked", reason: "INVALID_INPUT" };
+}

@@ -1,5 +1,9 @@
 # MF01 API contract audit and gaps
 
+## M4A.1 geometry foundation
+
+The [development fixture](M4A_1_GEOMETRY.md) provides local preview evidence. G01 still needs authoritative body roles, scale calibration and safe resize bounds. G02 needs off-slot compatibility and any catalog or inventory binding. G03 needs revision-bound protected engraving geometry. G05 and G06 need authorized technical assessment, Manager quotation, exact acceptance and checkout eligibility. G07 needs an owned shape-only artifact job with immutable GLB/revision binding, validation, cancellation and authorized media. The fixture does not close these gaps.
+
 ## Provenance and evidence level
 
 - Web `dev` at `fae8f857a67485e29fffaf170bcbe4eea6f7bc3a`, clean at audit start. It matches the V3 baseline. Backend local `main` at `c781bd87d51e702e1af482d6898b491a74f9bacb`; local `origin/dev` ref `b0df136a089654e6c73ee217566ebc9c4eb1f3d6`. Evidence below uses the checked-out Backend source. Neither ref proves deployment.

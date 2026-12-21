@@ -1,5 +1,15 @@
 # Memora web handoff
 
+## MF01 · M4A.1 Shared geometry foundation
+
+- The development-only `/qa/geometry` route runs custom gemstone preview on two MEMORA procedural GLBs. It reuses the Studio canvas and keeps canonical placements scoped to the exact local model revision.
+- The approved future AI direction is bare ring shape. The customer sets stones and placement manually. Surface warnings are advisory and the live catalog, checkout and manufacturing gates retain their current contracts. [Geometry contract and evidence](mf01/M4A_1_GEOMETRY.md)
+
+## MF01 · M4A The Ivory Atelier
+
+- Original Design opens in the full-viewport Ivory Creation Flow with one composer. Contextual guidance leads to direction review and a revision-aware, development-only concept exhibition. Preset retains its own Configure and Customize workspace, catalog preview and estimate.
+- The guide has a manual path and an explicitly labeled development simulation. The production AI and pre-order custom quotation contracts remain open. [Implementation, verification and contract gaps](mf01/M4A_VERIFICATION.md)
+
 ## MF01 · The Signature Atelier
 
 - Product Detail and Preset Studio share an in-place engraving editor. Mobile uses a collapsible sheet. The mounted ring remains available behind the editor, and Fingerprint and SoundWave drafts use the published engraving preview and verified model placement.

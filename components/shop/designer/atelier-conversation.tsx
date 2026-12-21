@@ -1,29 +1,34 @@
 "use client";
 
-import { ArrowUp, ChevronDown, Ellipsis, Gem, Heart, ImagePlus, Paintbrush, PencilLine, Ruler, Shapes } from "lucide-react";
+import { ArrowUp, ChevronDown, Ellipsis, Gem, Heart, ImagePlus, Paintbrush, PencilLine, Ruler, Shapes, Sparkles } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ActionMedallion } from "@/components/ui/action-medallion";
 import { cn } from "@/lib/utils";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { atelierMessageLimit, changeAtelierTopic, creativeRequests, creativeTopics, recordAtelierMessage, setAtelierRequestApplied, toggleAtelierInspiration,
-  type AtelierCreativeState, type AtelierTopic } from "@/lib/catalog/atelier-creative-state";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { atelierMessageLimit, changeAtelierTopic, creativeRequests, creativeTopics, recordAtelierMessage, setAtelierPreference, setAtelierPreferenceDraft, setAtelierRequestApplied,
+  toggleAtelierInspiration, type AtelierCreativeState, type AtelierPreferenceKey, type AtelierTopic } from "@/lib/catalog/atelier-creative-state";
 import { deleteAtelierReference, storeAtelierReference } from "@/lib/catalog/atelier-reference-storage";
-import { checkAtelierQaSubmission } from "@/lib/catalog/atelier-conversation-qa";
+import { localAtelierInteraction } from "@/lib/catalog/atelier-conversation-qa";
+import { readAtelierGuidance } from "@/lib/catalog/atelier-guidance";
 import { isStudioSize, studioSizeNumber } from "@/lib/catalog/studio-size";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import { AtelierAttachmentPreview, AtelierInspirationPreview } from "./atelier-attachments";
 import { AtelierChoices } from "./atelier-choices";
 import { LockedPresetReference } from "./atelier-creative";
 import { AtelierPanel } from "./atelier-shell";
+import { AtelierNextStep, AtelierProgress, folioPreferences, GuidedQuestion } from "./atelier-guidance";
+import styles from "./ivory-atelier.module.css";
 
 const presetTools = { engraving: "Engraving", shape: "Shape & details", stone: "Gemstones", size: "Custom size", other: "Other" };
-const originalTools = { shape: "Describe a shape", style: "Explore a style", inspiration: "Add inspiration", memory: "Start with a memory" };
-const icons = { engraving: PencilLine, shape: Shapes, stone: Gem, size: Ruler, style: Paintbrush, inspiration: ImagePlus, memory: Heart, other: Ellipsis };
+const originalTools = { inspiration: "Inspiration", motif: "Motif", style: "Style", material: "Material", stone: "Gemstones", memory: "Personal meaning", other: "Other" };
+const icons = { engraving: PencilLine, shape: Shapes, stone: Gem, size: Ruler, style: Paintbrush, inspiration: ImagePlus, memory: Heart,
+  material: Sparkles, motif: Shapes, other: Ellipsis };
 const hints: Record<AtelierTopic, string> = {
   engraving: "What words should the ring carry?", shape: "Describe the silhouette or profile you have in mind…",
   stone: "Describe where and how you’d place the stone…", size: "Add any sizing context…",
   style: "Describe a finish, era or aesthetic…", inspiration: "What detail should we take from your reference?",
   memory: "What memory would you like the ring to hold?", other: "Describe the detail you have in mind…",
+  material: "Describe a metal, color or finish…", motif: "What shape or symbol do you have in mind?",
 };
 const placementOptions = [
   { label: "Inner band", value: "Inside the band" }, { label: "Outer band", value: "Outside the band" },
@@ -32,10 +37,13 @@ const placementOptions = [
 const link = "min-h-11 rounded px-1.5 text-sm font-semibold underline decoration-ring-primary/30 underline-offset-4 hover:decoration-current";
 const field = "min-h-11 w-full rounded-lg border border-ring-primary/18 bg-white px-3 text-base";
 
-export function AtelierConversation({ owner, creative, onChange, onAccept, reference, disabled, hidden, onCatalogStones, onCatalogSize, onNewDesign }: {
+export function AtelierConversation({ owner, creative, onChange, onAccept, reference, disabled, hidden, onCatalogStones, onCatalogSize,
+  onNewDesign, known, introduction, cinematic }: {
   owner: string; creative: AtelierCreativeState; onChange: (update: (state: AtelierCreativeState) => AtelierCreativeState) => void;
-  onAccept: (state: AtelierCreativeState) => boolean; reference?: { name: string; photos?: readonly string[]; templateId?: string; sizeRange?: [number, number] };
+  onAccept: (state: AtelierCreativeState) => boolean; reference?: { name: string; photos?: readonly string[]; templateId?: string; revision?: string; sizeRange?: [number, number] };
   disabled?: boolean; hidden?: boolean; onCatalogStones?: () => void; onCatalogSize?: () => void; onNewDesign?: () => void;
+  known?: readonly AtelierPreferenceKey[]; introduction?: boolean;
+  cinematic?: { label: string; secondary?: ReactNode; placeholder?: string };
 }) {
   const prompt = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -47,6 +55,9 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   const [savingFile, setSavingFile] = useState(false);
   const [qa, setQa] = useState(false);
   const [exploring, setExploring] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [revising, setRevising] = useState<AtelierPreferenceKey>();
+  const simulated = process.env.NODE_ENV === "development" && !manual;
   const latest = useRef({ creative, onAccept, disabled });
   useLayoutEffect(() => { latest.current = { creative, onAccept, disabled }; }, [creative, onAccept, disabled]);
   const gallery = useCatalogRequest(reference?.templateId && !reference.photos
@@ -55,12 +66,16 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   const photos = reference?.photos ?? (galleryData?.templateId === reference?.templateId
     ? galleryData?.photos?.filter((src): src is string => typeof src === "string") : undefined) ?? [];
   const { pending } = creativeRequests(creative);
+  const guidance = readAtelierGuidance(creative, reference ? "PRESET_REFINEMENT" : "CREATE_FROM_SCRATCH", known);
   const locked = disabled || phase === "sending";
   const range = reference?.sizeRange;
   const size = studioSizeNumber(creative.size ?? "");
   const catalogSize = creative.topic === "size" && Boolean(range && isStudioSize(creative.size ?? "", { minSize: range[0], maxSize: range[1] }));
   const canSend = Boolean(creative.draft.trim() || (creative.topic === "size" && size > 0 && !catalogSize) || creative.attachments.length || creative.inspiration?.length);
   const maxReached = creative.messages.length >= atelierMessageLimit;
+  function updatePreferenceDraft(key: AtelierPreferenceKey, value: string) {
+    onChange((state) => setAtelierPreferenceDraft(state, key, value));
+  }
 
   useLayoutEffect(() => {
     mounted.current = true;
@@ -77,13 +92,13 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
     event.preventDefault();
     if (disabled || request.current || fileBusy.current || !canSend || maxReached) return;
     const next = recordAtelierMessage(catalogSize ? { ...creative, size: undefined } : creative, crypto.randomUUID(),
-      reference?.templateId ? { id: reference.templateId, photos } : undefined);
+      reference?.templateId ? { id: reference.templateId, photos, revision: reference.revision } : undefined);
     if (next.messages.length === creative.messages.length) return;
     const controller = new AbortController();
     request.current = controller;
     setPhase("sending");
     try {
-      if (qa) await checkAtelierQaSubmission(next.messages.at(-1)!, controller.signal);
+      await localAtelierInteraction(simulated, qa)(next.messages.at(-1)!, controller.signal);
       controller.signal.throwIfAborted();
       const current = latest.current;
       if (!mounted.current) return;
@@ -125,13 +140,20 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
 
   function chooseTopic(topic: AtelierTopic) {
     onChange((state) => changeAtelierTopic(state, topic));
-    if (topic === "other") prompt.current?.focus();
+    if (topic === "inspiration" && !reference) {
+      const gallery = document.querySelector<HTMLDetailsElement>("#atelier-inspiration");
+      if (gallery) { gallery.open = true; gallery.querySelector("summary")?.focus(); return; }
+    }
+    prompt.current?.focus({ preventScroll: true });
   }
 
-  return <AtelierPanel mode="customize" title={reference ? "Make the details yours." : "Begin with an idea."} headingId="atelier-creative-title" hidden={hidden} editorial>
+  const Notes = cinematic ? "details" : "section";
+  const content =
     <div className="grid gap-4">
-      {reference && <LockedPresetReference name={reference.name} photos={photos} />}
-      {creative.messages.length > 0 && <section aria-label="Design notes">
+      {reference && <LockedPresetReference key={reference.templateId} name={reference.name} photos={photos} />}
+      {!cinematic && !introduction && <AtelierProgress step={guidance.step} />}
+      {creative.messages.length > 0 && <Notes aria-label="Design notes">
+        {cinematic && <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Conversation history</summary>}
         <ol className="grid gap-3">{creative.messages.map((message) => {
           const isApplied = creative.applied.includes(message.id);
           const isPending = pending.some(({ id }) => id === message.id);
@@ -146,37 +168,62 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
               {message.attachments?.map((item) => <AtelierAttachmentPreview key={item.id} item={item} owner={owner} />)}
               {message.inspiration?.map((id) => <AtelierInspirationPreview key={id} id={id} />)}
             </ul>}
-            {(isApplied || isPending) && <button type="button" disabled={locked} className={link} onClick={() => onChange((state) => setAtelierRequestApplied(state, message.id, !isApplied))}>
+            {reference && (isApplied || isPending) && <button type="button" disabled={locked || (!isApplied && guidance.outsidePreset.includes(message))} className={link} onClick={() => onChange((state) => setAtelierRequestApplied(state, message.id, !isApplied))}>
               {isApplied ? "Remove from brief" : "Add as a custom request"}
             </button>}
           </li>;
         })}</ol>
-      </section>}
-      <div>
+      </Notes>}
+      {!cinematic && !locked && <AtelierNextStep guidance={guidance} demo={simulated} drafts={creative.preferenceDrafts} onDraft={updatePreferenceDraft}
+        onAnswer={(key, answer) => onChange((state) => setAtelierPreference(state, key, answer))}
+        onRetain={() => {
+          const requestId = guidance.outsidePreset.at(0)?.id;
+          if (requestId) onChange((state) => ({ ...state, retainedPreset: [...new Set([...(state.retainedPreset ?? []), requestId])] }));
+        }} onNewDesign={onNewDesign} />}
+      {reference && Object.keys(creative.preferences ?? {}).length > 0 && <details className="border-b border-ring-primary/12 pb-2">
+        <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Revise brief preferences</summary>
+        <ul>{folioPreferences(creative).map(({ key, label, value }) => <li key={key}>
+          <button type="button" className={styles.textAction} id={`preset-preference-${key}`} disabled={locked}
+            aria-expanded={revising === key} onClick={() => setRevising(revising === key ? undefined : key)}>{label} · {value}</button>
+          {revising === key && !locked && <GuidedQuestion questionKey={key} demo={false} answer={creative.preferenceDrafts?.[key] ?? ""}
+            onDraft={updatePreferenceDraft} onAnswer={(field, answer) => {
+            onChange((state) => setAtelierPreference(state, field, answer));
+            setRevising(undefined);
+            document.getElementById(`preset-preference-${key}`)?.focus();
+          }} />}
+        </li>)}</ul>
+      </details>}
+      {!cinematic && <div>
       {creative.messages.length > 0 && <button type="button" className="flex min-h-11 items-center gap-2 text-sm font-semibold"
         disabled={locked} aria-expanded={exploring} aria-controls="atelier-starters" onClick={() => setExploring(!exploring)}>
         Explore another detail <ChevronDown size={15} className={`transition-transform duration-200 motion-reduce:transition-none ${exploring ? "rotate-180" : ""}`} aria-hidden />
       </button>}
       <div id="atelier-starters" hidden={creative.messages.length > 0 && !exploring}
-        className={cn("grid gap-1", reference ? "grid-cols-5 max-[359px]:grid-cols-3" : "grid-cols-4")} role="group" aria-label="Design suggestions">
+        className={cn("flex flex-wrap gap-x-2 gap-y-0.5")} role="group" aria-label="Design suggestions">
         {Object.entries(reference ? presetTools : originalTools).map(([key, label]) => {
           const topic = key as AtelierTopic;
           const Icon = icons[topic];
           return <button key={key} type="button" disabled={locked} aria-pressed={creative.topic === topic}
-            className="group grid min-h-16 min-w-0 cursor-pointer content-start justify-items-center gap-1.5 rounded-xl px-0.5 py-1 text-center text-[11px] leading-tight font-semibold text-(--luminous-ocean) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:opacity-55 sm:text-xs"
+            className="group inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-(--luminous-ocean) hover:bg-white aria-pressed:bg-white aria-pressed:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:opacity-55"
             onClick={() => chooseTopic(topic)}>
-            <ActionMedallion icon={Icon} tone="soft" className="size-10 border border-transparent transition-colors group-hover:border-ring-primary/25 group-aria-pressed:bg-(--luminous-ocean) group-aria-pressed:text-(--luminous-solid-gold) motion-reduce:transition-none sm:size-11" />
+            <Icon size={15} strokeWidth={1.6} aria-hidden />
             <span>{label}</span>
           </button>;
         })}
       </div>
-      </div>
-      <form onSubmit={(event) => void send(event)} className="grid gap-2 rounded-2xl border border-ring-primary/18 bg-white/75 p-2.5 focus-within:border-ring-primary/55 sm:p-3">
+      </div>}
+      <form onSubmit={(event) => void send(event)} className={cn(styles.composer, "grid gap-2")} onDragOver={(event) => {
+        if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }} onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        void addReference(event.dataTransfer.files[0]);
+      }}>
         <label htmlFor="atelier-prompt" className="sr-only">Design prompt</label>
         <textarea ref={prompt} id="atelier-prompt" rows={2} maxLength={1200} spellCheck disabled={locked}
           aria-describedby="atelier-composer-status" value={creative.draft}
           className="block min-h-20 w-full field-sizing-content resize-y rounded-lg bg-transparent px-2 py-2 text-base leading-relaxed focus-visible:outline-ring-primary"
-          placeholder={creative.topic ? hints[creative.topic] : "Describe what you have in mind…"}
+          placeholder={cinematic?.placeholder ?? (creative.topic ? hints[creative.topic] : "Describe what you have in mind…")}
           onChange={(event) => { const draft = event.target.value; onChange((state) => ({ ...state, draft })); }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -221,17 +268,27 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
           </button>
           {phase === "sending" ? <button type="button" className={link} onClick={() => request.current?.abort()}>Cancel</button>
             : <Button type="submit" variant="sculptural-studio" size="customer" disabled={locked || savingFile || maxReached || !canSend}>
-              {phase === "failed" ? "Retry" : "Save note"}<ArrowUp size={16} aria-hidden />
+              {phase === "failed" ? "Retry" : cinematic?.label ?? "Save idea"}<ArrowUp size={16} aria-hidden />
             </Button>}
         </div>
         <p id="atelier-composer-status" role="status" className="px-1 text-xs leading-relaxed text-(--luminous-muted)">
-          {qa && "QA conversation adapter · "}
-          {phase === "sending" ? "Saving note…" : phase === "sent" ? "Note saved on this device." : phase === "cancelled" ? "Cancelled. Your draft is still here."
-            : phase === "failed" ? "Could not save the note. Your draft is still here." : maxReached ? "Your device brief has reached its note limit." : "Private to this device. Add jewelry inspiration images here."}
+          {simulated && "Guided demo · "}
+          {phase === "sending" ? simulated ? "Preparing the next question…" : "Saving idea…" : phase === "sent" ? "Idea saved on this device."
+            : phase === "cancelled" ? "Cancelled. Your draft is still here."
+              : phase === "failed" ? "Could not continue. Your draft is still here." : maxReached ? "Your device brief has reached its note limit." : "Your brief and references stay on this device."}
         </p>
         {fileStatus && <p role="status" className="px-1 text-xs text-(--luminous-muted)">{fileStatus}</p>}
+        {simulated && !locked && (!cinematic || phase === "failed") && <button type="button" className={`${styles.textAction} justify-self-start text-xs`} onClick={() => {
+          setManual(true);
+          setPhase("idle");
+          prompt.current?.focus({ preventScroll: true });
+        }}>Continue manually</button>}
       </form>
+      {cinematic?.secondary}
       {reference && creative.topic === "shape" && onNewDesign && <button type="button" className={`${link} justify-self-start`} onClick={onNewDesign}>Start an original design</button>}
-    </div>
-  </AtelierPanel>;
+    </div>;
+
+  return cinematic ? <div hidden={hidden}>{content}</div> : <AtelierPanel mode="customize"
+    title={reference ? "Refine your preset" : introduction ? "Start your design brief" : "Develop your design"}
+    headingId="atelier-creative-title" hidden={hidden} editorial>{content}</AtelierPanel>;
 }

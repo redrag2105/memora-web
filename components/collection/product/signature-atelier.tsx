@@ -133,7 +133,7 @@ function SignatureEditor({ atelier, session, bodyId }: {
         <strong data-font={draft.font}>{draft.text || "Your engraving"}</strong>
         <span>Demo proof · {zoneNames[draft.zone]}</span>
       </div>}
-      {kind && state === "ready" && <p className={styles.note}>Official sample appears on the ring where its 3D model has a verified placement.</p>}
+      {kind && state === "ready" && <p className={styles.note}>Official sample shown in 3D where placement is verified. The sample style stays in this device preview. Final artwork is confirmed separately.</p>}
     </div>
     <footer className={styles.actions}>
       {atelier.intent ? <div className={styles.discard} role="status">

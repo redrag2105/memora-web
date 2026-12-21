@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { DemoChoice, SignatureDemo } from "@/lib/catalog/signature-demo";
 import type { StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
-import { useDirtyNavigation } from "@/components/ui/use-dirty-navigation";
+import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-navigation";
 
 export type SignatureAtelierEntry = {
   choice: DemoChoice;
@@ -16,7 +16,7 @@ export type SignatureAtelierEntry = {
 type Intent = { type: "close" | "purchase" } | { type: "switch"; entry: SignatureAtelierEntry } |
   { type: "leave"; proceed: () => void };
 
-export function useSignatureAtelier() {
+export function useSignatureAtelier(onDiscardNavigation?: (intent: LeaveIntent) => void) {
   const [session, setSession] = useState<{ id: number; entry: SignatureAtelierEntry }>();
   const [leaving, setLeaving] = useState(false);
   const [intent, setIntent] = useState<Intent>();
@@ -32,7 +32,10 @@ export function useSignatureAtelier() {
     dirty: Boolean(currentFeedback?.dirty),
     unload: Boolean(currentFeedback?.dirty),
     storefront: true,
-    onLeave: (target) => setIntent({ type: "leave", proceed: () => { void target.proceed(); } }),
+    onLeave: (target) => setIntent({ type: "leave", proceed: () => {
+      if (onDiscardNavigation) onDiscardNavigation(target);
+      else void target.proceed();
+    } }),
   });
   useEffect(() => () => {
     window.clearTimeout(exitTimer.current);
@@ -91,7 +94,7 @@ export function useSignatureAtelier() {
   }
 
   return {
-    active, session, leaving, intent, heading, preview: currentFeedback?.preview, focus: currentFeedback?.focus,
+    active, session, leaving, intent, heading, dirty: Boolean(currentFeedback?.dirty), preview: currentFeedback?.preview, focus: currentFeedback?.focus,
     open, close, request, discard, allowPurchase, keepEditing: () => setIntent(undefined), feedback: setFeedback,
   };
 }

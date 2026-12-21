@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import { Box3, Color, Group, Mesh, MeshStandardMaterial, OrthographicCamera, Sphere, Vector3, type Material, type PerspectiveCamera } from "three";
@@ -48,6 +48,7 @@ const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, stu
 
 type DesignLook = { modelUrl: string; metalColor: string; showGemstones: boolean };
 type StudioModelLook = {
+  renderSurfaceLayer?: (normalizedModel: Group) => ReactNode;
   metalTransitionSeconds?: number;
   gemstoneAnchorMetadata?: GemstoneAnchorMetadata;
   gemstones?: readonly GemstonePreview[];
@@ -64,7 +65,7 @@ type StudioModelLook = {
 
 function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, onBounds, metalTransitionSeconds = .3,
   gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, engravingAnchor, engravingKind, engravingRingId, onEngravingNormal,
-  templateCode, onEngravingStatus, clearMissingArtwork }: DesignLook & StudioModelLook & {
+  templateCode, onEngravingStatus, clearMissingArtwork, renderSurfaceLayer }: DesignLook & StudioModelLook & {
   rotation: number;
   onReady: () => void;
   studio?: boolean;
@@ -201,8 +202,9 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   }, [onReady]);
 
   return (
-    <group rotation={studio ? [0, 0, 0] : [-0.15, rotation, 0]} scale={studio ? 1 : Math.min(1, aspect * 1.15)} dispose={null}>
+    <group rotation={studio ? [0, 0, 0] : [-0.15, rotation, 0]} scale={studio ? 1 : Math.min(1, aspect * 1.15)} dispose={renderSurfaceLayer ? undefined : null}>
       <primitive object={group} />
+      {renderSurfaceLayer?.(group)}
     </group>
   );
 }

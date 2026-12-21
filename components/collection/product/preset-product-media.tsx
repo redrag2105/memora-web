@@ -141,6 +141,18 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
   const [photoMode, setPhotoMode] = useState<FittedPhotoMode | null>();
   const [displayedPhoto, setDisplayedPhoto] = useState<FittedPhotoMode | null>(null);
   const modelUrl = !failed && asset?.modelUrl ? asset.modelUrl : undefined;
+  const inspectionEntry = engravingFocus?.split(":")[0];
+  const lastInspection = useRef<string>(undefined);
+  useEffect(() => {
+    if (!inspectionEntry) { lastInspection.current = undefined; return; }
+    if (!modelUrl || !asset?.engravingAnchor || lastInspection.current === inspectionEntry) return;
+    const frame = requestAnimationFrame(() => {
+      lastInspection.current = inspectionEntry;
+      setActive("model");
+      setPhotoMode((current) => current === undefined ? undefined : null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [inspectionEntry, modelUrl, asset?.engravingAnchor]);
   const sampleKey = useMemo(() => ({ engraving, modelUrl, anchor: asset?.engravingAnchor, mapping: asset?.mappingVersion }),
     [engraving, modelUrl, asset?.engravingAnchor, asset?.mappingVersion]);
   const [sampleResult, setSampleResult] = useState<{ key: typeof sampleKey; result: EngravingPreviewResult }>();

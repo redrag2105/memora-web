@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { atelierBriefSchema } from "./atelier-brief.ts";
-import { atelierCreativeSchema, hasCreativeWork, recoverLegacyCreative } from "./atelier-creative-state.ts";
+import { atelierCreativeSchema, atelierMessageLimit, atelierPreferencesSchema, hasCreativeWork, recoverLegacyCreative } from "./atelier-creative-state.ts";
 import { studioDraftLifetime } from "./studio-draft.ts";
+import { originalPreviewSchema } from "./original-design-preview.ts";
 
 export const originalDesignId = z.uuid();
 export const untitledOriginalDesign = "Untitled original design";
@@ -16,27 +17,33 @@ const originalDraft = z.strictObject({
   size: z.string().max(32).optional(),
   finish: z.string().max(90).optional(),
   personalization: z.string().max(90).optional(),
+  exploratory: z.boolean().optional(),
+  previews: originalPreviewSchema.optional(),
+  refinement: z.strictObject({ parentId: z.uuid(), from: z.int().min(0).max(atelierMessageLimit), preferences: atelierPreferencesSchema.optional() }).optional(),
 });
 const originalRecord = z.strictObject({
   version: z.literal(1), origin: z.literal("CREATE_FROM_SCRATCH"), id: originalDesignId,
   owner: ownerId, updatedAt: z.int().positive(), draft: originalDraft,
-});
+}).refine(({ id, draft }) => (!draft.previews || draft.previews.revisions.every(({ designId }) => designId === id)) &&
+  (!draft.refinement || draft.refinement.parentId === draft.previews?.selectedId));
 export type OriginalDesignDraft = z.infer<typeof originalDraft>;
 type OriginalDesignRecord = z.infer<typeof originalRecord>;
 const prefix = (owner: string) => `memora:studio-draft:${owner}:original:`;
 
 export function hasOriginalDesignWork(draft: OriginalDesignDraft) {
-  const { brief, creative, ...preferences } = draft;
-  return Object.values(preferences).some((value) => value?.trim()) || hasCreativeWork(creative ?? recoverLegacyCreative(brief));
+  const { brief, creative, exploratory, previews, refinement, ...preferences } = draft;
+  void refinement;
+  return Boolean(exploratory || previews?.revisions.length) || Object.values(preferences).some((value) => value?.trim()) ||
+    hasCreativeWork(creative ?? recoverLegacyCreative(brief));
 }
 
 export function originalDesignWorkKey(draft: OriginalDesignDraft) {
-  const { brief, creative, ...preferences } = draft;
+  const { brief, creative, exploratory, previews, refinement, ...preferences } = draft;
   const state = creative ?? recoverLegacyCreative(brief);
   const fields = Object.entries(preferences).filter(([, value]) => value?.trim()).sort(([a], [b]) => a.localeCompare(b));
   const { topic, ...work } = state;
   void topic;
-  return JSON.stringify([fields, hasCreativeWork(state) ? work : null]);
+  return JSON.stringify([fields, hasCreativeWork(state) ? work : null, exploratory || null, previews ?? null, refinement ?? null]);
 }
 
 export function readOriginalDesign(storage: Storage, owner: string, id: string, now = Date.now()) {

@@ -82,13 +82,14 @@ export function PersonalizationSection({ ringId, exitHref, heading = true, suppo
   }
   const close = () => setDialog(undefined);
   function open(value: typeof dialog, element: HTMLElement) { setTrigger(element); setDialog(value); }
-  function getEntry(service: DemoChoice["service"]): SignatureAtelierEntry | undefined {
-    const choice = choices.find((value) => value.service === service);
+  function getEntry(service: DemoChoice["service"], snapshot = state): SignatureAtelierEntry | undefined {
+    const choice = snapshot.choices.find((value) => value.service === service);
     if (!choice) return undefined;
     const kind = engravingKind(choice.service);
     return {
-      choice, style: kind ? state.styles?.[kind] : undefined, demo: state, getEntry,
-      commit: (draft, style) => update((current) => {
+      choice, style: kind ? snapshot.styles?.[kind] : undefined, demo: snapshot, getEntry: (next) => getEntry(next, snapshot),
+      commit: (draft, style) => update(() => {
+        const current = snapshot;
         const next = replaceDemoChoice(current, draft);
         return kind ? { ...next, focus: kind, styles: style ? { ...next.styles, [kind]: style } : next.styles } : next;
       }),
@@ -120,8 +121,13 @@ export function PersonalizationSection({ ringId, exitHref, heading = true, suppo
           <input type="checkbox" checked={checked} aria-label={serviceNames[service]} aria-describedby={issues[service] ? `${id}-${service}` : undefined}
             onChange={(event) => {
               const selected = event.target.checked;
-              update((current) => replaceDemoChoices(current, selected ? [...current.choices, newDemoChoice(service)]
-                : current.choices.filter((choice) => choice.service !== service)));
+              const next = replaceDemoChoices(state, selected ? [...state.choices, newDemoChoice(service)]
+                : state.choices.filter((choice) => choice.service !== service));
+              update(() => next);
+              if (selected && service === "TEXT") {
+                const entry = getEntry(service, next);
+                if (entry) atelier.open(entry, event.currentTarget);
+              }
             }} />
           <Icon size={19} strokeWidth={1.5} aria-hidden />
           <span className={styles.packageName}>

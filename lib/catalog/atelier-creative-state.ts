@@ -2,7 +2,13 @@ import { z } from "zod";
 import { atelierTopics, type AtelierBrief } from "./atelier-brief.ts";
 
 export const atelierMessageLimit = 16;
-const topic = z.enum(["engraving", "shape", "stone", "size", "style", "inspiration", "memory", "other"]);
+const topic = z.enum(["engraving", "shape", "stone", "size", "style", "inspiration", "memory", "material", "motif", "other"]);
+const preferenceKey = z.enum(["motif", "style", "material", "stone", "size", "engraving", "memory", "finish"]);
+const preference = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("confirmed"), value: z.string().trim().min(1).max(180) }),
+  z.strictObject({ status: z.literal("undecided") }),
+]);
+export const atelierPreferencesSchema = z.partialRecord(preferenceKey, preference);
 export const atelierAttachmentSchema = z.strictObject({ id: z.uuid(), name: z.string().max(160) });
 export const atelierInspiration = {
   "soft-curves": { name: "Soft curves", image: "rose-bypass" },
@@ -16,6 +22,7 @@ const messageSchema = z.strictObject({ id: z.uuid(), text: z.string().trim().max
   size: z.string().max(32).optional(), placement: z.string().max(100).optional(),
   attachments: attachments.optional(), inspiration: inspiration.optional(), presetTemplateId: z.uuid().optional(),
   presetReferences: z.array(z.url()).max(3).optional(),
+  presetRevision: z.string().min(1).max(4096).optional(),
 }).refine((message) => Boolean(message.text || message.attachments?.length || message.inspiration?.length));
 const requestSchema = z.strictObject({ messageId: z.uuid(), source: z.literal("CUSTOMER_BRIEF") });
 export const atelierCreativeSchema = z.strictObject({
@@ -24,8 +31,13 @@ export const atelierCreativeSchema = z.strictObject({
   messages: z.array(messageSchema).max(atelierMessageLimit), proposals: z.array(requestSchema).max(atelierMessageLimit).optional(),
   applied: z.array(z.uuid()).max(atelierMessageLimit),
   confirmedRevision: z.strictObject({ id: z.uuid(), confirmedAt: z.iso.datetime({ offset: true }) }).optional(),
-}).refine(({ messages, proposals, applied }) => new Set(messages.map(({ id }) => id)).size === messages.length &&
+  preferences: atelierPreferencesSchema.optional(),
+  preferenceDrafts: z.partialRecord(preferenceKey, z.string().max(180)).optional(),
+  retainedPreset: z.array(z.uuid()).max(atelierMessageLimit).optional(),
+}).refine(({ messages, proposals, applied, retainedPreset }) => new Set(messages.map(({ id }) => id)).size === messages.length &&
   new Set(applied).size === applied.length &&
+  (!retainedPreset || (new Set(retainedPreset).size === retainedPreset.length &&
+    retainedPreset.every((id) => messages.some((message) => message.id === id)))) &&
   (!proposals || (new Set(proposals.map(({ messageId }) => messageId)).size === proposals.length &&
     proposals.every(({ messageId }) => messages.some(({ id }) => id === messageId)))) &&
   applied.every((id) => proposals ? proposals.some(({ messageId }) => id === messageId) : messages.some((message) => message.id === id)));
@@ -35,7 +47,10 @@ export type AtelierAttachment = z.infer<typeof atelierAttachmentSchema>;
 export type AtelierTopic = z.infer<typeof topic>;
 export type AtelierInspirationId = z.infer<typeof inspirationId>;
 export type AtelierMessage = z.infer<typeof messageSchema>;
-export const creativeTopics = { ...atelierTopics, style: "Style", inspiration: "Inspiration", memory: "Meaningful memory", other: "Your note" };
+export type AtelierPreferenceKey = z.infer<typeof preferenceKey>;
+export type AtelierPreference = z.infer<typeof preference>;
+export const creativeTopics = { ...atelierTopics, style: "Style", inspiration: "Inspiration", memory: "Personal meaning", material: "Metal preference",
+  motif: "Motif", other: "Your note" };
 export const emptyCreative: AtelierCreativeState = { draft: "", attachments: [], messages: [], proposals: [], applied: [] };
 
 export function recoverLegacyCreative(brief?: AtelierBrief): AtelierCreativeState {
@@ -43,7 +58,20 @@ export function recoverLegacyCreative(brief?: AtelierBrief): AtelierCreativeStat
 }
 
 export function hasCreativeWork(state?: AtelierCreativeState) {
-  return Boolean(state && (state.draft.trim() || state.size || state.placement || state.attachments.length || state.inspiration?.length || state.messages.length || state.confirmedRevision));
+  return Boolean(state && (state.draft.trim() || state.size || state.placement || state.attachments.length || state.inspiration?.length ||
+    state.messages.length || state.confirmedRevision || Object.keys(state.preferences ?? {}).length ||
+    Object.values(state.preferenceDrafts ?? {}).some((value) => value?.trim())));
+}
+
+export function setAtelierPreference(state: AtelierCreativeState, key: AtelierPreferenceKey, value: AtelierPreference): AtelierCreativeState {
+  return { ...setAtelierPreferenceDraft(state, key, ""), confirmedRevision: undefined, preferences: { ...state.preferences, [key]: value } };
+}
+
+export function setAtelierPreferenceDraft(state: AtelierCreativeState, key: AtelierPreferenceKey, value: string): AtelierCreativeState {
+  const drafts = { ...state.preferenceDrafts };
+  if (value) drafts[key] = value;
+  else delete drafts[key];
+  return { ...state, preferenceDrafts: Object.keys(drafts).length ? drafts : undefined };
 }
 
 export function changeAtelierTopic(state: AtelierCreativeState, next: AtelierTopic): AtelierCreativeState {
@@ -63,16 +91,17 @@ export function creativeRequests(state: AtelierCreativeState) {
   };
 }
 
-export function recordAtelierMessage(state: AtelierCreativeState, id: string, preset?: { id: string; photos: readonly string[] }): AtelierCreativeState {
+export function recordAtelierMessage(state: AtelierCreativeState, id: string, preset?: { id: string; photos: readonly string[]; revision?: string }): AtelierCreativeState {
   const text = state.draft.trim() || (state.topic === "size" && state.size ? `Requested size: ${state.size}` : "");
   if ((!text && !state.attachments.length && !state.inspiration?.length) || state.messages.length >= atelierMessageLimit ||
       state.messages.some((message) => message.id === id)) return state;
   const proposals = state.proposals ?? state.messages.map((message) => ({ messageId: message.id, source: "CUSTOMER_BRIEF" as const }));
-  return { ...state, draft: "", size: undefined, placement: undefined, topic: undefined,
+  return { ...state, draft: "", size: undefined, placement: undefined, topic: undefined, confirmedRevision: undefined,
     attachments: [], inspiration: undefined,
     proposals: text ? [...proposals, { messageId: id, source: "CUSTOMER_BRIEF" }] : proposals,
     messages: [...state.messages, { id, text, topic: state.topic, presetTemplateId: preset?.id,
       presetReferences: preset?.photos.length ? preset.photos.slice(0, 3) : undefined,
+      presetRevision: preset?.revision,
       attachments: state.attachments.length ? [...state.attachments] : undefined,
       inspiration: state.inspiration?.length ? [...state.inspiration] : undefined,
       size: state.topic === "size" ? state.size : undefined, placement: state.topic === "engraving" ? state.placement : undefined }] };
@@ -80,7 +109,7 @@ export function recordAtelierMessage(state: AtelierCreativeState, id: string, pr
 
 export function setAtelierRequestApplied(state: AtelierCreativeState, id: string, apply: boolean): AtelierCreativeState {
   if (!(state.proposals ? state.proposals.some(({ messageId }) => messageId === id) : state.messages.some((message) => message.id === id))) return state;
-  return { ...state, applied: apply ? [...new Set([...state.applied, id])] : state.applied.filter((request) => request !== id) };
+  return { ...state, confirmedRevision: undefined, applied: apply ? [...new Set([...state.applied, id])] : state.applied.filter((request) => request !== id) };
 }
 
 export function restoreCreativeByRing(workspace: {

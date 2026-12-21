@@ -116,28 +116,20 @@ export function StudioReview({ rings, busy, onEdit }: {
 }
 
 export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, edit, quietBlocker, customQuote,
-  pendingNotes, onReview, onRepair, onPrimary, onAdd, onRefine }: {
+  pendingNotes, onReview, onRepair, onPrimary, onAdd, onRefine, showEstimate = true }: {
   step: PublicRingStudioStep; price?: number; total?: number; showTotal: boolean; updatingTotal?: boolean;
   progress?: StudioRingProgress; busy: boolean; blocker?: string; checkCart: boolean; actionLabel: string;
   edit: boolean; quietBlocker?: boolean; customQuote?: string; pendingNotes?: boolean; onReview: () => void; onRepair?: () => void; onRefine?: () => void;
   onPrimary: () => void; onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
+  showEstimate?: boolean;
 }) {
   const review = step === "ready";
-  const estimating = showTotal ? updatingTotal : progress?.estimating;
-  const previous = !showTotal && price === undefined ? progress?.previousEstimate : undefined;
-  const value = showTotal ? total : price ?? previous?.amount;
-  const status = value !== undefined ? formatVND(value) : estimating ? "Updating estimate…"
-    : progress?.estimateError ? "Price unavailable" : progress?.configurationIssue?.priceLabel ?? "Estimate pending";
   const error = review ? blocker : progress?.estimateError;
   const canPurchase = !blocker && !checkCart;
   return <section aria-label="Pricing and review" className="bg-white/65 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
     {review && !edit && !customQuote && <LunarOfferNote placement="studio" />}
-    <div className="flex min-h-8 flex-wrap items-baseline justify-between gap-2">
-      <span className="text-xs font-semibold text-(--luminous-muted)">{previous ? previous.sameSelection ? "Previous estimate" : "Previous selection estimate" : customQuote ? "Original configuration estimate" : showTotal ? "Estimated total · both rings" : progress ? "Estimated price" : value !== undefined ? "Saved ring estimate" : "Estimated price"}</span>
-      <strong aria-live="polite" className={cn("text-right tabular-nums", value === undefined ? "text-sm font-semibold"
-        : "font-serif text-[1.75rem] leading-tight font-medium lining-nums")}>{status}</strong>
-    </div>
-    {customQuote && customQuote !== error && <p className="mt-2 text-xs leading-relaxed text-(--luminous-muted)">{customQuote}</p>}
+    {showEstimate && <StudioEstimate price={price} total={total} showTotal={showTotal} updatingTotal={updatingTotal}
+      progress={progress} customQuote={customQuote === error ? undefined : customQuote} />}
     {error && !checkCart && <p id="studio-action-reason" role="status" className={cn("mt-1.5 text-xs leading-relaxed text-(--luminous-muted)", quietBlocker && "sr-only")}>{error}</p>}
     {progress?.estimateError && progress.retryEstimate && !review &&
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={progress.retryEstimate}>Retry estimate</button>}
@@ -153,4 +145,26 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
           onClick={review ? onPrimary : onReview}>{review ? actionLabel : customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design"}</Button>}
     </div>
   </section>;
+}
+
+export function StudioEstimate({ price, total, showTotal, updatingTotal, progress, customQuote, exhibition }: {
+  price?: number; total?: number; showTotal?: boolean; updatingTotal?: boolean; progress?: StudioRingProgress;
+  customQuote?: string; exhibition?: boolean;
+}) {
+  const estimating = showTotal ? updatingTotal : progress?.estimating;
+  const previous = !showTotal && price === undefined ? progress?.previousEstimate : undefined;
+  const value = showTotal ? total : price ?? previous?.amount;
+  const status = value !== undefined ? formatVND(value) : estimating ? "Updating estimate…"
+    : progress?.estimateError ? "Price unavailable" : progress?.configurationIssue?.priceLabel ?? "Estimate pending";
+  const label = previous ? previous.sameSelection ? "Previous estimate" : "Previous selection estimate"
+    : showTotal ? "Estimated total · both rings" : exhibition || customQuote ? "Catalog estimated price"
+      : progress || value === undefined ? "Estimated price" : "Saved ring estimate";
+  return <div className={exhibition ? "rounded-xl border border-ring-primary/12 bg-white/64 px-4 py-2.5" : undefined}>
+    <div className="flex min-h-8 flex-wrap items-baseline justify-between gap-2">
+      <span className="text-xs font-semibold text-(--luminous-muted)">{label}</span>
+      <strong aria-live="polite" className={cn("text-right tabular-nums", value === undefined ? "text-sm font-semibold"
+        : "font-serif text-[1.75rem] leading-tight font-medium lining-nums")}>{status}</strong>
+    </div>
+    {customQuote && <p className="mt-2 text-xs leading-relaxed text-(--luminous-muted)">{customQuote}</p>}
+  </div>;
 }

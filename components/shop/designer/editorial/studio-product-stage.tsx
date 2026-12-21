@@ -24,15 +24,16 @@ import { catalogFittingSource, getOnHandCalibration, supportsOnModel } from "@/c
 import type { FittedPhotoMode } from "@/components/collection/product/on-hand-stage";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { cn } from "@/lib/utils";
+import styles from "../ivory-atelier.module.css";
 
 const StudioRingCanvas = dynamic(() => import("@/components/collection/public-ring-canvas").then(({ StudioRingCanvas }) => StudioRingCanvas), { ssr: false });
 const OnHandStage = dynamic(() => import("@/components/collection/product/on-hand-stage").then(({ OnHandStage }) => OnHandStage), { ssr: false });
 const keyboardOrbit = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" } as const;
-const viewerButton = "inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-bold transition-colors enabled:hover:bg-white/12 focus-visible:outline-2 focus-visible:outline-(--luminous-solid-gold) aria-pressed:bg-(--luminous-porcelain) aria-pressed:text-(--luminous-ocean) disabled:opacity-65 motion-reduce:transition-none sm:px-3";
+const viewerButton = "inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-bold transition-colors enabled:hover:bg-ring-primary/8 focus-visible:outline-2 focus-visible:outline-ring-primary aria-pressed:bg-(--luminous-ocean) aria-pressed:text-white aria-pressed:enabled:hover:bg-(--luminous-ocean) disabled:opacity-55 motion-reduce:transition-none sm:px-3";
 const ignorePhotoReport = () => {};
 
 function PreviewMessage({ children, atelier }: { children: string; atelier?: boolean }) {
-  return <p role="status" className={cn("absolute inset-0 grid place-items-center px-5 text-center text-sm", atelier ? "text-(--luminous-glacier)" : "text-shop-muted")}>{children}</p>;
+  return <p role="status" className={cn("absolute inset-0 grid place-items-center px-5 text-center text-sm", atelier ? "text-(--luminous-muted)" : "text-shop-muted")}>{children}</p>;
 }
 
 export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting, pauseRotation, engravingFocus }: {
@@ -84,6 +85,17 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const fittedSource = useMemo(() => catalogFittingSource(calibration, Boolean(fitting), modelUrl, metalColor, gemstones, gemstoneAnchorMetadata),
     [fitting, calibration, modelUrl, metalColor, gemstones, gemstoneAnchorMetadata]);
   const photoMode = fittedSource && fittedView?.ringId === ringId ? fittedView.mode : null;
+  const inspectionEntry = engravingFocus?.split(":")[0];
+  const lastInspection = useRef<string>(undefined);
+  useEffect(() => {
+    if (!inspectionEntry) { lastInspection.current = undefined; return; }
+    if (!modelUrl || !engravingAnchor || lastInspection.current === inspectionEntry) return;
+    const frame = requestAnimationFrame(() => {
+      lastInspection.current = inspectionEntry;
+      setFittedView(undefined);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [inspectionEntry, modelUrl, engravingAnchor]);
   const onReady = useCallback(() => setAsset({ url: modelUrl, attempt, status: "ready" }), [modelUrl, attempt]);
   const onUnavailable = useCallback(() => setAsset({ url: modelUrl, attempt, status: "failed" }), [modelUrl, attempt]);
   const gemstoneKey = useMemo(() => ({ ringId, gemstones, modelUrl, mappingVersion, gemstoneAnchorMetadata, attempt }),
@@ -169,7 +181,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
     data-engraving-diagnostic={process.env.NODE_ENV === "development" && engravingStatus?.status === "unavailable" ? engravingStatus.reason : undefined}
     className={atelier ? cn(previewFrame, "flex flex-col fullscreen:h-dvh fullscreen:w-full fullscreen:rounded-none") : studioStage}>
       {atelier && <div className="relative z-10 flex shrink-0 items-center justify-between gap-1 px-2 pt-2 sm:px-3 sm:pt-3">
-        <div role="group" aria-label="Preview modes" className="flex min-w-0 flex-wrap gap-0.5 rounded-full bg-(--luminous-midnight)/70 p-0.5 text-white">
+        <div role="group" aria-label="Preview modes" className="flex min-w-0 flex-wrap gap-0.5 rounded-full border border-ring-primary/12 bg-white/65 p-0.5">
           <button type="button" className={viewerButton} aria-pressed={!photoMode} onClick={() => setFittedView(undefined)}>
             <Box size={13} className="hidden min-[390px]:block" aria-hidden /> 3D View
           </button>
@@ -180,16 +192,16 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
               onClick={() => setFittedView({ ringId, mode })}>{mode === "hand" ? "On Hand" : "On Model"}</button>;
           })}
         </div>
-        {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(viewerButton, "min-w-11 shrink-0 justify-center border border-white/14 text-white")}
+        {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(viewerButton, "min-w-11 shrink-0 justify-center border border-ring-primary/14 bg-white/60")}
           aria-label={full ? "Exit fullscreen" : "Fullscreen"} onClick={toggleFullscreen}>
           {full ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
         </button>}
       </div>}
-    <div className={atelier ? full ? "relative min-h-0 min-w-0 flex-1" : previewCanvas : studioCanvas}
+    <div className={atelier ? cn(full ? "relative min-h-0 min-w-0 flex-1" : previewCanvas, styles.exhibitionStage) : studioCanvas}
       data-signature-model-frame={atelier && !full || undefined}>
       {loading || retrying || (!modelUrl && model.loading) ? <ModelPreviewSkeleton /> : modelFailed ?
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-5 text-center">
-          <p role="status" className={atelier ? "text-sm text-white" : "text-sm text-shop-muted"}>The 3D preview could not load.</p>
+          <p role="status" className="text-sm text-shop-muted">The 3D preview could not load.</p>
           <button type="button" className={buttonVariants({ variant: atelier ? "customer-secondary" : "customer-tertiary", size: "customer" })}
             onClick={() => void retryModel()}>Retry 3D preview</button>
         </div> : savedPreview ? <div className="absolute inset-0 grid place-items-center">
