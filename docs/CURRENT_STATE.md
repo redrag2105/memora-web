@@ -1,5 +1,6 @@
 # Memora web handoff
 
+<<<<<<< HEAD
 ## MF01 · M4A.1 Shared geometry foundation
 
 - The development-only `/qa/geometry` route runs custom gemstone preview on two MEMORA procedural GLBs. It reuses the Studio canvas and keeps canonical placements scoped to the exact local model revision.
@@ -9,6 +10,13 @@
 
 - Original Design opens in the full-viewport Ivory Creation Flow with one composer. Contextual guidance leads to direction review and a revision-aware, development-only concept exhibition. Preset retains its own Configure and Customize workspace, catalog preview and estimate.
 - The guide has a manual path and an explicitly labeled development simulation. The production AI and pre-order custom quotation contracts remain open. [Implementation, verification and contract gaps](mf01/M4A_VERIFICATION.md)
+=======
+## Mainflow documentation · 2026-12-21
+
+The web has yet to launch or sell any real orders. P1/P2/P3 examples describe pre-release behavior. The first release needs verified 50% payment terms and consumer compatibility, without a migration of sold orders. Guest Preset checkout continues to use email verification. M0 recorded phone verification as a proposal.
+
+[MF01–MF04 LATEST](../../mainflows/LATEST/README.md) is the current target. MF01 separates shape generation from selecting materials, stones, size, and Preset width and thickness. The shape prompt can start from a Preset or an idea, is reviewed by the customer before submission to Meshy, and permits up to three generations per session. In Studio, both branches can place additional stones within allowed 3D regions. Fingerprint capture after deposit uses the single MEMORA store. The implementation and rollout evidence below still describe the existing Web features.
+>>>>>>> a71c40022d8f68c0ca1c4c565995e2557c8d546d
 
 ## MF01 · The Signature Atelier
 
