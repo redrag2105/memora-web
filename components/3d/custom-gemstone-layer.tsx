@@ -11,22 +11,32 @@ type Props = {
   model: Group;
   intent: PlacementIntent;
   placements: readonly CustomPlacement[];
+  placementRecords?: readonly CustomPlacement[];
   bodyNodes?: readonly string[];
   scale?: PhysicalScale;
   protectedZones?: readonly Box3[];
   prohibitedZones?: readonly Box3[];
   sample?: { ray: Ray };
+  enabled?: boolean;
+  metalColor?: string;
   onSurface: (surface: RingSurface) => void;
   onCommit: (plan: PlacementPlan) => void;
 };
 
 export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, scale, protectedZones, prohibitedZones, sample,
-  onSurface, onCommit }: Props) {
+  placementRecords = placements, onSurface, onCommit, enabled = true, metalColor = "#c9a878" }: Props) {
   const { camera, gl, invalidate } = useThree();
   const surface = useRef<RingSurface>({ status: "unavailable", reason: "NO_BODY" });
-  const [ghost, setGhost] = useState<CustomPlacement[]>([]);
+  const [ghost, setGhost] = useState<{ key: string; items: CustomPlacement[] }>();
   const publishSurface = useEffectEvent(onSurface);
   const revision = intent.revision;
+  const ghostKey = JSON.stringify([enabled, revision, intent.stone, intent.setting, intent.moving, intent.snap, intent.symmetric, placements]);
+  const visibleGhost = enabled && ghost?.key === ghostKey ? ghost.items : [];
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => { setGhost(undefined); invalidate(); });
+    return () => cancelAnimationFrame(frame);
+  }, [ghostKey, invalidate]);
 
   useLayoutEffect(() => {
     const frame = model.parent;
@@ -38,29 +48,34 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, scal
   }, [model, revision, bodyNodes, scale, protectedZones, prohibitedZones]);
 
   const interact = useEffectEvent((ray: Ray, commit: boolean, canonical = false) => {
+    if (!enabled) return;
     const current = surface.current;
     const hit = current.status === "ready" ? canonical ? current.cast(ray) : current.pick(ray) : undefined;
-    const plan = planPlacement(current, hit, intent, placements, commit);
-    if (commit) { setGhost([]); onCommit(plan); }
-    else setGhost(plan.status === "preview" ? plan.additions : []);
+    const moving = placementRecords.find(({ id }) => id === intent.moving);
+    const movingRecords = moving && !placements.some(({ id }) => id === moving.id)
+      ? placementRecords.filter(({ id }) => id === moving.id || id === moving.pairedWith) : [];
+    const plan = planPlacement(current, hit, intent, [...placements, ...movingRecords], commit);
+    if (commit) { setGhost(undefined); onCommit(plan); }
+    else setGhost(plan.status === "preview" ? { key: ghostKey, items: plan.additions } : undefined);
     invalidate();
   });
 
   useEffect(() => {
-    if (!sample) return;
+    if (!enabled || !sample) return;
     const id = requestAnimationFrame(() => interact(sample.ray, true, true));
     return () => cancelAnimationFrame(id);
-  }, [sample]);
+  }, [enabled, sample]);
 
   const cameraCanvas = gl.domElement;
   useFrame(() => {
     if (process.env.NODE_ENV === "development") {
       cameraCanvas.setAttribute("data-geometry-camera", [...camera.position.toArray(), ...camera.quaternion.toArray()].map((value) => value.toFixed(5)).join(","));
       cameraCanvas.setAttribute("data-geometry-gpu", String(gl.info.memory.geometries));
-      cameraCanvas.setAttribute("data-geometry-ghost", String(ghost.length));
+      cameraCanvas.setAttribute("data-geometry-ghost", String(visibleGhost.length));
     }
   });
   useEffect(() => {
+    if (!enabled) return;
     const ray = new Raycaster();
     const ndc = new Vector2();
     const threshold = 6;
@@ -69,7 +84,7 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, scal
     let pending = 0;
     const clear = () => {
       cancelAnimationFrame(pending);
-      setGhost((current) => current.length ? [] : current);
+      setGhost(undefined);
       invalidate();
     };
     const project = (x: number, y: number, commit: boolean) => {
@@ -120,16 +135,17 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, scal
       cameraCanvas.removeEventListener("pointerleave", clear);
       cameraCanvas.removeEventListener("wheel", clear);
     };
-  }, [cameraCanvas, camera, invalidate]);
+  }, [cameraCanvas, camera, enabled, invalidate]);
 
   const mm = scale && sameGeometry(scale.revision, revision) && scale.calibrationId.trim() ? scale.mmPerModelUnit : undefined;
   return <group>
-    {placements.map((placement) => <GemPreview key={placement.id} placement={placement} mm={mm} />)}
-    {ghost.map((placement) => <GemPreview key={`preview-${placement.id}`} placement={placement} mm={mm} ghost />)}
+    {placements.filter((placement) => sameGeometry(placement.revision, revision)).map((placement) =>
+      <GemPreview key={placement.id} placement={placement} mm={mm} metalColor={metalColor} />)}
+    {visibleGhost.map((placement) => <GemPreview key={`preview-${placement.id}`} placement={placement} mm={mm} metalColor={metalColor} ghost />)}
   </group>;
 }
 
-function GemPreview({ placement, mm, ghost }: { placement: CustomPlacement; mm?: number; ghost?: boolean }) {
+function GemPreview({ placement, mm, ghost, metalColor }: { placement: CustomPlacement; mm?: number; ghost?: boolean; metalColor: string }) {
   const dim = stoneModelDimensions(placement.stone, mm);
   if (!dim) return null;
   const { width, length, depth } = dim;
@@ -142,11 +158,11 @@ function GemPreview({ placement, mm, ghost }: { placement: CustomPlacement; mm?:
     </mesh>
     {placement.setting === "rim" ? <mesh rotation-x={Math.PI / 2} position-y={.002} scale={[width, length, Math.min(width, length)]}>
       <torusGeometry args={[.45, .05, 8, 32]} />
-      <meshStandardMaterial color="#c9a878" roughness={.28} metalness={.76} transparent={Boolean(ghost)} opacity={ghost ? .36 : 1} depthWrite={!ghost} />
+      <meshStandardMaterial color={metalColor} roughness={.28} metalness={.76} transparent={Boolean(ghost)} opacity={ghost ? .36 : 1} depthWrite={!ghost} />
     </mesh> : [-1, 1].flatMap((x) => [-1, 1].map((z) =>
       <mesh key={`${x}:${z}`} position={[x * width * .34, depth * .28, z * length * .34]}>
         <cylinderGeometry args={[width * .065, width * .08, depth * .58, 8]} />
-        <meshStandardMaterial color="#c9a878" roughness={.28} metalness={.76} transparent={Boolean(ghost)} opacity={ghost ? .36 : 1} depthWrite={!ghost} />
+        <meshStandardMaterial color={metalColor} roughness={.28} metalness={.76} transparent={Boolean(ghost)} opacity={ghost ? .36 : 1} depthWrite={!ghost} />
       </mesh>))}
   </group>;
 }

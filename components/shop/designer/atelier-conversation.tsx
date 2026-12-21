@@ -43,7 +43,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   onAccept: (state: AtelierCreativeState) => boolean; reference?: { name: string; photos?: readonly string[]; templateId?: string; revision?: string; sizeRange?: [number, number] };
   disabled?: boolean; hidden?: boolean; onCatalogStones?: () => void; onCatalogSize?: () => void; onNewDesign?: () => void;
   known?: readonly AtelierPreferenceKey[]; introduction?: boolean;
-  cinematic?: { label: string; secondary?: ReactNode; placeholder?: string };
+  cinematic?: { label: string; secondary?: ReactNode; placeholder?: string; localGuide?: boolean; historyOnly?: boolean };
 }) {
   const prompt = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -57,7 +57,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   const [exploring, setExploring] = useState(false);
   const [manual, setManual] = useState(false);
   const [revising, setRevising] = useState<AtelierPreferenceKey>();
-  const simulated = process.env.NODE_ENV === "development" && !manual;
+  const simulated = process.env.NODE_ENV === "development" && !manual && !cinematic?.localGuide;
   const latest = useRef({ creative, onAccept, disabled });
   useLayoutEffect(() => { latest.current = { creative, onAccept, disabled }; }, [creative, onAccept, disabled]);
   const gallery = useCatalogRequest(reference?.templateId && !reference.photos
@@ -174,6 +174,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
           </li>;
         })}</ol>
       </Notes>}
+      {!cinematic?.historyOnly && <>
       {!cinematic && !locked && <AtelierNextStep guidance={guidance} demo={simulated} drafts={creative.preferenceDrafts} onDraft={updatePreferenceDraft}
         onAnswer={(key, answer) => onChange((state) => setAtelierPreference(state, key, answer))}
         onRetain={() => {
@@ -286,6 +287,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
       </form>
       {cinematic?.secondary}
       {reference && creative.topic === "shape" && onNewDesign && <button type="button" className={`${link} justify-self-start`} onClick={onNewDesign}>Start an original design</button>}
+      </>}
     </div>;
 
   return cinematic ? <div hidden={hidden}>{content}</div> : <AtelierPanel mode="customize"

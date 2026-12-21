@@ -1,22 +1,27 @@
 # Memora web handoff
 
-<<<<<<< HEAD
+## MF01 Design Studio business rule amendment · 2026-12-21
+
+The authoritative Studio amendment defines the approved target for `FROM_PRESET` and `FROM_SCRATCH` Custom designs. Both use one shape-only generation architecture and a shared manual workbench. Preserve immutable published source identity and references for `FROM_PRESET`. An unchanged Preset can be configured without AI. Multiple supplemental stones remain Preset when their placements satisfy verified regions, limits and compatibility. Invalid points receive feedback and correction options while the existing configuration and classification are retained.
+
+B1 requires editing and confirming the exact shape prompt before a generation submission. B2 uses supported catalog materials, B3 validates revision-bound placements, B4 uses listed MEMORA sizes independently of physical diameter, and B5 is Preset-only. The three-generation maximum includes the first. Conversation, model selection and manual configuration consume zero. Failure, cancellation, retry, renewal and server accounting remain open. The amendment authorizes documentation reconciliation. See the [business contract](mf01/BUSINESS_CONTRACT.md#preset-and-custom) for the approved target and the [API gates](mf01/API_CONTRACT_GAPS.md#contract-matrix) for runtime limits.
+
+The sibling `mainflows/LATEST` was unavailable in this checkout. The reconciliation uses the user-supplied Studio amendment and the checked-in mainflow update. The mainflow update records pre-release examples and verified email for guest Preset checkout. The first release still needs verified payment terms and compatible consumers.
+
+## MF01 · M4A.2 The Private Atelier
+
+- Original Design keeps the boutique arrival and now uses a local shape guide, an editable confirmed prompt, explicit revision selection and the shared Sculptural Workbench. Configuration is stored per selected revision. The owner-scoped draft can still reopen notes and older illustrated revisions.
+- Development exposes two labeled procedural GLBs and counts three started attempts per draft, including failures and cancellations. Production can save a private manual brief. Live generation, physical calibration, Jeweler assessment, Manager quotation and checkout require separate contracts. [Implementation and verification](mf01/M4A_2_PRIVATE_ATELIER.md)
+
 ## MF01 · M4A.1 Shared geometry foundation
 
 - The development-only `/qa/geometry` route runs custom gemstone preview on two MEMORA procedural GLBs. It reuses the Studio canvas and keeps canonical placements scoped to the exact local model revision.
 - The approved future AI direction is bare ring shape. The customer sets stones and placement manually. Surface warnings are advisory and the live catalog, checkout and manufacturing gates retain their current contracts. [Geometry contract and evidence](mf01/M4A_1_GEOMETRY.md)
 
-## MF01 · M4A The Ivory Atelier
+## MF01 · M4A The Ivory Atelier · historical
 
 - Original Design opens in the full-viewport Ivory Creation Flow with one composer. Contextual guidance leads to direction review and a revision-aware, development-only concept exhibition. Preset retains its own Configure and Customize workspace, catalog preview and estimate.
 - The guide has a manual path and an explicitly labeled development simulation. The production AI and pre-order custom quotation contracts remain open. [Implementation, verification and contract gaps](mf01/M4A_VERIFICATION.md)
-=======
-## Mainflow documentation · 2026-12-21
-
-The web has yet to launch or sell any real orders. P1/P2/P3 examples describe pre-release behavior. The first release needs verified 50% payment terms and consumer compatibility, without a migration of sold orders. Guest Preset checkout continues to use email verification. M0 recorded phone verification as a proposal.
-
-[MF01–MF04 LATEST](../../mainflows/LATEST/README.md) is the current target. MF01 separates shape generation from selecting materials, stones, size, and Preset width and thickness. The shape prompt can start from a Preset or an idea, is reviewed by the customer before submission to Meshy, and permits up to three generations per session. In Studio, both branches can place additional stones within allowed 3D regions. Fingerprint capture after deposit uses the single MEMORA store. The implementation and rollout evidence below still describe the existing Web features.
->>>>>>> a71c40022d8f68c0ca1c4c565995e2557c8d546d
 
 ## MF01 · The Signature Atelier
 

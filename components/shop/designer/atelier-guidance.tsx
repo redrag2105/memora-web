@@ -31,7 +31,7 @@ export function AtelierProgress({ step }: { step: typeof steps[number] }) {
     <li key={name} aria-current={name === step ? "step" : undefined} data-complete={index < current || undefined}>{name}</li>)}</ol>;
 }
 
-export function GuidedQuestion({ questionKey, demo, answer, onDraft, onAnswer, exploration, conflict, prompt }: {
+export function GuidedQuestion({ questionKey, demo, answer, onDraft, onAnswer, exploration, conflict, prompt, guidanceLabel, choices }: {
   questionKey: AtelierPreferenceKey;
   demo: boolean;
   answer: string;
@@ -40,14 +40,16 @@ export function GuidedQuestion({ questionKey, demo, answer, onDraft, onAnswer, e
   exploration?: boolean;
   conflict?: boolean;
   prompt?: string;
+  guidanceLabel?: string;
+  choices?: readonly string[];
 }) {
   const question = atelierQuestions[questionKey];
   const Icon = symbols[questionKey];
   const [other, setOther] = useState(Boolean(answer));
-  const options = exploration ? ["Quiet elegance", "Bold expression", "Personal symbolism", "Natural forms", "Minimal geometry"] : question.options;
+  const options = choices ?? (exploration ? ["Quiet elegance", "Bold expression", "Personal symbolism", "Natural forms", "Minimal geometry"] : question.options);
   return <section className={styles.guided} aria-label={question.label}>
-    <p className={styles.eyebrow}>{demo ? "Guided demo" : "Brief guide"}</p>
-    <h3 data-atelier-editorial>{conflict ? "Which metal should guide this preview?" : exploration ? "What feels most like you?" : prompt ?? question.ask}</h3>
+    <p className={styles.eyebrow}>{guidanceLabel ?? (demo ? "Guided demo" : "Brief guide")}</p>
+    <h3 data-atelier-editorial>{conflict ? "Which metal should guide this preview?" : prompt ?? (exploration ? "What feels most like you?" : question.ask)}</h3>
     {conflict && <p>Your notes mention more than one metal. Choose a direction or leave it open.</p>}
     <div className={styles.directions}>
       {options.map((value, index) => {
