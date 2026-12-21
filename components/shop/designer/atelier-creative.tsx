@@ -82,15 +82,8 @@ export function AtelierInspiration({ selected, onInspire }: {
   </details>;
 }
 
-export function AtelierBoutiqueBackground() {
-  return <div className={creation.boutique} aria-hidden>
-    <Image src="/showcase/studio-gateway/atelier-end.avif" alt="" fill priority sizes="100vw" unoptimized />
-  </div>;
-}
-
 export function OriginalDesignLoading({ message = "Opening your design…", children }: { message?: string; children?: ReactNode }) {
-  return <main data-luminous-atelier="" className={creation.root}>
-    <AtelierBoutiqueBackground />
+  return <main data-luminous-atelier="" data-atelier-scene="creation" className={creation.root}>
     <AtelierHeader back={{ href: "/design", label: "Studio entry" }} />
     <div className={creation.workspace} data-immersive="true"><div className={creation.content}>
       <p role={children ? "alert" : "status"} className="text-sm font-semibold">{message}</p>{children}

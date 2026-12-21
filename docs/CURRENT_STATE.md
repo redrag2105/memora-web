@@ -1,5 +1,9 @@
 # Memora web handoff
 
+## MF01 · Living Pavilion P0
+
+Original Design opens in the ivory pavilion while the account check runs. The same backdrop continues through the shape guide and manual brief. The workbench uses the anchored settings panel and a stable shared 3D stage. This remains a visual shell and asset phase under the existing MF01 business contracts. [Reuse, assets and verification](mf01/LIVING_PAVILION_P0.md)
+
 ## MF01 Design Studio business rule amendment · 2026-12-21
 
 The authoritative Studio amendment defines the approved target for `FROM_PRESET` and `FROM_SCRATCH` Custom designs. Both use one shape-only generation architecture and a shared manual workbench. Preserve immutable published source identity and references for `FROM_PRESET`. An unchanged Preset can be configured without AI. Multiple supplemental stones remain Preset when their placements satisfy verified regions, limits and compatibility. Invalid points receive feedback and correction options while the existing configuration and classification are retained.
@@ -10,6 +14,8 @@ The sibling `mainflows/LATEST` was unavailable in this checkout. The reconciliat
 
 ## MF01 · M4A.2 The Private Atelier
 
+- The Screenbook revision is ready for visual review. The boutique carries the first shape study and notebook screens. Refinement keeps the selected canvas and camera at the center of the editorial workbench. The notebook saves through a single composer. [Screenbook revision and captures](mf01/M4A_2_PRIVATE_ATELIER.md#screenbook-revision-for-visual-review)
+- M4A.2-R restores the editorial ruler for Original Studio, with a central model and one active panel from Material through Review. Reference and parent changes invalidate prompt confirmation, vague refinements receive a shape question, and extracted preferences stay distinct from selections. The Original review retains independent engraving intentions and reads earlier single-service drafts.
 - Original Design keeps the boutique arrival and now uses a local shape guide, an editable confirmed prompt, explicit revision selection and the shared Sculptural Workbench. Configuration is stored per selected revision. The owner-scoped draft can still reopen notes and older illustrated revisions.
 - Development exposes two labeled procedural GLBs and counts three started attempts per draft, including failures and cancellations. Production can save a private manual brief. Live generation, physical calibration, Jeweler assessment, Manager quotation and checkout require separate contracts. [Implementation and verification](mf01/M4A_2_PRIVATE_ATELIER.md)
 

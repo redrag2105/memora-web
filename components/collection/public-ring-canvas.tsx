@@ -18,8 +18,10 @@ import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import gsap from "gsap";
 import { RingPointerControls, type RingViewFit } from "./ring-pointer-controls";
 
+type AtelierLighting = boolean | "pavilion";
+
 const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, studio, portrait, atelierLighting }: {
-  onUnavailable: () => void; studio?: boolean; portrait?: boolean; atelierLighting?: boolean;
+  onUnavailable: () => void; studio?: boolean; portrait?: boolean; atelierLighting?: AtelierLighting;
 }) {
   const canvas = useThree((state) => state.gl.domElement);
 
@@ -35,13 +37,17 @@ const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, stu
     <Lightformer intensity={.9} position={[1, -2, 1]} target={[0, 0, 0]} scale={[4, 2, 1]} />
   </Environment>;
 
+  const pavilion = atelierLighting === "pavilion";
   return (
     <Environment resolution={128}>
-      <color attach="background" args={[atelierLighting ? "#828588" : studio ? "#9a9a9a" : "#737577"]} />
-      <Lightformer intensity={3} position={[2, 3, 2]} target={[0, 0, 0]} scale={atelierLighting ? [3.5, 4, 1] : [3, 4, 1]} />
-      <Lightformer intensity={1.6} position={[-3, 1, 2]} target={[0, 0, 0]} scale={atelierLighting ? [1, 4, 1] : [1.5, 4, 1]} />
-      <Lightformer intensity={2} position={[0, 2, -3]} target={[0, 0, 0]} scale={[4, 2, 1]} />
-      {studio && <Lightformer intensity={atelierLighting ? 1.05 : 1.5} position={[0, -3, 1]} target={[0, 0, 0]} scale={[5, 3, 1]} />}
+      <color attach="background" args={[pavilion ? "#9a948d" : atelierLighting ? "#828588" : studio ? "#9a9a9a" : "#737577"]} />
+      <Lightformer intensity={pavilion ? 3.1 : 3} position={pavilion ? [-3, 3, 2] : [2, 3, 2]}
+        target={[0, 0, 0]} scale={pavilion ? [4, 5, 1] : atelierLighting ? [3.5, 4, 1] : [3, 4, 1]} />
+      <Lightformer intensity={pavilion ? 1.25 : 1.6} position={pavilion ? [3, 1, 2] : [-3, 1, 2]}
+        target={[0, 0, 0]} scale={atelierLighting ? [1, 4, 1] : [1.5, 4, 1]} />
+      <Lightformer intensity={pavilion ? 1.65 : 2} position={[0, 2, -3]} target={[0, 0, 0]} scale={[4, 2, 1]} />
+      {studio && <Lightformer intensity={pavilion ? .85 : atelierLighting ? 1.05 : 1.5} position={[0, -3, 1]}
+        target={[0, 0, 0]} scale={[5, 3, 1]} />}
     </Environment>
   );
 });
@@ -371,7 +377,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   pageScroll?: boolean;
   rotationSpeed?: number;
   onInteraction?: () => void;
-  atelierLighting?: boolean;
+  atelierLighting?: AtelierLighting;
   engravingFocus?: string;
 }) {
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}

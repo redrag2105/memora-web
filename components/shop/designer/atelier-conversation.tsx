@@ -43,7 +43,8 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   onAccept: (state: AtelierCreativeState) => boolean; reference?: { name: string; photos?: readonly string[]; templateId?: string; revision?: string; sizeRange?: [number, number] };
   disabled?: boolean; hidden?: boolean; onCatalogStones?: () => void; onCatalogSize?: () => void; onNewDesign?: () => void;
   known?: readonly AtelierPreferenceKey[]; introduction?: boolean;
-  cinematic?: { label: string; secondary?: ReactNode; placeholder?: string; localGuide?: boolean; historyOnly?: boolean };
+  cinematic?: { label: string; secondary?: ReactNode; placeholder?: string; localGuide?: boolean; historyOnly?: boolean;
+    onSaveBrief?: () => void; briefReferences?: ReactNode };
 }) {
   const prompt = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -72,6 +73,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   const size = studioSizeNumber(creative.size ?? "");
   const catalogSize = creative.topic === "size" && Boolean(range && isStudioSize(creative.size ?? "", { minSize: range[0], maxSize: range[1] }));
   const canSend = Boolean(creative.draft.trim() || (creative.topic === "size" && size > 0 && !catalogSize) || creative.attachments.length || creative.inspiration?.length);
+  const canSaveBrief = Boolean(creative.draft.trim() || creative.attachments.length || creative.messages.length);
   const maxReached = creative.messages.length >= atelierMessageLimit;
   function updatePreferenceDraft(key: AtelierPreferenceKey, value: string) {
     onChange((state) => setAtelierPreferenceDraft(state, key, value));
@@ -90,6 +92,10 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (cinematic?.onSaveBrief) {
+      if (!disabled && !fileBusy.current && canSaveBrief) cinematic.onSaveBrief();
+      return;
+    }
     if (disabled || request.current || fileBusy.current || !canSend || maxReached) return;
     const next = recordAtelierMessage(catalogSize ? { ...creative, size: undefined } : creative, crypto.randomUUID(),
       reference?.templateId ? { id: reference.templateId, photos, revision: reference.revision } : undefined);
@@ -259,6 +265,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
           {creative.inspiration?.map((id) => <AtelierInspirationPreview key={id} id={id} disabled={locked}
             onRemove={() => onChange((state) => toggleAtelierInspiration(state, id))} />)}
         </ul>}
+        {cinematic?.briefReferences}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ring-primary/10 pt-2">
           <input ref={file} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={(event) => {
             const image = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void addReference(image);
@@ -268,8 +275,8 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
             <ActionMedallion icon={ImagePlus} tone="soft" className="size-7" /> Add reference
           </button>
           {phase === "sending" ? <button type="button" className={link} onClick={() => request.current?.abort()}>Cancel</button>
-            : <Button type="submit" variant="sculptural-studio" size="customer" disabled={locked || savingFile || maxReached || !canSend}>
-              {phase === "failed" ? "Retry" : cinematic?.label ?? "Save idea"}<ArrowUp size={16} aria-hidden />
+            : <Button type="submit" variant="sculptural-studio" size="customer" disabled={locked || savingFile || (cinematic?.onSaveBrief ? !canSaveBrief : maxReached || !canSend)}>
+              {phase === "failed" ? "Retry" : cinematic?.label ?? "Save idea"}{!cinematic?.onSaveBrief && <ArrowUp size={16} aria-hidden />}
             </Button>}
         </div>
         <p id="atelier-composer-status" role="status" className="px-1 text-xs leading-relaxed text-(--luminous-muted)">

@@ -22,7 +22,7 @@ export function StudioNavigation({ current, values, locked, busy, onSelect }: {
 }
 
 export function StudioProgress<Step extends string>({ current, steps, values, onSelect, disabled }: {
-  current: Step; steps: readonly { id: Step; label: string }[]; values?: Partial<Record<Step, string>>;
+  current?: Step; steps: readonly { id: Step; label: string }[]; values?: Partial<Record<Step, string>>;
   onSelect?: (id: Step) => void; disabled?: (id: Step) => boolean;
 }) {
   const nav = useRef<HTMLElement>(null);
@@ -33,7 +33,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, on
     if (!rail) return;
     const reduce = prefersReducedMotion();
     const prior = previous.current;
-    previous.current = current;
+    previous.current = current ?? null;
 
     for (const row of rail.querySelectorAll<HTMLElement>("[data-ruler-step]")) {
       const active = row.dataset.rulerStep === current;

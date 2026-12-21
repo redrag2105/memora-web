@@ -74,6 +74,17 @@ export function setAtelierPreferenceDraft(state: AtelierCreativeState, key: Atel
   return { ...state, preferenceDrafts: Object.keys(drafts).length ? drafts : undefined };
 }
 
+export function removeAtelierReference(state: AtelierCreativeState, referenceId: string): AtelierCreativeState {
+  const keep = ({ id }: AtelierAttachment) => id !== referenceId;
+  const messages = state.messages.map((message) => ({ ...message, attachments: message.attachments?.filter(keep) }))
+    .filter((message) => message.text || message.attachments?.length || message.inspiration?.length);
+  const retained = new Set(messages.map(({ id }) => id));
+  return { ...state, attachments: state.attachments.filter(keep), messages,
+    proposals: state.proposals?.filter(({ messageId }) => retained.has(messageId)),
+    applied: state.applied.filter((id) => retained.has(id)),
+    retainedPreset: state.retainedPreset?.filter((id) => retained.has(id)) };
+}
+
 export function changeAtelierTopic(state: AtelierCreativeState, next: AtelierTopic): AtelierCreativeState {
   return state.topic === next ? state : { ...state, topic: next, size: undefined, placement: undefined };
 }
