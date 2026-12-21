@@ -1,5 +1,13 @@
 # Memora web handoff
 
+## MF01 · Original Studio generation demo
+
+Original Design has an opt-in, server-backed Meshy adapter alongside the existing default fixtures. The local demo owns a bounded job journal and private GLB storage. Its generated shapes can be viewed and explicitly selected in Living Pavilion. Generated surfaces do not enable gemstone placement until the geometry contract supports it. [Setup, scope and evidence](mf01/MESHY_GENERATION_DEMO.md)
+
+## MF01 · Living Pavilion P1
+
+Original Studio uses one six-step editorial ruler from Shape design through Review. The immersive variant leaves the composer centered. The workbench unlocks configuration after explicit selection and can reopen the selected Shape Study without consuming an attempt. The saved view and configuration remain revision-scoped. The preview uses the Pavilion-specific metal and camera profile, and the shared dock pauses incompatible actions during placement. [P1 implementation and browser evidence](mf01/LIVING_PAVILION_P1.md)
+
 ## MF01 · Living Pavilion P0
 
 Original Design opens in the ivory pavilion while the account check runs. The same backdrop continues through the shape guide and manual brief. The workbench uses the anchored settings panel and a stable shared 3D stage. This remains a visual shell and asset phase under the existing MF01 business contracts. [Reuse, assets and verification](mf01/LIVING_PAVILION_P0.md)

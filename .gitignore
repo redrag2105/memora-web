@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/.memora-studio-demo/
 
 # next.js
 /.next/

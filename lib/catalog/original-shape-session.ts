@@ -11,16 +11,36 @@ export const shapeArtifactSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("concept-image"), id: z.string(), src: z.string() }),
   z.strictObject({ kind: z.literal("fixture-glb"), fixture: z.enum(["band", "sculptural"]) }),
   z.strictObject({ kind: z.literal("verified-glb"), assetId: z.string(), modelUrl: z.url() }),
+  z.strictObject({ kind: z.literal("generated-glb"), assetId: z.uuid(), version: z.literal(1), meshCount: z.number().int().positive() }),
 ]);
 const fixtureArtifact = shapeArtifactSchema.options[2];
-const job = z.strictObject({
+const generatedArtifact = shapeArtifactSchema.options[4];
+export const shapeJobSchema = z.strictObject({
   id: z.uuid(), designId: z.uuid(), parentId: z.uuid().optional(), prompt,
   referenceIds: referenceList,
 });
-const attempt = job.extend({
-  status: z.enum(["pending", "succeeded", "failed", "cancelled"]), artifact: fixtureArtifact.optional(),
-}).refine((entry) => (entry.status === "succeeded") === Boolean(entry.artifact));
+const attempt = shapeJobSchema.extend({
+  engine: z.literal("meshy").optional(),
+  failureNote: z.string().max(200).optional(),
+  status: z.enum(["pending", "succeeded", "failed", "cancelled"]),
+  artifact: z.union([fixtureArtifact, generatedArtifact]).optional(),
+}).refine((entry) => (entry.status === "succeeded") === Boolean(entry.artifact) &&
+  (!entry.artifact || (entry.engine === "meshy"
+    ? entry.artifact.kind === "generated-glb" && entry.artifact.assetId === entry.id
+    : entry.artifact.kind === "fixture-glb")));
 export const originalEngravingServices = ["TEXT", "FINGERPRINT", "SOUNDWAVE"] as const;
+export const originalStudioSteps = [
+  { id: "shape", label: "Shape design" },
+  { id: "material", label: "Material" },
+  { id: "gemstone", label: "Gemstones" },
+  { id: "size", label: "Ring size" },
+  { id: "package", label: "Personalization" },
+  { id: "ready", label: "Review" },
+] as const;
+export type OriginalStudioStep = (typeof originalStudioSteps)[number]["id"];
+export type OriginalConfigurationStep = Exclude<OriginalStudioStep, "shape">;
+const [, ...configurationSteps] = originalStudioSteps;
+const originalConfigurationStep = z.enum(configurationSteps.map(({ id }) => id));
 const configuration = z.strictObject({
   metal: z.enum(["yellow", "white", "rose"]).optional(),
   size: z.string().max(12).optional(),
@@ -35,11 +55,13 @@ export const shapeSessionSchema = z.strictObject({
     refinementFrom: z.int().nonnegative().optional(), direction: z.string().max(180).optional(), open: z.boolean().optional(),
   }).optional(),
   attempts: z.array(attempt).max(shapeAttemptLimit), selectedId: z.uuid().optional(),
+  candidateId: z.uuid().optional(),
   reviewedId: z.uuid().optional(),
+  configurationCursor: z.strictObject({ revisionId: z.uuid(), step: originalConfigurationStep, showShapeStudy: z.literal(true).optional() }).optional(),
   intentions: z.record(z.uuid(), z.record(z.string(), z.string().max(250))).optional(),
   configurations: z.record(z.uuid(), configuration),
   localBriefSaved: z.boolean().optional(),
-}).refine(({ attempts, selectedId, reviewedId, intentions, configurations }) => {
+}).refine(({ attempts, selectedId, candidateId, reviewedId, configurationCursor, intentions, configurations }) => {
   const seen = new Set<string>();
   const completed = new Map<string, ShapeAttempt>();
   let pending = 0;
@@ -50,10 +72,12 @@ export const shapeSessionSchema = z.strictObject({
     if (entry.status === "succeeded") completed.set(entry.id, entry);
   }
   return pending <= 1 && (!selectedId || completed.has(selectedId)) && (!reviewedId || reviewedId === selectedId) &&
+    (!candidateId || completed.has(candidateId) && candidateId !== selectedId) &&
+    (!configurationCursor || configurationCursor.revisionId === selectedId) &&
     Object.keys(intentions ?? {}).every((id) => seen.has(id)) &&
     Object.entries(configurations).every(([id, config]) => {
       const revision = completed.get(id);
-      if (!revision?.artifact) return false;
+      if (!revision?.artifact || revision.artifact.kind === "generated-glb" && config.placements.length > 0) return false;
       const ids = new Map(config.placements.map((placement) => [placement.id, placement]));
       return ids.size === config.placements.length && config.placements.every((placement) =>
         sameGeometry(shapeGeometry(revision), placement.revision) && (!placement.pairedWith ||
@@ -64,13 +88,31 @@ export type ShapeSession = z.infer<typeof shapeSessionSchema>;
 export type ShapeAttempt = z.infer<typeof attempt>;
 export type ShapeArtifact = z.infer<typeof shapeArtifactSchema>;
 export type ShapeConfiguration = z.infer<typeof configuration>;
-export type ShapeJob = z.infer<typeof job>;
+export type ShapeJob = z.infer<typeof shapeJobSchema>;
 type ShapeReview = NonNullable<ShapeSession["review"]>;
 export const initialShapeSession: ShapeSession = { attempts: [], configurations: {} };
 export const emptyShapeConfiguration: ShapeConfiguration = { placements: [] };
 
+export function selectOriginalShape(session: ShapeSession, revisionId: string): ShapeSession {
+  if (revisionId === session.selectedId || !session.attempts.some(({ id, status }) => id === revisionId && status === "succeeded")) return session;
+  const previous = session.selectedId ? session.configurations[session.selectedId] : undefined;
+  const configuration = session.configurations[revisionId];
+  return {
+    ...session, selectedId: revisionId, candidateId: undefined, reviewedId: undefined,
+    review: session.review && { ...session.review, open: false },
+    configurationCursor: { revisionId, step: "material" },
+    configurations: configuration || !previous ? session.configurations : {
+      ...session.configurations,
+      [revisionId]: { ...emptyShapeConfiguration, metal: previous.metal, size: previous.size,
+        engraving: previous.engraving, personalization: previous.personalization },
+    },
+  };
+}
+
 export function shapeGeometry(entry: ShapeAttempt) {
-  return { designId: entry.designId, revisionId: entry.id, assetId: entry.artifact ? geometryFixtures[entry.artifact.fixture].assetId : "" };
+  const artifact = entry.artifact;
+  return { designId: entry.designId, revisionId: entry.id, assetId: artifact?.kind === "fixture-glb"
+    ? geometryFixtures[artifact.fixture].assetId : artifact?.assetId ?? "" };
 }
 
 export function selectedOriginalEngravings(configuration: ShapeConfiguration) {
@@ -93,27 +135,33 @@ export function hasShapeConfirmation(review: ShapeReview | undefined, referenceI
     context.referenceIds.every((id, index) => id === referenceIds[index]));
 }
 
-export function queueShape(session: ShapeSession, designId: string, id: string, referenceIds: string[]) {
+export function queueShape(session: ShapeSession, designId: string, id: string, referenceIds: string[], engine?: ShapeAttempt["engine"]) {
   const review = session.review;
   if (!review || !hasShapeConfirmation(review, referenceIds) || session.attempts.length >= shapeAttemptLimit ||
     session.attempts.some((entry) => entry.status === "pending" || entry.id === id) ||
     (review.parentId && !session.attempts.some((entry) => entry.id === review.parentId && entry.status === "succeeded"))) return;
-  const pending = job.safeParse({ id, designId, prompt: review.text, parentId: review.parentId, referenceIds }).data;
+  const pending = shapeJobSchema.safeParse({ id, designId, prompt: review.text, parentId: review.parentId, referenceIds }).data;
   if (!pending) return;
-  return { ...session, attempts: [...session.attempts, { ...pending, status: "pending" as const }] };
+  return { ...session, attempts: [...session.attempts, { ...pending, ...(engine && { engine }), status: "pending" as const }] };
 }
 
 export function settleShape(session: ShapeSession, designId: string, result: ShapeAttempt) {
   const pending = session.attempts.find((item) => item.status === "pending" && item.id === result.id);
-  if (!pending || pending.designId !== designId || result.designId !== designId || pending.parentId !== result.parentId ||
+  if (!pending || pending.designId !== designId || result.designId !== designId || pending.parentId !== result.parentId || pending.engine !== result.engine ||
     pending.prompt !== result.prompt || pending.referenceIds.length !== result.referenceIds.length ||
     pending.referenceIds.some((id, index) => id !== result.referenceIds[index]) ||
     result.status === "pending" || !attempt.safeParse(result).success) return session;
-  return { ...session, attempts: session.attempts.map((item) => item === pending ? { ...pending, status: result.status, artifact: result.artifact } : item) };
+  return { ...session, attempts: session.attempts.map((item) => item === pending ? {
+    ...pending, status: result.status, artifact: result.artifact, failureNote: result.failureNote,
+  } : item) };
 }
 
 export function recoverShapeSession(session: ShapeSession) {
-  return { ...session, attempts: session.attempts.map((entry) => entry.status === "pending" ? { ...entry, status: "cancelled" as const } : entry) };
+  return { ...session, attempts: session.attempts.map((entry) => entry.status === "pending" && !entry.engine ? { ...entry, status: "cancelled" as const } : entry) };
+}
+
+export function shapeAttemptLedgerKey(session: ShapeSession | undefined) {
+  return JSON.stringify(session?.attempts.map((entry) => attempt.parse(entry)) ?? []);
 }
 
 export async function runShapeFixture(entry: ShapeAttempt, index: number, signal: AbortSignal, fail: boolean): Promise<ShapeAttempt> {

@@ -1,0 +1,91 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
+import { z } from "zod";
+import { generationResponse } from "../../lib/catalog/shape-generation.ts";
+import { shapeAttemptLimit } from "../../lib/catalog/original-shape-session.ts";
+
+const storedJob = generationResponse.extend({
+  owner: z.string(), designId: z.uuid(), id: z.uuid(), taskId: z.string().optional(),
+  createdAt: z.number(), nextPoll: z.number().optional(), pollToken: z.uuid().optional(), closedBeforeSubmit: z.literal(true).optional(),
+});
+type StoredJob = z.infer<typeof storedJob>;
+const ledger = z.array(storedJob).max(120);
+const active = new Set(["submitting", "queued", "generating", "retrieving", "uncertain"]);
+
+async function readJobs(root: string): Promise<StoredJob[]> {
+  try { return ledger.parse(JSON.parse(await readFile(join(root, "jobs.json"), "utf8"))); }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw e;
+  }
+}
+
+async function atomicFile(path: string, data: string | Uint8Array) {
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, data, { flag: "wx", mode: 0o600, flush: true });
+    await rename(temporary, path);
+  } finally { await rm(temporary, { force: true }); }
+}
+
+async function transaction<T>(root: string, update: (jobs: StoredJob[]) => T) {
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const lock = join(root, "journal.lock");
+  const handle = await acquireLock(lock);
+  try {
+    const jobs = await readJobs(root);
+    const before = JSON.stringify(jobs);
+    const result = update(jobs);
+    const next = JSON.stringify(jobs);
+    if (next !== before) await atomicFile(join(root, "jobs.json"), next);
+    return result;
+  } finally { await handle.close(); await rm(lock); }
+}
+
+async function acquireLock(path: string) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await open(path, "wx", 0o600); }
+    catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST" || attempt >= 15) throw e;
+      await setTimeout(35);
+    }
+  }
+}
+
+export function reserveShapeJob(root: string, actor: string, designId: string, id: string, budget: number, closeUnsubmitted = false) {
+  return transaction(root, (jobs) => {
+    const existing = jobs.find(item => item.id === id);
+    if (existing) return existing.owner === actor && existing.designId === designId ? { existing } : { error: "Unavailable." };
+    if (jobs.some(item => item.designId === designId && item.owner !== actor)) return { error: "Unavailable." };
+    const design = jobs.filter(item => item.owner === actor && item.designId === designId);
+    if (design.length >= shapeAttemptLimit) return { error: "This design has used all three generation attempts." };
+    // One unresolved paid submission per account. Ambiguous submissions lock further spending until reviewed.
+    if (!closeUnsubmitted && jobs.some(item => item.owner === actor && active.has(item.phase))) return { error: "An earlier generation still needs to be checked." };
+    if (jobs.length >= 120 || !closeUnsubmitted && jobs.filter(item => !item.closedBeforeSubmit).length >= budget) {
+      return { error: "The demo generation budget has been reached." };
+    }
+    const job: StoredJob = { owner: actor, designId, id, createdAt: Date.now(),
+      ...(closeUnsubmitted ? { phase: "cancelled" as const, closedBeforeSubmit: true as const } : { phase: "submitting" as const }) };
+    jobs.push(job);
+    return { job };
+  });
+}
+
+export async function findShapeJob(root: string, owner: string, designId: string, id: string) {
+  return (await readJobs(root)).find(job => job.owner === owner && job.designId === designId && job.id === id);
+}
+
+export function updateShapeJob(root: string, job: StoredJob, patch: Partial<StoredJob>) {
+  return transaction(root, (jobs) => {
+    const current = jobs.find(item => item.id === job.id);
+    if (!current || current.owner !== job.owner || current.phase !== job.phase ||
+        current.nextPoll !== job.nextPoll || current.pollToken !== job.pollToken) return current ?? job;
+    Object.assign(current, patch);
+    return current;
+  });
+}
+
+export const shapeAssetPath = (root: string, id: string) => join(root, `${id}.glb`);
+export const persistShapeAsset = (root: string, id: string, bytes: Uint8Array) => atomicFile(shapeAssetPath(root, id), bytes);

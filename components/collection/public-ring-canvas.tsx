@@ -40,13 +40,13 @@ const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, stu
   const pavilion = atelierLighting === "pavilion";
   return (
     <Environment resolution={128}>
-      <color attach="background" args={[pavilion ? "#9a948d" : atelierLighting ? "#828588" : studio ? "#9a9a9a" : "#737577"]} />
-      <Lightformer intensity={pavilion ? 3.1 : 3} position={pavilion ? [-3, 3, 2] : [2, 3, 2]}
-        target={[0, 0, 0]} scale={pavilion ? [4, 5, 1] : atelierLighting ? [3.5, 4, 1] : [3, 4, 1]} />
-      <Lightformer intensity={pavilion ? 1.25 : 1.6} position={pavilion ? [3, 1, 2] : [-3, 1, 2]}
-        target={[0, 0, 0]} scale={atelierLighting ? [1, 4, 1] : [1.5, 4, 1]} />
-      <Lightformer intensity={pavilion ? 1.65 : 2} position={[0, 2, -3]} target={[0, 0, 0]} scale={[4, 2, 1]} />
-      {studio && <Lightformer intensity={pavilion ? .85 : atelierLighting ? 1.05 : 1.5} position={[0, -3, 1]}
+      <color attach="background" args={[pavilion ? "#aaa39a" : atelierLighting ? "#828588" : studio ? "#9a9a9a" : "#737577"]} />
+      <Lightformer intensity={pavilion ? 3.6 : 3} position={pavilion ? [-3, 3, 2] : [2, 3, 2]}
+        target={[0, 0, 0]} scale={pavilion ? [2.6, 5, 1] : atelierLighting ? [3.5, 4, 1] : [3, 4, 1]} />
+      <Lightformer intensity={pavilion ? 1.45 : 1.6} position={pavilion ? [3, 1, 2] : [-3, 1, 2]}
+        target={[0, 0, 0]} scale={pavilion ? [1.9, 4, 1] : atelierLighting ? [1, 4, 1] : [1.5, 4, 1]} />
+      <Lightformer intensity={pavilion ? 2.1 : 2} position={[0, 2, -3]} target={[0, 0, 0]} scale={[4, 2, 1]} />
+      {studio && <Lightformer intensity={pavilion ? .8 : atelierLighting ? 1.05 : 1.5} position={[0, -3, 1]}
         target={[0, 0, 0]} scale={[5, 3, 1]} />}
     </Environment>
   );
@@ -69,12 +69,13 @@ type StudioModelLook = {
   onEngravingStatus?: (result: EngravingPreviewResult) => void;
 };
 
-function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, onBounds, metalTransitionSeconds = .3,
+function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, pavilion = false, onBounds, metalTransitionSeconds = .3,
   gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, engravingAnchor, engravingKind, engravingRingId, onEngravingNormal,
   templateCode, onEngravingStatus, clearMissingArtwork, renderSurfaceLayer }: DesignLook & StudioModelLook & {
   rotation: number;
   onReady: () => void;
   studio?: boolean;
+  pavilion?: boolean;
   onBounds?: (radius: number) => void;
 }) {
   const { scene } = useLoader(GLTFLoader, modelUrl);
@@ -101,10 +102,10 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
         const cached = materials.get(source);
         if (cached) return cached;
         const colored = source.clone();
-        colored.roughness = studio ? 0.24 : Math.max(colored.roughness, 0.2);
+        colored.roughness = studio ? pavilion ? 0.19 : 0.24 : Math.max(colored.roughness, 0.2);
         if (studio) {
-          colored.metalness = 0.87;
-          colored.envMapIntensity = 1.15;
+          colored.metalness = pavilion ? 0.96 : 0.87;
+          colored.envMapIntensity = pavilion ? 1.24 : 1.15;
         }
         materials.set(source, colored);
         return colored;
@@ -114,7 +115,7 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
     normalizeRingObject(group);
     const radius = new Box3().setFromObject(group).getBoundingSphere(new Sphere()).radius;
     return { group, materials, radius };
-  }, [scene, showGemstones, studio, engravingNodeName]);
+  }, [scene, showGemstones, studio, pavilion, engravingNodeName]);
 
   const slots = useMemo(() => studio ? bindStudioGemstoneSlots(group, gemstoneAnchorMetadata) : undefined, [group, gemstoneAnchorMetadata, studio]);
   useLayoutEffect(() => {
@@ -219,7 +220,7 @@ export type StudioViewCommand = { action: "in" | "out" | "reset" | "left" | "rig
 const viewDirection = new Vector3(1.45, 1, 1.8).normalize();
 const viewCenter = new Vector3();
 
-function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, pageScroll, rotationSpeed = .24, onInteraction, engravingFocus,
+function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, pageScroll, rotationSpeed = .24, onInteraction, engravingFocus, pavilion = false,
   ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
@@ -231,6 +232,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   rotationSpeed?: number;
   onInteraction?: () => void;
   engravingFocus?: string;
+  pavilion?: boolean;
 }) {
   const dragging = useRef(false);
   const camera = useThree(({ camera }) => camera) as PerspectiveCamera;
@@ -284,13 +286,13 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   const fitRing = useMemo(() => (bounds: number) => {
     const vertical = camera.fov * Math.PI / 360;
     const halfAngle = Math.min(vertical, Math.atan(Math.tan(vertical) * Math.max(0.05, aspect)));
-    const distance = 1.08 * bounds / Math.sin(halfAngle);
+    const distance = (pavilion ? 1.02 : 1.08) * bounds / Math.sin(halfAngle);
     if (!fit.current.distance) camera.position.copy(viewDirection).multiplyScalar(distance);
     else camera.position.multiplyScalar(distance / fit.current.distance);
     fit.current = { radius: bounds, distance };
     camera.lookAt(viewCenter);
     invalidate();
-  }, [aspect, camera, invalidate]);
+  }, [aspect, camera, invalidate, pavilion]);
 
   useLayoutEffect(() => {
     const distanceFit = fit.current.distance;
@@ -317,7 +319,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
 
   return <>
     <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={!pageScroll} pageScroll={pageScroll} onInteraction={handleInteraction} />
-    <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} rotation={0} studio onBounds={fitRing} onReady={onReady}
+    <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} rotation={0} studio pavilion={pavilion} onBounds={fitRing} onReady={onReady}
       {...look} onEngravingNormal={receiveNormal} />
   </>;
 }
@@ -386,7 +388,8 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
     <PreviewEnvironment studio portrait={snapshot?.fittedProjection?.lighting === "portrait"} atelierLighting={atelierLighting && !snapshot} onUnavailable={onUnavailable} />
     <Suspense fallback={null}>
       <StudioView key={snapshot?.id ?? modelUrl} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady}
-        pageScroll={pageScroll} rotationSpeed={rotationSpeed} onInteraction={onInteraction} engravingFocus={engravingFocus} {...look} />
+        pageScroll={pageScroll} rotationSpeed={rotationSpeed} onInteraction={onInteraction} engravingFocus={engravingFocus}
+        pavilion={atelierLighting === "pavilion" && !snapshot} {...look} />
     </Suspense>
     {snapshot && <StudioSnapshot key={snapshot.id} {...snapshot} />}
   </Canvas>;
