@@ -13,6 +13,7 @@ type Props = {
   placements: readonly CustomPlacement[];
   placementRecords?: readonly CustomPlacement[];
   bodyNodes?: readonly string[];
+  generatedPreview?: boolean;
   scale?: PhysicalScale;
   protectedZones?: readonly Box3[];
   prohibitedZones?: readonly Box3[];
@@ -23,7 +24,7 @@ type Props = {
   onCommit: (plan: PlacementPlan) => void;
 };
 
-export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, scale, protectedZones, prohibitedZones, sample,
+export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, generatedPreview, scale, protectedZones, prohibitedZones, sample,
   placementRecords = placements, onSurface, onCommit, enabled = true, metalColor = "#c9a878" }: Props) {
   const { camera, gl, invalidate } = useThree();
   const surface = useRef<RingSurface>({ status: "unavailable", reason: "NO_BODY" });
@@ -40,12 +41,12 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, scal
 
   useLayoutEffect(() => {
     const frame = model.parent;
-    const ready = frame ? buildRingSurface(model, frame, { revision, bodyNodes, scale, protectedZones, prohibitedZones })
+    const ready = frame ? buildRingSurface(model, frame, { revision, bodyNodes, generatedPreview, scale, protectedZones, prohibitedZones })
       : { status: "unavailable" as const, reason: "INVALID_FRAME" as const };
     surface.current = ready;
     publishSurface(ready);
     return () => { if (ready.status === "ready") ready.dispose(); };
-  }, [model, revision, bodyNodes, scale, protectedZones, prohibitedZones]);
+  }, [model, revision, bodyNodes, generatedPreview, scale, protectedZones, prohibitedZones]);
 
   const interact = useEffectEvent((ray: Ray, commit: boolean, canonical = false) => {
     if (!enabled) return;

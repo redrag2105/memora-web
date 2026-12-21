@@ -8,8 +8,8 @@ import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-
 import { emptyAtelierBrief } from "@/lib/catalog/atelier-brief";
 import { recoverLegacyCreative, removeAtelierReference, setAtelierPreference, setAtelierPreferenceDraft, type AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
 import { deleteAtelierReference } from "@/lib/catalog/atelier-reference-storage";
-import { hasOriginalDesignWork, originalDesignWorkKey, readOriginalDesign, saveOriginalDesign, untitledOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
-import { confirmShapeReview, emptyShapeConfiguration, hasShapeConfirmation, initialShapeSession, originalStudioSteps, queueShape, recoverShapeSession, selectOriginalShape, settleShape, shapeAttemptLedgerKey, shapeAttemptLimit, shapeGeometry, type OriginalStudioStep, type ShapeAttempt, type ShapeConfiguration } from "@/lib/catalog/original-shape-session";
+import { hasOriginalDesignWork, originalDesignWorkKey, originalDraftSnapshotKey, readOriginalDesign, saveOriginalDesign, untitledOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
+import { confirmShapeReview, emptyShapeConfiguration, hasShapeConfirmation, initialShapeSession, originalStudioSteps, queueShape, recoverShapeSession, selectOriginalShape, settleShape, shapeAttemptLimit, shapeGeometry, type OriginalStudioStep, type ShapeAttempt, type ShapeConfiguration } from "@/lib/catalog/original-shape-session";
 import { localShapeGuide } from "@/lib/catalog/shape-guide";
 import { fixtureGenerationProvider, meshyGenerationProvider, ShapeReferenceError } from "@/lib/catalog/shape-generation-client";
 import { meshyPromptLimit, type GenerationResponse, type ShapeGenerationMode } from "@/lib/catalog/shape-generation";
@@ -48,6 +48,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const [forceFailure, setForceFailure] = useState(false);
   const [generationPhase, setGenerationPhase] = useState<GenerationResponse["phase"]>();
   const [waitingPaused, setWaitingPaused] = useState(false);
+  const [viewingSavedWhilePending, setViewingSavedWhilePending] = useState(false);
   const fixturesEnabled = generationMode === "fixture";
   const [leave, setLeave] = useState<LeaveIntent>();
   const [newWorkspace, setNewWorkspace] = useState(false);
@@ -59,6 +60,8 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const attempts = session.attempts;
   const previousAttempt = attempts.at(-1);
   const pending = attempts.find((entry) => entry.status === "pending");
+  const canCheckPending = !pending?.engine || generationMode === "meshy";
+  const pendingOnStage = pending && !viewingSavedWhilePending;
   const shapes = generationMode === "disabled" ? [] : attempts.filter((entry) =>
     entry.status === "succeeded" && (!entry.engine || generationMode === "meshy"));
   const selected = shapes.find(({ id }) => id === session.selectedId);
@@ -75,11 +78,11 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const viewed = screen?.kind === "shape" || screen?.kind === "compare"
     ? shapes.find(({ id }) => id === screen.revisionId)
     : (!screen && shapes.find(({ id }) => id === session.candidateId)) || selected || shapes.at(-1);
-  const phase = pending ? "GENERATING" : screen?.kind === "guide" ? parent ? "REFINING" : guide.hasIdea || creative.attachments.length ? "GUIDING" : "ENTRY"
+  const phase = pendingOnStage ? "GENERATING" : screen?.kind === "guide" ? parent ? "REFINING" : guide.hasIdea || creative.attachments.length ? "GUIDING" : "ENTRY"
     : screen?.kind === "manual" ? "MANUAL_BRIEF" : screen?.kind === "manual-saved" ? "MANUAL_SAVED" : screen?.kind === "prompt" ? "PROMPT_REVIEW"
     : screen?.kind === "review" && selected ? "DESIGN_REVIEW" : screen?.kind === "compare" && viewed ? "REVISION_COMPARISON"
     : screen?.kind === "shape" && viewed ? "SHAPE_SELECTION"
-    : !screen && session.review?.open ? "PROMPT_REVIEW"
+    : !screen && session.review?.open && !viewingSavedWhilePending ? "PROMPT_REVIEW"
     : !screen && viewed && viewed.id === session.candidateId ? "SHAPE_SELECTION"
     : !screen && selected && session.configurationCursor?.showShapeStudy ? "SHAPE_SELECTION"
     : !screen && selected && configurationStep === "ready" ? "DESIGN_REVIEW"
@@ -136,8 +139,8 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   function save(snapshot = draft) {
     try {
       const persisted = readOriginalDesign(localStorage, owner, id)?.draft;
-      // A second tab or a recovered job can advance the persisted ledger independently.
-      if (shapeAttemptLedgerKey(persisted?.shapeSession) !== shapeAttemptLedgerKey(saved?.shapeSession)) {
+      // Detect a stale full snapshot, including ordinary choices. Storage is not a distributed lock.
+      if (originalDraftSnapshotKey(persisted) !== originalDraftSnapshotKey(saved)) {
         setError("This design changed in another Studio view. Reload the draft before continuing.");
         return false;
       }
@@ -153,7 +156,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
 
   const autosave = useEffectEvent(() => { if (!pauseSave.current && dirty && !jobRef.current) save(); });
   useEffect(() => {
-    if (!ready || !dirty || leave || pending) return;
+    if (!ready || !dirty || leave || pendingOnStage) return;
     const persist = () => autosave();
     const hide = () => { if (document.visibilityState === "hidden") persist(); };
     const timer = window.setTimeout(persist, 420);
@@ -164,7 +167,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
       window.removeEventListener("pagehide", persist);
       document.removeEventListener("visibilitychange", hide);
     };
-  }, [ready, dirty, workKey, leave, pending]);
+  }, [ready, dirty, workKey, leave, pendingOnStage]);
 
   function open(next?: Screen, focus = "creation-title", revealFocus = false) {
     setScreen(next);
@@ -272,8 +275,8 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   });
   const pendingId = pending?.id;
   useEffect(() => {
-    if (ready && pendingId && !waitingPaused) resumeGeneration();
-  }, [ready, pendingId, waitingPaused, generationMode]);
+    if (ready && pendingId && !waitingPaused && !viewingSavedWhilePending) resumeGeneration();
+  }, [ready, pendingId, waitingPaused, viewingSavedWhilePending, generationMode]);
 
   function depart(intent: LeaveIntent) {
     setLeave(undefined);
@@ -292,13 +295,13 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   }
 
   function selectJourneyStep(step: OriginalStudioStep) {
-    if (!selected || pending || step === activeStep) return;
+    if (!selected || pendingOnStage || step === activeStep) return;
     const study = step === "shape";
     setDraft((current) => {
       const existing = current.shapeSession ?? session;
       if (existing.selectedId !== selected.id) return current;
       return { ...current, shapeSession: {
-        ...existing, candidateId: undefined, review: existing.review && { ...existing.review, open: false },
+        ...existing, candidateId: undefined, review: viewingSavedWhilePending ? existing.review : existing.review && { ...existing.review, open: false },
         configurationCursor: { revisionId: selected.id, step: study ? configurationStep : step, showShapeStudy: study || undefined },
       } };
     });
@@ -368,6 +371,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const revisionName = (entry: ShapeAttempt) => `Revision ${attempts.indexOf(entry) + 1}`;
   const attemptText = `${remaining} of ${shapeAttemptLimit} ${fixturesEnabled ? "fixture " : ""}attempts remaining`;
   const promptTooLong = generationMode === "meshy" && (session.review?.text.length ?? 0) > meshyPromptLimit;
+  const reconstructingReferences = generationMode === "meshy" && referenceIds.length > 0;
   const manual = phase === "MANUAL_BRIEF";
   const composer = (canCompose || creative.messages.length > 0 && !shapeTask && phase !== "MANUAL_SAVED") &&
     <div className={styles.composer} data-docked={!canCompose || undefined}>
@@ -422,7 +426,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
             {guide.privateDirection && <p className="mt-2 wrap-anywhere">Chosen direction · {guide.privateDirection}</p>}
             <p className="mt-2">Add any missing artistic detail to the shape prompt below. The original note stays in your brief.</p>
           </details>}
-          <label className="grid gap-2 font-semibold">Shape-only prompt
+          <label className="grid gap-2 font-semibold">{reconstructingReferences ? "Shape brief (saved locally)" : "Shape-only prompt"}
             <textarea className={styles.prompt} rows={5} maxLength={1200} spellCheck value={session.review.text} onChange={(event) => {
               const text = event.target.value;
               setDraft({ ...draft, shapeSession: { ...session, review: { ...session.review, text, confirmed: undefined, confirmedContext: undefined } } });
@@ -434,17 +438,17 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
           </details>}
           {generationMode !== "disabled" ? <>
             {generationMode === "meshy" && <p className={styles.note}>
-              {referenceIds.length
-                ? "The approved images will be sent to the generation service to reconstruct their geometry. The text stays with your brief for this image-based study. Use different views of the same ring, with the front first. Send only images you have permission to share."
+              {reconstructingReferences
+                ? "This study reconstructs the approved images and may retain details shown in them. The written brief is saved locally. To generate from text, remove the references and review the prompt again. Use clear views of the same bare ring, front first, and share only images you have permission to use."
                 : "Only the exact confirmed shape text is sent for this ring-body study."}
               {promptTooLong && " Shorten the shape text to 800 characters or fewer."}
             </p>}
             <div className={styles.promptActions}>
               <Button type="button" size="customer" variant="customer-secondary" disabled={!confirmation || confirmed || !remaining || promptTooLong} onClick={() => {
                 if (confirmation) commit({ ...draft, shapeSession: { ...session, review: confirmation } });
-              }}>{confirmed ? "Prompt confirmed" : "Confirm shape prompt"}</Button>
+              }}>{confirmed ? reconstructingReferences ? "Study confirmed" : "Prompt confirmed" : reconstructingReferences ? "Confirm reference study" : "Confirm shape prompt"}</Button>
               <Button type="button" variant="sculptural-studio" size="customer" disabled={!confirmed || !remaining || promptTooLong}
-                onClick={() => void generate()}>{issue && previousAttempt?.prompt === session.review.text ? "Retry shape" : "Create ring shape"}</Button>
+                onClick={() => void generate()}>{reconstructingReferences ? "Reconstruct reference shape" : issue && previousAttempt?.prompt === session.review.text ? "Retry shape" : "Create ring shape"}</Button>
             </div>
             <p aria-live="polite" className={styles.note}>{attemptText}. Every started attempt counts.</p>
             {fixturesEnabled && <details><summary>Development fixture controls</summary>
@@ -461,16 +465,19 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
           </div>
         </section>;
   const generationPanel = phase === "GENERATING" && <div className={styles.generation}>
-    {!waitingPaused && <span className={styles.spinner} aria-hidden />}
-    <p role="status">{pending?.engine ? waitingPaused ? "Waiting is paused. You can check this attempt again." :
+    {!waitingPaused && canCheckPending && <span className={styles.spinner} aria-hidden />}
+    <p role="status">{pending?.engine ? !canCheckPending ? "Open this draft in its generation environment to check the existing attempt."
+      : waitingPaused ? "Waiting is paused. You can check this attempt again." :
       generationPhase === "submitting" ? "Submitting your confirmed study." : generationPhase === "generating" ? "Creating the ring body." :
       generationPhase === "retrieving" ? "Checking the model file." : "Waiting for the shape study." : "Preparing a simulated ring body."}
       {selected ? " Your previous revision remains selected." : ""} {remaining} attempts left.</p>
-    {waitingPaused ? <Button type="button" variant="customer-secondary" size="customer" disabled={generationMode !== "meshy"}
+    {canCheckPending && (waitingPaused ? <Button type="button" variant="customer-secondary" size="customer"
       onClick={() => setWaitingPaused(false)}>Check existing attempt</Button> :
       <Button type="button" variant="customer-secondary" size="customer" onClick={() => jobRef.current?.controller.abort()}>
         {pending?.engine ? "Pause waiting" : "Cancel attempt"}
-      </Button>}
+      </Button>)}
+    {selected && pending?.engine && (waitingPaused || !canCheckPending) && <button type="button" className={styles.quietLink}
+      onClick={() => { setViewingSavedWhilePending(true); open({ kind: "shape", revisionId: selected.id }); }}>Return to selected shape</button>}
   </div>;
   const lead = phase === "ENTRY" ? "Start with the form of a ring. We’ll guide the shape, then you’ll make it yours."
     : phase === "GUIDING" ? referenceGuidance ? "Which part of this reference should inspire the ring?" : "One question at a time, only about the shape."
@@ -488,7 +495,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
     data-atelier-scene={layout} className={styles.root}>
     <AtelierHeader back={{ href: "/design", label: "Studio entry" }}
       status={hasOriginalDesignWork(draft) ? dirty ? "Unsaved changes" : "Saved on this device" : undefined}
-      onSave={phase === "ENTRY" || pending || manual || phase === "MANUAL_SAVED" ? undefined : () => {
+      onSave={phase === "ENTRY" || pendingOnStage || manual || phase === "MANUAL_SAVED" ? undefined : () => {
         if (save() && hasOriginalDesignWork(draft)) toast.success("Draft saved on this device.");
       }}
       onNew={phase === "ENTRY" || pending || manual ? undefined : () => hasOriginalDesignWork(draft) ? setNewWorkspace(true) : startAnother()} />
@@ -497,7 +504,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
       variant={showWorkbench ? "workbench" : "immersive"}
       values={{ ...configurationProgress?.values, shape: shapeSummary }}
       statuses={{ ...configurationProgress?.statuses, shape: shapeNeedsAttention ? "attention" : selected ? "completed" : "pending" }}
-      onSelect={selectJourneyStep} disabled={(step) => Boolean(pending) || (!selected && step !== "shape")} />
+      onSelect={selectJourneyStep} disabled={(step) => Boolean(pendingOnStage) || (!selected && step !== "shape")} />
     <div className={styles.workspace} data-immersive={layout === "creation"} data-entry={phase === "ENTRY"} data-workbench={layout === "workbench"}>
       <div className={styles.content}>
         <h1 id="creation-title" tabIndex={-1} className={showWorkbench ? "sr-only" : undefined}>{heading}</h1>
@@ -533,10 +540,17 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
               </button>)}
             </div>}
           stageActions={(mode === "choose" || workbenchEntry === selected && (mode === "configure" || mode === "review")) && <div className={styles.quietActions}>
-            {remaining > 0 && <button type="button" className={styles.quietLink} onClick={() =>
+            {viewingSavedWhilePending && <button type="button" className={styles.quietLink} onClick={() => {
+              if (dirty && !save()) return;
+              setViewingSavedWhilePending(false);
+              setWaitingPaused(!canCheckPending);
+              open();
+            }}>Check pending study</button>}
+            {!pending && remaining > 0 && <button type="button" className={styles.quietLink} onClick={() =>
               open({ kind: "guide", parentId: workbenchEntry.id, from: creative.messages.length }, "atelier-prompt")}>Refine shape</button>}
             {distinctShapes && mode !== "choose" && <button type="button" className={styles.quietLink}
               onClick={() => open({ kind: "compare", revisionId: workbenchEntry.id })}>Compare shapes</button>}
+            {mode === "choose" && <p className={styles.note}>{attemptText}</p>}
           </div>}
           footer={(mode === "choose" || mode === "compare") ? (previewReady) => <div className={styles.shapeActions}>
             <div className={styles.actions}>

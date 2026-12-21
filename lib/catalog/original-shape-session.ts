@@ -46,6 +46,7 @@ const configuration = z.strictObject({
   size: z.string().max(12).optional(),
   engraving: z.enum(["NONE", "TEXT", "FINGERPRINT", "SOUNDWAVE"]).optional(),
   personalization: z.array(z.enum(originalEngravingServices)).max(3).refine((items) => new Set(items).size === items.length).optional(),
+  gemstoneChoice: z.literal("none").optional(),
   placements: z.array(customPlacementSchema).max(placementLimit),
 });
 export const shapeSessionSchema = z.strictObject({
@@ -77,10 +78,11 @@ export const shapeSessionSchema = z.strictObject({
     Object.keys(intentions ?? {}).every((id) => seen.has(id)) &&
     Object.entries(configurations).every(([id, config]) => {
       const revision = completed.get(id);
-      if (!revision?.artifact || revision.artifact.kind === "generated-glb" && config.placements.length > 0) return false;
+      if (!revision?.artifact || config.gemstoneChoice === "none" && config.placements.length > 0) return false;
       const ids = new Map(config.placements.map((placement) => [placement.id, placement]));
       return ids.size === config.placements.length && config.placements.every((placement) =>
-        sameGeometry(shapeGeometry(revision), placement.revision) && (!placement.pairedWith ||
+        sameGeometry(shapeGeometry(revision), placement.revision) &&
+        (revision.artifact?.kind !== "generated-glb" || placement.stone.dimensions.unit === "normalized" && !placement.pairedWith) && (!placement.pairedWith ||
           placement.pairedWith !== placement.id && ids.get(placement.pairedWith)?.pairedWith === placement.id));
     });
 });
@@ -97,14 +99,18 @@ export function selectOriginalShape(session: ShapeSession, revisionId: string): 
   if (revisionId === session.selectedId || !session.attempts.some(({ id, status }) => id === revisionId && status === "succeeded")) return session;
   const previous = session.selectedId ? session.configurations[session.selectedId] : undefined;
   const configuration = session.configurations[revisionId];
+  const previousIntent = session.selectedId ? session.intentions?.[session.selectedId] : undefined;
+  const intent = session.intentions?.[revisionId];
   return {
     ...session, selectedId: revisionId, candidateId: undefined, reviewedId: undefined,
     review: session.review && { ...session.review, open: false },
     configurationCursor: { revisionId, step: "material" },
+    ...(previousIntent && { intentions: { ...session.intentions, [revisionId]: { ...previousIntent, ...intent } } }),
     configurations: configuration || !previous ? session.configurations : {
       ...session.configurations,
       [revisionId]: { ...emptyShapeConfiguration, metal: previous.metal, size: previous.size,
-        engraving: previous.engraving, personalization: previous.personalization },
+        engraving: previous.engraving, personalization: previous.personalization,
+        ...(previous.gemstoneChoice && { gemstoneChoice: previous.gemstoneChoice }) },
     },
   };
 }
@@ -112,7 +118,7 @@ export function selectOriginalShape(session: ShapeSession, revisionId: string): 
 export function shapeGeometry(entry: ShapeAttempt) {
   const artifact = entry.artifact;
   return { designId: entry.designId, revisionId: entry.id, assetId: artifact?.kind === "fixture-glb"
-    ? geometryFixtures[artifact.fixture].assetId : artifact?.assetId ?? "" };
+    ? geometryFixtures[artifact.fixture].assetId : artifact ? `${artifact.assetId}:v${artifact.version}` : "" };
 }
 
 export function selectedOriginalEngravings(configuration: ShapeConfiguration) {

@@ -2,6 +2,7 @@ import { Box3, BufferGeometry, DoubleSide, Matrix3, Matrix4, Mesh, MeshBasicMate
   type Object3D } from "three";
 import { customPlacementSchema, sameGeometry, stoneAppearanceSchema, type Anchor, type CustomPlacement, type GeometryRevision,
   type PlacementResult, type PlacementWarning, type StoneAppearance, type Vec3 } from "./custom-placement.ts";
+import { estimateRingAxis, inspectClosedRingBody } from "./generated-ring-topology.ts";
 
 const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)] as const;
 const epsilon = .0001;
@@ -30,12 +31,13 @@ export type PhysicalScale = { revision: GeometryRevision; mmPerModelUnit: number
 export type SurfaceHit = { revision: GeometryRevision; anchor: Anchor; point: Vector3; normal: Vector3 };
 type Body = { mesh: Mesh; path: number[]; normalMatrix: Matrix3 };
 type Hole = { center: Vector3; axis: Vector3 };
-type SurfaceOptions = { revision: GeometryRevision; bodyNodes?: readonly string[]; scale?: PhysicalScale;
+type SurfaceOptions = { revision: GeometryRevision; bodyNodes?: readonly string[]; scale?: PhysicalScale; generatedPreview?: boolean;
   protectedZones?: readonly Box3[]; prohibitedZones?: readonly Box3[] };
 type KnownSurface = { status: "ready"; revision: GeometryRevision; hole?: Hole;
+  capability: "PREVIEW_PLACEMENT" | "VERIFIED_CONFIGURATION"; symmetric: boolean; outsideOnly: boolean; bodyPaths: readonly number[][];
   mmPerModelUnit?: number; bounds: Box3; cast: (ray: Ray, options?: { twoSided?: boolean; path?: readonly number[]; far?: number }) => SurfaceHit | undefined;
   pick: (worldRay: Ray) => SurfaceHit | undefined; protectedZones: readonly Box3[]; prohibitedZones: readonly Box3[]; dispose: () => void };
-export type RingSurface = KnownSurface | { status: "unavailable"; reason: "NO_BODY" | "AMBIGUOUS_BODY" | "INVALID_GEOMETRY" | "INVALID_FRAME" };
+export type RingSurface = KnownSurface | { status: "unavailable"; reason: "NO_BODY" | "AMBIGUOUS_BODY" | "INVALID_GEOMETRY" | "INVALID_FRAME" | "UNVERIFIED_RING_BODY" };
 
 function renderable(node: Object3D, frame: Object3D) {
   for (let ancestor: Object3D | null = node; ancestor; ancestor = ancestor.parent) {
@@ -80,11 +82,12 @@ export function surfaceOrientation(normal: Vector3) {
   return { tangent, bitangent, rotation: new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(tangent, normal, bitangent)) };
 }
 
-function findHole(bounds: Box3, cast: KnownSurface["cast"]): Hole | undefined {
+function findHole(bounds: Box3, cast: KnownSurface["cast"], estimatedAxis?: Vector3): Hole | undefined {
   const center = bounds.getCenter(new Vector3());
-  const options = axes.filter((axis, index) => {
+  const candidates = estimatedAxis ? [estimatedAxis, ...axes.filter(axis => Math.abs(axis.dot(estimatedAxis)) < .97)] : axes;
+  const options = candidates.filter((axis) => {
     if ([1, -1].some((sign) => cast(new Ray(center, axis.clone().multiplyScalar(sign)), { twoSided: true }))) return false;
-    const u = axes[(index + 1) % 3], v = axes[(index + 2) % 3];
+    const { tangent: u, bitangent: v } = surfaceOrientation(axis);
     const radii = Array.from({ length: 8 }, (_, i) => {
       const angle = i * Math.PI / 4;
       const direction = u.clone().multiplyScalar(Math.cos(angle)).addScaledVector(v, Math.sin(angle));
@@ -123,6 +126,19 @@ export function buildRingSurface(model: Object3D, frame: Object3D, options: Surf
       }) ||
       !validGeometry(mesh.geometry) || !Number.isFinite(determinant) || Math.abs(determinant) < 1e-10;
   })) return { status: "unavailable", reason: "INVALID_GEOMETRY" };
+  let estimatedAxis: Vector3 | undefined;
+  if (options.generatedPreview) {
+    let visibleMeshes = 0;
+    model.traverseVisible(node => { if (node instanceof Mesh) visibleMeshes++; });
+    const body = selected.length === 1 && visibleMeshes === 1 ? inspectClosedRingBody(selected[0].geometry) : undefined;
+    if (!body || frames[0].determinant() <= 0) return { status: "unavailable", reason: "UNVERIFIED_RING_BODY" };
+    const stride = Math.max(1, Math.floor(body.positions.count / 700));
+    const points: Vector3[] = [];
+    for (let i = 0; i < body.positions.count; i += stride) {
+      points.push(new Vector3().fromBufferAttribute(body.positions, i).applyMatrix4(frames[0]));
+    }
+    estimatedAxis = estimateRingAxis(points);
+  }
 
   const material = new MeshBasicMaterial({ side: DoubleSide });
   const bounds = new Box3();
@@ -167,21 +183,30 @@ export function buildRingSurface(model: Object3D, frame: Object3D, options: Surf
         point: array(hit.point), normal: array(normal), orientation: surfaceOrientation(normal).rotation.toArray() } };
     }
   };
-  const scale = options.scale;
+  const scale = options.generatedPreview ? undefined : options.scale;
   const mmPerModelUnit = scale && sameGeometry(scale.revision, revision) && scale.calibrationId.trim() &&
     Number.isFinite(scale.mmPerModelUnit) && scale.mmPerModelUnit > 0 ? scale.mmPerModelUnit : undefined;
+  const hole = findHole(bounds, cast, estimatedAxis);
+  const dispose = () => {
+    proxies.forEach(({ geometry }) => geometry.dispose());
+    material.dispose();
+  };
+  if (options.generatedPreview && !hole) {
+    dispose();
+    return { status: "unavailable", reason: "UNVERIFIED_RING_BODY" };
+  }
   return {
-    status: "ready", revision, bounds, mmPerModelUnit, hole: findHole(bounds, cast), cast,
+    status: "ready", revision, bounds, mmPerModelUnit, hole, cast,
+    capability: "PREVIEW_PLACEMENT",
+    symmetric: !options.generatedPreview && Boolean(hole), outsideOnly: Boolean(options.generatedPreview),
+    bodyPaths: [...bodies.values()].map(({ path }) => path),
     pick(worldRay) {
       frame.updateWorldMatrix(true, false);
       return cast(worldRay.clone().applyMatrix4(new Matrix4().copy(frame.matrixWorld).invert()));
     },
     protectedZones: options.protectedZones ?? [],
     prohibitedZones: options.prohibitedZones ?? [],
-    dispose() {
-      proxies.forEach(({ geometry }) => geometry.dispose());
-      material.dispose();
-    },
+    dispose,
   };
 }
 
@@ -203,7 +228,7 @@ export function surfaceCandidate(surface: RingSurface, hit: SurfaceHit, radius: 
 }
 
 export function mirrorSurfaceHit(surface: RingSurface, hit: SurfaceHit) {
-  if (surface.status !== "ready" || !sameGeometry(surface.revision, hit.revision) || !surface.hole) return;
+  if (surface.status !== "ready" || !surface.symmetric || !sameGeometry(surface.revision, hit.revision) || !surface.hole) return;
   const { axis, center } = surface.hole;
   const axial = hit.point.clone().sub(center).dot(axis);
   if (Math.abs(axial) < .006) return;
@@ -259,6 +284,17 @@ export function evaluatePlacement(surface: RingSurface, hit: SurfaceHit | undefi
     { far: .09, path: hit.anchor.nodePath })));
   if (samples.some((sample) => !sample)) warnings.push("LIMITED_FOOTPRINT");
   if (samples.some((sample) => sample && sample.normal.dot(hit.normal) < .88)) warnings.push("CURVED_SURFACE");
+  if (surface.outsideOnly && surface.hole) {
+    const { center, axis } = surface.hole;
+    const outer = (sample: SurfaceHit) => {
+      const radial = sample.point.clone().sub(center);
+      radial.addScaledVector(axis, -radial.dot(axis));
+      return radial.normalize().dot(sample.normal) >= .15;
+    };
+    if (!outer(hit) || samples.some(sample => !sample || !outer(sample) || sample.normal.dot(hit.normal) < .7)) {
+      return { status: "blocked", reason: "PROHIBITED_SURFACE" };
+    }
+  }
   const thickness = surface.cast(new Ray(hit.point.clone().addScaledVector(hit.normal, -.002), hit.normal.clone().negate()),
     { twoSided: true, far: .7, path: hit.anchor.nodePath });
   if (thickness && thickness.normal.dot(hit.normal) < -.3 && thickness.point.distanceTo(hit.point) < dim.depth)

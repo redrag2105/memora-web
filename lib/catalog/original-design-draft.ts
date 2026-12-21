@@ -30,6 +30,9 @@ const originalRecord = z.strictObject({
   (!draft.refinement || draft.refinement.parentId === draft.previews?.selectedId) &&
   (!draft.shapeSession || draft.shapeSession.attempts.every(({ designId }) => designId === id)));
 export type OriginalDesignDraft = z.infer<typeof originalDraft>;
+export function originalDraftSnapshotKey(draft?: OriginalDesignDraft) {
+  return draft ? JSON.stringify(originalDraft.parse(draft)) : "";
+}
 type OriginalDesignRecord = z.infer<typeof originalRecord>;
 const prefix = (owner: string) => `memora:studio-draft:${owner}:original:`;
 

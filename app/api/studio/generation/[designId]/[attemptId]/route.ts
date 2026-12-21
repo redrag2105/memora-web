@@ -5,6 +5,7 @@ import { z } from "zod";
 import { shapeJobSchema } from "@/lib/catalog/original-shape-session";
 import { isShapePrompt } from "@/lib/catalog/shape-guide";
 import { generationResponse, meshyPromptLimit, referenceByteLimit } from "@/lib/catalog/shape-generation";
+import { inspectStudioGlb } from "@/lib/design-geometry/inspect-studio-glb";
 import { getAccountConfig } from "@/server/account/config";
 import { readAccountSessionCookie } from "@/server/account/session";
 import { createAccountUpstream } from "@/server/account/upstream";
@@ -73,7 +74,10 @@ export async function POST(request: Request, context: Context) {
           new Set(body.job.referenceIds).size !== body.images.length) throw new Error("Invalid review.");
       references = await Promise.all(body.images.map(normalizeReference));
     } catch { return bad("Review the shape and provide supported JPG, PNG or WebP references up to 2 MB each.", 400); }
-    const reservation = await reserveShapeJob(config.root, owner, designId, attemptId, config.budget);
+    const inputFingerprint = createHash("sha256").update(JSON.stringify({
+      job: body.job, references: references.map(value => createHash("sha256").update(value).digest("hex")), model: config.model,
+    })).digest("hex");
+    const reservation = await reserveShapeJob(config.root, owner, designId, attemptId, config.budget, false, inputFingerprint);
     if (reservation.existing) return json(generationResponse.parse(publicJob(reservation.existing)));
     if (!reservation.job) return bad(reservation.error ?? "Generation is unavailable.", 409);
     const job = reservation.job;
@@ -108,6 +112,11 @@ export async function GET(request: Request, context: Context) {
     if (query.get("artifact") === "1") {
       if (job.phase !== "succeeded" || job.artifact?.assetId !== attemptId) return bad("Shape is unavailable.", 404);
       const file = await readFile(shapeAssetPath(config.root, attemptId));
+      if (job.assetDigest && createHash("sha256").update(file).digest("hex") !== job.assetDigest) return bad("The saved shape could not be verified.", 409);
+      if (!job.assetDigest) {
+        try { inspectStudioGlb(file); }
+        catch { return bad("The saved shape could not be verified.", 409); }
+      }
       return new Response(new Uint8Array(file), { headers: { ...headers,
         "Content-Type": "model/gltf-binary", "Cross-Origin-Resource-Policy": "same-origin" } });
     }
@@ -131,6 +140,7 @@ export async function GET(request: Request, context: Context) {
         const model = await provider.download(taskId, task.url);
         await persistShapeAsset(config.root, attemptId, model.bytes);
         return json(publicJob(await updateShapeJob(config.root, claimed, { phase: "succeeded",
+          assetDigest: createHash("sha256").update(model.bytes).digest("hex"),
           artifact: { kind: "generated-glb", assetId: attemptId, version: 1, meshCount: model.meshCount } })));
       }
       const phase = task.status === "PENDING" ? "queued" : task.status === "IN_PROGRESS" ? "generating"

@@ -2,7 +2,7 @@
 
 ## MF01 · Original Studio generation demo
 
-Original Design has an opt-in, server-backed Meshy adapter alongside the existing default fixtures. The local demo owns a bounded job journal and private GLB storage. Its generated shapes can be viewed and explicitly selected in Living Pavilion. Generated surfaces do not enable gemstone placement until the geometry contract supports it. [Setup, scope and evidence](mf01/MESHY_GENERATION_DEMO.md)
+Original Design has an opt-in, server-backed Meshy adapter alongside the existing default fixtures. AI-D1-R binds attempt inputs and detects stale full-draft saves. AI-D2 enables normalized gemstone previews on generated bodies that pass the topology and through-hole checks. Other shapes remain view only. The capability check has no effect on physical fit, commerce or production access. [Hardening, capability matrix and evidence](mf01/STUDIO_GENERATION_HARDENING.md) · [Demo setup](mf01/MESHY_GENERATION_DEMO.md)
 
 ## MF01 · Living Pavilion P1
 

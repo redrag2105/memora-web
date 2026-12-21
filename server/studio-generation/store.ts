@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { z } from "zod";
@@ -9,6 +9,8 @@ import { shapeAttemptLimit } from "../../lib/catalog/original-shape-session.ts";
 const storedJob = generationResponse.extend({
   owner: z.string(), designId: z.uuid(), id: z.uuid(), taskId: z.string().optional(),
   createdAt: z.number(), nextPoll: z.number().optional(), pollToken: z.uuid().optional(), closedBeforeSubmit: z.literal(true).optional(),
+  inputFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  assetDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
 type StoredJob = z.infer<typeof storedJob>;
 const ledger = z.array(storedJob).max(120);
@@ -54,10 +56,16 @@ async function acquireLock(path: string) {
   }
 }
 
-export function reserveShapeJob(root: string, actor: string, designId: string, id: string, budget: number, closeUnsubmitted = false) {
+export function reserveShapeJob(root: string, actor: string, designId: string, id: string, budget: number, closeUnsubmitted = false, inputFingerprint?: string) {
   return transaction(root, (jobs) => {
     const existing = jobs.find(item => item.id === id);
-    if (existing) return existing.owner === actor && existing.designId === designId ? { existing } : { error: "Unavailable." };
+    if (existing) {
+      if (existing.owner !== actor || existing.designId !== designId) return { error: "Unavailable." };
+      if (inputFingerprint && !existing.closedBeforeSubmit && existing.inputFingerprint !== inputFingerprint) {
+        return { error: "The attempt belongs to a different reviewed input. Check the original attempt." };
+      }
+      return { existing };
+    }
     if (jobs.some(item => item.designId === designId && item.owner !== actor)) return { error: "Unavailable." };
     const design = jobs.filter(item => item.owner === actor && item.designId === designId);
     if (design.length >= shapeAttemptLimit) return { error: "This design has used all three generation attempts." };
@@ -67,7 +75,7 @@ export function reserveShapeJob(root: string, actor: string, designId: string, i
       return { error: "The demo generation budget has been reached." };
     }
     const job: StoredJob = { owner: actor, designId, id, createdAt: Date.now(),
-      ...(closeUnsubmitted ? { phase: "cancelled" as const, closedBeforeSubmit: true as const } : { phase: "submitting" as const }) };
+      ...(closeUnsubmitted ? { phase: "cancelled" as const, closedBeforeSubmit: true as const } : { phase: "submitting" as const, inputFingerprint }) };
     jobs.push(job);
     return { job };
   });
@@ -88,4 +96,15 @@ export function updateShapeJob(root: string, job: StoredJob, patch: Partial<Stor
 }
 
 export const shapeAssetPath = (root: string, id: string) => join(root, `${id}.glb`);
-export const persistShapeAsset = (root: string, id: string, bytes: Uint8Array) => atomicFile(shapeAssetPath(root, id), bytes);
+export async function persistShapeAsset(root: string, id: string, bytes: Uint8Array) {
+  const path = shapeAssetPath(root, id);
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, bytes, { flag: "wx", mode: 0o600, flush: true });
+    try { await link(temporary, path); }
+    catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      if (!(await readFile(path)).equals(bytes)) throw new Error("The provider returned different bytes for this saved GLB.");
+    }
+  } finally { await rm(temporary, { force: true }); }
+}
