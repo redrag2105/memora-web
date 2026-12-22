@@ -20,7 +20,7 @@ export const stoneAppearanceSchema = z.strictObject({
   cut: z.enum(["round", "oval", "square"]),
   dimensions: placementDimensionsSchema,
   provenance: z.discriminatedUnion("kind", [
-    z.strictObject({ kind: z.literal("fixture") }),
+    z.strictObject({ kind: z.literal("fixture"), id: z.string().min(1).max(120).optional(), version: z.string().min(1).max(120).optional() }),
     z.strictObject({ kind: z.literal("preference") }),
     z.strictObject({ kind: z.literal("verified-catalog-reference"), reference: z.string().min(1).max(120) }),
   ]),

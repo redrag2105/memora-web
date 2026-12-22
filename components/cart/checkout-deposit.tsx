@@ -4,14 +4,21 @@ import { useEffect, useState } from "react";
 import { OrderPayOsPayment, useDepositReturn, type PaymentConfirmation } from "@/components/account/order-pay-os-payment";
 import { Button } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
+import { FolioBill, FolioPaper, type FolioItem } from "@/components/ui/folio";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { guestInvoiceViewSchema, guestOrderViewSchema } from "@/lib/guest-orders";
 import { accountOrderViewSchema } from "@/lib/account-orders";
+import { orderRingThumbnailPath } from "@/lib/catalog/order-ring-thumbnail";
+import { publicRingPackageNames } from "@/lib/catalog/public-catalog";
+import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
+import type { FolioDocument } from "@/lib/ui/folio-document";
 import { CheckoutFrame } from "./checkout-frame";
 import { CheckoutComplete } from "./checkout-complete";
+import { ConfiguredDesignThumbnail } from "./configured-design-thumbnail";
 import styles from "./checkout.module.css";
 
-type DepositOrder = { reference: string; names: string[]; canPay: boolean };
+type DepositRing = FolioItem & { design?: DesignPreviewDescriptor; material?: string };
+type DepositOrder = { reference: string; items: DepositRing[]; canPay: boolean; total: number | null; due: number | null };
 
 export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "guest" | "account" }) {
   const [result, setResult] = useState<DepositOrder | null>();
@@ -33,13 +40,28 @@ export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "g
       if (controller.signal.aborted) return;
       if (scope === "guest") {
         const parsed = guestOrderViewSchema.safeParse(payload).data;
-        setResult(parsed?.order.id === orderId ? { reference: parsed.order.orderNo, names: parsed.rings.map((ring) => ring.templateName),
-          canPay: Boolean(parsed.paymentsAvailable && parsed.order.status === "AWAITING_P1" && !parsed.order.productionWait) } : null);
+        setResult(parsed?.order.id === orderId ? {
+          reference: parsed.order.orderNo,
+          items: parsed.rings.map(({ itemNo, templateName }) => ({ id: String(itemNo), name: templateName, metadata: [], quantity: 1, amount: null })),
+          canPay: Boolean(parsed.paymentsAvailable && parsed.order.status === "AWAITING_P1" && !parsed.order.productionWait),
+          total: null, due: null,
+        } : null);
       } else {
         const parsed = accountOrderViewSchema.safeParse(payload).data;
-        setResult(parsed?.order.id === orderId ? { reference: parsed.order.orderNo, names: parsed.rings.map((ring) => ring.templateName),
-          canPay: parsed.order.status === "AWAITING_P1" && parsed.nextPayment.state === "ready" &&
-            parsed.nextPayment.value.canPay && parsed.nextPayment.value.stage === "DEPOSIT_P1" } : null);
+        if (parsed?.order.id !== orderId) { setResult(null); return; }
+        const payment = parsed.nextPayment.state === "ready" && parsed.nextPayment.value.stage === "DEPOSIT_P1" ? parsed.nextPayment.value : undefined;
+        const canPay = parsed.order.status === "AWAITING_P1" && Boolean(payment?.canPay);
+        setResult({
+          reference: parsed.order.orderNo,
+          items: parsed.rings.map(({ id, templateName, materialName, targetSize, personalizationPackage, preview }) => ({
+            id, name: templateName, material: materialName, design: preview, quantity: 1, amount: null,
+            metadata: [materialName, targetSize && `Size ${targetSize}`,
+              personalizationPackage && publicRingPackageNames[personalizationPackage]].filter((value): value is string => Boolean(value)),
+          })),
+          canPay,
+          total: payment?.currency === "VND" ? payment.orderTotal : null,
+          due: canPay && payment?.currency === "VND" ? payment.amountDue : null,
+        });
       }
     };
     void read().catch(() => { if (!controller.signal.aborted) setResult(null); });
@@ -67,11 +89,23 @@ export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "g
     return () => controller.abort();
   }, [acceptedAmount, orderId, scope]);
 
-  return <CheckoutFrame stage={accepted && result ? "complete" : "review"} orderHref={orderHref} loading={result === undefined}>
-    {accepted && result ? <CheckoutComplete reference={result.reference} names={result.names} paid={accepted.amount} animationKey={accepted.attemptId}
-      remaining={invoiceBalance} orderHref={orderHref} /> :
+  function thumbnail({ id }: FolioItem) {
+    const item = result?.items.find((ring) => ring.id === id);
+    if (!item?.design) return null;
+    return <ConfiguredDesignThumbnail design={item.design}
+      fallbackImage={item.material && orderRingThumbnailPath({ ...item.design, stones: [] }, item.material)} className="w-full" />;
+  }
+  const document: FolioDocument | undefined = !result ? undefined : accepted ? {
+    kind: "payment-confirmation", orderReference: result.reference, confirmedAmount: accepted.amount, verifiedRemaining: invoiceBalance ?? null,
+  } : {
+    kind: "placed-order", orderReference: result.reference, orderTotal: result.total, amountDue: result.due,
+  };
+  const summary = document && result ? <FolioBill compact title="Order summary" items={result.items} thumbnail={thumbnail} document={document} />
+    : <FolioPaper><h2 className={styles.sectionTitle}>Order summary</h2><p>Order details are unavailable.</p></FolioPaper>;
+
+  return <CheckoutFrame stage={accepted && result ? "complete" : "review"} orderHref={orderHref} orderSummary={summary} loading={result === undefined}>
+    {accepted && result ? <CheckoutComplete reference={result.reference} animationKey={accepted.attemptId} orderHref={orderHref} /> :
     <div className={`${styles.formSection} grid gap-4`}>
-      {result && <p className="text-sm text-customer-muted">Order <strong className="wrap-anywhere">{result.reference}</strong></p>}
       {result === undefined ? <p role="status" className="text-sm text-customer-muted">Checking your order…</p>
         : result?.canPay ? <OrderPayOsPayment orderId={orderId} scope={scope} checkoutFlow emphasized={false} onPaymentConfirmed={setPaid} />
           : <CustomerNotice tone="neutral">Open Order Detail to check the latest payment status.</CustomerNotice>}

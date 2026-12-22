@@ -1,0 +1,120 @@
+import type { ReactNode } from "react";
+import { formatVND } from "@/lib/formatters";
+import { folioDocumentRows, type FolioDocument, type FolioLine } from "@/lib/ui/folio-document";
+import { cn } from "@/lib/utils";
+import { MemoraBrandLogo } from "./memora-brand-logo";
+import styles from "./folio.module.css";
+
+export type FolioItem = {
+  id: string;
+  name: string;
+  metadata: readonly string[];
+  quantity: number;
+  amount: number | null;
+  lines?: readonly FolioLine[];
+};
+
+export function FolioSurface({ header, introduction, sidebar, sidebarLabel, checkout, children }: {
+  header?: ReactNode; introduction?: ReactNode; sidebar?: ReactNode; sidebarLabel?: string; checkout?: boolean; children: ReactNode;
+}) {
+  return <div className={cn(styles.theme, styles.surface)} data-checkout-workspace={checkout ? "" : undefined}>
+    <div className={styles.shell} data-split={sidebar ? "" : undefined} data-masthead={header ? "" : undefined}>
+      {header && <div className={styles.masthead}>{header}</div>}
+      {introduction && <div className={styles.introduction}>{introduction}</div>}
+      {sidebar && <aside className={styles.sidebar} aria-label={sidebarLabel}>{sidebar}</aside>}
+      <div className={styles.transaction}>{children}</div>
+    </div>
+  </div>;
+}
+
+export function FolioSection({ title, children }: { title: string; children: ReactNode }) {
+  return <section className={styles.section}><h2>{title}</h2>{children}</section>;
+}
+
+export function FolioPaper({ children }: { children: ReactNode }) {
+  return <div className={cn(styles.theme, styles.paper)}>{children}</div>;
+}
+
+export function FolioBillHeader({ title, count, reference }: { title?: string; count?: number; reference?: string }) {
+  return <header className={styles.billHeader}>
+    <MemoraBrandLogo size="sm" variant="ocean" />
+    {title && <h2 className={styles.billTitle}>{title}</h2>}
+    {(count !== undefined || reference) && <div className={styles.metadata}>
+      {count !== undefined && <span>{count} {count === 1 ? "piece" : "pieces"}</span>}
+      {reference && <span>Reference {reference}</span>}
+    </div>}
+  </header>;
+}
+
+function Money({ amount }: { amount: number | null }) {
+  return <span className={styles.money}>{amount === null ? "Unavailable" : `${amount < 0 ? "−" : ""}${formatVND(amount)}`}</span>;
+}
+
+export function FolioBillItem({ item, thumbnail, detail, expanded }: {
+  item: FolioItem; thumbnail?: ReactNode; detail?: ReactNode; expanded?: boolean;
+}) {
+  return <li className={styles.item} data-image={thumbnail ? "" : undefined}>
+    {thumbnail && <div className={styles.image} aria-hidden="true">{thumbnail}</div>}
+    <div>
+      <h3>{item.name}</h3>
+      {item.metadata.length > 0 && <p className={styles.metadata}>{item.metadata.join(" · ")}</p>}
+      <div className={styles.line}><span>Qty {item.quantity}</span><Money amount={item.amount} /></div>
+      {detail}
+      {expanded && item.lines && <dl className={styles.itemCharges}>
+        {item.lines.map(({id, label, amount}) => <div className={styles.line} key={id}>
+          <dt>{label}</dt><dd>{amount === 0 ? "Included" : <Money amount={amount} />}</dd>
+        </div>)}
+      </dl>}
+    </div>
+  </li>;
+}
+
+export function FolioBillTotals({ document, live }: { document: FolioDocument; live?: boolean }) {
+  return <dl className={styles.totals} aria-live={live ? "polite" : undefined}>
+    {folioDocumentRows(document).map(({ id, label, amount, emphasis, unavailableLabel }, index) =>
+      <div key={`${id}:${index}`} className={styles.line} data-emphasis={emphasis ? "" : undefined}>
+        <dt>{label}</dt><dd>{amount === null && unavailableLabel ? unavailableLabel : <Money amount={amount} />}</dd>
+      </div>)}
+  </dl>;
+}
+
+type BillProducts = {
+  items: readonly FolioItem[];
+  thumbnail?: (item: FolioItem) => ReactNode;
+  itemDetail?: (item: FolioItem) => ReactNode;
+};
+type ProductDisclosure = { id: string; expanded: boolean; onToggle: () => void };
+
+export function FolioBillItems({ items, thumbnail, itemDetail, compact = false, productDisclosure }: BillProducts & {
+  compact?: boolean; productDisclosure?: ProductDisclosure;
+}) {
+  const visible = compact ? items.slice(0, 2) : items;
+  if (!visible.length) return null;
+  return <>
+    {productDisclosure && <button type="button" className={styles.productToggle}
+      aria-controls={productDisclosure.id} aria-expanded={productDisclosure.expanded} onClick={productDisclosure.onToggle}>
+      {productDisclosure.expanded ? "Hide order items" : `View ${items.length} ${items.length === 1 ? "piece" : "pieces"}`}
+    </button>}
+    <ul id={productDisclosure?.id} className={styles.products}
+      data-compact-hide={productDisclosure && !productDisclosure.expanded ? "" : undefined} aria-label="Ring details">
+      {visible.map((item) => <FolioBillItem key={item.id} item={item} thumbnail={thumbnail?.(item)}
+        detail={compact ? undefined : itemDetail?.(item)} expanded={!compact} />)}
+    </ul>
+    {visible.length < items.length && <p className={styles.metadata}>{items.length - visible.length} more in the full bill</p>}
+  </>;
+}
+
+export function FolioBill({ title, document, compact = false, productDisclosure, actions, ...products }: BillProducts & {
+  title?: string; document: FolioDocument; compact?: boolean; actions?: ReactNode; productDisclosure?: ProductDisclosure;
+}) {
+  const { items } = products;
+  const reference = document.kind === "issued-invoice" ? document.invoiceReference
+    : document.kind === "issued-receipt" ? document.receiptReference
+      : "orderReference" in document ? document.orderReference : undefined;
+  return <FolioPaper>
+    <FolioBillHeader title={title} count={items.length ? items.reduce((total, item) => total + item.quantity, 0) : undefined} reference={reference} />
+    <FolioBillItems {...products} compact={compact} productDisclosure={productDisclosure} />
+    <FolioBillTotals document={document} live={compact} />
+    {actions && <div className={styles.actions}>{actions}</div>}
+  </FolioPaper>;
+}

@@ -25,14 +25,18 @@ type Props = {
   metalColor?: string;
   onSurface: (surface: RingSurface) => void;
   onCommit: (plan: PlacementPlan) => void;
+  onHover?: (plan?: PlacementPlan) => void;
+  selectedId?: string;
+  onSelect?: (id: string) => void;
 };
 
 export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, generatedPreview, scale, protectedZones, prohibitedZones, sample,
-  placementRecords = placements, engravingPlacements, onSurface, onCommit, enabled = true, metalColor = "#c9a878" }: Props) {
+  placementRecords = placements, engravingPlacements, onSurface, onCommit, onHover, selectedId, onSelect, enabled = true, metalColor = "#c9a878" }: Props) {
   const { camera, gl, invalidate } = useThree();
   const surface = useRef<RingSurface>({ status: "unavailable", reason: "NO_BODY" });
   const [ghost, setGhost] = useState<{ key: string; items: CustomPlacement[] }>();
   const publishSurface = useEffectEvent(onSurface);
+  const publishHover = useEffectEvent((plan?: PlacementPlan) => onHover?.(plan));
   const revision = intent.revision;
   const ghostKey = JSON.stringify([enabled, revision, intent.stone, intent.setting, intent.moving, intent.snap, intent.symmetric,
     placements, placementRecords, engravingPlacements]);
@@ -58,7 +62,10 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
     const hit = current.status === "ready" ? canonical ? current.cast(ray) : current.pick(ray) : undefined;
     const plan = planPlacement(current, hit, intent, placements, commit, placementRecords, engravingPlacements);
     if (commit) { setGhost(undefined); onCommit(plan); }
-    else setGhost(plan.status === "preview" ? { key: ghostKey, items: plan.additions } : undefined);
+    else {
+      setGhost(plan.status === "preview" ? { key: ghostKey, items: plan.additions } : undefined);
+      onHover?.(plan);
+    }
     invalidate();
   });
 
@@ -87,6 +94,7 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
     const clear = () => {
       cancelAnimationFrame(pending);
       setGhost(undefined);
+      publishHover();
       invalidate();
     };
     const project = (x: number, y: number, commit: boolean) => {
@@ -141,25 +149,37 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
 
   const mm = generatedPreview ? undefined : scaleForRevision(scale, revision)?.mmPerModelUnit;
   return <group>
-    <PlacedGemstones placements={placements.filter((placement) => sameGeometry(placement.revision, revision))} mm={mm} metalColor={metalColor} />
+    <PlacedGemstones placements={placements.filter((placement) => sameGeometry(placement.revision, revision))} mm={mm}
+      metalColor={metalColor} selectedId={selectedId} onSelect={enabled ? undefined : onSelect} />
     {visibleGhost.map((placement) => <GemPreview key={`preview-${placement.id}`} placement={placement} mm={mm} metalColor={metalColor} ghost />)}
   </group>;
 }
 
-export function PlacedGemstones({ placements, metalColor, mm }: { placements: readonly CustomPlacement[]; metalColor: string; mm?: number }) {
-  return placements.map((placement) => <GemPreview key={placement.id} placement={placement} mm={mm} metalColor={metalColor} />);
+export function PlacedGemstones({ placements, metalColor, mm, selectedId, onSelect }: {
+  placements: readonly CustomPlacement[]; metalColor: string; mm?: number; selectedId?: string; onSelect?: (id: string) => void;
+}) {
+  return placements.map((placement) => <GemPreview key={placement.id} placement={placement} mm={mm} metalColor={metalColor}
+    selected={placement.id === selectedId || Boolean(selectedId && placement.pairedWith === selectedId)} onSelect={onSelect} />);
 }
 
-function GemPreview({ placement, mm, ghost, metalColor }: { placement: CustomPlacement; mm?: number; ghost?: boolean; metalColor: string }) {
+function GemPreview({ placement, mm, ghost, metalColor, selected, onSelect }: {
+  placement: CustomPlacement; mm?: number; ghost?: boolean; metalColor: string; selected?: boolean; onSelect?: (id: string) => void;
+}) {
   const dim = stoneModelDimensions(placement.stone, mm);
   if (!dim || placement.setting === "flush") return null;
   const { width, length, depth } = dim;
   const angular = placement.stone.cut === "square";
-  return <group position={placement.anchor.point} quaternion={placement.anchor.orientation}>
+  return <group position={placement.anchor.point} quaternion={placement.anchor.orientation}
+    onClick={onSelect && ((event) => {
+      if (event.delta > 5) return;
+      event.stopPropagation();
+      onSelect(placement.id);
+    })}>
     <mesh scale={[width / 2, depth / 2, length / 2]} position-y={depth / 2 + .003}>
       {angular ? <octahedronGeometry args={[1, 0]} /> : <icosahedronGeometry args={[1, 1]} />}
       <meshPhysicalMaterial color={placement.stone.color} roughness={.14} metalness={.14} clearcoat={.9}
-        envMapIntensity={1.35} flatShading transparent={Boolean(ghost)} opacity={ghost ? .47 : 1} depthWrite={!ghost} />
+        envMapIntensity={1.35} emissive={selected ? "#dfb77f" : "#000000"} emissiveIntensity={selected ? .27 : 0}
+        flatShading transparent={Boolean(ghost)} opacity={ghost ? .47 : 1} depthWrite={!ghost} />
     </mesh>
     {placement.setting === "rim" ? <mesh rotation-x={Math.PI / 2} position-y={.002} scale={[width, length, Math.min(width, length)]}>
       <torusGeometry args={[.45, .05, 8, 32]} />

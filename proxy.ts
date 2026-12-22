@@ -3,6 +3,9 @@ import { storefrontDestination } from "@/lib/storefront-routes";
 import { isWebArDemoPath, isWebArDemoRequest, webArDemoHeaders } from "@/server/qa/webar-demo-config";
 
 export function proxy(request: NextRequest) {
+  if (process.env.NODE_ENV === "development" && request.nextUrl.pathname === "/demo/atelier-folio") {
+    return NextResponse.next();
+  }
   if (isWebArDemoPath(request.nextUrl.pathname)) {
     return isWebArDemoRequest(request.headers)
       ? NextResponse.next({ headers: webArDemoHeaders })

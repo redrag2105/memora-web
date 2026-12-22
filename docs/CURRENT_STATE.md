@@ -1,6 +1,12 @@
 # Memora web handoff
 
+## Atelier Folio V2 · Persistent Receipt
+
+Buy Now, Cart and Studio converge on the Folio frame in `/checkout`. Details and Review share the receipt and action footer. The Deposit route and verified Complete use the same frame with scoped order data. The V2 workspace centers the step indicator, widens the desktop composition, and keeps a fitting receipt visible while scrolling. Compact and expanded receipts use the same quote data. Production email verification, the gated Phone OTP preview, PayOS checks and checkout ownership retain their current contracts. Live backend acceptance and rollout remain open. [V2 implementation and verification](redesign/ATELIER_FOLIO_V2.md) · [Historical AF4 verification](redesign/ATELIER_FOLIO_VERIFICATION.md)
+
 ## MF01 · Studio Capability Parity
+
+P1 hardening and P2 add typed local guidance, exact revision/asset readiness, pending catalog identity across revisions and the Original Studio material, finish and gemstone sample editor. Original configuration is local and revision-scoped. The [P2 verification](mf01/MNK_P2_VERIFICATION.md) records evidence and open dependencies.
 
 Original Studio P1 V2 uses Creative Space for entry, dialogue, prompt review and generation, then opens Design Workspace after the actual 3D artifact loads. Shape selection preserves the mounted viewer into Material. Service deselection preserves recoverable engravings without using them for active collision checks. The P1 adapter contract keeps concept and multi-view activation gated. [Field mapping](mf01/MNK_FIELD_TO_UI_MAPPING.md) · [Provider contract](mf01/STUDIO_PROVIDER_ADAPTER_CONTRACT.md) · [P1 verification](mf01/MNK_P1_VERIFICATION.md)
 

@@ -285,6 +285,16 @@
 .intent { border-inline-start: 2px solid var(--luminous-solid-gold); padding-inline-start: 10px; }
 .stoneSwatch { flex: none; border: 1px solid rgb(21 40 52 / .15); border-radius: 50%; }
 .materialChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.75rem), 1fr)); gap: 8px; }
+.artisanChoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
+.artisanChoices button { overflow-wrap: anywhere; }
+.finishSample, .settingSample { display: grid; place-items: center; width: 2rem; aspect-ratio: 1; flex: none; border-radius: .5rem; }
+.finishSample { background: linear-gradient(122deg, #a79a85, #fff6e6 45%, #cbb48a 68%, #f2e7d1); border: 1px solid rgb(97 74 47 / .2); }
+.finishSample[data-finish="brushed"] { background: repeating-linear-gradient(128deg, #d6c2a4 0 2px, #eee0c7 2px 4px); }
+.finishSample[data-finish="hammered"] { background: radial-gradient(ellipse at 65% 18%, #ebdcc5 16%, transparent 37%), radial-gradient(ellipse at 40% 70%, #a68e69, #e9d9be 68%); }
+.settingSample { color: var(--luminous-ocean); border: 1px solid rgb(99 76 49 / .32); background: var(--luminous-porcelain); }
+.settingSample[data-setting="rim"] { border-radius: 50%; box-shadow: inset 0 0 0 2px #d2ba93; }
+.settingSample[data-setting="prongs"] { border-style: dashed; border-width: 2px; }
+.settingSample[data-setting="flush"] { box-shadow: inset 0 2px 4px #bcab90; }
 .materialChoices button {
   position: relative;
   justify-content: center;
@@ -362,6 +372,11 @@
 .designSummary > div { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) auto; gap: 8px; align-items: baseline; border-bottom: 1px solid rgb(21 40 52 / .12); padding-block: 3px; }
 .designSummary dt { font-weight: 650; }
 .designSummary dd { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .designSummary > div { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding-block: 6px; }
+  .designSummary dt, .designSummary dd { grid-column: 1; }
+  .designSummary > div > button { grid-area: 1 / 2 / 3; align-self: center; }
+}
 .sizeGuide { max-height: calc(100dvh - 32px); grid-template-rows: auto auto minmax(0, 1fr); }
 .sizeGuideTable { overflow: auto; overscroll-behavior: contain; }
 .sizeGuideTable table { width: 100%; border-collapse: collapse; text-align: start; font-variant-numeric: tabular-nums; }
@@ -422,7 +437,6 @@
   .journey:has(.workspace[data-workbench="true"]) > nav [aria-current="step"] [data-ruler-label] { font-size: clamp(1.42rem, 1.85vw, 1.75rem); }
   .journey:has(.workspace[data-workbench="true"]) > nav [data-ruler-step="package"] [data-ruler-label] { font-size: clamp(1.25rem, 1.61vw, 1.55rem); }
   .bench { grid-template-columns: var(--pavilion-ruler-width) minmax(0, 1fr) clamp(21.875rem, 27.5vw, 28rem); gap: clamp(23px, 2vw, 32px); }
-  .bench:is([data-design-step="gemstone"], [data-design-step="ready"]) { grid-template-columns: var(--pavilion-ruler-width) minmax(0, 1fr) clamp(22.5rem, 28.5vw, 30rem); }
   .root[data-atelier-scene="workbench"]::before {
     background-position: center, right 72%;
     background-size: cover, max(104%, calc(100dvh * 16 / 9)) auto;

@@ -11,7 +11,8 @@ import { recoverLegacyCreative, removeAtelierReference, setAtelierPreference, ty
 import { deleteAtelierReference } from "@/lib/catalog/atelier-reference-storage";
 import { hasOriginalDesignWork, originalDesignWorkKey, originalDraftSnapshotKey, readOriginalDesign, saveOriginalDesign, untitledOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
 import { confirmShapeReview, emptyShapeConfiguration, initialShapeSession, originalStudioSteps, queueShape, recoverShapeSession, selectOriginalShape, settleShape, shapeAttemptLimit, shapeGeometry, updateOriginalShapeConfiguration, type OriginalStudioStep, type ShapeAttempt, type ShapeConfigurationEdit } from "@/lib/catalog/original-shape-session";
-import { isShapePrompt, localShapeGuide } from "@/lib/catalog/shape-guide";
+import { isSafeShapeDirection } from "@/lib/catalog/shape-guide";
+import { originalShapeGuidance } from "@/lib/catalog/original-shape-guidance";
 import { checkGenerationReferences, checkShapeAvailability, fixtureGenerationProvider, meshyGenerationProvider, ShapeReferenceError } from "@/lib/catalog/shape-generation-client";
 import { meshyPromptLimit, originalShapeModelPath, originalShapeProvenance, referenceByteLimit, type GenerationResponse, type ShapeGenerationMode } from "@/lib/catalog/shape-generation";
 import { motionEasing, motionTiming } from "@/lib/motion";
@@ -58,7 +59,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const [newWorkspace, setNewWorkspace] = useState(false);
   const [briefOpen, setBriefOpen] = useState(false);
   const [editingIdea, setEditingIdea] = useState<{ id: string; text: string }>();
-  const [preview, setPreview] = useState<{ id: string; state: "ready" | "failed" }>();
+  const [preview, setPreview] = useState<{ id: string; assetId: string; state: "ready" | "failed" }>();
   const [revealingRevision, setRevealingRevision] = useState<string>();
   const [previewRetry, setPreviewRetry] = useState(0);
   const [checkVersion, setCheckVersion] = useState(0);
@@ -85,7 +86,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
     from: (screen?.kind === "guide" ? screen.from : session.review?.refinementFrom) ?? Math.max(0, creative.messages.length - 1),
     direction: screen?.kind === "guide" ? screen.direction : session.review?.direction,
   } : undefined;
-  const guide = localShapeGuide.guide(creative, Boolean(draft.exploratory), refinement);
+  const guide = originalShapeGuidance.guide(creative, Boolean(draft.exploratory), refinement);
   const referenceIds = guide.references.map(({ id }) => id);
   const viewed = screen?.kind === "shape" || screen?.kind === "compare"
     ? shapes.find(({ id }) => id === screen.revisionId)
@@ -108,7 +109,8 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
     : guide.hasIdea || creative.attachments.length ? "GUIDING" : "ENTRY";
   const workbenchEntry = requestedPhase === "WORKBENCH" || requestedPhase === "SHAPE_SELECTION" ||
     requestedPhase === "REVISION_COMPARISON" || requestedPhase === "DESIGN_REVIEW" ? viewed : undefined;
-  const previewState = workbenchEntry && preview?.id === workbenchEntry.id ? preview.state : undefined;
+  const assetId = workbenchEntry && shapeGeometry(workbenchEntry).assetId;
+  const previewState = workbenchEntry && preview?.id === workbenchEntry.id && preview.assetId === assetId ? preview.state : undefined;
   const preparingPreview = Boolean(workbenchEntry && !previewState);
   const preparingId = preparingPreview ? workbenchEntry?.id : undefined;
   const failedPreview = previewState === "failed";
@@ -129,11 +131,11 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const availabilityResult = availability?.key === checkKey ? availability : undefined;
   const canGenerate = fixturesEnabled && !checksRequired || availabilityResult?.available === true;
   useEffect(() => {
-    if (!preparingId) return;
+    if (!preparingId || assetId === undefined) return;
     const deadline = window.setTimeout(() => setPreview((current) =>
-      current?.id === preparingId ? current : { id: preparingId, state: "failed" }), 40_000);
+      current?.id === preparingId && current.assetId === assetId ? current : { id: preparingId, assetId, state: "failed" }), 40_000);
     return () => window.clearTimeout(deadline);
-  }, [preparingId, previewRetry]);
+  }, [preparingId, assetId, previewRetry]);
   useEffect(() => {
     if (!checkKey) return;
     const controller = new AbortController();
@@ -241,9 +243,9 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
 
   function reviewIdea(next: AtelierCreativeState, exploratory = draft.exploratory, goToReview = true, answer?: string) {
     const context = refinement ? { ...refinement, direction: answer ?? refinement.direction } : undefined;
-    const direction = localShapeGuide.guide(next, Boolean(exploratory), context);
+    const direction = originalShapeGuidance.guide(next, Boolean(exploratory), context);
     const review = goToReview && direction.ready;
-    const shapeSession = review ? { ...session, review: { text: direction.prompt, parentId: parent?.id,
+    const shapeSession = review && direction.decision?.status === "READY" ? { ...session, review: { text: direction.decision.prompt, parentId: parent?.id,
       refinementFrom: context?.from, direction: context?.direction, open: true } }
       : session.review ? { ...session, review: { ...session.review, open: false, confirmed: undefined, confirmedContext: undefined } }
         : draft.shapeSession;
@@ -284,6 +286,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
     const intentions = Object.fromEntries(savedPreferences.map(([label, value]) => [label, value?.slice(0, 250) ?? ""]));
     if (!commit({ ...draft, shapeSession: { ...queued, intentions: { ...queued.intentions, [entry.id]: intentions } } })) {
       jobRef.current = undefined;
+      sheet?.querySelector<HTMLElement>("textarea")?.focus({ preventScroll: true });
       return;
     }
     setForceFailure(false);
@@ -470,7 +473,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const promptTooLong = generationMode === "meshy" && (session.review?.text.length ?? 0) > meshyPromptLimit;
   const reconstructingReferences = generationMode === "meshy" && referenceIds.length > 0;
   const manual = phase === "MANUAL_BRIEF";
-  const activeQuestion = phase === "GUIDING" || needsRefinementQuestion ? shapeDialogueQuestion(guide, Boolean(refinement)) : undefined;
+  const activeQuestion = phase === "GUIDING" || needsRefinementQuestion ? shapeDialogueQuestion(guide) : undefined;
   const dialogueActive = Boolean(creative.messages.length || draft.exploratory || phase === "REFINING");
   const floating = canCompose && !manual;
   const initialLead = "Describe the shape of your ring. Together, we’ll refine its form.";
@@ -509,13 +512,13 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
     if (activeQuestion?.kind === "motif" && activeQuestion.options.find(({ value }) => value === detail)?.id === "unsure") {
       return reviewIdea(setAtelierPreference(next, activeQuestion.id, { status: "undecided" }), draft.exploratory, false);
     }
-    if (activeQuestion?.kind === "motif" && detail && detail.length <= 180 && isShapePrompt(`Ring motif: ${detail}`)) {
+    if (activeQuestion?.kind === "motif" && detail && detail.length <= 180 && isSafeShapeDirection(detail)) {
       return reviewIdea(setAtelierPreference(next, activeQuestion.id, { status: "confirmed", value: detail }), draft.exploratory, false);
     }
     if (activeQuestion?.kind === "direction" && detail && detail.length <= 180 &&
       (activeQuestion.options.some(({ value }) => value === detail) ||
         /\b(?:silhouette|outline|contour|curve|profile|band|angular|rounded|form|thân|dáng|cong)\b/iu.test(detail) &&
-        isShapePrompt(`Ring shape: ${detail}`))) {
+        isSafeShapeDirection(detail))) {
       return reviewIdea(setAtelierPreference(next, activeQuestion.id, { status: "confirmed", value: detail }),
         draft.exploratory, Boolean(refinement), detail);
     }
@@ -698,7 +701,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
             <button type="button" className={styles.quietLink} onClick={backToGuide}>Back to shape guide</button>
           </div>}
         </>}
-        {workbenchEntry && !failedPreview && <SculpturalWorkbench key={previewRetry} entry={workbenchEntry} mode={mode}
+        {workbenchEntry && !failedPreview && <SculpturalWorkbench key={previewRetry} entry={workbenchEntry} ownerScope={owner} mode={mode}
           name={draft.title.trim() || untitledOriginalDesign}
           revisionCaption={`${revisionName(workbenchEntry)} · ${workbenchEntry === selected ? "Selected shape" : "Shape study"} · ${originalShapeProvenance(workbenchEntry)}`}
           configuration={session.configurations[workbenchEntry.id] ?? emptyShapeConfiguration}

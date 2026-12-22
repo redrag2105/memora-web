@@ -3,13 +3,13 @@
 import { createContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import type { AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
-import { localShapeGuide } from "@/lib/catalog/shape-guide";
+import { originalShapeGuidance } from "@/lib/catalog/original-shape-guidance";
 import { studioDialogueMotion } from "@/lib/motion";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { AtelierAttachmentPreview, AtelierInspirationPreview } from "./atelier-attachments";
 import styles from "./studio-shape-dialogue.module.css";
 
-type Guide = ReturnType<typeof localShapeGuide.guide>;
+type Guide = ReturnType<typeof originalShapeGuidance.guide>;
 type Question = {
   id: NonNullable<Guide["question"]>;
   kind: "motif" | "direction";
@@ -20,39 +20,15 @@ type Question = {
   acceptsCustom: boolean;
 };
 
-const contours = ["Wraparound", "Sculptural signet", "Open band"];
-const silhouettes = ["Rounded silhouette", "Angular silhouette", "Twisted band"];
-const fishMotifs = ["Koi fish", "Betta fish", "Goldfish", "Symbolic fish"];
-
-// The local guide owns readiness and the question key. Only its current question has selectable options.
-export function shapeDialogueQuestion(guide: Guide, refining: boolean): Question | undefined {
-  if (!guide.question) return;
-  if (!refining && !guide.motifUndecided && !guide.references.length && guide.motifs.length === 1 && guide.motifs[0] === "fish") {
-    return {
-      id: guide.question, kind: "motif", label: "Motif", text: "What kind of fish inspires you?",
-      hint: "Choose the creature that best captures the form you imagine.",
-      options: [...fishMotifs.map((value) => ({ id: value, value, label: value })),
-        { id: "unsure", value: "I’m unsure", label: "I’m unsure" }], acceptsCustom: true,
-    };
-  }
-  const options = guide.question === "style" ? silhouettes : contours;
-  const hasReference = guide.references.length > 0;
+export function shapeDialogueQuestion(guide: Guide): Question | undefined {
+  const question = guide.decision?.status === "NEED_INFO" && guide.decision.questions[0];
+  if (!question || (question.id !== "motif" && question.id !== "style")) return;
+  const motif = question.attribute === "variation" || question.attribute === "motif";
   return {
-    id: guide.question,
-    kind: "direction",
-    label: hasReference ? "Reference" : "Silhouette",
-    hint: hasReference ? "Choose an outline, or describe the detail you want to carry into the ring."
-      : "Choose a direction or describe the outline in your own words.",
-    text: refining ? "What should change about this outline?"
-      : hasReference ? "Which part of your reference should shape the ring?"
-        : guide.novelMotif ? "Which contour or detail should carry that motif?"
-          : guide.question === "style" ? "Which silhouette feels closest to your idea?"
-            : "How should this idea take shape around the finger?",
-    options: [
-      ...options.map((value) => ({ id: value, value, label: value })),
-      ...(hasReference ? [{ id: "reference-outline", value: "Reference outline", label: "Use the reference outline" }] : []),
-    ],
-    acceptsCustom: true,
+    id: question.id, kind: motif ? "motif" : "direction",
+    label: motif ? "Motif" : question.attribute === "reference" ? "Reference" : "Silhouette",
+    hint: motif ? "Choose a fish or describe it in your own words." : "Choose a direction or describe the outline in your own words.",
+    text: question.text, options: question.suggested, acceptsCustom: question.acceptsCustom,
   };
 }
 

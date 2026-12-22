@@ -47,7 +47,6 @@ const recipientFields = [
   { name: "recipientPhone", label: "Phone number", type: "tel", autoComplete: "tel", maxLength: 32, message: "Enter a valid phone number with 8 to 15 digits." },
   { name: "recipientEmail", label: "Email address", type: "email", autoComplete: "email", maxLength: 254, message: "Enter a valid email address." },
 ] as const;
-const contactFields = [recipientFields[0], recipientFields[2], recipientFields[1]] as const;
 const previewRecipient = checkoutRecipient.extend({ recipientEmail: z.union([z.literal(""), checkoutEmail]) });
 const receivingChoices = [
   ["PICKUP", "Store pickup", "Collect your ring when it’s ready.", Store],
@@ -87,7 +86,8 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   phonePreviewEnabled: boolean;
   quote?: CartCheckoutQuote;
   itemNames: string[];
-  frame: (view: { stage: CheckoutStage; content: ReactNode; action?: ReactNode; afterSummary?: ReactNode; onBack?: () => void }) => ReactNode;
+  frame: (view: { stage: CheckoutStage; content: ReactNode; action?: ReactNode; afterSummary?: ReactNode; onBack?: () => void;
+    receiving?: "pickup" | "delivery" }) => ReactNode;
 }) {
   const router = useRouter();
   const navigate = useStorefrontNavigation();
@@ -282,7 +282,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         setDelivery(undefined);
       }
       if (!details) {
-        const firstInvalid = contactFields.find(({ name }) => !contactSchema.shape[name].safeParse(
+        const firstInvalid = recipientFields.find(({ name }) => !contactSchema.shape[name].safeParse(
           name === "recipientEmail" ? recipient[name].trim() : recipient[name],
         ).success);
         if (firstInvalid) focusIssue(`[name='${firstInvalid.name}']`);
@@ -422,26 +422,32 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     }
   }
   if (stage === "complete" && demo) {
-    return frame({ stage, content: <CheckoutComplete reference={demo.reference} names={itemNames} paid={demo.deposit} remaining={demo.total - demo.deposit} /> });
+    return frame({ stage, content: <CheckoutComplete reference={demo.reference}
+      simulation={{ names: itemNames, paid: demo.deposit, remaining: demo.total - demo.deposit }} /> });
   }
-  const action = reviewMode && !placed ? <div className={styles.reviewAction}>
+  const action = !placed ? <div className={styles.checkoutAction}>
     <Button type="submit" form={formId} variant="customer-primary" size="customer-lg" className={cn(styles.placeOrder, "w-full")}
-      disabled={pending || Boolean(blocked) || phonePreviewEnabled} pending={operation === "place"} pendingLabel="Placing order…"
+      disabled={pending || Boolean(blocked) || (reviewMode ? phonePreviewEnabled : Boolean(phonePreview.action))}
+      pending={reviewMode ? operation === "place" : phonePreview.action === "continue"}
+      pendingLabel={reviewMode ? "Placing order…" : "Opening review…"}
       aria-describedby={`${formId}-requirements`}>
-      {retry ? "Retry this order" : reviewedTotal !== undefined && !updates ? "Accept new price & pay deposit" : "Place order & pay deposit"}
+      {!reviewMode ? "Continue to review" : retry ? "Retry this order"
+        : reviewedTotal !== undefined && !updates ? "Accept new price & pay deposit" : "Place order & pay deposit"}
       <ArrowRight size={16} aria-hidden />
     </Button>
-    <p id={`${formId}-requirements`} className="text-xs leading-relaxed text-customer-muted">{blocked ?? (phonePreviewEnabled
-      ? "Real payment is unavailable in this preview." : "This places your order and opens the first-deposit payment step.")}</p>
+    <p id={`${formId}-requirements`} aria-live="polite" className="text-xs leading-relaxed text-customer-muted">
+      {blocked ?? (reviewMode ? phonePreviewEnabled ? "Real payment is unavailable in this preview."
+        : "This places your order and opens the first-deposit payment step." : "Review your details and deposit before placing your order.")}
+    </p>
   </div> : undefined;
-  const afterSummary = reviewMode && phonePreviewEnabled && <section className={styles.demoPanel} aria-label="Development preview">
+  const afterSummary = reviewMode && phonePreviewEnabled ? <section className={styles.demoPanel} aria-label="Development preview">
     <p className={styles.completeLabel}>Development preview</p>
     <p className="text-sm text-customer-muted">{demoTotal ? "Simulate payment success without creating a real transaction." : "This configuration needs a current first-deposit estimate to simulate payment."}</p>
     <Button type="button" variant="customer-secondary" size="customer" className="w-fit"
       disabled={!demoTotal || Boolean(blocked) || Boolean(phonePreview.action)} pending={phonePreview.action === "simulate"} pendingLabel="Simulating…"
       onClick={() => void simulatePayment()}>Simulate payment success <ArrowRight size={15} aria-hidden /></Button>
     {phonePreview.message && <FieldError id={`${formId}-simulation-error`}>{phonePreview.message}</FieldError>}
-  </section>;
+  </section> : undefined;
   const content = <section aria-label={reviewMode ? "Review checkout details" : "Checkout details"} className="grid min-w-0 gap-5">
       {placed ? <div className="grid gap-3">
         <p role="status" className="wrap-anywhere">Order {placed.number} was placed.</p>
@@ -460,7 +466,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           <section aria-labelledby={`${formId}-contact`} className={styles.formSection}>
             <h2 id={`${formId}-contact`} className={styles.sectionTitle}>Contact details</h2>
             <fieldset aria-labelledby={`${formId}-contact`} disabled={formDisabled} className="grid min-w-0 gap-4 sm:grid-cols-2">
-            {contactFields.map(({ name, label, message, ...input }) => {
+            {recipientFields.map(({ name, label, message, ...input }) => {
               const emailField = name === "recipientEmail";
               const phoneField = name === "recipientPhone";
               const optional = phonePreviewEnabled && emailField;
@@ -468,9 +474,9 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
               const hint = `${formId}-${name}`;
               const emailError = emailField && !invalid ? fieldErrors.verification : undefined;
               return <div key={name} className={cn("grid min-w-0 content-start gap-1.5",
-                phoneField && "sm:col-span-2")}>
+                emailField && "sm:col-span-2")}>
                 <label htmlFor={`${hint}-input`} className={customerUi.label}>{label}{optional ? " (optional)" : ""}</label>
-                <div className="flex min-w-0 items-start gap-2">
+                <div className={styles.contactControl} data-phone-preview={phonePreviewEnabled && phoneField ? "" : undefined}>
                   <input {...input} id={`${hint}-input`} className={cn(field, "w-full min-w-0")} name={name} required={!optional}
                     value={recipient[name]} spellCheck={name === "recipientName"}
                     aria-invalid={invalid || undefined} aria-describedby={invalid || emailError ? hint : phonePreviewEnabled && phoneField ? `${formId}-phone-hint` : undefined}
@@ -623,10 +629,13 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           </fieldset>}
           </div>
           {!guest && preP1Notice && <fieldset disabled={formDisabled}
-            className="grid min-w-0 gap-3 border-b border-customer-border/35 bg-ring-background-warm/50 p-3 sm:p-4">
-            <legend className="font-serif text-xl wrap-anywhere">{preP1Notice.title}</legend>
-            {preP1Notice.paragraphs.map((paragraph, index) =>
-              <p className="wrap-anywhere text-sm leading-relaxed text-shop-body" key={index}>{paragraph}</p>)}
+            className="grid min-w-0 gap-2 border-b border-customer-border/35 pb-3">
+            <legend className="mb-2 text-base font-semibold wrap-anywhere">{preP1Notice.title}</legend>
+            <p className="wrap-anywhere text-sm leading-relaxed text-shop-body">{preP1Notice.paragraphs[0]}</p>
+            {preP1Notice.paragraphs.length > 1 && <details className="grid gap-2 text-sm leading-relaxed text-shop-body">
+              <summary className={customerUi.disclosure}>Read the complete notice</summary>
+              {preP1Notice.paragraphs.slice(1).map((paragraph, index) => <p className="mt-2 wrap-anywhere" key={index}>{paragraph}</p>)}
+            </details>}
             <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
               <input className={customerUi.choice} type="checkbox" checked={readNotice}
                 onChange={(event) => setPrivacyVersion(event.currentTarget.checked ? preP1Notice.version : undefined)} />
@@ -650,22 +659,10 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           {(retry || stale || recoveryOnly) && <Link href={ordersHref} className={recovery}>{needsAccountSetup ? "Check account access in Orders" : "Check Orders"}</Link>}
           {stale && ticket && !retry && !recoveryOnly && !guestSessionEnded && !updates && !needsGuestSync && !needsAccountSetup && !signIn &&
             <Button type="button" variant="customer-secondary" size="customer" className="w-fit" onClick={onReviewAgain}>Review checkout again</Button>}
-          {!reviewMode && <div className={cn(styles.formSection, "grid gap-2")}>
-            <Button type="submit" variant="customer-primary" size="customer-lg" className={cn(styles.placeOrder, "w-full")}
-              disabled={pending || Boolean(phonePreview.action) || Boolean(blocked)} pending={phonePreview.action === "continue"}
-              pendingLabel="Opening review…"
-              aria-describedby={`${formId}-requirements`}>
-              Continue to review <ArrowRight size={16} aria-hidden />
-            </Button>
-            <div aria-live="polite">
-              <p id={`${formId}-requirements`} className="text-sm leading-snug text-customer-muted">
-                {blocked ?? "Review your details and deposit before placing your order."}
-              </p>
-            </div>
-          </div>}
         </form>
       </>}
   </section>;
   return frame({ stage, content, action, afterSummary,
+    receiving: fulfillmentMode === "PICKUP" ? "pickup" : fulfillmentMode === "DELIVERY" && delivery ? "delivery" : undefined,
     onBack: reviewMode && !locked && !placed && !phonePreview.action ? () => editDetails("contact") : undefined });
 }

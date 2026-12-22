@@ -56,6 +56,7 @@ type DesignLook = { modelUrl: string; metalColor: string; showGemstones: boolean
 type StudioModelLook = {
   renderSurfaceLayer?: (normalizedModel: Group) => ReactNode;
   metalTransitionSeconds?: number;
+  previewRoughness?: number;
   gemstoneAnchorMetadata?: GemstoneAnchorMetadata;
   gemstones?: readonly GemstonePreview[];
   onGemstoneStatus?: (status: GemstonePreviewResult[]) => void;
@@ -69,7 +70,7 @@ type StudioModelLook = {
   onEngravingStatus?: (result: EngravingPreviewResult) => void;
 };
 
-function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, pavilion = false, onBounds, metalTransitionSeconds = .3,
+function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, pavilion = false, onBounds, metalTransitionSeconds = .3, previewRoughness,
   gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, engravingAnchor, engravingKind, engravingRingId, onEngravingNormal,
   templateCode, onEngravingStatus, clearMissingArtwork, renderSurfaceLayer }: DesignLook & StudioModelLook & {
   rotation: number;
@@ -203,20 +204,23 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   useEffect(() => () => materials.forEach((material) => material.dispose()), [materials]);
 
   const painted = useRef<typeof materials | null>(null);
+  const originalRoughness = useMemo(() => Array.from(materials.values(), (material) => [material, material.roughness] as const), [materials]);
   useLayoutEffect(() => {
     const target = new Color(metalColor);
     const color = materials.values().next().value?.color.clone();
     const animate = color && studio && painted.current === materials && !prefersReducedMotion();
     painted.current = materials;
-    const paint = (value: Color) => {
+    const roughness = originalRoughness.map(([material, baseline]) => ({ material, from: material.roughness, to: previewRoughness ?? baseline }));
+    const paint = (value: Color, progress = 1) => {
       materials.forEach((material) => material.color.copy(value));
+      for (const { material, from, to } of roughness) material.roughness = from + (to - from) * progress;
       invalidate();
     };
     if (!color || !animate) { paint(target); return; }
     const tween = gsap.to(color, { r: target.r, g: target.g, b: target.b, duration: metalTransitionSeconds,
-      ease: "power2.out", onUpdate: () => paint(color) });
+      ease: "power2.out", onUpdate() { paint(color, this.ratio); } });
     return () => { tween.kill(); };
-  }, [materials, metalColor, studio, invalidate, metalTransitionSeconds]);
+  }, [materials, metalColor, studio, invalidate, metalTransitionSeconds, originalRoughness, previewRoughness]);
 
   useLayoutEffect(() => {
     if (radius > 0) onBounds?.(radius * (studio ? 1 : Math.min(1, aspect * 1.15)));
@@ -238,7 +242,7 @@ export type StudioViewCommand = { action: "in" | "out" | "reset" | "left" | "rig
 const viewDirection = new Vector3(1.45, 1, 1.8).normalize();
 const viewCenter = new Vector3();
 
-function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, pageScroll, rotationSpeed = .24, onInteraction, engravingFocus, pavilion = false,
+function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, pageScroll, rotationSpeed = .24, onInteraction, engravingFocus, pavilion = false, lockOrbit,
   ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
@@ -251,6 +255,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   onInteraction?: () => void;
   engravingFocus?: string;
   pavilion?: boolean;
+  lockOrbit?: boolean;
 }) {
   const dragging = useRef(false);
   const camera = useThree(({ camera }) => camera) as PerspectiveCamera;
@@ -336,7 +341,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   }, [camera, command, invalidate, stopFocus]);
 
   return <>
-    <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={!pageScroll} pageScroll={pageScroll} onInteraction={handleInteraction} />
+    {!lockOrbit && <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={!pageScroll} pageScroll={pageScroll} onInteraction={handleInteraction} />}
     <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} metalTransitionSeconds={.24} rotation={0} studio pavilion={pavilion} onBounds={fitRing} onReady={onReady}
       {...look} onEngravingNormal={receiveNormal} />
   </>;
@@ -385,7 +390,7 @@ function fittedCamera({ viewpoint, span }: FittedRingProjection) {
 }
 
 export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, rotationSpeed, onInteraction, atelierLighting, engravingFocus,
-  preserveView, ...look }: StudioModelLook & {
+  preserveView, lockOrbit, ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
@@ -400,6 +405,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   atelierLighting?: AtelierLighting;
   engravingFocus?: string;
   preserveView?: boolean;
+  lockOrbit?: boolean;
 }) {
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
     dpr={snapshot ? 1 : [1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
@@ -408,7 +414,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
     <Suspense fallback={null}>
       <StudioView key={snapshot?.id ?? (preserveView ? "shared-view" : modelUrl)} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady}
         pageScroll={pageScroll} rotationSpeed={rotationSpeed} onInteraction={onInteraction} engravingFocus={engravingFocus}
-        pavilion={atelierLighting === "pavilion" && !snapshot} {...look} />
+        pavilion={atelierLighting === "pavilion" && !snapshot} lockOrbit={lockOrbit} {...look} />
     </Suspense>
     {snapshot && <StudioSnapshot key={snapshot.id} {...snapshot} />}
   </Canvas>;

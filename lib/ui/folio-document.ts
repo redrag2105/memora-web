@@ -1,0 +1,48 @@
+/** Presentation data supplied by the owning checkout or authorized order view. */
+export type FolioLine = { id: string; label: string; amount: number | null; unavailableLabel?: string };
+type OrderIdentity = { orderReference: string };
+type Estimate = { estimatedTotal: number | null; saved?: boolean; lines?: readonly FolioLine[] };
+type Quote = {
+  lines: readonly FolioLine[];
+  reviewedTotal: number;
+  provisional?: boolean;
+  depositEstimate: { amount: number; remaining: number } | null;
+};
+
+export type FolioDocument =
+  | ({ kind: "checkout-estimate" } & Estimate)
+  | ({ kind: "reviewed-quote" } & Quote)
+  | ({ kind: "placed-order"; orderTotal: number | null; amountDue: number | null } & OrderIdentity)
+  | ({ kind: "payment-confirmation"; confirmedAmount: number; verifiedRemaining: number | null } & OrderIdentity)
+  | ({ kind: "issued-receipt"; receiptReference: string; receivedAmount: number } & OrderIdentity)
+  | ({ kind: "issued-invoice"; invoiceReference: string; lines: readonly FolioLine[]; invoiceTotal: number;
+      paidAmount: number; remainingAmount: number } & OrderIdentity);
+
+type TotalLine = FolioLine & { emphasis?: boolean };
+
+export function folioDocumentRows(document: FolioDocument): readonly TotalLine[] {
+  switch (document.kind) {
+    case "checkout-estimate":
+      return [...(document.lines ?? []), { id: "total", label: document.saved ? "Saved estimate" : "Estimated total", amount: document.estimatedTotal, emphasis: true }];
+    case "reviewed-quote":
+      return [...document.lines, { id: "total", label: document.provisional ? "Estimated total" : "Reviewed total", amount: document.reviewedTotal, emphasis: true },
+        ...(document.depositEstimate ? [
+          { id: "deposit", label: "Estimated deposit", amount: document.depositEstimate.amount },
+          { id: "remaining", label: "Estimated balance", amount: document.depositEstimate.remaining },
+        ] : [])];
+    case "placed-order":
+      return [{ id: "total", label: "Order total", amount: document.orderTotal },
+        { id: "due", label: "Amount due", amount: document.amountDue, emphasis: true }];
+    case "payment-confirmation":
+      return [{ id: "paid", label: "Payment confirmed", amount: document.confirmedAmount, emphasis: true },
+        ...(document.verifiedRemaining === null ? [] : [
+          { id: "remaining", label: "Remaining balance", amount: document.verifiedRemaining },
+        ])];
+    case "issued-receipt":
+      return [{ id: "paid", label: "Amount received", amount: document.receivedAmount, emphasis: true }];
+    case "issued-invoice":
+      return [...document.lines, { id: "total", label: "Invoice total", amount: document.invoiceTotal, emphasis: true },
+        { id: "paid", label: "Paid", amount: document.paidAmount },
+        { id: "remaining", label: "Remaining balance", amount: document.remainingAmount }];
+  }
+}

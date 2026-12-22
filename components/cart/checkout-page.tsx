@@ -96,9 +96,10 @@ function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, p
     onPriceReview={(review) => { if (ticket) setPlacement({ ticket, review }); }}
     onReviewAgain={onReviewAgain} phonePreviewEnabled={phonePreview} quote={currentQuote}
     itemNames={currentItems.map(({ templateName }) => templateName)}
-    frame={({ stage, content, action, afterSummary, onBack }) =>
-      <CheckoutFrame items={stage === "complete" ? [] : currentItems} quote={currentQuote}
-        origin={origin} scope={order.scope} orderLocked={orderLocked} stage={stage} summaryAction={action} afterSummary={afterSummary} onBack={onBack}
+    frame={({ stage, content, action, afterSummary, onBack, receiving }) =>
+      <CheckoutFrame items={currentItems} quote={currentQuote}
+        origin={origin} scope={order.scope} orderLocked={orderLocked} stage={stage} transactionAction={afterSummary ?? action} onBack={onBack}
+        receiving={receiving}
         preview={phonePreview}>
         {stage !== "complete" && reviewNotice}
         {content}

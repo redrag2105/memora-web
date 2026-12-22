@@ -2,7 +2,7 @@
 
 Source baseline is the [MNK main tree at 7624f6b][source]. The [capability matrix](MNK_STUDIO_CAPABILITY_MATRIX.md) collects related operations and the [backend contract](MNK_STUDIO_INTEGRATION_CONTRACT.md) defines B01–B12. Repeated fields are grouped where their meaning, owner and gating are shared. Labels shown for later phases are proposed. A fixture value has no catalog or manufacturing authority.
 
-**Evidence keys.** D = domain coverage, F = development fixture, E = browser behavior, C = typed contract exercised, and — = later acceptance work. **Permissions.** O = authorized design owner, C = existing customer access, P = illustrative preview, S = server operator, T = restricted technical role. **Disposition.** P0 = foundation, P1 = current dialogue/generation work, P2–P5 = scheduled phase, B = requires the named backend capability, X = excluded by MF01.
+**Evidence keys.** D = domain coverage, F = labeled sample or development fixture, E = browser behavior, C = typed contract exercised. **Permissions.** O = authorized design owner, C = existing customer access, P = illustrative preview, S = server operator, T = restricted technical role. P2 has a sample runtime. P3–P5 retain their planned scope. B marks a backend dependency and X marks an MF01 exclusion. [Current verification](MNK_P2_VERIFICATION.md)
 
 ## Shape dialogue and requests
 
@@ -40,6 +40,17 @@ Source baseline is the [MNK main tree at 7624f6b][source]. The [capability matri
 | `ring-studio.js` `addMark/showMarkGhost/moveMark/snapshot/restore/undoDesign` | `engravingPlacements`, `zoneId/side/id/revision/anchor/dimensions/layoutRevision`, preview, edit, alignment, move, resize, remove, Undo, collision, consent/version and confirmation. | Personalization and shared canvas | Active, inactive and unresolved derived from service and anchor. Layout changes require exact new acknowledgement. Preserve valid unaffected marks. | P0 recovery/collision/source D. P3/B03/B04/B06 O for editor and live preview. |
 
 ## Preview, technical operations and commercial boundaries
+
+P2 runtime details supplement the Manual design mapping above. Local records use the existing account-owned draft, revision and artifact. Catalog version and physical measurements remain authority-controlled.
+
+| MNK source/action | MEMORA mapping and customer label | Unit, defaults and validation | Status, scope and authority |
+|---|---|---|---|
+| `ring-brief.js` `METALS` / `ring-studio.js` `chooseMetal` | Material · `ArtisanMaterialLibrary`. Existing `catalogMaterial.{materialId,materialCode,catalogVersion,finishId}` is authoritative identity. `materialSample` is an advisory option. | Exact ID/version retained on revision change with `materialCompatibility: pending`. Preview overrides stay in memory. | P2 F/D, O/P. Live availability, grade and compatibility B01. |
+| `ring-brief.js` `FINISHES` | Material · Polished / Brushed / Hammered, `finishPreference`; same library. | Initially open. Polished and brushed affect viewer roughness. Hammered is a surface sample. | P2 F/D, O/P. B01 for approved finishes and material pairs. |
+| `stone-catalog.js` `STONES`, `CUTS`, `SIZE`, `SETTINGS` | Gemstones · `ArtisanGemSpecification`; `stone.provenance.id/version`, `label`, `color`, `cut`, `dimensions`, `setting`. | Emerald sample initially, five illustrative types × three independent cuts. Round uses diameter. Width, length and depth are validated in `%` of one model unit; historic mm requires calibration. Rim and Prongs use existing meshes. Flush stays a `settingPreference` pending verified seat, wall and clearance. | P2 F/D, O/P. B02 inventory, authoritative options/ranges; B03 scale and seat. |
+| `ring-studio.js` `snap`, `pair`, `showGhost`, `stoneAt`, `writeStone`, `changeSpec`, `remove`, `clear`, `undoDesign` | Gemstones · `SculpturalWorkbench` and `CustomGemstoneLayer`; Snap, Symmetric pair, Place, Move, Apply stone changes, Remove pair, Remove all, Undo gemstone change. | Independent toggles. Ghosts do not write. Reciprocal pair is atomic. Retain last state on invalid hit/edit and count unresolved records toward 24. Undo verifies owner, revision, asset and current snapshot. | P2 F/D, O/P. B02–B03 for approved regions, slots and placement clearance. |
+| `ring-surface.js` `evaluateStone`, `STONE_GAP_MM`, `marks` | Review status and stone/engraving footprint validation in `placement-operations.ts` and `surface-collisions.ts`. | Revalidate existing active marks on stone edit. Retain unresolved records with reason. | P2 D, O/P. Production engraving authoring P3/B04. |
+| `ring-studio.js` `inner`, `want.innerMm`, `measured.innerMm` | Ring size · `OriginalRingSize`; `size` and `sizeReference`, existing MEMORA Vietnam chart. | Customer-entered chart size or open decision. The measurements in mm refer to the chart. The model scale stays fixed. | P2 F/D, O/P. B01 chart authority, B03 physical artifact evidence. |
 
 | MNK fields and controls | MEMORA field, meaning and label | Step and UI owner | Default, unresolved state and validation | Disposition, BE mapping, permission and evidence |
 |---|---|---|---|---|

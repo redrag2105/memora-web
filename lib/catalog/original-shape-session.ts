@@ -4,6 +4,8 @@ import { geometryFixtures } from "../design-geometry/fixture-models.ts";
 import { matchesSurfacePlacements, surfaceEngravingList } from "../design-geometry/surface-placements.ts";
 import { signatureBindingSchema } from "./mf01-configuration.ts";
 import { publicCatalogMaterialCodeSchema } from "./public-catalog.ts";
+import { artisanFinish, artisanMaterial, artisanMaterialLook } from "./artisan-options.ts";
+import { memoraSizeOptions } from "./memora-size-measurements.ts";
 import { isShapePrompt } from "./shape-guide.ts";
 
 export const shapeAttemptLimit = 3;
@@ -53,10 +55,15 @@ const catalogMaterialSelection = z.strictObject({
 const configuration = z.strictObject({
   metal: z.enum(["yellow", "white", "rose"]).optional(),
   catalogMaterial: catalogMaterialSelection.optional(),
+  materialSample: artisanMaterial.optional(),
+  finishPreference: artisanFinish.optional(),
+  materialCompatibility: z.literal("pending").optional(),
   size: z.string().max(12).optional(),
+  sizeReference: z.strictObject({ system: z.literal("MEMORA_VN"), chart: z.literal("memora-vn-v1") }).optional(),
   engraving: z.enum(["NONE", "TEXT", "FINGERPRINT", "SOUNDWAVE"]).optional(),
   personalization: z.array(z.enum(originalEngravingServices)).max(3).refine((items) => new Set(items).size === items.length).optional(),
   gemstoneChoice: z.literal("none").optional(),
+  settingPreference: z.literal("flush").optional(),
   placements: z.array(customPlacementSchema).max(placementLimit),
   engravingPlacements: surfaceEngravingList.optional(),
   technicalReview: z.enum(["technical-review-required", "needs-revalidation"]).optional(),
@@ -105,7 +112,8 @@ const visualCatalogMetal = {
 } as const;
 
 export function originalMaterialAppearance(config: ShapeConfiguration) {
-  return config.catalogMaterial ? visualCatalogMetal[config.catalogMaterial.materialCode] : config.metal;
+  return config.catalogMaterial ? visualCatalogMetal[config.catalogMaterial.materialCode] :
+    artisanMaterialLook(config.materialSample)?.[0] ?? config.metal;
 }
 
 export function activeOriginalEngravingPlacements(config: ShapeConfiguration) {
@@ -144,6 +152,8 @@ export function updateOriginalShapeConfiguration(session: ShapeSession, revision
       JSON.stringify(next.catalogMaterial) === JSON.stringify(current.catalogMaterial) &&
       next.metal !== originalMaterialAppearance(current)) next.catalogMaterial = undefined;
   if (next.catalogMaterial) next.metal = originalMaterialAppearance(next);
+  if (next.size !== current.size) next.sizeReference = next.size && memoraSizeOptions.includes(next.size)
+    ? { system: "MEMORA_VN", chart: "memora-vn-v1" } : undefined;
   if (JSON.stringify(configuration.parse(current)) === JSON.stringify(next)) return session;
   const changed = effectiveConfiguration(current) !== effectiveConfiguration(next);
   if (changed && current.technicalReview) next.technicalReview = "needs-revalidation";
@@ -164,9 +174,15 @@ export function selectOriginalShape(session: ShapeSession, revisionId: string): 
     ...(previousIntent && { intentions: { ...session.intentions, [revisionId]: { ...previousIntent, ...intent } } }),
     configurations: configuration || !previous ? session.configurations : {
       ...session.configurations,
-      [revisionId]: { ...emptyShapeConfiguration, metal: originalMaterialAppearance(previous), size: previous.size,
+      [revisionId]: { ...emptyShapeConfiguration, metal: originalMaterialAppearance(previous),
+        ...(previous.catalogMaterial && { catalogMaterial: previous.catalogMaterial }),
+        ...(previous.materialSample && { materialSample: previous.materialSample }),
+        ...(previous.finishPreference && { finishPreference: previous.finishPreference }),
+        ...((previous.catalogMaterial || previous.materialSample || previous.metal || previous.finishPreference) && { materialCompatibility: "pending" }),
+        size: previous.size, ...(previous.sizeReference && { sizeReference: previous.sizeReference }),
         engraving: previous.engraving, personalization: previous.personalization,
-        ...(previous.gemstoneChoice && { gemstoneChoice: previous.gemstoneChoice }) },
+        ...(previous.gemstoneChoice && { gemstoneChoice: previous.gemstoneChoice }),
+        ...(previous.settingPreference && { settingPreference: previous.settingPreference }) },
     },
   };
 }

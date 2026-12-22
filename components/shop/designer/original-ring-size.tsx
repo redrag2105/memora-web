@@ -148,6 +148,6 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue }
       <button type="button" className={styles.quietLink} aria-pressed={!value && !draft}
         onClick={() => choose("")}>I’m not sure yet</button>
     </div>
-    <p className={styles.fitNote}>Measurements follow the MEMORA size chart. A jeweler confirms the fit during assessment.</p>
+    <p className={styles.fitNote}>MEMORA Vietnam size chart. The 3D preview stays at its original scale. Your jeweler confirms fit during assessment.</p>
   </form>;
 }

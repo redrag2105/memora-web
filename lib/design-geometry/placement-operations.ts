@@ -34,6 +34,30 @@ export function planPlacement(surface: RingSurface, hit: SurfaceHit | undefined,
   ], replaced };
 }
 
+/** Refit the chosen specification at each saved point. A pair keeps both existing anchors. */
+export function planPlacementEdit(surface: RingSurface, intent: PlacementIntent, current: readonly CustomPlacement[],
+  records: readonly CustomPlacement[], engravings?: readonly SurfaceEngraving[]): PlacementPlan {
+  const target = records.find(({ id }) => id === intent.moving);
+  if (!target) return { status: "blocked", reason: "REVISION_MISMATCH" };
+  const mate = records.find(({ id }) => id === target.pairedWith);
+  if (target.pairedWith && mate?.pairedWith !== target.id) return { status: "blocked", reason: "REVISION_MISMATCH" };
+  const replaced = mate ? [target.id, mate.id] : [target.id];
+  const remaining = current.filter(({ id }) => !replaced.includes(id));
+  const additions: CustomPlacement[] = [];
+  for (const placement of mate ? [target, mate] : [target]) {
+    const next = evaluatePlacement(surface, reanchorPlacement(surface, placement),
+      { ...intent, id: placement.id, placed: [...remaining, ...additions], engravings });
+    if (next.status === "blocked") return next;
+    additions.push({ ...next.placement, anchor: placement.anchor, pairedWith: placement.pairedWith });
+  }
+  return { status: "preview", additions, replaced };
+}
+
+export function removePlacement(records: readonly CustomPlacement[], id: string) {
+  const target = records.find((item) => item.id === id);
+  return target ? records.filter((item) => item.id !== id && item.id !== target.pairedWith) : records;
+}
+
 export function revalidatePlacements(surface: RingSurface, stored: readonly CustomPlacement[], engravings?: readonly SurfaceEngraving[]) {
   const accepted: CustomPlacement[] = [];
   const visited = new Set<string>();
