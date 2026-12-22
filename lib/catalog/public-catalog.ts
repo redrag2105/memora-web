@@ -52,6 +52,9 @@ const materialSchema = z.object({
 });
 const storefrontMaterialCodes = ["WG14K", "WG18K", "YG18K", "RG18K", "PT950"] as const;
 export const publicCatalogMaterialCodeSchema = z.enum(storefrontMaterialCodes);
+export const publicCatalogMaterialNames: Record<z.infer<typeof publicCatalogMaterialCodeSchema>, string> = {
+  WG14K: "White Gold 14K", WG18K: "White Gold 18K", YG18K: "Yellow Gold 18K", RG18K: "Rose Gold 18K", PT950: "Platinum 950",
+};
 const materialListSchema = z.object({
   statusCode: z.literal(200),
   data: z.array(z.unknown()),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Navbar } from "./navbar";
 import { SiteFooter } from "./site-footer";
@@ -66,11 +66,13 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
       navbar === "reserved" && !hasFrameFooter && "[--customer-page-min-height:calc(100dvh-4rem)]",
       hasFrameFooter && "flex min-h-dvh flex-col bg-customer-page [--customer-page-min-height:0px]",
     )}>
-      <RouteReveal pathname={pathname} covered={transition.covered || pathname === "/collection"}
-        passage={Boolean(passageFrame)}
-        className={cn("min-w-0", hasFrameFooter && "flex flex-1 flex-col [&>main]:flex-1")}>
-        {children}
-      </RouteReveal>
+      <Suspense>
+        <RouteReveal pathname={pathname} covered={transition.covered || pathname === "/collection"}
+          passage={Boolean(passageFrame)}
+          className={cn("min-w-0", hasFrameFooter && "flex flex-1 flex-col [&>main]:flex-1")}>
+          {children}
+        </RouteReveal>
+      </Suspense>
       {policy.footer === "frame" && <SiteFooter animate={false} curveFill={policy.footerCurveFill} />}
       {footer === "utility" && <CustomerUtilityFooter />}
     </div>

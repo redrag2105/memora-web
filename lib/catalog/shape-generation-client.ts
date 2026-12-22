@@ -97,7 +97,10 @@ export function meshyGenerationProvider(owner: string): ShapeGenerationProvider 
     for (let i = 0; ; i++) {
       signal.throwIfAborted();
       onPhase(current.phase);
-      if (current.phase === "succeeded" && current.artifact?.assetId === entry.id) return { ...entry, status: "succeeded", artifact: current.artifact };
+      if (current.phase === "succeeded") {
+        if (current.artifact?.assetId !== entry.id) throw new Error("The returned shape could not be matched to this attempt. Check the existing attempt again.");
+        return { ...entry, status: "succeeded", artifact: current.artifact };
+      }
       if (current.phase === "failed" || current.phase === "cancelled") return { ...entry, status: current.phase, failureNote: current.message };
       if (current.phase === "uncertain" || i >= 120) throw new Error(current.message ?? "Check the existing attempt again to resume waiting.");
       await waitForPoll(current.retryAfter ?? 5, signal);

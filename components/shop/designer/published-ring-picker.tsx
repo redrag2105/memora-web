@@ -8,7 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { peekCartRead, preloadStudioCart, type StudioSavedRing } from "@/lib/catalog/studio-picker-cart";
 import { withCurrentAccountSession } from "@/lib/account-client";
-import { publicRingPackageNames } from "@/lib/catalog/public-catalog";
+import { publicCatalogMaterialNames, publicRingPackageNames } from "@/lib/catalog/public-catalog";
 import { cachedCatalogRead, loadCatalogRead } from "@/components/collection/use-catalog-request";
 import { studioCollectionsForTemplate, studioCollectionsSchema, studioRingSchema, type StudioChapter, type StudioCollection, type StudioRing } from "@/lib/catalog/studio-retail";
 import { cn } from "@/lib/utils";
@@ -37,9 +37,6 @@ type Result = { mode: "collection" | "browse"; collections: StudioCollection[]; 
   { mode: "cart"; rings: StudioSavedRing[] };
 const rowClass = cn(pressable, "group flex min-h-14 w-full items-center gap-4 rounded-(--radius-action) border-b border-ring-primary/15 px-2 py-3 text-left transition-colors duration-150 hover:bg-ring-primary/5 motion-reduce:transition-none");
 const pickerLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
-const collectionMetal: Record<StudioCollection["material"], string> = {
-  WG14K: "White Gold 14K", WG18K: "White Gold 18K", YG18K: "Yellow Gold 18K", RG18K: "Rose Gold 18K", PT950: "Platinum 950",
-};
 
 
 export function verifySavedRingCertificates(ring: StudioSavedRing, signal: AbortSignal, owner?: StudioOwner) {
@@ -221,7 +218,7 @@ export function PublishedRingPicker({ chapter, templateCode, excludeDraftId, own
           <p className="text-sm text-shop-muted">{presented.mode === "collection"
             ? "This ring has no collection available to browse." : "No collections have pieces available."}</p>}
         {presented && presented.mode !== "cart" && presented.collections.map((collection) => <section key={collection.id} className="space-y-2">
-          <h3 className="font-serif text-xl font-medium">{collection.name} · {collectionMetal[collection.material]}</h3>
+          <h3 className="font-serif text-xl font-medium">{collection.name} · {publicCatalogMaterialNames[collection.material]}</h3>
           {!collection.pieces.length && <p className="text-sm text-shop-muted">No pieces are available in this collection.</p>}
           {collection.pieces.map((piece) => <button key={piece.id} type="button" disabled={Boolean(picking)} className={rowClass}
             onClick={() => void choose(piece, collection)}>

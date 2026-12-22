@@ -4,6 +4,7 @@ import { createContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import type { AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
 import { localShapeGuide } from "@/lib/catalog/shape-guide";
+import { studioDialogueMotion } from "@/lib/motion";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { AtelierAttachmentPreview, AtelierInspirationPreview } from "./atelier-attachments";
 import styles from "./studio-shape-dialogue.module.css";
@@ -72,7 +73,7 @@ export function DesignGuideMessage({ question, ready, note, value, onAnswer, onR
       {question ? <div className={styles.options} role="group" aria-label="Shape suggestions">
         {question.options.map((option) => <button key={option.id} type="button" aria-pressed={value === option.value} className={option.id === "unsure" ? styles.other : undefined}
           onClick={() => onAnswer(option.value)}>{value === option.value && <Check size={14} aria-hidden />}{option.label}</button>)}
-        {question.acceptsCustom && question.kind !== "motif" &&
+        {question.acceptsCustom &&
           <button type="button" className={styles.other} onClick={() => onAnswer()}>Other idea</button>}
       </div> : <button type="button" className={styles.review} onClick={onReview}>Review shape prompt <span aria-hidden>↗</span></button>}
     </div>
@@ -105,7 +106,6 @@ export function ShapeBriefSummary({ idea, motifs, form, hasReference, onEdit }: 
   </dl>;
 }
 
-const dialogueEase = "cubic-bezier(0.22, 0.75, 0.23, 1)";
 export const DialogueSendContext = createContext<(() => void) | undefined>(undefined);
 
 export function FloatingDialogue({ owner, messages, active, compact, introduction, guide, brief, onEdit, children }: {
@@ -148,12 +148,12 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
       form.animate([
         { transform: `translate(${first.bounds.x - last.x}px, ${first.bounds.y - last.y}px) scale(${first.bounds.width / last.width}, ${Math.min(1.25, first.bounds.height / last.height)})`, transformOrigin: "top left" },
         { transform: "none", transformOrigin: "top left" },
-      ], { duration: 490, easing: dialogueEase }),
+      ], { duration: studioDialogueMotion.composer, easing: studioDialogueMotion.easing }),
       ...(first.follow ? [message.animate([
         { transform: `translate(${liftX}px, ${liftY}px) scale(.97)`, opacity: 0 },
         { opacity: 1, offset: .4 },
         { transform: "none", opacity: 1 },
-      ], { duration: 520, easing: dialogueEase })] : []),
+      ], { duration: studioDialogueMotion.message, easing: studioDialogueMotion.easing })] : []),
     ];
   }, [newestId]);
 

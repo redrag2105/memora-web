@@ -2,6 +2,8 @@
 
 ## MF01 · Studio Capability Parity
 
+Original Studio P1 V2 uses Creative Space for entry, dialogue, prompt review and generation, then opens Design Workspace after the actual 3D artifact loads. Shape selection preserves the mounted viewer into Material. Service deselection preserves recoverable engravings without using them for active collision checks. The P1 adapter contract keeps concept and multi-view activation gated. [Field mapping](mf01/MNK_FIELD_TO_UI_MAPPING.md) · [Provider contract](mf01/STUDIO_PROVIDER_ADAPTER_CONTRACT.md) · [P1 verification](mf01/MNK_P1_VERIFICATION.md)
+
 P0 binds gemstone placement and local configuration edits to the active design revision. Unresolved gemstone records count toward the 24-stone cap, and a cancelled or rejected placement preserves the customer's last choice. [Capability mapping, phase gates and verification](mf01/STUDIO_CAPABILITY_PARITY.md)
 
 The completed source audit adds optional catalog and engraving geometry fields to the existing Original draft, shared footprint collision checks, revision-bound Undo and backend adapter contracts. Flush is representable in saved geometry and requires technical evidence before preview or production use. The P1–P5 gates remain in place. [Source capability matrix](mf01/MNK_STUDIO_CAPABILITY_MATRIX.md) · [P0 implementation and verification](mf01/MNK_STUDIO_INTEGRATION_CONTRACT.md)

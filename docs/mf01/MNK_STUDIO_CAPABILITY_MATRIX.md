@@ -1,5 +1,7 @@
 # MNK Studio capability matrix
 
+The P1 V2 pass fetched MEMORA `dev` at `ffd04c6` and confirmed MNK `main` still at `7624f6b`. [Field-to-UI mapping](MNK_FIELD_TO_UI_MAPPING.md) records the audited fields, defaults, permissions and phase. Dialogue, exact input confirmation, recovery and the validated Shape Study reveal now use the existing development fixture and provider connector. Concept and multi-view processing have typed boundaries. Live activation stays gated by B05–B08.
+
 P0 compared MEMORA `dev` and `origin/dev` at `deb3f21` with MNK `main` and `origin/main` at `7624f6b9a87163eb4c80c36086ad7209feb02390`, after fetching both branches on 22 December 2026. The MEMORA audit includes the staged parity foundation. MNK evidence is source-level. Provider jobs, the prototype API, and Blender were not executed. No reference source, assets, hardcoded business values or routes were imported. See the [pinned MNK tree][mnk] and [P0 integration contract](MNK_STUDIO_INTEGRATION_CONTRACT.md).
 
 **Access** describes the target MEMORA boundary. **Customer** means a customer feature subject to the listed gate. **Preview** means illustrative and without manufacturing, inventory or order authority. **Technical** means a role-restricted function. **Out of scope** means no phase adopts the prototype behavior under the current MF01 contract. Backend dependencies are identified as B01–B12 in the integration contract.

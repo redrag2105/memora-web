@@ -25,6 +25,12 @@ export const surfaceEngravingSchema = surfaceAnchorBindingSchema.extend({
   review: z.literal("technical-review-required"),
 });
 export type SurfaceEngraving = z.infer<typeof surfaceEngravingSchema>;
+// Transport budget for local geometry and history. Service eligibility is a separate policy.
+export const surfaceSnapshotByteLimit = 192 * 1024;
+function withinGeometryBudget(raw: string) {
+  return raw.length <= surfaceSnapshotByteLimit && new TextEncoder().encode(raw).length <= surfaceSnapshotByteLimit;
+}
+export const surfaceEngravingList = z.array(surfaceEngravingSchema).refine((records) => withinGeometryBudget(JSON.stringify(records)));
 export type SurfacePlacement = CustomPlacement | SurfaceEngraving;
 export type SurfacePlacementIntent = { revision: GeometryRevision; moving?: string; snap: boolean };
 export type SurfaceInteraction = { mode: "orbit" } |
@@ -56,9 +62,10 @@ const surfaceSnapshotSchema = z.strictObject({
   ownerScope: signatureBindingSchema,
   revision: geometryRevisionSchema,
   stones: z.array(customPlacementSchema).max(placementLimit),
-  engravings: z.array(surfaceEngravingSchema),
+  engravings: surfaceEngravingList,
 }).refine(({ ownerScope, revision, stones, engravings }) =>
-  ownsSurfaceArtwork(engravings, ownerScope) && matchesSurfacePlacements(revision, stones, engravings));
+  ownsSurfaceArtwork(engravings, ownerScope) && matchesSurfacePlacements(revision, stones, engravings))
+  .refine((snapshot) => withinGeometryBudget(JSON.stringify(snapshot)));
 export type SurfacePlacementSnapshot = z.infer<typeof surfaceSnapshotSchema>;
 
 export function serializeSurfacePlacements(snapshot: SurfacePlacementSnapshot) {
@@ -67,6 +74,7 @@ export function serializeSurfacePlacements(snapshot: SurfacePlacementSnapshot) {
 
 /** Legacy snapshots inherit ownership from the authenticated draft that supplied them. */
 export function readSurfacePlacements(raw: string, scope: Pick<SurfacePlacementSnapshot, "ownerScope" | "revision">) {
+  if (!withinGeometryBudget(raw)) return;
   try {
     const input: unknown = JSON.parse(raw);
     const legacy = legacyPlacementSnapshotSchema.safeParse(input).data;

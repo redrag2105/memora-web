@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { customPlacementSchema, placementLimit } from "../design-geometry/custom-placement.ts";
 import { geometryFixtures } from "../design-geometry/fixture-models.ts";
-import { matchesSurfacePlacements, surfaceEngravingSchema } from "../design-geometry/surface-placements.ts";
+import { matchesSurfacePlacements, surfaceEngravingList } from "../design-geometry/surface-placements.ts";
 import { signatureBindingSchema } from "./mf01-configuration.ts";
 import { publicCatalogMaterialCodeSchema } from "./public-catalog.ts";
 import { isShapePrompt } from "./shape-guide.ts";
@@ -58,7 +58,7 @@ const configuration = z.strictObject({
   personalization: z.array(z.enum(originalEngravingServices)).max(3).refine((items) => new Set(items).size === items.length).optional(),
   gemstoneChoice: z.literal("none").optional(),
   placements: z.array(customPlacementSchema).max(placementLimit),
-  engravingPlacements: z.array(surfaceEngravingSchema).optional(),
+  engravingPlacements: surfaceEngravingList.optional(),
   technicalReview: z.enum(["technical-review-required", "needs-revalidation"]).optional(),
 });
 export const shapeSessionSchema = z.strictObject({
@@ -100,6 +100,28 @@ type ShapeReview = NonNullable<ShapeSession["review"]>;
 export const initialShapeSession: ShapeSession = { attempts: [], configurations: {} };
 export const emptyShapeConfiguration: ShapeConfiguration = { placements: [] };
 
+const visualCatalogMetal = {
+  YG18K: "yellow", WG14K: "white", WG18K: "white", RG18K: "rose", PT950: "white",
+} as const;
+
+export function originalMaterialAppearance(config: ShapeConfiguration) {
+  return config.catalogMaterial ? visualCatalogMetal[config.catalogMaterial.materialCode] : config.metal;
+}
+
+export function activeOriginalEngravingPlacements(config: ShapeConfiguration) {
+  const selected = selectedOriginalEngravings(config);
+  return config.engravingPlacements?.filter(({ service }) => selected?.includes(service)) ?? [];
+}
+
+function effectiveConfiguration(config: ShapeConfiguration) {
+  const current = configuration.parse(config);
+  return JSON.stringify({
+    ...current, technicalReview: undefined, metal: originalMaterialAppearance(current),
+    engraving: undefined, personalization: selectedOriginalEngravings(current)?.slice().sort(),
+    engravingPlacements: activeOriginalEngravingPlacements(current),
+  });
+}
+
 function matchesShapeConfiguration(entry: ShapeAttempt | undefined, config: ShapeConfiguration) {
   if (!entry?.artifact || config.gemstoneChoice === "none" && config.placements.length > 0) return false;
   const engravings = config.engravingPlacements ?? [];
@@ -114,9 +136,19 @@ export function updateOriginalShapeConfiguration(session: ShapeSession, revision
   const entry = session.attempts.find((attempt) => attempt.id === revisionId && attempt.status === "succeeded");
   if (!entry) return session;
   const current = session.configurations[revisionId] ?? emptyShapeConfiguration;
-  const next = edit(current);
-  if (next === current || !configuration.safeParse(next).success || !matchesShapeConfiguration(entry, next)) return session;
-  return { ...session, reviewedId: undefined, configurations: { ...session.configurations, [revisionId]: next } };
+  const proposed = edit(current);
+  if (proposed === current) return session;
+  const next = configuration.safeParse(proposed).data;
+  if (!next || !matchesShapeConfiguration(entry, next)) return session;
+  if (current.catalogMaterial && next.metal !== current.metal &&
+      JSON.stringify(next.catalogMaterial) === JSON.stringify(current.catalogMaterial) &&
+      next.metal !== originalMaterialAppearance(current)) next.catalogMaterial = undefined;
+  if (next.catalogMaterial) next.metal = originalMaterialAppearance(next);
+  if (JSON.stringify(configuration.parse(current)) === JSON.stringify(next)) return session;
+  const changed = effectiveConfiguration(current) !== effectiveConfiguration(next);
+  if (changed && current.technicalReview) next.technicalReview = "needs-revalidation";
+  return { ...session, reviewedId: changed ? undefined : session.reviewedId,
+    configurations: { ...session.configurations, [revisionId]: next } };
 }
 
 export function selectOriginalShape(session: ShapeSession, revisionId: string): ShapeSession {
@@ -132,7 +164,7 @@ export function selectOriginalShape(session: ShapeSession, revisionId: string): 
     ...(previousIntent && { intentions: { ...session.intentions, [revisionId]: { ...previousIntent, ...intent } } }),
     configurations: configuration || !previous ? session.configurations : {
       ...session.configurations,
-      [revisionId]: { ...emptyShapeConfiguration, metal: previous.metal, size: previous.size,
+      [revisionId]: { ...emptyShapeConfiguration, metal: originalMaterialAppearance(previous), size: previous.size,
         engraving: previous.engraving, personalization: previous.personalization,
         ...(previous.gemstoneChoice && { gemstoneChoice: previous.gemstoneChoice }) },
     },

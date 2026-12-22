@@ -248,8 +248,14 @@ export function reanchorPlacement(surface: RingSurface, placement: Pick<SurfaceA
   const normal = new Vector3().fromArray(placement.anchor.normal);
   const sample = surface.cast(new Ray(point.clone().addScaledVector(normal, .002), normal.clone().negate()),
     { far: .004, path: placement.anchor.nodePath });
-  return sample && sample.anchor.nodeName === placement.anchor.nodeName && sample.anchor.triangle === placement.anchor.triangle &&
-    sample.point.distanceTo(point) <= .001 && sample.normal.dot(normal) > .98 ? sample : undefined;
+  if (!sample || sample.anchor.nodeName !== placement.anchor.nodeName || sample.anchor.triangle !== placement.anchor.triangle ||
+      sample.point.distanceTo(point) > .001 || sample.normal.dot(normal) <= .98) return;
+  const orientation = new Quaternion().fromArray(placement.anchor.orientation).normalize();
+  const previousAxis = axes[1].clone().applyQuaternion(orientation);
+  if (previousAxis.dot(normal) < .98) return;
+  // Transport the saved tangent to the sampled surface without resetting its rotation about the normal.
+  orientation.premultiply(new Quaternion().setFromUnitVectors(previousAxis, sample.normal)).normalize();
+  return { ...sample, anchor: { ...sample.anchor, orientation: orientation.toArray() } };
 }
 
 export function evaluatePlacement(surface: RingSurface, hit: SurfaceHit | undefined, request: {
@@ -312,11 +318,14 @@ export function evaluatePlacement(surface: RingSurface, hit: SurfaceHit | undefi
     anchor: hit.anchor, stone: request.stone, setting: request.setting, warnings, review: "technical-review-required" }).data;
   if (!placement) return { status: "blocked", reason: "INVALID_INPUT" };
   if (request.engravings?.length) {
+    const revalidated: SurfaceEngraving[] = [];
     for (const engraving of request.engravings) {
       if (!sameGeometry(surface.revision, engraving.revision)) return { status: "blocked", reason: "REVISION_MISMATCH" };
-      if (!reanchorPlacement(surface, engraving)) return { status: "blocked", reason: "PROTECTED_ENGRAVING" };
+      const anchor = reanchorPlacement(surface, engraving)?.anchor;
+      if (!anchor) return { status: "blocked", reason: "PROTECTED_ENGRAVING" };
+      revalidated.push({ ...engraving, anchor });
     }
-    const collision = validateSurfaceFootprint(surface.revision, placement, request.engravings, surface.physicalScale);
+    const collision = validateSurfaceFootprint(surface.revision, placement, revalidated, surface.physicalScale);
     if (collision.status === "blocked") return {
       status: "blocked", reason: collision.reason === "OVERLAP" ? "PROTECTED_ENGRAVING" : collision.reason,
     };

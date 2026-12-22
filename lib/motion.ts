@@ -69,3 +69,8 @@ export const motionEasing = {
   precise: "cubic-bezier(.2,.72,.24,1)",
   settle: "cubic-bezier(.22,.83,.31,1)",
 } as const;
+
+// Floating Dialogue transfers the existing composer and its submitted message as a coordinated pair.
+export const studioDialogueMotion = {
+  composer: 490, message: 520, easing: "cubic-bezier(.22,.75,.23,1)",
+} as const;

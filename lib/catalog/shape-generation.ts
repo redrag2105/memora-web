@@ -18,3 +18,13 @@ export type GenerationResponse = z.infer<typeof generationResponse>;
 export function shapeGenerationPath(entry: Pick<ShapeAttempt, "designId" | "id">) {
   return `/api/studio/generation/${entry.designId}/${entry.id}`;
 }
+
+export function originalShapeModelPath(entry: ShapeAttempt) {
+  if (entry.artifact?.kind === "fixture-glb") return `/qa/geometry/model/${entry.artifact.fixture}`;
+  if (entry.artifact?.kind === "generated-glb") return `${shapeGenerationPath(entry)}?artifact=1`;
+}
+
+export function originalShapeProvenance(entry: ShapeAttempt) {
+  return entry.artifact?.kind === "fixture-glb" ? "Development fixture" :
+    entry.artifact?.kind === "generated-glb" ? "Development provider" : undefined;
+}
