@@ -20,3 +20,5 @@ export const memoraSizeMeasurements: Readonly<Partial<Record<number, readonly [n
   22: [61, "19.5"],
   23: [62, "19.8"],
 };
+
+export const memoraSizeOptions = Object.keys(memoraSizeMeasurements);

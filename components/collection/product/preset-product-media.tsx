@@ -13,7 +13,7 @@ import type { StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
 import type { StudioRing } from "@/lib/catalog/studio-retail";
 import type { GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
 import { usePresetConfiguredImage, type PresetModel } from "./preset-configured-image";
-import { catalogFittingSource, getOnHandCalibration, supportsOnModel, type FittedPhotoView } from "./on-hand-calibration";
+import { calibratedFittingSource, getOnHandCalibration, supportsOnModel, type FittedPhotoView } from "./on-hand-calibration";
 import type { FittedPhotoMode } from "./on-hand-stage";
 import { reducedMotionQuery } from "@/lib/motion";
 import styles from "./preset-product.module.css";
@@ -160,7 +160,7 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
   const currentSample = sampleResult?.key === sampleKey ? sampleResult.result : undefined;
   const calibration = getOnHandCalibration(onHandTemplate, asset?.modelUrl);
   const canShowPortrait = calibration && supportsOnModel(calibration);
-  const fittedSource = catalogFittingSource(calibration, Boolean(onHandConfigurationReady), asset?.modelUrl,
+  const fittedSource = calibratedFittingSource(calibration, Boolean(onHandConfigurationReady), asset?.modelUrl,
     color, gemstones, asset?.gemstoneAnchorMetadata);
   const showFittedPhoto = Boolean(fittedSource && photoMode && displayedPhoto);
   const captureAsset = modelUrl && previewStarted ? asset : undefined;

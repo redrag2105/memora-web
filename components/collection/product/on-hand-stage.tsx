@@ -84,10 +84,11 @@ function PhotoScene({ name, view, calibration, source, requestKey, shown, outgoi
   </div>;
 }
 
-export function OnHandStage({ name, calibration, mode, source, fullscreen, onFullscreen, onDisplayed }: {
+export function OnHandStage({ name, calibration, mode, source, fullscreen, onFullscreen, onDisplayed, fitNote }: {
   name: string; calibration: OnHandCalibration; mode: FittedPhotoMode | null;
   source?: Source; fullscreen: boolean; onFullscreen?: () => void;
-  onDisplayed: (mode: FittedPhotoMode | null) => void;
+  onDisplayed?: (mode: FittedPhotoMode | null) => void;
+  fitNote?: string;
 }) {
   const [model, setModel] = useState<PortraitModel>("female");
   const [zoom, setZoom] = useState(0);
@@ -124,7 +125,7 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
     const end = window.setTimeout(() => setFrame((old) => mode ? { current: old.current } : {}), prefersReducedMotion() ? 0 : 260);
     return () => window.clearTimeout(end);
   }, [outgoing, mode]);
-  useEffect(() => onDisplayed(shown ? currentView === "hand" ? "hand" : "model" : null), [currentView, onDisplayed, shown]);
+  useEffect(() => onDisplayed?.(shown ? currentView === "hand" ? "hand" : "model" : null), [currentView, onDisplayed, shown]);
   useEffect(() => () => { if (paintFrame.current !== null) cancelAnimationFrame(paintFrame.current); }, []);
 
   function changeTone(value: number) {
@@ -171,7 +172,7 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
         </button>}
       </div>
       <p className={styles.note} role="status">{requestedPhase === "failed" ? "This preview could not load. " :
-        currentView !== requested || visiblePhase !== "ready" ? "Updating preview…" : "Visual preview. Actual appearance and fit may vary."}
+        currentView !== requested || visiblePhase !== "ready" ? "Updating preview…" : fitNote ?? "Visual preview. Actual appearance and fit may vary."}
         {requestedPhase === "failed" && source && <button type="button" onClick={retry}>Retry</button>}
       </p>
     </div>

@@ -30,6 +30,12 @@ AI-D2-P keeps one composer for the local shape guide, with a single generation a
 
 ## MF01 · Living Pavilion P1
 
+The Original Shape Design stage uses Floating Dialogue. The original composer docks when the first message settles, guide options fill the same editable input, and a separate review presents the exact shape prompt for approval. The route uses the existing local shape guide, private device drafts and generation adapters. [Floating Dialogue implementation and verification](mf01/FLOATING_DIALOGUE.md)
+
+Original Design now shows illustrated metal finishes and a Ring Size panel with editable size, step controls, and the MEMORA measurements. The workbench fits short desktop and tablet viewports by scrolling long panel content, while narrow screens scroll through the model and active panel. [Workbench verification and browser captures](mf01/LIVING_PAVILION_P1.md#material-ring-size-and-workbench-scroll)
+
+Original Design's wider panel leaves the model stage with a compact 3D View, On Hand and On Model selector. The fitted views reuse the MEMORA hand and portrait photographs and show the selected finish on the two calibrated local shapes. Generated shapes without calibration continue in 3D. [Fitted views and captures](mf01/LIVING_PAVILION_P1.md#original-design-fitted-views)
+
 Original Studio uses one six-step editorial ruler from Shape design through Review. The immersive variant leaves the composer centered. The workbench unlocks configuration after explicit selection and can reopen the selected Shape Study without consuming an attempt. The saved view and configuration remain revision-scoped. The preview uses the Pavilion-specific metal and camera profile, and the shared dock pauses incompatible actions during placement. [P1 implementation and browser evidence](mf01/LIVING_PAVILION_P1.md)
 
 The Original Studio ruler uses the existing Cormorant Garamond Medium and Semibold faces, full-opacity slate and navy copy, and a bronze marker. A localized ivory gradient gives the labels contrast over the Pavilion photograph. The same Manrope reading sizes carry from the composer through Review. [Typography verification and before/after captures](mf01/LIVING_PAVILION_P1.md#editorial-medium-typography-refinement)

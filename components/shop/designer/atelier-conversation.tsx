@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowUp, ChevronDown, Ellipsis, Gem, Heart, ImagePlus, Paintbrush, PencilLine, Ruler, Shapes, Sparkles } from "lucide-react";
+import { ArrowRight, ArrowUp, ChevronDown, Ellipsis, Gem, Heart, ImagePlus, Paintbrush, Paperclip, PencilLine, Ruler, Shapes, Sparkles } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ActionMedallion } from "@/components/ui/action-medallion";
 import { cn } from "@/lib/utils";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { atelierMessageLimit, changeAtelierTopic, creativeRequests, creativeTopics, recordAtelierMessage, setAtelierPreference, setAtelierPreferenceDraft, setAtelierRequestApplied,
   toggleAtelierInspiration, type AtelierCreativeState, type AtelierPreferenceKey, type AtelierTopic } from "@/lib/catalog/atelier-creative-state";
 import { deleteAtelierReference, storeAtelierReference } from "@/lib/catalog/atelier-reference-storage";
@@ -17,6 +17,7 @@ import { AtelierChoices } from "./atelier-choices";
 import { LockedPresetReference } from "./atelier-creative";
 import { AtelierPanel } from "./atelier-shell";
 import { AtelierNextStep, AtelierProgress, folioPreferences, GuidedQuestion } from "./atelier-guidance";
+import { DialogueSendContext } from "./studio-shape-dialogue";
 import styles from "./ivory-atelier.module.css";
 
 const presetTools = { engraving: "Engraving", shape: "Shape & details", stone: "Gemstones", size: "Custom size", other: "Other" };
@@ -44,9 +45,11 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   disabled?: boolean; hidden?: boolean; onCatalogStones?: () => void; onCatalogSize?: () => void; onNewDesign?: () => void;
   known?: readonly AtelierPreferenceKey[]; introduction?: boolean;
   cinematic?: { label: string; secondary?: ReactNode; placeholder?: string; localGuide?: boolean; historyOnly?: boolean;
-    onSaveBrief?: () => void; briefReferences?: ReactNode; referenceByteLimit?: number; referenceCount?: number };
+    onSaveBrief?: () => void; briefReferences?: ReactNode; referenceByteLimit?: number; referenceCount?: number;
+    floating?: boolean; floatingAnswer?: boolean };
 }) {
   const prompt = useRef<HTMLTextAreaElement>(null);
+  const beforeDialogueSend = useContext(DialogueSendContext);
   const file = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const fileBusy = useRef(false);
@@ -131,6 +134,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
     if (next.messages.length === creative.messages.length) return;
     const controller = new AbortController();
     request.current = controller;
+    if (cinematic?.floating) beforeDialogueSend?.();
     setPhase("sending");
     try {
       await localAtelierInteraction(simulated, qa)(next.messages.at(-1)!, controller.signal);
@@ -144,7 +148,12 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
       if (mounted.current) setPhase(controller.signal.aborted ? "cancelled" : "failed");
     } finally {
       request.current = null;
-      if (mounted.current) requestAnimationFrame(() => prompt.current?.focus({ preventScroll: true }));
+      if (mounted.current) requestAnimationFrame(() => {
+        const field = prompt.current;
+        if (field && (!cinematic?.floating || document.activeElement === document.body || field.form?.contains(document.activeElement))) {
+          field.focus({ preventScroll: true });
+        }
+      });
     }
   }
 
@@ -192,7 +201,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
     <div className="grid gap-4">
       {reference && <LockedPresetReference key={reference.templateId} name={reference.name} photos={photos} />}
       {!cinematic && !introduction && <AtelierProgress step={guidance.step} />}
-      {creative.messages.length > 0 && <Notes aria-label="Design notes">
+      {!cinematic?.floating && creative.messages.length > 0 && <Notes aria-label="Design notes">
         {cinematic && <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Conversation history</summary>}
         <ol className="grid gap-3">{creative.messages.map((message) => {
           const isApplied = creative.applied.includes(message.id);
@@ -261,7 +270,9 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
         void addReference(event.dataTransfer.files[0]);
       }}>
         <label htmlFor="atelier-prompt" className="sr-only">Design prompt</label>
-        <textarea ref={prompt} id="atelier-prompt" rows={2} maxLength={1200} spellCheck disabled={locked}
+        {cinematic?.floatingAnswer && <span data-dialogue-label>Write or choose your answer</span>}
+        <textarea ref={prompt} id="atelier-prompt" rows={2} maxLength={1200} spellCheck
+          disabled={cinematic?.floating ? disabled : locked} readOnly={Boolean(cinematic?.floating && phase === "sending")}
           aria-describedby="atelier-composer-status" value={creative.draft}
           className="block min-h-20 w-full field-sizing-content resize-y rounded-lg bg-transparent px-2 py-2 text-base leading-relaxed focus-visible:outline-ring-primary"
           placeholder={cinematic?.placeholder ?? (creative.topic ? hints[creative.topic] : "Describe what you have in mind…")}
@@ -283,7 +294,8 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
         </div>}
         {creative.topic === "stone" && onCatalogStones && <div><p className="text-xs text-(--luminous-muted)">Use a note for new settings or changes to the number of stones.</p>
           <button type="button" className={link} onClick={onCatalogStones}>Browse catalog gemstones</button></div>}
-        {Boolean(creative.attachments.length || creative.inspiration?.length) && <ul aria-label="References for this note" className="flex flex-wrap gap-2">{creative.attachments.map((item) =>
+        {Boolean(creative.attachments.length || creative.inspiration?.length) && <ul aria-label="References for this note" data-dialogue-attachments={cinematic?.floating ? "" : undefined}
+          className="flex flex-wrap gap-2">{creative.attachments.map((item) =>
           <AtelierAttachmentPreview key={item.id} item={item} owner={owner} disabled={locked || savingFile} onRemove={() => {
             if (fileBusy.current || request.current) return;
             fileBusy.current = true;
@@ -300,29 +312,35 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
             onRemove={() => onChange((state) => toggleAtelierInspiration(state, id))} />)}
         </ul>}
         {cinematic?.briefReferences}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ring-primary/10 pt-2">
+        <div data-dialogue-footer={cinematic?.floating || undefined} className="flex flex-wrap items-center justify-between gap-2 border-t border-ring-primary/10 pt-2">
           <input ref={file} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={(event) => {
             const image = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void addReference(image);
           }} />
           <button type="button" data-atelier-reference-action={cinematic?.localGuide || undefined}
             disabled={locked || savingFile || referenceCount >= 3} onClick={() => file.current?.click()}
             className={buttonVariants({ variant: "sculptural-utility", size: "customer", className: "gap-1.5 px-1 pr-2 text-xs" })}>
-            <ActionMedallion icon={ImagePlus} tone="soft" className="size-7" /> Add reference
+            {cinematic?.floating ? <Paperclip size={19} aria-hidden /> : <ActionMedallion icon={ImagePlus} tone="soft" className="size-7" />} Add reference
+            {cinematic?.floating && referenceCount > 0 && <span aria-label={`${referenceCount} of 3 references`}>{referenceCount}/3</span>}
           </button>
+          {cinematic?.floating && <span data-dialogue-keyhint aria-hidden>Enter to send</span>}
           {phase === "sending" ? <button type="button" className={link} onClick={() => request.current?.abort()}>Cancel</button>
-            : <Button type="submit" variant="sculptural-studio" size="customer" disabled={locked || savingFile || (cinematic?.onSaveBrief ? !canSaveBrief : maxReached || !canSend)}>
-              {phase === "failed" ? "Retry" : cinematic?.label ?? "Save idea"}{!cinematic?.onSaveBrief && <ArrowUp size={16} aria-hidden />}
+            : <Button type="submit" variant="sculptural-studio" size="customer"
+              aria-label={cinematic?.floating ? phase === "failed" ? "Retry" : cinematic.label : undefined}
+              data-dialogue-send={cinematic?.floating ? "" : undefined}
+              disabled={locked || savingFile || (cinematic?.onSaveBrief ? !canSaveBrief : maxReached || !canSend)}>
+              {!cinematic?.floating && (phase === "failed" ? "Retry" : cinematic?.label ?? "Save idea")}
+              {cinematic?.floating ? <ArrowRight size={22} aria-hidden /> : !cinematic?.onSaveBrief && <ArrowUp size={16} aria-hidden />}
             </Button>}
         </div>
         <p id="atelier-composer-status" role="status" className="px-1 text-xs leading-relaxed text-(--luminous-muted)">
           {simulated && "Guided demo · "}
-          {phase === "sending" ? simulated ? "Preparing the next question…" : "Saving idea…" : phase === "sent" ? "Idea saved on this device."
+          {phase === "sending" ? cinematic?.floating ? "Exploring your idea…" : simulated ? "Preparing the next question…" : "Saving idea…" : phase === "sent" && !cinematic?.floating ? "Idea saved on this device."
             : phase === "cancelled" ? "Cancelled. Your draft is still here."
-              : phase === "failed" ? "Could not continue. Your draft is still here." : maxReached ? "Your device brief has reached its note limit."
+              : phase === "failed" ? "Could not continue. Your draft is still here." : maxReached ? "Your device brief has reached its note limit." : cinematic?.floating ? fileStatus
                 : cinematic?.referenceByteLimit ? "Notes stay on this device. Only approved input is shared for generation."
                   : "Your brief and references stay on this device."}
         </p>
-        {fileStatus && <p role="status" className="px-1 text-xs text-(--luminous-muted)">{fileStatus}</p>}
+        {fileStatus && !cinematic?.floating && <p role="status" className="px-1 text-xs text-(--luminous-muted)">{fileStatus}</p>}
         {simulated && !locked && (!cinematic || phase === "failed") && <button type="button" className={`${styles.textAction} justify-self-start text-xs`} onClick={() => {
           setManual(true);
           setPhase("idle");

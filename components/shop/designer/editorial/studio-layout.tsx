@@ -35,9 +35,10 @@ const viewControls = [
   { label: "Reset view", Icon: RotateCcw, action: "reset" },
 ] as const;
 const viewControlClass = buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "border-customer-border/45 bg-customer-surface/65" });
+export const studioViewerButton = "inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-bold transition-colors enabled:hover:bg-ring-primary/8 focus-visible:outline-2 focus-visible:outline-ring-primary aria-pressed:bg-(--luminous-ocean) aria-pressed:text-white aria-pressed:enabled:hover:bg-(--luminous-ocean) disabled:opacity-55 motion-reduce:transition-none sm:px-3";
 
 export function StudioPreviewCaption({ title, children, ready, autoRotate = false, onView, onOrbit, sectionHeading, atelier, hideControls, className, controlsClassName, controlsDescription }: {
-  title: ReactNode; children: ReactNode; ready?: boolean; autoRotate?: boolean;
+  title: ReactNode; children?: ReactNode; ready?: boolean; autoRotate?: boolean;
   onView?: (action: (typeof viewControls)[number]["action"]) => void; onOrbit?: () => void;
   sectionHeading?: boolean;
   atelier?: boolean;
@@ -57,7 +58,7 @@ export function StudioPreviewCaption({ title, children, ready, autoRotate = fals
       {onOrbit && <button type="button" className={viewButton} disabled={!ready} aria-pressed={autoRotate} title="Auto-rotate" aria-label="Auto-rotate"
         onClick={onOrbit}><Orbit size={17} aria-hidden /></button>}
     </div>}
-    <p role="status" className={atelier ? "max-w-48 text-xs leading-4 text-(--luminous-muted)" : "mt-2 flex min-h-16 flex-col justify-center text-xs leading-4 text-shop-muted"}>{children}</p>
+    {children && <p role="status" className={atelier ? "max-w-48 text-xs leading-4 text-(--luminous-muted)" : "mt-2 flex min-h-16 flex-col justify-center text-xs leading-4 text-shop-muted"}>{children}</p>}
   </figcaption>;
 }
 

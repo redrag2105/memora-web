@@ -18,9 +18,9 @@ import { needsStudioAsset, studioModelResource, type StudioModelAsset } from "@/
 import { motionTiming, reducedMotionQuery } from "@/lib/motion";
 import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
-import { StudioPreviewCaption, studioCanvas, studioStage } from "./studio-layout";
+import { StudioPreviewCaption, studioCanvas, studioStage, studioViewerButton } from "./studio-layout";
 import { previewCanvas, previewFrame } from "../atelier-shell";
-import { catalogFittingSource, getOnHandCalibration, supportsOnModel } from "@/components/collection/product/on-hand-calibration";
+import { calibratedFittingSource, getOnHandCalibration, supportsOnModel } from "@/components/collection/product/on-hand-calibration";
 import type { FittedPhotoMode } from "@/components/collection/product/on-hand-stage";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { cn } from "@/lib/utils";
@@ -29,8 +29,6 @@ import styles from "../ivory-atelier.module.css";
 const StudioRingCanvas = dynamic(() => import("@/components/collection/public-ring-canvas").then(({ StudioRingCanvas }) => StudioRingCanvas), { ssr: false });
 const OnHandStage = dynamic(() => import("@/components/collection/product/on-hand-stage").then(({ OnHandStage }) => OnHandStage), { ssr: false });
 const keyboardOrbit = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" } as const;
-const viewerButton = "inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-bold transition-colors enabled:hover:bg-ring-primary/8 focus-visible:outline-2 focus-visible:outline-ring-primary aria-pressed:bg-(--luminous-ocean) aria-pressed:text-white aria-pressed:enabled:hover:bg-(--luminous-ocean) disabled:opacity-55 motion-reduce:transition-none sm:px-3";
-const ignorePhotoReport = () => {};
 
 function PreviewMessage({ children, atelier }: { children: string; atelier?: boolean }) {
   return <p role="status" className={cn("absolute inset-0 grid place-items-center px-5 text-center text-sm", atelier ? "text-(--luminous-muted)" : "text-shop-muted")}>{children}</p>;
@@ -82,7 +80,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const modelFailed = failed || (!modelUrl && !model.loading && Boolean(model.error || model.data !== undefined || attempt));
   const calibration = atelier ? getOnHandCalibration(ring?.templateId, modelUrl) : undefined;
   const metalColor = atelier ? presetMetalPreviewColor(material ?? "") : metalPreviewColor(material ?? "");
-  const fittedSource = useMemo(() => catalogFittingSource(calibration, Boolean(fitting), modelUrl, metalColor, gemstones, gemstoneAnchorMetadata),
+  const fittedSource = useMemo(() => calibratedFittingSource(calibration, Boolean(fitting), modelUrl, metalColor, gemstones, gemstoneAnchorMetadata),
     [fitting, calibration, modelUrl, metalColor, gemstones, gemstoneAnchorMetadata]);
   const photoMode = fittedSource && fittedView?.ringId === ringId ? fittedView.mode : null;
   const inspectionEntry = engravingFocus?.split(":")[0];
@@ -182,17 +180,17 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
     className={atelier ? cn(previewFrame, "flex flex-col fullscreen:h-dvh fullscreen:w-full fullscreen:rounded-none") : studioStage}>
       {atelier && <div className="relative z-10 flex shrink-0 items-center justify-between gap-1 px-2 pt-2 sm:px-3 sm:pt-3">
         <div role="group" aria-label="Preview modes" className="flex min-w-0 flex-wrap gap-0.5 rounded-full border border-ring-primary/12 bg-white/65 p-0.5">
-          <button type="button" className={viewerButton} aria-pressed={!photoMode} onClick={() => setFittedView(undefined)}>
+          <button type="button" className={studioViewerButton} aria-pressed={!photoMode} onClick={() => setFittedView(undefined)}>
             <Box size={13} className="hidden min-[390px]:block" aria-hidden /> 3D View
           </button>
           {(["hand", "model"] as const).map((mode) => {
             const available = fittedSource && calibration && (mode === "hand" || supportsOnModel(calibration));
-            return <button key={mode} type="button" className={viewerButton} aria-pressed={photoMode === mode}
+            return <button key={mode} type="button" className={studioViewerButton} aria-pressed={photoMode === mode}
               disabled={!available} aria-describedby={available ? undefined : "atelier-fitting-state"}
               onClick={() => setFittedView({ ringId, mode })}>{mode === "hand" ? "On Hand" : "On Model"}</button>;
           })}
         </div>
-        {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(viewerButton, "min-w-11 shrink-0 justify-center border border-ring-primary/14 bg-white/60")}
+        {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(studioViewerButton, "min-w-11 shrink-0 justify-center border border-ring-primary/14 bg-white/60")}
           aria-label={full ? "Exit fullscreen" : "Fullscreen"} onClick={toggleFullscreen}>
           {full ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
         </button>}
@@ -232,7 +230,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
         </RingCanvasErrorBoundary>}
       {calibration && fittedView?.ringId === ringId && <div className="pointer-events-none absolute inset-0 z-5 [--pdp-ease:var(--luminous-ease)] [--pdp-ink:var(--luminous-ocean)] [--pdp-paper:var(--luminous-porcelain)] [--pdp-fit-control-height:44px] [&>div[data-shown=true]]:pointer-events-auto [&_[role=status]>button]:pointer-events-auto">
         <OnHandStage name={name} calibration={calibration} mode={photoMode} source={fittedSource}
-          fullscreen={full} onDisplayed={ignorePhotoReport} />
+          fullscreen={full} />
       </div>}
     </div>
     <StudioPreviewCaption title={name} ready={ready && !photoMode} autoRotate={autoRotate} atelier={atelier} hideControls={Boolean(photoMode)}

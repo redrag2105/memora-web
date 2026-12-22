@@ -26,10 +26,11 @@ export function StudioNavigation({ current, values, locked, busy, onSelect }: {
 const statusLabels = { completed: "Completed", pending: "Pending", optional: "Optional", skipped: "Skipped", attention: "Needs attention" } as const;
 export type StudioStepStatus = keyof typeof statusLabels;
 
-export function StudioProgress<Step extends string>({ current, steps, values, statuses, variant, onSelect, disabled }: {
+export function StudioProgress<Step extends string>({ current, steps, values, statuses, variant, mobileLabels, onSelect, disabled }: {
   current?: Step; steps: readonly { id: Step; label: string }[]; values?: Partial<Record<Step, string>>;
   statuses?: Partial<Record<Step, StudioStepStatus>>;
   variant?: "immersive" | "workbench";
+  mobileLabels?: Partial<Record<Step, string>>;
   onSelect?: (id: Step) => void; disabled?: (id: Step) => boolean;
 }) {
   const nav = useRef<HTMLElement>(null);
@@ -133,6 +134,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
 
   const StudioProgressRow = onSelect ? "button" : "div";
   return <nav ref={nav} aria-label={variant ? "Original design journey" : "Configuration steps"} data-lenis-prevent data-progress-variant={variant}
+    data-compact-labels={mobileLabels ? "" : undefined}
     className="relative col-span-full min-w-0 overflow-x-auto border-b border-ring-primary/12 min-[1120px]:col-span-1 min-[1120px]:overflow-y-auto min-[1120px]:border-0 min-[1120px]:pt-[clamp(1rem,3.3dvh,3rem)]">
     <ol className={variant ? "relative flex w-max min-w-full min-[1120px]:w-full min-[1120px]:flex-col" : "flex w-max min-w-full min-[1120px]:w-full min-[1120px]:flex-col"}>
       {variant && <li aria-hidden className="pointer-events-none absolute inset-0"><span ref={marker} data-journey-marker /></li>}
@@ -159,7 +161,8 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
               {String(index + 1).padStart(2, "0")}
             </span>
             <span data-ruler-label className={`${statuses ? "flex items-center gap-2" : "block"} text-sm font-semibold min-[1120px]:font-serif min-[1120px]:text-[clamp(1.45rem,1.64vw,1.85rem)] min-[1120px]:leading-none min-[1120px]:font-normal`}>
-              {label}
+              {mobileLabels?.[id] ? <><span className="hidden min-[768px]:inline">{label}</span>
+                <span aria-hidden className="min-[768px]:hidden">{mobileLabels[id]}</span></> : label}
               {statuses && <span aria-hidden data-ruler-mark>
                 {statuses[id] === "completed" && <Check size={14} />}
                 {statuses[id] === "skipped" && <Minus size={14} />}

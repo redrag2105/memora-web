@@ -1,6 +1,7 @@
 import type { FittedRingProjection } from "@/components/3d/ring-thumbnail-image";
 import type { storefrontTemplateCodeSchema } from "@/lib/catalog/public-catalog";
 import type { DesignThumbnailScene } from "@/lib/catalog/design-thumbnail-scene";
+import type { GeometryFixture } from "@/lib/design-geometry/fixture-models";
 
 export type PhotoPlate = {
   source: string; skinMask: string; width: number; height: number;
@@ -76,9 +77,20 @@ function calibratePortrait(hand: OnHandCalibration, portrait: PortraitModel): On
   };
 }
 
-const onModelCalibrations = new Map(Object.values(presetFittings).map(({ hand }) => [hand, {
+// Bore measurements use the normalized fixture geometry. These are photo previews, not ring-size measurements.
+const fixtureFittings = {
+  band: calibrateOnHand("atelier-band-v1", .558, 1, 0),
+  sculptural: calibrateOnHand("atelier-sculptural-v1", .509, 1, -.037),
+} satisfies Record<GeometryFixture, OnHandCalibration>;
+
+const calibratedHands = [...Object.values(presetFittings).map(({ hand }) => hand), ...Object.values(fixtureFittings)];
+const onModelCalibrations = new Map(calibratedHands.map((hand) => [hand, {
   female: calibratePortrait(hand, "female"), male: calibratePortrait(hand, "male"),
 }]));
+
+export function getFixtureFittingCalibration(fixture?: GeometryFixture) {
+  return fixture ? fixtureFittings[fixture] : undefined;
+}
 
 export function supportsOnModel(calibration: OnHandCalibration) { return onModelCalibrations.has(calibration); }
 
@@ -94,7 +106,7 @@ export function getOnHandCalibration(templateId: string | undefined, modelUrl: s
   return fitting && fitting.modelUrl === modelUrl ? fitting.hand : undefined;
 }
 
-export function catalogFittingSource(calibration: OnHandCalibration | undefined, ready: boolean,
+export function calibratedFittingSource(calibration: OnHandCalibration | undefined, ready: boolean,
   modelUrl: string | undefined, metalColor: string, gemstones?: readonly DesignThumbnailScene["gemstones"][number][],
   anchors?: DesignThumbnailScene["anchors"]): DesignThumbnailScene | undefined {
   if (!calibration || !ready || !modelUrl) return;

@@ -1,7 +1,7 @@
 import type { AtelierCreativeState } from "./atelier-creative-state.ts";
 
 const form = /\b(wraparound|wrap[- ]?around|bypass|signet|open band|split band|tapered|asymmetri\w*|sculptural|geometric|organic|minimal(?:ist)?|undulating|sweeping|soft curves|bold expression|quiet elegance|natural forms|minimal geometry|rounded|angular|low profile|high profile|raised|layered|wave[- ]shaped|sculptural spikes|braided|twisted|continuous outline|flat face)\b/gi;
-const motif = /\b(koi fish|koi|fish|lotus|petals?|waves?|crescent moon|moon|leaves|leaf|shell|ribbon|flowers?|vine|dragon|snake|feather|eyes?)\b/gi;
+const motif = /\b(koi fish|koi|betta fish|goldfish|symbolic fish|fish|lotus|petals?|waves?|crescent moon|moon|leaves|leaf|shell|ribbon|flowers?|vine|dragon|snake|feather|eyes?)\b/gi;
 const metals = /\b(rose gold|yellow gold|white gold|platinum|silver|titanium)\b/gi;
 const stones = /\b(emeralds?|sapphires?|rub(?:y|ies)|diamonds?|moissanites?|amethysts?|pearls?|opals?|garnets?)\b/gi;
 const area = /\b(eye(?:s)?|shoulders?|crown|edge|tips?|band)\b/gi;
@@ -55,7 +55,9 @@ function localGuide(creative: AtelierCreativeState, exploratory: boolean, refine
   const changeNotes = refinement ? creative.messages.slice(refinement.from).map(({ text }) => text).join("\n") : notes;
   const shapeContext = [changeNotes, selectedDirection, translated(changeNotes, vietnameseShape)].join(" ");
   const describedForm = list(shapeContext, form);
-  const motifs = list(shapeContext, motif).filter((word) => !/^eyes?$/.test(word));
+  const foundMotifs = list(shapeContext, motif).filter((word) => !/^eyes?$/.test(word));
+  const namedFish = foundMotifs.some((word) => /^(?:koi(?: fish)?|betta fish|goldfish|symbolic fish)$/.test(word));
+  const motifs = namedFish ? foundMotifs.filter((word) => word !== "fish") : foundMotifs;
   const contours = [...new Set(explicitContours(changeNotes))].slice(-3);
   const references = [...new Map(creative.messages.flatMap(({ attachments }) =>
     (attachments ?? []).map((item) => [item.id, item] as const))).values()].slice(-3);
@@ -87,7 +89,8 @@ function localGuide(creative: AtelierCreativeState, exploratory: boolean, refine
   const preferenceText = `${notes}\n${translated(notes, vietnamesePreferences)}`;
   return {
     name: motifs.length ? `${humanize(motifs[0])} ring` : references.length ? "Reference-led ring" : "Original ring",
-    ready, hasIdea, question, prompt, references, novelMotif,
+    ready, hasIdea, question, prompt, references, novelMotif, motifs, describedForm,
+    motifUndecided: creative.preferences?.motif?.status === "undecided",
     privateNote: refinement ? changeNotes : creative.messages.at(-1)?.text,
     privateDirection: selectedDirection,
     preferences: {

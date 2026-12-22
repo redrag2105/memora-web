@@ -46,6 +46,19 @@ The before and after captures use Edge and an isolated fixture account. The orig
 - The [evidence archive](../../coverage/mf01-editorial-ruler/MEMORA-Studio-Editorial-Ruler.zip) includes entry and workbench before/after pairs at 1366×768 and 1920×1080, plus 1440p, 4K, mobile, short viewport, zoom and Vietnamese glyph captures. The checks used browser-rendered screens at the requested pixel dimensions. Physical projector output depends on the display and room light.
 - Focused ESLint and TypeScript passed.
 
+## Material, ring size and workbench scroll
+
+- Material reuses the yellow, rose and white ring photography from the Atelier. The finish controls keep their existing configuration state. Ring Size offers direct entry, ruler ticks, and step buttons. Measurements and validation use the existing MEMORA table. The customer can leave size open for assessment.
+- The workbench uses the space remaining below its header and ruler. Long panels scroll between their heading and actions. The model stage can shrink with the viewport. Narrow screens and very short landscape viewports retain vertical document scroll for their content. Bronze scrollbar styling is scoped to Original Design.
+- Edge verified the two panels at 1920×1080, 1366×768, 1440×600, 1024×768, 768×560, 390×844, 320×568 and 780×420 using the local fixture account and ring. At 1366×768 the document fell from 792 to 768 px, and at 1440×600 it fell from 704 to 600 px. The short desktop test confirmed that the panel scrolled while the document stayed at the top and Continue stayed visible.
+- Browser checks covered illustrated finish selection, the same mounted canvas across steps, keyboard ruler navigation, touch drag without moving the page, the size guide and focus return, unsupported sizes, direct entry followed by Continue, and saved size recovery after reload. Gemstones, Personalization, Review and Shape Study also fit the short desktop viewport. Focused ESLint and TypeScript passed. [Material](../../coverage/mf01-studio-panels/after-material-desktop.png) · [Ring Size](../../coverage/mf01-studio-panels/after-size-desktop.png) · [Mobile panel](../../coverage/mf01-studio-panels/after-size-390.png) · [Viewport measurements](../../coverage/mf01-studio-panels/after.json)
+
+## Original Design fitted views
+
+- The 3D View, On Hand and On Model selector replaces the persistent preview caption. The Material swatches carry their own selection indicator. The panel grew from about 403 to 471 px at 1366×768, with a slight shift of the desktop photograph toward the stage. Short screens retain the panel's internal scroll.
+- The Original workbench reuses the existing fitted-photo renderer, occlusion, photograph, portrait selector and skin-tone control. The two local shapes have separate normalized bore calibrations. The photo shows the selected metal and base shape. Custom gemstone placements remain visible in 3D. Arbitrary generated models need revision-compatible calibration before they can appear on a hand or model.
+- Edge rendered [On Hand](../../coverage/mf01-studio-fitting/hand-desktop.png), [On Model](../../coverage/mf01-studio-fitting/model-desktop.png) and [On Model on mobile](../../coverage/mf01-studio-fitting/model-mobile.png) with the local fixture account. Browser checks covered both shapes, a metal change, both portrait options, return to the mounted 3D canvas, gemstone placement and viewport fit. An intercepted generated-artifact response verified both unavailable fitting choices keep the 3D view. The existing intermittent RouteReveal hydration error also appeared in development and the workspace recovered. Focused ESLint and TypeScript passed.
+
 ## Remaining contracts
 
 | Gate | Dependency |
