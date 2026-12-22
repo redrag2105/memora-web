@@ -1,18 +1,20 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
-import { restorePageScroll, scrollToElement, scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
-import { ScrollTrigger } from "@/lib/gsap-setup";
-import { isProductDetailPath } from "@/lib/ui/storefront-navigation";
+import { restorePageScroll, scrollToElement, scrollToPageTop, stopPageScrollMotion } from "@/components/landing/lenis-scroll-bridge";
+import { requestScrollRefresh, ScrollTrigger } from "@/lib/gsap-setup";
+import { isProductDetailPath, storefrontScreenKey } from "@/lib/ui/storefront-navigation";
 
 type NavigationOptions = { replace?: boolean; scroll?: boolean; focusContent?: boolean; feedbackTimeout?: number;
   presentation?: { kind: "ivory-gateway"; finalFrame?: string } };
 type StorefrontPresentation = NonNullable<NavigationOptions["presentation"]> & { id: number; from: string; to: string };
 type ChapterAnchorHistory = { href: string; top: number; focusId?: string };
-type CollectionBrowsingHistory = Pick<ChapterAnchorHistory, "href" | "top">;
+type CollectionBrowsingHistory = ChapterAnchorHistory & { focusHref?: string };
 const collectionScene = "[data-collection-cabinet], [data-collection-salon]";
+const entrySnapshot = "memoraScrollEntry";
+type ScrollEntry = { id: string; href: string };
 const PendingNavigationContext = createContext<string | null>(null);
 const StorefrontPresentationContext = createContext<StorefrontPresentation | undefined>(undefined);
 const CollectionEntryContext = createContext<"document" | "intentional" | "restore" | "gateway">("document");
@@ -75,16 +77,21 @@ export function followLocalAnchor(url: URL, replace = false) {
 export function NavigationFeedbackProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const search = useSearchParams().toString();
+  const screen = storefrontScreenKey(pathname, search);
   const [destination, setDestination] = useState<{ from: string; to: string; search: string; feedbackTimeout?: number; presentation?: StorefrontPresentation } | null>(null);
   const presentationId = useRef(0);
   const [isPending, startTransition] = useTransition();
   const [restoredPath, setRestoredPath] = useState<string>();
-  const previousPath = useRef(pathname);
-  const historyPath = useRef<string>(undefined);
+  const previousScreen = useRef(screen);
+  const historyScreen = useRef<string>(undefined);
   const keepScroll = useRef<string>(undefined);
   const focusOnDeparture = useRef<string>(undefined);
-  const destinationAnchor = useRef<{ path: string; hash: string }>(undefined);
+  const skipAnchor = useRef<string>(undefined);
+  const placedAnchor = useRef<string>(undefined);
   const collectionRestore = useRef<CollectionBrowsingHistory>(undefined);
+  const entry = useRef<ScrollEntry>(undefined);
+  const positions = useRef(new Map<string, ChapterAnchorHistory>());
   const blocker = useRef<LeaveBlocker | null>(null);
   const register = useCallback((guard: LeaveBlocker) => {
     blocker.current = guard;
@@ -99,19 +106,44 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
 
   // The layout effect runs after the destination or its skeleton replaces Home in the DOM.
   useLayoutEffect(() => {
-    const previous = previousPath.current;
-    previousPath.current = pathname;
-    if (previous !== pathname) {
-      if (historyPath.current !== pathname && keepScroll.current !== pathname && !window.location.hash) {
+    const previous = previousScreen.current;
+    previousScreen.current = screen;
+    const url = new URL(window.location.href);
+    const keep = keepScroll.current === url.pathname + url.search + url.hash;
+    if (previous !== screen) {
+      stopPageScrollMotion();
+      if (historyScreen.current !== screen && !keep && !url.hash) {
         scrollToPageTop();
         // A refresh may still hold the departing chapter's scroll position.
-        ScrollTrigger.clearScrollMemory();
+        ScrollTrigger.clearScrollMemory(window.history.scrollRestoration);
         ScrollTrigger.update();
       }
-      historyPath.current = undefined;
-      keepScroll.current = undefined;
+      historyScreen.current = undefined;
+      requestScrollRefresh();
     }
-  }, [pathname]);
+    skipAnchor.current = keep ? url.href : undefined;
+    keepScroll.current = undefined;
+    const existing = history.state?.[entrySnapshot] as ScrollEntry | undefined;
+    const next = existing?.href === url.href ? existing : { id: crypto.randomUUID(), href: url.href };
+    entry.current = next;
+    if (next !== existing) history.replaceState({ ...history.state, [entrySnapshot]: next }, "");
+    if (!positions.current.has(next.id)) positions.current.set(next.id, { href: next.href, top: window.scrollY });
+    if (positions.current.size > 80) {
+      const oldest = positions.current.keys().next().value;
+      if (oldest) positions.current.delete(oldest);
+    }
+  }, [pathname, screen, search]);
+
+  useEffect(() => {
+    const record = () => {
+      const current = entry.current;
+      if (current?.href === location.href && !collectionRestore.current) {
+        positions.current.set(current.id, { href: current.href, top: window.scrollY });
+      }
+    };
+    window.addEventListener("scroll", record, { passive: true });
+    return () => window.removeEventListener("scroll", record);
+  }, []);
 
   useEffect(() => {
     const snapshot = collectionRestore.current;
@@ -127,13 +159,19 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
     function restore(allowClamp = false) {
       if (!snapshot || collectionRestore.current !== snapshot || snapshot.href !== location.href) { clear(); return; }
       const available = document.documentElement.scrollHeight - window.innerHeight;
-      if (!document.querySelector(collectionScene)) {
-        if (allowClamp) clear();
+      const content = document.querySelector("[data-route-content]");
+      const loading = content?.querySelector("[data-route-loading], [data-catalog-loading], [data-loading-region]");
+      if (loading && !allowClamp) {
         return;
       }
       if (!allowClamp && available < snapshot.top - 1) return;
       collectionRestore.current = undefined;
       restorePageScroll(Math.min(snapshot.top, Math.max(0, available)));
+      const focus = snapshot.focusId && document.getElementById(snapshot.focusId) ||
+        snapshot.focusHref && Array.from(document.querySelector(collectionScene)?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? [])
+          .find((link) => link.href === snapshot.focusHref);
+      if (focus instanceof HTMLElement) focus.focus({ preventScroll: true });
+      requestScrollRefresh();
       clear();
     }
     function queue() {
@@ -144,46 +182,60 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
     if (content) observer.observe(content);
     queue();
     return clear;
-  }, [pathname, restoredPath]);
+  }, [pathname, restoredPath, screen]);
 
   useEffect(() => {
-    if (!focusOnDeparture.current || focusOnDeparture.current === pathname) return;
+    if (!focusOnDeparture.current || focusOnDeparture.current === screen) return;
     focusOnDeparture.current = undefined;
     const frame = requestAnimationFrame(() => document.getElementById("storefront-content")?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
-  }, [pathname]);
+  }, [screen]);
 
-  useEffect(() => {
-    const queued = destinationAnchor.current;
-    if (!queued || queued.path !== pathname) return;
+  useLayoutEffect(() => {
+    const { href, hash } = location;
+    const anchor = pathname + hash;
+    if (!hash) { placedAnchor.current = undefined; return; }
+    if (skipAnchor.current === href || collectionRestore.current?.href === href) {
+      placedAnchor.current = anchor;
+      return;
+    }
+    if (placedAnchor.current === anchor) return;
+    const content = document.getElementById("storefront-content");
+    if (!content) return;
     function revealAnchor() {
-      const target = queued && anchorTarget(queued.hash);
-      if (!target || location.hash !== queued.hash) return;
-      destinationAnchor.current = undefined;
+      if (location.href !== href) { observer.disconnect(); return; }
+      const target = anchorTarget(hash);
+      if (!target) return;
+      placedAnchor.current = anchor;
       observer.disconnect();
-      scrollToAnchor(target);
+      const offset = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+      restorePageScroll(target.getBoundingClientRect().top + window.scrollY - offset);
+      requestScrollRefresh();
     }
     const observer = new MutationObserver(revealAnchor);
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(content, { childList: true, subtree: true });
     const frame = requestAnimationFrame(revealAnchor);
-    const timeout = window.setTimeout(() => observer.disconnect(), 6_000);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); window.clearTimeout(timeout); };
-  }, [pathname]);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [pathname, search]);
 
   useEffect(() => {
     let frame = 0;
     const restoreHistory = (event: PopStateEvent) => {
-      const samePage = location.pathname === previousPath.current;
-      historyPath.current = samePage ? undefined : location.pathname;
+      const entry = storefrontScreenKey(location.pathname, location.search);
+      const samePage = entry === previousScreen.current;
+      historyScreen.current = samePage ? undefined : entry;
       if (!samePage) setRestoredPath(location.pathname);
       setDestination(null);
       focusOnDeparture.current = undefined;
-      destinationAnchor.current = undefined;
+      keepScroll.current = undefined;
+      stopPageScrollMotion();
       cancelAnimationFrame(frame);
       const href = location.href;
-      const state = event.state as { anthologyAnchor?: ChapterAnchorHistory; collectionBrowsing?: CollectionBrowsingHistory } | null;
+      const state = event.state as { anthologyAnchor?: ChapterAnchorHistory; collectionBrowsing?: CollectionBrowsingHistory; memoraScrollEntry?: ScrollEntry } | null;
       const browsing = state?.collectionBrowsing;
-      collectionRestore.current = browsing?.href === href && Number.isFinite(browsing.top) ? browsing : undefined;
+      const known = state?.memoraScrollEntry?.href === href && positions.current.get(state.memoraScrollEntry.id);
+      collectionRestore.current = browsing?.href === href && Number.isFinite(browsing.top) ? browsing
+        : !samePage && known && known.href === href ? known : undefined;
       if (!samePage) return;
       const snapshot = state?.anthologyAnchor;
       const target = anchorTarget(location.hash);
@@ -205,7 +257,11 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
           !(event.target instanceof Element)) return;
       const link = event.target.closest<HTMLAnchorElement>("a[href]");
       if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
-      if (followLocalAnchor(new URL(link.href), link.hasAttribute("data-anchor-replace"))) event.preventDefault();
+      const url = new URL(link.href);
+      if (followLocalAnchor(url, link.hasAttribute("data-anchor-replace"))) {
+        placedAnchor.current = url.pathname + url.hash;
+        event.preventDefault();
+      }
     };
     document.addEventListener("click", clickAnchor);
     window.addEventListener("popstate", restoreHistory);
@@ -218,27 +274,33 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
 
   const navigate = useCallback((href: string, { replace, scroll, focusContent, feedbackTimeout, presentation }: NavigationOptions = {}) => {
     const openDestination = () => {
-      const { pathname: to, search, hash } = new URL(href, window.location.href);
+      const url = new URL(href, window.location.href);
+      const { pathname: to, search, hash } = url;
+      if (scroll !== false && followLocalAnchor(url, replace)) { placedAnchor.current = to + hash; return; }
+      stopPageScrollMotion();
+      const leaving = entry.current;
+      if (leaving?.href === location.href) positions.current.set(leaving.id, { href: leaving.href, top: window.scrollY });
       if (to !== pathname) {
         setRestoredPath(undefined);
         collectionRestore.current = undefined;
         if (!replace && document.querySelector(collectionScene)) {
-          const snapshot: CollectionBrowsingHistory = { href: location.href, top: window.scrollY };
+          const active = document.activeElement;
+          const snapshot: CollectionBrowsingHistory = { href: location.href, top: window.scrollY,
+            focusId: active?.id || undefined, focusHref: active instanceof HTMLAnchorElement ? active.href : undefined };
           history.replaceState({ ...history.state, collectionBrowsing: snapshot }, "");
         }
       }
-      destinationAnchor.current = hash && scroll !== false ? { path: to, hash } : undefined;
-      keepScroll.current = scroll === false ? to : undefined;
-      focusOnDeparture.current = focusContent && to !== pathname ? pathname : undefined;
+      keepScroll.current = scroll === false ? to + search + hash : undefined;
+      focusOnDeparture.current = focusContent && storefrontScreenKey(to, search) !== screen ? screen : undefined;
       setDestination(to === pathname ? null : { from: pathname, to, search, feedbackTimeout,
         presentation: presentation && { ...presentation, from: pathname, to, id: ++presentationId.current } });
       startTransition(() => {
-        if (replace) router.replace(href, { scroll: hash ? false : scroll });
-        else router.push(href, { scroll: hash ? false : scroll });
+        if (replace) router.replace(href, { scroll: false });
+        else router.push(href, { scroll: false });
       });
     };
     if (!blocker.current?.(href, openDestination)) openDestination();
-  }, [pathname, router]);
+  }, [pathname, router, screen]);
 
   const arriving = destination?.to === pathname ? destination : null;
   const collectionEntry = restoredPath === pathname ? "restore"

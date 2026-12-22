@@ -140,10 +140,13 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
 
   const mm = scale && sameGeometry(scale.revision, revision) && scale.calibrationId.trim() ? scale.mmPerModelUnit : undefined;
   return <group>
-    {placements.filter((placement) => sameGeometry(placement.revision, revision)).map((placement) =>
-      <GemPreview key={placement.id} placement={placement} mm={mm} metalColor={metalColor} />)}
+    <PlacedGemstones placements={placements.filter((placement) => sameGeometry(placement.revision, revision))} mm={mm} metalColor={metalColor} />
     {visibleGhost.map((placement) => <GemPreview key={`preview-${placement.id}`} placement={placement} mm={mm} metalColor={metalColor} ghost />)}
   </group>;
+}
+
+export function PlacedGemstones({ placements, metalColor, mm }: { placements: readonly CustomPlacement[]; metalColor: string; mm?: number }) {
+  return placements.map((placement) => <GemPreview key={placement.id} placement={placement} mm={mm} metalColor={metalColor} />);
 }
 
 function GemPreview({ placement, mm, ghost, metalColor }: { placement: CustomPlacement; mm?: number; ghost?: boolean; metalColor: string }) {

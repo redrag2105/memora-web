@@ -1,0 +1,56 @@
+# MEMORA Seamless Experience
+
+## Implementation and cause
+
+| Phase | Files | Cause and change |
+| --- | --- | --- |
+| S1 document entry | `app/layout.tsx`, `components/shared/marketing-scroll-provider.tsx` | Home had two restoration paths. The head bootstrap now handles normal reloads before hydration. Reloads on inner pages respect explicit anchors. Reloading Home still clears its chapter hash and starts at the campaign. Ordinary document entry and cross-document history retain native browser behavior. |
+| S1 client history | `components/page-transition-layer.tsx`, `components/ui/storefront-link.tsx`, `lib/ui/storefront-navigation.ts` | Pathname alone missed same-path screens and native history could reuse an unrelated scroll position. The shared navigation provider distinguishes route and semantic query changes from local changes. It keeps bounded, per-entry position snapshots in the tab, retains native restoration when an entry is unknown, and restores the Collection link's focus by ID or matching URL. Snapshot use is gated by the destination URL and intended history entry. |
+| S1 motion and anchors | `components/landing/lenis-scroll-bridge.ts`, `components/collection/anthology/anthology-motion.tsx` | The route owner cancels pending anchor and wheel motion, then refreshes existing ScrollTrigger measurements. Collection deep links use the shared anchor observer. Lenis still uses the existing route policy and a single GSAP ticker. The storefront content reveal, navbar score, gateway handoff and dialog lock implementation were retained. |
+| S1 checkout screens | `components/cart/cart-place-order.tsx`, `components/cart/checkout-complete.tsx` | Review and confirmation reset through the same scroll bridge. Validation and return-to-edit still focus their own fields. |
+| S2 viewer sizing | `components/collection/product/use-preset-media-fit.ts`, `components/collection/product/preset-product.module.css` | The actual ticket height previously changed the stage height. The fit budget now reserves space for the ticket. Actual measurements only position the sticky sections. Short viewports keep native page scrolling. The observer only writes changed measurements. |
+| S2 quote and product identity | `app/(marketing)/collection/[id]/[productId]/page.tsx`, `components/collection/product/product-detail-page.tsx`, `components/ui/lunar-ticket.tsx`, `components/ui/lunar-ticket.module.css` | The key now identifies only the product and URL presets remain readable when the viewer persists. One Lunar figure layout holds the current or explicitly previous visual estimate. The pending or failed state keeps the actions and figure slots in place. The exact quote key, expiry, amounts and purchase revalidation still come from the existing service. |
+| S3 continuous rendering | `components/cart/use-rendered-ring-image.ts`, `components/collection/product/preset-configured-image.tsx`, `components/collection/product/preset-product-media.tsx`, `components/collection/public-ring-canvas.tsx` | A compatible capture keeps its decoded frame while the next result is queued and decoded. Gallery capture prioritizes the selected angle, then idle work for the requested thumbnail. Cart callers retain their existing no-retention default. The shared Canvas retains the current view and only rebuilds gemstone slots whose visible input or footprint category changes. The calibrated On Hand and On Model compositor still uses the existing assets. |
+
+## Scroll intent
+
+| Intent | Document | Local and focus behavior |
+| --- | --- | --- |
+| Fresh URL, login or legacy destination | Top, or the explicit hash when present | The shared anchor observer waits for a delayed target in the committed route. |
+| Reload | Top. Inner-page explicit anchors take precedence, while Home keeps its campaign policy. | Query parameters are preserved. A reload never consumes the client history snapshot. |
+| Client navigation | A new pathname or semantic screen starts at the top. Existing links can explicitly preserve scroll. | The destination or its loading shell commits before the shared bridge places scroll. |
+| Back, Forward and bfcache | A known client entry restores its own position. Native restoration covers unknown and cross-document entries. | The Collection link restores focus with `preventScroll`. The existing chapter snapshot handles interrupted anthology anchor motion. |
+| Local query or interaction | Existing position | Configuration, gallery filters, controls and look preferences retain their own state. |
+| Validation | Field reveal where required | Programmatic focus is intentionally tied to the error or field. |
+
+## Route coverage inventory
+
+Each row lists distinct page entries from the checked-out App Router. A route with an account-only or write-producing state requires an appropriate authorization fixture for verification. Browser evidence records tested public entry, redirect or guest states separately from authenticated flows.
+
+| Page entries | Semantic states and placement |
+| --- | --- |
+| `/`, `/about`, `/blog`, `/sizing` | Home section hashes, editorial pages, blog filters and sizing scale. Blog filters and sizing scale are local. |
+| `/collection`, `/collection/[id]`, `/collection/[id]/[productId]` | Gateway and Cabinet, Salon and chapter anchors, distinct products, local material/stone/size/personalization and Lunar pricing, media modes, gallery rail and fullscreen. |
+| `/collection/catalog`, `/collection/guest-cart`, `/product/[productId]` | Legacy redirects preserve their existing parameter handling and land on the destination. |
+| `/design`, `/design/new`, `/design/new/[designId]`, `/design/[productId]`, `/design/custom/[productId]`, `/design/edit/[draftId]`, `/design/shared` | Entry, new ID redirect, Original shape dialogue and review, Preset configuration, authorized custom or saved drafts, shared code. Ruler steps and shape panels manage their own local scroll and focus. |
+| `/cart`, `/checkout` | Bag selection, guest or account checkout, details, review, deposit, resumed checkout and confirmation. Internal stage resets are explicit. Deposit order, scope and the full set of selected ring IDs identify a new screen. |
+| `/order-status`, `/orders/[orderId]`, `/orders/[orderId]/delivery`, `/orders/[orderId]/personalize` | Order gallery, guest/account access, active order, delivery and personalization version or editor step. Filters do not reset the document. |
+| `/profile`, `/profile/guest-orders`, `/account`, `/account/orders` | Profile section, sign-in and return destination, guest ownership sync and legacy account redirects. |
+| `/account/claims`, `/account/memory`, `/memory/invitation` | Claim identity, filters, memory dashboard/editor and access invitation. Template selection and editor-local updates stay local. |
+| `/consultation`, `/consultation/guest`, `/account/consultation`, `/experts` | Guest or account view, conversation list, messages, and legacy aliases. Existing follow-latest logic checks proximity to the bottom. |
+| `/privacy/biometrics`, `/privacy/requests`, `/auth/error`, `/forgot-password`, `/account/reset-password` | Public policy, rights requests, sign-in error and password recovery. Form steps and validation keep their own focus. |
+| `/demo`, `/demo/webar`, `/qa/geometry` | Demo access, opt-in camera and QA workspace. |
+
+The inventory also includes the root error and not-found states, the marketing loading boundary, and dedicated loading for Salon, Product Detail, checkout, cart, profile, consultation, claims, Memory, order gallery, personalization, and the four Studio routes with local loading boundaries. Non-page handlers included in the navigation review are `/auth/callback`, `/reset-password` and `/memory/redeem`. WebAR targets and geometry fixtures are support responses, with distinct demo and QA routes.
+
+## Verification
+
+- [Edge navigation measurements](../../coverage/seamless-experience/navigation.json) cover About and Salon reload, Salon keyboard navigation into Product Detail, Back with restored position and focus, Forward, and Home's chapter-reload precedence at 1440×900 and 390×844. [Desktop recording](../../coverage/seamless-experience/navigation-1440.webm) · [Mobile recording](../../coverage/seamless-experience/navigation-390.webm)
+- Firefox at 1366×768 and WebKit at 320×768 verified About reload after hydration, removal of stale scroll metadata, and the explicit Salon anchor on direct entry and reload. [Browser results](../../coverage/seamless-experience/responsive-dev.json)
+- The same Bar preset and delayed quote fixture at 1440×960 kept one document navigation, one GLB request, one Canvas and the same purchase ticket across ten finish changes. Before, the sampled stage and ticket measured 399 and 307 px. After, they measured 398 and 343 px, with the status row reserving 36 px. The final run kept the stage, ticket, document position and purchase action position fixed through material, size, gemstone and engraving updates, including a 503 quote response. During the preceding run, the engraving caption added 36 px below the stage. It now uses the in-view caption and shares the existing fit note in photo mode. The cumulative sum of observed layout-shift entries in the rapid finish sequence was approximately 0.099 before and 0.040 after. This diagnostic includes click-initiated shifts and is distinct from a Lighthouse CLS score. [Before](../../coverage/seamless-experience/product-before.json) · [After](../../coverage/seamless-experience/product-final.json) · [Recording](../../coverage/seamless-experience/product-interactions.webm)
+- Browser evidence also records an obsolete quote fetch being aborted and an existing configured image remaining visible until its replacement decoded. These stress cases used intercepted quote timings and a local copy of the published GLB. Direct camera matrix measurements remain outstanding.
+- On the Bar preset, Edge displayed 3D, On Hand and On Model at 1920×1080, 1366×768, 390×844 and 320×568. At each size the stage height was consistent across the three modes, the document had no horizontal overflow, and the same Canvas returned from photo mode. The first attempt reached the stage but did not load the Canvas within the allotted time. [Mode measurements](../../coverage/seamless-experience/pdp-modes.json) · [Mobile portrait](../../coverage/seamless-experience/pdp-portrait-390.png)
+- The Node suite passed 669 tests, including the semantic navigation regression case. [Unit test output](../../coverage/seamless-experience/unit.log)
+- Focused ESLint passed. The final Webpack build passed TypeScript and generated all 106 build routes with exit code 0. [Build output](../../coverage/seamless-experience/build-final.log)
+
+The full purchase matrix requires authorized accounts, guest sessions, payment callbacks and certified stone fixtures. The catalog and estimate checks establish frontend behavior with the recorded inputs. The final Bar run needed two retries before the live catalog rendered the product. The production configuration rejects the local loopback account origin during startup, so production runtime verification requires the approved deployment environment. The checked-in deployment validator remains active.

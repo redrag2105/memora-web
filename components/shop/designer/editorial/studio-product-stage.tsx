@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Box, Maximize2, Minimize2 } from "lucide-react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
@@ -9,6 +9,7 @@ import type { StudioViewCommand } from "@/components/collection/public-ring-canv
 import type { EngravingPreviewResult } from "@/components/3d/studio-engraving";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { buttonVariants } from "@/components/ui/button";
+import { PreviewModeSwitcher, previewToolAction } from "@/components/ui/preview-tools";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { metalPreviewColor, presetMetalPreviewColor } from "@/lib/catalog/ring-model-options";
 import type { GemstonePreview, GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
@@ -18,9 +19,10 @@ import { needsStudioAsset, studioModelResource, type StudioModelAsset } from "@/
 import { motionTiming, reducedMotionQuery } from "@/lib/motion";
 import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
-import { StudioPreviewCaption, studioCanvas, studioStage, studioViewerButton } from "./studio-layout";
+import { StudioPreviewCaption, StudioPreviewToolbar, studioCanvas, studioStage } from "./studio-layout";
 import { previewCanvas, previewFrame } from "../atelier-shell";
 import { calibratedFittingSource, getOnHandCalibration, supportsOnModel } from "@/components/collection/product/on-hand-calibration";
+import { warmFittingPlate } from "@/components/collection/product/on-hand-skin";
 import type { FittedPhotoMode } from "@/components/collection/product/on-hand-stage";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { cn } from "@/lib/utils";
@@ -69,6 +71,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const [autoRotate, setAutoRotate] = useState(false);
   const [command, setCommand] = useState<StudioViewCommand>();
   const [fittedView, setFittedView] = useState<{ ringId: string; mode: FittedPhotoMode }>();
+  const [photoToolbar, setPhotoToolbar] = useState<HTMLDivElement | null>(null);
   const [full, setFull] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
   const frame = useRef<HTMLElement>(null);
@@ -83,6 +86,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const fittedSource = useMemo(() => calibratedFittingSource(calibration, Boolean(fitting), modelUrl, metalColor, gemstones, gemstoneAnchorMetadata),
     [fitting, calibration, modelUrl, metalColor, gemstones, gemstoneAnchorMetadata]);
   const photoMode = fittedSource && fittedView?.ringId === ringId ? fittedView.mode : null;
+  const hasPortrait = Boolean(calibration && supportsOnModel(calibration));
   const inspectionEntry = engravingFocus?.split(":")[0];
   const lastInspection = useRef<string>(undefined);
   useEffect(() => {
@@ -177,20 +181,14 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   return <figure ref={frame} id="studio-3d-preview" aria-label={`${atelier ? "Design Canvas" : "3D product stage"} for ${name}`} data-preview-diagnostics={debug}
     data-preview-ready={atelier ? Boolean(ready) : undefined}
     data-engraving-diagnostic={process.env.NODE_ENV === "development" && engravingStatus?.status === "unavailable" ? engravingStatus.reason : undefined}
-    className={atelier ? cn(previewFrame, "flex flex-col fullscreen:h-dvh fullscreen:w-full fullscreen:rounded-none") : studioStage}>
+    className={atelier ? cn(previewFrame, styles.lensExhibition, "flex flex-col fullscreen:h-dvh fullscreen:w-full fullscreen:rounded-none") : studioStage}>
       {atelier && <div className="relative z-10 flex shrink-0 items-center justify-between gap-1 px-2 pt-2 sm:px-3 sm:pt-3">
-        <div role="group" aria-label="Preview modes" className="flex min-w-0 flex-wrap gap-0.5 rounded-full border border-ring-primary/12 bg-white/65 p-0.5">
-          <button type="button" className={studioViewerButton} aria-pressed={!photoMode} onClick={() => setFittedView(undefined)}>
-            <Box size={13} className="hidden min-[390px]:block" aria-hidden /> 3D View
-          </button>
-          {(["hand", "model"] as const).map((mode) => {
-            const available = fittedSource && calibration && (mode === "hand" || supportsOnModel(calibration));
-            return <button key={mode} type="button" className={studioViewerButton} aria-pressed={photoMode === mode}
-              disabled={!available} aria-describedby={available ? undefined : "atelier-fitting-state"}
-              onClick={() => setFittedView({ ringId, mode })}>{mode === "hand" ? "On Hand" : "On Model"}</button>;
-          })}
-        </div>
-        {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(studioViewerButton, "min-w-11 shrink-0 justify-center border border-ring-primary/14 bg-white/60")}
+        <PreviewModeSwitcher value={photoMode ?? "3d"}
+          onWarm={fittedSource ? warmFittingPlate : undefined}
+          disabled={(mode) => mode !== "3d" && (!fittedSource || mode === "model" && !hasPortrait)}
+          description={!fittedSource || !hasPortrait ? "atelier-fitting-state" : undefined}
+          onSelect={(mode) => setFittedView(mode === "3d" ? undefined : { ringId, mode })} />
+        {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(previewToolAction, "shrink-0")}
           aria-label={full ? "Exit fullscreen" : "Fullscreen"} onClick={toggleFullscreen}>
           {full ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
         </button>}
@@ -228,19 +226,20 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
           </div>
           {!ready && <ModelPreviewSkeleton />}
         </RingCanvasErrorBoundary>}
-      {calibration && fittedView?.ringId === ringId && <div className="pointer-events-none absolute inset-0 z-5 [--pdp-ease:var(--luminous-ease)] [--pdp-ink:var(--luminous-ocean)] [--pdp-paper:var(--luminous-porcelain)] [--pdp-fit-control-height:44px] [&>div[data-shown=true]]:pointer-events-auto [&_[role=status]>button]:pointer-events-auto">
-        <OnHandStage name={name} calibration={calibration} mode={photoMode} source={fittedSource}
-          fullscreen={full} />
+      {calibration && <div className="pointer-events-none absolute inset-0 z-5 [--pdp-ease:var(--luminous-ease)] [--pdp-ink:var(--luminous-ocean)]">
+        <OnHandStage key={ringId} name={name} calibration={calibration} mode={photoMode} source={fittedSource}
+          fullscreen={full} studioToolbar={photoToolbar} fitNote={engraving ? "Visual fit · Engraving in 3D View" : "Visual fit preview"} />
       </div>}
     </div>
-    <StudioPreviewCaption title={name} ready={ready && !photoMode} autoRotate={autoRotate} atelier={atelier} hideControls={Boolean(photoMode)}
-      onView={(action) => setCommand({ action })} onOrbit={() => setAutoRotate((value) => !value)} sectionHeading={sectionHeading}>
-      {atelier && ready && !photoMode && <span className="block">{material ? "Configured catalog preview" : "Original preset"}</span>}
-      {photoMode ? engraving ? "Illustrative fitting · Engraving is shown in 3D View" : "Illustrative fitting" : engravingAnchor === null ? "Base ring preview" : hint}
-      {atelier && (!fittedSource || !calibration || !supportsOnModel(calibration)) && <span id="atelier-fitting-state" className="block">
+    {atelier ? <StudioPreviewToolbar photo={Boolean(photoMode)} photoToolbar={setPhotoToolbar} ready={ready} orbiting={autoRotate}
+      onZoom={(action) => setCommand({ action })} onOrbit={() => setAutoRotate((value) => !value)} hint={engravingAnchor === null ? "Base ring preview" : hint}>
+      {(!fittedSource || !hasPortrait) && <p id="atelier-fitting-state" className="text-center text-xs">
         {fittedSource ? "On Model is unavailable for this ring." : "Fitting preview unavailable for this configuration."}
         {!calibration && productHref?.startsWith("/collection/") && <> <Link href={productHref} className="underline">View product</Link></>}
-      </span>}
-    </StudioPreviewCaption>
+      </p>}
+    </StudioPreviewToolbar> : <StudioPreviewCaption title={name} ready={ready} autoRotate={autoRotate}
+      onView={(action) => setCommand({ action })} onOrbit={() => setAutoRotate((value) => !value)} sectionHeading={sectionHeading}>
+      {engravingAnchor === null ? "Base ring preview" : hint}
+    </StudioPreviewCaption>}
   </figure>;
 });

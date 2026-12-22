@@ -3,7 +3,7 @@
 import { ArrowUpRight, AudioLines, ChevronRight, CircleAlert, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Sparkles, Truck } from "lucide-react";
 import { Collapsible } from "radix-ui";
 import { toast } from "sonner";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
@@ -103,6 +103,9 @@ function readConfiguration(catalog: PresetCatalog, search: URLSearchParams,
   };
 }
 
+const configurationParams = ["variant", "material", "size", "stones", "package", "memory", "review", "handoff"];
+const configurationSearch = (search: URLSearchParams) => JSON.stringify(configurationParams.map((key) => search.get(key)));
+
 function StoneChoice({ position, variantId, templateId, stone, stones, slotType, multiple, quotedFee, issue, onChoose }: {
   position: StudioGemstonePosition; variantId: string; templateId: string; stone?: GemstoneChoice; stones: GemstoneChoice[];
   slotType?: string; multiple: boolean; quotedFee?: number; issue?: string;
@@ -181,6 +184,14 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   }, []);
   const id = `preset-${product.id}`;
   const [configuration, setConfiguration] = useState(() => readConfiguration(catalog, search, preferredMaterial));
+  const selectedSearch = configurationSearch(search);
+  const lastConfigurationSearch = useRef(selectedSearch);
+  const syncUrlConfiguration = useEffectEvent(() => {
+    if (selectedSearch === lastConfigurationSearch.current || selectedSearch !== configurationSearch(new URLSearchParams(location.search))) return;
+    lastConfigurationSearch.current = selectedSearch;
+    setConfiguration(readConfiguration(catalog, search, preferredMaterial));
+  });
+  useEffect(() => { syncUrlConfiguration(); }, [selectedSearch]);
   const editingCheckout = search.has(presetCheckoutDraftParam);
   const demo = Boolean(signatureDemo && !editingCheckout && !search.has("handoff"));
   const initialDemo = useMemo(() => {
@@ -349,7 +360,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     nextFee !== undefined ? lastQuote.total - lastQuote.fee + nextFee : undefined;
   const visiblePrice = confirmed?.estimatedTotal ?? provisional ?? lastQuote?.total;
   const deposit = confirmed && sizeValid && pack === "NONE" ? estimateFirstDeposit({ finalTotal: confirmed.estimatedTotal }) : undefined;
-  const lunarPrice = lunarPreviewPrice(lunarTicket, confirmed?.estimatedTotal);
+  const lunarPrice = lunarPreviewPrice(lunarTicket, visiblePrice);
   const demoEstimate = simulatedPurchase ? signatureDemoEstimate(demoState).total : undefined;
   const demoLunarPrice = lunarPreviewPrice(lunarTicket, demoEstimate);
   const priceCaption = confirmed ? (sizeValid ? "Estimated total" : `Reference estimate · Size ${quoteSize}`)
@@ -422,12 +433,14 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
       stones: next.stones, package: next.package, memory: next.memoryEnabled,
       review: { package: next.packageUnverified, stones: next.stonesUnverified, variant: next.variantUnverified,
         size: next.sizeUnverified, certificates: next.certificateReviews } });
-    for (const name of ["variant", "material", "size", "stones", "package", "memory", "review"]) {
+    for (const name of configurationParams) {
+      if (name === "handoff") continue;
       if ((name === "package" && next.packageUnverified && !next.package) || (name === "stones" && next.stonesUnverified && !next.stones.length)) continue;
       const value = parameters.get(name);
       if (value) url.searchParams.set(name, value); else url.searchParams.delete(name);
     }
     if (url.href !== location.href) {
+      lastConfigurationSearch.current = configurationSearch(url.searchParams);
       history.replaceState(null, "", url);
     }
   }
@@ -721,22 +734,22 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
           figures={demoLunarPrice ? <LunarPreviewFigures price={demoLunarPrice} showDeposit={sizeValid} simulated /> : undefined}
           configurationReady={!materialBlocked && sizeValid && !stoneIssue && liveCatalog.standardStones !== undefined}
           onReview={() => { if (blockedField && blockedField !== `${id}-package`) document.getElementById(blockedField)?.focus(); }} /> : <>
-        {lunarPrice ? <LunarPreviewFigures price={lunarPrice} showDeposit={deposit !== undefined}
-          referenceSize={!sizeValid && quoteSize ? quoteSize : undefined} /> : <div className={styles.purchaseFigures}>
+        {lunarTicket === "preview" ? <LunarPreviewFigures price={lunarPrice} showDeposit={deposit !== undefined} reserve
+          caption={!confirmed ? priceCaption : undefined} referenceSize={!sizeValid && quoteSize ? quoteSize : undefined} /> : <div className={styles.purchaseFigures}>
           <div className={styles.price}>
             <span>{priceCaption}</span>
             <strong data-previous={!confirmed || undefined}>{lunarTicket && visiblePrice !== undefined
               ? <>{formatVND(visiblePrice).replace(/\s*₫$/u, "")} <small>₫</small></>
               : visiblePrice !== undefined ? formatVND(visiblePrice) : "—"}</strong>
           </div>
-          {deposit !== undefined && <div className={styles.deposit}>
-            <span>Estimated first deposit</span><strong>{formatVND(deposit)}</strong>
-          </div>}
+          <div className={styles.deposit} aria-hidden={deposit === undefined || undefined}>
+            {deposit === undefined ? null : <><span>Estimated first deposit</span><strong>{formatVND(deposit)}</strong></>}
+          </div>
         </div>}
-        {variant && pack && <p className={styles.purchaseSelection}>{[material?.name,
-          sizeValid ? `Size ${size}` : undefined, ...gemstonePreviews.map(({ name }) => name), engraving[pack].label].filter(Boolean).join(" · ")}</p>}
-        {purchaseHint && <p className={styles.purchaseHint}>{purchaseHint}</p>}
-        <div className={styles.priceStatus} data-note={Boolean(pricingMessage || accountUnavailable) || undefined}>
+        <p className={styles.purchaseSelection}>{variant && pack ? [material?.name,
+          sizeValid ? `Size ${size}` : undefined, ...gemstonePreviews.map(({ name }) => name), engraving[pack].label].filter(Boolean).join(" · ") : null}</p>
+        <p className={styles.purchaseHint}>{purchaseHint}</p>
+        <div className={styles.priceStatus}>
           <span role="status" aria-atomic="true">
             {checkingPrice && <LoaderCircle size={13} className="motion-safe:animate-spin" aria-hidden />}
             {pricingMessage}
@@ -805,7 +818,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
       </ul>
     </section>
     {!editingCheckout && <MobilePurchaseJump ticket={ticketRef} total={simulatedPurchase ? demoLunarPrice?.total ?? demoEstimate : lunarPrice?.total ?? visiblePrice}
-      caption={simulatedPurchase ? "Simulated estimate" : lunarPrice ? "Lunar preview total" : priceCaption}
+      caption={simulatedPurchase ? "Simulated estimate" : confirmed && lunarPrice ? "Lunar preview total" : priceCaption}
       paused={atelier.active || editingSize || consultationOpen || (memoryOpen && memoryEligible)} />}
     <ProductDetailNotes catalogPhoto={images[1] ?? images[0]} model={model} color={previewColor}
       product={product} chapter={slide.id} collectionName={slide.title} siblings={siblings} lifetimeCarePublished={lifetimeCarePublished}

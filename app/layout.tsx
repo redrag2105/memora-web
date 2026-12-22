@@ -53,28 +53,33 @@ export const metadata: Metadata = {
     "Explore Memora rings and learn how Fingerprint and SoundWave personalization preserve a memory.",
 };
 
-// Home reloads start at the campaign, including when the current URL has a section hash.
-const restoreHomeOnReload = `
-  if (location.pathname === "/" &&
-      performance.getEntriesByType("navigation")[0]?.type === "reload") {
-    if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+// Preserve explicit anchors on inner pages. Home reloads start at the campaign.
+const placeReloadedDocument = `
+  if (performance.getEntriesByType("navigation")[0]?.type === "reload" &&
+      (!location.hash || location.pathname === "/")) {
+    const state = history.state;
+    if (state) {
+      const next = { ...state };
+      for (const key of ["memoraScrollEntry", "collectionBrowsing", "anthologyAnchor", "ordersScroll", "ordersFocus", "orderTaskScroll"]) delete next[key];
+      history.replaceState(next, "", location.pathname + location.search);
+    } else if (location.hash) {
+      history.replaceState(state, "", location.pathname + location.search);
+    }
+    const href = location.href;
     const previous = history.scrollRestoration;
     history.scrollRestoration = "manual";
-    const atHome = () => location.pathname === "/" && !location.hash;
     const reset = () => {
-      if (atHome()) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      if (location.href === href) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     };
-    window.__memoraHomeReload = previous;
     reset();
-    document.addEventListener("DOMContentLoaded", reset, { once: true });
     window.addEventListener("pageshow", (event) => {
-      if (event.persisted || window.__memoraHomeReload === undefined) return;
-      reset();
+      if (event.persisted) {
+        history.scrollRestoration = previous;
+        return;
+      }
       requestAnimationFrame(() => {
-        if (window.__memoraHomeReload === undefined) return;
         reset();
         history.scrollRestoration = previous;
-        delete window.__memoraHomeReload;
       });
     }, { once: true });
   }
@@ -95,7 +100,7 @@ export default async function RootLayout({
       lang="en"
       className={`${sans.variable} ${gretha.variable} ${articulat.variable} ${geistMono.variable}`}
     >
-      <head><script dangerouslySetInnerHTML={{ __html: restoreHomeOnReload }} /></head>
+      <head><script dangerouslySetInnerHTML={{ __html: placeReloadedDocument }} /></head>
       <body suppressHydrationWarning className="antialiased">
         <MarketingScrollProvider><NavigationFeedbackProvider>
           <NuqsAdapter><LunarCampaignProvider window={seasonalWindow} now={seasonalWindow ? requestTime : 0}

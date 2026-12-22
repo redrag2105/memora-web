@@ -42,7 +42,7 @@ export function AtelierHeader({ back, cart, cartRef, count = 0, status, onSave, 
       </div>
       <div className="flex min-w-0 items-center justify-end gap-1">
       {status && <span className="hidden text-right text-xs text-(--luminous-glacier) xl:block">{status}</span>}
-      {onSave && <button type="button" disabled={busy || saveDisabled} aria-label="Save draft" onClick={onSave}
+      {onSave && <button type="button" data-atelier-save-draft disabled={busy || saveDisabled} aria-label="Save draft" onClick={onSave}
         className={cn(control, "justify-center border border-white/35 px-2.5 disabled:opacity-55")}>
         <Save size={15} className="sm:hidden" aria-hidden /><span className="hidden whitespace-nowrap sm:inline">Save draft</span>
       </button>}
@@ -126,9 +126,9 @@ export function AtelierWorkspaceTabs({ mode, onMode }: { mode: AtelierMode; onMo
   </div>;
 }
 
-export function AtelierNewDesignDialog({ open, onClose, onContinue }: { open: boolean; onClose: () => void; onContinue: () => void }) {
+export function AtelierNewDesignDialog({ open, onClose, onContinue, className }: { open: boolean; onClose: () => void; onContinue: () => void; className?: string }) {
   return <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-    <DialogContent appearance="luminous" onCloseAutoFocus={(event) => {
+    <DialogContent appearance="luminous" className={className} onCloseAutoFocus={(event) => {
       event.preventDefault(); document.querySelector<HTMLElement>("[data-atelier-design-actions]")?.focus();
     }}>
       <DialogTitle>Start an original design?</DialogTitle>

@@ -118,17 +118,35 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   }, [scene, showGemstones, studio, pavilion, engravingNodeName]);
 
   const slots = useMemo(() => studio ? bindStudioGemstoneSlots(group, gemstoneAnchorMetadata) : undefined, [group, gemstoneAnchorMetadata, studio]);
+  const displayedStones = useRef(new Map<number, { identity: string; preview: ReturnType<typeof showStudioGemstone> }>());
   useLayoutEffect(() => {
-    if (!slots || !gemstones?.length) return;
+    const installed = displayedStones.current;
+    return () => { installed.forEach(({ preview }) => preview.clear?.()); installed.clear(); };
+  }, [slots]);
+  useLayoutEffect(() => {
+    if (!slots) return;
+    const installed = displayedStones.current;
+    const selections = gemstones ?? [];
+    const keepFootprint = selections.length > 1;
+    const requested = new Map(selections.map((stone) => [stone.slotNumber, { stone, identity: JSON.stringify([keepFootprint, stone]) }]));
+    let changed = false;
+    for (const [number, current] of installed) {
+      if (requested.get(number)?.identity === current.identity) continue;
+      current.preview.clear?.();
+      installed.delete(number);
+      changed = true;
+    }
     // Keep each stone within the original seated footprint when neighboring stones are also visible.
-    const previews = gemstones.map((gemstone) => ({
-      ...showStudioGemstone(slots, gemstone, gemstones.length > 1), slotNumber: gemstone.slotNumber,
-    }));
-    onGemstoneStatus?.(previews.map((preview) => preview.status === "unavailable"
-      ? { status: preview.status, slotNumber: preview.slotNumber, reason: preview.reason }
-      : { status: preview.status, slotNumber: preview.slotNumber }));
+    for (const [number, { stone, identity }] of requested) {
+      if (installed.has(number)) continue;
+      installed.set(number, { identity, preview: showStudioGemstone(slots, stone, keepFootprint) });
+      changed = true;
+    }
+    if (!changed) return;
+    onGemstoneStatus?.(Array.from(installed, ([slotNumber, { preview }]) => preview.status === "unavailable"
+      ? { status: preview.status, slotNumber, reason: preview.reason }
+      : { status: preview.status, slotNumber }));
     invalidate();
-    return () => { previews.forEach(({ clear }) => clear?.()); invalidate(); };
   }, [slots, gemstones, onGemstoneStatus, invalidate]);
 
   const engraving = useMemo(() => studio && engravingRingId && templateCode && engravingKind && engravingAnchor !== null
@@ -319,7 +337,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
 
   return <>
     <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={!pageScroll} pageScroll={pageScroll} onInteraction={handleInteraction} />
-    <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} rotation={0} studio pavilion={pavilion} onBounds={fitRing} onReady={onReady}
+    <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} metalTransitionSeconds={.24} rotation={0} studio pavilion={pavilion} onBounds={fitRing} onReady={onReady}
       {...look} onEngravingNormal={receiveNormal} />
   </>;
 }

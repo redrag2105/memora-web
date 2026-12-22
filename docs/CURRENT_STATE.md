@@ -1,5 +1,9 @@
 # Memora web handoff
 
+## Seamless Experience
+
+The shared navigation owner handles reload placement, semantic routes, entry-scoped Back/Forward restoration and delayed anchors. Product Detail keeps a stable stage across quote states, maintains the Lunar figures and retains compatible decoded previews through configuration changes. [Route inventory, implementation and QA evidence](redesign/SEAMLESS_EXPERIENCE.md)
+
 ## Landing scroll pacing
 
 - New destinations start at the top. The route reset clears ScrollTrigger's previous measurement position while browser history and section links keep their normal placement. If the Chapter II assets fail, the timeline continues with scroll-linked stills and the model load retries once. Navbar uses a 15 px Menu label where space permits and a gold profile badge. [Verification](redesign/QA_REPORT.md#scroll-recovery-and-route-placement)
@@ -29,6 +33,10 @@ Original Design has an opt-in, server-backed Meshy adapter alongside the existin
 AI-D2-P keeps one composer for the local shape guide, with a single generation action after input approval. The authorized demo preflight checks the provider's credit availability and the MEMORA ledger through a read-only request. Shape Study compares revisions in one 3D canvas. The workbench includes an in-place size guide and editable local review. [Implementation and verification](mf01/LIVING_PAVILION_AI_D2_P.md)
 
 ## MF01 · Living Pavilion P1
+
+The Atelier Lens shares the Studio mode selector and preview toolbar across Original and Preset. Original keeps one fixed stage footprint, calibrated photo views retain their pose and tone, and compatible gemstones use the same verified geometry as the 3D view. [Atelier Lens implementation and evidence](mf01/ATELIER_LENS.md)
+
+Original Design keeps the Pavilion in view through long panels, uses consistent 12 px action corners and shows placement errors as readable status text below the model. The transition from Gemstones waits at Ring Size for the next user action. [Scroll and placement verification](mf01/ATELIER_LENS.md#original-design-placement-feedback-and-scroll)
 
 The Original Shape Design stage uses Floating Dialogue. The original composer docks when the first message settles, guide options fill the same editable input, and a separate review presents the exact shape prompt for approval. The route uses the existing local shape guide, private device drafts and generation adapters. [Floating Dialogue implementation and verification](mf01/FLOATING_DIALOGUE.md)
 

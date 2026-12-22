@@ -135,8 +135,14 @@ export function scrollToPageTop() {
 
 export function restorePageScroll(top: number) {
   cancelNavigation?.();
+  lenisInstance?.resize();
   lenisInstance?.scrollTo(top, { immediate: true, force: true });
   window.scrollTo({ top, behavior: "instant" });
+}
+
+export function stopPageScrollMotion() {
+  cancelNavigation?.();
+  lenisInstance?.scrollTo(window.scrollY, { immediate: true, force: true });
 }
 
 export function acquireScrollPause() {

@@ -6,6 +6,7 @@ import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { ArrowLeft, Ellipsis, Orbit, Plus, RotateCcw, ShoppingBag, ZoomIn, ZoomOut } from "lucide-react";
 import { MemoraLogo } from "@/components/ui/memora-logo";
 import { buttonVariants } from "@/components/ui/button";
+import { PreviewOrbitButton, PreviewZoomControls, type ZoomAction } from "@/components/ui/preview-tools";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { motionTiming, reducedMotionQuery } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,24 @@ const viewControls = [
   { label: "Reset view", Icon: RotateCcw, action: "reset" },
 ] as const;
 const viewControlClass = buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "border-customer-border/45 bg-customer-surface/65" });
-export const studioViewerButton = "inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-xs font-bold transition-colors enabled:hover:bg-ring-primary/8 focus-visible:outline-2 focus-visible:outline-ring-primary aria-pressed:bg-(--luminous-ocean) aria-pressed:text-white aria-pressed:enabled:hover:bg-(--luminous-ocean) disabled:opacity-55 motion-reduce:transition-none sm:px-3";
+
+export function StudioPreviewToolbar({ photo, photoToolbar, ready, onZoom, orbiting, onOrbit, hint, children }: {
+  photo: boolean; photoToolbar: Ref<HTMLDivElement>; ready: boolean; onZoom: (action: ZoomAction) => void;
+  orbiting?: boolean; onOrbit?: () => void; hint?: string; children?: ReactNode;
+}) {
+  return <figcaption data-studio-preview-toolbar
+    className="grid min-h-[7.75rem] shrink-0 content-center justify-items-center gap-1 px-1 text-(--luminous-ocean) min-[540px]:min-h-[5.25rem]">
+    <div ref={photoToolbar} hidden={!photo} className="w-full" />
+    {!photo && <>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <PreviewZoomControls onAction={onZoom} disabled={!ready} label="3D view controls" />
+        {onOrbit && <PreviewOrbitButton active={Boolean(orbiting)} disabled={!ready} onClick={onOrbit} />}
+      </div>
+      {hint && <p role="status" className="max-w-full text-center text-xs">{hint}</p>}
+    </>}
+    {children}
+  </figcaption>;
+}
 
 export function StudioPreviewCaption({ title, children, ready, autoRotate = false, onView, onOrbit, sectionHeading, atelier, hideControls, className, controlsClassName, controlsDescription }: {
   title: ReactNode; children?: ReactNode; ready?: boolean; autoRotate?: boolean;

@@ -60,7 +60,6 @@
   width: 48px;
   min-height: 48px;
   padding: 0;
-  border-radius: 50%;
 }
 .scene:not([data-dialogue-active]) [data-dialogue-send] { width: 55px; min-height: 55px; }
 .dock [data-dialogue-send]:disabled { opacity: 1; background: #e5dfd3; color: var(--pavilion-secondary); }

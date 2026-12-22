@@ -104,10 +104,11 @@ export function StudioResumeNotice({ busy, error, changedRevision, comparison, o
   </div>;
 }
 
-export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDraft, onClose, onCart, onDraft, onDiscard, onCheckCart, restoreFocus }: {
+export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDraft, onClose, onCart, onDraft, onDiscard, onCheckCart, restoreFocus, className }: {
   open: boolean; mode: "complete" | "unfinished" | "edit" | "unknown"; busy: boolean; error?: string; canSave: boolean;
   canKeepDraft: boolean;
   onClose: () => void; onCart: () => void; onDraft: () => void; onDiscard: () => void; onCheckCart: () => void; restoreFocus: () => void;
+  className?: string;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const edit = mode === "edit";
@@ -118,7 +119,7 @@ export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDra
       : mode === "complete" ? "You've made changes to your ring. Save your design before leaving so you can return to it later."
         : "Your design isn't ready for the cart yet. Keep a draft on this device and finish it later.";
   return <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
-    <DialogContent appearance="luminous" showCloseButton={false}
+    <DialogContent appearance="luminous" showCloseButton={false} className={className}
       onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus(); }}
       onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}
       onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}

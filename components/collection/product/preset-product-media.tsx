@@ -140,6 +140,7 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
   const [canRender, setCanRender] = useState(false);
   const [photoMode, setPhotoMode] = useState<FittedPhotoMode | null>();
   const [displayedPhoto, setDisplayedPhoto] = useState<FittedPhotoMode | null>(null);
+  const [requestedAngle, setRequestedAngle] = useState<typeof views[number]["angle"]>();
   const modelUrl = !failed && asset?.modelUrl ? asset.modelUrl : undefined;
   const inspectionEntry = engravingFocus?.split(":")[0];
   const lastInspection = useRef<string>(undefined);
@@ -160,14 +161,21 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
   const currentSample = sampleResult?.key === sampleKey ? sampleResult.result : undefined;
   const calibration = getOnHandCalibration(onHandTemplate, asset?.modelUrl);
   const canShowPortrait = calibration && supportsOnModel(calibration);
-  const fittedSource = calibratedFittingSource(calibration, Boolean(onHandConfigurationReady), asset?.modelUrl,
-    color, gemstones, asset?.gemstoneAnchorMetadata);
+  const fittedSource = useMemo(() => calibratedFittingSource(calibration, Boolean(onHandConfigurationReady), asset?.modelUrl,
+    color, gemstones, asset?.gemstoneAnchorMetadata),
+    [calibration, onHandConfigurationReady, asset?.modelUrl, color, gemstones, asset?.gemstoneAnchorMetadata]);
   const showFittedPhoto = Boolean(fittedSource && photoMode && displayedPhoto);
-  const captureAsset = modelUrl && previewStarted ? asset : undefined;
-  const front = usePresetConfiguredImage(captureAsset, color, gemstones, 180);
-  const right = usePresetConfiguredImage(captureAsset, color, gemstones, 280, 90);
-  const back = usePresetConfiguredImage(captureAsset, color, gemstones, 380, 180);
-  const left = usePresetConfiguredImage(captureAsset, color, gemstones, 480, 270);
+  const angleIndex = modelUrl ? views.findIndex(({ angle }) => active === `angle-${angle}`) : -1;
+  const captureAsset = modelUrl ? asset : undefined;
+  const showAngles = previewStarted && (visible || full) && canRender && !photoMode;
+  function captureSchedule(angle: typeof views[number]["angle"]) {
+    const selected = views[angleIndex]?.angle === angle;
+    return { enabled: showAngles && (selected || angleIndex < 0 && (requestedAngle ?? 0) === angle), idle: !selected };
+  }
+  const front = usePresetConfiguredImage(captureAsset, color, gemstones, 180, 0, captureSchedule(0));
+  const right = usePresetConfiguredImage(captureAsset, color, gemstones, 180, 90, captureSchedule(90));
+  const back = usePresetConfiguredImage(captureAsset, color, gemstones, 180, 180, captureSchedule(180));
+  const left = usePresetConfiguredImage(captureAsset, color, gemstones, 180, 270, captureSchedule(270));
   const captures = [front, right, back, left];
   useEffect(() => {
     const update = () => {
@@ -223,7 +231,6 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
     setPhotoMode((mode) => mode === undefined ? undefined : null);
     setActive(view);
   }
-  const angleIndex = modelUrl ? views.findIndex(({ angle }) => active === `angle-${angle}`) : -1;
   const still = captures[angleIndex];
   const photoIndex = typeof active === "number" ? active : 0;
   const photo = still ? still.url : images[photoIndex];
@@ -279,7 +286,9 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
         const capture = captures[index];
         const selected = !showFittedPhoto && angleIndex === index;
         return <button type="button" key={angle} aria-pressed={selected}
-          aria-label={`Configured image · ${label}`} title={label} onClick={() => chooseView(`angle-${angle}`)}>
+          aria-label={`Configured image · ${label}`} title={label}
+          onPointerEnter={() => setRequestedAngle(angle)} onFocus={() => setRequestedAngle(angle)}
+          onClick={() => chooseView(`angle-${angle}`)}>
           {capture.url
             ? <Image src={capture.url} alt="" width={60} height={60} unoptimized onError={capture.onError} />
             : <ImageIcon size={17} aria-hidden />}
@@ -311,7 +320,9 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
           <Image key={photo} src={photo} alt={`${name} ${label.toLowerCase()}`} fill unoptimized={Boolean(still)}
             onError={still?.onError} sizes="(min-width: 960px) 52vw, 100vw"
             className={still ? styles.configuredPhoto : styles.heroPhoto} />
-          <span className={styles.modelCaption}>{still && gemstones.length ? `${label} · model-supported stones` : label}</span>
+          <span className={styles.modelCaption} role="status">{still?.previous
+            ? still.loading ? "Updating ring preview…" : "Previous preview"
+            : still && gemstones.length ? `${label} · model-supported stones` : label}</span>
           <span className={styles.enlarge}><Maximize2 size={17} aria-hidden /></span>
         </button></DialogTrigger>
         <DialogContent appearance="luminous" layout="media" className="p-4 sm:p-8 sm:max-w-[56.25rem]" aria-describedby={undefined}>
@@ -323,12 +334,14 @@ function Gallery({ name, images, model, color, gemstones, pauseRotation, onHandT
         : <p role="status" className={styles.mediaNotice}>{still ? "This angle is unavailable. Try the 3D view." : "A preview is unavailable for this piece."}</p>)}
       {calibration && photoMode !== undefined && <OnHandStage name={name} calibration={calibration} mode={photoMode}
         source={fittedSource} fullscreen={full} onFullscreen={fullAvailable ? toggleFullscreen : undefined}
-        onDisplayed={setDisplayedPhoto} />}
+        onDisplayed={setDisplayedPhoto}
+        fitNote={engraving ? "Visual preview. Actual appearance and fit may vary. Sample engraving is shown in 3D View." : undefined} />}
+      {engravingCaption && !showFittedPhoto && <p className={`${styles.modelCaption} ${styles.engravingStatus}`} role="status"
+        data-image-caption={!isModel || undefined}
+        data-engraving-diagnostic={process.env.NODE_ENV === "development" && currentSample?.status === "unavailable" ? currentSample.reason : undefined}>
+        {engravingCaption}
+      </p>}
     </div>
-    {engravingCaption && <p className={styles.mediaStatus} role="status"
-      data-engraving-diagnostic={process.env.NODE_ENV === "development" && currentSample?.status === "unavailable" ? currentSample.reason : undefined}>
-      {engravingCaption}
-    </p>}
     {!modelUrl && Boolean(photo) && <span className={styles.mediaStatus} role="status">3D unavailable. Showing the catalog photograph.</span>}
   </>;
 }

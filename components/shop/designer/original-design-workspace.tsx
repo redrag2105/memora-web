@@ -473,7 +473,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
           placeholder: activeQuestion ? "Write your answer, or select a direction above…" : phase === "REFINING" ? "Add curves, alter the outline…"
             : manual ? "Describe your idea…" : "I imagine a ring inspired by…",
           secondary: <div className={styles.quietActions}>
-            {!dialogueActive && !manual && <button type="button" className={styles.guide} onClick={() => reviewIdea(creative, true, false)}>Guide me</button>}
+            {!dialogueActive && !manual && <Button type="button" variant="customer-secondary" size="customer" onClick={() => reviewIdea(creative, true, false)}>Guide me</Button>}
             {!dialogueActive && (phase === "ENTRY" || phase === "GUIDING") && <button type="button" className={styles.quietLink} onClick={openManual}>Save an idea instead</button>}
             {manual && <button type="button" className={styles.quietLink} onClick={backToGuide}>← Back to shape guide</button>}
             {phase === "REFINING" && selected && <button type="button" className={styles.quietLink} onClick={returnToSelected}>Cancel refinement</button>}
@@ -485,7 +485,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
     onEdit={refinement ? undefined : editIdea}
     brief={<Dialog open={briefOpen} onOpenChange={setBriefOpen}>
       <DialogTrigger asChild><button type="button" className={styles.quietLink}>View design brief</button></DialogTrigger>
-      <DialogContent appearance="luminous">
+      <DialogContent appearance="luminous" className={styles.actionDialog}>
         <DialogTitle>Your design brief.</DialogTitle>
         <DialogDescription>Review the idea and shape details you’ve shared.</DialogDescription>
         {briefSummary()}
@@ -631,7 +631,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
       <div className={styles.content}>
         {(showWorkbench || phase !== "PROMPT_REVIEW" && (!floating || dialogueActive)) &&
           <h1 id="creation-title" tabIndex={-1} className={showWorkbench || floating ? "sr-only" : undefined}>{heading}</h1>}
-        {error && <p role="alert" className="text-sm text-customer-error">{error}</p>}
+        {error && <p role="alert" className={styles.errorText}>{error}</p>}
         {!showWorkbench && <>
           {lead && <p className={styles.intro} data-atelier-subtitle>{lead}</p>}
           {dialogue}{promptPanel}{generationPanel}{manual && renderComposer()}
@@ -713,9 +713,9 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
       </details> : null}
     </div>
     </div>
-    <AtelierNewDesignDialog open={newWorkspace} onClose={() => setNewWorkspace(false)} onContinue={startAnother} />
+    <AtelierNewDesignDialog open={newWorkspace} onClose={() => setNewWorkspace(false)} onContinue={startAnother} className={styles.actionDialog} />
     <Dialog open={Boolean(editingIdea)} onOpenChange={(shown) => { if (!shown) setEditingIdea(undefined); }}>
-      <DialogContent appearance="luminous">
+      <DialogContent appearance="luminous" className={styles.actionDialog}>
         <DialogTitle>Edit your idea</DialogTitle>
         <DialogDescription>Later answers will reopen in this dialogue. Your uploaded references and selected shape stay available.</DialogDescription>
         <label className="grid gap-2 text-sm font-semibold">Your idea
@@ -728,7 +728,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
         </div>
       </DialogContent>
     </Dialog>
-    <StudioLeaveDialog open={Boolean(leave)} mode="unfinished" busy={false} canSave={false} canKeepDraft error={error || undefined}
+    <StudioLeaveDialog open={Boolean(leave)} mode="unfinished" busy={false} canSave={false} canKeepDraft error={error || undefined} className={styles.actionDialog}
       onClose={() => { pauseSave.current = false; setLeave(undefined); }} onCart={() => {}} onCheckCart={() => {}}
       onDraft={() => { if (leave && save()) depart(leave); }} onDiscard={() => {
         if (!leave) return;

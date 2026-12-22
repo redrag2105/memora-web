@@ -10,6 +10,11 @@
   transition: opacity 220ms var(--pdp-ease), visibility 0ms 220ms;
 }
 .layer[data-shown="true"] { opacity: 1; visibility: visible; transition-delay: 0ms; }
+.layer[data-studio-fitting] {
+  background: transparent;
+  transition: opacity 340ms var(--luminous-ease), visibility 0ms 340ms;
+}
+.layer[data-studio-fitting][data-shown="true"] { transition-delay: 0ms; }
 .photoRoom { position: absolute; z-index: 0; inset: 0; container-type: size; overflow: hidden; }
 .photoScene { position: absolute; inset: 0; opacity: 0; transition: opacity 240ms var(--pdp-ease); }
 .photoScene[data-outgoing="true"] { z-index: 1; opacity: 1; }
@@ -134,4 +139,82 @@
   .tools { inset-inline: 4px; bottom: 3px; justify-content: center; gap: 0; }
   .note { inset-inline: 4px; bottom: 47px; max-width: none; padding: 3px; text-align: center; font-size: .6rem; }
 }
+.layer[data-studio-fitting] .photoRoom {
+  inset: 0 min(3%, 16px);
+  mask-image: linear-gradient(90deg, transparent, black 3%, black 97%, transparent),
+    linear-gradient(0deg, transparent, black 5%, black 97%, transparent);
+  mask-composite: intersect;
+}
+.studioTools {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}
+.studioFitNote {
+  flex-basis: 100%;
+  min-height: 1.2em;
+  color: var(--luminous-ocean);
+  text-align: center;
+  font-size: .75rem;
+}
+.studioFitNote button { margin-inline-start: 7px; min-height: 28px; text-decoration: underline; }
+.studioModel {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid rgb(21 45 63 / .15);
+  border-radius: 999px;
+  background: var(--luminous-porcelain);
+}
+.studioModel button {
+  min-height: 44px;
+  min-width: 48px;
+  padding-inline: 7px;
+  border-radius: 999px;
+  color: var(--luminous-ocean);
+  font-size: .75rem;
+  font-weight: 600;
+  transition: background-color 180ms var(--luminous-ease);
+}
+.studioModel button:hover { background: var(--luminous-glacier); }
+.studioModel button[aria-pressed="true"] { background: var(--luminous-glacier); box-shadow: inset 0 0 0 1px rgb(21 45 63 / .26); }
+.studioModel button:focus-visible { outline: 2px solid var(--luminous-ocean); outline-offset: -2px; }
+.swatch { display: inline-block; flex: none; width: 17px; aspect-ratio: 1; border: 1px solid rgb(21 45 63 / .22); border-radius: 50%; background: #b98563; }
+.swatch[data-tone="Lightest"] { background: #eed0b4; }
+.swatch[data-tone="Light"] { background: #d9a786; }
+.swatch[data-tone="Deep"] { background: #955d45; }
+.swatch[data-tone="Deepest"] { background: #694335; }
+.tonePopover {
+  z-index: 80;
+  width: min(17rem, calc(100vw - 24px));
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--luminous-porcelain);
+  color: var(--luminous-ocean);
+  animation: tone-reveal 180ms var(--luminous-ease) both;
+}
+.toneHeader, .toneLabels { display: flex; justify-content: space-between; align-items: center; }
+.toneLabels { margin-top: -8px; color: var(--luminous-ocean); font-size: .75rem; }
+.tonePopover input {
+  width: 100%;
+  min-height: 44px;
+  appearance: none;
+  touch-action: none;
+  cursor: pointer;
+  --skin-gradient: linear-gradient(90deg, #eed0b4, #bd805c, #694335);
+}
+.tonePopover input::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: var(--skin-gradient); }
+.tonePopover input::-moz-range-track { height: 6px; border-radius: 99px; background: var(--skin-gradient); }
+.tonePopover input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -5px; border: 1px solid var(--luminous-ocean); border-radius: 50%; background: var(--luminous-porcelain); }
+.tonePopover input::-moz-range-thumb { width: 16px; height: 16px; border: 1px solid var(--luminous-ocean); border-radius: 50%; background: var(--luminous-porcelain); }
+.tonePopover button { align-self: end; }
+@keyframes tone-reveal { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .layer, .plate, .photoScene, .modelSwitch::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .layer[data-studio-fitting], .studioModel button { transition: none; }
+  .tonePopover { animation: none; }
+}

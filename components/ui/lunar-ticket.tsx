@@ -38,24 +38,29 @@ export function LunarTicketHeader({ mode, animated = false }: { mode: LunarPrese
   </div>;
 }
 
-export function LunarPreviewFigures({ price, showDeposit, referenceSize, simulated }: {
-  price: NonNullable<ReturnType<typeof lunarPreviewPrice>>;
+export function LunarPreviewFigures({ price, showDeposit, referenceSize, simulated, reserve, caption }: {
+  price: ReturnType<typeof lunarPreviewPrice>;
   showDeposit: boolean;
   referenceSize?: number;
   simulated?: boolean;
+  reserve?: boolean;
+  caption?: string;
 }) {
-  const deposit = showDeposit ? estimateFirstDeposit({ finalTotal: price.total }) : undefined;
+  const deposit = showDeposit && price ? estimateFirstDeposit({ finalTotal: price.total }) : undefined;
   return <dl className={styles.figures} aria-label="Lunar promotion preview">
     <div className={styles.total}>
-      <dt>{simulated ? "Simulated Lunar estimate" : referenceSize === undefined ? "Lunar preview total" : `Lunar preview · Size ${referenceSize}`}</dt>
-      <dd className={styles.amount}>{formatVND(price.total).replace(/\s*₫$/u, "")} <small>₫</small></dd>
+      <dt>{caption ?? (simulated ? "Simulated Lunar estimate" : referenceSize === undefined ? "Lunar preview total" : `Lunar preview · Size ${referenceSize}`)}</dt>
+      <dd className={styles.amount} data-provisional={Boolean(caption) || undefined}>
+        {price ? <>{formatVND(price.total).replace(/\s*₫$/u, "")} <small>₫</small></> : "—"}
+      </dd>
       <dd className={styles.savings}>
-        <s className={styles.original}><span className="sr-only">Original price </span>{formatVND(price.original)}</s>
-        <span>You save {formatVND(price.savings)}</span>
+        {price && <><s className={styles.original}><span className="sr-only">Original price </span>{formatVND(price.original)}</s>
+          <span>You save {formatVND(price.savings)}</span></>}
       </dd>
     </div>
-    {deposit !== undefined && <div className={styles.deposit}>
-      <dt>{simulated ? "Simulated first deposit" : "Preview first deposit"}</dt><dd>{formatVND(deposit)}</dd>
+    {(reserve || deposit !== undefined) && <div className={styles.deposit} aria-hidden={deposit === undefined || undefined}>
+      <dt>{deposit === undefined ? null : simulated ? "Simulated first deposit" : "Preview first deposit"}</dt>
+      <dd>{deposit !== undefined ? formatVND(deposit) : null}</dd>
     </div>}
   </dl>;
 }

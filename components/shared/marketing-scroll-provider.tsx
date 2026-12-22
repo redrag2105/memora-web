@@ -6,7 +6,6 @@ import type Lenis from "lenis";
 import { requestScrollRefresh, ScrollTrigger } from "@/lib/gsap-setup";
 import { LenisContext } from "@/components/landing/lenis-context";
 import { createSmoothScroll } from "@/lib/smooth-scroll";
-import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
 import { homeScrollProfile, homeScrollTiming, reducedMotionQuery, scrollProfiles, showcaseWheelDelta, storefrontMotion } from "@/lib/motion";
 import { isProductDetailPath } from "@/lib/ui/storefront-navigation";
 
@@ -46,15 +45,6 @@ export function MarketingScrollProvider({
       }),
     }) : undefined;
     lenisRef.current = child?.lenis ?? null;
-    const boot = window as Window & { __memoraHomeReload?: ScrollRestoration };
-    if (window.location.pathname === "/" && !window.location.hash && boot.__memoraHomeReload !== undefined) {
-      const restoration = boot.__memoraHomeReload;
-      delete boot.__memoraHomeReload;
-      scrollToPageTop();
-      ScrollTrigger.clearScrollMemory(restoration);
-      ScrollTrigger.update();
-      requestScrollRefresh();
-    }
     document.documentElement.dataset.scrollPolicy = policy;
     const ready = window.requestAnimationFrame(() => setLenis(child?.lenis ?? null));
 

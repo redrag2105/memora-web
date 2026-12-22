@@ -5,6 +5,7 @@ import { metalPreviewColor, inferMetalOption } from "./ring-model-options";
 import type { StudioRing } from "./studio-retail";
 import { publicRingAssetKey } from "./public-catalog.ts";
 import type { FittedRingProjection } from "@/components/3d/ring-thumbnail-image";
+import type { CustomPlacement } from "@/lib/design-geometry/custom-placement";
 
 const rendererVersion = 2;
 
@@ -17,6 +18,7 @@ export type DesignThumbnailScene = {
   allowUnmappedStones?: boolean;
   azimuth?: number;
   fittedProjection?: FittedRingProjection;
+  customPlacements?: readonly CustomPlacement[];
 };
 
 export function designThumbnailScene(design: DesignPreviewDescriptor, catalog: StudioRing): DesignThumbnailScene | undefined {

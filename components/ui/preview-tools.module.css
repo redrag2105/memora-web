@@ -1,0 +1,37 @@
+.modes, .zoom {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px;
+  border: 1px solid rgb(21 45 63 / .15);
+  border-radius: 999px;
+  background: var(--luminous-porcelain);
+}
+.modes { gap: 2px; }
+.modes button, .zoom button, .action {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 999px;
+  color: var(--luminous-ocean);
+  font-size: .8125rem;
+  font-weight: 650;
+  transition: background-color 180ms var(--motion-enter), color 180ms var(--motion-enter);
+}
+.modes button, .action { padding-inline: 10px; }
+.zoom button, .orbit { padding-inline: 0; }
+.action { border: 1px solid rgb(21 45 63 / .15); background: var(--luminous-porcelain); }
+:is(.modes, .zoom) button:enabled:hover, .action:enabled:hover { background: var(--luminous-glacier); }
+.modes button[aria-pressed="true"], .modes button[aria-pressed="true"]:hover, .orbit[aria-pressed="true"] {
+  background: var(--luminous-ocean);
+  color: var(--luminous-porcelain);
+}
+.zoom button + button { box-shadow: -1px 0 0 -1px rgb(21 45 63 / .22); }
+:is(.modes, .zoom) button:disabled, .action:disabled { opacity: .5; }
+:is(.modes, .zoom) button:focus-visible, .action:focus-visible { outline: 2px solid var(--luminous-ocean); outline-offset: -2px; }
+@media (max-width: 359px) { .modes button { padding-inline: 7px; font-size: .75rem; gap: 4px; } }
+@media (prefers-reduced-motion: reduce) { .modes button, .zoom button, .action { transition: none; } }

@@ -108,10 +108,10 @@ export function getOnHandCalibration(templateId: string | undefined, modelUrl: s
 
 export function calibratedFittingSource(calibration: OnHandCalibration | undefined, ready: boolean,
   modelUrl: string | undefined, metalColor: string, gemstones?: readonly DesignThumbnailScene["gemstones"][number][],
-  anchors?: DesignThumbnailScene["anchors"]): DesignThumbnailScene | undefined {
+  anchors?: DesignThumbnailScene["anchors"], customPlacements?: DesignThumbnailScene["customPlacements"]): DesignThumbnailScene | undefined {
   if (!calibration || !ready || !modelUrl) return;
   return {
-    key: JSON.stringify([modelUrl, metalColor, gemstones, anchors]),
-    modelUrl, metalColor, gemstones: [...(gemstones ?? [])], anchors,
+    key: JSON.stringify([modelUrl, metalColor, gemstones, anchors, customPlacements]),
+    modelUrl, metalColor, gemstones: [...(gemstones ?? [])], anchors, customPlacements,
   };
 }

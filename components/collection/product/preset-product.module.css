@@ -54,6 +54,8 @@
 .canvas:focus-visible { outline-offset: -4px !important; }
 .mediaNotice { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; font-size: .91rem; text-align: center; }
 .modelCaption { position: absolute; z-index: 2; inset: 12px 12px auto; width: fit-content; padding: 5px 9px; border-radius: 8px; background: var(--pdp-paper); font-size: .78rem; }
+.engravingStatus { max-inline-size: min(28ch, calc(100% - 24px)); pointer-events: none; }
+.engravingStatus[data-image-caption] { inset-block: auto 12px; }
 .mediaRail { grid-column: 1; grid-row: 1; align-self: stretch; contain: size; display: grid; grid-template-rows: 32px minmax(0, 1fr) 32px; min-height: 0; }
 .mediaRail[data-fixed-modes] { container-type: size; grid-template-rows: 24px auto minmax(0, 1fr) 24px; }
 .mediaModes { display: grid; gap: 7px; padding-bottom: 7px; }
@@ -243,19 +245,17 @@
   padding-block-end: clamp(10px, .85vw, 14px);
   background: #faf9f5;
 }
-.purchaseSelection, .purchaseHint { margin-top: 4px; color: var(--pdp-muted); font-size: .77rem; line-height: 1.34; }
+.purchaseSelection, .purchaseHint { margin-top: 4px; min-block-size: 1lh; color: var(--pdp-muted); font-size: .77rem; line-height: 1.34; }
 .purchaseHint { margin-top: 3px; }
 .purchaseSummary[data-seasonal] .purchaseSelection { margin-top: 10px; }
 .purchaseSummary[data-seasonal] .purchaseHint { margin-top: 5px; }
 .purchaseFigures { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: start; gap: 5px 12px; }
 .purchaseFigures strong { overflow-wrap: anywhere; }
 .purchaseSummary[data-seasonal] .price strong:not([data-previous]) { color: var(--pdp-ink); }
-.priceStatus { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--pdp-muted); font-size: .78rem; line-height: 1.35; }
-.priceStatus[data-note] { margin-block-start: 4px; }
-.priceStatus:not([data-note]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.priceStatus { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-block-size: 36px; color: var(--pdp-muted); font-size: .78rem; line-height: 1.35; }
 .priceStatus > span { display: flex; align-items: center; gap: 5px; }
 .priceStatus svg, .priceStatus button { flex: none; }
-.priceStatus button { min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
+.priceStatus button { min-height: 36px; text-decoration: underline; text-underline-offset: 3px; }
 .deposit { display: grid; gap: 4px; text-align: end; font-size: .76rem; line-height: 1.22; color: var(--pdp-muted); }
 .deposit strong { color: var(--pdp-ink); font: 500 clamp(1.15rem, 1.9vw, 1.68rem)/1 var(--font-serif); font-variant-numeric: lining-nums tabular-nums; }
 .actions { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 8px; margin-top: 10px; }
@@ -425,6 +425,8 @@
     --pdp-sticky-gap: 12px;
     --pdp-rail-end: 16px;
     --pdp-viewer-min: 180px;
+    --pdp-ticket-reserve: 242px;
+    --pdp-seasonal-reserve: 308px;
     --pdp-benefits-gap: 10px;
     --pdp-ticket-gap: 8px;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);

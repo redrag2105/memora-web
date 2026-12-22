@@ -8,6 +8,7 @@
 .exhibitionStage {
   background: radial-gradient(ellipse 32% 6% at 50% 86%, rgb(73 55 34 / .15), transparent);
 }
+.lensExhibition { border-color: transparent; box-shadow: none; }
 .progress {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; color: var(--luminous-muted); font-size: .76rem;
 }

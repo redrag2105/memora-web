@@ -11,10 +11,6 @@ export function AnthologyMotion({ children }: { children: ReactNode }) {
     if (!stage) return;
     const chapters = Array.from(stage.querySelectorAll<HTMLElement>("[data-anthology-chapter]"));
     const room = stage.querySelector<HTMLElement>("[data-cabinet-room]");
-    const startingChapter = chapters.find((chapter) => `#${chapter.id}` === window.location.hash);
-    const anchorFrame = startingChapter && requestAnimationFrame(() => {
-      if (window.scrollY < 12) startingChapter.scrollIntoView({ behavior: "instant" });
-    });
     const media = gsap.matchMedia();
     media.add({
       motion: "(prefers-reduced-motion: no-preference)",
@@ -72,10 +68,7 @@ export function AnthologyMotion({ children }: { children: ReactNode }) {
       void document.fonts.ready.then(() => { if (!disposed) ScrollTrigger.refresh(); });
       return () => { disposed = true; };
     }, stage);
-    return () => {
-      if (anchorFrame) cancelAnimationFrame(anchorFrame);
-      media.revert();
-    };
+    return () => media.revert();
   }, { scope: root });
   return <div ref={root} className={styles.anthology} data-anthology>{children}</div>;
 }

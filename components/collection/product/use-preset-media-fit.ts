@@ -31,7 +31,10 @@ export function usePresetMediaFit(regionRef: RefObject<HTMLElement | null>) {
       const mediaExtra = rail.offsetHeight - stage.offsetHeight;
       const mediaGap = pixels("--pdp-benefits-gap");
       const ticketGap = pixels("--pdp-ticket-gap");
-      const supportHeight = mediaExtra + mediaGap + benefits.offsetHeight + ticketGap + ticket.offsetHeight;
+      // Live ticket and caption measurements position the sticky stack. Only its
+      // reserved budget participates in viewport fitting.
+      const supportHeight = mediaGap + benefits.offsetHeight + ticketGap +
+        pixels(ticket.hasAttribute("data-seasonal") ? "--pdp-seasonal-reserve" : "--pdp-ticket-reserve");
       const stickyTop = pixels("--pdp-nav-dock") + pixels("--pdp-sticky-gap");
       const breadcrumbBottom = breadcrumb ? breadcrumb.getBoundingClientRect().bottom + window.scrollY : 0;
       const usable = document.documentElement.clientHeight - Math.max(stickyTop, breadcrumbBottom)
@@ -41,10 +44,16 @@ export function usePresetMediaFit(regionRef: RefObject<HTMLElement | null>) {
         return;
       }
       const height = Math.min(720, Math.floor(usable));
-      region.style.setProperty("--pdp-viewer-height", `${height}px`);
-      region.style.setProperty("--pdp-media-box", `${height + mediaExtra}px`);
-      region.style.setProperty("--pdp-benefit-box", `${benefits.offsetHeight}px`);
-      region.style.setProperty("--pdp-ticket-box", `${ticket.offsetHeight}px`);
+      const sizes = {
+        "--pdp-viewer-height": height,
+        "--pdp-media-box": height + mediaExtra,
+        "--pdp-benefit-box": benefits.offsetHeight,
+        "--pdp-ticket-box": ticket.offsetHeight,
+      };
+      for (const [name, value] of Object.entries(sizes)) {
+        const next = `${value}px`;
+        if (region.style.getPropertyValue(name) !== next) region.style.setProperty(name, next);
+      }
       region.setAttribute("data-sticky-fit", "");
       rail.setAttribute("data-sticky-fit", "");
     };

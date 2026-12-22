@@ -98,7 +98,7 @@ export default async function CollectionProductDetailRoute({
     onlineConsultation: isAccountConsultationEnabled() || isGuestConsultationEnabled(),
   };
   return <ProductDetailPage
-    key={`${ring.id}:${requested ?? ""}`}
+    key={ring.id}
     slide={{ ...chapter, products }}
     product={collectionProduct(ring, collection.material.name)}
     model={model}

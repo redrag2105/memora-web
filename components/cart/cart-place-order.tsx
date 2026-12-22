@@ -5,6 +5,7 @@ import { Collapsible } from "radix-ui";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useRouter } from "next/navigation";
 import { useStorefrontNavigation } from "@/components/page-transition-layer";
+import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
 import { ArrowRight, Check, CircleAlert, Store, Truck } from "lucide-react";
 import { z } from "zod";
 import { CheckoutDeliveryAddress } from "@/components/account/order-delivery-address";
@@ -156,7 +157,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   useEffect(() => {
     if (stage === "review") {
       reviewHeading.current?.focus({ preventScroll: true });
-      window.scrollTo({ top: 0, behavior: "instant" });
+      scrollToPageTop();
     } else if (stage === "details" && editTarget.current) {
       focusField(form.current?.querySelector(editTarget.current));
       editTarget.current = undefined;

@@ -4,13 +4,15 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ray, Vector3 } from "three";
-import { ArrowLeft, ArrowRight, Fingerprint, AudioLines, Type, CircleOff, Box, Hand, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, Fingerprint, AudioLines, Type, CircleOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PreviewModeSwitcher, type PreviewMode } from "@/components/ui/preview-tools";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { CustomGemstoneLayer } from "@/components/3d/custom-gemstone-layer";
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
 import { calibratedFittingSource, getFixtureFittingCalibration } from "@/components/collection/product/on-hand-calibration";
+import { warmFittingPlate } from "@/components/collection/product/on-hand-skin";
 import type { FittedPhotoMode } from "@/components/collection/product/on-hand-stage";
 import { memoraSizeOptions } from "@/lib/catalog/memora-size-measurements";
 import { originalEngravingServices, originalStudioSteps, selectedOriginalEngravings, shapeGeometry, type OriginalConfigurationStep, type OriginalStudioStep, type ShapeArtifact, type ShapeAttempt, type ShapeConfiguration } from "@/lib/catalog/original-shape-session";
@@ -19,7 +21,7 @@ import { planPlacement, revalidatePlacements, type PlacementPlan } from "@/lib/d
 import { surfaceOrientation, type RingSurface } from "@/lib/design-geometry/ring-surface";
 import type { StoneAppearance } from "@/lib/design-geometry/custom-placement";
 import { cn } from "@/lib/utils";
-import { studioActionsFrame, studioGrid, StudioPreviewCaption, studioViewerButton } from "./editorial/studio-layout";
+import { studioActionsFrame, studioGrid, StudioPreviewToolbar } from "./editorial/studio-layout";
 import type { StudioStepStatus } from "./editorial/studio-navigation";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { motionEasing, motionTiming } from "@/lib/motion";
@@ -30,11 +32,7 @@ import styles from "./ivory-creation.module.css";
 
 const StudioRingCanvas = dynamic(() => import("@/components/collection/public-ring-canvas").then(({ StudioRingCanvas }) => StudioRingCanvas), { ssr: false });
 const OnHandStage = dynamic(() => import("@/components/collection/product/on-hand-stage").then(({ OnHandStage }) => OnHandStage), { ssr: false });
-const previewModes = [
-  { mode: null, label: "3D View", Icon: Box },
-  { mode: "hand", label: "On Hand", Icon: Hand },
-  { mode: "model", label: "On Model", Icon: UserRound },
-] as const;
+const keyboardOrbit = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" } as const;
 const bodyNodes = [fixtureBodyName];
 const metals = {
   yellow: { name: "Yellow gold", color: "#d9ae5e" },
@@ -110,7 +108,7 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
   const stageRef = useRef<HTMLDivElement>(null);
   const panelHeight = useRef<number>(undefined);
   const panelMotion = useRef<Animation>(undefined);
-  const placementHintId = useId();
+  const capabilityId = useId();
   const sizeFormId = useId();
   const [interactionContext, setInteractionContext] = useState({ id: entry.id, mode, step });
   const [placementMode, setPlacementMode] = useState(false);
@@ -126,6 +124,7 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
   const [placementError, setPlacementError] = useState(false);
   const [orbit, setOrbit] = useState(false);
   const [fittedView, setFittedView] = useState<{ revisionId: string; mode: FittedPhotoMode }>();
+  const [photoToolbar, setPhotoToolbar] = useState<HTMLDivElement | null>(null);
   const [command, setCommand] = useState<StudioViewCommand>();
   const [sample, setSample] = useState<{ ray: Ray }>();
   const revision = useMemo(() => shapeGeometry(entry), [entry]);
@@ -157,7 +156,8 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
   const usable = surface?.status === "ready" && surface.revision.revisionId === entry.id;
   const previewReady = (fixture ? usable : loadedFor === entry.id) && failedFor !== entry.id;
   const calibration = getFixtureFittingCalibration(fixture);
-  const fittingSource = calibratedFittingSource(calibration, previewReady, modelUrl, metalColor);
+  const fittingSource = useMemo(() => calibratedFittingSource(calibration, previewReady, modelUrl, metalColor, undefined, undefined,
+    fixture && validated.length ? validated : undefined), [calibration, previewReady, modelUrl, metalColor, fixture, validated]);
   const showViewSelector = mode === "choose" || mode === "configure" || mode === "review";
   const photoMode = showViewSelector && !activePlacement && fittingSource && fittedView?.revisionId === entry.id ? fittedView.mode : null;
   const capability = usable ? surface.capability : "VIEW_ONLY";
@@ -209,7 +209,7 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
     if (!usable) return;
     clearPlacement();
     setOrbit(false);
-    setFittedView(undefined);
+    if (photoMode) setNotice("Use 3D View to place the gemstone.");
     setMoving(placementId);
     setPlacementMode(true);
     if (configuration.gemstoneChoice === "none") update({ ...configuration, gemstoneChoice: undefined });
@@ -218,10 +218,10 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
     }
   }
 
-  function chooseView(next: FittedPhotoMode | null) {
-    if (!next) { setFittedView(undefined); return; }
+  function chooseView(next: PreviewMode) {
+    if (next === "3d") { setFittedView(undefined); return; }
     if (!fittingSource) {
-      toast.info(calibration && failedFor !== entry.id ? "Wait for the 3D preview to load." : "Try-on is unavailable for this shape.", { id: "original-studio-fitting" });
+      toast.info(calibration && failedFor !== entry.id ? "Wait for the 3D preview to load." : "Try-on needs fitting calibration for this shape.", { id: "original-studio-fitting" });
       return;
     }
     toast.dismiss("original-studio-fitting");
@@ -275,20 +275,29 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
   const sizing = mode === "configure" && step === "size";
   const panelTitle = configuring ? stepTitles[currentStep] : mode === "shape-task" ? shapeTaskTitle
     : mode === "compare" ? "Compare shapes." : "Choose your shape.";
-  return <section className={cn(studioGrid, styles.bench)} data-pavilion-stage data-shape-capability={capability} aria-label="Original design workbench">
+  return <section className={cn(studioGrid, styles.bench)} data-pavilion-stage data-shape-capability={capability} data-design-step={currentStep}
+    aria-label="Original design workbench">
     <figure className={styles.modelStage}>
       <div className={styles.modelIdentity}>
         <p>{name}</p>{!configuring && <span>{revisionCaption}</span>}
         {stageActions && <div className={styles.revisionContext}>{stageActions}</div>}
-        {showViewSelector && <div role="group" aria-label="Preview modes" className={styles.viewSelector}>
-          {previewModes.map(({ mode, label, Icon }) => <button key={label} type="button"
-            className={studioViewerButton} aria-pressed={photoMode === mode} disabled={Boolean(mode && activePlacement)}
-            onClick={() => chooseView(mode)}><Icon size={15} aria-hidden />{label}</button>)}
+        {showViewSelector && <div className={styles.viewSelector}>
+          <PreviewModeSwitcher value={photoMode ?? "3d"} onSelect={chooseView} disabled={(view) => view !== "3d" && activePlacement}
+            onWarm={fittingSource && !activePlacement ? warmFittingPlate : undefined}
+            description={!calibration ? capabilityId : undefined} />
+          {!calibration && <span id={capabilityId} className="sr-only">Try-on needs fitting calibration for this shape.</span>}
         </div>}
       </div>
       <div ref={stageRef} className={styles.stage} data-private-atelier-canvas data-shape-reveal={reveal && previewReady || undefined}
-        data-placement-error={placementError && activePlacement || undefined} data-fitting={photoMode || undefined}>
-        <div className="absolute inset-0" inert={Boolean(photoMode)}>
+        data-fitting={photoMode || undefined}>
+        <div className="absolute inset-0 cursor-grab active:cursor-grabbing focus-visible:outline-offset-[-4px]" inert={Boolean(photoMode)}
+          role="group" aria-label="Ring preview. Use arrow keys to rotate." tabIndex={previewReady && !photoMode && !activePlacement ? 0 : undefined}
+          onKeyDown={(event) => {
+            const action = keyboardOrbit[event.key as keyof typeof keyboardOrbit];
+            if (!action || activePlacement) return;
+            event.preventDefault();
+            setCommand({ action });
+          }}>
           <RingCanvasErrorBoundary resetKey={entry.id} onError={() => setFailedFor(entry.id)} fallback={<p className="grid h-full place-items-center">This shape could not be displayed.</p>}>
             <StudioRingCanvas modelUrl={modelUrl} metalColor={metalColor} command={command} preserveView
               autoRotate={orbit && !activePlacement && !photoMode && mode !== "compare"} onReady={onReady} onUnavailable={() => setFailedFor(entry.id)} pageScroll atelierLighting="pavilion"
@@ -298,24 +307,32 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
                 placements={validated} placementRecords={configuration.placements} onSurface={publishSurface} onCommit={commit} />} />
           </RingCanvasErrorBoundary>
         </div>
-        {photoMode && calibration && <div className={styles.fittingLayer}>
-          <OnHandStage name={name} calibration={calibration} mode={photoMode} source={fittingSource} fullscreen={false}
-            fitNote={validated.length ? "Gemstones are shown in 3D View." : "Appearance and fit may vary."} />
+        {calibration && <div className={styles.fittingLayer}>
+          <OnHandStage key={entry.id} name={name} calibration={calibration} mode={photoMode} source={fittingSource} fullscreen={false}
+            studioToolbar={photoToolbar} fitNote="Visual fit preview" />
         </div>}
       </div>
-      {!photoMode && <StudioPreviewCaption title={name} atelier ready={previewReady && !activePlacement} autoRotate={orbit && !activePlacement && mode !== "compare"}
-        className={styles.previewCaption} controlsClassName={styles.controlDock} controlsDescription={activePlacement ? placementHintId : undefined}
-        onView={(action) => setCommand({ action })} onOrbit={mode === "compare" ? undefined : () => setOrbit(!orbit)} />}
+      <StudioPreviewToolbar photo={Boolean(photoMode)} photoToolbar={setPhotoToolbar} ready={previewReady && !activePlacement} orbiting={orbit && !activePlacement}
+        hint={previewReady && !activePlacement ? "Drag to rotate" : undefined}
+        onZoom={(action) => setCommand({ action })} onOrbit={mode === "compare" ? undefined : () => setOrbit(!orbit)} />
       {activePlacement ? <div className={styles.placementDock}>
-        <p id={placementHintId} role="status" data-placement-error={placementError || undefined}>
-          {notice || "Tap to place or drag to orbit. Zoom, reset and auto-rotate are paused."}
+        <p role="status" className={styles.placementFeedback} data-placement-error={placementError || undefined}>
+          {notice || "Select the outer band to place the stone. Drag to rotate."}
         </p>
         <button type="button" className={styles.quietLink} onClick={() => {
           clearPlacement();
+          if (fittedView) {
+            requestAnimationFrame(() => {
+              stageRef.current?.closest("figure")?.querySelector<HTMLElement>('[aria-label="Preview modes"] button[aria-pressed="true"]')
+                ?.focus({ preventScroll: true });
+              stageRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+            });
+            return;
+          }
           const heading = document.getElementById("atelier-step-heading");
           heading?.focus({ preventScroll: true });
           heading?.scrollIntoView({ block: "nearest", behavior: "instant" });
-        }}>Return to gemstone options</button>
+        }}>{fittedView?.mode === "hand" ? "Return to On Hand" : fittedView?.mode === "model" ? "Return to On Model" : "Return to gemstone options"}</button>
         {isGenerated && <button type="button" className={styles.quietLink} onClick={placeFromKeyboard}>
           {moving ? "Move to outer band" : "Place on outer band"}
         </button>}
@@ -349,7 +366,7 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
             {isGenerated && !usable && <p role="status">{auditedFor !== entry.id && failedFor !== entry.id
               ? "Checking the shape for preview placement…"
               : "Placement is unavailable on this shape. Keep your gemstone preference or choose a different shape."}</p>}
-            {usable && <p>Stones and settings are illustrative. Choose a stone and tap the outer band to place it.</p>}
+            {usable && <p>Choose a stone, then place it on the outer band.</p>}
             {intentions?.Gemstones && <div className={styles.intent}><p>Mentioned in your idea · {intentions.Gemstones}{intentions["Areas of interest"] ? ` · ${intentions["Areas of interest"]}` : ""}</p></div>}
             {!configuration.placements.length && <StudioOption selected={configuration.gemstoneChoice === "none"}
               onSelect={() => { clearPlacement(); update({ ...configuration, gemstoneChoice: configuration.gemstoneChoice ? undefined : "none" }); }}>
@@ -432,13 +449,18 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
       {mode === "shape-task" && <section className={cn(styles.toolBody, styles.shapeTask)}>{shapePanel}</section>}
       </div>
       {footer && <div className={styles.panelFooter}>{footer(previewReady)}</div>}
-      {configuring && <div className={cn(studioActionsFrame, styles.stepFooter)} data-fit={sizing || undefined}>
+      {configuring && <div className={cn(studioActionsFrame, styles.stepFooter)}>
         <Button type="button" size="customer" variant="customer-secondary" onClick={() => chooseStep(originalStudioSteps[stepIndex - 1].id)}>
           <ArrowLeft size={15} aria-hidden /> Back
         </Button>
         <Button type={sizing ? "submit" : "button"} form={sizing ? sizeFormId : undefined}
           size="customer" variant="sculptural-studio" disabled={mode === "review" && reviewSaved}
-          onClick={sizing ? undefined : () => mode === "review" ? onSaveReview() : chooseStep(originalStudioSteps[stepIndex + 1].id)}>
+          onClick={sizing ? undefined : (event) => {
+            // This button becomes a submit control as soon as Ring Size is shown.
+            event.preventDefault();
+            if (mode === "review") onSaveReview();
+            else chooseStep(originalStudioSteps[stepIndex + 1].id);
+          }}>
           {nextLabels[currentStep]}
           {mode !== "review" && <ArrowRight size={15} aria-hidden />}
         </Button>

@@ -25,7 +25,7 @@ export function StorefrontLink({ href, replace, scroll, onNavigate, ref, ...prop
           event.preventDefault();
           return;
         }
-        if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
+        if (url.origin !== window.location.origin) return;
         event.preventDefault();
         navigation(url.pathname + url.search + url.hash, { replace, scroll });
       }}

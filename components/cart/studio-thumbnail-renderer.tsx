@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { StudioRingCanvas } from "@/components/collection/public-ring-canvas";
+import { PlacedGemstones } from "@/components/3d/custom-gemstone-layer";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import type { DesignThumbnailScene } from "@/lib/catalog/design-thumbnail-scene";
 import type { GemstonePreviewResult } from "@/lib/catalog/gemstone-preview";
@@ -44,10 +45,11 @@ function RenderThumbnail({ job, finish }: { job: Job; finish: Listener }) {
         (!job.scene.allowUnmappedStones && results.some(({ status }) => status === "unavailable"))) finish(null);
     else setStoneReady(job.id);
   }, [job, finish]);
-  const { modelUrl, metalColor, gemstones, anchors, azimuth, fittedProjection } = job.scene;
+  const { modelUrl, metalColor, gemstones, anchors, azimuth, fittedProjection, customPlacements } = job.scene;
   return <RingCanvasErrorBoundary resetKey={String(job.id)} onError={onUnavailable} fallback={null}>
     <StudioRingCanvas modelUrl={modelUrl} metalColor={metalColor} autoRotate={false}
       gemstoneAnchorMetadata={anchors} gemstones={gemstones} onGemstoneStatus={onStones}
+      renderSurfaceLayer={customPlacements?.length ? () => <PlacedGemstones placements={customPlacements} metalColor={metalColor} /> : undefined}
       onReady={onReady} onUnavailable={onUnavailable}
       snapshot={{ id: job.id, ready: loaded === job.id && (!gemstones.length || stoneReady === job.id), azimuth, fittedProjection, onCapture: finish }} />
   </RingCanvasErrorBoundary>;

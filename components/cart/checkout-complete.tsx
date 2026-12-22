@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { formatVND } from "@/lib/formatters";
+import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
 import styles from "./checkout.module.css";
 
 const animatedResults = new Set<string>();
@@ -25,7 +26,7 @@ export function CheckoutComplete({ reference, names, paid, remaining, orderHref,
   }, [animationKey]);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, behavior: "instant" });
+    scrollToPageTop();
   }, []);
 
   return <section ref={complete} className={styles.complete} aria-labelledby="checkout-complete-title">

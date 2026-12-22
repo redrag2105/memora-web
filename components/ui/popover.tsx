@@ -22,10 +22,11 @@ function PopoverContent({
   align = "center",
   sideOffset = 4,
   motion = "default",
+  portalContainer,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content> & { motion?: "default" | "slide" }) {
+}: React.ComponentProps<typeof PopoverPrimitive.Content> & { motion?: "default" | "slide"; portalContainer?: HTMLElement | null }) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={portalContainer}>
       <PopoverPrimitive.Content
         data-slot="popover-content"
         data-motion={motion}

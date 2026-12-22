@@ -31,6 +31,10 @@ export function preloadOnHandPlate(view: FittedPhotoView) {
   return request;
 }
 
+export function warmFittingPlate(mode: "3d" | "hand" | "model") {
+  if (mode !== "3d") void preloadOnHandPlate(mode === "hand" ? "hand" : "female").catch(() => undefined);
+}
+
 export async function loadOnHandPlate(view: FittedPhotoView, highQuality: boolean, signal: AbortSignal): Promise<Plate> {
   const spec = photoPlate(view);
   const [photo, skinMask] = await preloadOnHandPlate(view);

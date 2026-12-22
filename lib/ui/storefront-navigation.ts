@@ -35,6 +35,24 @@ export function isProductDetailPath(pathname: string) {
   return /^\/collection\/[^/]+\/[^/]+\/?$/.test(pathname);
 }
 
+/** Query keys that identify a different screen. Other keys are local configuration or filters. */
+const screenQueryKeys: Record<string, readonly string[]> = {
+  "/checkout": ["ring", "purchase", "resume", "deposit", "scope"],
+  "/profile": ["section"],
+  "/order-status": ["order", "view", "ring", "payment", "transaction", "notice", "claim", "task", "quote", "quoteVersion"],
+  "/account/claims": ["claim", "view"],
+  "/account/memory": ["card", "order", "mode"],
+  "/consultation": ["view"],
+  "/design/shared": ["code"],
+};
+
+export function storefrontScreenKey(pathname: string, search: URLSearchParams | string) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const query = typeof search === "string" ? new URLSearchParams(search) : search;
+  const keys = /^\/orders\/[^/]+\/personalize$/.test(path) ? ["ring", "version", "editor", "step"] : screenQueryKeys[path];
+  return keys ? JSON.stringify([path, ...keys.map((key) => query.getAll(key))]) : path;
+}
+
 export function storefrontNavSection(pathname: string) {
   if (pathname.startsWith("/collection/")) return "/collection";
   if (pathname === "/design/" || (pathname.startsWith("/design/") && pathname !== "/design/shared")) return "/design";
