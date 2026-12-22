@@ -8,7 +8,7 @@ const quaternion = z.tuple([coordinate, coordinate, coordinate, coordinate])
 export const geometryRevisionSchema = z.strictObject({
   designId: z.string().min(1).max(120), revisionId: z.string().min(1).max(120), assetId: z.string().min(1).max(160),
 });
-const dimensions = z.strictObject({
+export const placementDimensionsSchema = z.strictObject({
   unit: z.enum(["normalized", "mm"]),
   width: z.number().positive().max(50),
   length: z.number().positive().max(50),
@@ -18,7 +18,7 @@ export const stoneAppearanceSchema = z.strictObject({
   label: z.string().trim().min(1).max(60),
   color: z.string().regex(/^#[a-f0-9]{6}$/i),
   cut: z.enum(["round", "oval", "square"]),
-  dimensions,
+  dimensions: placementDimensionsSchema,
   provenance: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("fixture") }),
     z.strictObject({ kind: z.literal("preference") }),
@@ -34,25 +34,30 @@ export const anchorSchema = z.strictObject({
   normal: unitVector,
   orientation: quaternion,
 });
-export const customPlacementSchema = z.strictObject({
-  kind: z.literal("custom-surface"),
+export const surfaceAnchorBindingSchema = z.strictObject({
   id: z.uuid(),
   revision: geometryRevisionSchema,
   anchor: anchorSchema,
+});
+export const customPlacementSchema = surfaceAnchorBindingSchema.extend({
+  kind: z.literal("custom-surface"),
   stone: stoneAppearanceSchema,
-  setting: z.enum(["rim", "prongs"]),
+  setting: z.enum(["rim", "prongs", "flush"]),
   pairedWith: z.uuid().optional(),
   warnings: z.array(warningSchema).max(5),
   review: z.literal("technical-review-required"),
 });
 export type Anchor = z.infer<typeof anchorSchema>;
+export type SurfaceAnchorBinding = z.infer<typeof surfaceAnchorBindingSchema>;
 export type Vec3 = z.infer<typeof vectorSchema>;
 export type GeometryRevision = z.infer<typeof geometryRevisionSchema>;
 export type StoneAppearance = z.infer<typeof stoneAppearanceSchema>;
 export type PlacementWarning = z.infer<typeof warningSchema>;
 export type CustomPlacement = z.infer<typeof customPlacementSchema>;
+export type PlacementDimensions = z.infer<typeof placementDimensionsSchema>;
 export type PlacementBlock = "RAY_MISS" | "BODY_UNAVAILABLE" | "INVALID_INPUT" | "REVISION_MISMATCH" |
-  "SCALE_UNAVAILABLE" | "OVERLAP" | "PROTECTED_ENGRAVING" | "PROHIBITED_SURFACE" | "SYMMETRY_UNAVAILABLE";
+  "SCALE_UNAVAILABLE" | "OVERLAP" | "PROTECTED_ENGRAVING" | "PROHIBITED_SURFACE" | "SYMMETRY_UNAVAILABLE" | "PLACEMENT_LIMIT" |
+  "SETTING_UNAVAILABLE";
 export type PlacementResult = { status: "blocked"; reason: PlacementBlock } |
   { status: "valid-preview" | "preview-with-concerns"; placement: CustomPlacement };
 
@@ -61,23 +66,26 @@ export function sameGeometry(a: GeometryRevision, b: GeometryRevision) {
 }
 
 export const placementLimit = 24;
-const snapshotSchema = z.strictObject({
-  version: z.literal(1), revision: geometryRevisionSchema, placements: z.array(customPlacementSchema).max(placementLimit),
-}).refine(({ revision, placements }) => {
+export function matchesStonePlacements(revision: GeometryRevision, placements: readonly CustomPlacement[]) {
   const byId = new Map(placements.map((placement) => [placement.id, placement]));
   return byId.size === placements.length && placements.every((placement) =>
     sameGeometry(placement.revision, revision) && (!placement.pairedWith ||
       placement.pairedWith !== placement.id && byId.get(placement.pairedWith)?.pairedWith === placement.id));
-});
+}
+
+export const legacyPlacementSnapshotSchema = z.strictObject({
+  version: z.literal(1), revision: geometryRevisionSchema, placements: z.array(customPlacementSchema).max(placementLimit),
+}).refine(({ revision, placements }) => matchesStonePlacements(revision, placements) &&
+  placements.every(({ setting }) => setting !== "flush"));
 
 export function serializePlacements(revision: GeometryRevision, placements: readonly CustomPlacement[]) {
-  return JSON.stringify(snapshotSchema.parse({ version: 1, revision, placements }));
+  return JSON.stringify(legacyPlacementSnapshotSchema.parse({ version: 1, revision, placements }));
 }
 
 export function readPlacements(raw: string, revision: GeometryRevision) {
   if (raw.length > 100_000) return undefined;
   try {
-    const restored = snapshotSchema.safeParse(JSON.parse(raw)).data;
+    const restored = legacyPlacementSnapshotSchema.safeParse(JSON.parse(raw)).data;
     return restored && sameGeometry(restored.revision, revision) ? restored.placements : undefined;
   } catch { return undefined; }
 }

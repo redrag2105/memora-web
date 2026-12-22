@@ -10,7 +10,7 @@ import { emptyAtelierBrief } from "@/lib/catalog/atelier-brief";
 import { recoverLegacyCreative, removeAtelierReference, setAtelierPreference, type AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
 import { deleteAtelierReference } from "@/lib/catalog/atelier-reference-storage";
 import { hasOriginalDesignWork, originalDesignWorkKey, originalDraftSnapshotKey, readOriginalDesign, saveOriginalDesign, untitledOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
-import { confirmShapeReview, emptyShapeConfiguration, hasShapeConfirmation, initialShapeSession, originalStudioSteps, queueShape, recoverShapeSession, selectOriginalShape, settleShape, shapeAttemptLimit, shapeGeometry, type OriginalStudioStep, type ShapeAttempt, type ShapeConfiguration } from "@/lib/catalog/original-shape-session";
+import { confirmShapeReview, emptyShapeConfiguration, hasShapeConfirmation, initialShapeSession, originalStudioSteps, queueShape, recoverShapeSession, selectOriginalShape, settleShape, shapeAttemptLimit, shapeGeometry, updateOriginalShapeConfiguration, type OriginalStudioStep, type ShapeAttempt, type ShapeConfigurationEdit } from "@/lib/catalog/original-shape-session";
 import { isShapePrompt, localShapeGuide } from "@/lib/catalog/shape-guide";
 import { checkGenerationReferences, checkShapeAvailability, fixtureGenerationProvider, meshyGenerationProvider, ShapeReferenceError } from "@/lib/catalog/shape-generation-client";
 import { meshyPromptLimit, referenceByteLimit, type GenerationResponse, type ShapeGenerationMode } from "@/lib/catalog/shape-generation";
@@ -737,12 +737,12 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
       }} restoreFocus={() => lastFocus.current?.focus({ preventScroll: true })} />
   </main>;
 
-  function changeConfiguration(configuration: ShapeConfiguration) {
+  function changeConfiguration(edit: ShapeConfigurationEdit) {
     if (!viewed || viewed !== selected || mode !== "configure") return;
     setDraft((current) => {
       const existing = current.shapeSession ?? initialShapeSession;
-      if (existing.selectedId !== viewed.id) return current;
-      return { ...current, shapeSession: { ...existing, reviewedId: undefined, configurations: { ...existing.configurations, [viewed.id]: configuration } } };
+      const updated = updateOriginalShapeConfiguration(existing, viewed.id, edit);
+      return updated === existing ? current : { ...current, shapeSession: updated };
     });
   }
 }

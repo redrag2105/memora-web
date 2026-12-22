@@ -15,11 +15,11 @@ import { calibratedFittingSource, getFixtureFittingCalibration } from "@/compone
 import { warmFittingPlate } from "@/components/collection/product/on-hand-skin";
 import type { FittedPhotoMode } from "@/components/collection/product/on-hand-stage";
 import { memoraSizeOptions } from "@/lib/catalog/memora-size-measurements";
-import { originalEngravingServices, originalStudioSteps, selectedOriginalEngravings, shapeGeometry, type OriginalConfigurationStep, type OriginalStudioStep, type ShapeArtifact, type ShapeAttempt, type ShapeConfiguration } from "@/lib/catalog/original-shape-session";
+import { originalEngravingServices, originalStudioSteps, selectedOriginalEngravings, shapeGeometry, type OriginalConfigurationStep, type OriginalStudioStep, type ShapeArtifact, type ShapeAttempt, type ShapeConfiguration, type ShapeConfigurationEdit } from "@/lib/catalog/original-shape-session";
 import { fixtureBodyName } from "@/lib/design-geometry/fixture-models";
 import { planPlacement, revalidatePlacements, type PlacementPlan } from "@/lib/design-geometry/placement-operations";
-import { surfaceOrientation, type RingSurface } from "@/lib/design-geometry/ring-surface";
-import type { StoneAppearance } from "@/lib/design-geometry/custom-placement";
+import { revisionPlacementSurface, surfaceOrientation, type RingSurface } from "@/lib/design-geometry/ring-surface";
+import { placementLimit, type CustomPlacement, type StoneAppearance } from "@/lib/design-geometry/custom-placement";
 import { cn } from "@/lib/utils";
 import { studioActionsFrame, studioGrid, StudioPreviewToolbar } from "./editorial/studio-layout";
 import type { StudioStepStatus } from "./editorial/studio-navigation";
@@ -81,6 +81,8 @@ const placementMessages = {
   SCALE_UNAVAILABLE: "This option needs a verified physical scale.",
   BODY_UNAVAILABLE: "The model surface is unavailable.", INVALID_INPUT: "Choose a supported preview stone.",
   REVISION_MISMATCH: "The saved anchor belongs to a different model. Choose a new surface.",
+  PLACEMENT_LIMIT: `This revision can hold up to ${placementLimit} stones. Remove one before adding another.`,
+  SETTING_UNAVAILABLE: "This setting is unavailable for preview.",
 };
 const input = "min-h-11 rounded-lg border border-ring-primary/20 bg-white px-3 text-base";
 
@@ -95,7 +97,7 @@ export function AtelierArtifactImage({ artifact, label }: { artifact: ShapeArtif
 export function SculpturalWorkbench({ entry, mode, configuration, update, name, revisionCaption, revisions, footer, stageActions, shapePanel, shapeTaskTitle,
   intentions, step, onStep, onPlacementProgress, onSaveReview, reviewSaved, reveal }: {
   entry: ShapeAttempt; mode: "choose" | "configure" | "review" | "compare" | "shape-task";
-  configuration: ShapeConfiguration; update: (configuration: ShapeConfiguration) => void;
+  configuration: ShapeConfiguration; update: (edit: ShapeConfigurationEdit) => void;
   name: string; revisionCaption: string; revisions?: React.ReactNode; footer?: (previewReady: boolean) => React.ReactNode;
   stageActions?: React.ReactNode; shapePanel?: React.ReactNode; shapeTaskTitle?: string;
   intentions?: Record<string, string>; step: Step; onStep: (step: OriginalStudioStep) => void; onSaveReview: () => void;
@@ -111,17 +113,17 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
   const capabilityId = useId();
   const sizeFormId = useId();
   const [interactionContext, setInteractionContext] = useState({ id: entry.id, mode, step });
-  const [placementMode, setPlacementMode] = useState(false);
+  const [placement, setPlacement] = useState<{ moving?: string }>();
   const [stoneIndex, setStoneIndex] = useState(0);
   const [symmetry, setSymmetry] = useState(false);
   const [setting, setSetting] = useState<"rim" | "prongs">("rim");
-  const [moving, setMoving] = useState<string>();
   const [surface, setSurface] = useState<RingSurface>();
   const [auditedFor, setAuditedFor] = useState<string>();
   const [failedFor, setFailedFor] = useState<string>();
   const [loadedFor, setLoadedFor] = useState<string>();
   const [notice, setNotice] = useState("");
   const [placementError, setPlacementError] = useState(false);
+  const [placementReceipt, setPlacementReceipt] = useState<readonly CustomPlacement[]>();
   const [orbit, setOrbit] = useState(false);
   const [fittedView, setFittedView] = useState<{ revisionId: string; mode: FittedPhotoMode }>();
   const [photoToolbar, setPhotoToolbar] = useState<HTMLDivElement | null>(null);
@@ -145,27 +147,33 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
   const [label, color, cut] = stones[stoneIndex];
   const stone: StoneAppearance = { label, color, cut, provenance: { kind: "fixture" },
     dimensions: { unit: "normalized", length: .092, width: .077, depth: .048 } };
-  const activePlacement = mode === "configure" && step === "gemstone" && placementMode;
+  const activePlacement = mode === "configure" && step === "gemstone" && Boolean(placement);
+  const moving = placement?.moving;
   const movingPlacement = configuration.placements.find(({ id }) => id === moving);
+  const placementSurface = failedFor === entry.id ? undefined : revisionPlacementSurface(surface, revision);
+  const placementStored = placementReceipt?.every((record) => configuration.placements.includes(record));
+  const activePlacementError = placementError || placementStored === false;
+  const placementFeedback = notice || (placementStored === false ? "Your design changed. Place the stone again."
+    : placementStored ? placementReceipt?.length === 2 ? "Pair saved for this revision." : "Placement saved for this revision."
+      : "Select the outer band to place the stone. Drag to rotate.");
   // Keep raw placements. A failed revalidation changes the visible set only.
   const validated = useMemo(() => {
     void size;
-    return surface?.status === "ready" && surface.revision.revisionId === revision.revisionId
-      ? revalidatePlacements(surface, configuration.placements) : [];
-  }, [configuration.placements, revision.revisionId, size, surface]);
-  const usable = surface?.status === "ready" && surface.revision.revisionId === entry.id;
+    return placementSurface ? revalidatePlacements(placementSurface, configuration.placements, configuration.engravingPlacements) : [];
+  }, [configuration.engravingPlacements, configuration.placements, placementSurface, size]);
+  const usable = Boolean(placementSurface);
   const previewReady = (fixture ? usable : loadedFor === entry.id) && failedFor !== entry.id;
   const calibration = getFixtureFittingCalibration(fixture);
   const fittingSource = useMemo(() => calibratedFittingSource(calibration, previewReady, modelUrl, metalColor, undefined, undefined,
     fixture && validated.length ? validated : undefined), [calibration, previewReady, modelUrl, metalColor, fixture, validated]);
   const showViewSelector = mode === "choose" || mode === "configure" || mode === "review";
   const photoMode = showViewSelector && !activePlacement && fittingSource && fittedView?.revisionId === entry.id ? fittedView.mode : null;
-  const capability = usable ? surface.capability : "VIEW_ONLY";
-  const pairsAvailable = usable && surface.symmetric;
+  const capability = placementSurface?.capability ?? "VIEW_ONLY";
+  const pairsAvailable = Boolean(placementSurface?.symmetric);
   const unresolved = auditedFor === entry.id || failedFor === entry.id ? configuration.placements.length - validated.length : 0;
   useEffect(() => {
-    onPlacementProgress({ revisionId: entry.id, unresolved, placementError });
-  }, [entry.id, unresolved, placementError, onPlacementProgress]);
+    onPlacementProgress({ revisionId: entry.id, unresolved, placementError: activePlacement && activePlacementError });
+  }, [entry.id, unresolved, activePlacement, activePlacementError, onPlacementProgress]);
 
   useLayoutEffect(() => {
     const panel = panelRef.current;
@@ -191,7 +199,7 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
   }, []);
 
   function clearPlacement() {
-    setPlacementMode(false); setMoving(undefined); setSample(undefined); setNotice(""); setPlacementError(false);
+    setPlacement(undefined); setSample(undefined); setNotice(""); setPlacementError(false); setPlacementReceipt(undefined);
   }
 
   if (interactionContext.id !== entry.id || interactionContext.mode !== mode || interactionContext.step !== step) {
@@ -210,15 +218,14 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
     clearPlacement();
     setOrbit(false);
     if (photoMode) setNotice("Use 3D View to place the gemstone.");
-    setMoving(placementId);
-    setPlacementMode(true);
-    if (configuration.gemstoneChoice === "none") update({ ...configuration, gemstoneChoice: undefined });
+    setPlacement({ moving: placementId });
     if (window.matchMedia("(max-width: 767px), (max-height: 559px)").matches) {
       stageRef.current?.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "instant" : "smooth" });
     }
   }
 
   function chooseView(next: PreviewMode) {
+    if (activePlacement) return;
     if (next === "3d") { setFittedView(undefined); return; }
     if (!fittingSource) {
       toast.info(calibration && failedFor !== entry.id ? "Wait for the 3D preview to load." : "Try-on needs fitting calibration for this shape.", { id: "original-studio-fitting" });
@@ -229,39 +236,48 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
   }
 
   function applyMetal(next: keyof typeof metals) {
-    update({ ...configuration, metal: next });
+    update((current) => ({ ...current, metal: next }));
   }
 
   function commit(plan: PlacementPlan) {
+    setSample(undefined);
     if (plan.status === "blocked") {
+      setPlacementReceipt(undefined);
       setPlacementError(true);
       setNotice(placementMessages[plan.reason]);
       return;
     }
-    update({ ...configuration, gemstoneChoice: undefined, placements: [
-      ...configuration.placements.filter(({ id }) => !plan.replaced.includes(id)), ...plan.additions,
-    ] });
-    setMoving(undefined);
+    update((current) => current.placements !== configuration.placements || current.engravingPlacements !== configuration.engravingPlacements ? current : {
+      ...current, gemstoneChoice: undefined,
+      placements: [...current.placements.filter(({ id }) => !plan.replaced.includes(id)), ...plan.additions],
+    });
+    setPlacement({});
     setPlacementError(false);
-    setNotice(plan.additions.length === 2 ? "Pair saved for this revision." : "Placement saved for this revision.");
+    setNotice("");
+    setPlacementReceipt(plan.additions);
   }
 
   function placeFromKeyboard() {
-    if (!usable) return;
+    if (!placementSurface) return;
     if (fixture) {
       setSample({ ray: new Ray(new Vector3(0, 1, symmetry || movingPlacement?.pairedWith ? .065 : .025), new Vector3(0, -1, 0)) });
       return;
     }
-    const hole = surface.hole;
+    const hole = placementSurface.hole;
     if (!hole) return;
     const { tangent, bitangent } = surfaceOrientation(hole.axis);
     const intent = { revision, stone, setting, moving, snap: true, symmetric: false };
-    const movingRecords = movingPlacement && !validated.some(({ id }) => id === movingPlacement.id) ? [movingPlacement] : [];
     for (let i = 0; i < 12; i++) {
       const angle = i * Math.PI / 6;
       const direction = tangent.clone().multiplyScalar(Math.cos(angle)).addScaledVector(bitangent, Math.sin(angle));
       const ray = new Ray(hole.center.clone().addScaledVector(direction, 1.6), direction.negate());
-      if (planPlacement(surface, surface.cast(ray), intent, [...validated, ...movingRecords]).status === "preview") {
+      const plan = planPlacement(placementSurface, placementSurface.cast(ray), intent, validated, false,
+        configuration.placements, configuration.engravingPlacements);
+      if (plan.status === "blocked" && plan.reason === "PLACEMENT_LIMIT") {
+        commit(plan);
+        return;
+      }
+      if (plan.status === "preview") {
         setSample({ ray });
         return;
       }
@@ -304,7 +320,8 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
               renderSurfaceLayer={(model) => <CustomGemstoneLayer key={entry.id} model={model} intent={{
                 revision, stone, setting, moving, snap: !symmetry, symmetric: pairsAvailable && symmetry,
               }} bodyNodes={fixture ? bodyNodes : undefined} generatedPreview={isGenerated} enabled={activePlacement && usable} metalColor={metalColor} sample={sample}
-                placements={validated} placementRecords={configuration.placements} onSurface={publishSurface} onCommit={commit} />} />
+                placements={validated} placementRecords={configuration.placements} engravingPlacements={configuration.engravingPlacements}
+                onSurface={publishSurface} onCommit={commit} />} />
           </RingCanvasErrorBoundary>
         </div>
         {calibration && <div className={styles.fittingLayer}>
@@ -316,8 +333,8 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
         hint={previewReady && !activePlacement ? "Drag to rotate" : undefined}
         onZoom={(action) => setCommand({ action })} onOrbit={mode === "compare" ? undefined : () => setOrbit(!orbit)} />
       {activePlacement ? <div className={styles.placementDock}>
-        <p role="status" className={styles.placementFeedback} data-placement-error={placementError || undefined}>
-          {notice || "Select the outer band to place the stone. Drag to rotate."}
+        <p role="status" className={styles.placementFeedback} data-placement-error={activePlacementError || undefined}>
+          {placementFeedback}
         </p>
         <button type="button" className={styles.quietLink} onClick={() => {
           clearPlacement();
@@ -369,12 +386,15 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
             {usable && <p>Choose a stone, then place it on the outer band.</p>}
             {intentions?.Gemstones && <div className={styles.intent}><p>Mentioned in your idea · {intentions.Gemstones}{intentions["Areas of interest"] ? ` · ${intentions["Areas of interest"]}` : ""}</p></div>}
             {!configuration.placements.length && <StudioOption selected={configuration.gemstoneChoice === "none"}
-              onSelect={() => { clearPlacement(); update({ ...configuration, gemstoneChoice: configuration.gemstoneChoice ? undefined : "none" }); }}>
+              onSelect={() => {
+                clearPlacement();
+                update((current) => current.placements.length ? current : { ...current, gemstoneChoice: current.gemstoneChoice ? undefined : "none" });
+              }}>
               <CircleOff size={18} aria-hidden /> No gemstones
             </StudioOption>}
             {(usable || fixture) && <>
             <div>{stones.map(([name], index) => <StudioOption key={name} selected={index === stoneIndex}
-              onSelect={() => { setStoneIndex(index); setSample(undefined); setNotice(""); setPlacementError(false); }}>
+              onSelect={() => { setStoneIndex(index); setSample(undefined); setNotice(""); setPlacementError(false); setPlacementReceipt(undefined); }}>
               <span className={styles.stoneSwatch} data-stone={index} aria-hidden />{name}
             </StudioOption>)}</div>
             <details className={styles.placementSettings}><summary>Placement settings</summary>
@@ -390,13 +410,15 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
                 Place on crown
               </Button>}
             </div>
-            {!activePlacement && <p role="status">{validated.length} visible placements</p>}
+            {activePlacement && activePlacementError && <p className={styles.errorText}>{placementFeedback}</p>}
+            {!activePlacement && !configuration.gemstoneChoice && <p role="status">{validated.length} visible placements</p>}
             </>}
             {configuration.placements.length > 0 && <ul className="grid gap-2">{configuration.placements.map((entry, index) => {
               const restored = validated.some(({ id }) => id === entry.id);
               return <li key={entry.id} className="flex flex-wrap items-center gap-x-2 border-t border-ring-primary/12 pt-1">
                 <span className="mr-auto">{entry.stone.label} {index + 1}{!restored && " · Needs review"}</span>
-                <button type="button" className={styles.link} disabled={!usable} onClick={() => {
+                <button type="button" className={styles.link} disabled={!usable || entry.setting === "flush"} onClick={() => {
+                  if (entry.setting === "flush") return;
                   const index = stones.findIndex(([label]) => label === entry.stone.label);
                   if (index >= 0) setStoneIndex(index);
                   setSetting(entry.setting); setSymmetry(Boolean(entry.pairedWith));
@@ -404,23 +426,28 @@ export function SculpturalWorkbench({ entry, mode, configuration, update, name, 
                   setNotice("Tap a new surface for this placement.");
                 }}>Move</button>
                 <button type="button" className={styles.link} onClick={() => {
-                  setMoving(undefined);
-                  update({ ...configuration, placements: configuration.placements.filter(({ id }) => id !== entry.id && id !== entry.pairedWith) });
+                  setPlacement((current) => current ? {} : undefined);
+                  setPlacementReceipt(undefined);
+                  update((current) => {
+                    const removed = current.placements.find(({ id }) => id === entry.id);
+                    return removed ? { ...current, placements: current.placements.filter(({ id }) => id !== removed.id && id !== removed.pairedWith) } : current;
+                  });
                 }}>{entry.pairedWith ? "Remove pair" : "Remove"}</button>
               </li>;
             })}</ul>}
           </>}
           {sizing && <OriginalRingSize key={entry.id} id={sizeFormId} value={size} preference={intentions?.["Ring size"]}
-            onChoose={(value) => update({ ...configuration, size: value })} onContinue={() => chooseStep("package")} />}
+            onChoose={(value) => update((current) => ({ ...current, size: value }))} onContinue={() => chooseStep("package")} />}
           {step === "package" && <>
             <p>Optional. Save one or more service intentions. Compatibility and source handling require the approved personalization workflow.</p>
             {intentions?.Engraving && <div className={styles.intent}><p>Mentioned in your idea · {intentions.Engraving}</p></div>}
             <div>{(["NONE", ...originalEngravingServices] as const).map((key) => {
               const Icon = serviceIcons[key];
               const selected = key === "NONE" ? services?.length === 0 : services?.includes(key) ?? false;
-              return <StudioOption key={key} selected={selected} onSelect={() => update({
-                ...configuration, engraving: undefined,
-                personalization: key === "NONE" ? [] : selected ? (services ?? []).filter((item) => item !== key) : [...(services ?? []), key],
+              return <StudioOption key={key} selected={selected} onSelect={() => update((current) => {
+                const enabled = selectedOriginalEngravings(current) ?? [];
+                return { ...current, engraving: undefined, personalization: key === "NONE" ? []
+                  : enabled.includes(key) ? enabled.filter((item) => item !== key) : [...enabled, key] };
               })}><Icon size={18} aria-hidden />{engraving[key]}</StudioOption>;
             })}</div>
           </>}

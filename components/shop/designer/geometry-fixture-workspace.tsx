@@ -9,7 +9,7 @@ import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error
 import { CustomGemstoneLayer } from "@/components/3d/custom-gemstone-layer";
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
 import { fixtureBodyName, geometryFixtures, type GeometryFixture } from "@/lib/design-geometry/fixture-models";
-import { readPlacements, serializePlacements, type CustomPlacement, type PlacementBlock, type PlacementWarning, type StoneAppearance } from "@/lib/design-geometry/custom-placement";
+import { placementLimit, readPlacements, serializePlacements, type CustomPlacement, type PlacementBlock, type PlacementWarning, type StoneAppearance } from "@/lib/design-geometry/custom-placement";
 import { planPlacement, revalidatePlacements, type PlacementPlan } from "@/lib/design-geometry/placement-operations";
 import { reanchorPlacement, type RingSurface } from "@/lib/design-geometry/ring-surface";
 
@@ -38,6 +38,8 @@ const blocks: Record<PlacementBlock, string> = {
   OVERLAP: "This preview overlaps another stone.",
   PROTECTED_ENGRAVING: "This placement intersects a protected engraving area.",
   PROHIBITED_SURFACE: "The surface or preview dimensions are outside this fixture’s limits.",
+  PLACEMENT_LIMIT: `This revision can contain up to ${placementLimit} stones.`,
+  SETTING_UNAVAILABLE: "This setting is unavailable for preview.",
   SYMMETRY_UNAVAILABLE: "The opposite surface could not be validated. Try a placement away from the center line.",
 };
 const controls = [

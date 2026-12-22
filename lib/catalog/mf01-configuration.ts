@@ -85,8 +85,10 @@ const stoneKey = ({ slotNumber, optionId, certifiedGemstoneId, priceVersionId }:
   [slotNumber, optionId, certifiedGemstoneId, priceVersionId];
 const serviceKey = (services: readonly EngravingService[]) => [...services].sort().join(",");
 
-const binding = z.string().regex(/^[a-zA-Z\d][a-zA-Z\d._-]{0,159}$/);
-const serviceType = z.enum(["TEXT", "FINGERPRINT", "SOUNDWAVE"]);
+export const signatureBindingSchema = z.string().regex(/^[a-zA-Z\d][a-zA-Z\d._-]{0,159}$/);
+const binding = signatureBindingSchema;
+export const engravingServiceSchema = z.enum(["TEXT", "FINGERPRINT", "SOUNDWAVE"]);
+const serviceType = engravingServiceSchema;
 export const signatureScopeSchema = z.strictObject({ ownerScope: binding, ringId: binding, policyVersion: binding });
 export type SignatureScope = z.infer<typeof signatureScopeSchema>;
 const layoutBinding = signatureScopeSchema.extend({ designRevision: binding, service: serviceType, zoneId: binding,

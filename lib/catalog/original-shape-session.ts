@@ -1,6 +1,9 @@
 import { z } from "zod";
-import { customPlacementSchema, placementLimit, sameGeometry } from "../design-geometry/custom-placement.ts";
+import { customPlacementSchema, placementLimit } from "../design-geometry/custom-placement.ts";
 import { geometryFixtures } from "../design-geometry/fixture-models.ts";
+import { matchesSurfacePlacements, surfaceEngravingSchema } from "../design-geometry/surface-placements.ts";
+import { signatureBindingSchema } from "./mf01-configuration.ts";
+import { publicCatalogMaterialCodeSchema } from "./public-catalog.ts";
 import { isShapePrompt } from "./shape-guide.ts";
 
 export const shapeAttemptLimit = 3;
@@ -41,13 +44,22 @@ export type OriginalStudioStep = (typeof originalStudioSteps)[number]["id"];
 export type OriginalConfigurationStep = Exclude<OriginalStudioStep, "shape">;
 const [, ...configurationSteps] = originalStudioSteps;
 const originalConfigurationStep = z.enum(configurationSteps.map(({ id }) => id));
+const catalogMaterialSelection = z.strictObject({
+  materialId: z.uuid(),
+  materialCode: publicCatalogMaterialCodeSchema,
+  catalogVersion: signatureBindingSchema,
+  finishId: signatureBindingSchema.optional(),
+});
 const configuration = z.strictObject({
   metal: z.enum(["yellow", "white", "rose"]).optional(),
+  catalogMaterial: catalogMaterialSelection.optional(),
   size: z.string().max(12).optional(),
   engraving: z.enum(["NONE", "TEXT", "FINGERPRINT", "SOUNDWAVE"]).optional(),
   personalization: z.array(z.enum(originalEngravingServices)).max(3).refine((items) => new Set(items).size === items.length).optional(),
   gemstoneChoice: z.literal("none").optional(),
   placements: z.array(customPlacementSchema).max(placementLimit),
+  engravingPlacements: z.array(surfaceEngravingSchema).optional(),
+  technicalReview: z.enum(["technical-review-required", "needs-revalidation"]).optional(),
 });
 export const shapeSessionSchema = z.strictObject({
   review: z.strictObject({
@@ -76,24 +88,36 @@ export const shapeSessionSchema = z.strictObject({
     (!candidateId || completed.has(candidateId) && candidateId !== selectedId) &&
     (!configurationCursor || configurationCursor.revisionId === selectedId) &&
     Object.keys(intentions ?? {}).every((id) => seen.has(id)) &&
-    Object.entries(configurations).every(([id, config]) => {
-      const revision = completed.get(id);
-      if (!revision?.artifact || config.gemstoneChoice === "none" && config.placements.length > 0) return false;
-      const ids = new Map(config.placements.map((placement) => [placement.id, placement]));
-      return ids.size === config.placements.length && config.placements.every((placement) =>
-        sameGeometry(shapeGeometry(revision), placement.revision) &&
-        (revision.artifact?.kind !== "generated-glb" || placement.stone.dimensions.unit === "normalized" && !placement.pairedWith) && (!placement.pairedWith ||
-          placement.pairedWith !== placement.id && ids.get(placement.pairedWith)?.pairedWith === placement.id));
-    });
+    Object.entries(configurations).every(([id, config]) => matchesShapeConfiguration(completed.get(id), config));
 });
 export type ShapeSession = z.infer<typeof shapeSessionSchema>;
 export type ShapeAttempt = z.infer<typeof attempt>;
 export type ShapeArtifact = z.infer<typeof shapeArtifactSchema>;
 export type ShapeConfiguration = z.infer<typeof configuration>;
+export type ShapeConfigurationEdit = (current: ShapeConfiguration) => ShapeConfiguration;
 export type ShapeJob = z.infer<typeof shapeJobSchema>;
 type ShapeReview = NonNullable<ShapeSession["review"]>;
 export const initialShapeSession: ShapeSession = { attempts: [], configurations: {} };
 export const emptyShapeConfiguration: ShapeConfiguration = { placements: [] };
+
+function matchesShapeConfiguration(entry: ShapeAttempt | undefined, config: ShapeConfiguration) {
+  if (!entry?.artifact || config.gemstoneChoice === "none" && config.placements.length > 0) return false;
+  const engravings = config.engravingPlacements ?? [];
+  return matchesSurfacePlacements(shapeGeometry(entry), config.placements, engravings) &&
+    (entry.artifact.kind !== "generated-glb" ||
+      config.placements.every(({ stone, pairedWith }) => stone.dimensions.unit === "normalized" && !pairedWith) &&
+      engravings.every(({ dimensions }) => dimensions.unit === "normalized"));
+}
+
+export function updateOriginalShapeConfiguration(session: ShapeSession, revisionId: string, edit: ShapeConfigurationEdit): ShapeSession {
+  if (session.selectedId !== revisionId) return session;
+  const entry = session.attempts.find((attempt) => attempt.id === revisionId && attempt.status === "succeeded");
+  if (!entry) return session;
+  const current = session.configurations[revisionId] ?? emptyShapeConfiguration;
+  const next = edit(current);
+  if (next === current || !configuration.safeParse(next).success || !matchesShapeConfiguration(entry, next)) return session;
+  return { ...session, reviewedId: undefined, configurations: { ...session.configurations, [revisionId]: next } };
+}
 
 export function selectOriginalShape(session: ShapeSession, revisionId: string): ShapeSession {
   if (revisionId === session.selectedId || !session.attempts.some(({ id, status }) => id === revisionId && status === "succeeded")) return session;

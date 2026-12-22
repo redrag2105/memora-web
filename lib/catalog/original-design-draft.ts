@@ -4,6 +4,7 @@ import { atelierCreativeSchema, atelierMessageLimit, atelierPreferencesSchema, h
 import { studioDraftLifetime } from "./studio-draft.ts";
 import { originalPreviewSchema } from "./original-design-preview.ts";
 import { shapeSessionSchema } from "./original-shape-session.ts";
+import { ownsSurfaceArtwork } from "../design-geometry/surface-placements.ts";
 
 export const originalDesignId = z.uuid();
 export const untitledOriginalDesign = "Untitled original design";
@@ -26,9 +27,12 @@ const originalDraft = z.strictObject({
 const originalRecord = z.strictObject({
   version: z.literal(1), origin: z.literal("CREATE_FROM_SCRATCH"), id: originalDesignId,
   owner: ownerId, updatedAt: z.int().positive(), draft: originalDraft,
-}).refine(({ id, draft }) => (!draft.previews || draft.previews.revisions.every(({ designId }) => designId === id)) &&
+}).refine(({ id, owner, draft }) => (!draft.previews || draft.previews.revisions.every(({ designId }) => designId === id)) &&
   (!draft.refinement || draft.refinement.parentId === draft.previews?.selectedId) &&
-  (!draft.shapeSession || draft.shapeSession.attempts.every(({ designId }) => designId === id)));
+  (!draft.shapeSession || draft.shapeSession.attempts.every(({ designId }) => designId === id) &&
+    Object.values(draft.shapeSession.configurations).every(({ engravingPlacements = [] }) =>
+      ownsSurfaceArtwork(engravingPlacements, owner) &&
+      engravingPlacements.every(({ service, artwork }) => service !== "FINGERPRINT" || artwork.kind === "sample"))));
 export type OriginalDesignDraft = z.infer<typeof originalDraft>;
 export function originalDraftSnapshotKey(draft?: OriginalDesignDraft) {
   return draft ? JSON.stringify(originalDraft.parse(draft)) : "";

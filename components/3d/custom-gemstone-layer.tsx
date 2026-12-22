@@ -6,12 +6,15 @@ import { Ray, Raycaster, Vector2, type Box3, type Group } from "three";
 import { sameGeometry, type CustomPlacement } from "@/lib/design-geometry/custom-placement";
 import { buildRingSurface, stoneModelDimensions, type PhysicalScale, type RingSurface } from "@/lib/design-geometry/ring-surface";
 import { planPlacement, type PlacementIntent, type PlacementPlan } from "@/lib/design-geometry/placement-operations";
+import { scaleForRevision } from "@/lib/design-geometry/placement-scale";
+import type { SurfaceEngraving } from "@/lib/design-geometry/surface-placements";
 
 type Props = {
   model: Group;
   intent: PlacementIntent;
   placements: readonly CustomPlacement[];
   placementRecords?: readonly CustomPlacement[];
+  engravingPlacements?: readonly SurfaceEngraving[];
   bodyNodes?: readonly string[];
   generatedPreview?: boolean;
   scale?: PhysicalScale;
@@ -25,13 +28,14 @@ type Props = {
 };
 
 export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, generatedPreview, scale, protectedZones, prohibitedZones, sample,
-  placementRecords = placements, onSurface, onCommit, enabled = true, metalColor = "#c9a878" }: Props) {
+  placementRecords = placements, engravingPlacements, onSurface, onCommit, enabled = true, metalColor = "#c9a878" }: Props) {
   const { camera, gl, invalidate } = useThree();
   const surface = useRef<RingSurface>({ status: "unavailable", reason: "NO_BODY" });
   const [ghost, setGhost] = useState<{ key: string; items: CustomPlacement[] }>();
   const publishSurface = useEffectEvent(onSurface);
   const revision = intent.revision;
-  const ghostKey = JSON.stringify([enabled, revision, intent.stone, intent.setting, intent.moving, intent.snap, intent.symmetric, placements]);
+  const ghostKey = JSON.stringify([enabled, revision, intent.stone, intent.setting, intent.moving, intent.snap, intent.symmetric,
+    placements, placementRecords, engravingPlacements]);
   const visibleGhost = enabled && ghost?.key === ghostKey ? ghost.items : [];
 
   useEffect(() => {
@@ -52,10 +56,7 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
     if (!enabled) return;
     const current = surface.current;
     const hit = current.status === "ready" ? canonical ? current.cast(ray) : current.pick(ray) : undefined;
-    const moving = placementRecords.find(({ id }) => id === intent.moving);
-    const movingRecords = moving && !placements.some(({ id }) => id === moving.id)
-      ? placementRecords.filter(({ id }) => id === moving.id || id === moving.pairedWith) : [];
-    const plan = planPlacement(current, hit, intent, [...placements, ...movingRecords], commit);
+    const plan = planPlacement(current, hit, intent, placements, commit, placementRecords, engravingPlacements);
     if (commit) { setGhost(undefined); onCommit(plan); }
     else setGhost(plan.status === "preview" ? { key: ghostKey, items: plan.additions } : undefined);
     invalidate();
@@ -138,7 +139,7 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
     };
   }, [cameraCanvas, camera, enabled, invalidate]);
 
-  const mm = scale && sameGeometry(scale.revision, revision) && scale.calibrationId.trim() ? scale.mmPerModelUnit : undefined;
+  const mm = generatedPreview ? undefined : scaleForRevision(scale, revision)?.mmPerModelUnit;
   return <group>
     <PlacedGemstones placements={placements.filter((placement) => sameGeometry(placement.revision, revision))} mm={mm} metalColor={metalColor} />
     {visibleGhost.map((placement) => <GemPreview key={`preview-${placement.id}`} placement={placement} mm={mm} metalColor={metalColor} ghost />)}
@@ -151,7 +152,7 @@ export function PlacedGemstones({ placements, metalColor, mm }: { placements: re
 
 function GemPreview({ placement, mm, ghost, metalColor }: { placement: CustomPlacement; mm?: number; ghost?: boolean; metalColor: string }) {
   const dim = stoneModelDimensions(placement.stone, mm);
-  if (!dim) return null;
+  if (!dim || placement.setting === "flush") return null;
   const { width, length, depth } = dim;
   const angular = placement.stone.cut === "square";
   return <group position={placement.anchor.point} quaternion={placement.anchor.orientation}>

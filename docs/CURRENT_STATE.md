@@ -1,5 +1,11 @@
 # Memora web handoff
 
+## MF01 · Studio Capability Parity
+
+P0 binds gemstone placement and local configuration edits to the active design revision. Unresolved gemstone records count toward the 24-stone cap, and a cancelled or rejected placement preserves the customer's last choice. [Capability mapping, phase gates and verification](mf01/STUDIO_CAPABILITY_PARITY.md)
+
+The completed source audit adds optional catalog and engraving geometry fields to the existing Original draft, shared footprint collision checks, revision-bound Undo and backend adapter contracts. Flush is representable in saved geometry and requires technical evidence before preview or production use. The P1–P5 gates remain in place. [Source capability matrix](mf01/MNK_STUDIO_CAPABILITY_MATRIX.md) · [P0 implementation and verification](mf01/MNK_STUDIO_INTEGRATION_CONTRACT.md)
+
 ## Seamless Experience
 
 The shared navigation owner handles reload placement, semantic routes, entry-scoped Back/Forward restoration and delayed anchors. Product Detail keeps a stable stage across quote states, maintains the Lunar figures and retains compatible decoded previews through configuration changes. [Route inventory, implementation and QA evidence](redesign/SEAMLESS_EXPERIENCE.md)

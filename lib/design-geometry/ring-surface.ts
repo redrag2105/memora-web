@@ -1,8 +1,13 @@
 import { Box3, BufferGeometry, DoubleSide, Matrix3, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Ray, Raycaster, Vector3,
   type Object3D } from "three";
 import { customPlacementSchema, sameGeometry, stoneAppearanceSchema, type Anchor, type CustomPlacement, type GeometryRevision,
-  type PlacementResult, type PlacementWarning, type StoneAppearance, type Vec3 } from "./custom-placement.ts";
+  type PlacementResult, type PlacementWarning, type StoneAppearance, type SurfaceAnchorBinding, type Vec3 } from "./custom-placement.ts";
 import { estimateRingAxis, inspectClosedRingBody } from "./generated-ring-topology.ts";
+import { dimensionsInModelUnits, scaleForRevision, type PhysicalScale } from "./placement-scale.ts";
+import { validateSurfaceFootprint } from "./surface-collisions.ts";
+import type { SurfaceEngraving } from "./surface-placements.ts";
+
+export type { PhysicalScale } from "./placement-scale.ts";
 
 const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)] as const;
 const epsilon = .0001;
@@ -27,7 +32,6 @@ export function meshNormalToModel(frame: Object3D, mesh: Object3D, normal: Vecto
   return normal.clone().applyNormalMatrix(new Matrix3().getNormalMatrix(meshToModelMatrix(frame, mesh)));
 }
 
-export type PhysicalScale = { revision: GeometryRevision; mmPerModelUnit: number; calibrationId: string };
 export type SurfaceHit = { revision: GeometryRevision; anchor: Anchor; point: Vector3; normal: Vector3 };
 type Body = { mesh: Mesh; path: number[]; normalMatrix: Matrix3 };
 type Hole = { center: Vector3; axis: Vector3 };
@@ -35,9 +39,14 @@ type SurfaceOptions = { revision: GeometryRevision; bodyNodes?: readonly string[
   protectedZones?: readonly Box3[]; prohibitedZones?: readonly Box3[] };
 type KnownSurface = { status: "ready"; revision: GeometryRevision; hole?: Hole;
   capability: "PREVIEW_PLACEMENT" | "VERIFIED_CONFIGURATION"; symmetric: boolean; outsideOnly: boolean; bodyPaths: readonly number[][];
-  mmPerModelUnit?: number; bounds: Box3; cast: (ray: Ray, options?: { twoSided?: boolean; path?: readonly number[]; far?: number }) => SurfaceHit | undefined;
+  physicalScale?: PhysicalScale; mmPerModelUnit?: number; bounds: Box3;
+  cast: (ray: Ray, options?: { twoSided?: boolean; path?: readonly number[]; far?: number }) => SurfaceHit | undefined;
   pick: (worldRay: Ray) => SurfaceHit | undefined; protectedZones: readonly Box3[]; prohibitedZones: readonly Box3[]; dispose: () => void };
 export type RingSurface = KnownSurface | { status: "unavailable"; reason: "NO_BODY" | "AMBIGUOUS_BODY" | "INVALID_GEOMETRY" | "INVALID_FRAME" | "UNVERIFIED_RING_BODY" };
+
+export function revisionPlacementSurface(surface: RingSurface | undefined, revision: GeometryRevision) {
+  return surface?.status === "ready" && sameGeometry(surface.revision, revision) ? surface : undefined;
+}
 
 function renderable(node: Object3D, frame: Object3D) {
   for (let ancestor: Object3D | null = node; ancestor; ancestor = ancestor.parent) {
@@ -183,9 +192,7 @@ export function buildRingSurface(model: Object3D, frame: Object3D, options: Surf
         point: array(hit.point), normal: array(normal), orientation: surfaceOrientation(normal).rotation.toArray() } };
     }
   };
-  const scale = options.generatedPreview ? undefined : options.scale;
-  const mmPerModelUnit = scale && sameGeometry(scale.revision, revision) && scale.calibrationId.trim() &&
-    Number.isFinite(scale.mmPerModelUnit) && scale.mmPerModelUnit > 0 ? scale.mmPerModelUnit : undefined;
+  const physicalScale = options.generatedPreview ? undefined : scaleForRevision(options.scale, revision);
   const hole = findHole(bounds, cast, estimatedAxis);
   const dispose = () => {
     proxies.forEach(({ geometry }) => geometry.dispose());
@@ -196,7 +203,7 @@ export function buildRingSurface(model: Object3D, frame: Object3D, options: Surf
     return { status: "unavailable", reason: "UNVERIFIED_RING_BODY" };
   }
   return {
-    status: "ready", revision, bounds, mmPerModelUnit, hole, cast,
+    status: "ready", revision, bounds, physicalScale, mmPerModelUnit: physicalScale?.mmPerModelUnit, hole, cast,
     capability: "PREVIEW_PLACEMENT",
     symmetric: !options.generatedPreview && Boolean(hole), outsideOnly: Boolean(options.generatedPreview),
     bodyPaths: [...bodies.values()].map(({ path }) => path),
@@ -211,10 +218,7 @@ export function buildRingSurface(model: Object3D, frame: Object3D, options: Surf
 }
 
 export function stoneModelDimensions(stone: StoneAppearance, mmPerModelUnit?: number) {
-  const { unit, width, length, depth } = stone.dimensions;
-  const scale = unit === "normalized" ? 1 : mmPerModelUnit;
-  if (!scale || !Number.isFinite(scale) || scale <= 0) return undefined;
-  return { width: width / scale, length: length / scale, depth: depth / scale };
+  return dimensionsInModelUnits(stone.dimensions, mmPerModelUnit);
 }
 
 export function surfaceCandidate(surface: RingSurface, hit: SurfaceHit, radius: number, snap: boolean) {
@@ -238,7 +242,7 @@ export function mirrorSurfaceHit(surface: RingSurface, hit: SurfaceHit) {
   return sample && sample.point.distanceTo(reflectedPoint) <= .035 && sample.normal.dot(reflectedNormal.negate()) > .75 ? sample : undefined;
 }
 
-export function reanchorPlacement(surface: RingSurface, placement: CustomPlacement) {
+export function reanchorPlacement(surface: RingSurface, placement: Pick<SurfaceAnchorBinding, "revision" | "anchor">) {
   if (surface.status !== "ready" || !sameGeometry(surface.revision, placement.revision)) return;
   const point = new Vector3().fromArray(placement.anchor.point);
   const normal = new Vector3().fromArray(placement.anchor.normal);
@@ -250,9 +254,11 @@ export function reanchorPlacement(surface: RingSurface, placement: CustomPlaceme
 
 export function evaluatePlacement(surface: RingSurface, hit: SurfaceHit | undefined, request: {
   id: string; revision: GeometryRevision; stone: StoneAppearance; setting: CustomPlacement["setting"]; placed: readonly CustomPlacement[];
+  engravings?: readonly SurfaceEngraving[];
 }): PlacementResult {
   if (surface.status !== "ready") return { status: "blocked", reason: "BODY_UNAVAILABLE" };
   if (!sameGeometry(request.revision, surface.revision)) return { status: "blocked", reason: "REVISION_MISMATCH" };
+  if (request.setting === "flush") return { status: "blocked", reason: "SETTING_UNAVAILABLE" };
   if (!hit) return { status: "blocked", reason: "RAY_MISS" };
   if (!sameGeometry(hit.revision, surface.revision)) return { status: "blocked", reason: "REVISION_MISMATCH" };
   if (!stoneAppearanceSchema.safeParse(request.stone).success) return { status: "blocked", reason: "INVALID_INPUT" };
@@ -304,6 +310,16 @@ export function evaluatePlacement(surface: RingSurface, hit: SurfaceHit | undefi
   }
   const placement = customPlacementSchema.safeParse({ kind: "custom-surface", id: request.id, revision: surface.revision,
     anchor: hit.anchor, stone: request.stone, setting: request.setting, warnings, review: "technical-review-required" }).data;
-  return placement ? { status: warnings.length ? "preview-with-concerns" : "valid-preview", placement }
-    : { status: "blocked", reason: "INVALID_INPUT" };
+  if (!placement) return { status: "blocked", reason: "INVALID_INPUT" };
+  if (request.engravings?.length) {
+    for (const engraving of request.engravings) {
+      if (!sameGeometry(surface.revision, engraving.revision)) return { status: "blocked", reason: "REVISION_MISMATCH" };
+      if (!reanchorPlacement(surface, engraving)) return { status: "blocked", reason: "PROTECTED_ENGRAVING" };
+    }
+    const collision = validateSurfaceFootprint(surface.revision, placement, request.engravings, surface.physicalScale);
+    if (collision.status === "blocked") return {
+      status: "blocked", reason: collision.reason === "OVERLAP" ? "PROTECTED_ENGRAVING" : collision.reason,
+    };
+  }
+  return { status: warnings.length ? "preview-with-concerns" : "valid-preview", placement };
 }
