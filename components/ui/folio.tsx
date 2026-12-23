@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { formatVND } from "@/lib/formatters";
 import { folioDocumentRows, type FolioDocument, type FolioLine } from "@/lib/ui/folio-document";
 import { cn } from "@/lib/utils";
 import { MemoraBrandLogo } from "./memora-brand-logo";
+import { PriceAmount } from "./price-amount";
 import styles from "./folio.module.css";
 
 export type FolioItem = {
@@ -31,8 +31,8 @@ export function FolioSection({ title, children }: { title: string; children: Rea
   return <section className={styles.section}><h2>{title}</h2>{children}</section>;
 }
 
-export function FolioPaper({ children }: { children: ReactNode }) {
-  return <div className={cn(styles.theme, styles.paper)}>{children}</div>;
+export function FolioPaper({ children, compact }: { children: ReactNode; compact?: boolean }) {
+  return <div className={cn(styles.theme, styles.paper)} data-compact={compact ? "" : undefined}>{children}</div>;
 }
 
 export function FolioBillHeader({ title, count, reference }: { title?: string; count?: number; reference?: string }) {
@@ -46,10 +46,6 @@ export function FolioBillHeader({ title, count, reference }: { title?: string; c
   </header>;
 }
 
-function Money({ amount }: { amount: number | null }) {
-  return <span className={styles.money}>{amount === null ? "Unavailable" : `${amount < 0 ? "−" : ""}${formatVND(amount)}`}</span>;
-}
-
 export function FolioBillItem({ item, thumbnail, detail, expanded }: {
   item: FolioItem; thumbnail?: ReactNode; detail?: ReactNode; expanded?: boolean;
 }) {
@@ -58,11 +54,11 @@ export function FolioBillItem({ item, thumbnail, detail, expanded }: {
     <div>
       <h3>{item.name}</h3>
       {item.metadata.length > 0 && <p className={styles.metadata}>{item.metadata.join(" · ")}</p>}
-      <div className={styles.line}><span>Qty {item.quantity}</span><Money amount={item.amount} /></div>
+      <div className={styles.line}><span>Qty {item.quantity}</span><PriceAmount className={styles.money} amount={item.amount} /></div>
       {detail}
       {expanded && item.lines && <dl className={styles.itemCharges}>
         {item.lines.map(({id, label, amount}) => <div className={styles.line} key={id}>
-          <dt>{label}</dt><dd>{amount === 0 ? "Included" : <Money amount={amount} />}</dd>
+          <dt>{label}</dt><dd>{amount === 0 ? "Included" : <PriceAmount amount={amount} />}</dd>
         </div>)}
       </dl>}
     </div>
@@ -71,9 +67,10 @@ export function FolioBillItem({ item, thumbnail, detail, expanded }: {
 
 export function FolioBillTotals({ document, live }: { document: FolioDocument; live?: boolean }) {
   return <dl className={styles.totals} aria-live={live ? "polite" : undefined}>
-    {folioDocumentRows(document).map(({ id, label, amount, emphasis, unavailableLabel }, index) =>
+    {folioDocumentRows(document).map(({ id, label, amount, emphasis, unavailableLabel, zeroLabel, priceStyle }, index) =>
       <div key={`${id}:${index}`} className={styles.line} data-emphasis={emphasis ? "" : undefined}>
-        <dt>{label}</dt><dd>{amount === null && unavailableLabel ? unavailableLabel : <Money amount={amount} />}</dd>
+        <dt>{label}</dt><dd>{amount === 0 && zeroLabel ? zeroLabel :
+          <PriceAmount className={styles.money} amount={amount} fallback={unavailableLabel} variant={priceStyle ?? (emphasis ? "total" : "inline")} />}</dd>
       </div>)}
   </dl>;
 }
@@ -111,8 +108,9 @@ export function FolioBill({ title, document, compact = false, productDisclosure,
   const reference = document.kind === "issued-invoice" ? document.invoiceReference
     : document.kind === "issued-receipt" ? document.receiptReference
       : "orderReference" in document ? document.orderReference : undefined;
-  return <FolioPaper>
+  return <FolioPaper compact={compact}>
     <FolioBillHeader title={title} count={items.length ? items.reduce((total, item) => total + item.quantity, 0) : undefined} reference={reference} />
+    {document.kind === "checkout-preview" && <p className={styles.metadata}>Development pricing preview</p>}
     <FolioBillItems {...products} compact={compact} productDisclosure={productDisclosure} />
     <FolioBillTotals document={document} live={compact} />
     {actions && <div className={styles.actions}>{actions}</div>}

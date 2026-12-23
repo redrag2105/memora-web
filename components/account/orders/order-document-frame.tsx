@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { MemoraLogo } from "@/components/ui/memora-logo";
+import { PriceAmount } from "@/components/ui/price-amount";
 import { actionClass } from "./order-actions";
 
 export function OrderDocumentFrame({ title, orderNo, back, backLabel = "Back to order", backDisabled, children }: {
@@ -26,6 +27,6 @@ export function OrderDocumentFrame({ title, orderNo, back, backLabel = "Back to 
 export function DocumentAmount({ caption, amount }: { caption: string; amount: string }) {
   return <dl className="grid gap-1 border-b border-customer-border/35 pb-4">
     <dt className="text-sm text-customer-muted">{caption}</dt>
-    <dd className="wrap-anywhere font-serif text-3xl font-semibold tabular-nums sm:text-4xl">{amount}</dd>
+    <dd><PriceAmount formatted={amount} variant="display" /></dd>
   </dl>;
 }

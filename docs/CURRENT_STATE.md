@@ -1,8 +1,8 @@
 # Memora web handoff
 
-## Atelier Folio V2 · Persistent Receipt
+## Atelier Folio V3 · The Purchase Atelier
 
-Buy Now, Cart and Studio converge on the Folio frame in `/checkout`. Details and Review share the receipt and action footer. The Deposit route and verified Complete use the same frame with scoped order data. The V2 workspace centers the step indicator, widens the desktop composition, and keeps a fitting receipt visible while scrolling. Compact and expanded receipts use the same quote data. Production email verification, the gated Phone OTP preview, PayOS checks and checkout ownership retain their current contracts. Live backend acceptance and rollout remain open. [V2 implementation and verification](redesign/ATELIER_FOLIO_V2.md) · [Historical AF4 verification](redesign/ATELIER_FOLIO_VERIFICATION.md)
+Buy Now, Cart and Studio converge on the Folio frame in `/checkout`. The compact receipt and full bill share one pricing presentation. The development Lunar and delivery fixture uses a 50% merchandise-only deposit. Actual checkout continues to use the verified quote and PayOS terms. Review groups contact, receiving and the payment schedule, and Complete uses an editorial presentation with a receipt action when a matching issued document is available. The wider V2 workspace, centered step indicator and responsive action dock carry through checkout. Live backend acceptance and rollout remain open. [AF2.1 Pricing and receipt](redesign/ATELIER_FOLIO_AF21.md) · [AF2.2 Order Folio](redesign/ATELIER_FOLIO_AF22.md) · [AF2.3 Sealed by MEMORA](redesign/ATELIER_FOLIO_AF23.md)
 
 ## MF01 · Studio Capability Parity
 

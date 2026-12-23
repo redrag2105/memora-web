@@ -10,6 +10,7 @@ import {
 } from "./alert-dialog";
 import { FolioBillItems, FolioBillTotals } from "./folio";
 import { MemoraBrandLogo } from "./memora-brand-logo";
+import { formatDateTime } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import styles from "./folio.module.css";
 
@@ -55,8 +56,8 @@ export function OperationalDialog({ trigger, open, onOpenChange, pending, title,
         <DialogTitle className={styles.dialogTitle}>{title}</DialogTitle>
         <DialogDescription className={styles.description}>{description}</DialogDescription>
       </div>
-      <div className={styles.body} tabIndex={receipt ? 0 : undefined} role={receipt ? "region" : undefined}
-        aria-label={receipt ? "Bill items" : undefined}>{children}</div>
+      {children && <div className={styles.body} tabIndex={receipt ? 0 : undefined} role={receipt ? "region" : undefined}
+        aria-label={receipt ? "Bill items" : undefined}>{children}</div>}
       {actions && <div className={cn(styles.footer, styles.actions)}>{actions}</div>}
     </DialogContent>
   </Dialog>;
@@ -65,12 +66,15 @@ export function OperationalDialog({ trigger, open, onOpenChange, pending, title,
 export function FolioBillDialog({ trigger, title, document, ...products }: Omit<ComponentProps<typeof FolioBillItems>, "compact" | "productDisclosure"> & {
   trigger: ReactElement; title: string; document: ComponentProps<typeof FolioBillTotals>["document"];
 }) {
-  return <OperationalDialog title={title} description="Review the items and amounts recorded for this document."
+  const description = document.kind === "checkout-preview" ? "Development pricing preview. These amounts do not create a real charge."
+    : document.kind === "issued-receipt" ? `Receipt ${document.receiptReference} · Order ${document.orderReference}${document.issuedAt ? ` · Issued ${formatDateTime(document.issuedAt)}` : ""}`
+    : "Review the items and amounts recorded for this document.";
+  return <OperationalDialog title={title} description={description}
     trigger={trigger} document receipt actions={<div className={styles.receiptActions}>
       <FolioBillTotals document={document} />
       <DialogClose asChild><Button variant="customer-secondary" size="customer" className="justify-self-end">Close bill</Button></DialogClose>
     </div>}>
-    <FolioBillItems {...products} />
+    {products.items.length ? <FolioBillItems {...products} /> : null}
   </OperationalDialog>;
 }
 

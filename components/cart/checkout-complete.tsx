@@ -1,20 +1,23 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { formatVND } from "@/lib/formatters";
+import { PriceAmount } from "@/components/ui/price-amount";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
 import styles from "./checkout.module.css";
 
 const animatedResults = new Set<string>();
 
-type CheckoutResult = { reference: string; animationKey?: string } & (
-  | { orderHref: string; simulation?: never }
-  | { orderHref?: never; simulation: { names: string[]; paid: number; remaining: number } }
-);
+export type CompletionProduct = { id: string; name: string; thumbnail?: ReactNode };
 
-export function CheckoutComplete({ reference, simulation, orderHref, animationKey = reference }: CheckoutResult) {
+type CheckoutResult = {
+  reference: string; products: readonly CompletionProduct[]; paid: number; remaining?: number; animationKey?: string;
+  documentAction?: ReactNode;
+} & ({ orderHref: string; guidance: string } | { orderHref?: never; guidance?: never });
+
+export function CheckoutComplete({ reference, products, paid, remaining, orderHref, guidance, documentAction, animationKey = reference }: CheckoutResult) {
   const heading = useRef<HTMLHeadingElement>(null);
   const complete = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -33,26 +36,42 @@ export function CheckoutComplete({ reference, simulation, orderHref, animationKe
   }, []);
 
   return <section ref={complete} className={styles.complete} aria-labelledby="checkout-complete-title">
-    <div className={styles.completeSymbol} aria-hidden="true">
-      <svg viewBox="0 0 112 112" fill="none" stroke="currentColor">
-        <circle cx="56" cy="56" r="46" strokeWidth="1.4" pathLength="1" transform="rotate(-90 56 56)" />
-        <path d="m37 57 13 13 25-28" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" pathLength="1" />
-      </svg>
-    </div>
+    <MemoraBrandLogo variant="ocean" />
     <div className={styles.completeMessage}>
-      <p className={styles.completeLabel}>{orderHref ? "Deposit successfully received" : "DEMO · SIMULATED PAYMENT"}</p>
-      <h2 id="checkout-complete-title" ref={heading} tabIndex={-1}>Your memory begins here.</h2>
+      <p className={styles.completeStatus}>
+        <svg className={styles.completeSymbol} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" strokeWidth="1.2" pathLength="1" transform="rotate(-90 12 12)" />
+          <path d="m7.7 12.1 2.9 2.9 5.7-6" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" pathLength="1" />
+        </svg>
+        <span className={styles.completeLabel}>{orderHref ? "Deposit successfully received" : "Demo · Simulated payment"}</span>
+      </p>
+      <h1 id="checkout-complete-title" ref={heading} tabIndex={-1}>Your memory begins here.</h1>
       <p>{orderHref ? "Thank you for choosing MEMORA." : "This preview created no order or payment."}</p>
     </div>
-    {simulation && <dl className={styles.completeReceipt}>
-      <div><dt>Demo reference</dt><dd>{reference}</dd></div>
-      {simulation.names.length > 0 && <div><dt>Design</dt><dd>{simulation.names.join(" · ")}</dd></div>}
-      <div><dt>Simulated deposit</dt><dd>{formatVND(simulation.paid)}</dd></div>
-      <div><dt>Preview remaining balance</dt><dd>{formatVND(simulation.remaining)}</dd></div>
-    </dl>}
+    {products.length > 0 && <div className={styles.completeProducts}>
+      <p className="text-sm text-customer-muted">{products.length} {products.length === 1 ? "piece" : "pieces"}</p>
+      <ul aria-label="Order pieces">
+        {products.map(({ id, name, thumbnail }) => <li key={id}>
+          {thumbnail && <div className={styles.completeImage}>{thumbnail}</div>}
+          <p>{name}</p>
+        </li>)}
+      </ul>
+    </div>}
+    <dl className={styles.completeReceipt}>
+      <div><dt>{orderHref ? "Deposit received" : "Simulated deposit"}</dt><dd><PriceAmount amount={paid} variant="display" /></dd></div>
+      <div><dt>{orderHref ? "Order reference" : "Demo reference"}</dt><dd>{reference}</dd></div>
+      {remaining !== undefined && <div><dt>{orderHref ? "Remaining balance" : "Preview remaining balance"}</dt>
+        <dd><PriceAmount amount={remaining} variant="deposit" /></dd>
+      </div>}
+    </dl>
     <div className={styles.completeActions}>
       {orderHref && <Button asChild variant="customer-primary" size="customer"><Link href={orderHref}>View order</Link></Button>}
+      {documentAction}
       <Button asChild variant={orderHref ? "customer-secondary" : "customer-primary"} size="customer"><Link href="/collection">Continue shopping</Link></Button>
     </div>
+    {guidance && <section className={styles.completeNext} aria-label="What happens next">
+      <h2 className={styles.sectionTitle}>What happens next</h2>
+      <p>{guidance}</p>
+    </section>}
   </section>;
 }

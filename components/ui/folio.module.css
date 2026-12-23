@@ -22,7 +22,7 @@
   font-family: var(--luminous-sans);
 }
 .surface:has(> .shell[data-masthead]) { min-height: 100dvh; }
-.surface[data-checkout-workspace] { padding: clamp(12px, 3vw, 48px); }
+.surface[data-checkout-workspace] { min-height: 100dvh; padding: clamp(12px, 3vw, 48px); }
 
 .shell {
   display: grid;
@@ -78,6 +78,9 @@
   filter: drop-shadow(0 1px 0 var(--folio-border));
 }
 .billHeader { display: grid; justify-items: start; gap: 8px; }
+.paper[data-compact] { gap: 10px; }
+.paper[data-compact] .billHeader { gap: 5px; }
+.paper[data-compact] .totals { gap: 5px; }
 .billTitle { font: 500 clamp(1.85rem, 4vw, 2.25rem)/1.05 var(--luminous-emphasis); }
 .metadata { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--folio-muted); font-size: .8125rem; }
 .products { margin: 0; padding: 0; list-style: none; border-top: 1px dashed var(--folio-border); }

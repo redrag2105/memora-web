@@ -11,6 +11,7 @@ import { FolioPaper, FolioSurface } from "@/components/ui/folio";
 import { studioCartHref } from "@/lib/catalog/studio-retail";
 import { preparePresetCheckoutEdit } from "@/lib/catalog/preset-checkout-return";
 import type { CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import type { CheckoutPreviewPricing } from "@/lib/catalog/checkout-preview-pricing";
 import { cn } from "@/lib/utils";
 import { CheckoutSummary, type CheckoutItem } from "./checkout-summary";
 import { useCheckoutMotion } from "./use-checkout-motion";
@@ -20,7 +21,7 @@ import styles from "./checkout.module.css";
 export const checkoutLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" });
 
 export function CheckoutFrame({ items = [], quote, children, origin, scope, loading, studioReturnHref, placementUnavailable, requestedDraftId,
-  stage = "details", orderHref, orderLocked, orderSummary, transactionAction, onBack, preview, receiving }: {
+  stage = "details", orderHref, orderLocked, orderSummary, transactionAction, onBack, preview, receiving, previewPricing }: {
   items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio"; scope?: "guest" | "account";
   loading?: boolean; studioReturnHref?: string;
   placementUnavailable?: boolean;
@@ -33,6 +34,7 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
   onBack?: () => void;
   preview?: boolean;
   receiving?: "pickup" | "delivery";
+  previewPricing?: CheckoutPreviewPricing;
 }) {
   const motion = useCheckoutMotion(stage, !loading);
   const workspace = useRef<HTMLElement>(null);
@@ -64,15 +66,18 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
     if (href) setPresetReturn({ draftId: id, scope: audience, href });
   });
   useEffect(() => { if (draftId) restore(draftId, scope); }, [draftId, scope]);
+  if (stage === "complete") return <main className={styles.palette} data-checkout-layout="atelier-folio" data-checkout-stage="complete">
+    <FolioSurface checkout>{children}</FolioSurface>
+  </main>;
   const presetHref = draftId && presetReturn?.draftId === draftId && presetReturn.scope === scope ? presetReturn.href : undefined;
   const singleStudioRing = origin === "studio" && scope && items.length === 1;
   const back = orderHref ?? studioReturnHref ?? presetHref ?? (singleStudioRing ? `/design/edit/${items[0].draftId}?scope=${scope}`
     : studioCartHref(items.map(({ draftId }) => draftId)));
   const summary = loading ? <CheckoutSummarySkeleton /> : orderSummary ?? (items.length > 0 && <CheckoutSummary items={items} quote={quote}
     editHref={orderLocked || stage !== "details" ? undefined : presetHref ?? (items.length === 1 && scope ? `/design/edit/${items[0].draftId}?scope=${scope}` : undefined)}
-    placementUnavailable={placementUnavailable} receiving={receiving} />);
-  const heading = stage === "complete" ? "Checkout complete" : orderHref ? "Pay your deposit"
-    : stage === "review" ? "Review your order" : <>Your <em>details.</em></>;
+    placementUnavailable={placementUnavailable} receiving={receiving} previewPricing={previewPricing} />);
+  const heading = orderHref ? "Pay your deposit"
+    : stage === "review" ? <>One last <em>look.</em></> : <>Your <em>details.</em></>;
   return <main ref={workspace} className={cn(styles.palette, "min-h-dvh text-customer-ink")} data-checkout-layout="atelier-folio"
     data-checkout-stage={stage} data-route-loading={loading ? "Checkout" : undefined}>
     <FolioSurface checkout sidebar={summary && <ReceiptColumn>{summary}</ReceiptColumn>} sidebarLabel="Order summary" header={
@@ -94,6 +99,7 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
         <CheckoutProgress stage={stage} />
         <CustomerPageHeading className={styles.heading}>{heading}</CustomerPageHeading>
         {stage === "details" && !loading && <p className="text-sm text-customer-muted">Choose how you would like to receive your order.</p>}
+        {stage === "review" && !orderHref && <p className="text-sm text-customer-muted">Check your details and payment schedule before placing your order.</p>}
       </div>
     }>
       <div ref={motion} className={styles.transaction}>{children}</div>

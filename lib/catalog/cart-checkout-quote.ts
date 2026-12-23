@@ -25,9 +25,19 @@ export const cartCheckoutQuote = z.object({
 });
 export type CartCheckoutQuote = z.infer<typeof cartCheckoutQuote>;
 
+export function checkoutRingAmount(ring: CartCheckoutQuote["rings"][number]) {
+  return ring.lines.reduce((total, { amount }) => total + amount, 0);
+}
+
 // Ordering rounds 30% of the Provisional or accepted Final Quote to whole VND for P1.
 export function estimateFirstDeposit({ finalTotal }: Pick<CartCheckoutQuote, "finalTotal">) {
   return Math.round(finalTotal * 0.3);
+}
+
+export function checkoutDepositEstimate(quote: CartCheckoutQuote | undefined) {
+  if (!quote?.autoFinalQuoteEligible) return;
+  const amount = estimateFirstDeposit(quote);
+  return { amount, remaining: quote.finalTotal - amount };
 }
 
 type Selection = { draftId: string; estimatedPrice: number; maintenancePlan?: string };

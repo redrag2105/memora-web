@@ -33,6 +33,7 @@ import { cartCheckoutHref, studioCartHref, studioChapterSchema, studioRingSchema
 import { presetCheckoutDraftParam, rememberPresetCheckout } from "@/lib/catalog/preset-checkout-return";
 import { studioSizeNumber } from "@/lib/catalog/studio-size";
 import { formatVND } from "@/lib/formatters";
+import { PriceAmount } from "@/components/ui/price-amount";
 import { presetProductHref, presetProductReference, presetSelectionParams, presetStudioHref, presetStudioSignInLimit, readPresetStudioHandoff, requestedPresetSelection, type PresetStudioHandoff } from "@/lib/catalog/preset-studio-handoff";
 import { readPresetStudioSignIn, storePresetStudioSignIn } from "@/lib/catalog/preset-studio-session";
 import { reportQuoteTiming } from "@/lib/catalog/quote-timing";
@@ -738,12 +739,12 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
           caption={!confirmed ? priceCaption : undefined} referenceSize={!sizeValid && quoteSize ? quoteSize : undefined} /> : <div className={styles.purchaseFigures}>
           <div className={styles.price}>
             <span>{priceCaption}</span>
-            <strong data-previous={!confirmed || undefined}>{lunarTicket && visiblePrice !== undefined
-              ? <>{formatVND(visiblePrice).replace(/\s*₫$/u, "")} <small>₫</small></>
-              : visiblePrice !== undefined ? formatVND(visiblePrice) : "—"}</strong>
+            <strong data-previous={!confirmed || undefined}>
+              <PriceAmount amount={visiblePrice ?? null} fallback="—" variant="display" compactCurrency={Boolean(lunarTicket)} />
+            </strong>
           </div>
           <div className={styles.deposit} aria-hidden={deposit === undefined || undefined}>
-            {deposit === undefined ? null : <><span>Estimated first deposit</span><strong>{formatVND(deposit)}</strong></>}
+            {deposit === undefined ? null : <><span>Estimated first deposit</span><strong><PriceAmount amount={deposit} variant="deposit" /></strong></>}
           </div>
         </div>}
         <p className={styles.purchaseSelection}>{variant && pack ? [material?.name,

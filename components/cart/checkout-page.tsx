@@ -11,7 +11,7 @@ import { useAccountCart } from "./use-account-cart";
 import { useGuestCart } from "./use-guest-cart";
 import { readStudioCheckout } from "@/components/shop/designer/studio-cart-add";
 import { sharedCheckoutPackage, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
-import type { CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import { checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import type { PickupStore } from "@/lib/catalog/checkout-phone";
 import type { CheckoutItem } from "./checkout-summary";
 import { cartCheckoutHref, studioCartHref } from "@/lib/catalog/studio-retail";
@@ -73,7 +73,7 @@ function StudioCheckoutRecovery({ items, studioHref }: { items: CheckoutItem[]; 
 }
 
 function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, phonePreview, ...order }: Omit<ComponentProps<typeof CartPlaceOrder>,
-  "priceReview" | "onPriceReview" | "updatedTotal" | "onOrderLock" | "phonePreviewEnabled" | "quote" | "itemNames" | "frame"> & {
+  "priceReview" | "onPriceReview" | "updatedTotal" | "onOrderLock" | "phonePreviewEnabled" | "quote" | "items" | "frame"> & {
   items: CheckoutItem[]; quote?: CartCheckoutQuote; origin?: "studio"; reviewNotice?: ReactNode; phonePreview: boolean;
 }) {
   const [placement, setPlacement] = useState<{ ticket: string; review: CheckoutPriceReview }>();
@@ -89,17 +89,17 @@ function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, p
   const currentQuote = priceReview ? ("checkoutQuote" in priceReview ? priceReview.checkoutQuote : undefined) : quote;
   const currentItems = currentQuote ? items.map((item) => {
     const ring = currentQuote.rings.find(({ draftId }) => draftId === item.draftId);
-    return ring ? { ...item, estimatedPrice: ring.lines.reduce((total, line) => total + line.amount, 0) } : item;
+    return ring ? { ...item, estimatedPrice: checkoutRingAmount(ring) } : item;
   }) : items;
   return <CartPlaceOrder {...order} priceReview={priceReview} onOrderLock={setOrderLocked}
     updatedTotal={ticket && lastQuote?.ticket === ticket && lastQuote.changed ? lastQuote.total : undefined}
     onPriceReview={(review) => { if (ticket) setPlacement({ ticket, review }); }}
     onReviewAgain={onReviewAgain} phonePreviewEnabled={phonePreview} quote={currentQuote}
-    itemNames={currentItems.map(({ templateName }) => templateName)}
-    frame={({ stage, content, action, afterSummary, onBack, receiving }) =>
+    items={currentItems}
+    frame={({ stage, content, action, afterSummary, onBack, receiving, previewPricing }) =>
       <CheckoutFrame items={currentItems} quote={currentQuote}
         origin={origin} scope={order.scope} orderLocked={orderLocked} stage={stage} transactionAction={afterSummary ?? action} onBack={onBack}
-        receiving={receiving}
+        receiving={receiving} previewPricing={previewPricing}
         preview={phonePreview}>
         {stage !== "complete" && reviewNotice}
         {content}

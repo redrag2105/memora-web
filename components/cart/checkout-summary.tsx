@@ -6,16 +6,13 @@ import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
 import { FolioBill, type FolioItem } from "@/components/ui/folio";
 import { FolioBillDialog } from "@/components/ui/folio-dialogs";
-import { useLunarCampaign } from "@/components/ui/lunar-campaign";
-import { LunarPreviewFigures, LunarTicketHeader } from "@/components/ui/lunar-ticket";
 import { publicRingPackageNames, type PublicRingPackage } from "@/lib/catalog/public-catalog";
-import { estimateFirstDeposit, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import { checkoutDepositEstimate, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import type { CheckoutPreviewPricing } from "@/lib/catalog/checkout-preview-pricing";
 import { studioRingSchema } from "@/lib/catalog/studio-retail";
 import { orderRingThumbnailPath } from "@/lib/catalog/order-ring-thumbnail";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
-import { customerUi } from "@/lib/ui/memora-tw";
 import type { FolioDocument } from "@/lib/ui/folio-document";
-import { lunarPreviewPrice } from "@/lib/ui/lunar-campaign";
 import { ringPhysicalDetails } from "./cart-product";
 import { ConfiguredDesignThumbnail } from "./configured-design-thumbnail";
 import { designCatalogUrl, type DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
@@ -51,14 +48,16 @@ function CheckoutStones({ design }: { design: DesignPreviewDescriptor }) {
   </dl>;
 }
 
-export function CheckoutSummary({ items, quote, editHref, placementUnavailable, receiving }: {
-  items: CheckoutItem[]; quote?: CartCheckoutQuote; editHref?: string; placementUnavailable?: boolean;
-  receiving?: "pickup" | "delivery";
+export function CheckoutRingThumbnail({ design, materialName, className = "w-full" }: {
+  design?: DesignPreviewDescriptor; materialName?: string; className?: string;
 }) {
-  const productId = useId();
-  const [expanded, setExpanded] = useState(false);
-  const byDraft = new Map(items.map((item) => [item.draftId, item]));
-  const billItems: FolioItem[] = items.map((item) => {
+  return <ConfiguredDesignThumbnail design={design}
+    fallbackImage={design && materialName ? orderRingThumbnailPath({ ...design, stones: [] }, materialName) : undefined}
+    className={className} />;
+}
+
+export function checkoutBillItems(items: readonly CheckoutItem[], quote?: CartCheckoutQuote): FolioItem[] {
+  return items.map((item) => {
     const services = [
       item.personalizationPackage === "NONE" ? "No engraving" : publicRingPackageNames[item.personalizationPackage],
       item.memoryEnabled && "Digital Memory and WebAR",
@@ -74,30 +73,39 @@ export function CheckoutSummary({ items, quote, editHref, placementUnavailable, 
       lines: lines?.map(({ componentType, amount }, index) => ({ id: `${componentType}:${index}`, label: chargeLabels[componentType], amount })),
     };
   });
+}
+
+export function CheckoutSummary({ items, quote, editHref, placementUnavailable, receiving, previewPricing }: {
+  items: CheckoutItem[]; quote?: CartCheckoutQuote; editHref?: string; placementUnavailable?: boolean;
+  receiving?: "pickup" | "delivery";
+  previewPricing?: CheckoutPreviewPricing;
+}) {
+  const productId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const byDraft = new Map(items.map((item) => [item.draftId, item]));
+  const billItems = checkoutBillItems(items, quote);
   const knownEstimate = items.every(({ estimatedPrice }) => estimatedPrice > 0)
     ? items.reduce((sum, { estimatedPrice }) => sum + estimatedPrice, 0) : null;
-  const deposit = quote?.autoFinalQuoteEligible && !placementUnavailable ? estimateFirstDeposit(quote) : undefined;
+  const depositEstimate = previewPricing || placementUnavailable ? null : checkoutDepositEstimate(quote) ?? null;
   const delivery = {
     id: "delivery",
     label: receiving === "pickup" ? "Store pickup" : "Delivery fee",
     amount: receiving && quote ? quote.deliveryAmount : null,
     unavailableLabel: "Pending confirmation",
   };
-  const document: FolioDocument = quote ? {
+  const document: FolioDocument = previewPricing ? {
+    kind: "checkout-preview", pricing: previewPricing, pickup: receiving === "pickup",
+  } : quote ? {
     kind: "reviewed-quote",
     lines: [delivery],
     reviewedTotal: quote.finalTotal,
     provisional: !quote.autoFinalQuoteEligible,
-    depositEstimate: deposit === undefined ? null : { amount: deposit, remaining: quote.finalTotal - deposit },
+    depositEstimate,
   } : { kind: "checkout-estimate", estimatedTotal: knownEstimate, saved: true, lines: [delivery] };
 
-  const lunarMode = useLunarCampaign();
-  const lunarPrice = lunarPreviewPrice(lunarMode, placementUnavailable ? undefined : quote?.finalTotal);
   function thumbnail({ id }: FolioItem) {
     const item = byDraft.get(id);
-    const design = item?.preview;
-    return <ConfiguredDesignThumbnail design={design}
-      fallbackImage={design && item && orderRingThumbnailPath({ ...design, stones: [] }, item.materialName)} className="w-full" />;
+    return <CheckoutRingThumbnail design={item?.preview} materialName={item?.materialName} />;
   }
   function itemDetail({ id }: FolioItem) {
     const design = byDraft.get(id)?.preview;
@@ -112,11 +120,7 @@ export function CheckoutSummary({ items, quote, editHref, placementUnavailable, 
       <FolioBillDialog {...bill} itemDetail={itemDetail} title={quote ? "Price breakdown" : "Order summary"}
         trigger={<Button variant="customer-secondary" size="customer">View full bill</Button>} />
     </>} />
-    {!placementUnavailable && <p className="text-xs leading-relaxed text-customer-muted">Your confirmed deposit and payment deadline appear after the order is placed.</p>}
-    {lunarMode && <details className={styles.lunarPreview}>
-      <summary className={customerUi.disclosure}>Lunar campaign preview</summary>
-      <LunarTicketHeader mode={lunarMode} />
-      {lunarPrice && <LunarPreviewFigures price={lunarPrice} showDeposit={deposit !== undefined} />}
-    </details>}
+    {!previewPricing && !placementUnavailable &&
+      <p className="text-xs leading-relaxed text-customer-muted">Your confirmed deposit and payment deadline appear after the order is placed.</p>}
   </div>;
 }

@@ -6,14 +6,16 @@ type Details = {
   recipient: z.output<typeof checkoutRecipient>;
   fulfillmentMode?: "PICKUP" | "DELIVERY";
   delivery?: z.output<typeof checkoutDeliveryReview>;
+  deliveryDistance?: number;
 };
 
 let draft: { key: string; expires: number; details: Details } | undefined;
 
 export function readCheckoutDetails(key: string) {
   if (draft?.key !== key || draft.expires <= Date.now()) return;
-  const { delivery, ...details } = draft.details;
-  return { ...details, delivery: delivery && checkoutDeliveryExpiresAt(delivery) > Date.now() ? delivery : undefined };
+  const { delivery, deliveryDistance, ...details } = draft.details;
+  const currentDelivery = delivery && checkoutDeliveryExpiresAt(delivery) > Date.now() ? delivery : undefined;
+  return { ...details, delivery: currentDelivery, deliveryDistance: currentDelivery ? deliveryDistance : undefined };
 }
 
 export function rememberCheckoutDetails(key: string, details: Details) {

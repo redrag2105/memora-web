@@ -1,5 +1,7 @@
 "use client";
 
+import { PriceAmount } from "@/components/ui/price-amount";
+
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { CheckCircle2, QrCode } from "lucide-react";
 import { z } from "zod";
@@ -261,7 +263,7 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
         <h2 id="order-payment-title" className="text-lg font-semibold">{stage ? orderPaymentStageLabel(stage) : "Order payment"}</h2>
         <p className="mt-0.5 text-sm text-customer-muted">Bank transfer via PayOS</p>
       </div>
-      {amount !== undefined && <p className="font-serif text-3xl font-semibold tabular-nums wrap-anywhere">{orderMoney(amount, "VND")}</p>}
+      {amount !== undefined && <p><PriceAmount formatted={orderMoney(amount, "VND")} variant="display" /></p>}
     </div>
     {deadline && <p className="mt-2 text-sm text-customer-muted">Due <time dateTime={deadline}>{orderTime.format(new Date(deadline))}</time> (Vietnam time)</p>}
     {validCheckout && amount !== undefined ? <PayOsTransferPanel checkout={validCheckout} amount={amount} /> : <>

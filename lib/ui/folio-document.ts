@@ -1,5 +1,7 @@
+import { previewDeliveryLabel, type CheckoutPreviewPricing } from "../catalog/checkout-preview-pricing.ts";
+
 /** Presentation data supplied by the owning checkout or authorized order view. */
-export type FolioLine = { id: string; label: string; amount: number | null; unavailableLabel?: string };
+export type FolioLine = { id: string; label: string; amount: number | null; unavailableLabel?: string; zeroLabel?: string };
 type OrderIdentity = { orderReference: string };
 type Estimate = { estimatedTotal: number | null; saved?: boolean; lines?: readonly FolioLine[] };
 type Quote = {
@@ -11,23 +13,37 @@ type Quote = {
 
 export type FolioDocument =
   | ({ kind: "checkout-estimate" } & Estimate)
+  | { kind: "checkout-preview"; pricing: CheckoutPreviewPricing; pickup: boolean }
   | ({ kind: "reviewed-quote" } & Quote)
   | ({ kind: "placed-order"; orderTotal: number | null; amountDue: number | null } & OrderIdentity)
   | ({ kind: "payment-confirmation"; confirmedAmount: number; verifiedRemaining: number | null } & OrderIdentity)
-  | ({ kind: "issued-receipt"; receiptReference: string; receivedAmount: number } & OrderIdentity)
+  | ({ kind: "issued-receipt"; receiptReference: string; receivedAmount: number; issuedAt?: string } & OrderIdentity)
   | ({ kind: "issued-invoice"; invoiceReference: string; lines: readonly FolioLine[]; invoiceTotal: number;
       paidAmount: number; remainingAmount: number } & OrderIdentity);
 
-type TotalLine = FolioLine & { emphasis?: boolean };
+type TotalLine = FolioLine & { emphasis?: boolean; priceStyle?: "deposit" | "discount" | "total" };
 
 export function folioDocumentRows(document: FolioDocument): readonly TotalLine[] {
   switch (document.kind) {
     case "checkout-estimate":
       return [...(document.lines ?? []), { id: "total", label: document.saved ? "Saved estimate" : "Estimated total", amount: document.estimatedTotal, emphasis: true }];
+    case "checkout-preview": {
+      const { merchandiseSubtotal, campaignDiscount, delivery, estimatedOrderTotal, firstDeposit, remainingBalance } = document.pricing;
+      return [
+        { id: "subtotal", label: "Merchandise subtotal", amount: merchandiseSubtotal },
+        ...(campaignDiscount > 0 ? [{ id: "campaign", label: "Lunar New Year discount", amount: -campaignDiscount, priceStyle: "discount" as const }] : []),
+        { id: "delivery", label: document.pickup ? "Store pickup" : "Delivery fee",
+          amount: delivery.state === "ready" ? delivery.amount : null,
+          unavailableLabel: previewDeliveryLabel(delivery), zeroLabel: document.pickup ? undefined : previewDeliveryLabel(delivery) },
+        { id: "total", label: "Estimated order total", amount: estimatedOrderTotal, priceStyle: "total" },
+        { id: "deposit", label: "First deposit · 50%", amount: firstDeposit, emphasis: true, priceStyle: "deposit" },
+        { id: "remaining", label: "Estimated remaining balance", amount: remainingBalance, unavailableLabel: "Pending delivery fee" },
+      ];
+    }
     case "reviewed-quote":
       return [...document.lines, { id: "total", label: document.provisional ? "Estimated total" : "Reviewed total", amount: document.reviewedTotal, emphasis: true },
         ...(document.depositEstimate ? [
-          { id: "deposit", label: "Estimated deposit", amount: document.depositEstimate.amount },
+          { id: "deposit", label: "Estimated deposit", amount: document.depositEstimate.amount, priceStyle: "deposit" as const },
           { id: "remaining", label: "Estimated balance", amount: document.depositEstimate.remaining },
         ] : [])];
     case "placed-order":

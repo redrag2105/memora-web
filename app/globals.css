@@ -205,7 +205,7 @@ body[data-signature-atelier] :is([data-ai-chat-root], [data-memora-advice]) { vi
     -moz-osx-font-smoothing: grayscale;
   }
 
-  body:has([data-order-detail], [data-preset-product]) {
+  body:has([data-order-detail], [data-preset-product], [data-checkout-layout]) {
     overflow-x: clip;
   }
 

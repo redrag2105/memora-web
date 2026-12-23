@@ -12,7 +12,10 @@ import { CheckoutDeliveryAddress } from "@/components/account/order-delivery-add
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { cartCheckoutCommand, cartOrderReceipt, checkoutEmail, checkoutPriceReview, checkoutRecipient, type CheckoutNotice, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
-import { estimateFirstDeposit, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import { checkoutDepositEstimate, checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import { checkoutPreviewPricing, previewDeliveryForDistance, type CheckoutPreviewPricing, type PreviewDelivery } from "@/lib/catalog/checkout-preview-pricing";
+import { useLunarCampaign } from "@/components/ui/lunar-campaign";
+import { FolioBillDialog } from "@/components/ui/folio-dialogs";
 import { formatVND } from "@/lib/formatters";
 import { guestOrderSyncHref, guestOrderSyncRequired } from "@/lib/guest-order-sync";
 import { cartPickerInvalidated } from "@/lib/catalog/guest-cart-concurrency";
@@ -23,6 +26,7 @@ import { customerUi } from "@/lib/ui/memora-tw";
 import { clearCheckoutDetails, hasUnresolvedPlacement, markUnresolvedPlacement, readCheckoutDetails, rememberCheckoutDetails, subscribeToPlacement } from "./checkout-details-draft";
 import { CheckoutPhoneCode, useCheckoutPhoneVerification } from "./checkout-phone-verification";
 import { CheckoutReviewDetails, PickupStoreDetails } from "./checkout-review-details";
+import { CheckoutRingThumbnail, checkoutBillItems, type CheckoutItem } from "./checkout-summary";
 import { CheckoutComplete } from "./checkout-complete";
 import type { CheckoutStage } from "./checkout-progress";
 import styles from "./checkout.module.css";
@@ -72,7 +76,7 @@ async function post(path: string, body: unknown) {
   return { response, payload, error: errorSchema.safeParse(payload).data };
 }
 
-export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1Notice, sharedPackage, signInHref, priceReview, updatedTotal, onPriceReview, onReviewAgain, onOrderLock, pickupStore, phonePreviewEnabled, quote, itemNames, frame }: {
+export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1Notice, sharedPackage, signInHref, priceReview, updatedTotal, onPriceReview, onReviewAgain, onOrderLock, pickupStore, phonePreviewEnabled, quote, items, frame }: {
   scope: "account" | "guest"; draftKey: string; ticket?: string;
   preP1Notice?: CheckoutNotice;
   sharedPackage?: "FINGERPRINT" | "SOUNDWAVE";
@@ -85,9 +89,9 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   pickupStore: PickupStore;
   phonePreviewEnabled: boolean;
   quote?: CartCheckoutQuote;
-  itemNames: string[];
+  items: CheckoutItem[];
   frame: (view: { stage: CheckoutStage; content: ReactNode; action?: ReactNode; afterSummary?: ReactNode; onBack?: () => void;
-    receiving?: "pickup" | "delivery" }) => ReactNode;
+    receiving?: "pickup" | "delivery"; previewPricing?: CheckoutPreviewPricing }) => ReactNode;
 }) {
   const router = useRouter();
   const navigate = useStorefrontNavigation();
@@ -96,7 +100,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   const ticket = originalTicket && (priceReview && "checkoutTicket" in priceReview ? priceReview.checkoutTicket : originalTicket);
   const contactSchema = phonePreviewEnabled ? previewRecipient : checkoutRecipient;
   const [stage, setStage] = useState<CheckoutStage>("details");
-  const [demo, setDemo] = useState<{ reference: string; total: number; deposit: number }>();
+  const [demo, setDemo] = useState<{ reference: string; pricing: CheckoutPreviewPricing; remaining: number; pickup: boolean }>();
   const editTarget = useRef<string>(undefined);
   const reviewHeading = useRef<HTMLDivElement>(null);
   const reviewMode = stage === "review";
@@ -108,9 +112,12 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   const [clock, setClock] = useState(0);
   const [fulfillmentMode, setFulfillmentMode] = useState(restored?.fulfillmentMode);
   const [delivery, setDelivery] = useState<z.output<typeof checkoutDeliveryReview> | undefined>(restored?.delivery);
+  const [deliveryDistance, setDeliveryDistance] = useState(restored?.deliveryDistance);
+  const [deliveryLookup, setDeliveryLookup] = useState<Exclude<PreviewDelivery["state"], "ready">>("pending");
+  const lunarMode = useLunarCampaign();
   useEffect(() => {
-    if (!success.current) rememberCheckoutDetails(draftKey, { recipient, fulfillmentMode, delivery });
-  }, [draftKey, recipient, fulfillmentMode, delivery]);
+    if (!success.current) rememberCheckoutDetails(draftKey, { recipient, fulfillmentMode, delivery, deliveryDistance });
+  }, [draftKey, recipient, fulfillmentMode, delivery, deliveryDistance]);
   const selectedDelivery = useRef<HTMLDivElement>(null);
   const focusAddress = useRef(false);
   const form = useRef<HTMLFormElement>(null);
@@ -400,9 +407,17 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     : stale ? needsAccountSetup ? "Account access is required to place this order." :
     updates ? "Save the updated ring estimates to continue." : "Review your order status or the selected rings before trying again." : undefined;
   const formDisabled = pending || Boolean(phonePreview.action) || Boolean(retry) || recoveryOnly;
-  const demoTotal = quote?.autoFinalQuoteEligible ? quote.finalTotal : undefined;
+  const pickup = fulfillmentMode === "PICKUP";
+  const previewDelivery: PreviewDelivery = pickup ? { state: "ready", amount: 0 }
+    : delivery ? previewDeliveryForDistance(deliveryDistance) : { state: fulfillmentMode === "DELIVERY" ? deliveryLookup : "pending" };
+  const previewPricing = phonePreviewEnabled && ticket && !stale && quote?.autoFinalQuoteEligible
+    ? checkoutPreviewPricing(quote.rings.map((ring) => ({ amount: checkoutRingAmount(ring), campaignEligible: true })), lunarMode, previewDelivery)
+    : undefined;
+  const previewReady = previewPricing?.remainingBalance != null;
+  const schedule = previewPricing ? { amount: previewPricing.firstDeposit, remaining: previewPricing.remainingBalance }
+    : !phonePreviewEnabled && !blocked ? checkoutDepositEstimate(quote) : undefined;
   async function simulatePayment() {
-    if (!phonePreviewEnabled || !reviewMode || !demoTotal || blocked || phonePreview.action || demo) return;
+    if (!reviewMode || !previewPricing || previewPricing.remainingBalance === null || blocked || phonePreview.action || demo) return;
     if (fulfillmentMode === "DELIVERY" && (!delivery || checkoutDeliveryExpiresAt(delivery) <= Date.now())) {
       setFieldErrors((current) => ({ ...current, delivery: "Select a current delivery address to continue." }));
       editTarget.current = "[name='checkoutAddress']";
@@ -417,13 +432,20 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     }
     const result = await phonePreview.simulatePayment();
     if (result?.state === "simulated") {
-      setDemo({ reference: result.reference, total: demoTotal, deposit: estimateFirstDeposit({ finalTotal: demoTotal }) });
+      setDemo({ reference: result.reference, pricing: previewPricing, remaining: previewPricing.remainingBalance, pickup });
       setStage("complete");
     }
   }
   if (stage === "complete" && demo) {
-    return frame({ stage, content: <CheckoutComplete reference={demo.reference}
-      simulation={{ names: itemNames, paid: demo.deposit, remaining: demo.total - demo.deposit }} /> });
+    const products = items.map(({ draftId, templateName, preview, materialName }) => ({
+      id: draftId, name: templateName, thumbnail: preview && <CheckoutRingThumbnail design={preview} materialName={materialName} />,
+    }));
+    return frame({ stage, content: <CheckoutComplete reference={demo.reference} products={products}
+      paid={demo.pricing.firstDeposit} remaining={demo.remaining}
+      documentAction={<FolioBillDialog title="Preview price breakdown" items={checkoutBillItems(items, quote)}
+        document={{ kind: "checkout-preview", pricing: demo.pricing, pickup: demo.pickup }}
+        thumbnail={({ id }) => products.find((product) => product.id === id)?.thumbnail}
+        trigger={<Button variant="customer-secondary" size="customer">View preview bill</Button>} />} /> });
   }
   const action = !placed ? <div className={styles.checkoutAction}>
     <Button type="submit" form={formId} variant="customer-primary" size="customer-lg" className={cn(styles.placeOrder, "w-full")}
@@ -441,11 +463,14 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     </p>
   </div> : undefined;
   const afterSummary = reviewMode && phonePreviewEnabled ? <section className={styles.demoPanel} aria-label="Development preview">
-    <p className={styles.completeLabel}>Development preview</p>
-    <p className="text-sm text-customer-muted">{demoTotal ? "Simulate payment success without creating a real transaction." : "This configuration needs a current first-deposit estimate to simulate payment."}</p>
-    <Button type="button" variant="customer-secondary" size="customer" className="w-fit"
-      disabled={!demoTotal || Boolean(blocked) || Boolean(phonePreview.action)} pending={phonePreview.action === "simulate"} pendingLabel="Simulating…"
+    <Button type="button" variant="customer-secondary" size="customer" className="w-full" aria-describedby={`${formId}-preview-action-note`}
+      disabled={!previewReady || Boolean(blocked) || Boolean(phonePreview.action)} pending={phonePreview.action === "simulate"} pendingLabel="Simulating…"
       onClick={() => void simulatePayment()}>Simulate payment success <ArrowRight size={15} aria-hidden /></Button>
+    <p id={`${formId}-preview-action-note`} className="text-xs leading-relaxed text-customer-muted">
+      {previewReady ? "No real order or payment will be created."
+        : previewPricing ? "Choose an address with a supported preview fee or switch to store pickup."
+          : "This configuration needs a current first-deposit estimate to simulate payment."}
+    </p>
     {phonePreview.message && <FieldError id={`${formId}-simulation-error`}>{phonePreview.message}</FieldError>}
   </section> : undefined;
   const content = <section aria-label={reviewMode ? "Review checkout details" : "Checkout details"} className="grid min-w-0 gap-5">
@@ -458,8 +483,10 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         {reviewMode && <div ref={reviewHeading} tabIndex={-1} aria-label="Order review">
           <CheckoutReviewDetails name={recipient.recipientName.trim()} phone={phonePreview.phone ?? recipient.recipientPhone}
             email={recipient.recipientEmail.trim()} phoneVerified={phonePreviewEnabled && phonePreview.verified} emailVerified={emailVerified}
-            deliveryAddress={fulfillmentMode === "DELIVERY" ? delivery?.display ?? "Select your delivery address again." : undefined}
-            store={pickupStore} editingDisabled={locked || Boolean(phonePreview.action)} onEdit={editDetails} />
+            receiving={fulfillmentMode} deliveryAddress={delivery?.display}
+            store={pickupStore} schedule={schedule} preview={phonePreviewEnabled}
+            previewDelivery={Boolean(previewPricing && fulfillmentMode === "DELIVERY")}
+            editingDisabled={locked || Boolean(phonePreview.action)} onEdit={editDetails} />
         </div>}
         <form ref={form} id={formId} onSubmit={placeOrder} className="grid min-w-0 gap-5" aria-busy={pending} noValidate>
           <div hidden={reviewMode} className={reviewMode ? "hidden" : "grid min-w-0 gap-6"}>
@@ -572,6 +599,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
                   onChange={() => {
                     currentMode.current = mode;
                     setFulfillmentMode(mode);
+                    if (phonePreviewEnabled && !delivery) setDeliveryLookup("pending");
                     setFieldErrors((current) => ({ ...current, receiving: undefined }));
                   }} />
                 <Icon size={17} className="shrink-0 text-customer-muted" aria-hidden />
@@ -593,22 +621,32 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           <Collapsible.Root open={fulfillmentMode === "DELIVERY"}>
             <Collapsible.Content inert={fulfillmentMode !== "DELIVERY"} className={styles.reveal}>
               <div className="grid gap-3 pt-3">
-                <p className="text-sm leading-relaxed text-customer-muted">Delivery dates open after your invitation email. The earliest eligible day is two calendar days later, subject to the delivery schedule.</p>
+                <p className="text-sm leading-relaxed text-customer-muted">{phonePreviewEnabled
+                  ? "Delivery scheduling is available after a real order becomes eligible."
+                  : "Delivery dates open after your invitation email. The earliest eligible day is two calendar days later, subject to the delivery schedule."}</p>
                 {delivery ? <div ref={selectedDelivery} tabIndex={-1} className="flex flex-wrap items-center justify-between gap-x-3 rounded-xl border border-ring-primary/15 bg-white px-3 text-sm">
                   <p role="status" className="flex min-w-0 items-start gap-2 py-2 font-medium wrap-anywhere">
                     <Check className="mt-0.5 size-4 shrink-0 text-customer-success" aria-hidden />{delivery.display}
                   </p>
                   <button type="button" disabled={formDisabled} aria-label="Change delivery address" className={cn(recovery, "min-h-11")}
-                    onClick={() => { focusAddress.current = true; setDelivery(undefined); }}>Change</button>
+                    onClick={() => { focusAddress.current = true; setDeliveryLookup("pending"); setDelivery(undefined); }}>Change</button>
                 </div> : <fieldset aria-label="Delivery address" disabled={formDisabled || stale} className="min-w-0"
                   onKeyDown={(event) => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
                   <CheckoutDeliveryAddress scope={guest ? "guest-cart" : "account"} active={fulfillmentMode === "DELIVERY"}
                     error={fieldErrors.delivery}
-                    onSearchChange={() => setFieldErrors((current) => ({ ...current, delivery: undefined }))}
-                    onChoose={(address) => {
+                    onSearchChange={() => {
+                      if (phonePreviewEnabled) setDeliveryLookup("pending");
+                      setFieldErrors((current) => ({ ...current, delivery: undefined }));
+                    }}
+                    onCheckState={phonePreviewEnabled ? setDeliveryLookup : undefined}
+                    onChoose={(address, roadDistanceKm) => {
                       if (currentMode.current !== "DELIVERY") return;
                       focusAddress.current = true;
                       setDelivery(address);
+                      if (phonePreviewEnabled) {
+                        setDeliveryDistance(roadDistanceKm);
+                        setDeliveryLookup("pending");
+                      }
                       setFieldErrors((current) => ({ ...current, delivery: undefined }));
                     }} />
                 </fieldset>}
@@ -662,7 +700,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         </form>
       </>}
   </section>;
-  return frame({ stage, content, action, afterSummary,
+  return frame({ stage, content, action, afterSummary, previewPricing,
     receiving: fulfillmentMode === "PICKUP" ? "pickup" : fulfillmentMode === "DELIVERY" && delivery ? "delivery" : undefined,
     onBack: reviewMode && !locked && !placed && !phonePreview.action ? () => editDetails("contact") : undefined });
 }

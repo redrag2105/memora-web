@@ -1,0 +1,8 @@
+.display { font: 500 clamp(2rem, 3.4vw, 3.25rem)/.98 var(--font-serif); letter-spacing: -.025em; overflow-wrap: anywhere; }
+.display small { font-size: .54em; vertical-align: .12em; }
+.total { font-weight: 700; }
+.deposit { font: 500 clamp(1.15rem, 1.9vw, 1.68rem)/1 var(--font-serif); }
+.discount { color: var(--folio-gold, #87643b); }
+.original { color: var(--color-customer-muted); }
+.inline { font-size: inherit; }
+.amount { font-variant-numeric: lining-nums tabular-nums; }

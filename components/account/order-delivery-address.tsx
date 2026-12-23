@@ -70,9 +70,10 @@ function location(signal: AbortSignal): Promise<Extract<Input, { action: "revers
   });
 }
 
-export function CheckoutDeliveryAddress({ scope, active: isActive, error, onSearchChange, onChoose }: {
+export function CheckoutDeliveryAddress({ scope, active: isActive, error, onSearchChange, onChoose, onCheckState }: {
   scope: "account" | "guest-cart"; active: boolean; error?: string; onSearchChange: () => void;
-  onChoose: (address: NonNullable<Checked["checkout"]>) => void;
+  onChoose: (address: NonNullable<Checked["checkout"]>, roadDistanceKm?: number) => void;
+  onCheckState?: (state: "checking" | "unsupported" | "unavailable") => void;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -118,6 +119,7 @@ export function CheckoutDeliveryAddress({ scope, active: isActive, error, onSear
     const controller = new AbortController();
     active.current = controller;
     onSearchChange();
+    onCheckState?.("checking");
     setSelected(item);
     setSearch(item.display);
     setOpen(false);
@@ -126,14 +128,20 @@ export function CheckoutDeliveryAddress({ scope, active: isActive, error, onSear
       const response = await lookup(scope, { action: "place", refId: item.refId, forCheckout: true },
         AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]));
       if (controller.signal.aborted || response.result !== "coverage") return;
-      if (response.coverage === "served" && response.checkout) onChoose(response.checkout);
-      else setCoverage({ error: response.coverage === "served"
-        ? "Choose a complete street address with a house number." : coverageText[response.coverage],
-        retry: response.coverage === "ROUTING_UNAVAILABLE" || response.coverage === "unconfirmed" });
+      if (response.coverage === "served" && response.checkout) onChoose(response.checkout, response.roadDistanceKm);
+      else {
+        const retry = response.coverage === "ROUTING_UNAVAILABLE" || response.coverage === "unconfirmed";
+        onCheckState?.(retry ? "unavailable" : "unsupported");
+        setCoverage({ error: response.coverage === "served"
+          ? "Choose a complete street address with a house number." : coverageText[response.coverage], retry });
+      }
     } catch (failure) {
-      if (!controller.signal.aborted) setCoverage({
-        error: failure instanceof Error && !(failure instanceof z.ZodError) ? failure.message : unavailable, retry: true,
-      });
+      if (!controller.signal.aborted) {
+        onCheckState?.("unavailable");
+        setCoverage({
+          error: failure instanceof Error && !(failure instanceof z.ZodError) ? failure.message : unavailable, retry: true,
+        });
+      }
     } finally {
       if (active.current === controller) active.current = null;
     }
