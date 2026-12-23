@@ -38,7 +38,7 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
   previewPricing?: CheckoutPreviewPricing;
 }) {
   const motion = useCheckoutMotion(stage, !loading);
-  useStorefrontChromeScreen(stage === "complete" ? "checkout-complete" : undefined);
+  useStorefrontChromeScreen(stage === "complete" ? "checkout-complete" : orderHref || orderLocked ? "payment-processing" : undefined);
   const workspace = useRef<HTMLElement>(null);
   const hasAction = Boolean(transactionAction);
   useEffect(() => {

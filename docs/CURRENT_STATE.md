@@ -1,5 +1,13 @@
 # Memora web handoff
 
+## Private Salon · Phase P2
+
+Customer recovery uses a shared MEMORA presentation. The storefront frame owns the Essential and Micro footer variants, with processing, complete and immersive screens resolving their own footer policy. Guest order linking, Cart transfer, share management, Product Detail advice, bank transfer details and direct order cancellation use the existing Concept C primitives. The single global Sonner provider styles routine updates and keeps mobile Cart notifications above the Checkout dock. See the local verification and remaining acceptance gaps. [P2 route inventory](redesign/PRIVATE_SALON_P2_ROUTE_INVENTORY.md) · [P2 verification](redesign/PRIVATE_SALON_P2_VERIFICATION.md)
+
+## Atelier Folio · Cart Signature Receipt
+
+The Cart receipt shares its financial lines with the expanded bill. Selected ring identities survive the normal browser Back flow from Checkout. Cart shows the current Lunar and first-deposit estimate only where preview pricing supplies those amounts. The Checkout quote and issued payment documents retain their own authority. [Signature Receipt implementation and verification](redesign/ATELIER_FOLIO_SIGNATURE_RECEIPT.md)
+
 ## Private Salon · Phase P1
 
 Concept C is the shared dialog appearance for Cart removals, Design Code entry, Checkout deposit confirmation, Folio bills and receipts, and the personalization leave guard. Formal receipts keep a small original MEMORA signature. The modal reuses Checkout pricing presentation and the current payment snapshot. Decorative CTA arrows and Sparkles were removed, with the red Lunar Marquee retaining its animated Sparkles. [Private Salon scope and verification](redesign/PRIVATE_SALON_P1.md)

@@ -3,8 +3,10 @@ import { storefrontDestination } from "@/lib/storefront-routes";
 import { isWebArDemoPath, isWebArDemoRequest, webArDemoHeaders } from "@/server/qa/webar-demo-config";
 
 export function proxy(request: NextRequest) {
-  if (process.env.NODE_ENV === "development" && request.nextUrl.pathname === "/demo/atelier-folio") {
-    return NextResponse.next();
+  const path = request.nextUrl.pathname.replace(/\/+$/, "");
+  if (path === "/demo/atelier-folio" || path === "/qa/custom-dossier" || path === "/qa/geometry" || path.startsWith("/qa/geometry/")) {
+    return process.env.NODE_ENV === "development" ? NextResponse.next()
+      : new NextResponse(null, { status: 404, headers: { "Cache-Control": "private, no-store" } });
   }
   if (isWebArDemoPath(request.nextUrl.pathname)) {
     return isWebArDemoRequest(request.headers)
@@ -21,5 +23,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/demo/:path*", "/experts", "/design/:path*", "/product/:path*", "/cart", "/orders/:path*", "/collection/:path*"],
+  matcher: ["/demo/:path*", "/qa/:path*", "/experts", "/design/:path*", "/product/:path*", "/cart", "/orders/:path*", "/collection/:path*"],
 };

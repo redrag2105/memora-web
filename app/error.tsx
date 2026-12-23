@@ -1,15 +1,12 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { CustomerState } from "@/components/ui/customer-feedback";
-import { customerUi } from "@/lib/ui/memora-tw";
+import { CustomerRecovery } from "@/components/ui/customer-page";
+import { StorefrontLink } from "@/components/ui/storefront-link";
 
 export default function RouteError({ reset }: { reset: () => void }) {
-  return <main className={customerUi.page}>
-    <div className="mx-auto max-w-lg px-5 py-16">
-      <CustomerState error title="We couldn’t open this page." description="Try loading this page again.">
-        <Button type="button" variant="customer-secondary" size="customer" onClick={reset}>Try again</Button>
-      </CustomerState>
-    </div>
-  </main>;
+  return <CustomerRecovery error title="We couldn’t open this page" description="Try opening the page again, or return to the collection.">
+    <Button type="button" variant="customer-primary" size="customer" onClick={reset}>Try again</Button>
+    <Button asChild variant="customer-secondary" size="customer"><StorefrontLink href="/collection">Browse collections</StorefrontLink></Button>
+  </CustomerRecovery>;
 }

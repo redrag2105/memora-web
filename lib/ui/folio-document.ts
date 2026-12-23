@@ -1,4 +1,4 @@
-import { previewDeliveryLabel, type CheckoutPreviewPricing } from "../catalog/checkout-preview-pricing.ts";
+import { checkoutPreviewDepositRate, previewDeliveryLabel, type CheckoutPreviewPricing } from "../catalog/checkout-preview-pricing.ts";
 
 /** Presentation data supplied by the owning checkout or authorized order view. */
 export type FolioLine = { id: string; label: string; amount: number | null; unavailableLabel?: string; zeroLabel?: string };
@@ -25,6 +25,7 @@ export type FolioDocument =
 type TotalLine = FolioLine & { emphasis?: boolean; priceStyle?: "deposit" | "discount" | "total" };
 
 export function folioDocumentRows(document: FolioDocument): readonly TotalLine[] {
+  const depositPercent = checkoutPreviewDepositRate * 100;
   switch (document.kind) {
     case "cart-estimate": {
       const { merchandise, preview } = document;
@@ -34,7 +35,7 @@ export function folioDocumentRows(document: FolioDocument): readonly TotalLine[]
           { id: "campaign", label: "Lunar New Year discount", amount: -preview.campaignDiscount, priceStyle: "discount" as const },
         ] : []),
         { id: "total", label: "Estimated merchandise total", amount: merchandise, emphasis: true, priceStyle: "total" },
-        ...(preview ? [{ id: "deposit", label: "Estimated first deposit", amount: preview.firstDeposit }] : []),
+        ...(preview ? [{ id: "deposit", label: `Estimated first deposit · ${depositPercent}%`, amount: preview.firstDeposit, priceStyle: "deposit" as const }] : []),
       ];
     }
     case "checkout-estimate":
@@ -50,7 +51,7 @@ export function folioDocumentRows(document: FolioDocument): readonly TotalLine[]
         estimatedOrderTotal === null
           ? { id: "net-merchandise", label: "Merchandise estimate (excludes delivery)", amount: netMerchandiseTotal, priceStyle: "total" }
           : { id: "total", label: "Estimated order total", amount: estimatedOrderTotal, priceStyle: "total" },
-        { id: "deposit", label: "Estimated deposit due today · 50%", amount: firstDeposit, emphasis: true, priceStyle: "deposit" },
+        { id: "deposit", label: `Estimated deposit due today · ${depositPercent}%`, amount: firstDeposit, emphasis: true, priceStyle: "deposit" },
         ...(remainingBalance === null ? [] : [{ id: "remaining", label: "Estimated remaining balance", amount: remainingBalance }]),
       ];
     }

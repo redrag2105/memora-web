@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { folioDocumentRows, type FolioDocument, type FolioLine } from "@/lib/ui/folio-document";
 import { cn } from "@/lib/utils";
+import { lunarCampaign } from "@/lib/ui/lunar-campaign";
 import { MemoraBrandLogo } from "./memora-brand-logo";
 import { PriceAmount } from "./price-amount";
 import styles from "./folio.module.css";
@@ -35,16 +36,17 @@ export function FolioPaper({ children, compact, presentation }: { children: Reac
   return <div className={cn(styles.theme, styles.paper)} data-compact={compact ? "" : undefined} data-presentation={presentation}>{children}</div>;
 }
 
-export function FolioBillHeader({ title, count, reference, presentation, bagCount }: {
-  title?: string; count?: number; reference?: string; presentation?: "cart"; bagCount?: number;
+export function FolioBillHeader({ title, count, reference, presentation, bagCount, action }: {
+  title?: string; count?: number; reference?: string; presentation?: "cart"; bagCount?: number; action?: ReactNode;
 }) {
   return <header className={styles.billHeader}>
     {presentation !== "cart" && <MemoraBrandLogo size="sm" variant="ocean" />}
     {title && <h2 className={styles.billTitle}>{title}</h2>}
-    {(count !== undefined || reference) && <div className={styles.metadata}>
+    {(count !== undefined || reference || action) && <div className={cn(styles.metadata, presentation === "cart" && styles.receiptMeta)}>
       {count !== undefined && <span>{presentation === "cart" ? `${count} of ${bagCount ?? count} rings selected`
         : `${count} ${count === 1 ? "piece" : "pieces"}`}</span>}
       {reference && <span>Reference {reference}</span>}
+      {action}
     </div>}
   </header>;
 }
@@ -118,19 +120,18 @@ export function FolioBill({ title, document, compact = false, productDisclosure,
     : document.kind === "issued-receipt" ? document.receiptReference
       : "orderReference" in document ? document.orderReference : undefined;
   const cart = presentation === "cart";
-  const visible = cart ? items.slice(0, 4) : [];
+  const cartPreview = document.kind === "cart-estimate" ? document.preview : undefined;
+  const promotion = cart && Boolean(cartPreview?.campaignDiscount);
   return <FolioPaper compact={compact} presentation={presentation}>
+    {promotion && <div className={styles.receiptCampaign}>
+      <span>Lunar New Year offer <small>Pricing preview</small></span>
+      <strong>−{lunarCampaign.proposedRate}%</strong>
+    </div>}
     <FolioBillHeader title={title} count={items.length || cart ? items.reduce((total, item) => total + item.quantity, 0) : undefined}
-      reference={reference} presentation={presentation} bagCount={bagCount} />
-    {(document.kind === "checkout-preview" || document.kind === "cart-estimate" && document.preview) &&
+      reference={reference} presentation={presentation} bagCount={bagCount} action={cart && items.length > 0 ? previewAction : undefined} />
+    {(document.kind === "checkout-preview" || cartPreview && !promotion) &&
       <p className={styles.metadata}>Development pricing preview</p>}
-    {cart ? visible.length > 0 && <div className={styles.thumbnailPreview}>
-      <ul className={styles.thumbnailStrip} aria-label="Selected rings">
-        {visible.map((item) => <li key={item.id} title={item.name} aria-label={item.name}>{products.thumbnail?.(item)}</li>)}
-        {items.length > visible.length && <li data-overflow="" aria-label={`${items.length - visible.length} more rings`}>+{items.length - visible.length}</li>}
-      </ul>
-      {previewAction}
-    </div> : <FolioBillItems {...products} compact={compact} productDisclosure={productDisclosure} />}
+    {!cart && <FolioBillItems {...products} compact={compact} productDisclosure={productDisclosure} />}
     {(!cart || items.length > 0) && <FolioBillTotals document={document} live={compact} />}
     {actions && <div className={styles.actions}>{actions}</div>}
   </FolioPaper>;

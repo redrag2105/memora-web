@@ -14,19 +14,19 @@ export function CartItemCard({ name, preview, price, selected, onToggle, disable
 }) {
   return <article className={styles.row} data-selected={selected ? "" : undefined}>
     <label className="grid size-11 cursor-pointer place-items-center rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-customer-ink">
-      <input type="checkbox" checked={selected} aria-label={`Select ${name}, ${physical[0]}, ${physical[1]}`}
+      <input type="checkbox" checked={selected} aria-label={`Select ${[name, ...physical.slice(0, 2)].filter(Boolean).join(", ")}`}
         disabled={!onToggle || disableToggle} onChange={onToggle} className={customerUi.choice} />
     </label>
     <div className={styles.thumbnail}><CheckoutRingThumbnail design={preview} materialName={physical[0]} /></div>
     <div className={styles.details}>
       <h3 className={styles.ringName}>{name}</h3>
-      <RingMetadata physical={physical} services={services} />
+      <RingMetadata physical={physical} services={services} className={styles.itemMetadata} />
       {checkoutUnavailable && <p className="mt-1 text-sm text-customer-muted">Unavailable for checkout</p>}
     </div>
     <p className={styles.itemPrice}>
       {price === null || price <= 0 ? <span className="text-sm text-customer-muted">Estimate unavailable</span>
         : <><PriceAmount amount={price} variant="display" compactCurrency className={styles.itemPriceAmount} />
-          <span className="mt-1 block text-xs text-customer-muted">Item estimate</span></>}
+          <span className="mt-1 block text-xs text-customer-muted sm:text-[13px]">Item estimate</span></>}
     </p>
     <div className={styles.itemActions}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-1">{actions}</div>

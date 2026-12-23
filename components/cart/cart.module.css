@@ -1,11 +1,12 @@
 .page {
-  --cart-paper: var(--luminous-porcelain, #faf7ef);
-  background: radial-gradient(ellipse at 92% 10rem, #e9ddc877, transparent 46rem), var(--cart-paper);
+  --cart-paper: var(--color-customer-surface);
+  --cart-rule: color-mix(in srgb, var(--color-customer-border) 36%, transparent);
+  background: var(--color-customer-page);
 }
 .container {
-  width: min(100%, 88rem);
+  width: min(100%, 92.5rem);
   margin-inline: auto;
-  padding: 22px clamp(16px, 3.4vw, 44px) 56px;
+  padding: clamp(18px, 2.3vw, 34px) clamp(16px, 2.5vw, 34px) 56px;
 }
 .header {
   display: flex;
@@ -13,32 +14,45 @@
   justify-content: space-between;
   align-items: end;
   gap: 4px 24px;
-  padding-block: 12px 6px;
+  padding-block: 8px 6px;
 }
 .header .title {
-  font: 500 clamp(2.25rem, 4vw, 3.375rem)/1.03 var(--font-serif);
+  font: 500 clamp(2.4rem, 4vw, 3.25rem)/1.03 var(--font-serif);
   letter-spacing: -.024em;
 }
 .layout, .sidebar, .receiptActions { display: grid; min-width: 0; gap: 16px; }
+.workspace { min-width: 0; margin-block-start: clamp(16px, 2vw, 24px); }
 .layout { gap: 24px; }
 .sidebar { align-self: start; }
-.receiptActions { width: 100%; gap: 8px; }
-.billLink { justify-self: start; padding-inline: 0; font-size: .75rem; }
-.checkoutAction { width: 100%; min-width: 0; border-radius: 9px; }
+.notice { margin-block-end: 12px; }
+.receiptActions { width: 100%; gap: 9px; }
+.receiptHint { font-size: .8125rem; line-height: 1.48; color: var(--color-customer-muted); }
+.billLink { padding-inline: 0; }
+.checkoutAction { width: 100%; min-width: 0; min-height: 54px; border-radius: 9px; font-size: 1rem; }
+.checkoutAction > svg { width: 16px; height: 16px; }
 .dock { display: none; }
 
 .row {
   display: grid;
-  grid-template-columns: 44px clamp(76px, 19vw, 88px) minmax(0, 1fr);
+  grid-template-columns: 44px clamp(76px, 21vw, 94px) minmax(0, 1fr);
   align-items: start;
   gap: 6px 8px;
-  padding-block: 16px;
-  border-block-end: 1px solid color-mix(in srgb, var(--color-customer-border) 64%, transparent);
+  margin-inline: 0;
+  padding: 16px 4px 14px 0;
+  border-block-end: 1px solid var(--cart-rule);
+  background: color-mix(in srgb, var(--cart-paper) 48%, transparent);
 }
-.row[data-selected] { background-color: color-mix(in srgb, var(--color-ring-accent) 12%, transparent); }
-.thumbnail { grid-column: 2; grid-row: 1 / span 2; overflow: hidden; border-radius: 5px; }
+.row[data-selected] {
+  background-color: color-mix(in srgb, var(--color-ring-accent) 13%, var(--cart-paper));
+  box-shadow: inset 2px 0 var(--color-ring-accent);
+}
+@media (hover: hover) {
+  .row:not([data-selected]):hover { background-color: var(--cart-paper); }
+}
+.thumbnail { grid-column: 2; grid-row: 1 / span 2; overflow: hidden; border-radius: 7px; }
 .details { grid-column: 3; min-width: 0; }
-.ringName { font: 500 clamp(1.3125rem, 2vw, 1.625rem)/1.1 var(--font-serif); overflow-wrap: anywhere; margin-block-end: 6px; }
+.ringName { font: 500 clamp(1.25rem, 2vw, 1.5rem)/1.15 var(--font-serif); overflow-wrap: anywhere; margin-block-end: 6px; }
+.itemMetadata p:first-child { color: var(--color-customer-secondary); font-size: clamp(.8125rem, 1.15vw, 1rem); }
 .itemPrice { grid-column: 3; min-width: 0; color: var(--color-customer-ink); }
 .itemPriceAmount { font-size: clamp(1.4375rem, 2.2vw, 1.75rem); line-height: 1.1; }
 .itemActions { grid-column: 2 / -1; min-width: 0; }
@@ -56,30 +70,27 @@
 @keyframes cartAmount { from { opacity: .65; } }
 
 @media (min-width: 768px) {
-  .row { grid-template-columns: 44px 108px minmax(0, 1fr) minmax(0, max-content); gap: 6px 14px; padding-block: 20px; }
-  .itemPrice { grid-column: 4; grid-row: 1 / span 2; align-self: center; text-align: end; }
+  .row { grid-template-columns: 44px 116px minmax(0, 1fr) minmax(0, 28%); gap: 6px 14px; padding: 22px 16px 22px 4px; }
+  .thumbnail { grid-row: 1 / span 2; }
+  .itemPrice { grid-column: 4; grid-row: 1 / span 2; align-self: start; text-align: end; }
   .itemActions { grid-column: 3; }
 }
 @media (min-width: 960px) {
-  .layout[data-summary] { grid-template-columns: minmax(0, 1fr) clamp(21.875rem, 28vw, 22.8125rem); gap: clamp(32px, 3vw, 42px); }
+  .layout[data-summary] { grid-template-columns: minmax(0, 1fr) clamp(20.5rem, 30vw, 27.5rem); gap: clamp(28px, 3vw, 40px); }
+}
+@media (min-width: 960px) and (min-height: 810px) {
   .sidebar { position: sticky; top: calc(var(--storefront-header-height) + 1rem); }
 }
-@media (max-height: 770px) {
-  .sidebar { position: static; }
-}
 @media (min-width: 960px) and (max-width: 1180px) {
-  .row { grid-template-columns: 44px 108px minmax(0, 1fr); gap-inline: 12px; }
+  .row { grid-template-columns: 44px 112px minmax(0, 1fr); gap-inline: 12px; }
   .itemPrice { grid-column: 3; grid-row: auto; text-align: start; }
 }
 @media (min-width: 1280px) {
-  .row { grid-template-columns: 44px clamp(120px, 9vw, 140px) minmax(0, 1fr) minmax(0, 25%); gap-inline: 16px; }
+  .row { grid-template-columns: 44px clamp(128px, 9vw, 144px) minmax(0, 1fr) minmax(0, 24%); gap-inline: 16px; }
 }
 @media (max-width: 959px) {
   :global(body):has(.page [data-cart-dock]) { --cart-dock-reserve: calc(6rem + env(safe-area-inset-bottom)); }
   :global(body):has(.page .dockHint) { --cart-dock-reserve: calc(8rem + env(safe-area-inset-bottom)); }
-  :global(body):has(.page [data-cart-dock]) :global([data-sonner-toaster][data-y-position="bottom"]) {
-    bottom: var(--cart-dock-reserve);
-  }
   :global(#storefront-content:not(:has(> [data-storefront-footer]))) .page:has([data-cart-dock]) .container {
     padding-bottom: var(--cart-dock-reserve);
   }
@@ -92,11 +103,15 @@
     border-block-start: 1px solid var(--color-customer-border);
     box-shadow: 0 -6px 18px #172c3b13;
   }
-  .dock .checkoutAction { padding-inline: 14px; }
+  .dock .checkoutAction { min-height: 46px; padding-inline: 12px; font-size: .875rem; }
   .dockTotals { min-width: 0; font-size: .9375rem; overflow-wrap: anywhere; }
   .dockTotals p { color: var(--color-customer-muted); font-size: .75rem; line-height: 1.35; }
   .dockTotals .dockAmount { font-size: clamp(1.25rem, 5vw, 1.5625rem); line-height: 1.1; }
   .dockHint { grid-column: 1 / -1; color: var(--color-customer-muted); font-size: .75rem; line-height: 1.35; }
   .page:has(input:not([type="checkbox"]):focus, textarea:focus) .dock,
   :global(body):has([role="alertdialog"][data-state="open"], [role="dialog"][data-state="open"]) .dock { display: none; }
+}
+@media (max-width: 359px) {
+  .row { grid-template-columns: 36px 72px minmax(0, 1fr); }
+  .row > label { translate: -4px 0; }
 }

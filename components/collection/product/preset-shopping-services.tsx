@@ -2,8 +2,8 @@
 
 import { Copy, Mail, MessageCircle, Phone } from "lucide-react";
 import { useEffect, useState, type RefObject } from "react";
-import { toast } from "sonner";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { customerToast as toast } from "@/lib/ui/customer-toast";
+import { OperationalDialog } from "@/components/ui/folio-dialogs";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { formatVND } from "@/lib/formatters";
 import styles from "./preset-product.module.css";
@@ -55,18 +55,12 @@ export function PresetConsultation({ contact, onOpenChange }: {
   contact?: PresetContactChannels; onOpenChange: (open: boolean) => void;
 }) {
   const phone = contact?.phone;
-  return <Dialog onOpenChange={onOpenChange}>
-    <DialogTrigger asChild>
-      <button type="button" className={styles.consultTrigger} data-memora-advice="" aria-controls="preset-advice-dialog">
+  return <OperationalDialog onOpenChange={onOpenChange} size="input" title="Talk to MEMORA"
+    description="Need help choosing a size, stone or engraving?"
+    trigger={<button type="button" className={styles.consultTrigger} data-memora-advice="">
         {phone ? <Phone size={15} aria-hidden /> : <MessageCircle size={15} aria-hidden />}
         <span>Get Advice</span>
-      </button>
-    </DialogTrigger>
-    <DialogContent id="preset-advice-dialog" appearance="luminous" className={styles.consultDialog} overlayClassName={styles.consultOverlay}>
-      <div className={styles.consultHeading}>
-        <DialogTitle>Talk to MEMORA</DialogTitle>
-        <DialogDescription>Need help choosing a size, stone or engraving?</DialogDescription>
-      </div>
+      </button>}>
       <div className={styles.consultChannels}>
         {phone && <div>
           <a href={`tel:${phone.replace(/[ ().-]/g, "")}`}><Phone size={17} aria-hidden /> Call {phone}</a>
@@ -80,6 +74,5 @@ export function PresetConsultation({ contact, onOpenChange }: {
           ? <div><Link href="/consultation"><MessageCircle size={17} aria-hidden /> Open MEMORA consultation</Link></div>
           : !phone && !contact?.email && <div><Link href="/sizing?scale=memora#how-to-measure">Read the ring sizing guide</Link></div>}
       </div>
-    </DialogContent>
-  </Dialog>;
+  </OperationalDialog>;
 }

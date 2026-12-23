@@ -21,7 +21,7 @@ import { getGuestSessionChannel, guestSessionChanged } from "@/lib/guest-session
 import { guestOrderSyncRequired } from "@/lib/guest-order-sync";
 import { guestCartClaimConflict } from "@/lib/catalog/cart-claim-conflict";
 import { peekCartRead, rememberAccountCartRead, watchStudioCart } from "@/lib/catalog/studio-picker-cart";
-import { toast } from "sonner";
+import { customerToast as toast } from "@/lib/ui/customer-toast";
 import { cartPickerInvalidated, guestCartClaimCompleted, guestCartReloadRequested, isCompletedGuestClaim, rememberCompletedGuestClaim, withGuestCartLock } from "@/lib/catalog/guest-cart-concurrency";
 
 const failureSchema = z.object({ error: z.string().min(1).max(250), code: z.string().optional() });
@@ -262,7 +262,7 @@ export function useAccountCart(checkoutOnly = false) {
   }, [refresh]);
 
   async function claim() {
-    if (state.phase !== "ready" || current.current || !state.account.claimKey || !state.guest?.revision || feedback?.error) return;
+    if (state.phase !== "ready" || current.current || !state.account.claimKey || !state.guest?.revision || feedback?.error) return false;
     const claim = `${state.account.claimKey}.${state.guest.revision}`;
     const controller = new AbortController();
     current.current = controller;
@@ -274,7 +274,7 @@ export function useAccountCart(checkoutOnly = false) {
     try {
       const [claimKey, revision] = claim.split(".");
       const result = await withAccountSessionLock(() => claimReviewedGuestCart(claimKey, revision, signal));
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       setState({ ...state, account: result, guest: result.guest });
       setSelected((previous) => retainCartSelection(previous, result.cart.items.filter(canSelectAccountRing)));
       const moved = result.moved ? `${result.moved} ${result.moved === 1 ? "ring was" : "rings were"} moved to your account cart.` : "No rings could be moved.";
@@ -282,14 +282,16 @@ export function useAccountCart(checkoutOnly = false) {
       const remaining = result.guest.items.length ? " The remaining rings are still in this guest cart." : "";
       if (result.moved) toast.success(moved + repriced + remaining);
       else toast.info(moved + remaining);
+      return true;
     } catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       if (error instanceof CartRequestError && (error.code === "changed" || guestCartClaimConflict(error.code ?? ""))) {
         current.current = null;
         await refresh();
         if (error.code !== "changed") setFeedback({ message: error.message });
       } else setFeedback({ error: true, message: error instanceof Error ? error.message : claimUncertain,
         needsGuestSync: error instanceof CartRequestError && error.code === guestOrderSyncRequired });
+      return false;
     } finally {
       if (current.current === controller) {
         current.current = null;

@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { customerToast as toast } from "@/lib/ui/customer-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-navigation";

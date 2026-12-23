@@ -6,11 +6,11 @@ export type StorefrontScreenState = "authentication" | "account-ready" | "checko
   | "memory-list" | "memory-editor" | "memory-showcase" | "gateway-passage";
 export type NavbarPresentation = "editorial" | "commerce";
 type FrameHeader = "overlay" | "reserved" | "none";
-type FrameFooter = "maison" | "utility" | "page" | "none";
+type FrameFooter = "essential" | "micro" | "page" | "none";
 
 const editorialPages = new Set(["/", "/about", "/blog", "/collection"]);
 const utilityPages = new Set(["/profile", "/profile/guest-orders", "/order-status", "/account/claims", "/account/memory"]);
-const frameMaisonPages = new Set(["/cart", "/consultation", "/design/shared", "/privacy/biometrics", "/privacy/requests"]);
+const essentialPages = new Set(["/cart", "/sizing", "/privacy/biometrics", "/privacy/requests"]);
 const authPages = new Set(["/forgot-password", "/account/reset-password", "/auth/error"]);
 const redirectPages = new Set([
   "/demo", "/experts", "/account", "/account/orders", "/account/consultation",
@@ -29,8 +29,7 @@ function chrome(header: HeaderVariant, footer: FooterVariant, frameHeader: Frame
   } = {}) {
   const headerOwner: ChromeOwner | null = header === "none" ? null : header === "workspace" ? "workspace"
     : header === "focused" ? "page" : "frame";
-  const footerOwner: ChromeOwner | null = footer === "none" ? null
-    : footer === "micro" || frameFooter === "page" ? "page" : "frame";
+  const footerOwner: ChromeOwner | null = footer === "none" ? null : frameFooter === "page" ? "page" : "frame";
   const behavior: HeaderBehavior = header === "editorial" ? "morph" : header === "commerce" ? "sticky" : "static";
   return {
     header: { variant: header, owner: headerOwner, behavior },
@@ -50,30 +49,28 @@ export function storefrontPolicy(pathname: string, state?: StorefrontScreenState
     return chrome("none", "none");
   }
   if (path === "/checkout") return state === "checkout-complete" ? chrome("none", "none")
-    : chrome("focused", state === "payment-processing" ? "none" : "micro");
-  if (authPages.has(path)) return chrome("focused", "micro");
-  if (path === "/memory/invitation") return chrome("focused", "micro");
+    : state === "payment-processing" ? chrome("focused", "none") : chrome("focused", "micro", "none", "micro");
+  if (authPages.has(path) || path === "/memory/invitation") return chrome("focused", "micro", "none", "micro");
   if (path === "/demo/webar") return chrome("focused", "none", "none", "none", { immersive: true });
-  if (path === "/design/shared") return chrome("focused", "micro", "overlay", "maison");
+  if (path === "/design/shared") return chrome("focused", "micro", "reserved", "micro");
   if (path.startsWith("/design/") || /^\/orders\/[^/]+\/personalize$/.test(path)) return chrome("workspace", "none");
   if (path === "/design") return chrome("commerce", "none", "reserved", "none", { immersive: true });
-  if (path === "/consultation") return chrome("workspace", "none", "reserved", "maison");
+  if (path === "/consultation") return chrome("workspace", "none", "reserved");
   if (isProductDetailPath(path)) return chrome("commerce", "maison", "overlay", "page", { campaign: true });
   if (/^\/collection\/[^/]+$/.test(path) || editorialPages.has(path)) return chrome("editorial", "maison", "overlay", "page", {
     campaign: path !== "/blog",
     silk: path !== "/blog",
   });
-  if (path === "/sizing") return chrome("commerce", "essential", "reserved", "page");
   if (path === "/profile/guest-orders" || path === "/profile" && state === "authentication") {
-    return chrome("focused", "micro", "reserved", "utility");
+    return chrome("focused", "micro", "reserved", "micro");
   }
   if (path === "/account/memory" && (state === "memory-editor" || state === "memory-showcase")) {
-    return chrome(state === "memory-editor" ? "workspace" : "focused", "none", "reserved", "utility");
+    return chrome(state === "memory-editor" ? "workspace" : "focused", "none", "reserved");
   }
-  if (utilityPages.has(path)) return chrome("commerce", "essential", "reserved", "utility", {
+  if (utilityPages.has(path)) return chrome("commerce", "essential", "reserved", "essential", {
     compatibility: path === "/profile" && state !== "account-ready" || path === "/account/memory" && state !== "memory-list",
   });
-  if (frameMaisonPages.has(path)) return chrome("commerce", "essential", "reserved", "maison");
+  if (essentialPages.has(path)) return chrome("commerce", "essential", "reserved", "essential");
   return chrome("commerce", "none", "reserved", "none", { compatibility: true });
 }
 

@@ -1,0 +1,3 @@
+.footer {
+  padding-block-end: var(--cart-dock-reserve, env(safe-area-inset-bottom, 0px));
+}

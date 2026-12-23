@@ -7,7 +7,6 @@ import {
   SIZE_METRICS,
   SIZE_OPTIONS,
 } from "@/components/shop-3d/ring-studio-config";
-import { SiteFooter } from "@/components/ui/site-footer";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -344,7 +343,6 @@ export function SizeGuidePage({ memoraScale = false }: { memoraScale?: boolean }
         </div>
       </section>
 
-      <SiteFooter edge="knockout" />
     </main>
   );
 }

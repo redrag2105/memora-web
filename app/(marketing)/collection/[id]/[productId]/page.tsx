@@ -67,7 +67,7 @@ export default async function CollectionProductDetailRoute({
   const requested = publicCatalogMaterialCodeSchema.safeParse(query.material).data;
   const piece = loadPiece(id, productId);
   const ringRead = loadPublishedRing(productId);
-  const model = ringRead.then((ring) => ring && loadPublishedRingAsset(ring));
+  const model = ringRead.then((ring) => ring && loadPublishedRingAsset(ring), () => undefined);
   const specifications = ringRead.then((ring) => ring && readPublicRingCatalogDetails(ring.id, readCachedMemoraCatalog,
     undefined, { includeRequiredGemstones: true }).catch(() => undefined));
   const [ctx, detail] = await Promise.all([piece, specifications]);

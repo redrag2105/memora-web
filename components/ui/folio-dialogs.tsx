@@ -102,13 +102,13 @@ export function FolioBillDialog({ trigger, title, document, ...products }: Omit<
 }
 
 export function BrandedAcknowledgement({ trigger, open, onOpenChange, onCloseAutoFocus, title, description, status, reference, actions }: DialogState & {
-  title: string; description: string; status: string; reference?: string; actions?: ReactNode;
+  title: string; description: string; status?: string; reference?: string; actions?: ReactNode;
 }) {
   return <OperationalDialog {...{ trigger, open, onOpenChange, onCloseAutoFocus, title, description, actions }} size="acknowledgement" branded>
-    <dl className={styles.totals}>
-      <div className={styles.line}><dt>Status</dt><dd>{status}</dd></div>
+    {(status || reference) && <dl className={styles.totals}>
+      {status && <div className={styles.line}><dt>Status</dt><dd>{status}</dd></div>}
       {reference && <div className={styles.line}><dt>Reference</dt><dd>{reference}</dd></div>}
-    </dl>
+    </dl>}
   </OperationalDialog>;
 }
 

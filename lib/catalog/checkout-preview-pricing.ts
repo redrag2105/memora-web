@@ -4,6 +4,8 @@ export type PreviewDelivery =
   | { state: "ready"; amount: number }
   | { state: "pending" | "checking" | "unavailable" | "unsupported" };
 
+export const checkoutPreviewDepositRate = 0.5;
+
 const deliveryBands = [
   { maxKm: 5, amount: 0 },
   { maxKm: 12, amount: 35_000 },
@@ -41,7 +43,7 @@ export function checkoutPreviewPricing(
   // The campaign rounds once at basket level. P1 rounds a half đồng up.
   const campaignDiscount = lunarPreviewPrice(lunarMode, eligibleAmount)?.savings ?? 0;
   const netMerchandiseTotal = merchandiseSubtotal - campaignDiscount;
-  const firstDeposit = Math.round(netMerchandiseTotal / 2);
+  const firstDeposit = Math.round(netMerchandiseTotal * checkoutPreviewDepositRate);
   const estimatedOrderTotal = delivery.state === "ready" ? netMerchandiseTotal + delivery.amount : null;
   if (estimatedOrderTotal !== null && !Number.isSafeInteger(estimatedOrderTotal)) return;
   return {

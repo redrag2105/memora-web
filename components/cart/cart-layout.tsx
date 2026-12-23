@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { ShoppingBag } from "lucide-react";
@@ -25,9 +25,10 @@ import styles from "./cart.module.css";
 
 export const cartAction = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
 
-export function CartLayout({ count, notice, toolbar, items, busy, loading, summary, studioReturn }: {
+export function CartLayout({ count, notice, toolbar, items, busy, loading, summary, studioReturn, headingRef }: {
   count?: number; notice?: ReactNode; toolbar?: ReactNode; items: ReactNode; busy?: boolean; loading?: boolean; summary?: ReactNode;
   studioReturn?: string | null;
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const motion = useCheckoutMotion("cart", !loading);
   const search = useSearchParams();
@@ -38,17 +39,17 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
         <header ref={motion} className={styles.header}>
           <div className="min-w-0">
             <p className="mb-2 text-xs text-customer-muted"><Link href="/collection" className="hover:underline">Collection</Link> / Shopping bag</p>
-            <CustomerPageHeading className={styles.title}>Your shopping bag</CustomerPageHeading>
+            <CustomerPageHeading className={styles.title} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Your shopping bag</CustomerPageHeading>
             {count !== undefined && <p className="mt-2 text-sm text-customer-muted">{count} {count === 1 ? "ring" : "rings"} in your bag</p>}
             {loading && <Skeleton className="mt-2 h-5 w-24" />}
           </div>
           <Link href={studio ?? "/collection"} className={cartAction}>{studio ? "Continue designing" : "Continue shopping"}</Link>
         </header>
-        <div className="mt-4 min-w-0 sm:mt-5">
+        <div className={styles.workspace}>
           <div className={styles.layout} data-summary={summary ? "" : undefined}>
             <section aria-label="Cart items" aria-busy={busy} className="min-w-0">
+              {notice && <div className={styles.notice}>{notice}</div>}
               {toolbar}
-              {notice && <div className="mt-3">{notice}</div>}
               <div className="min-w-0 [&>[role=alert]]:mt-3 [&>[role=status]]:mt-3">{items}</div>
             </section>
             {summary && <aside aria-label="Cart summary and tools" className={styles.sidebar}>
@@ -83,10 +84,10 @@ export function CartSkeleton({ guest = false, studioReturn }: { guest?: boolean;
           <Skeleton className="h-6 w-20" />
         </div>
         <Skeleton className="mt-2 h-7 w-36 max-w-full" />
-        <Skeleton className="h-12 w-full rounded-full" />
+        <Skeleton className="h-14 w-full rounded-lg" />
         <Skeleton className="h-3 w-2/3" />
       </FolioPaper>
-      <div className="flex min-h-12 items-center gap-2 border-y border-customer-border/30 px-2 text-sm font-semibold">Have a Design Code?</div>
+      <div className="flex min-h-12 items-center gap-2 border-y border-customer-border/30 px-2 text-sm font-semibold">Add a saved design</div>
     </>} />
   </>;
 }
@@ -123,7 +124,14 @@ export function CartSummary({ selected, items, total, preview, disabled, checkin
         ? "The bill shows your last known estimates. We’ll check the latest prices at checkout."
         : "Delivery and final prices are confirmed at checkout.");
   const destination = selected.length > 0 && !blocker && !disabled && !checking ? cartCheckoutHref(selected) : undefined;
-  const action = { count: selected.length, href: destination === "/cart" ? undefined : destination, hintId };
+  const action = { count: selected.length, href: destination === "/cart" ? undefined : destination, hintId,
+    rememberSelection() {
+      const current = new URL(window.location.href);
+      current.searchParams.delete("ring");
+      for (const id of selected) current.searchParams.append("ring", id);
+      window.history.replaceState(window.history.state, "", current);
+    },
+  };
   const pricing = preview && total !== null && items.length === selected.length
     ? checkoutPreviewPricing(items.flatMap(({ estimatedPrice }) => estimatedPrice === null ? []
       : [{ amount: estimatedPrice, campaignEligible: true }]), lunar, { state: "pending" })
@@ -140,8 +148,7 @@ export function CartSummary({ selected, items, total, preview, disabled, checkin
         trigger={<Button variant="customer-tertiary" size="customer" className={styles.billLink}>View full bill</Button>} />}
       actions={<div className={styles.receiptActions}>
       <CartCheckoutAction {...action} />
-      <p id={hintId} className="text-xs leading-relaxed text-customer-muted" role="status">{helper}</p>
-      {Boolean(pricing?.campaignDiscount) && <p className="text-xs text-customer-muted">Item estimates exclude the basket discount.</p>}
+      <p id={hintId} className={styles.receiptHint} role="status">{helper}</p>
     </div>} />
     <div className={styles.dock} data-cart-dock="" role="region" aria-label="Checkout shortcut">
       <div className={styles.dockTotals}>
@@ -155,9 +162,11 @@ export function CartSummary({ selected, items, total, preview, disabled, checkin
   </>;
 }
 
-function CartCheckoutAction({ count, href, hintId }: { count: number; href?: string; hintId: string }) {
-  const label = <>Checkout{count > 0 && ` (${count})`}</>;
+function CartCheckoutAction({ count, href, hintId, rememberSelection }: { count: number; href?: string; hintId: string; rememberSelection: () => void }) {
+  const label = count > 0 ? `Checkout (${count})` : "Checkout";
   return href
-    ? <Button asChild variant="customer-primary" size="customer-lg" className={styles.checkoutAction}><Link href={href} aria-describedby={hintId}>{label}</Link></Button>
-    : <Button type="button" disabled aria-describedby={hintId} variant="customer-primary" size="customer-lg" className={styles.checkoutAction}>{label}</Button>;
+    ? <Button asChild variant="customer-purchase" size="customer-lg" className={styles.checkoutAction}>
+      <Link href={href} aria-describedby={hintId} onNavigate={rememberSelection}>{label}</Link>
+    </Button>
+    : <Button type="button" disabled aria-describedby={hintId} variant="customer-purchase" size="customer-lg" className={styles.checkoutAction}>{label}</Button>;
 }

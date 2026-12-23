@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Navbar } from "./navbar";
-import { SiteFooter } from "./site-footer";
 import { RouteReveal } from "./route-reveal";
 import { storefrontPolicy, storefrontScreenKey } from "@/lib/ui/storefront-navigation";
 import { cn } from "@/lib/utils";
@@ -55,7 +54,7 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
   const screenState = screen?.key === storefrontScreenKey(pathname, search) ? screen.state : undefined;
   const policy = storefrontPolicy(pathname, screenState);
   const { header, footer } = policy.render;
-  const hasFrameFooter = footer === "maison" || footer === "utility";
+  const hasFrameFooter = footer === "essential" || footer === "micro";
   // Keep a mounted header in its current presentation until the destination commits.
   const visiblePolicy = skeleton && pendingPolicy && (!policy.render.navbar || !pendingPolicy.render.navbar) ? pendingPolicy : policy;
   const visiblePath = visiblePolicy === policy ? pathname : pendingPath ?? pathname;
@@ -83,8 +82,7 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
           <StorefrontChromeState.Provider value={setScreen}>{children}</StorefrontChromeState.Provider>
         </RouteReveal>
       </Suspense>
-      {footer === "maison" && <SiteFooter animate={false} />}
-      {footer === "utility" && <CustomerUtilityFooter />}
+      {hasFrameFooter && <CustomerUtilityFooter variant={footer} checkout={pathname === "/checkout"} />}
     </div>
     {presentation && passageFrame && <GatewayHandoff key={presentation.id} passageId={presentation.id} frame={passageFrame}
       pathname={pathname} origin={presentation.from} target={presentation.to} onFinished={setRevealedPassage} />}

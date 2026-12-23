@@ -6,8 +6,9 @@
   --lunar-border: #d8c5a1;
   font-family: var(--luminous-sans);
 }
+:global(body):has(.slot) { --storefront-campaign-height: 34px; }
 .slot {
-  --lunar-height: 34px;
+  --lunar-height: var(--storefront-campaign-height);
   position: relative;
   z-index: 49;
   height: var(--lunar-height);
@@ -71,7 +72,7 @@
   .viewport:has(.track[data-measured]) { mask-image: linear-gradient(90deg, transparent, #000 10px calc(100% - 10px), transparent); }
 }
 @media (max-width: 639px) {
-  .slot { --lunar-height: 30px; }
+  :global(body):has(.slot) { --storefront-campaign-height: 30px; }
   .slot[data-home-marquee] { background: linear-gradient(90deg, #0e2e4b, #15243a 55%, #121319); }
   .staticCopy { font-size: .625rem; letter-spacing: .065em; }
 }

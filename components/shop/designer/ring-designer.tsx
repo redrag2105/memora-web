@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { customerToast as toast } from "@/lib/ui/customer-toast";
 import {
   defaultRingDesign,
   packageLabel,

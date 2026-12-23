@@ -2,7 +2,7 @@
 
 import { AudioLines, ChevronRight, CircleAlert, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import { Collapsible } from "radix-ui";
-import { toast } from "sonner";
+import { customerToast as toast } from "@/lib/ui/customer-toast";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";

@@ -14,7 +14,7 @@ import {
 import { canEditPlainGuestDraft, isSameGuestCartItem, type GuestCart as Cart, type GuestCartItem } from "@/lib/catalog/guest-cart";
 import { peekCartRead, rememberGuestCartRead, watchStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { cartPickerInvalidated } from "@/lib/catalog/guest-cart-concurrency";
-import { toast } from "sonner";
+import { customerToast as toast } from "@/lib/ui/customer-toast";
 import {
   ensureGuestSession, getGuestSessionChannel, GuestSessionError, guestSessionChanged, restartGuestSession,
 } from "@/lib/guest-session-client";

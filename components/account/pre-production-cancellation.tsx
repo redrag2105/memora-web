@@ -6,10 +6,7 @@ import { useOrderWritesBlocked } from "./orders/order-write-scope";
 
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { canReviewDirectCancellation, directCancellationResult, directCancellationReview } from "@/lib/pre-production-cancellation";
 
 const problem = z.object({ error: z.string().min(1).max(250) });
@@ -24,6 +21,7 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
   const [feedback, setFeedback] = useState<{ message: string; error?: true } | null>(null);
   const [pending, setPending] = useState(false);
   const active = useRef<AbortController | null>(null);
+  const recovery = useRef<HTMLButtonElement>(null);
   const endpoint = `/api/${audience}/orders/cancel`;
   const eligibleStatus = canReviewDirectCancellation(orderStatus, audience);
   const review = lastReview?.status === orderStatus ? lastReview.snapshot : undefined;
@@ -44,7 +42,7 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
   useEffect(() => () => active.current?.abort(), []);
 
   async function cancelOrder() {
-    if (writesBlocked || !review || active.current || !eligibleStatus) return;
+    if (writesBlocked || !review || active.current || !eligibleStatus) return false;
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -59,13 +57,15 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
       controller.signal.throwIfAborted();
       if (!response.ok) {
         setFeedback({ error: true, message: problem.safeParse(payload).data?.error ?? uncertain });
-      } else {
-        if (directCancellationResult.parse(payload).orderId !== orderId) throw new Error(uncertain);
-        setFeedback({ message: "Order cancelled." });
-        onCheckOrder();
+        return false;
       }
+      if (directCancellationResult.parse(payload).orderId !== orderId) throw new Error(uncertain);
+      setFeedback({ message: "Order cancelled." });
+      onCheckOrder();
+      return true;
     } catch {
       if (!controller.signal.aborted) setFeedback({ error: true, message: uncertain });
+      return false;
     } finally {
       active.current = null;
       if (!controller.signal.aborted) setPending(false);
@@ -77,25 +77,20 @@ export function PreProductionCancellation({ audience, orderId, orderNo, orderSta
     <section className={panelClass} aria-label="Cancel order before production" aria-busy={pending}>
       {pending && <p role="status" className="text-sm">Cancelling order…</p>}
       {feedback && <p role={feedback.error ? "alert" : "status"} className="text-sm">{feedback.message}</p>}
-      {feedback?.error && <button type="button" className={`${buttonClass} mt-3`} onClick={onCheckOrder}>Check order status</button>}
-      {review && <AlertDialog>
-        <AlertDialogTrigger asChild>
-          <Button type="button" variant="customer-secondary" size="customer" disabled={writesBlocked}
-            className="border-customer-error/45 text-customer-error hover:bg-customer-error/5 active:bg-customer-error/10">Cancel order</Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-sm">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Cancel order {orderNo}?</AlertDialogTitle>
-            <AlertDialogDescription>{orderStatus === "AWAITING_P1"
-              ? "Your first deposit is unpaid. Cancelling will end this order."
-              : "This will end the order before production."}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep order</AlertDialogCancel>
-            <AlertDialogAction variant="customer-destructive" disabled={writesBlocked} onClick={() => void cancelOrder()}>Cancel order</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>}
+      {feedback?.error && <button ref={recovery} type="button" className={`${buttonClass} mt-3`} onClick={onCheckOrder}>Check order status</button>}
+      <StandardConfirmation destructive title={`Cancel order ${orderNo}?`}
+        description={orderStatus === "AWAITING_P1"
+          ? "Your first deposit is unpaid. Cancelling will end this order."
+          : "This will end the order before production."}
+        trigger={review ? <Button type="button" variant="customer-danger-link" size="customer" disabled={writesBlocked}>Cancel order</Button> : undefined}
+        confirmLabel="Cancel order" cancelLabel={feedback?.error ? "Close" : "Keep order"}
+        disabled={writesBlocked || !review} onConfirm={cancelOrder}
+        failureMessage={feedback?.message ?? uncertain}
+        onCloseAutoFocus={(event) => {
+          if (!recovery.current) return;
+          event.preventDefault();
+          recovery.current.focus({ preventScroll: true });
+        }} />
     </section>
   );
 }

@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { CustomerPageHeading } from "@/components/ui/customer-page";
+import { CustomerNotice } from "@/components/ui/customer-feedback";
+import { Button } from "@/components/ui/button";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { readMemoraPublicApi } from "@/lib/memora-public-api";
 import { readCurrentPersonalizationPolicies } from "@/lib/personalization-policies";
@@ -19,26 +22,22 @@ export default async function BiometricPoliciesPage() {
   return (
     <main className={customerUi.page}>
       <section className="mx-auto w-full max-w-3xl px-6 pt-8 pb-20 sm:pt-12 md:px-10" aria-labelledby="biometric-policies-title">
-        <h1 id="biometric-policies-title" className="font-serif text-4xl font-medium tracking-tight sm:text-5xl">
-          Biometric policies
-        </h1>
-        <p className="mt-4 text-base leading-relaxed text-shop-muted">
-          The privacy notice and consent terms for Fingerprint and SoundWave personalization.
-        </p>
-        <Link className="mt-3 inline-block text-sm font-medium underline underline-offset-4" href="/privacy/requests">Submit a privacy request</Link>
+        <CustomerPageHeading id="biometric-policies-title"
+          description="The privacy notice and consent terms for Fingerprint and SoundWave personalization.">Biometric policies</CustomerPageHeading>
+        <Button asChild variant="customer-secondary" size="customer" className="mt-4"><Link href="/privacy/requests">Submit a privacy request</Link></Button>
         {policies ? (
           <div className="mt-8 divide-y divide-ring-primary/10 border-y border-ring-primary/10">
-            {documents.map(({ label, version, content }) => <section key={label} className="grid gap-2 py-4">
-              <h2 className="wrap-anywhere font-medium">{content?.title ?? label}</h2>
-              <p className="wrap-anywhere font-mono text-sm">Version {version}</p>
-              {content ? content.paragraphs.map((paragraph, index) => <p key={index} className="wrap-anywhere leading-relaxed">{paragraph}</p>)
+            {documents.map(({ label, version, content }) => <section key={label} className="grid gap-2 py-6">
+              <h2 className="font-serif text-2xl font-medium wrap-anywhere sm:text-3xl">{content?.title ?? label}</h2>
+              <p className="text-sm text-customer-muted tabular-nums wrap-anywhere">Version {version}</p>
+              {content ? content.paragraphs.map((paragraph, index) => <p key={index} className="max-w-[67ch] wrap-anywhere leading-relaxed">{paragraph}</p>)
                 : <p className="text-sm text-shop-muted">The text for this version is currently unavailable.</p>}
             </section>)}
           </div>
         ) : (
-          <p role="status" className="mt-8 rounded-lg border border-ring-primary/10 px-4 py-3 text-sm leading-relaxed">
+          <CustomerNotice className="mt-8">
             Current versions are temporarily unavailable. Refresh the page to try again.
-          </p>
+          </CustomerNotice>
         )}
       </section>
     </main>

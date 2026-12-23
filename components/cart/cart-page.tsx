@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Bookmark, Pencil } from "lucide-react";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
@@ -18,10 +18,7 @@ import { cartSelectionHref } from "@/lib/catalog/studio-retail";
 import { guestOrderSyncHref } from "@/lib/guest-order-sync";
 import { accountSignInHref } from "@/lib/account-destination";
 import { guestCartPendingLabels, useGuestCart } from "@/components/cart/use-guest-cart";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { formatDateTime } from "@/lib/formatters";
 import { PriceAmount } from "@/components/ui/price-amount";
 import { buttonVariants } from "@/components/ui/button";
@@ -33,7 +30,7 @@ import { selectedCartBillItems } from "./cart-bill-items";
 import { GuestCartTransfer } from "./guest-cart-transfer";
 
 const cartButton = buttonVariants({ variant: "customer-secondary", size: "customer" });
-const editButton = cartAction;
+const editButton = buttonVariants({ variant: "customer-secondary", size: "customer", className: "rounded-lg bg-transparent px-3" });
 
 const subscribeToHydration = () => () => {};
 
@@ -51,6 +48,9 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
   const items = state.phase === "ready" ? state.account.cart.items : [];
   const { prices, pending: priceRequests } = useCartPrices(items.filter(({ reviewKey }) => reviewKey).map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const moveTrigger = useRef<HTMLButtonElement>(null);
+  const [confirmingTransfer, setConfirmingTransfer] = useState(false);
   useEffect(() => {
     if (feedback?.focus && document.activeElement === document.body) feedbackRef.current?.focus({ preventScroll: true });
   }, [feedback]);
@@ -71,6 +71,7 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
     <DesignCodeTicket scope="account" disabled={Boolean(estimateBlocked)} onSaved={(id) => void refresh(id)} />;
   return (
     <CartLayout
+      headingRef={headingRef}
       count={state.phase === "ready" ? items.length : undefined}
       busy={cartLocked}
       toolbar={state.phase === "ready" && items.length > 0 &&
@@ -84,7 +85,7 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
         </CartError>}
         {state.phase === "ready" && <>
           <StudioCartFeedback />
-          {feedback && <p ref={feedbackRef} tabIndex={feedback.focus ? -1 : undefined}
+          {feedback && <p ref={feedbackRef} tabIndex={feedback.focus || feedback.error ? -1 : undefined}
             role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-customer-error")}>{feedback.message}</p>}
           {feedback?.needsGuestSync && <Link href={guestOrderSyncHref("/cart")} className={cartAction}>Sync guest orders</Link>}
           {feedback?.error && !feedback.needsGuestSync && <button type="button" className={cartAction} disabled={cartLocked}
@@ -106,22 +107,19 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
                 </div>
               </li>)}
             </ul>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <button type="button" className={cn("mt-3", cartButton)} disabled={cartLocked || feedback?.error}>Move guest rings</button>
-              </AlertDialogTrigger>
-              <AlertDialogContent appearance="customer" className="wrap-anywhere">
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Move guest rings to your account?</AlertDialogTitle>
-                  <AlertDialogDescription>All eligible rings in this guest cart will move to your signed-in account. Rings that cannot be moved will stay in the guest cart.</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction disabled={claiming} onClick={() => void claim()}>Move rings</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <button ref={moveTrigger} type="button" className={cn("mt-3", cartButton)}
+              disabled={cartLocked || feedback?.error} aria-haspopup="dialog" onClick={() => setConfirmingTransfer(true)}>Move guest rings</button>
           </GuestCartTransfer>}
+          <StandardConfirmation open={confirmingTransfer} onOpenChange={setConfirmingTransfer}
+            title="Move guest rings to your account?"
+            description="All eligible rings will move to your signed-in account. Any remaining rings will stay in the guest cart."
+            cancelLabel="Cancel" confirmLabel="Move rings" disabled={!guest?.revision || cartLocked || Boolean(feedback?.error)}
+            failureMessage={feedback?.message ?? "We could not confirm the transfer. Review the current cart before trying again."}
+            onConfirm={claim}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              (feedback?.error ? feedbackRef.current : moveTrigger.current ?? headingRef.current)?.focus({ preventScroll: true });
+            }} />
           {items.length ? items.map((item) => {
             const selectedItem = selected.includes(item.draftId);
             const price = prices[item.draftId];
@@ -186,12 +184,12 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
     <CartLayout
       count={state.phase === "ready" ? items.length : undefined}
       busy={cartLocked}
-      notice={items.length > 0 && (canSignIn || expiresAt) && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 border-b border-customer-border/30 bg-ring-background-warm/60 px-3 py-2 text-sm sm:px-4">
+      notice={items.length > 0 && (canSignIn || expiresAt) && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-md border border-customer-border/25 bg-ring-background-warm/60 px-3 py-2 text-sm sm:px-4">
         <div className="flex min-w-0 items-start gap-3 py-1">
           <Bookmark aria-hidden className="mt-0.5 size-4 shrink-0 text-customer-warning" />
           <div className="min-w-0 space-y-0.5">
             {canSignIn && <p className="font-semibold">Keep your designs for later</p>}
-            {expiresAt && <p className="text-customer-muted">Guest cart saved until <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</p>}
+            {expiresAt && <p className="text-customer-muted">Your guest bag is saved until <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</p>}
           </div>
         </div>
         {canSignIn && <Link href={accountSignInHref(cartSelectionHref(selected))} className={cartAction}>

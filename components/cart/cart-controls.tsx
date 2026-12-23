@@ -4,8 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Ellipsis, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { StandardConfirmation } from "@/components/ui/folio-dialogs";
+import { OperationalDialog, StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { cn } from "@/lib/utils";
 import { DesignCodeActions, useDesignCodeAction } from "./design-code-actions";
 
@@ -47,15 +46,11 @@ function CartOptions({ label, disabled, duplicate, share, destructive, destructi
           onSelect={() => show("destructive")}>{destructive.label}</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>}
-    {share && <Dialog open={dialog === "share"} onOpenChange={(open) => { if (!open) setDialog(null); }}>
-      <DialogContent appearance="luminous" onCloseAutoFocus={restore}>
-        <DialogHeader>
-          <DialogTitle>Share design</DialogTitle>
-          <DialogDescription>Manage the preview link and Design Code for this ring.</DialogDescription>
-        </DialogHeader>
-        <div className="grid min-w-0 gap-3">{share}</div>
-      </DialogContent>
-    </Dialog>}
+    {share && <OperationalDialog open={dialog === "share"} onOpenChange={(open) => { if (!open) setDialog(null); }}
+      size="selection" title="Share design" description="Manage the preview link and Design Code for this ring."
+      onCloseAutoFocus={restore}>
+      <div className="grid min-w-0 gap-3">{share}</div>
+    </OperationalDialog>}
     {destructive && <StandardConfirmation open={dialog === "destructive"} onOpenChange={(open) => setDialog(open ? "destructive" : null)}
       destructive title={destructive.title} description={destructive.description} confirmLabel={destructive.label}
       cancelLabel={removeLabel ? "Keep ring" : "Keep cart"} disabled={disabled || destructiveDisabled}
@@ -102,7 +97,7 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
       <input type="checkbox" className="size-5 accent-customer-ink" disabled={locked || !selectable} checked={checked === true}
         ref={(input) => { if (input) input.indeterminate = checked === "mixed"; }}
         aria-checked={checked} onChange={toggleAll} />
-      {checked === true ? "Deselect all" : "Select all"}
+      Select all
     </label>
     <div className="ml-auto flex min-h-11 flex-wrap items-center justify-end gap-x-2">
       <p aria-live="polite" className="text-right text-xs whitespace-nowrap text-customer-muted sm:text-sm">{count} selected</p>

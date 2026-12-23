@@ -5,7 +5,7 @@ import { useId, useState, type CSSProperties } from "react";
 import { Check, Clock3, Copy, Landmark, ScanLine } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { OperationalDialog } from "@/components/ui/folio-dialogs";
 import { readPayOsQrCode, readPayOsTransfer } from "@/lib/pay-os-resume";
 import { vietQrBankNames } from "@/lib/vietqr-banks";
 import { orderMoney, orderTime } from "./orders/order-detail-layout";
@@ -28,7 +28,7 @@ function TransferDetails({ fields }: { fields: { label: string; value: string; c
           <dt className="text-xs text-customer-muted">{label}</dt>
           <dd className="select-text font-semibold tabular-nums wrap-anywhere">{value}</dd>
         </div>
-        {copy && <Button type="button" size="customer-icon" variant="customer-tertiary" className="size-9 shrink-0"
+        {copy && <Button type="button" size="customer-icon" variant="customer-tertiary" className="shrink-0"
           aria-label={`Copy ${label.toLowerCase()}`} title={`Copy ${label.toLowerCase()}`}
           onClick={async () => {
             try {
@@ -101,13 +101,9 @@ export function PayOsTransferPanel({ checkout, amount }: {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {transfer && <Dialog>
-          <DialogTrigger asChild><Button variant="customer-secondary" size="customer">Transfer details</Button></DialogTrigger>
-          <DialogContent appearance="customer" className="max-h-[calc(100dvh-2rem)] max-w-[min(28rem,calc(100vw-2rem))] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="text-2xl">Bank transfer details</DialogTitle>
-              <DialogDescription>Check these details against your banking app before sending.</DialogDescription>
-            </DialogHeader>
+        {transfer && <OperationalDialog size="input" title="Bank transfer details"
+          description="Check these details against your banking app before sending."
+          trigger={<Button variant="customer-secondary" size="customer">Transfer details</Button>}>
             <div className="flex items-center gap-3"><BankMark bin={transfer.bin} /><p className="font-semibold">{bank}</p></div>
             <TransferDetails fields={[
               { label: "Recipient", value: transfer.recipient ?? "See the recipient shown by your bank or PayOS." },
@@ -116,8 +112,7 @@ export function PayOsTransferPanel({ checkout, amount }: {
               ...(transfer.memo ? [{ label: "Transfer memo", value: transfer.memo, copy: true }] : []),
               { label: "Expires (Vietnam time)", value: orderTime.format(new Date(checkout.expiresAt)) },
             ]} />
-          </DialogContent>
-        </Dialog>}
+        </OperationalDialog>}
         <Button asChild variant="customer-tertiary" size="customer">
           <a href={checkout.url} rel="noreferrer">Open PayOS</a>
         </Button>

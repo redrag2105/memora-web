@@ -3,6 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
+import { CustomerPageHeading } from "@/components/ui/customer-page";
+import { CustomerNotice } from "@/components/ui/customer-feedback";
+import { FolioPaper } from "@/components/ui/folio";
+import { StandardConfirmation } from "@/components/ui/folio-dialogs";
+import { PriceAmount } from "@/components/ui/price-amount";
+import { orderMoney } from "./orders/order-detail-layout";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { guestOrderSyncApi, guestOrderSyncHref, guestOrderSyncPage, guestOrderSyncResult, guestOrderSyncStatus,
@@ -43,7 +49,7 @@ export function GuestOrderSyncLink({ returnTo, notice = false }: { returnTo?: st
     return () => { request?.abort(); channel?.removeEventListener("message", receive); };
   }, [notice]);
   if (!pending) return null;
-  if (notice) return <section aria-label="Guest orders" className="mt-7 border-l-2 border-ring-accent/65 bg-ring-background-warm px-4 py-4 sm:px-5">
+  if (notice) return <section aria-label="Guest orders" className="mt-7 border-y border-customer-border/35 py-4">
     <h2 className="font-serif text-2xl leading-tight">Bring your guest orders together</h2>
     <p className="mt-1 text-sm leading-relaxed text-customer-muted">{pending.orderCount
       ? `${pending.orderCount} guest ${pending.orderCount === 1 ? "order is" : "orders are"} available to link to your account.`
@@ -65,6 +71,7 @@ export function GuestOrderSync({ returnTo }: { returnTo: string }) {
   const [retry, setRetry] = useState(0);
   const requestId = useRef<string | undefined>(undefined);
   const write = useRef<AbortController | undefined>(undefined);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     const request = new AbortController();
@@ -88,9 +95,10 @@ export function GuestOrderSync({ returnTo }: { returnTo: string }) {
   }, [page, retry]);
 
   useEffect(() => () => write.current?.abort(), []);
+  useEffect(() => { if (status === "done") resultHeading.current?.focus(); }, [status]);
 
   async function sync() {
-    if (!review || write.current) return;
+    if (!review || write.current) return false;
     const request = new AbortController();
     write.current = request;
     requestId.current ??= crypto.randomUUID();
@@ -98,43 +106,55 @@ export function GuestOrderSync({ returnTo }: { returnTo: string }) {
     setError("");
     try {
       guestOrderSyncResult.parse(await read("", request.signal, { requestId: requestId.current, review: review.review }));
+      request.signal.throwIfAborted();
       getAccountSessionChannel()?.postMessage(accountSessionChanged);
       window.dispatchEvent(new Event(accountSessionChanged));
       setStatus("done");
+      return true;
     } catch (failure) {
       if (!request.signal.aborted) {
         setError(failure instanceof Error ? failure.message : "Guest orders could not be synced.");
         setStatus("ready");
       }
+      return false;
     } finally { write.current = undefined; }
   }
 
-  return <main className="mx-auto grid min-h-[65vh] max-w-2xl content-start gap-4 px-5 pb-16 pt-30">
-    <h1 className="text-3xl font-semibold">Sync guest orders</h1>
-    {status === "loading" && <p role="status">Checking your orders…</p>}
-    {status === "signed-out" && <Link href={accountSignInHref(guestOrderSyncHref(returnTo))} className="underline">Sign in to review guest orders</Link>}
-    {status === "none" && <p role="status">There are no orders waiting to sync.</p>}
-    {status === "done" && <p role="status">Your guest orders are now linked to your account.</p>}
-    {error && <p role="alert" className="wrap-anywhere">{error}</p>}
-    {status === "error" && <Button type="button" className="w-fit" onClick={() => { setStatus("loading"); setError(""); setRetry((value) => value + 1); }}>Try again</Button>}
-    {review && (status === "ready" || status === "syncing") && <>
-      <p>Sync {review.total} order{review.total === 1 ? "" : "s"} placed as a guest using this email. Related appointments, claims and Memories will be linked to this account.</p>
-      <ul className="divide-y divide-border rounded-md border border-border px-4">
-        {review.orders.map((order) => <li key={order.id} className="grid gap-1 py-3">
-          <strong>{order.orderNo}</strong>
-          <span>{new Intl.NumberFormat("vi-VN", { style: "currency", currency: order.currency }).format(order.totalAmount)} · {order.ringCount} ring{order.ringCount === 1 ? "" : "s"}</span>
-        </li>)}
-      </ul>
-      {review.totalPages > 1 && <div className="flex flex-wrap items-center gap-2">
-        {[["Previous", -1], ["Next", 1]].map(([label, delta]) => <Button key={label} variant="outline" type="button"
-          disabled={status === "syncing" || page + Number(delta) < 1 || page + Number(delta) > review.totalPages}
-          onClick={() => { setStatus("loading"); setPage(page + Number(delta)); }}>{label}</Button>)}
-        <span>Page {page} of {review.totalPages}</span>
-      </div>}
-      <Button type="button" className="w-fit" disabled={status === "syncing"} onClick={() => void sync()}>
-        {status === "syncing" ? "Syncing orders…" : "Sync these orders"}
+  return <main className="mx-auto grid w-full max-w-3xl content-start gap-6 px-5 py-9 sm:px-8 sm:py-14">
+    <CustomerPageHeading ref={resultHeading} tabIndex={-1} description="Bring purchases made as a guest into your Memora account.">Sync guest orders</CustomerPageHeading>
+    {status === "loading" && <p role="status" className="text-customer-muted">Checking your orders…</p>}
+    {status === "signed-out" && <>
+      <p className="text-customer-secondary">Sign in with the email used to place your guest orders.</p>
+      <Button asChild variant="customer-primary" size="customer" className="w-fit">
+        <Link href={accountSignInHref(guestOrderSyncHref(returnTo))}>Sign in to review guest orders</Link>
       </Button>
     </>}
-    {(status === "done" || status === "none") && <Link className="w-fit font-semibold underline" href={returnTo}>Continue</Link>}
+    {status === "none" && <p role="status" className="text-customer-secondary">There are no orders waiting to sync.</p>}
+    {status === "done" && <CustomerNotice tone="success">Your guest orders are now linked to your account.</CustomerNotice>}
+    {error && <CustomerNotice tone="error">{error}</CustomerNotice>}
+    {status === "error" && <Button type="button" variant="customer-secondary" size="customer" className="w-fit"
+      onClick={() => { setStatus("loading"); setError(""); setRetry((value) => value + 1); }}>Try again</Button>}
+    {review && (status === "ready" || status === "syncing") && <>
+      <p className="max-w-prose text-sm leading-relaxed text-customer-secondary">Sync {review.total} order{review.total === 1 ? "" : "s"} placed as a guest using this email. Related appointments, claims and Memories will be linked to this account.</p>
+      <FolioPaper><ul className="divide-y divide-customer-border/30">
+        {review.orders.map((order) => <li key={order.id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-3">
+          <span className="grid min-w-0 gap-0.5 wrap-anywhere">
+          <strong>{order.orderNo}</strong>
+          <span className="text-customer-muted">{order.ringCount} ring{order.ringCount === 1 ? "" : "s"}</span></span>
+          <PriceAmount formatted={orderMoney(order.totalAmount, order.currency)} variant="deposit" />
+        </li>)}
+      </ul></FolioPaper>
+      {review.totalPages > 1 && <div className="flex flex-wrap items-center gap-2">
+        {[["Previous", -1], ["Next", 1]].map(([label, delta]) => <Button key={label} variant="customer-secondary" size="customer" type="button"
+          disabled={status === "syncing" || page + Number(delta) < 1 || page + Number(delta) > review.totalPages}
+          onClick={() => { setStatus("loading"); setPage(page + Number(delta)); }}>{label}</Button>)}
+        <span className="text-sm text-customer-muted" aria-live="polite">Page {page} of {review.totalPages}</span>
+      </div>}
+      <StandardConfirmation title="Link these guest orders?" description="Orders placed using this email will appear under your Memora account."
+        cancelLabel="Keep reviewing" confirmLabel="Link orders" onConfirm={sync}
+        failureMessage={error || "We couldn’t confirm the link. Your reviewed orders are still here."}
+        trigger={<Button type="button" variant="customer-primary" size="customer" className="w-fit" disabled={status === "syncing"}>Sync these orders</Button>} />
+    </>}
+    {(status === "done" || status === "none") && <Button asChild variant="customer-primary" size="customer" className="w-fit"><Link href={returnTo}>Continue</Link></Button>}
   </main>;
 }

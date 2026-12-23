@@ -110,7 +110,7 @@ async function cartAndDeposit(page, width, height, state) {
   assert.equal(state.removalWrites, 0);
   await expect(remove).toBeFocused();
 
-  const codeTrigger = page.getByRole("button", { name: "Have a Design Code?" });
+  const codeTrigger = page.getByRole("button", { name: "Add a saved design" });
   await codeTrigger.click();
   const input = page.getByRole("dialog", { name: "Enter a Design Code" });
   const field = input.getByRole("textbox", { name: "Design Code" });

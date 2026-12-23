@@ -23,7 +23,9 @@ export function DesignCodeTicket({ scope, disabled, onSaved }: Pick<Parameters<t
           trigger={<button type="button" disabled={disabled}
             className={cn(customerUi.focus, "flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left -outline-offset-2 disabled:opacity-60")}>
             <Ticket size={17} aria-hidden className="shrink-0 text-customer-warning" />
-            <span className="flex-1 py-2 text-sm leading-tight font-semibold">Have a Design Code?</span>
+            <span className="flex-1 py-2 text-sm leading-tight font-semibold">
+              Add a saved design <small className="mt-1 block text-xs font-normal text-customer-muted" aria-hidden="true">Have a Design Code?</small>
+            </span>
           </button>}>
           <DesignCodePreview scope={scope} disabled={disabled} code={code} onCodeChange={setCode}
             onPendingChange={setPending} onSaved={(id) => { setOpen(false); onSaved(id); }} />

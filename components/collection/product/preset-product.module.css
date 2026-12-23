@@ -284,12 +284,8 @@
 @media (max-height: 440px) {
   .consultTrigger { inset-block-start: calc(41% + 88px); }
 }
-.consultDialog[data-slot="dialog-content"] { z-index: 83; max-width: min(calc(100% - 30px), 420px); padding: 24px; border-radius: 16px; background: #fff; color: #142b40; font-family: var(--luminous-sans); }
-.consultOverlay[data-slot="dialog-overlay"] { z-index: 82; background: #112a3e66; }
-.consultHeading { display: grid; gap: 7px; padding-right: 30px; }
-.consultHeading h2 { font: 720 1.3rem/1.2 var(--luminous-sans); }
 .consultChannels { display: grid; gap: 5px; }
-.consultChannels > div { display: flex; align-items: center; justify-content: space-between; gap: 5px; border-top: 1px solid #e0e4e4; }
+.consultChannels > div { display: flex; align-items: center; justify-content: space-between; gap: 5px; border-top: 1px solid var(--color-customer-border); }
 .consultChannels :is(a,button) { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .consultChannels button { min-width: 44px; justify-content: center; }
 .consultChannels a:hover { text-decoration: underline; }
@@ -463,7 +459,7 @@
   .finer:has(.detailImage) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
-.boutique *, .boutique *::before, .boutique *::after, .consultDialog[data-slot], .consultOverlay[data-slot] { animation: none !important; transition: none !important; }
+.boutique *, .boutique *::before, .boutique *::after { animation: none !important; transition: none !important; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .wheel { transition: border-color 200ms ease-out; }
@@ -472,12 +468,8 @@
   :is(.actions button:enabled, .actions a, .swatches button:enabled, .wheelStep:enabled, .gemSwatch:not(:has(input:disabled)), .packageOptions label:not(:has(input:disabled)), .modelControls button):active { scale: .98; }
   .memoryReveal[data-state="open"] { animation: memory-in 290ms var(--pdp-ease) both; }
   .memoryReveal[data-state="closed"] { animation: memory-out 250ms ease-in both; }
-  .consultDialog[data-state="open"] { animation: consult-in 230ms ease-out both; }
-  .consultDialog[data-state="closed"] { animation: consult-in 200ms ease-in reverse both; }
-  .consultOverlay[data-state="open"] { animation: media-in 230ms ease-out; }
   .mobilePurchase[data-visible="true"] { animation: purchase-in 190ms var(--pdp-ease) both; }
   @keyframes purchase-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-  @keyframes consult-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
   @keyframes memory-in {
     from { height: 0; opacity: 0; overflow: clip; }
     to { height: var(--radix-collapsible-content-height); opacity: 1; overflow: clip; }

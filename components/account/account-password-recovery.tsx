@@ -3,7 +3,7 @@
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AccountField, accountPrimaryButton, accountTextButton } from "@/components/account/account-form";
-import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
+import { FocusedCustomerPage } from "@/components/ui/customer-page";
 import { accountClient, AccountRequestError } from "@/lib/account-client";
 import { accountDestination, accountFlowHref, accountSignInHref } from "@/lib/account-destination";
 
@@ -94,15 +94,11 @@ export function AccountPasswordRecovery({ mode, destination }: { mode: "forgot" 
   }
 
   return (
-    <main className="min-h-svh bg-ring-background px-5 pb-14 text-ring-primary sm:px-8">
-      <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 py-6">
-        <Link href="/" aria-label="Memora home"><MemoraBrandLogo variant="ocean" size="sm" decorative /></Link>
-        <Link href={accountSignInHref(destination ?? savedDestination)} className={accountTextButton}>Back to sign in</Link>
-      </header>
-      <section aria-labelledby="recovery-title" className="mx-auto mt-8 w-full max-w-md rounded-3xl border border-ring-primary/12 bg-white/75 p-5 sm:mt-14 sm:p-8">
-        <h1 id="recovery-title" className="font-serif text-4xl leading-tight sm:text-5xl">{title}</h1>
+    <FocusedCustomerPage back={{ href: accountSignInHref(destination ?? savedDestination), label: "Back to sign in" }}>
+      <section aria-labelledby="recovery-title" className="rounded-2xl border border-customer-border/30 bg-customer-surface p-5 sm:p-8">
+        <h1 id="recovery-title" className="font-serif text-4xl font-medium leading-tight">{title}</h1>
         {completed ? (
-          <p role="status" className="mt-4 text-sm">{mode === "forgot" ? accepted : "Your password has been reset. Sign in with your new password."}</p>
+          <p role="status" className="mt-4 text-sm leading-relaxed text-customer-secondary">{mode === "forgot" ? accepted : "Your password has been reset. Sign in with your new password."}</p>
         ) : mode === "reset" && requestId === null ? (
           <>
             <p role="status" className="mt-4 text-sm">{invalidLink}</p>
@@ -132,6 +128,6 @@ export function AccountPasswordRecovery({ mode, destination }: { mode: "forgot" 
           </form>
         )}
       </section>
-    </main>
+    </FocusedCustomerPage>
   );
 }

@@ -1,50 +1,54 @@
-"use client"
+"use client";
 
-import { useTheme } from "next-themes"
-import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { CheckmarkCircle02Icon, InformationCircleIcon, Alert02Icon, MultiplicationSignCircleIcon, Loading03Icon } from "@hugeicons/core-free-icons"
+import { useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { Toaster as Sonner } from "sonner";
+import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert } from "lucide-react";
+import styles from "./sonner.module.css";
 
-const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme()
+const mobile = "(max-width: 767px)";
+const textField = "textarea, [contenteditable=true], input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=range])";
+const serverViewport = () => "desktop" as const;
 
-  return (
-    <Sonner
-      theme={theme as ToasterProps["theme"]}
-      className="toaster group"
-      icons={{
-        success: (
-          <HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} className="size-4" />
-        ),
-        info: (
-          <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-4" />
-        ),
-        warning: (
-          <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-4" />
-        ),
-        error: (
-          <HugeiconsIcon icon={MultiplicationSignCircleIcon} strokeWidth={2} className="size-4" />
-        ),
-        loading: (
-          <HugeiconsIcon icon={Loading03Icon} strokeWidth={2} className="size-4 motion-safe:animate-spin" />
-        ),
-      }}
-      style={
-        {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
-        } as React.CSSProperties
-      }
-      toastOptions={{
-        classNames: {
-          toast: "cn-toast",
-        },
-      }}
-      {...props}
-    />
-  )
+function readViewport() {
+  if (!window.matchMedia(mobile).matches) return "desktop";
+  const viewport = window.visualViewport;
+  return viewport && document.activeElement?.matches(textField) && innerHeight - viewport.height > 120
+    ? "keyboard" : "mobile";
 }
 
-export { Toaster }
+function subscribeViewport(onChange: () => void) {
+  const query = window.matchMedia(mobile);
+  const viewport = window.visualViewport;
+  query.addEventListener("change", onChange);
+  viewport?.addEventListener("resize", onChange);
+  document.addEventListener("focusin", onChange);
+  document.addEventListener("focusout", onChange);
+  return () => {
+    query.removeEventListener("change", onChange);
+    viewport?.removeEventListener("resize", onChange);
+    document.removeEventListener("focusin", onChange);
+    document.removeEventListener("focusout", onChange);
+  };
+}
+
+const icons = {
+  success: <CircleCheck aria-hidden />,
+  info: <Info aria-hidden />,
+  warning: <TriangleAlert aria-hidden />,
+  error: <CircleAlert aria-hidden />,
+  loading: <LoaderCircle aria-hidden className="motion-safe:animate-spin" />,
+};
+
+export function Toaster() {
+  const pathname = usePathname();
+  const viewport = useSyncExternalStore(subscribeViewport, readViewport, serverViewport);
+  const studio = pathname?.startsWith("/design/") && pathname !== "/design/shared"
+    || /^\/orders\/[^/]+\/personalize$/.test(pathname ?? "");
+  const position = viewport === "desktop" ? (studio ? "top-center" : "top-right")
+    : viewport === "keyboard" || studio || pathname === "/checkout" ? "top-center" : "bottom-center";
+
+  return <Sonner theme="light" className={styles.toaster} position={position} closeButton
+    visibleToasts={2} gap={10} icons={icons} containerAriaLabel="Notifications"
+    toastOptions={{ closeButtonAriaLabel: "Dismiss notification" }} />;
+}

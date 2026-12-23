@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { toast } from "sonner";
+import { customerToast as toast } from "@/lib/ui/customer-toast";
 import { Button } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -83,7 +83,7 @@ export function FolioPreview() {
             </label>
           </OperationalDialog>
           <BrandedAcknowledgement trigger={<Button variant="customer-secondary" size="customer">View acknowledgement</Button>}
-            title="Service request submitted" description="The atelier will review the request." status="Submitted" reference="P1-FIXTURE"
+            title="Service request submitted" description="The atelier will review the request." reference="P1-FIXTURE"
             actions={<Button asChild variant="customer-primary" size="customer"><StorefrontLink href="/demo/atelier-folio?return=1">Return to preview</StorefrontLink></Button>} />
         </div>
       </FolioSection>
