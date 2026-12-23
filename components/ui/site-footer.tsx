@@ -2,17 +2,19 @@
 
 import { ArrowUp } from "lucide-react";
 import { useId, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import { FooterLinkGroup, footerCopyright } from "./footer-navigation";
-import { clientCareLinks, privacyLinks, storefrontLinks } from "@/lib/ui/storefront-links";
+import { privacyLinks, storefrontCareLinks, storefrontLinks } from "@/lib/ui/storefront-links";
+import { useStorefrontSupport } from "./storefront-support";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap-setup";
 import { landingScrollTrigger } from "@/components/landing/landing-scroll-config";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
 import { cn } from "@/lib/utils";
 import styles from "./site-footer.module.css";
 
-const curvePath = "M0 0H1440V92H1134C928 92 790 140 720 212C650 140 512 92 306 92H0V0Z";
+const curvePath = "M0 0H1440V92H1134C928 92 790 144 720 224C650 144 512 92 306 92H0V0Z";
 const discoverLinks = [
   { ...storefrontLinks.collection, label: "Collections" },
   { ...storefrontLinks.studio, label: "Design Studio" },
@@ -21,15 +23,16 @@ const discoverLinks = [
 ];
 
 export function SiteFooter({ edge = "standard", curveFill = "var(--luminous-porcelain)", darkCurve = false,
-  consultation = false, animate = true, className }: {
+  animate = true, className }: {
   edge?: "standard" | "silk" | "knockout";
   curveFill?: string;
   darkCurve?: boolean;
-  consultation?: boolean;
   animate?: boolean;
   className?: string;
 }) {
   const footer = useRef<HTMLElement>(null);
+  const pathname = usePathname();
+  const support = useStorefrontSupport();
   const mask = useId().replace(/:/g, "");
   const silk = edge !== "standard";
 
@@ -48,12 +51,12 @@ export function SiteFooter({ edge = "standard", curveFill = "var(--luminous-porc
     });
   }, { scope: footer, dependencies: [animate], revertOnUpdate: true });
 
-  const care = consultation ? [...clientCareLinks, storefrontLinks.consultation] : clientCareLinks;
+  const care = storefrontCareLinks(support, pathname !== "/consultation");
   const backTop = <Link href="#storefront-content" className={styles.backTop} onNavigate={(event) => {
-    const content = document.getElementById("storefront-content");
-    if (!content) return;
+    const top = document.querySelector<HTMLElement>("[data-storefront-skip]") ?? document.getElementById("storefront-content");
+    if (!top) return;
     event.preventDefault();
-    content.focus({ preventScroll: true });
+    top.focus({ preventScroll: true });
     scrollToPageTop();
   }}>
     Back to top <ArrowUp size={15} aria-hidden />
@@ -75,13 +78,13 @@ export function SiteFooter({ edge = "standard", curveFill = "var(--luminous-porc
     <div className={styles.content}>
       <div className={styles.grid}>
         <div className={styles.brand} data-footer-group="">
-          <Link href="/" aria-label="Memora home" className={styles.brandLink}><MemoraBrandLogo decorative /></Link>
+          <Link href="/" aria-label="Memora home" className={styles.brandLink}><MemoraBrandLogo className={styles.brandLogo} decorative /></Link>
           <p className={styles.tagline}>Memory into matter.</p>
           <p className={styles.description}>Personalized jewelry that gives the memories you carry a form you can wear.</p>
         </div>
         <div data-footer-group=""><FooterLinkGroup title="Discover" links={discoverLinks} className={styles.group} /></div>
         <div data-footer-group=""><FooterLinkGroup title="Client care" links={care} className={styles.group} /></div>
-        <div data-footer-group=""><FooterLinkGroup title="Privacy" links={privacyLinks} className={styles.group} /></div>
+        <div className={styles.privacy} data-footer-group=""><FooterLinkGroup title="Privacy" links={privacyLinks} className={styles.group} /></div>
       </div>
       <div className={styles.legal}>
         <p>{footerCopyright}</p>
