@@ -22,8 +22,10 @@ export const surfaceEngravingSchema = surfaceAnchorBindingSchema.extend({
   styleId: signatureBindingSchema.optional(),
   artwork: surfaceArtworkSchema,
   dimensions: placementDimensionsSchema,
+  requestedWidthMm: z.number().positive().max(50).optional(),
+  previewText: z.string().max(160).optional(),
   review: z.literal("technical-review-required"),
-});
+}).refine(({ service, previewText, artwork }) => previewText === undefined || service === "TEXT" && artwork.kind === "sample");
 export type SurfaceEngraving = z.infer<typeof surfaceEngravingSchema>;
 // Transport budget for local geometry and history. Service eligibility is a separate policy.
 export const surfaceSnapshotByteLimit = 192 * 1024;

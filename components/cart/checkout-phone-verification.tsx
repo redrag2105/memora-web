@@ -103,7 +103,7 @@ export function CheckoutPhoneCode({ id, phone }: { id: string; phone: ReturnType
   useEffect(() => {
     if (session) codeInput.current?.focus({ preventScroll: true });
   }, [session]);
-  return <div className="grid min-w-0 gap-2 sm:col-span-2">
+  return <div className="grid min-w-0 gap-2">
     <p id={`${id}-hint`} role="status" className={cn("flex items-center gap-2 text-sm", phone.verified ? "font-semibold text-customer-success" : "text-customer-muted")}>
       {phone.verified ? <><Check size={16} aria-hidden /> Phone verified for preview</> : "Verify your phone number to continue. Development preview only."}
     </p>
@@ -111,7 +111,7 @@ export function CheckoutPhoneCode({ id, phone }: { id: string; phone: ReturnType
       <Collapsible.Content inert={!session} className={styles.reveal}>
         <div className="grid min-w-0 gap-2 rounded-xl border border-customer-border bg-customer-surface p-3">
           <label className={customerUi.label} htmlFor={`${id}-code`}>Verification code</label>
-          <div className="flex min-w-0 gap-2">
+          <div className={styles.contactControl}>
             <input ref={codeInput} id={`${id}-code`} name="phoneCode" inputMode="numeric" autoComplete="one-time-code"
               className={cn(customerUi.control, customerUi.otp, styles.field, "w-full min-w-0")} maxLength={session?.codeLength}
               value={phone.code} disabled={phone.expired}

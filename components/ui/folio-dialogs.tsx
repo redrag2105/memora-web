@@ -57,7 +57,7 @@ export function OperationalDialog({ trigger, open, onOpenChange, pending, title,
         <DialogDescription className={styles.description}>{description}</DialogDescription>
       </div>
       {children && <div className={styles.body} tabIndex={receipt ? 0 : undefined} role={receipt ? "region" : undefined}
-        aria-label={receipt ? "Bill items" : undefined}>{children}</div>}
+        aria-label={receipt ? "Document details" : undefined}>{children}</div>}
       {actions && <div className={cn(styles.footer, styles.actions)}>{actions}</div>}
     </DialogContent>
   </Dialog>;
@@ -66,15 +66,23 @@ export function OperationalDialog({ trigger, open, onOpenChange, pending, title,
 export function FolioBillDialog({ trigger, title, document, ...products }: Omit<ComponentProps<typeof FolioBillItems>, "compact" | "productDisclosure"> & {
   trigger: ReactElement; title: string; document: ComponentProps<typeof FolioBillTotals>["document"];
 }) {
+  const issued = document.kind === "issued-receipt" ? document : undefined;
   const description = document.kind === "checkout-preview" ? "Development pricing preview. These amounts do not create a real charge."
-    : document.kind === "issued-receipt" ? `Receipt ${document.receiptReference} · Order ${document.orderReference}${document.issuedAt ? ` · Issued ${formatDateTime(document.issuedAt)}` : ""}`
+    : issued ? "Record of your confirmed payment."
     : "Review the items and amounts recorded for this document.";
   return <OperationalDialog title={title} description={description}
     trigger={trigger} document receipt actions={<div className={styles.receiptActions}>
       <FolioBillTotals document={document} />
       <DialogClose asChild><Button variant="customer-secondary" size="customer" className="justify-self-end">Close bill</Button></DialogClose>
     </div>}>
-    {products.items.length ? <FolioBillItems {...products} /> : null}
+    {issued || products.items.length > 0 ? <>
+      {issued && <dl className={styles.issuedReference}>
+        <div className={styles.line}><dt>Receipt number</dt><dd>{issued.receiptReference}</dd></div>
+        <div className={styles.line}><dt>Order reference</dt><dd>{issued.orderReference}</dd></div>
+        {issued.issuedAt && <div className={styles.line}><dt>Issued</dt><dd><time dateTime={issued.issuedAt}>{formatDateTime(issued.issuedAt)}</time></dd></div>}
+      </dl>}
+      {products.items.length > 0 && <FolioBillItems {...products} />}
+    </> : null}
   </OperationalDialog>;
 }
 

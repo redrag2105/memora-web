@@ -1,10 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { Circle, Diamond, Gem, Square } from "lucide-react";
-import { artisanCapabilities, type ArtisanFinish, type ArtisanGemId, type ArtisanMaterial } from "@/lib/catalog/artisan-options";
+import { useState } from "react";
+import { Check, Gem } from "lucide-react";
+import { artisanCapabilities, artisanCut, cutArtwork, settingArtwork, type ArtisanFinish, type ArtisanGemId, type ArtisanMaterial } from "@/lib/catalog/artisan-options";
 import type { CustomPlacement, StoneAppearance } from "@/lib/design-geometry/custom-placement";
-import { StudioOption, studioSelection } from "./editorial/studio-controls";
+import { StudioOption } from "./editorial/studio-controls";
 import styles from "./ivory-creation.module.css";
 
 export function ArtisanMaterialLibrary({ material, finish, onMaterial, onFinish }: {
@@ -34,74 +35,87 @@ export function ArtisanMaterialLibrary({ material, finish, onMaterial, onFinish 
   </>;
 }
 
-const cutIcons = { round: Circle, oval: Circle, square: Square };
-const axisNames = { width: "Width", length: "Length", depth: "Depth" };
-const settings = [
-  ["rim", "Rim", "A collar surrounds the stone."],
-  ["prongs", "Prongs", "Four raised prongs hold the stone."],
-  ["flush", "Flush", "A recessed seat keeps the stone near the band surface."],
-] as const;
-export const artisanSettingLabels = { rim: "Rim", prongs: "Prongs", flush: "Flush" } as const;
+export const artisanSettingLabels = { rim: "Rim", prongs: "Prong set", flush: "Flush set" } as const;
+const cutLabels = { round: "Round", oval: "Oval", square: "Square" } as const;
 
-export function ArtisanGemSpecification({ stone, setting, onGem, onStone, onSetting }: {
+export function GemArtwork({ artwork }: { artwork: string }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? <Gem size={22} aria-hidden />
+    : <Image src={artwork} alt="" width={220} height={168} sizes="180px" onError={() => setFailed(true)} />;
+}
+
+export function GemstoneOptionCard({ label, artwork, selected, onSelect }: {
+  label: string; artwork: string; selected: boolean; onSelect: () => void;
+}) {
+  return <button type="button" className={styles.gemCard} onClick={onSelect} aria-pressed={selected}>
+    <span className={styles.gemArtwork}><GemArtwork key={artwork} artwork={artwork} /></span>
+    <span>{label}</span>
+    {selected && <Check size={13} className={styles.gemCheck} aria-hidden />}
+  </button>;
+}
+
+export function stoneSampleArtwork(stone: StoneAppearance) {
+  const sample = stone.provenance.kind === "fixture" ? stone.provenance.id : undefined;
+  return artisanCapabilities.gems.find(({ id, label }) => id === sample || label === stone.label)?.artwork ?? cutArtwork[stone.cut];
+}
+
+export function stoneSizeLabel(stone: StoneAppearance) {
+  const requested = stone.requestedSizeMm;
+  if (requested !== undefined) return `${requested.toFixed(1)} mm requested`;
+  return stone.dimensions.unit === "mm" ? `${stone.dimensions.width.toFixed(1)} mm saved`
+    : `${(stone.dimensions.width * 100).toFixed(1)}% visual`;
+}
+
+export function ArtisanGemSpecification({ stone, setting, onGem, onStone, onSetting, flush, scale }: {
   stone: StoneAppearance; setting: CustomPlacement["setting"];
   onGem: (id: ArtisanGemId) => void; onStone: (stone: StoneAppearance) => void; onSetting: (setting: CustomPlacement["setting"]) => void;
+  flush: boolean; scale: "verified" | "estimated" | "unavailable";
 }) {
   const { dimensions } = stone;
   const sample = stone.provenance.kind === "fixture" ? stone.provenance.id : undefined;
-  const isRound = stone.cut === "round";
-  const relative = dimensions.unit === "normalized";
+  const relative = scale === "unavailable" && dimensions.unit === "normalized" && stone.requestedSizeMm === undefined;
+  const nominal = artisanCapabilities.sizeSample;
+  const current = stone.requestedSizeMm ?? (dimensions.unit === "mm" ? dimensions.width : nominal.initial);
+  const value = relative ? Number((dimensions.width * 100).toFixed(1)) : current;
+  const { min, max } = artisanCapabilities.dimensions;
+  const minimum = relative ? min * 100 : nominal.minimum;
+  const maximum = relative ? max * 100 : nominal.maximum;
+  const readOnly = stone.provenance.kind === "verified-catalog-reference" || !relative && scale === "unavailable" || value < minimum || value > maximum;
+  const unit = relative ? "%" : " mm";
+  const sizeName = stone.cut === "round" ? "Diameter" : stone.cut === "oval" ? "Short axis" : "Side length";
+  const settings = setting === "rim" ? (["prongs", "flush", "rim"] as const) : artisanCapabilities.settings;
   return <>
-    <div className={styles.artisanChoices} role="group" aria-label="Gemstone samples">
-      {artisanCapabilities.gems.map(({ id, label, swatch }) =>
-        <StudioOption key={id} selected={sample === id || (!sample && stone.label === label)} onSelect={() => onGem(id)}>
-          <span aria-hidden className={`grid size-7 shrink-0 place-items-center rounded-full text-white ${swatch}`}><Gem size={15} className={id === "cz" || id === "moissanite" ? "text-slate-700" : undefined} /></span>
-          {label}
-        </StudioOption>)}
-    </div>
-    <fieldset className="grid gap-2">
-      <legend className="mb-1 font-semibold">Cut</legend>
-      <div className="flex flex-wrap gap-2">
-        {artisanCapabilities.cuts.map((cut) => {
-          const Icon = cutIcons[cut];
-          return <button key={cut} type="button" aria-pressed={stone.cut === cut} className={studioSelection}
-            onClick={() => onStone({ ...stone, cut, dimensions: cut === "round" ? { ...dimensions, length: dimensions.width } : dimensions })}>
-            <Icon size={16} aria-hidden className={cut === "oval" ? "mr-1.5 scale-x-75" : "mr-1.5"} />
-            <span className="capitalize">{cut}</span>
-          </button>;
-        })}
-      </div>
+    <fieldset className={styles.gemField}>
+      <legend>Gemstone samples</legend>
+      <div className={styles.gemGrid}>{artisanCapabilities.gems.map(({ id, label, artwork }) =>
+        <GemstoneOptionCard key={id} label={label} artwork={artwork} selected={sample === id || (!sample && stone.label === label)} onSelect={() => onGem(id)} />)}</div>
     </fieldset>
-    <details className={styles.placementSettings}>
-      <summary>Dimensions · {relative ? "Visual scale" : "Saved millimetres"}</summary>
-      <div className="grid grid-cols-2 gap-2">
-        {(["width", "length", "depth"] as const).filter((axis) => !isRound || axis !== "length").map((axis) => {
-          const name = axis === "width" && isRound ? "Diameter" : axisNames[axis];
-          const bounds = artisanCapabilities.dimensions;
-          return <label key={axis} className="grid min-w-0 gap-1">{name}
-            <input type="number" aria-label={name} min={relative ? bounds.min * 100 : undefined} max={relative ? bounds.max * 100 : undefined}
-              step={relative ? bounds.step * 100 : undefined} readOnly={!relative} className="min-h-11 min-w-0 rounded-lg border border-ring-primary/25 bg-white/55 px-2"
-              value={relative ? Number((dimensions[axis] * 100).toFixed(2)) : dimensions[axis]}
-              onChange={(event) => {
-                const value = Number(event.target.value) / 100;
-                onStone({ ...stone, dimensions: { ...dimensions, [axis]: value,
-                  ...(isRound && axis === "width" ? { length: value } : {}) } });
-              }} />
-          </label>;
-        })}
-      </div>
-      <p className={styles.note}>{relative ? "Percentage of one model unit. Dimensions are illustrative." : "Editing physical dimensions requires verified calibration and options."}</p>
-    </details>
-    <details className={styles.placementSettings}>
-      <summary>Setting · {artisanSettingLabels[setting]}</summary>
-      <div className="grid gap-1">
-        {settings.map(([id, label, note]) =>
-          <StudioOption key={id} selected={id === setting} onSelect={() => onSetting(id)}>
-            <span aria-hidden className={styles.settingSample} data-setting={id}><Diamond size={17} /></span>
-            <span>{label}<small className="block font-normal">{note}</small></span>
-          </StudioOption>)}
-      </div>
-      {setting === "flush" && <p role="status" className={styles.note}>Flush placement needs verified seat, wall thickness and clearance. You can save it as a preference.</p>}
-    </details>
+    <fieldset className={styles.gemField}>
+      <legend>Cut</legend>
+      <div className={styles.cutGrid}>{artisanCapabilities.cuts.map((cut) =>
+        <GemstoneOptionCard key={cut} label={cutLabels[cut]} artwork={cutArtwork[cut]} selected={stone.cut === cut}
+          onSelect={() => onStone(artisanCut(stone, cut))} />)}</div>
+    </fieldset>
+    <fieldset className={styles.gemField}>
+      <legend>Setting</legend>
+      <div className={styles.gemGrid}>{settings.map((id) => <GemstoneOptionCard key={id} label={artisanSettingLabels[id]}
+        artwork={settingArtwork[id]} selected={setting === id} onSelect={() => onSetting(id)} />)}</div>
+      {setting === "flush" && <p className={styles.note}>{flush ? "Recessed visual study. A jeweler verifies the seat and clearance."
+        : "This shape has no Flush preview. Keep it as a preference, or try Prong set."}</p>}
+    </fieldset>
+    <div className={styles.gemField}>
+      <div className={styles.sizeCaption}><label htmlFor="artisan-stone-size">Stone size</label><output htmlFor="artisan-stone-size">{value.toFixed(1)}{unit}</output></div>
+      {!readOnly && <input id="artisan-stone-size" className={styles.stoneSlider} type="range" min={minimum} max={maximum}
+        step={.1} value={value} aria-valuetext={`${value.toFixed(1)}${unit}`}
+        onChange={(event) => {
+          const next = event.currentTarget.valueAsNumber;
+          if (relative) {
+            const ratio = next / 100 / dimensions.width;
+            onStone({ ...stone, requestedSizeMm: undefined, dimensions: { ...dimensions, width: next / 100, length: dimensions.length * ratio, depth: dimensions.depth * ratio } });
+          } else onStone({ ...stone, requestedSizeMm: next });
+        }} />}
+      <p className={styles.note}>{sizeName} · {readOnly ? "Saved size needs catalog or scale verification."
+        : relative ? "Visual scale. This model has no usable diameter estimate." : scale === "estimated" ? "Requested size. The 3D preview uses an estimated scale." : "Requested size. Preview uses calibrated geometry."}</p>
+    </div>
   </>;
 }

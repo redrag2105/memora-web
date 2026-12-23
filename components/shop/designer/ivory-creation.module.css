@@ -287,6 +287,53 @@
 .materialChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.75rem), 1fr)); gap: 8px; }
 .artisanChoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
 .artisanChoices button { overflow-wrap: anywhere; }
+.gemScene, .gemField { display: grid; gap: 10px; min-width: 0; }
+.gemScene { gap: 16px; animation: cabinet-arrive 280ms var(--ease-out, ease-out) both; }
+@keyframes cabinet-arrive { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+.gemField legend, .sizeCaption label, .gemScene h3 { color: var(--pavilion-ink); font-weight: 650; }
+.gemField legend { margin-bottom: 6px; }
+.gemGrid, .cutGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cutGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gemCard { position: relative; display: grid; gap: 4px; text-align: center; min-width: 0; padding: 4px 4px 8px;
+  border: 1px solid rgb(20 43 59 / .15); border-radius: var(--radius-action); background: #f6f2eb; color: var(--pavilion-ink);
+  font-size: var(--pavilion-note-size); line-height: 1.35; cursor: pointer; transition: border-color 170ms, background-color 170ms; }
+.gemCard[aria-pressed="true"] { border-color: var(--pavilion-ink); font-weight: 650; }
+.gemCard:focus-visible { outline: 2px solid var(--luminous-ocean); outline-offset: 2px; }
+.gemArtwork { display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; height: clamp(66px, 6vw, 96px); overflow: hidden; border-radius: 6px; }
+.gemArtwork img { width: 100%; height: 100%; min-height: 0; object-fit: contain; transition: transform 210ms ease-out; }
+.cutGrid .gemArtwork { height: 56px; }
+.gemCard:hover .gemArtwork img { transform: scale(1.05); }
+.gemCheck { position: absolute; top: 6px; right: 6px; color: var(--pavilion-ink); background: #f6f2eb; border-radius: 50%; }
+.gemThumb { display: grid; place-items: center; width: 44px; aspect-ratio: 1; flex: none; border-radius: 6px; overflow: hidden; background: #f6f2eb; }
+.gemThumb img { width: 100%; height: 100%; object-fit: contain; }
+.gemLine, .sizeCaption { display: flex; align-items: center; gap: 10px; }
+.sizeCaption { justify-content: space-between; }
+.stoneSlider { width: 100%; min-height: 28px; accent-color: var(--pavilion-ink); cursor: pointer; }
+.stoneSlider:focus-visible { outline: 2px solid var(--luminous-ocean); outline-offset: 2px; }
+.signatureOptions { display: grid; gap: 9px; }
+.signatureCard, .signatureMark { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 11px; padding: 8px; text-align: left; width: 100%; color: var(--pavilion-ink);
+  border: 1px solid rgb(20 43 59 / .15); border-radius: var(--radius-action); background: rgb(255 255 255 / .36);
+  cursor: pointer; transition: background-color 180ms, border-color 180ms; }
+.signatureCard:hover, .signatureMark:hover { background: rgb(255 255 255 / .66); }
+.signatureCard[aria-pressed="true"] { border-color: var(--pavilion-ink); }
+.signatureCard:focus-visible, .signatureMark:focus-visible, .signatureInput:focus-visible { outline: 2px solid var(--luminous-ocean); outline-offset: 2px; }
+.signatureCard small, .signatureMark small { display: block; margin-top: 3px; color: var(--pavilion-secondary); font-size: var(--pavilion-note-size); }
+.signatureThumb { display: grid; place-items: center; width: clamp(39px, 5vw, 56px); aspect-ratio: 1; overflow: hidden;
+  border-radius: 7px; background: #ece4d5; color: var(--pavilion-ink); }
+.signatureThumb img { width: 100%; height: 100%; object-fit: cover; }
+.signatureMark { grid-template-columns: minmax(0, 1fr) auto; }
+.signatureMark > :last-child { display: flex; align-items: center; gap: 4px; }
+.signatureInput { width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid rgb(20 43 59 / .25);
+  border-radius: var(--radius-action); background: rgb(255 255 255 / .54); color: var(--pavilion-ink); }
+.signatureText { min-height: 42px; padding: 8px 10px; border-bottom: 1px solid rgb(20 43 59 / .17); text-align: center;
+  font-family: var(--font-serif, Georgia, serif); font-size: 1.3rem; overflow-wrap: anywhere; }
+.signatureText[data-font="sans"] { font-family: inherit; }
+@media (prefers-reduced-motion: reduce) {
+  .gemScene { animation: none; }
+  .gemCard, .gemArtwork img, .signatureCard, .signatureMark { transition: none; }
+  .gemCard:hover .gemArtwork img { transform: none; }
+}
 .finishSample, .settingSample { display: grid; place-items: center; width: 2rem; aspect-ratio: 1; flex: none; border-radius: .5rem; }
 .finishSample { background: linear-gradient(122deg, #a79a85, #fff6e6 45%, #cbb48a 68%, #f2e7d1); border: 1px solid rgb(97 74 47 / .2); }
 .finishSample[data-finish="brushed"] { background: repeating-linear-gradient(128deg, #d6c2a4 0 2px, #eee0c7 2px 4px); }

@@ -1,6 +1,7 @@
 import { type CustomPlacement, placementLimit } from "./custom-placement.ts";
-import { evaluatePlacement, mirrorSurfaceHit, reanchorPlacement, stoneModelDimensions, surfaceCandidate,
+import { evaluatePlacement, mirrorSurfaceHit, reanchorPlacement, surfaceCandidate,
   type RingSurface, type SurfaceHit } from "./ring-surface.ts";
+import { effectiveStoneDimensions } from "./placement-scale.ts";
 import type { SurfaceEngraving, SurfaceInteraction, SurfacePlacementPlan } from "./surface-placements.ts";
 
 export type PlacementIntent = Omit<Extract<SurfaceInteraction, { mode: "gemstone" }>, "mode">;
@@ -17,7 +18,7 @@ export function planPlacement(surface: RingSurface, hit: SurfaceHit | undefined,
   const remaining = current.filter(({ id }) => !replaced.includes(id));
   const storedCount = records.filter(({ id }) => !replaced.includes(id)).length;
   if (storedCount + (symmetric ? 2 : 1) > placementLimit) return { status: "blocked", reason: "PLACEMENT_LIMIT" };
-  const dimensions = stoneModelDimensions(intent.stone, surface.status === "ready" ? surface.mmPerModelUnit : undefined);
+  const dimensions = surface.status === "ready" && effectiveStoneDimensions(intent.stone, surface.mmPerModelUnit, surface.previewScale?.mmPerModelUnit);
   const candidate = hit && dimensions ? surfaceCandidate(surface, hit, Math.max(dimensions.width, dimensions.length) / 2, intent.snap) : hit;
   const id = moving?.id ?? (commit ? crypto.randomUUID() : ghostId);
   const first = evaluatePlacement(surface, candidate, { ...intent, id, placed: remaining, engravings });

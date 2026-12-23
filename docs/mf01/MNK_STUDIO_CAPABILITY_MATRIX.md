@@ -36,6 +36,8 @@ P0 compared MEMORA `dev` and `origin/dev` at `deb3f21` with MNK `main` and `orig
 
 ## Technical jobs and outputs
 
+P2.1 and P3 update the preview and manual configuration classifications. The [field map](MNK_FIELD_TO_UI_MAPPING.md#p21-and-p3-customer-fields) distinguishes implemented local interactions, preview-only data, capability-gated geometry and backend-required source processing. The active preview keeps the original geometry immutable and cannot authorize technical exports, manufacturing, Memory activation or commercial handoff. [P2.1 verification](MNK_P2_1_VERIFICATION.md) · [P3 verification](MNK_P3_VERIFICATION.md)
+
 | MNK capability | Source evidence | MEMORA baseline and adaptation | Access and gate |
 |---|---|---|---|
 | Local recess detection/fill, isolated undo, before/after geometry and review | `ring-surface.js` `findRecess`, `fillRecess`, `undoFill`; `ring-studio.js` fill tool | Require derived immutable asset, operation log, renewed calibration and placement validation. No live customer mesh mutation. | Technical P4/B03/B04/B09 |

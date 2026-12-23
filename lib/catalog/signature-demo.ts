@@ -1,4 +1,4 @@
-import { validateTargetEngraving, type ApprovedRingCapability, type EngravingService } from "./mf01-configuration.ts";
+import { supportsDigitalSignature, validateTargetEngraving, type ApprovedRingCapability, type EngravingService } from "./mf01-configuration.ts";
 import { validateSignatureText } from "./personal-signature-editor.ts";
 import type { RecordingEnvelope } from "../soundwave-audio.ts";
 import type { EngravingExampleKind } from "../engraving-examples.ts";
@@ -75,7 +75,7 @@ export function newDemoChoice(service: EngravingService): DemoChoice {
 }
 
 export function demoMemoryEligible(choices: SignatureDemo["choices"]) {
-  return choices.some(({ service }) => service === "FINGERPRINT" || service === "SOUNDWAVE");
+  return supportsDigitalSignature(choices.map(({ service }) => service));
 }
 
 export function replaceDemoChoices(state: SignatureDemo, choices: SignatureDemo["choices"]): SignatureDemo {

@@ -13,7 +13,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { cartCheckoutCommand, cartOrderReceipt, checkoutEmail, checkoutPriceReview, checkoutRecipient, type CheckoutNotice, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
 import { checkoutDepositEstimate, checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
-import { checkoutPreviewPricing, previewDeliveryForDistance, type CheckoutPreviewPricing, type PreviewDelivery } from "@/lib/catalog/checkout-preview-pricing";
+import { checkoutPreviewPricing, previewDeliveryForDistance, previewDeliveryLabel, type CheckoutPreviewPricing, type PreviewDelivery } from "@/lib/catalog/checkout-preview-pricing";
 import { useLunarCampaign } from "@/components/ui/lunar-campaign";
 import { FolioBillDialog } from "@/components/ui/folio-dialogs";
 import { formatVND } from "@/lib/formatters";
@@ -48,8 +48,8 @@ type Operation = "request" | "confirm" | "place";
 const radioChoice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-sm border border-customer-border/35 px-3 py-3 text-sm leading-snug has-checked:border-ring-primary has-checked:bg-ring-accent/8";
 const recipientFields = [
   { name: "recipientName", label: "Full name", type: "text", autoComplete: "name", maxLength: 120, message: "Enter your full name." },
-  { name: "recipientPhone", label: "Phone number", type: "tel", autoComplete: "tel", maxLength: 32, message: "Enter a valid phone number with 8 to 15 digits." },
   { name: "recipientEmail", label: "Email address", type: "email", autoComplete: "email", maxLength: 254, message: "Enter a valid email address." },
+  { name: "recipientPhone", label: "Phone number", type: "tel", autoComplete: "tel", maxLength: 32, message: "Enter a valid phone number with 8 to 15 digits." },
 ] as const;
 const previewRecipient = checkoutRecipient.extend({ recipientEmail: z.union([z.literal(""), checkoutEmail]) });
 const receivingChoices = [
@@ -305,6 +305,10 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           ? "[name='otp']" : "[name='recipientEmail']") : errors.receiving ? "[name='fulfillmentMode']" : "[name='checkoutAddress']");
         return;
       }
+      if (phonePreviewEnabled && fulfillmentMode === "DELIVERY" && previewDelivery.state !== "ready") {
+        focusIssue("[aria-label='Change delivery address']");
+        return;
+      }
     }
     if (!guest && sharedPackage && !sourcePlanMode) {
       setError("Choose whether the two rings share one source.");
@@ -448,7 +452,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         trigger={<Button variant="customer-secondary" size="customer">View preview bill</Button>} />} /> });
   }
   const action = !placed ? <div className={styles.checkoutAction}>
-    <Button type="submit" form={formId} variant="customer-primary" size="customer-lg" className={cn(styles.placeOrder, "w-full")}
+    <Button type="submit" form={formId} variant="customer-primary" size="customer-lg" className={styles.checkoutPrimary}
       disabled={pending || Boolean(blocked) || (reviewMode ? phonePreviewEnabled : Boolean(phonePreview.action))}
       pending={reviewMode ? operation === "place" : phonePreview.action === "continue"}
       pendingLabel={reviewMode ? "Placing order…" : "Opening review…"}
@@ -462,8 +466,8 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         : "This places your order and opens the first-deposit payment step." : "Review your details and deposit before placing your order.")}
     </p>
   </div> : undefined;
-  const afterSummary = reviewMode && phonePreviewEnabled ? <section className={styles.demoPanel} aria-label="Development preview">
-    <Button type="button" variant="customer-secondary" size="customer" className="w-full" aria-describedby={`${formId}-preview-action-note`}
+  const afterSummary = reviewMode && phonePreviewEnabled ? <section className={styles.checkoutAction} aria-label="Development preview">
+    <Button type="button" variant="customer-primary" size="customer-lg" className={styles.checkoutPrimary} aria-describedby={`${formId}-preview-action-note`}
       disabled={!previewReady || Boolean(blocked) || Boolean(phonePreview.action)} pending={phonePreview.action === "simulate"} pendingLabel="Simulating…"
       onClick={() => void simulatePayment()}>Simulate payment success <ArrowRight size={15} aria-hidden /></Button>
     <p id={`${formId}-preview-action-note`} className="text-xs leading-relaxed text-customer-muted">
@@ -501,9 +505,9 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
               const hint = `${formId}-${name}`;
               const emailError = emailField && !invalid ? fieldErrors.verification : undefined;
               return <div key={name} className={cn("grid min-w-0 content-start gap-1.5",
-                emailField && "sm:col-span-2")}>
+                phoneField && "sm:col-span-2")}>
                 <label htmlFor={`${hint}-input`} className={customerUi.label}>{label}{optional ? " (optional)" : ""}</label>
-                <div className={styles.contactControl} data-phone-preview={phonePreviewEnabled && phoneField ? "" : undefined}>
+                <div className={styles.contactControl}>
                   <input {...input} id={`${hint}-input`} className={cn(field, "w-full min-w-0")} name={name} required={!optional}
                     value={recipient[name]} spellCheck={name === "recipientName"}
                     aria-invalid={invalid || undefined} aria-describedby={invalid || emailError ? hint : phonePreviewEnabled && phoneField ? `${formId}-phone-hint` : undefined}
@@ -534,19 +538,19 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
                 </div>
                 {invalid ? <FieldError id={hint}>{name === "recipientName" && /\p{Cc}/u.test(recipient[name])
                   ? "Remove control characters from your name." : message}</FieldError> : emailError && <FieldError id={hint}>{emailError}</FieldError>}
+                {phonePreviewEnabled && phoneField && <CheckoutPhoneCode id={`${formId}-phone`} phone={phonePreview} />}
                 {!phonePreviewEnabled && emailField && guest && <p tabIndex={emailVerified ? -1 : undefined} ref={verificationStatus} role="status"
                   className={emailVerified ? "flex w-fit items-center gap-2 text-sm font-semibold text-customer-success" : "sr-only"}>
                   {emailVerified && <><Check size={16} aria-hidden />Email verified</>}
                 </p>}
               </div>;
             })}
-            {phonePreviewEnabled && <CheckoutPhoneCode id={`${formId}-phone`} phone={phonePreview} />}
             {!phonePreviewEnabled && guest && <Collapsible.Root open={codeOpen} className="contents">
               <Collapsible.Content inert={!codeOpen} className={cn(styles.reveal, "sm:col-span-2")}>
                 <div className="grid min-w-0 gap-2 rounded-xl bg-customer-surface px-3.5 py-3">
                   <p role="status" className="text-sm text-customer-secondary">We sent a six-digit code to your email.</p>
                   <label htmlFor={`${formId}-otp`} className={customerUi.label}>Six-digit code</label>
-                  <div className="flex min-w-0 items-start gap-2">
+                  <div className={styles.contactControl}>
                     <input id={`${formId}-otp`} className={cn(field, customerUi.otp, "w-full min-w-0 max-w-44")}
                       name="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={challenge?.code ?? ""}
                       disabled={!challenge || expired || challenge.rejected || stale}
@@ -624,12 +628,17 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
                 <p className="text-sm leading-relaxed text-customer-muted">{phonePreviewEnabled
                   ? "Delivery scheduling is available after a real order becomes eligible."
                   : "Delivery dates open after your invitation email. The earliest eligible day is two calendar days later, subject to the delivery schedule."}</p>
-                {delivery ? <div ref={selectedDelivery} tabIndex={-1} className="flex flex-wrap items-center justify-between gap-x-3 rounded-xl border border-ring-primary/15 bg-white px-3 text-sm">
-                  <p role="status" className="flex min-w-0 items-start gap-2 py-2 font-medium wrap-anywhere">
-                    <Check className="mt-0.5 size-4 shrink-0 text-customer-success" aria-hidden />{delivery.display}
-                  </p>
-                  <button type="button" disabled={formDisabled} aria-label="Change delivery address" className={cn(recovery, "min-h-11")}
-                    onClick={() => { focusAddress.current = true; setDeliveryLookup("pending"); setDelivery(undefined); }}>Change</button>
+                {delivery ? <div ref={selectedDelivery} tabIndex={-1} className={cn(styles.deliveryCard, "text-sm")}>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3">
+                    <p role="status" className="flex min-w-0 items-start gap-2 py-2 font-medium wrap-anywhere">
+                      <Check className="mt-0.5 size-4 shrink-0 text-customer-success" aria-hidden />{delivery.display}
+                    </p>
+                    <button type="button" disabled={formDisabled} aria-label="Change delivery address" className={cn(recovery, "min-h-11")}
+                      onClick={() => { focusAddress.current = true; setDeliveryLookup("pending"); setDelivery(undefined); }}>Change</button>
+                  </div>
+                  {phonePreviewEnabled && (previewDelivery.state === "ready"
+                    ? <p className="text-customer-muted">Delivery fee: {previewDeliveryLabel(previewDelivery) ?? formatVND(previewDelivery.amount)}</p>
+                    : <p role="status" className={styles.fieldError}>{previewDeliveryLabel(previewDelivery)}. Change the address or choose store pickup to continue.</p>)}
                 </div> : <fieldset aria-label="Delivery address" disabled={formDisabled || stale} className="min-w-0"
                   onKeyDown={(event) => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
                   <CheckoutDeliveryAddress scope={guest ? "guest-cart" : "account"} active={fulfillmentMode === "DELIVERY"}

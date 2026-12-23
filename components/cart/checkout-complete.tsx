@@ -35,8 +35,9 @@ export function CheckoutComplete({ reference, products, paid, remaining, orderHr
     scrollToPageTop();
   }, []);
 
-  return <section ref={complete} className={styles.complete} aria-labelledby="checkout-complete-title">
-    <MemoraBrandLogo variant="ocean" />
+  return <section ref={complete} className={styles.complete} data-product-imagery={products.some(({ thumbnail }) => thumbnail) ? "" : undefined}
+    aria-labelledby="checkout-complete-title">
+    <MemoraBrandLogo variant="ocean" className={styles.completeLogo} />
     <div className={styles.completeMessage}>
       <p className={styles.completeStatus}>
         <svg className={styles.completeSymbol} viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
@@ -57,21 +58,26 @@ export function CheckoutComplete({ reference, products, paid, remaining, orderHr
         </li>)}
       </ul>
     </div>}
-    <dl className={styles.completeReceipt}>
-      <div><dt>{orderHref ? "Deposit received" : "Simulated deposit"}</dt><dd><PriceAmount amount={paid} variant="display" /></dd></div>
-      <div><dt>{orderHref ? "Order reference" : "Demo reference"}</dt><dd>{reference}</dd></div>
-      {remaining !== undefined && <div><dt>{orderHref ? "Remaining balance" : "Preview remaining balance"}</dt>
-        <dd><PriceAmount amount={remaining} variant="deposit" /></dd>
-      </div>}
-    </dl>
-    <div className={styles.completeActions}>
-      {orderHref && <Button asChild variant="customer-primary" size="customer"><Link href={orderHref}>View order</Link></Button>}
-      {documentAction}
-      <Button asChild variant={orderHref ? "customer-secondary" : "customer-primary"} size="customer"><Link href="/collection">Continue shopping</Link></Button>
+    <div className={styles.completeDocument}>
+      <dl className={styles.completeReceipt}>
+        <div className={styles.completeDeposit}><dt>{orderHref ? "Deposit received" : "Simulated deposit"}</dt>
+          <dd><PriceAmount amount={paid} variant="display" compactCurrency /></dd>
+        </div>
+        <div><dt>{orderHref ? "Order reference" : "Demo reference"}</dt><dd>{reference}</dd></div>
+        {remaining !== undefined && <div><dt>{orderHref ? "Remaining balance" : "Preview remaining balance"}</dt>
+          <dd><PriceAmount amount={remaining} variant="deposit" compactCurrency /></dd>
+        </div>}
+      </dl>
+      <div className={styles.completeActions}>
+        {orderHref ? <Button asChild variant="customer-primary" size="customer"><Link href={orderHref}>View order</Link></Button>
+          : <Button asChild variant="customer-primary" size="customer"><Link href="/collection">Continue shopping</Link></Button>}
+        {documentAction}
+        {orderHref && <Button asChild variant="customer-tertiary" size="customer"><Link href="/collection">Continue shopping</Link></Button>}
+      </div>
+      {guidance && <section className={styles.completeNext} aria-label="What happens next">
+        <h2>What happens next</h2>
+        <p>{guidance}</p>
+      </section>}
     </div>
-    {guidance && <section className={styles.completeNext} aria-label="What happens next">
-      <h2 className={styles.sectionTitle}>What happens next</h2>
-      <p>{guidance}</p>
-    </section>}
   </section>;
 }

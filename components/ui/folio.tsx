@@ -68,9 +68,10 @@ export function FolioBillItem({ item, thumbnail, detail, expanded }: {
 export function FolioBillTotals({ document, live }: { document: FolioDocument; live?: boolean }) {
   return <dl className={styles.totals} aria-live={live ? "polite" : undefined}>
     {folioDocumentRows(document).map(({ id, label, amount, emphasis, unavailableLabel, zeroLabel, priceStyle }, index) =>
-      <div key={`${id}:${index}`} className={styles.line} data-emphasis={emphasis ? "" : undefined}>
+      <div key={`${id}:${index}`} className={styles.line} data-emphasis={emphasis ? "" : undefined} data-price-style={priceStyle}>
         <dt>{label}</dt><dd>{amount === 0 && zeroLabel ? zeroLabel :
-          <PriceAmount className={styles.money} amount={amount} fallback={unavailableLabel} variant={priceStyle ?? (emphasis ? "total" : "inline")} />}</dd>
+          <PriceAmount className={styles.money} amount={amount} fallback={unavailableLabel}
+            variant={priceStyle ?? (emphasis ? "total" : "inline")} compactCurrency={priceStyle === "total" || priceStyle === "deposit"} />}</dd>
       </div>)}
   </dl>;
 }
@@ -87,7 +88,7 @@ export function FolioBillItems({ items, thumbnail, itemDetail, compact = false, 
 }) {
   const visible = compact ? items.slice(0, 2) : items;
   if (!visible.length) return null;
-  return <>
+  return <div className={styles.productGroup} data-multiple={items.length > 1 ? "" : undefined}>
     {productDisclosure && <button type="button" className={styles.productToggle}
       aria-controls={productDisclosure.id} aria-expanded={productDisclosure.expanded} onClick={productDisclosure.onToggle}>
       {productDisclosure.expanded ? "Hide order items" : `View ${items.length} ${items.length === 1 ? "piece" : "pieces"}`}
@@ -98,7 +99,7 @@ export function FolioBillItems({ items, thumbnail, itemDetail, compact = false, 
         detail={compact ? undefined : itemDetail?.(item)} expanded={!compact} />)}
     </ul>
     {visible.length < items.length && <p className={styles.metadata}>{items.length - visible.length} more in the full bill</p>}
-  </>;
+  </div>;
 }
 
 export function FolioBill({ title, document, compact = false, productDisclosure, actions, ...products }: BillProducts & {

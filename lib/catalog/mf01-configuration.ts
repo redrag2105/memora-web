@@ -213,6 +213,10 @@ export function engravingSourceReadiness(selection: unknown, revision: string, c
   return { readyForReview, sourcesComplete: readyForReview && !pendingAfterDeposit.length, pendingAfterDeposit };
 }
 
+export function supportsDigitalSignature(services: readonly EngravingService[]) {
+  return services.some((service) => service === "FINGERPRINT" || service === "SOUNDWAVE");
+}
+
 export function validateTargetConfiguration(ring: RingConfiguration, approved?: ApprovedRingCapability) {
   const issues: ConfigurationIssue[] = [];
   let stockIssue: ConfigurationIssue | undefined;
@@ -238,6 +242,6 @@ export function validateTargetConfiguration(ring: RingConfiguration, approved?: 
     issues.push(...validateTargetStones(ring.stones, approved.slots), ...validateTargetEngraving(ring.engraving, ring.stones, approved.engraving));
   }
   const memoryEligible = !issues.length && ring.engraving?.state === "selected" &&
-    ring.engraving.services.some(({ service }) => service === "FINGERPRINT" || service === "SOUNDWAVE");
+    supportsDigitalSignature(ring.engraving.services.map(({ service }) => service));
   return { issues: stockIssue ? [stockIssue, ...issues] : issues, memoryEligible };
 }

@@ -3,6 +3,9 @@ import { placementDimensionsSchema, stoneAppearanceSchema, type StoneAppearance 
 import { publicCatalogMaterialCodeSchema, publicCatalogMaterialNames } from "./public-catalog.ts";
 
 const fixtureVersion = "artisan-samples-v1";
+const cabinetArtwork = (name: string) => `/showcase/atelier/gemstone-cabinet/${name}.webp`;
+export const cutArtwork = { round: cabinetArtwork("round"), oval: cabinetArtwork("oval"), square: cabinetArtwork("square") } as const;
+export const settingArtwork = { prongs: cabinetArtwork("prongs"), flush: cabinetArtwork("flush"), rim: "/showcase/aftercare/stone-setting.webp" } as const;
 export const artisanFinish = z.enum(["polished", "brushed", "hammered"]);
 export const artisanMaterial = z.union([publicCatalogMaterialCodeSchema, z.literal("SILVER_SAMPLE")]);
 
@@ -28,14 +31,15 @@ export const artisanCapabilities = {
     { id: "hammered", label: "Hammered", roughness: null, note: "Surface sample only" },
   ],
   gems: [
-    { id: "emerald", label: "Emerald green", color: "#12896b", swatch: "bg-emerald-700" },
-    { id: "ruby", label: "Ruby red", color: "#aa194d", swatch: "bg-rose-700" },
-    { id: "sapphire", label: "Sapphire blue", color: "#2364bc", swatch: "bg-blue-700" },
-    { id: "moissanite", label: "Moissanite", color: "#e3e9eb", swatch: "bg-slate-200" },
-    { id: "cz", label: "Cubic zirconia", color: "#f1e8d1", swatch: "bg-amber-100" },
+    { id: "emerald", label: "Emerald green", color: "#12896b", artwork: cabinetArtwork("emerald") },
+    { id: "ruby", label: "Ruby red", color: "#aa194d", artwork: cabinetArtwork("ruby") },
+    { id: "sapphire", label: "Sapphire blue", color: "#2364bc", artwork: cabinetArtwork("sapphire") },
+    { id: "moissanite", label: "Moissanite", color: "#e3e9eb", artwork: cabinetArtwork("moissanite") },
+    { id: "cz", label: "Cubic zirconia", color: "#f1e8d1", artwork: cabinetArtwork("cz") },
   ],
   cuts: stoneAppearanceSchema.shape.cut.options,
-  settings: ["rim", "prongs"],
+  settings: ["prongs", "flush"],
+  sizeSample: { minimum: .6, maximum: 5, step: .1, initial: 2 },
   // Limits in model space for these samples only. No millimetre conversion or stock authority.
   dimensions: { unit: "normalized", min: .025, max: .16, step: .001 },
 } as const;
@@ -47,9 +51,16 @@ export const defaultArtisanGem: StoneAppearance = artisanGem("emerald", {
   cut: "square", dimensions: { unit: "normalized", width: .077, length: .092, depth: .048 },
 });
 
-export function artisanGem(id: ArtisanGemId, spec: Pick<StoneAppearance, "cut" | "dimensions">): StoneAppearance {
+export function artisanGem(id: ArtisanGemId, spec: Pick<StoneAppearance, "cut" | "dimensions" | "requestedSizeMm">): StoneAppearance {
   const gem = artisanCapabilities.gems.find((item) => item.id === id)!;
-  return { ...spec, label: gem.label, color: gem.color, provenance: { kind: "fixture", id, version: fixtureVersion } };
+  return { cut: spec.cut, dimensions: spec.dimensions, requestedSizeMm: spec.requestedSizeMm, label: gem.label, color: gem.color,
+    provenance: { kind: "fixture", id, version: fixtureVersion } };
+}
+
+export function artisanCut(stone: StoneAppearance, cut: StoneAppearance["cut"]): StoneAppearance {
+  if (stone.cut === cut) return stone;
+  const { dimensions } = stone;
+  return { ...stone, cut, dimensions: { ...dimensions, length: cut === "oval" ? dimensions.width * 1.3 : dimensions.width } };
 }
 
 export function artisanMaterialLook(id: ArtisanMaterial | undefined) {

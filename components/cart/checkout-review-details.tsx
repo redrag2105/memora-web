@@ -25,25 +25,25 @@ export function CheckoutReviewDetails({ name, phone, email, phoneVerified, email
     <section className={styles.reviewSection}>
       <div className={styles.reviewHeading}>
         <h2 className={styles.sectionTitle}>Contact details</h2>
-        {!editingDisabled && <button type="button" className={styles.editAction} onClick={() => onEdit("contact")}>Edit contact</button>}
+        {!editingDisabled && <button type="button" className={styles.editAction} aria-label="Edit contact" onClick={() => onEdit("contact")}>Edit</button>}
       </div>
       <dl className={styles.reviewContact}>
-        <div><dt>Name</dt><dd>{name}</dd></div>
-        <div><dt>Phone</dt><dd>{phone}{phoneVerified && <span className={styles.verified}><Check size={13} aria-hidden />Verified for preview</span>}</dd></div>
-        {email && <div><dt>Email</dt><dd>{email}{emailVerified && <span className={styles.verified}><Check size={13} aria-hidden />Verified</span>}</dd></div>}
+        <div><dt className="sr-only">Full name</dt><dd className={styles.reviewName}>{name}</dd></div>
+        {phone && <div><dt className="sr-only">Phone</dt><dd>{phone}{phoneVerified && <span className={styles.verified}><Check size={13} aria-hidden />Verified for preview</span>}</dd></div>}
+        {email && <div><dt className="sr-only">Email</dt><dd>{email}{emailVerified && <span className={styles.verified}><Check size={13} aria-hidden />Verified</span>}</dd></div>}
       </dl>
     </section>
     <section className={styles.reviewSection}>
       <div className={styles.reviewHeading}>
         <h2 className={styles.sectionTitle}>Receiving method</h2>
-        {!editingDisabled && <button type="button" className={styles.editAction} onClick={() => onEdit("receiving")}>Edit receiving</button>}
+        {!editingDisabled && <button type="button" className={styles.editAction} aria-label="Edit receiving" onClick={() => onEdit("receiving")}>Edit</button>}
       </div>
       {receiving === "DELIVERY" ? <>
-        <p className="font-semibold">Home delivery</p>
+        <p className={styles.reviewName}>Home delivery</p>
         <p className="mt-1 wrap-anywhere text-customer-muted">{deliveryAddress ?? "Select your delivery address again."}</p>
-        {deliveryAddress && <p className="mt-2 text-sm text-customer-muted">Choose an available delivery date after receiving your delivery invitation.</p>}
+        {deliveryAddress && <p className="mt-2 text-sm text-customer-muted">Choose a delivery date after receiving your delivery invitation.</p>}
       </> : receiving === "PICKUP" ? <>
-        <p className="mb-1 font-semibold">Store pickup</p>
+        <p className={styles.reviewName}>Store pickup</p>
         <PickupStoreDetails store={store} omitUnavailable />
         <p className="mt-2 text-sm text-customer-muted">Book pickup in Order Detail after your ring is ready.</p>
       </> : <p className="text-sm text-customer-muted">Select how you would like to receive your order.</p>}
@@ -52,18 +52,18 @@ export function CheckoutReviewDetails({ name, phone, email, phoneVerified, email
       <h2 className={styles.sectionTitle}>Payment schedule</h2>
       {schedule ? <dl className={styles.schedule}>
         <div><dt>{preview ? "Simulated first deposit" : "Estimated first deposit"}</dt>
-          <dd><PriceAmount amount={schedule.amount} variant="display" /></dd></div>
+          <dd><PriceAmount className={styles.scheduleDeposit} amount={schedule.amount} variant="display" compactCurrency /></dd></div>
         <div><dt>Estimated remaining balance</dt>
-          <dd><PriceAmount amount={schedule.remaining} variant="deposit" fallback="Pending delivery fee" /></dd></div>
+          <dd><PriceAmount className={styles.scheduleBalance} amount={schedule.remaining} variant="deposit" fallback="Pending delivery fee" compactCurrency /></dd></div>
       </dl> : <p className="mt-3 text-sm text-customer-muted">{preview
         ? "A current preview estimate is required before the deposit can be simulated."
         : "Your payable deposit will be confirmed when the order is placed."}</p>}
-      {previewDelivery && <p className="mt-2 text-sm text-customer-muted">The delivery fee is included in the estimated remaining balance.</p>}
+      {previewDelivery && <p className="mt-2 text-sm text-customer-muted">The full delivery fee is part of the estimated balance after the deposit.</p>}
       <div className={styles.paymentMethod}>
         <QrCode size={20} aria-hidden />
-        <div><p className="font-semibold">Bank transfer</p><p className="text-sm text-customer-muted">
-          {preview ? "Payment preview · QR payment via PayOS" : "QR payment via PayOS"}
-        </p></div>
+        <div><p className="font-semibold">{preview ? "Simulated bank transfer" : "Bank transfer"}</p>
+          {!preview && <p className="text-sm text-customer-muted">QR payment via PayOS</p>}
+        </div>
       </div>
     </section>
   </div>;

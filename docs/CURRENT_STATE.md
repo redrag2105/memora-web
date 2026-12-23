@@ -2,9 +2,11 @@
 
 ## Atelier Folio V3 · The Purchase Atelier
 
-Buy Now, Cart and Studio converge on the Folio frame in `/checkout`. The compact receipt and full bill share one pricing presentation. The development Lunar and delivery fixture uses a 50% merchandise-only deposit. Actual checkout continues to use the verified quote and PayOS terms. Review groups contact, receiving and the payment schedule, and Complete uses an editorial presentation with a receipt action when a matching issued document is available. The wider V2 workspace, centered step indicator and responsive action dock carry through checkout. Live backend acceptance and rollout remain open. [AF2.1 Pricing and receipt](redesign/ATELIER_FOLIO_AF21.md) · [AF2.2 Order Folio](redesign/ATELIER_FOLIO_AF22.md) · [AF2.3 Sealed by MEMORA](redesign/ATELIER_FOLIO_AF23.md)
+Buy Now, Cart and Studio converge on the Folio frame in `/checkout`. The masthead and compact receipt each center the MEMORA logo. The three steps use equal-width columns. Name and email share the first desktop row, with phone and its verification controls below. The compact receipt uses a stronger outline and a soft shadow. The compact receipt and full bill share one pricing presentation. While the preview delivery fee is unknown, both show the net merchandise estimate and 50% merchandise-only deposit. Review groups contact, receiving and the payment schedule above the responsive action dock. Complete pairs the configured pieces with payment details where authorized imagery is available. The receipt action requires a matching issued document. Actual checkout continues to use the verified quote and PayOS terms. Live backend acceptance and rollout remain open. [AF2 refinement verification](redesign/ATELIER_FOLIO_AF2_REFINEMENT.md)
 
 ## MF01 · Studio Capability Parity
+
+Original Studio has the P2.1 Gemstone Cabinet and P3 Signature Atelier. Gemstones and engraving use one revision-scoped surface model. Fixture dimensions, Flush previews, and engraving artwork are indexed separately from official catalogue, sources, technical review and entitlements. [P2.1 verification](mf01/MNK_P2_1_VERIFICATION.md) · [P3 verification](mf01/MNK_P3_VERIFICATION.md)
 
 P1 hardening and P2 add typed local guidance, exact revision/asset readiness, pending catalog identity across revisions and the Original Studio material, finish and gemstone sample editor. Original configuration is local and revision-scoped. The [P2 verification](mf01/MNK_P2_VERIFICATION.md) records evidence and open dependencies.
 

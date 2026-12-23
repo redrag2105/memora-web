@@ -41,6 +41,19 @@ Source baseline is the [MNK main tree at 7624f6b][source]. The [capability matri
 
 ## Preview, technical operations and commercial boundaries
 
+### P2.1 and P3 customer fields
+
+| Reference field or action | MEMORA field and screen | Mapping status and authority |
+|---|---|---|
+| `stone-catalog.js` `STONES`, `CUTS`, `SIZE`; `ring-studio.js` `spec.stone/cut/size` | `ArtisanGemSpecification`, `GemstoneOptionCard`, independent gemstone/cut and `requestedSizeMm`. | PREVIEW ONLY. Nominal dimensions and slider samples have fixture provenance. B02 provides stock and allowed combinations. |
+| `ring-studio.js` `scaleMm`, `want.innerMm`, `measured.innerMm` | `PhysicalScale`, `PreviewScale`, effective dimensions and the MEMORA chart. | CAPABILITY GATED. Estimated size is measured-hole or chart-relative. B01/B03 determine verified dimensions. |
+| `ring-surface.js` `SETTINGS.PRONG_4/FLUSH`, `evaluateFree`, `settingGeometry` | `prongs`, `flush`, `ring-surface.ts` and `flush-preview.ts`, with legacy Rim separate. | CAPABILITY GATED. Recess is visible on supported sample surfaces and uses the same clearance/collision checks. Unknown surfaces retain an unresolved preference. |
+| `ring-studio.js` `stoneAt`, `showGhost`, `snap`, `pair`, `changeSpec`, `remove`, `undoDesign` | Select, Place and Manage, shared pointer/keyboard planner and exact revision/owner undo snapshot. | IMPLEMENTED in the sample runtime. Move is explicit so orbit remains separate. Live inventory and manufacture remain B02/B03. |
+| `ring-studio.js` `engraveKind`, `engraveZone`, `text`, `engraveWidth`, `markPlan` | `OriginalSignatureAtelier`, `personalization[]`, `SurfaceEngraving.side/zoneId/fontId/previewText/requestedWidthMm`. | PREVIEW ONLY. Unicode uses MEMORA's existing grapheme-safe text capability. Inner, outer and side use geometry probes. B03/B04 confirm zones, dimensions, fonts and combinations. |
+| `ring-studio.js` `addMark`, `showMarkGhost`, `moveMark`, `remove`, `undoDesign` | `CustomGemstoneLayer` routes the same pointer to the mark planner. Move, resize, remove and shared collision and Undo. | IMPLEMENTED for local preview. Marks are versioned separately from selected services. New revisions keep service intent and clear geometry. |
+| `ring-studio.js` `art`, `hand`, `finger` | Existing public MEMORA fingerprint/waveform samples, `surfaceArtwork`, optional `soundwaveSourcePlan`. | BACKEND REQUIRED for real protected audio or fingerprint. Shopping never accepts real fingerprint sources. Hand/finger stays with authorized store acquisition. |
+| `ring-studio.js` mesh selection, fill/recess tools and GLB export | No customer P2.1/P3 controls. | DEFERRED TO P4/P5. B09–B12 govern role-restricted tooling, assessment, quotation and commerce. |
+
 P2 runtime details supplement the Manual design mapping above. Local records use the existing account-owned draft, revision and artifact. Catalog version and physical measurements remain authority-controlled.
 
 | MNK source/action | MEMORA mapping and customer label | Unit, defaults and validation | Status, scope and authority |

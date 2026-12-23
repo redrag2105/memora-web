@@ -62,6 +62,7 @@ const configuration = z.strictObject({
   sizeReference: z.strictObject({ system: z.literal("MEMORA_VN"), chart: z.literal("memora-vn-v1") }).optional(),
   engraving: z.enum(["NONE", "TEXT", "FINGERPRINT", "SOUNDWAVE"]).optional(),
   personalization: z.array(z.enum(originalEngravingServices)).max(3).refine((items) => new Set(items).size === items.length).optional(),
+  soundwaveSourcePlan: z.literal("after-deposit").optional(),
   gemstoneChoice: z.literal("none").optional(),
   settingPreference: z.literal("flush").optional(),
   placements: z.array(customPlacementSchema).max(placementLimit),
@@ -126,6 +127,7 @@ function effectiveConfiguration(config: ShapeConfiguration) {
   return JSON.stringify({
     ...current, technicalReview: undefined, metal: originalMaterialAppearance(current),
     engraving: undefined, personalization: selectedOriginalEngravings(current)?.slice().sort(),
+    soundwaveSourcePlan: selectedOriginalEngravings(current)?.includes("SOUNDWAVE") ? current.soundwaveSourcePlan : undefined,
     engravingPlacements: activeOriginalEngravingPlacements(current),
   });
 }
@@ -181,6 +183,7 @@ export function selectOriginalShape(session: ShapeSession, revisionId: string): 
         ...((previous.catalogMaterial || previous.materialSample || previous.metal || previous.finishPreference) && { materialCompatibility: "pending" }),
         size: previous.size, ...(previous.sizeReference && { sizeReference: previous.sizeReference }),
         engraving: previous.engraving, personalization: previous.personalization,
+        ...(previous.soundwaveSourcePlan && { soundwaveSourcePlan: previous.soundwaveSourcePlan }),
         ...(previous.gemstoneChoice && { gemstoneChoice: previous.gemstoneChoice }),
         ...(previous.settingPreference && { settingPreference: previous.settingPreference }) },
     },

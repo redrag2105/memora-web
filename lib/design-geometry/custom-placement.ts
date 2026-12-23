@@ -19,6 +19,7 @@ export const stoneAppearanceSchema = z.strictObject({
   color: z.string().regex(/^#[a-f0-9]{6}$/i),
   cut: z.enum(["round", "oval", "square"]),
   dimensions: placementDimensionsSchema,
+  requestedSizeMm: z.number().positive().max(50).optional(),
   provenance: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("fixture"), id: z.string().min(1).max(120).optional(), version: z.string().min(1).max(120).optional() }),
     z.strictObject({ kind: z.literal("preference") }),

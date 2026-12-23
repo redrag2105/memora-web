@@ -28,20 +28,22 @@ export function folioDocumentRows(document: FolioDocument): readonly TotalLine[]
     case "checkout-estimate":
       return [...(document.lines ?? []), { id: "total", label: document.saved ? "Saved estimate" : "Estimated total", amount: document.estimatedTotal, emphasis: true }];
     case "checkout-preview": {
-      const { merchandiseSubtotal, campaignDiscount, delivery, estimatedOrderTotal, firstDeposit, remainingBalance } = document.pricing;
+      const { merchandiseSubtotal, campaignDiscount, netMerchandiseTotal, delivery, estimatedOrderTotal, firstDeposit, remainingBalance } = document.pricing;
       return [
         { id: "subtotal", label: "Merchandise subtotal", amount: merchandiseSubtotal },
         ...(campaignDiscount > 0 ? [{ id: "campaign", label: "Lunar New Year discount", amount: -campaignDiscount, priceStyle: "discount" as const }] : []),
         { id: "delivery", label: document.pickup ? "Store pickup" : "Delivery fee",
           amount: delivery.state === "ready" ? delivery.amount : null,
           unavailableLabel: previewDeliveryLabel(delivery), zeroLabel: document.pickup ? undefined : previewDeliveryLabel(delivery) },
-        { id: "total", label: "Estimated order total", amount: estimatedOrderTotal, priceStyle: "total" },
+        estimatedOrderTotal === null
+          ? { id: "net-merchandise", label: "Merchandise estimate (excludes delivery)", amount: netMerchandiseTotal, priceStyle: "total" }
+          : { id: "total", label: "Estimated order total", amount: estimatedOrderTotal, priceStyle: "total" },
         { id: "deposit", label: "First deposit · 50%", amount: firstDeposit, emphasis: true, priceStyle: "deposit" },
-        { id: "remaining", label: "Estimated remaining balance", amount: remainingBalance, unavailableLabel: "Pending delivery fee" },
+        ...(remainingBalance === null ? [] : [{ id: "remaining", label: "Estimated remaining balance", amount: remainingBalance }]),
       ];
     }
     case "reviewed-quote":
-      return [...document.lines, { id: "total", label: document.provisional ? "Estimated total" : "Reviewed total", amount: document.reviewedTotal, emphasis: true },
+      return [...document.lines, { id: "total", label: document.provisional ? "Estimated total" : "Reviewed total", amount: document.reviewedTotal, emphasis: true, priceStyle: "total" },
         ...(document.depositEstimate ? [
           { id: "deposit", label: "Estimated deposit", amount: document.depositEstimate.amount, priceStyle: "deposit" as const },
           { id: "remaining", label: "Estimated balance", amount: document.depositEstimate.remaining },
