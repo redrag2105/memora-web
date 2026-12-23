@@ -22,7 +22,7 @@ export const checkoutLink = buttonVariants({ variant: "customer-tertiary", size:
 
 export function CheckoutFrame({ items = [], quote, children, origin, scope, loading, studioReturnHref, placementUnavailable, requestedDraftId,
   stage = "details", orderHref, orderLocked, orderSummary, transactionAction, onBack, preview, receiving, previewPricing, cartReturnHref }: {
-  items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio"; scope?: "guest" | "account";
+  items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio" | "custom"; scope?: "guest" | "account";
   loading?: boolean; studioReturnHref?: string; cartReturnHref?: string;
   placementUnavailable?: boolean;
   requestedDraftId?: string;
@@ -76,15 +76,15 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
   const summary = loading ? <CheckoutSummarySkeleton /> : orderSummary ?? (items.length > 0 && <CheckoutSummary items={items} quote={quote}
     editHref={orderLocked || stage !== "details" ? undefined : presetHref ?? (items.length === 1 && scope ? `/design/edit/${items[0].draftId}?scope=${scope}` : undefined)}
     placementUnavailable={placementUnavailable} receiving={receiving} previewPricing={previewPricing} />);
-  const heading = orderHref ? "Pay your deposit"
+  const heading = orderHref || origin === "custom" && orderLocked ? "Pay your deposit"
     : stage === "review" ? <>One last <em>look.</em></> : <>Your <em>details.</em></>;
   return <main ref={workspace} className={cn(styles.palette, "min-h-dvh text-customer-ink")} data-checkout-layout="atelier-folio"
-    data-checkout-stage={stage} data-route-loading={loading ? "Checkout" : undefined}>
+    data-checkout-stage={stage} data-checkout-origin={origin} data-route-loading={loading ? "Checkout" : undefined}>
     <FolioSurface checkout sidebar={summary && <ReceiptColumn>{summary}</ReceiptColumn>} sidebarLabel="Order summary" header={
       <header className={styles.headerRow} data-checkout-header="">
         {orderLocked ? <span /> : onBack
           ? <button type="button" onClick={onBack} className={cn(checkoutLink, "h-auto min-h-11 max-w-full justify-start gap-1.5 px-0 text-left text-xs whitespace-normal sm:text-sm")}>
-            <ArrowLeft aria-hidden className="shrink-0" /> Back to details
+            <ArrowLeft aria-hidden className="shrink-0" /> {origin === "custom" && stage === "details" ? "Back to design" : "Back to details"}
           </button> : <Link href={back} className={cn(checkoutLink, "h-auto min-h-11 max-w-full justify-start gap-1.5 px-0 text-left text-xs whitespace-normal sm:text-sm")}>
           <ArrowLeft aria-hidden className="shrink-0" /> {orderHref ? "Order Detail" : presetHref ? "Back to your ring" : studioReturnHref || singleStudioRing ? "Back to design" : "Back to cart"}
         </Link>}

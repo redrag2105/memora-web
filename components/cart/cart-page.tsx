@@ -22,7 +22,8 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { formatDateTime, formatVND } from "@/lib/formatters";
+import { formatDateTime } from "@/lib/formatters";
+import { PriceAmount } from "@/components/ui/price-amount";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { studioCartError } from "@/components/shop/designer/studio-cart-add";
@@ -33,10 +34,9 @@ import { GuestCartTransfer } from "./guest-cart-transfer";
 const cartButton = buttonVariants({ variant: "customer-secondary", size: "customer" });
 const editButton = cartAction;
 
-const cartDialogMotion = "wrap-anywhere duration-180 data-open:zoom-in-100 data-closed:zoom-out-100 data-open:slide-in-from-top-1 data-closed:slide-out-to-top-1";
 const subscribeToHydration = () => () => {};
 
-const accountPackageName = { NONE: undefined, FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave" };
+const accountPackageName = { NONE: "No engraving", FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave" };
 
 function ringServices(personalization?: string, memory?: boolean, care?: string) {
   return [personalization, memory ? "Digital Memory and WebAR" : "", care].filter((label): label is string => Boolean(label));
@@ -59,8 +59,8 @@ export function CartPage({ phonePreview }: { phonePreview: boolean }) {
   const guest = state.phase === "ready" ? state.guest : null;
   const cartLocked = refreshing || claiming || changing !== null;
   const estimateBlocked = cartLocked || feedback?.error;
-  const selectedTotal = selectedCartEstimate(selected, items, prices);
   const billItems = selectedCartBillItems(selected, items, prices);
+  const selectedTotal = selectedCartEstimate(selected, billItems, {});
   const blocker = cartCheckoutBlock(selected, items.map((item) => ({ ...item, canCheckout: Boolean(item.reviewKey) })), prices, selectedTotal)
     ?? orderSourceCapabilityIssue(billItems.map(({ personalizationPackage }) => personalizationPackage));
   const selectable = items.filter(({ draftId, reviewKey, inStock }) => reviewKey && (prices[draftId]?.isValid || inStock !== false && (!prices[draftId] || prices[draftId]?.unavailable)));
@@ -101,7 +101,7 @@ export function CartPage({ phonePreview }: { phonePreview: boolean }) {
                 <ConfiguredDesignThumbnail design={item.preview} className="w-12" />
                 <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <span className="min-w-0 wrap-anywhere">{item.templateName} · {item.materialName} · Size {item.targetSize}</span>
-                  <span className="font-semibold">{item.estimatedPrice ? formatVND(item.estimatedPrice) : "Estimate unavailable"}</span>
+                  <PriceAmount amount={item.estimatedPrice > 0 ? item.estimatedPrice : null} fallback="Estimate unavailable" variant="total" />
                 </div>
               </li>)}
             </ul>
@@ -109,7 +109,7 @@ export function CartPage({ phonePreview }: { phonePreview: boolean }) {
               <AlertDialogTrigger asChild>
                 <button type="button" className={cn("mt-3", cartButton)} disabled={cartLocked || feedback?.error}>Move guest rings</button>
               </AlertDialogTrigger>
-              <AlertDialogContent appearance="customer" className={cartDialogMotion}>
+              <AlertDialogContent appearance="customer" className="wrap-anywhere">
                 <AlertDialogHeader>
                   <AlertDialogTitle>Move guest rings to your account?</AlertDialogTitle>
                   <AlertDialogDescription>All eligible rings in this guest cart will move to your signed-in account. Rings that cannot be moved will stay in the guest cart.</AlertDialogDescription>
@@ -145,7 +145,7 @@ export function CartPage({ phonePreview }: { phonePreview: boolean }) {
         </>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && <>
-        <CartSummary selected={selected} items={billItems} total={selectedTotal} preview={phonePreview && !blocker} blocker={blocker} disabled={Boolean(estimateBlocked)}
+        <CartSummary selected={selected} items={billItems} total={selectedTotal} preview={phonePreview} blocker={blocker} disabled={Boolean(estimateBlocked)} bagCount={items.length}
           savedEstimate={selected.some((id) => prices[id]?.unavailable)}
           checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}
@@ -166,8 +166,8 @@ function LiveCart({ canSignIn = false, phonePreview }: { canSignIn?: boolean; ph
   useEffect(() => {
     if (feedback?.focus && document.activeElement === document.body) feedbackRef.current?.focus({ preventScroll: true });
   }, [feedback]);
-  const total = selectedCartEstimate(selected, items, prices);
   const billItems = selectedCartBillItems(selected, items, prices);
+  const total = selectedCartEstimate(selected, billItems, {});
   const blocker = cartCheckoutBlock(selected, items.map((item) => ({ ...item, canCheckout: true })), prices, total)
     ?? orderSourceCapabilityIssue(billItems.map(({ personalizationPackage }) => personalizationPackage));
   const selectable = items.filter(({ draftId, inStock }) => prices[draftId]?.isValid || inStock !== false && (!prices[draftId] || prices[draftId]?.unavailable));
@@ -284,7 +284,7 @@ function LiveCart({ canSignIn = false, phonePreview }: { canSignIn?: boolean; ph
         {!items.length && ticket && <div className="mx-auto max-w-96">{ticket}</div>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && (<>
-        <CartSummary selected={selected} items={billItems} total={total} preview={phonePreview && !blocker} blocker={blocker} disabled={cartLocked || stale}
+        <CartSummary selected={selected} items={billItems} total={total} preview={phonePreview} blocker={blocker} disabled={cartLocked || stale} bagCount={items.length}
           savedEstimate={selected.some((id) => prices[id]?.unavailable)}
           checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}

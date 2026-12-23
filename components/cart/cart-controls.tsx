@@ -14,9 +14,9 @@ import { DesignCodeActions, useDesignCodeAction } from "./design-code-actions";
 
 type CartDestructiveAction = { label: string; title: string; description: string; run: () => void };
 
-function CartOptions({ label, disabled, duplicate, share, destructive, destructiveDisabled }: {
+function CartOptions({ label, disabled, duplicate, share, destructive, destructiveDisabled, removeLabel }: {
   label: string; disabled: boolean; duplicate?: () => void; share?: ReactNode; destructive?: CartDestructiveAction;
-  destructiveDisabled?: boolean;
+  destructiveDisabled?: boolean; removeLabel?: string;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
@@ -32,7 +32,7 @@ function CartOptions({ label, disabled, duplicate, share, destructive, destructi
   const itemClass = "min-h-11 cursor-pointer px-3 font-medium focus:bg-customer-disabled/55 focus:text-customer-ink";
 
   return <>
-    <DropdownMenu open={menu} onOpenChange={setMenu} modal={false}>
+    {(duplicate || share || destructive && !removeLabel) && <DropdownMenu open={menu} onOpenChange={setMenu} modal={false}>
       <DropdownMenuTrigger asChild>
         <Button ref={trigger} type="button" variant="customer-icon" size="customer-icon" aria-label={label} disabled={disabled}>
           <Ellipsis aria-hidden />
@@ -45,11 +45,11 @@ function CartOptions({ label, disabled, duplicate, share, destructive, destructi
           onSelect={duplicate}>Duplicate design</DropdownMenuItem>}
         {share && <DropdownMenuItem className={itemClass} disabled={disabled}
           onSelect={() => show("share")}>Share design</DropdownMenuItem>}
-        {destructive && <DropdownMenuItem variant="destructive" disabled={disabled || destructiveDisabled}
+        {destructive && !removeLabel && <DropdownMenuItem variant="destructive" disabled={disabled || destructiveDisabled}
           className={cn(itemClass, "data-[variant=destructive]:text-customer-error data-[variant=destructive]:focus:text-customer-error")}
           onSelect={() => show("destructive")}>{destructive.label}</DropdownMenuItem>}
       </DropdownMenuContent>
-    </DropdownMenu>
+    </DropdownMenu>}
     {share && <Dialog open={dialog === "share"} onOpenChange={(open) => { if (!open) setDialog(null); }}>
       <DialogContent appearance="luminous" onCloseAutoFocus={restore}>
         <DialogHeader>
@@ -59,8 +59,12 @@ function CartOptions({ label, disabled, duplicate, share, destructive, destructi
         <div className="grid min-w-0 gap-3">{share}</div>
       </DialogContent>
     </Dialog>}
-    {destructive && <AlertDialog open={dialog === "destructive"} onOpenChange={(open) => { if (!open) setDialog(null); }}>
-      <AlertDialogContent appearance="luminous" className="wrap-anywhere" onCloseAutoFocus={restore}>
+    {destructive && <AlertDialog open={dialog === "destructive"} onOpenChange={(open) => setDialog(open ? "destructive" : null)}>
+      {removeLabel && <AlertDialogTrigger asChild>
+        <Button type="button" variant="customer-danger-link" size="customer" className="px-2"
+          disabled={disabled || destructiveDisabled} aria-label={removeLabel}>Remove</Button>
+      </AlertDialogTrigger>}
+      <AlertDialogContent appearance="customer" className="wrap-anywhere" onCloseAutoFocus={removeLabel ? undefined : restore}>
         <AlertDialogHeader>
           <AlertDialogTitle>{destructive.title}</AlertDialogTitle>
           <AlertDialogDescription>{destructive.description}</AlertDialogDescription>
@@ -81,7 +85,7 @@ export function CartItemOptions({ scope, draftId, name, disabled, sharingDisable
   const shareLocked = disabled || Boolean(sharingDisabled);
   const previewLink = useDesignCodeAction({ scope, draftId, disabled: shareLocked, purpose: "PREVIEW_LINK" });
   const designCode = useDesignCodeAction({ scope, draftId, disabled: shareLocked });
-  return <CartOptions label={`Ring options for ${name}`} disabled={disabled} duplicate={duplicate}
+  return <CartOptions label={`Ring options for ${name}`} disabled={disabled} duplicate={duplicate} removeLabel={`Remove ${name}`}
     share={!sharingDisabled && <>
       <DesignCodeActions action={previewLink} />
       <DesignCodeActions action={designCode} />
@@ -103,23 +107,24 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
   const count = selected.length;
   const confirmedCount = confirmation.length;
   const selectionChanged = confirmedCount !== count || confirmation.some((id, index) => id !== selected[index]);
-  return <div className="flex flex-wrap items-center justify-between gap-x-2 border-b border-customer-border/40 pb-1">
+  return <div className="flex flex-wrap items-center justify-between gap-x-2 border-y border-customer-border/45 py-1">
     <label className="inline-flex min-h-11 items-center gap-2 rounded-md px-1 text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-customer-ink">
       <input type="checkbox" className="size-5 accent-customer-ink" disabled={locked || !selectable} checked={checked === true}
         ref={(input) => { if (input) input.indeterminate = checked === "mixed"; }}
         aria-checked={checked} onChange={toggleAll} />
       {checked === true ? "Deselect all" : "Select all"}
     </label>
-    <div className="ml-auto flex min-h-11 flex-wrap items-center justify-end gap-x-1">
+    <div className="ml-auto flex min-h-11 flex-wrap items-center justify-end gap-x-2">
       <p aria-live="polite" className="text-right text-xs whitespace-nowrap text-customer-muted sm:text-sm">{count} selected</p>
-      <div className="w-24 shrink-0 sm:w-28">
+      <div className="w-20 shrink-0 sm:w-32">
       <AlertDialog onOpenChange={(open) => { if (open) setConfirmation([...selected]); }}>
         <AlertDialogTrigger asChild>
           <Button type="button" variant="customer-danger-link" size="customer"
             aria-label={`Remove ${count} selected ${count === 1 ? "ring" : "rings"}`} disabled={locked || stale || count === 0 || count !== removableCount}
             className={cn("w-full gap-1 px-1 text-xs whitespace-nowrap sm:text-sm",
               !count && !removing && "invisible opacity-0")}>
-            <Trash2 aria-hidden className="size-3.5 shrink-0" /> <span>{removing ? "Removing…" : "Remove"}</span>
+            <Trash2 aria-hidden className="size-3.5 shrink-0" />
+            <span>{removing ? "Removing…" : <>Remove<span className="max-sm:hidden"> selected</span></>}</span>
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent appearance="customer">

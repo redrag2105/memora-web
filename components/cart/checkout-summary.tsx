@@ -56,7 +56,7 @@ export function CheckoutRingThumbnail({ design, materialName, className = "w-ful
     className={className} />;
 }
 
-export function checkoutBillItems(items: readonly CheckoutItem[], quote?: CartCheckoutQuote): FolioItem[] {
+export function checkoutBillItems(items: readonly (Omit<CheckoutItem, "estimatedPrice"> & { estimatedPrice: number | null })[], quote?: CartCheckoutQuote): FolioItem[] {
   return items.map((item) => {
     const services = [
       item.personalizationPackage === "NONE" ? "No engraving" : publicRingPackageNames[item.personalizationPackage],
@@ -69,7 +69,7 @@ export function checkoutBillItems(items: readonly CheckoutItem[], quote?: CartCh
       name: item.templateName,
       metadata: [...ringPhysicalDetails(item.materialName, item.targetSize, item.gemstoneCount ?? item.preview?.stones.length), ...services],
       quantity: 1,
-      amount: item.estimatedPrice > 0 || lines ? item.estimatedPrice : null,
+      amount: (item.estimatedPrice ?? 0) > 0 || lines ? item.estimatedPrice : null,
       lines: lines?.map(({ componentType, amount }, index) => ({ id: `${componentType}:${index}`, label: chargeLabels[componentType], amount })),
     };
   });

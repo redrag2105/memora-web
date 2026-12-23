@@ -1,5 +1,7 @@
 # MF01 API contract audit and gaps
 
+The P5 customer web has internal schemas for B05/B10–B12 and a disabled provider boundary. The Design Dossier and development simulations do not establish a live route, technical approval, quote, entitlement or receipt. [P5 backend handoff requirements](P5_BACKEND_HANDOFF_GAPS.md)
+
 ## M4A.1 geometry foundation
 
 The [geometry fixture](M4A_1_GEOMETRY.md) and [Original Studio integration](M4A_2_PRIVATE_ATELIER.md) provide local preview evidence. G01 still needs authoritative body roles, scale calibration and supported catalog configurations. G02 needs separate verified regions for Preset supplemental placements and Custom surfaces. G03 needs protected engraving geometry. G05 and G06 need authorized technical assessment, Manager quotation, exact acceptance and checkout eligibility. G07 needs the same owned shape-only generation and revision architecture for both Custom origins, with immutable source references for `FROM_PRESET`.

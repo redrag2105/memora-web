@@ -1,5 +1,7 @@
 # MF01 flow and state matrix
 
+P5 adds the Design Dossier to the existing Workbench and a development-only fixture for both Custom origins through simulated Complete. The table describes the authorized target. The fixture exercises that sequence without changing the active Preset or payment runtime. See the [Custom lifecycle and authority matrix](CUSTOM_QUOTATION_LIFECYCLE.md).
+
 Numbering follows the [MF01 LATEST 14-step tree](../../../mainflows/LATEST/README.md). Steps 03–07 apply the 21 December Studio amendment to B1–B5. Read the [business contract](BUSINESS_CONTRACT.md) for authority and [G01–G11](API_CONTRACT_GAPS.md#contract-matrix) for status and owners. The transitions below describe business meaning. They define wire enum strings only where stated.
 
 | Step and entry | Actor, precondition, intention and valid actions | Validation and state/output → next | Invalid transition and recovery | Existing Web mapping and target gate |

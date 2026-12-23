@@ -4,13 +4,16 @@ import type { AccountCartView } from "@/lib/catalog/account-cart";
 import type { CheckoutItem } from "./checkout-summary";
 import type { CartPrice } from "./use-cart-prices";
 
+export type CartBillItem = Omit<CheckoutItem, "estimatedPrice"> & { estimatedPrice: number | null };
+
 export function selectedCartBillItems(ids: readonly string[],
-  items: readonly (GuestCart["items"][number] | AccountCartView["cart"]["items"][number])[], prices: Record<string, CartPrice>): CheckoutItem[] {
+  items: readonly (GuestCart["items"][number] | AccountCartView["cart"]["items"][number])[], prices: Record<string, CartPrice>): CartBillItem[] {
   const byId = new Map(items.map((item) => [item.draftId, item]));
   return ids.flatMap((id) => {
     const item = byId.get(id);
     if (!item) return [];
-    const common = { ...item, estimatedPrice: displayedCartEstimate(item.estimatedPrice, prices[id]?.totalEstimatedPrice) ?? 0 };
+    const amount = displayedCartEstimate(item.estimatedPrice, prices[id]?.totalEstimatedPrice);
+    const common = { ...item, estimatedPrice: amount && amount > 0 ? amount : null };
     return "personalizationPackage" in item ? [{ ...common, personalizationPackage: item.personalizationPackage,
       memoryEnabled: item.memoryEnabled, gemstoneCount: item.gemstoneCount, hasMaintenance: item.hasMaintenance }]
       : [{ ...common, personalizationPackage: item.configuration?.personalizationPackage ?? "NONE",

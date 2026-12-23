@@ -1,0 +1,90 @@
+.page {
+  --cart-paper: var(--luminous-porcelain, #faf7ef);
+  --cart-dock-reserve: calc(6rem + env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 92% 10rem, #e9ddc877, transparent 46rem), var(--cart-paper);
+}
+.container {
+  width: min(100%, 88rem);
+  margin-inline: auto;
+  padding: 22px clamp(16px, 3.4vw, 44px) 56px;
+}
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 4px 24px;
+  padding-block: 12px 6px;
+}
+.header .title {
+  font: 500 clamp(2.25rem, 4vw, 3.375rem)/1.03 var(--font-serif);
+  letter-spacing: -.024em;
+}
+.layout, .sidebar, .receiptActions { display: grid; min-width: 0; gap: 16px; }
+.layout { gap: 24px; }
+.sidebar { align-self: start; }
+.receiptActions { width: 100%; gap: 8px; }
+.billLink { justify-self: start; padding-inline: 0; font-size: .75rem; }
+.checkoutAction { width: 100%; justify-content: space-between; min-width: 0; border-radius: 5px; }
+.dock { display: none; }
+
+.row {
+  display: grid;
+  grid-template-columns: 44px clamp(76px, 19vw, 88px) minmax(0, 1fr);
+  align-items: start;
+  gap: 6px 8px;
+  padding-block: 16px;
+  border-block-end: 1px solid color-mix(in srgb, var(--color-customer-border) 64%, transparent);
+}
+.row[data-selected] { background: linear-gradient(90deg, #c5a77814, #c5a77805 66%, transparent); }
+.thumbnail { grid-column: 2; grid-row: 1 / span 2; overflow: hidden; border-radius: 5px; }
+.details { grid-column: 3; min-width: 0; }
+.ringName { font: 500 clamp(1.3125rem, 2vw, 1.625rem)/1.1 var(--font-serif); overflow-wrap: anywhere; margin-block-end: 6px; }
+.itemPrice { grid-column: 3; min-width: 0; color: var(--color-customer-ink); }
+.itemPriceAmount { font-size: clamp(1.4375rem, 2.2vw, 1.75rem); line-height: 1.1; }
+.itemActions { grid-column: 2 / -1; min-width: 0; }
+.itemActions button, .itemActions a { max-width: 100%; }
+.transfer { margin-block-start: 12px; border: 1px solid #dfd6c4; border-radius: 5px; background: #f3eee4; }
+.transfer > summary { list-style: none; }
+.transfer > summary::-webkit-details-marker { display: none; }
+.transfer[open] > summary svg { rotate: 180deg; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .row { transition: background-color 200ms ease-out; }
+  .transfer > summary svg { transition: rotate 200ms ease-out; }
+}
+
+@media (min-width: 768px) {
+  .row { grid-template-columns: 44px 108px minmax(0, 1fr) auto; gap: 6px 14px; padding-block: 20px; }
+  .itemPrice { grid-column: 4; grid-row: 1 / span 2; align-self: center; text-align: end; }
+  .itemActions { grid-column: 3; }
+}
+@media (min-width: 960px) {
+  .layout[data-summary] { grid-template-columns: minmax(0, 1fr) clamp(21.875rem, 28vw, 22.8125rem); gap: clamp(32px, 3vw, 42px); }
+  .sidebar { position: sticky; top: 24px; }
+}
+@media (min-width: 960px) and (max-width: 1180px) {
+  .row { grid-template-columns: 44px 108px minmax(0, 1fr); gap-inline: 12px; }
+  .itemPrice { grid-column: 3; grid-row: auto; text-align: start; }
+}
+@media (min-width: 1280px) {
+  .row { grid-template-columns: 44px 116px minmax(0, 1fr) auto; gap-inline: 16px; }
+}
+@media (max-width: 959px) {
+  .page:has([data-cart-dock]) .container { padding-bottom: var(--cart-dock-reserve); }
+  .dock {
+    position: fixed; z-index: 20; inset: auto 0 0;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+    min-height: calc(4.75rem + env(safe-area-inset-bottom));
+    padding: 9px max(14px, env(safe-area-inset-right)) calc(9px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background: var(--cart-paper);
+    border-block-start: 1px solid var(--color-customer-border);
+    box-shadow: 0 -6px 18px #172c3b13;
+  }
+  .dock .checkoutAction { padding-inline: 14px; }
+  .dockTotals { min-width: 0; font-size: .9375rem; overflow-wrap: anywhere; }
+  .dockTotals p { color: var(--color-customer-muted); font-size: .75rem; line-height: 1.35; }
+  .dockTotals .dockAmount { font-size: clamp(1.25rem, 5vw, 1.5625rem); line-height: 1.1; }
+  .page:has(input:not([type="checkbox"]):focus, textarea:focus) .dock,
+  body:has([role="alertdialog"][data-state="open"], [role="dialog"][data-state="open"], [data-sonner-toast][data-visible="true"]) .dock { display: none; }
+}

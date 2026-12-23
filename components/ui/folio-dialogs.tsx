@@ -67,7 +67,9 @@ export function FolioBillDialog({ trigger, title, document, ...products }: Omit<
   trigger: ReactElement; title: string; document: ComponentProps<typeof FolioBillTotals>["document"];
 }) {
   const issued = document.kind === "issued-receipt" ? document : undefined;
-  const description = document.kind === "checkout-preview" ? "Development pricing preview. These amounts do not create a real charge."
+  const description = document.kind === "checkout-preview" || document.kind === "cart-estimate" && document.preview
+    ? "Development pricing preview. These amounts do not create a real charge."
+    : document.kind === "cart-estimate" ? "Estimated merchandise prices. Delivery is calculated at checkout."
     : issued ? "Record of your confirmed payment."
     : "Review the items and amounts recorded for this document.";
   return <OperationalDialog title={title} description={description}

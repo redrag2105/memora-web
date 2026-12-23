@@ -28,7 +28,7 @@
 .sheet button:focus-visible { outline: 2px solid var(--luminous-ocean); outline-offset: 2px; }
 
 @media (max-width: 540px) {
-  .sheet { width: calc(100vw - 1.75rem); max-height: min(var(--radix-popover-content-available-height), 30svh); }
+  .sheet { width: calc(100vw - 2rem); max-height: min(var(--radix-popover-content-available-height), 44svh); }
   .heading { position: sticky; z-index: 1; inset-block-start: -.95rem; background: var(--luminous-porcelain); }
   .options > button { min-height: 2.75rem; }
 }

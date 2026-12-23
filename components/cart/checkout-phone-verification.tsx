@@ -97,7 +97,10 @@ export function useCheckoutPhoneVerification(value: string, checkoutTicket?: str
   };
 }
 
-export function CheckoutPhoneCode({ id, phone }: { id: string; phone: ReturnType<typeof useCheckoutPhoneVerification> }) {
+type PhoneCodeControls = Pick<ReturnType<typeof useCheckoutPhoneVerification>,
+  "session" | "verified" | "code" | "expired" | "message" | "setInput" | "confirm" | "action" | "resendIn" | "send">;
+
+export function CheckoutPhoneCode({ id, phone }: { id: string; phone: PhoneCodeControls }) {
   const codeInput = useRef<HTMLInputElement>(null);
   const session = phone.session?.state === "challenge" ? phone.session : undefined;
   useEffect(() => {

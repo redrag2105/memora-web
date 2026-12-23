@@ -12,6 +12,7 @@ type Quote = {
 };
 
 export type FolioDocument =
+  | { kind: "cart-estimate"; merchandise: number | null; preview?: CheckoutPreviewPricing }
   | ({ kind: "checkout-estimate" } & Estimate)
   | { kind: "checkout-preview"; pricing: CheckoutPreviewPricing; pickup: boolean }
   | ({ kind: "reviewed-quote" } & Quote)
@@ -25,6 +26,17 @@ type TotalLine = FolioLine & { emphasis?: boolean; priceStyle?: "deposit" | "dis
 
 export function folioDocumentRows(document: FolioDocument): readonly TotalLine[] {
   switch (document.kind) {
+    case "cart-estimate": {
+      const { merchandise, preview } = document;
+      return [
+        ...(preview?.campaignDiscount ? [
+          { id: "subtotal", label: "Merchandise subtotal", amount: preview.merchandiseSubtotal },
+          { id: "campaign", label: "Lunar New Year discount", amount: -preview.campaignDiscount, priceStyle: "discount" as const },
+        ] : []),
+        { id: "total", label: "Estimated merchandise total", amount: merchandise, emphasis: true, priceStyle: "total" },
+        ...(preview ? [{ id: "deposit", label: "Estimated first deposit", amount: preview.firstDeposit }] : []),
+      ];
+    }
     case "checkout-estimate":
       return [...(document.lines ?? []), { id: "total", label: document.saved ? "Saved estimate" : "Estimated total", amount: document.estimatedTotal, emphasis: true }];
     case "checkout-preview": {

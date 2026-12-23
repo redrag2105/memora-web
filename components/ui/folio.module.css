@@ -82,6 +82,28 @@
 .paper[data-compact] { gap: 10px; }
 .paper[data-compact] .billHeader { gap: 5px; }
 .paper[data-compact] .totals { gap: 5px; }
+.paper[data-presentation="cart"] {
+  --folio-border: #cbbca6;
+  gap: 14px; padding: clamp(18px, 2vw, 26px);
+  border-block-start: 2px solid #b79464;
+  box-shadow: 0 8px 26px #473a2514;
+}
+.paper[data-presentation="cart"] .billHeader { gap: 3px; }
+.paper[data-presentation="cart"] .billTitle { font-family: var(--font-serif); }
+.paper[data-presentation="cart"] .totals { gap: 9px; }
+.paper[data-presentation="cart"] .line[data-emphasis] { display: grid; gap: 3px; }
+.paper[data-presentation="cart"] .line[data-emphasis] dd { margin-inline-start: 0; }
+.paper[data-presentation="cart"] .line[data-emphasis] .money { font-size: clamp(1.95rem, 3vw, 2.5rem); }
+.thumbnailPreview { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.thumbnailPreview > button { margin-inline-start: auto; }
+.thumbnailStrip {
+  display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none;
+}
+.thumbnailStrip li {
+  display: grid; place-items: center; width: clamp(36px, 4vw, 42px); aspect-ratio: 1;
+  overflow: hidden; border-radius: 4px; background: var(--folio-sidebar); font-variant-numeric: tabular-nums;
+}
+.thumbnailStrip [data-overflow] { min-width: 24px; width: auto; padding-inline: 3px; aspect-ratio: auto; }
 [data-checkout-workspace] .paper[data-compact] {
   --folio-border: #bdb19e;
   box-shadow: 0 4px 14px #473a2512;

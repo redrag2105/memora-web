@@ -8,8 +8,6 @@ import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { DesignCodePreview } from "./design-code-preview";
 
-const disclosureMotion = "min-w-0 motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-out";
-
 export function DesignCodeTicket(props: Parameters<typeof DesignCodePreview>[0]) {
   const [open, setOpen] = useState(false);
   const content = useId();
@@ -35,7 +33,7 @@ export function DesignCodeTicket(props: Parameters<typeof DesignCodePreview>[0])
         </button>
         <DesignCodeInfo />
       </div>
-      <div ref={body} id={content} inert={!open} className={cn(disclosureMotion, "border-b border-customer-border/35", open ? "opacity-100" : "opacity-0")}>
+      <div ref={body} id={content} hidden={!open} className="min-w-0 border-b border-customer-border/35 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200">
         <div className="min-h-0 overflow-hidden">
           <div className="mx-3.5 border-t border-dashed border-customer-border/45 py-3.5 [&_:focus]:scroll-mt-24">
             <DesignCodePreview {...props} />

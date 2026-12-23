@@ -10,7 +10,7 @@ import { emptyAtelierBrief } from "@/lib/catalog/atelier-brief";
 import { recoverLegacyCreative, removeAtelierReference, setAtelierPreference, type AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
 import { deleteAtelierReference } from "@/lib/catalog/atelier-reference-storage";
 import { hasOriginalDesignWork, originalDesignWorkKey, originalDraftSnapshotKey, readOriginalDesign, saveOriginalDesign, untitledOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
-import { confirmShapeReview, emptyShapeConfiguration, initialShapeSession, originalStudioSteps, queueShape, recoverShapeSession, selectOriginalShape, settleShape, shapeAttemptLimit, shapeGeometry, updateOriginalShapeConfiguration, type OriginalStudioStep, type ShapeAttempt, type ShapeConfigurationEdit } from "@/lib/catalog/original-shape-session";
+import { confirmShapeReview, emptyShapeConfiguration, initialShapeSession, originalStudioSteps, queueShape, recoverShapeSession, selectOriginalShape, settleShape, shapeAttemptLimit, shapeGeometry, updateOriginalShapeConfiguration, type OriginalStudioStep, type ShapeAttempt, type ShapeConfiguration, type ShapeConfigurationEdit } from "@/lib/catalog/original-shape-session";
 import { isSafeShapeDirection } from "@/lib/catalog/shape-guide";
 import { originalShapeGuidance } from "@/lib/catalog/original-shape-guidance";
 import { checkGenerationReferences, checkShapeAvailability, fixtureGenerationProvider, meshyGenerationProvider, ShapeReferenceError } from "@/lib/catalog/shape-generation-client";
@@ -22,7 +22,7 @@ import { OriginalDesignLoading } from "./atelier-creative";
 import { AtelierConversation } from "./atelier-conversation";
 import { AtelierAttachmentPreview } from "./atelier-attachments";
 import { DesignGuideMessage, FloatingDialogue, ShapeBriefSummary, shapeDialogueQuestion } from "./studio-shape-dialogue";
-import { AtelierArtifactImage, originalConfigurationProgress, SculpturalWorkbench, type OriginalPlacementProgress, type PendingSurfaceEdit } from "./private-shape-workbench";
+import { AtelierArtifactImage, originalConfigurationProgress, SculpturalWorkbench, type ConfigurationCommit, type OriginalPlacementProgress, type PendingSurfaceEdit } from "./private-shape-workbench";
 import { StudioProgress } from "./editorial/studio-navigation";
 import { StudioOwnerContext } from "./use-studio-owner";
 import { StudioLeaveDialog } from "./editorial/studio-save";
@@ -58,7 +58,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const fixturesEnabled = generationMode === "fixture";
   const [leave, setLeave] = useState<LeaveIntent>();
   const [surfacePending, setSurfacePending] = useState(false);
-  const [surfaceDecision, setSurfaceDecision] = useState<{ action: AfterSurfaceEdit; canApply: boolean }>();
+  const [surfaceDecision, setSurfaceDecision] = useState<{ action: AfterSurfaceEdit; canApply: boolean; rejected?: boolean }>();
   const [surfaceContinuation, setSurfaceContinuation] = useState<AfterSurfaceEdit>();
   const pendingSurfaceRef = useRef<PendingSurfaceEdit>(undefined);
   const registerPendingSurface = useCallback((edit?: PendingSurfaceEdit) => {
@@ -751,6 +751,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
           intentions={session.intentions?.[workbenchEntry.id]}
           update={changeConfiguration}
           onPendingEdit={registerPendingSurface}
+          guardSurfaceChange={(run) => requestSurfaceAction({ kind: "continue", run })}
           step={configurationStep}
           onStep={selectJourneyStep}
           onPlacementProgress={setPlacementProgress}
@@ -845,6 +846,9 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
         <DialogDescription>{surfaceDecision?.canApply
           ? "Apply the current edit to this revision, discard it, or stay here."
           : "Finish the edit here to apply it, or discard it and continue."}</DialogDescription>
+        {surfaceDecision?.rejected && <p role="alert" className={styles.errorText}>
+          This edit could not be saved. Stay to review the current placement and draft.
+        </p>}
         <div className={styles.quietActions}>
           <Button type="button" variant="customer-secondary" size="customer" onClick={() => setSurfaceDecision(undefined)}>Stay</Button>
           <Button type="button" variant="customer-secondary" size="customer" onClick={() => finishSurfaceDecision(false)}>Discard changes</Button>
@@ -862,20 +866,30 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
       }} restoreFocus={() => lastFocus.current?.focus({ preventScroll: true })} />
   </main>;
 
-  function changeConfiguration(edit: ShapeConfigurationEdit) {
-    if (!viewed || viewed !== selected || mode !== "configure") return;
-    setDraft((current) => {
-      const existing = current.shapeSession ?? initialShapeSession;
-      const updated = updateOriginalShapeConfiguration(existing, viewed.id, edit);
-      return updated === existing ? current : { ...current, shapeSession: updated };
-    });
+  function changeConfiguration(edit: ShapeConfigurationEdit, expected?: ShapeConfiguration): ConfigurationCommit {
+    if (!viewed || viewed !== selected || mode !== "configure") return "rejected";
+    const current = session.configurations[viewed.id] ?? emptyShapeConfiguration;
+    if (expected && current !== expected) return "rejected";
+    const proposed = edit(current);
+    if (proposed === current || JSON.stringify(proposed) === JSON.stringify(current)) return "unchanged";
+    const updated = updateOriginalShapeConfiguration(session, viewed.id, () => proposed);
+    if (updated === session) return "rejected";
+    const snapshot = { ...draft, shapeSession: updated };
+    if (!save(snapshot)) return "rejected";
+    setDraft(snapshot);
+    return "committed";
   }
 
   function finishSurfaceDecision(apply: boolean) {
     const edit = pendingSurfaceRef.current;
-    const resolve = apply ? edit?.apply : edit?.discard;
-    if (!resolve || !surfaceDecision) return;
-    resolve();
+    if (!edit || !surfaceDecision) return;
+    if (apply) {
+      const outcome = edit.apply?.();
+      if (!outcome || outcome === "rejected") {
+        setSurfaceDecision({ ...surfaceDecision, rejected: true });
+        return;
+      }
+    } else edit.discard();
     setSurfaceDecision(undefined);
     setSurfaceContinuation(surfaceDecision.action);
   }

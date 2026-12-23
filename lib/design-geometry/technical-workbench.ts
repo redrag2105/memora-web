@@ -60,8 +60,9 @@ export function permitsTechnicalAction(assignment: unknown, principalId: string,
 export const technicalMeasurementSchema = z.discriminatedUnion("basis", [
   z.strictObject({ basis: z.enum(["inferred", "estimated", "user-entered"]), value: z.number().positive(), unit: z.enum(["model", "mm"]),
     method: binding }),
-  z.strictObject({ basis: z.literal("verified"), value: z.number().positive(), unit: z.literal("mm"), calibration: physicalScaleSchema,
-    measurementRef: binding }),
+  z.strictObject({ basis: z.literal("verified"), value: z.number().positive(), unit: z.literal("mm"),
+    calibration: physicalScaleSchema.extend({ method: binding, assignmentId: binding, authorityRef: binding }),
+    measurementRef: binding, method: binding, assignmentId: binding, authorityRef: binding }),
 ]);
 const findings = z.strictObject({
   reportRef: binding,
@@ -70,7 +71,8 @@ const findings = z.strictObject({
   frame: z.strictObject({ origin: vectorSchema, axis: vectorSchema, top: vectorSchema.optional(), basis: z.enum(["inferred", "authorized"]) }).optional(),
 });
 const derivedGeometrySchema = z.strictObject({
-  scope: technicalScopeSchema, output: geometryRevisionSchema, operation: technicalOperationSchema, evidence: findings,
+  scope: technicalScopeSchema, output: geometryRevisionSchema, operation: technicalOperationSchema,
+  sourceEvidence: findings.optional(), outputEvidence: findings.optional(),
   provenance: z.strictObject({ engine: z.literal("blender"), version: binding, operatorRef: binding, artifactRef: binding }),
   validation: z.literal("needs-revalidation"),
 }).refine(({ scope, output, operation }) => output.designId === scope.revision.designId &&
@@ -91,13 +93,16 @@ export const technicalJobSchema = z.discriminatedUnion("state", [
 ]).refine((job) => {
   if (job.state === "inspected") return !isGeometryMutation(job.operation) && verifiedMeasurementsMatch(job.findings, job.scope);
   if (job.state === "derived") return sameTechnicalScope(job.scope, job.derived.scope) &&
-    JSON.stringify(job.operation) === JSON.stringify(job.derived.operation) && verifiedMeasurementsMatch(job.derived.evidence, job.derived.scope);
+    JSON.stringify(job.operation) === JSON.stringify(job.derived.operation) &&
+    verifiedMeasurementsMatch(job.derived.sourceEvidence, job.derived.scope) &&
+    verifiedMeasurementsMatch(job.derived.outputEvidence, { ...job.derived.scope, revision: job.derived.output });
   return true;
 });
 
-function verifiedMeasurementsMatch(assessment: z.infer<typeof findings>, source: TechnicalScope) {
-  return Object.values(assessment.dimensions).every((measurement) =>
-    measurement?.basis !== "verified" || sameGeometry(measurement.calibration.revision, source.revision));
+function verifiedMeasurementsMatch(assessment: z.infer<typeof findings> | undefined, scope: TechnicalScope) {
+  return !assessment || Object.values(assessment.dimensions).every((measurement) =>
+    measurement?.basis !== "verified" || sameGeometry(measurement.calibration.revision, scope.revision) &&
+      measurement.assignmentId === scope.assignmentId && measurement.calibration.assignmentId === scope.assignmentId);
 }
 
 /** Return to an immutable parent for inspection, with both scopes granted by the server. */

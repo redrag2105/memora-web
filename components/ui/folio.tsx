@@ -31,16 +31,19 @@ export function FolioSection({ title, children }: { title: string; children: Rea
   return <section className={styles.section}><h2>{title}</h2>{children}</section>;
 }
 
-export function FolioPaper({ children, compact }: { children: ReactNode; compact?: boolean }) {
-  return <div className={cn(styles.theme, styles.paper)} data-compact={compact ? "" : undefined}>{children}</div>;
+export function FolioPaper({ children, compact, presentation }: { children: ReactNode; compact?: boolean; presentation?: "cart" }) {
+  return <div className={cn(styles.theme, styles.paper)} data-compact={compact ? "" : undefined} data-presentation={presentation}>{children}</div>;
 }
 
-export function FolioBillHeader({ title, count, reference }: { title?: string; count?: number; reference?: string }) {
+export function FolioBillHeader({ title, count, reference, presentation, bagCount }: {
+  title?: string; count?: number; reference?: string; presentation?: "cart"; bagCount?: number;
+}) {
   return <header className={styles.billHeader}>
-    <MemoraBrandLogo size="sm" variant="ocean" />
+    {presentation !== "cart" && <MemoraBrandLogo size="sm" variant="ocean" />}
     {title && <h2 className={styles.billTitle}>{title}</h2>}
     {(count !== undefined || reference) && <div className={styles.metadata}>
-      {count !== undefined && <span>{count} {count === 1 ? "piece" : "pieces"}</span>}
+      {count !== undefined && <span>{presentation === "cart" ? `${count} of ${bagCount ?? count} rings selected`
+        : `${count} ${count === 1 ? "piece" : "pieces"}`}</span>}
       {reference && <span>Reference {reference}</span>}
     </div>}
   </header>;
@@ -102,18 +105,29 @@ export function FolioBillItems({ items, thumbnail, itemDetail, compact = false, 
   </div>;
 }
 
-export function FolioBill({ title, document, compact = false, productDisclosure, actions, ...products }: BillProducts & {
+export function FolioBill({ title, document, compact = false, productDisclosure, actions, presentation, previewAction, bagCount, ...products }: BillProducts & {
   title?: string; document: FolioDocument; compact?: boolean; actions?: ReactNode; productDisclosure?: ProductDisclosure;
+  presentation?: "cart"; previewAction?: ReactNode; bagCount?: number;
 }) {
   const { items } = products;
   const reference = document.kind === "issued-invoice" ? document.invoiceReference
     : document.kind === "issued-receipt" ? document.receiptReference
       : "orderReference" in document ? document.orderReference : undefined;
-  return <FolioPaper compact={compact}>
-    <FolioBillHeader title={title} count={items.length ? items.reduce((total, item) => total + item.quantity, 0) : undefined} reference={reference} />
-    {document.kind === "checkout-preview" && <p className={styles.metadata}>Development pricing preview</p>}
-    <FolioBillItems {...products} compact={compact} productDisclosure={productDisclosure} />
-    <FolioBillTotals document={document} live={compact} />
+  const cart = presentation === "cart";
+  const visible = cart ? items.slice(0, 4) : [];
+  return <FolioPaper compact={compact} presentation={presentation}>
+    <FolioBillHeader title={title} count={items.length || cart ? items.reduce((total, item) => total + item.quantity, 0) : undefined}
+      reference={reference} presentation={presentation} bagCount={bagCount} />
+    {(document.kind === "checkout-preview" || document.kind === "cart-estimate" && document.preview) &&
+      <p className={styles.metadata}>Development pricing preview</p>}
+    {cart ? visible.length > 0 && <div className={styles.thumbnailPreview}>
+      <ul className={styles.thumbnailStrip} aria-label="Selected rings">
+        {visible.map((item) => <li key={item.id} title={item.name} aria-label={item.name}>{products.thumbnail?.(item)}</li>)}
+        {items.length > visible.length && <li data-overflow="" aria-label={`${items.length - visible.length} more rings`}>+{items.length - visible.length}</li>}
+      </ul>
+      {previewAction}
+    </div> : <FolioBillItems {...products} compact={compact} productDisclosure={productDisclosure} />}
+    {(!cart || items.length > 0) && <FolioBillTotals document={document} live={compact} />}
     {actions && <div className={styles.actions}>{actions}</div>}
   </FolioPaper>;
 }

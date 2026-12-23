@@ -1,5 +1,9 @@
 # Memora web handoff
 
+## Atelier Folio C2 · Shopping bag
+
+Cart follows Concept A from `MEMORA_Cart_Concepts.html`. The bag pairs configured product imagery with a shared Folio summary and shows the same checkout action and merchandise estimate in the mobile bar. Guest transfer and Design Code collapse in place, and item and bulk removal retain confirmation. Browser QA covered 11 viewport sizes with synthetic fixtures, including desktop and mobile checks on the isolated production build. Price eligibility, the 24-draft transport bound and the live capability gate remain with C1. [C2 implementation and verification](redesign/ATELIER_FOLIO_C2.md)
+
 ## Atelier Folio C1 · Cart and multi-item orders
 
 The approved order target supports multiple eligible drafts in one order. Cart now shares Folio bills and preview pricing with Checkout and preserves the exact selection through the bounded checkout link, authentication and Cart editing. The web accepts up to 24 drafts per request. The current Gateway and Commerce still reject larger orders, so live review and placement remain gated. Studio keeps its pair-specific draft and source rules. [C1 implementation and verification](redesign/ATELIER_FOLIO_C1.md)
@@ -9,6 +13,8 @@ The approved order target supports multiple eligible drafts in one order. Cart n
 Buy Now, Cart and Studio converge on the Folio frame in `/checkout`. The masthead and compact receipt each center the MEMORA logo. The three steps use equal-width columns. Name and email share the first desktop row, with phone and its verification controls below. The compact receipt uses a stronger outline and a soft shadow. The compact receipt and full bill share one pricing presentation. While the preview delivery fee is unknown, both show the net merchandise estimate and 50% merchandise-only deposit. Review groups contact, receiving and the payment schedule above the responsive action dock. Complete pairs the configured pieces with payment details where authorized imagery is available. The receipt action requires a matching issued document. Actual checkout continues to use the verified quote and PayOS terms. Live backend acceptance and rollout remain open. [AF2 refinement verification](redesign/ATELIER_FOLIO_AF2_REFINEMENT.md)
 
 ## MF01 · Studio Capability Parity
+
+P5 adds Design Dossier Review in Original Studio, a shared Custom quotation contract, a disabled production adapter and a development-only both-origin Direct Checkout fixture. The target deposit is half of confirmed net merchandise and excludes delivery. Production submission, assessment, quote, checkout and deposit require exact authorized backend contracts. [P4 closure](mf01/MNK_P4_CLOSURE.md) · [P5 verification](mf01/MNK_P5_VERIFICATION.md)
 
 Original Studio uses revision-scoped gemstone and signature transactions, pending-edit protection, shared Undo, private inscription recovery and an Atelier Lens for temporary appearance, lighting and camera controls. The technical fixture uses the same renderer and procedural models. B03/B09/B10 gate authorized calibration, Blender operations and export. [Gemstone hardening](mf01/MNK_P2_1_HARDENING.md) · [Signature hardening](mf01/MNK_P3_HARDENING.md) · [Atelier Lens verification](mf01/MNK_P4_VERIFICATION.md)
 
