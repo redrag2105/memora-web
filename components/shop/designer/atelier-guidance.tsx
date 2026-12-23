@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Check, Diamond, Fingerprint, Heart, Moon, Ruler, Shapes, Sparkles, Sprout } from "lucide-react";
+import { Check, Diamond, Fingerprint, Heart, Moon, Ruler, Shapes, Sprout } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { atelierQuestions, preferenceKeys, preferenceNote, type readAtelierGuidance } from "@/lib/catalog/atelier-guidance";
 import type { AtelierCreativeState, AtelierPreference, AtelierPreferenceKey } from "@/lib/catalog/atelier-creative-state";
 import styles from "./ivory-atelier.module.css";
 
 const steps = ["Idea", "Direction", "Details", "Brief"] as const;
-const symbols = { motif: Shapes, style: Sparkles, material: Diamond, stone: Diamond, size: Ruler,
-  engraving: Fingerprint, memory: Heart, finish: Sparkles };
-const discoverySymbols = [Moon, Sparkles, Heart, Sprout, Shapes];
+const symbols = { motif: Shapes, style: undefined, material: Diamond, stone: Diamond, size: Ruler,
+  engraving: Fingerprint, memory: Heart, finish: undefined };
+const discoverySymbols = [Moon, undefined, Heart, Sprout, Shapes];
 
 export function folioPreferences(creative: AtelierCreativeState, legacy: Partial<Record<AtelierPreferenceKey, string>> = {}, includeOpen = false) {
   return preferenceKeys.flatMap((key) => {
@@ -56,7 +56,7 @@ export function GuidedQuestion({ questionKey, demo, answer, onDraft, onAnswer, e
       {options.map((value, index) => {
         const Symbol = exploration ? discoverySymbols[index] : Icon;
         return <button type="button" key={value} onClick={() => onAnswer(questionKey, { status: "confirmed", value })}>
-          <span className={styles.directionIcon} data-tone={index % 3}><Symbol size={20} strokeWidth={1.45} aria-hidden /></span>
+          {Symbol && <span className={styles.directionIcon} data-tone={index % 3}><Symbol size={20} strokeWidth={1.45} aria-hidden /></span>}
           <span>{value}</span>
         </button>;
       })}
@@ -93,7 +93,7 @@ export function AtelierNextStep({ guidance, demo, drafts, onDraft, onAnswer, onR
     <blockquote className="border-l-2 border-(--luminous-solid-gold) pl-3 text-sm wrap-anywhere">{guidance.outsidePreset[0]?.text}</blockquote>
     <div className={styles.guideActions}>
       <Button type="button" size="customer" variant="customer-secondary" onClick={onRetain}>Keep refining this preset</Button>
-      {onNewDesign && <Button type="button" size="customer" variant="sculptural-studio" onClick={onNewDesign}>Start an original design <ArrowRight size={15} aria-hidden /></Button>}
+      {onNewDesign && <Button type="button" size="customer" variant="sculptural-studio" onClick={onNewDesign}>Start an original design</Button>}
     </div>
   </section>;
   if (guidance.question) return <GuidedQuestion key={guidance.question} questionKey={guidance.question} onAnswer={onAnswer} demo={demo}

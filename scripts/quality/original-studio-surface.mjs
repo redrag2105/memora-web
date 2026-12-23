@@ -3,7 +3,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 
 const base = process.env.MEMORA_STUDIO_QA_URL ?? "http://localhost:5176";
-const output = process.env.MEMORA_STUDIO_QA_REDUCE_MOTION === "1" ? "coverage/mnk-p6-1/reduced" : "coverage/mnk-p6-1/normal";
+const providerSurface = process.env.MEMORA_STUDIO_QA_PROVIDER_SURFACE === "1";
+const output = providerSurface ? "coverage/mnk-p6-2/provider-surface"
+  : process.env.MEMORA_STUDIO_QA_REDUCE_MOTION === "1" ? "coverage/mnk-p6-2/reduced" : "coverage/mnk-p6-2/normal";
 const account = "original-studio-surface-qa";
 const owner = "account-" + createHash("sha256").update("memora-studio-draft-v1:" + account).digest("hex");
 const id = randomUUID();
@@ -18,22 +20,32 @@ const browser = await chromium.launch({ channel: process.env.MEMORA_STUDIO_QA_BR
   args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true, reducedMotion: report.reducedMotion,
   recordVideo: { dir: output, size: { width: 1000, height: 650 } } });
-await context.route("**/api/**", (request) => new URL(request.request().url()).pathname === "/api/account/session"
-  ? request.fulfill({ json: { state: "signed-in", account: { id: account, email: "qa@example.invalid", fullName: "QA" } } })
-  : request.fulfill({ status: 403 }));
-await context.addInitScript(({ owner, id, key, revision, alternateRevision }) => {
+await context.route("**/api/**", async (request) => {
+  const url = new URL(request.request().url());
+  if (url.pathname === "/api/account/session") return request.fulfill({ json: {
+    state: "signed-in", account: { id: account, email: "qa@example.invalid", fullName: "QA" },
+  } });
+  if (providerSurface && url.pathname === `/api/studio/generation/${id}/${revision}` && url.searchParams.get("artifact") === "1") {
+    const response = await context.request.get(`${base}/qa/geometry/model/band`, { timeout: 100_000 });
+    return request.fulfill({ response });
+  }
+  return request.fulfill({ status: 403 });
+});
+await context.addInitScript(({ owner, id, key, revision, alternateRevision, providerSurface }) => {
   if (localStorage.getItem(key)) return;
   localStorage.setItem(key, JSON.stringify({ version: 1, origin: "CREATE_FROM_SCRATCH", owner, id, updatedAt: Date.now(),
     draft: { title: "Atelier surface study", profile: "", gemstone: "", material: "", brief: { prompt: "" },
       shapeSession: { attempts: [{ id: revision, designId: id, prompt: "A softly tapered band.", referenceIds: [], status: "succeeded",
-        artifact: { kind: "fixture-glb", fixture: "band" } },
+        ...(providerSurface ? { engine: "meshy", artifact: { kind: "generated-glb", assetId: revision, version: 1, meshCount: 1 } }
+          : { artifact: { kind: "fixture-glb", fixture: "band" } }) },
         { id: alternateRevision, designId: id, parentId: revision, prompt: "A sculptural crown with softly tapered shoulders.",
           referenceIds: [], status: "succeeded", artifact: { kind: "fixture-glb", fixture: "sculptural" } }], selectedId: revision,
-      configurationCursor: { revisionId: revision, step: "gemstone" }, configurations: { [revision]: { placements: [] } } } } }));
-}, { owner, id, key, revision, alternateRevision });
+      configurationCursor: { revisionId: revision, step: providerSurface ? "package" : "gemstone" }, configurations: { [revision]: { placements: [] } } } } }));
+}, { owner, id, key, revision, alternateRevision, providerSurface });
 
 const page = await context.newPage();
 page.setDefaultTimeout(25_000);
+page.setDefaultNavigationTimeout(150_000);
 let artifactFailureInjected = false;
 page.on("pageerror", (error) => {
   const simulated = artifactFailureInjected && error.message.includes("Could not load /qa/geometry/model/sculptural:") &&
@@ -58,8 +70,30 @@ const capture = async (name) => {
   report.screenshots.push(path);
 };
 
-try {
-  await page.goto(base + route, { waitUntil: "domcontentloaded", timeout: 100_000 });
+async function verifyProviderSurface() {
+  await expect(button("Set up Text engraving")).toBeVisible({ timeout: 100_000 });
+  await expect(button("On Hand")).toBeDisabled();
+  await expect(button("On Model")).toBeDisabled();
+  await expect(page.getByText("Try-on needs fitting calibration for this shape.")).toBeVisible();
+  await button("Set up Text engraving").click();
+  await expect(panel.getByText("This shape has no supported engraving preview area.")).toBeVisible();
+  await expect(button("Outer band")).toHaveCount(0);
+  await expect(button("Inner band")).toHaveCount(0);
+  await expect(button("Side edge")).toHaveCount(0);
+  await expect(panel.getByRole("slider", { name: "Engraving width" })).toHaveCount(0);
+  await expect(button("Place engraving")).toHaveCount(0);
+  await capture("provider-surface-1440");
+  await button("Cancel edits").click();
+  await button("Set up Fingerprint").click();
+  await button("Save service preference").click();
+  await expect(button("Set up Fingerprint")).toHaveAttribute("data-selected");
+  expect((await saved()).engravingPlacements).toBeUndefined();
+  expect(generationWrites).toBe(0);
+  expect(report.errors).toEqual([]);
+  report.checks.push("Uncalibrated provider route with intercepted fixture GLB suppresses unsupported placement and fitted previews while allowing a service preference");
+}
+
+async function verifyStudio() {
   await expect(button("Place a stone")).toBeEnabled({ timeout: 100_000 });
   await expect(page.locator("[data-storefront-navbar], [data-storefront-footer]")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Studio entry" })).toHaveCount(1);
@@ -100,6 +134,8 @@ try {
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Apply changes" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Stay" }).click();
+  await expect(dialog).toBeHidden();
+  await sizeField.click();
   await sizeField.press("Enter");
   await expect(panel.getByRole("alert")).toContainText("Enter a size shown");
   await sizeField.press("Escape");
@@ -155,17 +191,19 @@ try {
   await expect(button("Set up Fingerprint")).not.toHaveAttribute("data-selected");
   await button("Set up SoundWave").click();
   await capture("soundwave-1440");
-  await expect(page.getByRole("radio", { name: "Leave timing open" })).toBeChecked();
   await button("Save service preference").click();
-  await expect(button("Set up SoundWave")).toContainText("Recording plan needed");
+  await expect(button("Set up SoundWave")).toContainText("Recording plan pending");
   expect((await saved()).soundwaveSourcePlan).toBeUndefined();
-  await button("Set up SoundWave").click();
+  await button("Recording timing").click();
+  await expect(page.getByRole("radio", { name: "Decide later" })).toBeChecked();
   await page.getByRole("radio", { name: "Provide recording after deposit" }).check();
+  await capture("soundwave-recording-plan-1440");
   await jump("Review").click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Apply changes" }).click();
   await expect.poll(async () => (await saved()).soundwaveSourcePlan).toBe("after-deposit");
-  await expect(panel.getByText("Recording planned after deposit")).toBeVisible();
+  await expect(button("Save design draft")).toBeVisible();
+  await expect(panel.getByText(/Recording after deposit/)).toBeVisible();
   await jump("Personalization").click();
   await button("Undo engraving change").click();
   await expect.poll(async () => (await saved()).soundwaveSourcePlan).toBeUndefined();
@@ -179,7 +217,8 @@ try {
   await text.fill("ấ".repeat(19));
   await expect(panel.getByText("19 / 18 characters")).toBeVisible();
   await expect(button("Place engraving")).toBeDisabled();
-  await text.fill("Thương\nmãi nhé");
+  await text.fill("Thương\nmãi nhé".normalize("NFD"));
+  await expect(panel.getByText("Full lettering preview")).toBeVisible();
   await button("Outer band").click();
   await capture("signature-text-1440");
   await button("Place engraving").click();
@@ -188,19 +227,22 @@ try {
   await button("Resume placement").click();
   await button("Adjust viewing angle").click();
   await button("Resume placement").click();
-  await button("Place in a clear spot").click();
+  await button("Place in a clear spot").evaluate((element) => { element.click(); element.click(); });
   await expect.poll(async () => Object.values((await saved()).privateEngravingText ?? {})).toEqual(["Thương\nmãi nhé"]);
   expect((await saved()).engravingPlacements[0]).not.toHaveProperty("previewText");
   await expect(button("Edit Text engraving")).toBeFocused();
   for (const service of ["Fingerprint", "SoundWave"]) {
     await button(`Set up ${service}`).focus();
     await page.keyboard.press("Enter");
-    if (service === "SoundWave") await page.getByRole("radio", { name: "Provide recording after deposit" }).check();
     await button("Save service preference").click();
     await expect(button(`Set up ${service}`)).toBeFocused();
   }
   const allServices = ["TEXT", "FINGERPRINT", "SOUNDWAVE"];
   await expect.poll(async () => (await saved()).personalization).toEqual(allServices);
+  await button("Recording timing").click();
+  await page.getByRole("radio", { name: "Provide recording after deposit" }).check();
+  await button("Save recording plan").click();
+  expect((await saved()).soundwaveSourcePlan).toBe("after-deposit");
   await capture("signature-multiple-1440");
   const firstMark = (await saved()).engravingPlacements[0];
   await button("Edit Text engraving").click();
@@ -219,6 +261,50 @@ try {
   await capture("signature-mark-management-1440");
   await markList.getByRole("button", { name: /Inner band/ }).click();
   await expect(text).toHaveValue("Mãi mãi");
+  const secondMark = (await saved()).engravingPlacements[1];
+  await button("Modern sans").click();
+  await button("Outer band").click();
+  await button("Move engraving").click();
+  await button("Cancel placement").click();
+  expect((await saved()).engravingPlacements[1]).toEqual(secondMark);
+  await expect(button("Modern sans")).toHaveAttribute("aria-pressed", "true");
+  await button("Move engraving").click();
+  await button("Place in a clear spot").click();
+  await expect.poll(async () => (await saved()).engravingPlacements[1]?.side).toBe("outer");
+  expect((await saved()).engravingPlacements[1].id).toBe(secondMark.id);
+  expect((await saved()).engravingPlacements[1].fontId).toBe("sans");
+  const movedMarks = (await saved()).engravingPlacements;
+  await markList.getByRole("button", { name: /Mãi mãi/ }).click();
+  await text.fill("Chờ em");
+  const staleMarkDraft = await page.evaluate((key) => {
+    const stored = localStorage.getItem(key);
+    const changed = JSON.parse(stored);
+    changed.draft.title = "A newer fixture draft";
+    localStorage.setItem(key, JSON.stringify(changed));
+    return stored;
+  }, key);
+  await button("Apply mark changes").click();
+  await expect(panel.getByText(/This edit could not be saved/)).toBeVisible();
+  expect((await saved()).engravingPlacements).toEqual(movedMarks);
+  await page.evaluate(({ key, staleMarkDraft }) => localStorage.setItem(key, staleMarkDraft), { key, staleMarkDraft });
+  await button("Cancel edits").click();
+  await markList.getByRole("button", { name: "Remove service", exact: true }).click();
+  const removeTextService = page.getByRole("dialog", { name: "Remove Text engraving?" });
+  await expect(removeTextService).toContainText("2 active layouts");
+  await removeTextService.getByRole("button", { name: "Remove service and layouts" }).click();
+  await expect.poll(async () => (await saved()).engravingPlacements).toEqual([]);
+  await button("Set up Text engraving").click();
+  await expect(text).toHaveValue("");
+  await text.fill("Một lời hẹn");
+  await button("Place engraving").click();
+  await button("Place in a clear spot").click();
+  await expect.poll(async () => (await saved()).engravingPlacements).toHaveLength(1);
+  expect(movedMarks.map(({ id }) => id)).not.toContain((await saved()).engravingPlacements[0].id);
+  await button("Undo engraving change").click();
+  await button("Undo engraving change").click();
+  await expect.poll(async () => (await saved()).engravingPlacements).toEqual(movedMarks);
+  await button("Manage Text engraving").click();
+  await markList.getByRole("button", { name: /Mãi mãi/ }).click();
   await button("Remove engraving").click();
   expect((await saved()).engravingPlacements).toEqual([firstMark]);
   await button("Edit Text engraving").click();
@@ -237,6 +323,9 @@ try {
   await jump("Review").click();
   await expect(panel.getByText(/Classic serif.*Thương/s)).toBeVisible();
   await capture("review-1440");
+  await button("Save design draft").click();
+  await expect(panel.getByText("Concept saved on this device.")).toBeVisible();
+  expect((await saved()).engravingPlacements).toEqual([firstMark]);
   for (const [control, mode] of [["On Hand", "hand"], ["On Model", "female"]]) {
     await button(control).click();
     await expect(page.locator(`[data-photo-view="${mode}"][data-current="true"]`)).toBeVisible({ timeout: 35_000 });
@@ -244,7 +333,7 @@ try {
   }
   await button("3D View").click();
   await jump("Material").click();
-  report.checks.push("Transactional gemstone edit and Flush placement, pending Stay/Discard/Apply, stale-head rejection, simultaneous services, keyboard setup and focus return, No engraving and Undo, private Unicode layout, Review and canvas identity");
+  report.checks.push("Transactional gemstone and text edits, NFC, multiple services and layouts, cancel and move, stale-head safety, service removal and re-entry, focus and exact Undo");
   report.checks.push("Calibrated On Hand and On Model disclose unsupported Flush and engraving layers");
 
   const previewSettings = button("Preview settings");
@@ -301,7 +390,12 @@ try {
     }
     await jump("Personalization").click();
     await button("Edit Text engraving").tap();
-    await text.fill("Chạm vào ký ức");
+    const mobileInscription = width === 320 ? "ÁẤBỀĐÊG\nHẰỨJKLMNPQ" : "Chạm vào ký ức";
+    await text.fill(mobileInscription);
+    await expect(panel.getByText("Full lettering preview")).toBeVisible();
+    const proof = panel.locator("figure").filter({ hasText: "Full lettering preview" }).locator("p");
+    expect(await proof.textContent()).toBe(mobileInscription);
+    expect(await proof.evaluate((element) => element.scrollHeight <= element.clientHeight + 1)).toBe(true);
     const specimenHeights = await panel.getByRole("group", { name: "Lettering" }).getByRole("button").evaluateAll((cards) =>
       cards.map((card) => card.getBoundingClientRect().height));
     expect(specimenHeights[0]).toBe(specimenHeights[1]);
@@ -355,8 +449,14 @@ try {
   await expect(button("Remove engraving")).toHaveCount(0);
   await capture("signature-protected-1440");
   await button("Remove service").click();
+  await page.getByRole("dialog", { name: "Remove SoundWave?" }).getByRole("button", { name: "Remove service and layouts" }).click();
   expect((await saved()).engravingPlacements[0].artwork.kind).toBe("source-preview");
   expect((await saved()).personalization).toEqual([]);
+  await button("Set up SoundWave").click();
+  await button("Save service preference").click();
+  await expect(button("Set up SoundWave")).toContainText("Layout open");
+  await expect(button("Source details SoundWave")).toHaveCount(0);
+  await button("Undo engraving change").click();
   await button("Undo engraving change").click();
   await expect(button("Source details SoundWave")).toBeVisible();
   report.checks.push("Protected source opens read-only, deactivation preserves the historical mark, and Undo restores the service");
@@ -381,6 +481,12 @@ try {
   expect(generationWrites).toBe(0);
   expect(report.errors).toEqual([]);
   report.checks.push("Fresh Original creative entry, Vietnamese shape prompt review, deferred configuration, Back/Forward recovery and no provider write before confirmation");
+}
+
+try {
+  await page.goto(base + route, { waitUntil: "commit" });
+  if (providerSurface) await verifyProviderSurface();
+  else await verifyStudio();
 } catch (error) {
   report.failure = error.stack;
   console.error(error);

@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { ArrowUpRight, Gem } from "lucide-react";
+import { Gem } from "lucide-react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import type { CollectionProduct } from "@/components/collection/collection-data";
 import type { GemstonePreview } from "@/lib/catalog/gemstone-preview";
@@ -76,7 +76,7 @@ export function ProductDetailNotes({ catalogPhoto, model, color, product, chapte
           return <li key={piece.id}><Link href={`/collection/${chapter}/${piece.id}`}>
           <div className={styles.relatedImage}>{image ? <Image src={image} fill
             alt="" className={!piece.image ? styles.relatedRender : undefined} sizes="(min-width: 960px) 28vw, 48vw" /> : <Gem size={30} strokeWidth={1.2} aria-hidden />}</div>
-          <span>{piece.name}<ArrowUpRight size={16} aria-hidden /></span>
+          <span>{piece.name}</span>
           </Link></li>;
         })}
       </ul>

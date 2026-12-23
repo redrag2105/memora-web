@@ -40,11 +40,12 @@ export const surfaceChoicesSchema = z.strictObject({
   engraving: z.enum(["NONE", "TEXT", "FINGERPRINT", "SOUNDWAVE"]).optional(),
   personalization: z.array(engravingServiceSchema).max(3).refine((items) => new Set(items).size === items.length).optional(),
   soundwaveSourcePlan: z.literal("after-deposit").optional(),
+  inactiveEngravingIds: z.array(surfaceAnchorBindingSchema.shape.id).refine((ids) => new Set(ids).size === ids.length).optional(),
 });
 export type SurfaceChoices = z.infer<typeof surfaceChoicesSchema>;
 
-export function surfaceChoices({ gemstoneChoice, settingPreference, gemstonePreference, engraving, personalization, soundwaveSourcePlan }: SurfaceChoices): SurfaceChoices {
-  return { gemstoneChoice, settingPreference, gemstonePreference, engraving, personalization, soundwaveSourcePlan };
+export function surfaceChoices({ gemstoneChoice, settingPreference, gemstonePreference, engraving, personalization, soundwaveSourcePlan, inactiveEngravingIds }: SurfaceChoices): SurfaceChoices {
+  return { gemstoneChoice, settingPreference, gemstonePreference, engraving, personalization, soundwaveSourcePlan, inactiveEngravingIds };
 }
 export type SurfacePlacement = CustomPlacement | SurfaceEngraving;
 export type SurfacePlacementIntent = { revision: GeometryRevision; moving?: string; snap: boolean };

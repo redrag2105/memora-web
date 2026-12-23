@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useId, useRef, useState } from "react";
-import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CollectionLinkProgress } from "@/components/collection/collection-link-progress";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { reducedMotionQuery } from "@/lib/motion";
@@ -88,7 +88,7 @@ export function DesignCoverflowCarousel({
               </div>
               <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
                 {product.image ? <h3 className="font-serif text-lg leading-tight">{product.name}</h3> : <span>View piece</span>}
-                <CollectionLinkProgress className="shrink-0"><ArrowUpRight className="size-4" aria-hidden /></CollectionLinkProgress>
+                <CollectionLinkProgress />
               </div>
             </StorefrontLink>
           </li>

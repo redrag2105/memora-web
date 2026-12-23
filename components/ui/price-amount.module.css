@@ -5,4 +5,4 @@
 .discount { color: var(--folio-gold, #87643b); }
 .original { color: var(--color-customer-muted); }
 .inline { font-size: inherit; }
-.amount { font-variant-numeric: lining-nums tabular-nums; }
+.amount { font-variant-numeric: lining-nums tabular-nums; overflow-wrap: anywhere; }

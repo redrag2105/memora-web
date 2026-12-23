@@ -2,7 +2,6 @@
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CustomerState } from "@/components/ui/customer-feedback";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
@@ -31,7 +30,7 @@ function EmptyOrders({ query, clear, firstTime, guest, guestOrdersEnabled }: {
     description={guest ? "There are no orders for the email you verified."
       : "You haven't placed any orders yet. Discover a ring to make uniquely yours."}>
     <Button asChild variant="editorial-midnight" size="customer">
-      <Link href="/collection">Explore collection <ArrowRight aria-hidden data-editorial-arrow /></Link>
+      <Link href="/collection">Explore collection</Link>
     </Button>
     {!guest && guestOrdersEnabled && <Button asChild variant="customer-tertiary" size="customer">
       <Link href="/order-status?view=guest" prefetch={false}>Track a guest order</Link>

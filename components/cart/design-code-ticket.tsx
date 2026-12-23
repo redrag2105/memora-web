@@ -1,44 +1,34 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Info, Ticket } from "lucide-react";
+import { Info, Ticket } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import { OperationalDialog } from "@/components/ui/folio-dialogs";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { DesignCodePreview } from "./design-code-preview";
 
-export function DesignCodeTicket(props: Parameters<typeof DesignCodePreview>[0]) {
+export function DesignCodeTicket({ scope, disabled, onSaved }: Pick<Parameters<typeof DesignCodePreview>[0], "scope" | "disabled" | "onSaved">) {
   const [open, setOpen] = useState(false);
-  const content = useId();
-  const heading = useId();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const body = useRef<HTMLDivElement>(null);
-
-  function toggle() {
-    if (open && body.current?.contains(document.activeElement)) trigger.current?.focus({ preventScroll: true });
-    setOpen((value) => !value);
-  }
+  const [code, setCode] = useState("");
+  const [pending, setPending] = useState(false);
 
   return (
-    <section aria-labelledby={heading} data-design-ticket-open={open}
+    <section aria-label="Design Code" data-design-ticket-open={open}
       className="min-w-0 border-t border-customer-border/35 text-customer-ink">
       <div className="grid grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-x-1 pl-2 pr-3">
-        <button ref={trigger} type="button" aria-expanded={open} aria-controls={content} onClick={toggle}
-          className={cn(customerUi.focus, "flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left -outline-offset-2")}>
-          <Ticket size={17} aria-hidden className="shrink-0 text-customer-warning" />
-          <span id={heading} className="flex-1 py-2 text-sm leading-tight font-semibold">Have a Design Code?</span>
-          <ChevronDown size={16} aria-hidden
-            className={cn("shrink-0 motion-safe:transition-transform motion-safe:duration-250", open && "rotate-180")} />
-        </button>
+        <OperationalDialog open={open} onOpenChange={setOpen} pending={pending} size="input"
+          title="Enter a Design Code" description="Preview the shared ring before adding a copy to your cart."
+          trigger={<button type="button" disabled={disabled}
+            className={cn(customerUi.focus, "flex min-h-11 min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left -outline-offset-2 disabled:opacity-60")}>
+            <Ticket size={17} aria-hidden className="shrink-0 text-customer-warning" />
+            <span className="flex-1 py-2 text-sm leading-tight font-semibold">Have a Design Code?</span>
+          </button>}>
+          <DesignCodePreview scope={scope} disabled={disabled} code={code} onCodeChange={setCode}
+            onPendingChange={setPending} onSaved={(id) => { setOpen(false); onSaved(id); }} />
+        </OperationalDialog>
         <DesignCodeInfo />
-      </div>
-      <div ref={body} id={content} hidden={!open} className="min-w-0 border-b border-customer-border/35 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200">
-        <div className="min-h-0 overflow-hidden">
-          <div className="mx-3.5 border-t border-dashed border-customer-border/45 py-3.5 [&_:focus]:scroll-mt-24">
-            <DesignCodePreview {...props} />
-          </div>
-        </div>
       </div>
     </section>
   );

@@ -9,6 +9,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { BrandedAcknowledgement, FolioBillDialog, OperationalDialog, StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { FolioBill, FolioSection, FolioSurface, type FolioItem } from "@/components/ui/folio";
 import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
+import { PersonalizationWorkspace } from "@/components/orders/personalization-workspace";
+import { StorefrontLink } from "@/components/ui/storefront-link";
+import { PriceAmount } from "@/components/ui/price-amount";
 import type { FolioDocument } from "@/lib/ui/folio-document";
 
 const examples = [
@@ -19,9 +22,9 @@ const examples = [
 
 const document: FolioDocument = {
   kind: "reviewed-quote",
-  lines: [{ id: "delivery", label: "Delivery", amount: 0 }],
-  reviewedTotal: 16_900_000,
-  depositEstimate: null,
+  lines: [{ id: "discount", label: "Discount", amount: -125_000 }, { id: "delivery", label: "Delivery", amount: 0 }],
+  reviewedTotal: 16_775_000,
+  depositEstimate: { amount: 8_387_500, remaining: 8_387_500 },
 };
 
 const toastSamples = {
@@ -38,6 +41,7 @@ function thumbnail(item: FolioItem) {
 
 export function FolioPreview() {
   const [pending, setPending] = useState(false);
+  const [attempts, setAttempts] = useState(0);
   const bill = { items: examples, document, thumbnail };
   return <main>
     <FolioSurface sidebar={<FolioBill {...bill} compact title="Order summary" actions={
@@ -46,7 +50,7 @@ export function FolioPreview() {
     } />}>
       <header className="mb-6 grid gap-3">
         <MemoraBrandLogo variant="ocean" />
-        <h1 className="font-serif text-4xl">Atelier Folio</h1>
+        <h1 className="font-serif text-4xl">Private Salon</h1>
         <CustomerNotice>Development fixture. Three pieces demonstrate overflow in the document components.</CustomerNotice>
       </header>
       <FolioSection title="Dialog variants">
@@ -54,6 +58,18 @@ export function FolioPreview() {
           <StandardConfirmation trigger={<Button variant="customer-secondary" size="customer">Confirm changes</Button>}
             title="Keep these changes?" description="The preview will use your selected finish." cancelLabel="Go back"
             confirmLabel="Keep changes" onConfirm={() => {}} />
+          <StandardConfirmation trigger={<Button variant="customer-secondary" size="customer">Review fixture deposit</Button>}
+            title="Confirm your deposit" description="This example uses a synthetic amount."
+            cancelLabel="Review order" confirmLabel="Confirm deposit" onConfirm={async () => {
+              setAttempts((count) => count + 1);
+              await new Promise((resolve) => setTimeout(resolve, 900));
+              return attempts > 0;
+            }}>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span>Deposit due</span><PriceAmount amount={123_456_789_012_345} variant="display" compactCurrency />
+            </div>
+          </StandardConfirmation>
+          <StorefrontLink href="/demo/atelier-folio?workspace=1" className="inline-flex min-h-11 items-center underline">Unsaved changes workspace</StorefrontLink>
           <StandardConfirmation trigger={<Button variant="customer-secondary" size="customer">Discard changes</Button>}
             destructive title="Discard your changes?" description="The edits made since your last save will be lost."
             cancelLabel="Keep editing" confirmLabel="Discard changes" onConfirm={() => {}} />
@@ -67,7 +83,8 @@ export function FolioPreview() {
             </label>
           </OperationalDialog>
           <BrandedAcknowledgement trigger={<Button variant="customer-secondary" size="customer">View acknowledgement</Button>}
-            title="Service request submitted" description="The atelier will review the request." status="Submitted" reference="AF0-FIXTURE" />
+            title="Service request submitted" description="The atelier will review the request." status="Submitted" reference="P1-FIXTURE"
+            actions={<Button asChild variant="customer-primary" size="customer"><StorefrontLink href="/demo/atelier-folio?return=1">Return to preview</StorefrontLink></Button>} />
         </div>
       </FolioSection>
       <FolioSection title="Existing appearances">
@@ -96,4 +113,14 @@ export function FolioPreview() {
       </FolioSection>
     </FolioSurface>
   </main>;
+}
+
+export function UnsavedChangesPreview() {
+  const [draft, setDraft] = useState("Dấu ấn của Nguyễn Hoàng Ánh");
+  return <PersonalizationWorkspace backHref="/demo/atelier-folio" title="Unsaved changes preview" dirty
+    onSave={async () => { await new Promise((resolve) => setTimeout(resolve, 900)); return false; }}>
+    <label className="mt-4 grid max-w-md gap-2">Engraving draft
+      <input className="min-h-11 rounded-md border border-customer-border px-3" value={draft} onChange={(event) => setDraft(event.target.value)} />
+    </label>
+  </PersonalizationWorkspace>;
 }

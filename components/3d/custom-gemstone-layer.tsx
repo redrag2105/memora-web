@@ -223,12 +223,17 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
       clear();
       event.preventDefault();
     };
+    const leave = () => {
+      press = undefined;
+      pointers.clear();
+      clear();
+    };
     cameraCanvas.addEventListener("pointerdown", down, true);
     cameraCanvas.addEventListener("pointermove", move);
     cameraCanvas.addEventListener("pointerup", end);
     cameraCanvas.addEventListener("pointercancel", end);
     cameraCanvas.addEventListener("lostpointercapture", end);
-    cameraCanvas.addEventListener("pointerleave", clear);
+    cameraCanvas.addEventListener("pointerleave", leave);
     cameraCanvas.addEventListener("wheel", clear, { passive: true });
     window.addEventListener("keydown", cancelDrag);
     return () => {
@@ -241,7 +246,7 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
       cameraCanvas.removeEventListener("pointerup", end);
       cameraCanvas.removeEventListener("pointercancel", end);
       cameraCanvas.removeEventListener("lostpointercapture", end);
-      cameraCanvas.removeEventListener("pointerleave", clear);
+      cameraCanvas.removeEventListener("pointerleave", leave);
       cameraCanvas.removeEventListener("wheel", clear);
       window.removeEventListener("keydown", cancelDrag);
       if (drag && cameraCanvas.hasPointerCapture(drag.id)) cameraCanvas.releasePointerCapture(drag.id);

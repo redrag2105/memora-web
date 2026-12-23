@@ -145,62 +145,83 @@
 }
 .totals { display: grid; gap: 8px; }
 .line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; }
-.line dd, .line > .money { margin-inline-start: auto; }
+.line dd, .line > .money { min-width: 0; max-width: 100%; margin-inline-start: auto; text-align: end; }
 .money { font-variant-numeric: lining-nums tabular-nums; overflow-wrap: anywhere; }
 .line[data-emphasis] { border-top: 1px dashed var(--folio-border); padding-top: 9px; font-weight: 700; }
 .line[data-emphasis] dd { font-size: clamp(1.25rem, 4vw, 1.6rem); }
-.line:is([data-price-style="total"], [data-price-style="deposit"]) .money {
+.line:is([data-price-style="total"], [data-price-style="deposit"]) .money,
+.dialog .line[data-emphasis] .money {
   font: 500 clamp(1.625rem, 2.3vw, 1.875rem)/1.1 var(--font-serif);
   font-variant-numeric: lining-nums tabular-nums;
 }
-.line[data-price-style="deposit"] .money { font-size: clamp(2rem, 2.6vw, 2.25rem); }
+.line[data-price-style="deposit"] .money,
+.dialog .line[data-price-style="deposit"] .money { font-size: clamp(2rem, 2.6vw, 2.25rem); }
 .money small { font-size: .59em; }
 .actions { min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .actions [data-slot="button"] { border-radius: var(--folio-action-radius); }
 
 .overlay { position: fixed; inset: 0; z-index: 50; background: var(--folio-overlay); }
 .dialog {
+  --salon-width: 29rem;
+  --salon-inset: clamp(20px, 5vw, 32px);
   position: fixed;
   inset: 50% auto auto 50%;
   z-index: 50;
   translate: -50% -50%;
-  width: min(31rem, calc(100% - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right) + 16px)));
+  width: min(var(--salon-width), calc(100% - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right) + 16px)));
   max-height: calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom) + 16px));
   display: flex;
   flex-direction: column;
   background: var(--folio-ivory);
   border: 1px solid var(--folio-border);
-  border-radius: 11px;
-  box-shadow: var(--folio-shadow);
+  border-radius: 22px;
+  box-shadow: 0 16px 42px color-mix(in srgb, var(--folio-ink) 16%, transparent);
   color: var(--folio-ink);
-  font: 500 .9375rem/1.55 var(--luminous-sans);
+  font: 400 .9375rem/1.55 var(--font-sans);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   overflow-wrap: anywhere;
 }
-.dialog[data-folio-document] { width: min(37rem, calc(100% - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right) + 16px))); border-radius: 7px; }
+.dialog[data-salon-size="acknowledgement"] { --salon-width: 27rem; }
+.dialog[data-salon-size="input"] { --salon-width: 31rem; }
+.dialog[data-salon-size="selection"] { --salon-width: 34rem; }
+.dialog[data-salon-size="document"] { --salon-width: 40rem; }
 .dialog [data-folio-close] { position: absolute; inset: 6px 6px auto auto; }
-.dialogHeader { display: grid; gap: 6px; padding: var(--folio-inset) max(56px, var(--folio-inset)) 12px var(--folio-inset); }
-.dialogTitle { font: 500 clamp(1.7rem, 5vw, 2.1rem)/1.1 var(--luminous-emphasis); }
-.description { color: var(--folio-muted); }
-.body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px var(--folio-inset) var(--folio-inset); }
-.footer { padding: 12px var(--folio-inset); border-top: 1px solid var(--folio-border); }
-.dialog.receiptDialog {
-  background: var(--folio-paper);
-  width: min(38rem, calc(100% - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right) + 16px)));
+.dialogHeader {
+  display: grid;
+  gap: 10px;
+  padding: var(--salon-inset) var(--salon-inset) 0;
 }
-.receiptDialog .dialogHeader { gap: 8px; }
-.receiptDialog .body:focus-visible { outline: 2px solid var(--folio-ink); outline-offset: -3px; }
+.dialog:has([data-folio-close]) .dialogHeader { padding-block-start: max(44px, var(--salon-inset)); }
+.dialog:is([data-salon-size="acknowledgement"], [data-salon-size="confirmation"]) .dialogHeader { text-align: center; }
+.dialogTitle { color: var(--folio-ink); font: 500 clamp(1.8125rem, 4vw, 2.25rem)/1.1 var(--font-serif); }
+.description { color: var(--folio-muted); font-size: inherit; line-height: inherit; }
+.dialogSignature[data-brand-tone] { --brand-width: clamp(70px, 18vw, 86px); margin-bottom: 7px; }
+.dialog[data-salon-size="acknowledgement"] .dialogSignature { justify-self: center; }
+.body { min-width: 0; padding: 20px var(--salon-inset) 0; }
+.dialog:not(:has(.footer)) .body { padding-block-end: var(--salon-inset); }
+.dialogHeader, .footer { flex: none; }
+@media (min-height: 620px) {
+  .dialog[data-salon-size="document"] .body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+}
+.body:focus-visible { outline: 2px solid var(--folio-ink); outline-offset: -3px; }
+.footer { display: grid; gap: 10px; padding: 24px var(--salon-inset) var(--salon-inset); }
+.dialogHeader:last-child { padding-block-end: var(--salon-inset); }
+.dialog [data-slot="button"]:not([data-folio-close]) { min-height: 46px; border-radius: 9px; }
+.salonAlternatives { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 10px; }
+.salonAlternatives [data-slot="button"] { justify-content: center; }
+.dialogError { margin: 14px var(--salon-inset) 0; color: var(--color-customer-error); text-align: center; }
 .receiptActions { display: grid; width: 100%; gap: 10px; }
-body:has([data-checkout-layout]) .receiptActions [data-variant^="customer-"][data-size] { border-radius: 999px; }
 .issuedReference { display: grid; gap: 8px; padding-block: 12px; border-block: 1px dashed var(--folio-border); }
 .issuedReference dt { color: var(--folio-muted); }
 .issuedReference dd { font-weight: 650; }
-.overlay[data-state="open"] { animation: folio-fade var(--motion-normal) var(--motion-enter) both; }
+.overlay[data-state="open"] { animation: folio-fade var(--motion-fast) var(--motion-enter) both; }
 .overlay[data-state="closed"] { animation: folio-fade-out var(--motion-fast) var(--motion-exit) both; }
 .dialog[data-state="open"] { animation: folio-in var(--motion-normal) var(--motion-enter) both; }
 .dialog[data-state="closed"] { animation: folio-out var(--motion-fast) var(--motion-exit) both; }
 @keyframes folio-fade { from { opacity: 0; } }
 @keyframes folio-fade-out { to { opacity: 0; } }
-@keyframes folio-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes folio-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
 @keyframes folio-out { to { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) {
   .overlay[data-state], .dialog[data-state] { animation: none; }

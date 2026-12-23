@@ -24,7 +24,7 @@
 .sidebar { align-self: start; }
 .receiptActions { width: 100%; gap: 8px; }
 .billLink { justify-self: start; padding-inline: 0; font-size: .75rem; }
-.checkoutAction { width: 100%; justify-content: space-between; min-width: 0; border-radius: 5px; }
+.checkoutAction { width: 100%; min-width: 0; border-radius: 9px; }
 .dock { display: none; }
 
 .row {

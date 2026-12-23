@@ -98,7 +98,7 @@ export function LunarOfferNote({ placement }: { placement: "collection" | "studi
     : `Preview · Proposed ${lunarCampaign.proposedRate}% off`
     : placement === "studio" ? "A new year for your next design" : lunarCampaign.headline;
   return <div className={styles.note} data-lunar-note={placement}>
-    <span><Sparkle size={13} aria-hidden />{headline}</span>
+    <span>{headline}</span>
     <span>{line}</span>
   </div>;
 }

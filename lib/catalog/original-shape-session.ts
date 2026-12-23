@@ -116,7 +116,25 @@ export function originalMaterialAppearance(config: ShapeConfiguration) {
 
 export function activeOriginalEngravingPlacements(config: ShapeConfiguration) {
   const selected = selectedOriginalEngravings(config);
-  return config.engravingPlacements?.filter(({ service }) => selected?.includes(service)) ?? [];
+  const inactive = new Set(config.inactiveEngravingIds);
+  return config.engravingPlacements?.filter(({ id, service }) => selected?.includes(service) && !inactive.has(id)) ?? [];
+}
+
+/** Apply an explicit service choice. Only the existing revision-bound Undo can re-enable its old layouts. */
+export function chooseOriginalEngravings(config: ShapeConfiguration, next: NonNullable<ShapeConfiguration["personalization"]>): ShapeConfiguration {
+  const previous = selectedOriginalEngravings(config);
+  const inactive = new Set(config.inactiveEngravingIds);
+  // Include layouts hidden by older drafts that only stored a service-level switch.
+  const engravingPlacements = config.engravingPlacements?.filter(({ id, service, artwork }) => {
+    if (previous?.includes(service) && next.includes(service)) return true;
+    if (artwork.kind !== "source-preview") return false;
+    inactive.add(id);
+    return true;
+  });
+  return { ...config, engraving: undefined, personalization: next,
+    engravingPlacements, soundwaveSourcePlan: next.includes("SOUNDWAVE") && previous?.includes("SOUNDWAVE")
+      ? config.soundwaveSourcePlan : undefined,
+    inactiveEngravingIds: inactive.size ? [...inactive] : undefined };
 }
 
 export function originalEngravingText(config: ShapeConfiguration, layout: string) {
@@ -147,14 +165,16 @@ function effectiveConfiguration(config: ShapeConfiguration) {
     ...current, technicalReview: undefined, metal: originalMaterialAppearance(current),
     engraving: undefined, personalization: selectedOriginalEngravings(current)?.slice().sort(),
     soundwaveSourcePlan: selectedOriginalEngravings(current)?.includes("SOUNDWAVE") ? current.soundwaveSourcePlan : undefined,
-    engravingPlacements: activeOriginalEngravingPlacements(current),
+    engravingPlacements: activeOriginalEngravingPlacements(current), inactiveEngravingIds: undefined,
   });
 }
 
 function matchesShapeConfiguration(entry: ShapeAttempt | undefined, config: ShapeConfiguration) {
   if (!entry?.artifact || config.gemstoneChoice === "none" && config.placements.length > 0) return false;
   const engravings = config.engravingPlacements ?? [];
-  return matchesSurfacePlacements(shapeGeometry(entry), config.placements, engravings) &&
+  const ids = new Set(engravings.map(({ id }) => id));
+  return (!config.inactiveEngravingIds || config.inactiveEngravingIds.every((id) => ids.has(id))) &&
+    matchesSurfacePlacements(shapeGeometry(entry), config.placements, engravings) &&
     (entry.artifact.kind !== "generated-glb" ||
       config.placements.every(({ stone, pairedWith }) => stone.dimensions.unit === "normalized" && !pairedWith) &&
       engravings.every(({ dimensions }) => dimensions.unit === "normalized"));

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useId, useState, type CSSProperties } from "react";
-import { ArrowUpRight, Check, Clock3, Copy, Landmark, ScanLine } from "lucide-react";
+import { Check, Clock3, Copy, Landmark, ScanLine } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -119,7 +119,7 @@ export function PayOsTransferPanel({ checkout, amount }: {
           </DialogContent>
         </Dialog>}
         <Button asChild variant="customer-tertiary" size="customer">
-          <a href={checkout.url} rel="noreferrer">Open PayOS <ArrowUpRight size={15} aria-hidden /></a>
+          <a href={checkout.url} rel="noreferrer">Open PayOS</a>
         </Button>
       </div>
     </> : <div className="flex flex-wrap items-center justify-between gap-3">
@@ -128,7 +128,7 @@ export function PayOsTransferPanel({ checkout, amount }: {
         <p className="text-sm font-semibold">View the transfer details on PayOS</p>
       </div>
       <Button asChild variant="customer-primary" size="customer">
-        <a href={checkout.url} rel="noreferrer">Open PayOS <ArrowUpRight size={15} aria-hidden /></a>
+        <a href={checkout.url} rel="noreferrer">Open PayOS</a>
       </Button>
     </div>}
     <p className="flex items-start gap-2 text-xs text-customer-muted">

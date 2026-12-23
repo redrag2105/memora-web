@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { ArrowRight, ArrowUp, BookOpen, ChevronDown, Gem } from "lucide-react";
+import { ArrowUp, BookOpen, ChevronDown, Gem } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { z } from "zod";
@@ -71,7 +71,7 @@ export function QuickReplies({ questions, onSelect }: { questions: readonly stri
   if (!questions.length) return null;
   return <div className="flex flex-wrap gap-2" role="group" aria-label="Suggested replies">
     {questions.map((question) => <button key={question} type="button" className={quickAction} onClick={() => onSelect(question)}>
-      {question}<ArrowUp size={14} aria-hidden />
+      {question}
     </button>)}
   </div>;
 }
@@ -124,7 +124,7 @@ export function ChatBubble({ user = false, text, clarification, details, audienc
               {typeof estimate === "number" && estimate > 0 && <p className="font-semibold tabular-nums">Estimated from {formatVND(estimate)}</p>}
               {available && <p className="text-xs text-customer-muted">{available}</p>}
               <StorefrontLink href={consultationStudioHref(ring)} prefetch={false} onNavigate={onNavigate}
-                className={cn(quickAction, "w-fit")} aria-label={`Open ${ring.name} in Studio`}>Open in Studio <ArrowRight size={15} aria-hidden /></StorefrontLink>
+                className={cn(quickAction, "w-fit")} aria-label={`Open ${ring.name} in Studio`}>Open in Studio</StorefrontLink>
               {(materials.length > 1 || Boolean(ring.personalizationPackages?.length) || Boolean(ring.gemstoneTypes?.length)) &&
                 <details className={styles.disclosure}>
                   <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 text-xs font-semibold">Materials and options <ChevronDown size={14} aria-hidden /></summary>
@@ -142,7 +142,7 @@ export function ChatBubble({ user = false, text, clarification, details, audienc
       </section>}
       {actions.size > 0 && <div aria-label="Helpful links" role="group" className="mt-1 flex flex-wrap gap-2">
         {[...actions].map(([href, label]) => <StorefrontLink key={href} href={href} prefetch={false} onNavigate={onNavigate} className={quickAction}>
-          {label} <ArrowRight size={14} aria-hidden />
+          {label}
         </StorefrontLink>)}
       </div>}
       {references.length > 0 && <details className={cn(styles.disclosure, "mt-0.5 max-w-[42rem] text-xs text-customer-muted")}>

@@ -2,7 +2,7 @@
 
 import { accountSignInHref } from "@/lib/account-destination";
 import { CustomerAccess } from "@/components/ui/customer-access";
-import { ArrowUpRight, ChevronLeft, Gem, History, Plus, RefreshCw } from "lucide-react";
+import { ChevronLeft, Gem, History, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { ChatBubble, ChatComposer, ConversationList, type ReplyDetails } from "./consultation-controls";
@@ -431,12 +431,12 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
             <h2 ref={heading} tabIndex={-1} className="font-serif text-3xl leading-tight">How can I help you find your ring?</h2>
             {templateId && <button type="button" disabled={!canWrite} className={cn(button, "mt-4")}
               onClick={() => void sendQuestion("Tell me about this ring.", templateId)}>
-              <Gem size={16} aria-hidden /> Ask about this ring <ArrowUpRight size={15} aria-hidden />
+              <Gem size={16} aria-hidden /> Ask about this ring
             </button>}
             <div className="mt-4 grid grid-cols-2 gap-2">
               {starters.map(([label, question]) => <button key={label} type="button" disabled={!canWrite}
                 className={cn(button, "h-auto min-h-11 w-full justify-between rounded-lg px-3 py-2 text-left leading-snug whitespace-normal")}
-                onClick={() => void sendQuestion(question)}>{label}<ArrowUpRight className="shrink-0" size={15} aria-hidden /></button>)}
+                onClick={() => void sendQuestion(question)}>{label}</button>)}
             </div>
           </div>
         )}

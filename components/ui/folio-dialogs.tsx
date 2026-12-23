@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { Button } from "./button";
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger,
@@ -11,22 +11,23 @@ import {
 import { FolioBillItems, FolioBillTotals } from "./folio";
 import { MemoraBrandLogo } from "./memora-brand-logo";
 import { formatDateTime } from "@/lib/formatters";
-import { cn } from "@/lib/utils";
 import styles from "./folio.module.css";
 
 type DialogState = Pick<ComponentProps<typeof Dialog>, "open" | "onOpenChange"> & {
   trigger?: ReactElement;
   pending?: boolean;
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
+  onOpenAutoFocus?: ComponentProps<typeof DialogContent>["onOpenAutoFocus"];
 };
 
 type OperationalProps = DialogState & {
   title: string;
   description: string;
-  children: ReactNode;
+  children?: ReactNode;
   actions?: ReactNode;
   document?: boolean;
-  receipt?: boolean;
+  branded?: boolean;
+  size?: ComponentProps<typeof DialogContent>["salonSize"];
 };
 
 function useFolioDialogState(open: DialogState["open"], onOpenChange: DialogState["onOpenChange"], pending?: boolean) {
@@ -42,23 +43,35 @@ function useFolioDialogState(open: DialogState["open"], onOpenChange: DialogStat
 }
 
 export function OperationalDialog({ trigger, open, onOpenChange, pending, title, description,
-  children, actions, document, receipt, onCloseAutoFocus }: OperationalProps) {
+  children, actions, document, branded, size, onCloseAutoFocus, onOpenAutoFocus }: OperationalProps) {
   const state = useFolioDialogState(open, onOpenChange, pending);
+  const opener = useRef<HTMLElement>(null);
   return <Dialog {...state}>
     {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-    <DialogContent appearance="folio" folioDocument={document} className={receipt ? styles.receiptDialog : undefined}
+    <DialogContent appearance="private-salon" folioDocument={document} salonSize={size}
       showCloseButton={!pending} aria-busy={pending || undefined}
+      onOpenAutoFocus={(event) => {
+        const active = window.document.activeElement;
+        opener.current = active instanceof HTMLElement ? active : null;
+        onOpenAutoFocus?.(event);
+      }}
       onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }}
       onPointerDownOutside={(event) => { if (pending) event.preventDefault(); }}
-      onCloseAutoFocus={onCloseAutoFocus}>
+      onCloseAutoFocus={(event) => {
+        onCloseAutoFocus?.(event);
+        if (!trigger && !event.defaultPrevented && opener.current?.isConnected) {
+          event.preventDefault();
+          opener.current.focus({ preventScroll: true });
+        }
+      }}>
       <div className={styles.dialogHeader}>
-        {receipt && <MemoraBrandLogo variant="ocean" size="sm" />}
+        {branded && <MemoraBrandLogo variant="ocean" className={styles.dialogSignature} />}
         <DialogTitle className={styles.dialogTitle}>{title}</DialogTitle>
         <DialogDescription className={styles.description}>{description}</DialogDescription>
       </div>
-      {children && <div className={styles.body} tabIndex={receipt ? 0 : undefined} role={receipt ? "region" : undefined}
-        aria-label={receipt ? "Document details" : undefined}>{children}</div>}
-      {actions && <div className={cn(styles.footer, styles.actions)}>{actions}</div>}
+      {children && <div className={styles.body} tabIndex={document ? 0 : undefined} role={document ? "region" : undefined}
+        aria-label={document ? "Document details" : undefined}>{children}</div>}
+      {actions && <div className={styles.footer}>{actions}</div>}
     </DialogContent>
   </Dialog>;
 }
@@ -73,8 +86,8 @@ export function FolioBillDialog({ trigger, title, document, ...products }: Omit<
     : issued ? "Record of your confirmed payment."
     : "Review the items and amounts recorded for this document.";
   return <OperationalDialog title={title} description={description}
-    trigger={trigger} document receipt actions={<div className={styles.receiptActions}>
-      <FolioBillTotals document={document} />
+    trigger={trigger} document branded={Boolean(issued)} actions={<div className={styles.receiptActions}>
+      <FolioBillTotals document={document} presentation="salon" />
       <DialogClose asChild><Button variant="customer-secondary" size="customer" className="justify-self-end">Close bill</Button></DialogClose>
     </div>}>
     {issued || products.items.length > 0 ? <>
@@ -91,35 +104,58 @@ export function FolioBillDialog({ trigger, title, document, ...products }: Omit<
 export function BrandedAcknowledgement({ trigger, open, onOpenChange, onCloseAutoFocus, title, description, status, reference, actions }: DialogState & {
   title: string; description: string; status: string; reference?: string; actions?: ReactNode;
 }) {
-  return <OperationalDialog {...{ trigger, open, onOpenChange, onCloseAutoFocus, title, description, actions }} document>
-    <MemoraBrandLogo variant="ocean" size="sm" />
-    <dl className={cn(styles.totals, "mt-4")}>
+  return <OperationalDialog {...{ trigger, open, onOpenChange, onCloseAutoFocus, title, description, actions }} size="acknowledgement" branded>
+    <dl className={styles.totals}>
       <div className={styles.line}><dt>Status</dt><dd>{status}</dd></div>
       {reference && <div className={styles.line}><dt>Reference</dt><dd>{reference}</dd></div>}
     </dl>
   </OperationalDialog>;
 }
 
-export function StandardConfirmation({ trigger, open, onOpenChange, pending, onCloseAutoFocus, title, description,
-  cancelLabel, confirmLabel, destructive, onConfirm }: DialogState & {
+export function StandardConfirmation({ trigger, open, onOpenChange, pending, onCloseAutoFocus, onOpenAutoFocus, title, description, children,
+  cancelLabel, confirmLabel, destructive, disabled, failureMessage = "The action could not be completed. Please try again.", onConfirm }: DialogState & {
   title: string; description: string; cancelLabel: string; confirmLabel: string;
-  destructive?: boolean; onConfirm: () => void;
+  children?: ReactNode;
+  destructive?: boolean; disabled?: boolean; failureMessage?: string; onConfirm: () => boolean | void | Promise<boolean | void>;
 }) {
-  const state = useFolioDialogState(open, onOpenChange, pending);
-  return <AlertDialog {...state}>
+  const inFlight = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const busy = pending || submitting;
+  const state = useFolioDialogState(open, onOpenChange, busy);
+
+  async function confirm() {
+    if (inFlight.current || pending || disabled) return;
+    inFlight.current = true;
+    setSubmitting(true);
+    setFailed(false);
+    try {
+      if (await onConfirm() === false) setFailed(true);
+      else state.onOpenChange(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      inFlight.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  const cancel = <AlertDialogCancel variant={destructive ? "customer-primary" : "customer-tertiary"} disabled={busy}>{cancelLabel}</AlertDialogCancel>;
+  const action = <Button type="button" variant={destructive ? "customer-danger-link" : "customer-primary"} size="customer"
+    pending={submitting} disabled={pending || disabled} onClick={() => void confirm()}>{confirmLabel}</Button>;
+  return <AlertDialog {...state} onOpenChange={(next) => { if (next) setFailed(false); state.onOpenChange(next); }}>
     {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
-    <AlertDialogContent appearance="folio" aria-busy={pending || undefined} onCloseAutoFocus={onCloseAutoFocus}
-      onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }}>
+    <AlertDialogContent appearance="private-salon" aria-busy={busy || undefined} onCloseAutoFocus={onCloseAutoFocus}
+      onOpenAutoFocus={onOpenAutoFocus} onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}>
       <div className={styles.dialogHeader}>
         <AlertDialogTitle className={styles.dialogTitle}>{title}</AlertDialogTitle>
-      </div>
-      <div className={styles.body}>
         <AlertDialogDescription className={styles.description}>{description}</AlertDialogDescription>
       </div>
-      <div className={cn(styles.footer, styles.actions)}>
-        <AlertDialogCancel variant={destructive ? "customer-primary" : "customer-secondary"} disabled={pending}>{cancelLabel}</AlertDialogCancel>
-        <Button variant={destructive ? "customer-danger-link" : "customer-primary"} size="customer"
-          disabled={pending} onClick={() => { onConfirm(); if (open === undefined) state.onOpenChange(false); }}>{confirmLabel}</Button>
+      {children && <div className={styles.body}>{children}</div>}
+      {failed && <p role="alert" className={styles.dialogError}>{failureMessage}</p>}
+      <div className={styles.footer}>
+        {destructive ? cancel : action}
+        <div className={styles.salonAlternatives}>{destructive ? action : cancel}</div>
       </div>
     </AlertDialogContent>
   </AlertDialog>;

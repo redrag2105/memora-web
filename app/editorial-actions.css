@@ -23,16 +23,11 @@
     background-image: linear-gradient(var(--editorial-top), var(--editorial-middle), var(--editorial-bottom));
   }
 
-  .editorial-action [data-editorial-arrow] {
-    transition: translate 200ms ease;
-  }
-
   @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     .editorial-action:not(:disabled, [aria-disabled="true"]):hover {
       --editorial-elevation: var(--editorial-inset), 0 4px 8px rgb(var(--editorial-shadow) / 0.08), 0 9px 22px rgb(var(--editorial-shadow) / 0.15);
       translate: 0 -2px;
     }
-    .editorial-action:hover [data-editorial-arrow] { translate: var(--editorial-arrow-x, 3px) var(--editorial-arrow-y, 0px); }
   }
 
   .editorial-action:not(:disabled, [aria-disabled="true"]):active {

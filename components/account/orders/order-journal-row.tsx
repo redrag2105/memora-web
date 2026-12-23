@@ -1,5 +1,4 @@
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
@@ -81,7 +80,7 @@ export function OrderJournalRow({ order, design, pending, href, open }: {
       <div className="col-start-2 grid justify-items-start gap-1 sm:col-start-3 sm:justify-items-end sm:text-right">
         <p className="font-sans text-sm font-semibold wrap-anywhere tabular-nums sm:text-base">{amount}</p>
         <span className={cn("flex min-h-8 items-center gap-2 text-sm font-medium", status.tone === "warning" && "underline underline-offset-4")}>
-          {action} <ArrowRight aria-hidden size={15} className="shrink-0 motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5" />
+          {action}
         </span>
       </div>
     </Link>

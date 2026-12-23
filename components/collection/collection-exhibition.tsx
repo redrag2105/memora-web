@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeft, ArrowUpRight, PencilLine } from "lucide-react";
+import { ArrowDown, ArrowLeft, PencilLine } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
 import { collectionAnchor, collectionCopy } from "@/lib/catalog/collection-presentation";
 import { SiteFooter } from "@/components/ui/site-footer";
@@ -148,7 +148,7 @@ export function DesignTile({ chapterId, id, name, media }: {
       {media}
       <div className={styles.designLabel}>
         <h3 id={`design-${id}`}>{name}</h3>
-        <span className={styles.action}>View design <ArrowUpRight aria-hidden="true" /></span>
+        <span className={styles.action}>View design</span>
       </div>
     </StorefrontLink>
   </li>;
@@ -160,7 +160,7 @@ export function RelatedCollections({ collections }: { collections: Pick<Collecti
     <h2 id="related-collections">Other collections</h2>
     <ul>{collections.map(({ id, title }) => <li key={id}>
       <StorefrontLink href={`/collection/${id}`} prefetch={false} className={styles.action}>
-        {title} <ArrowUpRight aria-hidden="true" />
+        {title}
       </StorefrontLink>
     </li>)}</ul>
   </nav>;

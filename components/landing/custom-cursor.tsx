@@ -2,7 +2,6 @@
 
 import { useRef } from "react";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsap-setup";
-import { useSparkleTrail } from "@/components/landing/hooks/use-sparkle-trail";
 
 const HOVER_SELECTOR =
   "a, button, [role='button'], input, textarea, select, video, [data-cursor-intent]";
@@ -128,9 +127,7 @@ export function CustomCursor() {
   const rootRef = useRef<HTMLDivElement>(null);
   const dotRef = useRef<HTMLDivElement>(null);
   const ringRef = useRef<HTMLDivElement>(null);
-  const sparkleRef = useRef<HTMLCanvasElement>(null);
 
-  useSparkleTrail(sparkleRef);
 
   useGSAP(
     () => {
@@ -270,11 +267,6 @@ export function CustomCursor() {
       className="custom-cursor-root pointer-events-none fixed inset-0 z-[120] hidden opacity-0 mix-blend-screen md:block"
       aria-hidden="true"
     >
-      <canvas
-        ref={sparkleRef}
-        className="pointer-events-none fixed inset-0 h-full w-full"
-        aria-hidden="true"
-      />
       <div
         ref={ringRef}
         className="custom-cursor-ring absolute top-0 left-0 h-[74px] w-[74px] rounded-full border border-ring-accent-soft/45 bg-txt-inverse/[0.02] shadow-[0_0_28px_rgba(201,173,122,0.18)] will-change-transform"

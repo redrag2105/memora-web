@@ -9,7 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Image from "next/image";
 import { z } from "zod";
 import { MemoryFirstPhoto } from "@/components/account/memory-first-photo";
@@ -344,7 +344,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           title={selection.tab === "active" ? "No activated Memories yet" : selection.tab === "pending" ? "No Memories awaiting activation" : "No archived Memories"}
           description={selection.tab === "active" ? "Your Memory card activates after you receive the ring. You can find cards you’re still working on under Pending activation." : undefined}>
           {selection.tab === "active" && <Button asChild variant="editorial-ivory" size="customer">
-            <StorefrontLink href={memoryHref({ tab: "pending", page: 1 })}>View pending Memories <ArrowRight aria-hidden data-editorial-arrow /></StorefrontLink>
+            <StorefrontLink href={memoryHref({ tab: "pending", page: 1 })}>View pending Memories</StorefrontLink>
           </Button>}
           <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href="/order-status">View my orders</StorefrontLink></Button>
         </CustomerState> :
@@ -371,7 +371,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
                     <span className="font-serif text-xl leading-tight wrap-anywhere">{card.template?.name ?? "Digital Memory"}</span>
                     <span className="text-sm text-customer-muted">{date}</span>
                     <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
-                      {card.status === "ACTIVE" ? "View Memory" : "View card"} <ArrowRight size={15} aria-hidden />
+                      {card.status === "ACTIVE" ? "View Memory" : "View card"}
                     </span>
                   </div>
                 </StorefrontLink>

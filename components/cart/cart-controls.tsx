@@ -4,15 +4,12 @@ import { useRef, useState, type ReactNode } from "react";
 import { Ellipsis, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { cn } from "@/lib/utils";
 import { DesignCodeActions, useDesignCodeAction } from "./design-code-actions";
 
-type CartDestructiveAction = { label: string; title: string; description: string; run: () => void };
+type CartDestructiveAction = { label: string; title: string; description: string; run: () => boolean | void | Promise<boolean | void> };
 
 function CartOptions({ label, disabled, duplicate, share, destructive, destructiveDisabled, removeLabel }: {
   label: string; disabled: boolean; duplicate?: () => void; share?: ReactNode; destructive?: CartDestructiveAction;
@@ -59,28 +56,21 @@ function CartOptions({ label, disabled, duplicate, share, destructive, destructi
         <div className="grid min-w-0 gap-3">{share}</div>
       </DialogContent>
     </Dialog>}
-    {destructive && <AlertDialog open={dialog === "destructive"} onOpenChange={(open) => setDialog(open ? "destructive" : null)}>
-      {removeLabel && <AlertDialogTrigger asChild>
+    {destructive && <StandardConfirmation open={dialog === "destructive"} onOpenChange={(open) => setDialog(open ? "destructive" : null)}
+      destructive title={destructive.title} description={destructive.description} confirmLabel={destructive.label}
+      cancelLabel={removeLabel ? "Keep ring" : "Keep cart"} disabled={disabled || destructiveDisabled}
+      failureMessage="The change could not be confirmed. Review your cart before trying again."
+      onCloseAutoFocus={removeLabel ? undefined : restore} onConfirm={destructive.run}
+      trigger={removeLabel ? (
         <Button type="button" variant="customer-danger-link" size="customer" className="px-2"
           disabled={disabled || destructiveDisabled} aria-label={removeLabel}>Remove</Button>
-      </AlertDialogTrigger>}
-      <AlertDialogContent appearance="customer" className="wrap-anywhere" onCloseAutoFocus={removeLabel ? undefined : restore}>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{destructive.title}</AlertDialogTitle>
-          <AlertDialogDescription>{destructive.description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="customer-destructive" disabled={disabled || destructiveDisabled} onClick={destructive.run}>{destructive.label}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>}
+      ) : undefined} />}
   </>;
 }
 
 export function CartItemOptions({ scope, draftId, name, disabled, sharingDisabled, duplicate, remove }: {
   scope: "account" | "guest"; draftId: string; name: string; disabled: boolean;
-  sharingDisabled?: boolean; duplicate?: () => void; remove?: () => void;
+  sharingDisabled?: boolean; duplicate?: () => void; remove?: () => Promise<boolean | void>;
 }) {
   const shareLocked = disabled || Boolean(sharingDisabled);
   const previewLink = useDesignCodeAction({ scope, draftId, disabled: shareLocked, purpose: "PREVIEW_LINK" });
@@ -99,9 +89,9 @@ export function CartItemOptions({ scope, draftId, name, disabled, sharingDisable
 
 export function CartSelection({ selected, selectable, checked, toggleAll, remove, removableCount, removing, scope, locked, stale, clear }: {
   selected: readonly string[]; selectable: boolean;
-  checked: boolean | "mixed"; toggleAll: () => void; remove: (ids: readonly string[]) => void; removableCount: number;
+  checked: boolean | "mixed"; toggleAll: () => void; remove: (ids: readonly string[]) => Promise<boolean>; removableCount: number;
   removing: boolean; scope: "account" | "guest";
-  locked: boolean; stale: boolean; clear?: () => void;
+  locked: boolean; stale: boolean; clear?: () => Promise<boolean | void>;
 }) {
   const [confirmation, setConfirmation] = useState<readonly string[]>([]);
   const count = selected.length;
@@ -117,8 +107,15 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
     <div className="ml-auto flex min-h-11 flex-wrap items-center justify-end gap-x-2">
       <p aria-live="polite" className="text-right text-xs whitespace-nowrap text-customer-muted sm:text-sm">{count} selected</p>
       <div className="w-20 shrink-0 sm:w-32">
-      <AlertDialog onOpenChange={(open) => { if (open) setConfirmation([...selected]); }}>
-        <AlertDialogTrigger asChild>
+      <StandardConfirmation destructive onOpenChange={(open) => { if (open) setConfirmation([...selected]); }}
+        title={`Remove ${confirmedCount} selected ${confirmedCount === 1 ? "ring" : "rings"}?`}
+        description={selectionChanged ? "Your selection changed. Close this dialog and review it again."
+          : `${confirmedCount === 1 ? "This design will be removed from your cart." : "These designs will be removed from your cart."}${scope === "account" ? " Any unused Design Codes for the removed designs will be revoked." : ""}`}
+        cancelLabel={confirmedCount === 1 ? "Keep ring" : "Keep rings"}
+        confirmLabel={`Remove ${confirmedCount} ${confirmedCount === 1 ? "ring" : "rings"}`}
+        disabled={locked || stale || selectionChanged || count !== removableCount}
+        failureMessage="The cart may have changed. Review your selection before trying again."
+        onConfirm={() => remove(confirmation)} trigger={
           <Button type="button" variant="customer-danger-link" size="customer"
             aria-label={`Remove ${count} selected ${count === 1 ? "ring" : "rings"}`} disabled={locked || stale || count === 0 || count !== removableCount}
             className={cn("w-full gap-1 px-1 text-xs whitespace-nowrap sm:text-sm",
@@ -126,24 +123,7 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
             <Trash2 aria-hidden className="size-3.5 shrink-0" />
             <span>{removing ? "Removing…" : <>Remove<span className="max-sm:hidden"> selected</span></>}</span>
           </Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent appearance="customer">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove {confirmedCount} selected {confirmedCount === 1 ? "ring" : "rings"}?</AlertDialogTitle>
-            <AlertDialogDescription>{selectionChanged ? "Your selection changed. Close this dialog and review it again."
-              : confirmedCount === 1 ? "This design will be removed from your cart." : "These designs will be removed from your cart."}
-              {!selectionChanged && scope === "account" && " Any unused Design Codes for the removed designs will be revoked."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep {confirmedCount === 1 ? "ring" : "rings"}</AlertDialogCancel>
-            <AlertDialogAction variant="customer-destructive" disabled={locked || stale || selectionChanged || count !== removableCount}
-              onClick={() => remove(confirmation)}>
-              Remove {confirmedCount} {confirmedCount === 1 ? "ring" : "rings"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        } />
       </div>
       {clear && <CartOptions label="Cart options" disabled={locked} destructiveDisabled={stale} destructive={{
         label: "Clear cart", title: "Clear your guest cart?", description: "All saved rings in this guest cart will be removed.", run: clear,

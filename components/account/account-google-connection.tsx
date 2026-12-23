@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUpRight } from "lucide-react";
 import { accountClient, type SettledAccountSession } from "@/lib/account-client";
 import { AccountField } from "./account-form";
 import { Button } from "@/components/ui/button";
@@ -90,7 +89,7 @@ export function AccountGoogleConnection({ account, destination }: { account: Acc
       {connectable && authorizationUrl && <div className="grid gap-3">
         <p className="text-sm text-customer-muted">Google opens in a new tab. Return here once you’ve approved the connection.</p>
         {!started && <Button asChild variant="customer-primary" size="customer">
-          <a href={authorizationUrl} target="_blank" rel="noopener noreferrer" onClick={() => setStarted(true)}>Open Google <ArrowUpRight aria-hidden /></a>
+          <a href={authorizationUrl} target="_blank" rel="noopener noreferrer" onClick={() => setStarted(true)}>Open Google</a>
         </Button>}
         {started && <Button type="button" variant="customer-primary" size="customer" pending={working} pendingLabel="Checking connection…"
           onClick={() => void checkConnection(true)}>Check connection</Button>}

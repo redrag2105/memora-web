@@ -53,7 +53,7 @@ export function DesignGuideMessage({ question, ready, note, value, onAnswer, onR
           onClick={() => onAnswer(option.value)}>{value === option.value && <Check size={14} aria-hidden />}{option.label}</button>)}
         {question.acceptsCustom &&
           <button type="button" className={styles.other} onClick={() => onAnswer()}>Other idea</button>}
-      </div> : <button type="button" className={styles.review} onClick={onReview}>Review shape prompt <span aria-hidden>↗</span></button>}
+      </div> : <button type="button" className={styles.review} onClick={onReview}>Review shape prompt</button>}
     </div>
   </section>;
 }

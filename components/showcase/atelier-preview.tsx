@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { ArrowRight, ArrowUp, ArrowUpRight, Moon, Pause, Play, RotateCcw, Rotate3D, Shuffle, Sparkle, Sun } from "lucide-react";
+import { ArrowUp, Moon, Pause, Play, RotateCcw, Rotate3D, Shuffle, Sun } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { DesignFromScratchLink } from "@/components/ui/design-from-scratch-link";
@@ -550,7 +550,7 @@ export function AtelierPreview() {
         ))}
       </div>
     </> : stoneMetal && <button type="button" className={styles.switchMetal} onClick={() => chooseFinish(stoneMetal)}>
-      View stones in {stoneMetal.short.toLowerCase()} <ArrowRight size={15} aria-hidden />
+      View stones in {stoneMetal.short.toLowerCase()}
     </button>;
 
     return <>
@@ -578,9 +578,9 @@ export function AtelierPreview() {
           <p className={styles.lead}>Explore a sample design, then try its available metals, stones and engravings in 3D.</p>
           <div className={styles.entryActions}>
             <StorefrontLink href={selection ? studioHref(selection) : `/design/${posterForm.templateId}`} className={styles.cta} data-atelier-cta prefetch={false}>
-              Customize this design <ArrowUpRight size={17} strokeWidth={1.65} aria-hidden />
+              Customize this design
             </StorefrontLink>
-            <DesignFromScratchLink className={styles.originalLink}>Design an original ring <ArrowUpRight size={14} aria-hidden /></DesignFromScratchLink>
+            <DesignFromScratchLink className={styles.originalLink}>Design an original ring</DesignFromScratchLink>
           </div>
         </header>
 
@@ -689,7 +689,7 @@ export function AtelierPreview() {
             {String(offered.indexOf(draft) + 1).padStart(2, "0")} / {String(offered.length).padStart(2, "0")}
           </span>}
           <div className={styles.composer} role="group" aria-label="Sample design prompt">
-            <Sparkle className={styles.sparkle} size={24} strokeWidth={1.35} aria-hidden />
+
             <div className={styles.composerText}>
               <span className={styles.composerLabel}>Sample design prompt</span>
               <div className={styles.prompt}>

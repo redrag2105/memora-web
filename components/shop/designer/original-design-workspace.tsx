@@ -58,7 +58,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const fixturesEnabled = generationMode === "fixture";
   const [leave, setLeave] = useState<LeaveIntent>();
   const [surfacePending, setSurfacePending] = useState(false);
-  const [surfaceDecision, setSurfaceDecision] = useState<{ action: AfterSurfaceEdit; canApply: boolean; rejected?: boolean }>();
+  const [surfaceDecision, setSurfaceDecision] = useState<{ action: AfterSurfaceEdit; canApply: boolean; rejected?: boolean; reason?: string }>();
   const [surfaceContinuation, setSurfaceContinuation] = useState<AfterSurfaceEdit>();
   const pendingSurfaceRef = useRef<PendingSurfaceEdit>(undefined);
   const registerPendingSurface = useCallback((edit?: PendingSurfaceEdit) => {
@@ -171,7 +171,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   function requestSurfaceAction(action: AfterSurfaceEdit) {
     if (pendingSurfaceRef.current) {
       lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setSurfaceDecision({ action, canApply: Boolean(pendingSurfaceRef.current.apply) });
+      setSurfaceDecision({ action, canApply: Boolean(pendingSurfaceRef.current.apply), reason: pendingSurfaceRef.current.reason });
       return;
     }
     runSurfaceAction(action);
@@ -850,7 +850,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
         <DialogTitle>Keep your changes?</DialogTitle>
         <DialogDescription>{surfaceDecision?.canApply
           ? "Apply the current edit to this revision, discard it, or stay here."
-          : "Finish the edit here to apply it, or discard it and continue."}</DialogDescription>
+          : surfaceDecision?.reason ?? "Finish the edit here to apply it, or discard it and continue."}</DialogDescription>
         {surfaceDecision?.rejected && <p role="alert" className={styles.errorText}>
           This edit could not be saved. Stay to review the current placement and draft.
         </p>}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Bookmark, FilePenLine } from "lucide-react";
+import { Bookmark, FilePenLine } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ActionMedallion } from "@/components/ui/action-medallion";
 import { Button } from "@/components/ui/button";
@@ -64,7 +64,7 @@ export function GatewayDrafts({ disabled }: { disabled: boolean }) {
         : failed ? <div><p role="status">Your account could not be checked.</p>
           <Button type="button" variant="customer-secondary" onClick={retry}>Try again</Button></div>
         : !owner?.accountId ? <StorefrontLink href={accountSignInHref("/design")} className={styles.resume}>
-          Sign in to view saved designs <ArrowUpRight size={16} aria-hidden />
+          Sign in to view saved designs
         </StorefrontLink>
         : designs === undefined ? <p role="status">Reading your saved designs…</p>
         : designs === null ? <p role="status">Saved drafts on this device couldn’t be read.</p>
@@ -77,7 +77,7 @@ export function GatewayDrafts({ disabled }: { disabled: boolean }) {
             {dateFormat.format(updatedAt)}
           </time></span>
         </span>
-        <span className={styles.resume}>Resume <ArrowUpRight size={16} aria-hidden /></span>
+        <span className={styles.resume}>Resume</span>
       </StorefrontLink>
     </li>)}</ul>}
     </SheetContent>

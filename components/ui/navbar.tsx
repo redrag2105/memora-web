@@ -13,15 +13,7 @@ import { useStorefrontMenu } from "./use-storefront-menu";
 import { useCartBadge } from "./use-cart-badge";
 import { cartBadgeLabel } from "@/lib/ui/cart-badge";
 import styles from "./storefront-navbar.module.css";
-import {
-  ArrowUpRight,
-  Menu,
-  PackageSearch,
-  ShoppingBag,
-  Sparkles,
-  UserRound,
-  X,
-} from "lucide-react";
+import { Menu, PackageSearch, PencilLine, ShoppingBag, UserRound, X } from "lucide-react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useState } from "react";
 
@@ -122,7 +114,7 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
           <div data-nav-actions="" className={cn(styles.actions, "flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]")}>
             <Link href={studio.href} aria-current={current(studio.href)} aria-label="Design Studio" title="Design Studio"
               className={cn(navAction, styles.studio, "hidden sm:inline-flex", morph && isFlat && "invisible pointer-events-none")} onNavigate={navigateFromMenu}>
-              <Sparkles className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
+              <PencilLine className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
             </Link>
             <Link href={orders.href} aria-current={current(orders.href)} aria-label={orders.label} title={orders.label}
               className={cn(navAction, styles.orders)} onNavigate={navigateFromMenu}>
@@ -208,7 +200,7 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
           {isHome ? (
             <div data-nav-aside="" className={styles.luminousMenuAside}>
               <div className={styles.luminousMenuImage} aria-hidden="true" />
-              <Link href="/#capabilities" onNavigate={navigateFromMenu}>Discover the engraving <ArrowUpRight size={16} aria-hidden /></Link>
+              <Link href="/#capabilities" onNavigate={navigateFromMenu}>Discover the engraving</Link>
             </div>
           ) : <>
           <div data-nav-aside="" className="hidden w-1/3 flex-col justify-between rounded-3xl border border-ring-accent/15 bg-ring-primary/25 p-6 md:flex [@media(max-height:32rem)]:hidden">
@@ -216,7 +208,7 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
               <div className={cn(tw.label, "text-ring-accent/70")}>
                 Featured
               </div>
-              <ArrowUpRight size={20} className="text-ring-accent/50" />
+
             </div>
             <div className={cn(styles.featuredCenter, "flex flex-1 items-center justify-center py-8")}>
               <div className="text-center font-serif text-2xl leading-tight text-txt-inverse">

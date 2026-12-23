@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ArrowUpRight } from "lucide-react";
 import {
   gsap,
   prefersReducedMotion,
@@ -265,11 +264,6 @@ export function AvantHero() {
                   className={buttonVariants({ variant: "editorial-ivory", size: "customer-lg", className: "min-w-[220px] focus-visible:outline-ring-accent-soft" })}
                 >
                   <span>Browse rings</span>
-                  <ArrowUpRight
-                    className="size-4"
-                    strokeWidth={1.7}
-                    aria-hidden="true"
-                  />
                 </Link>
                 <DesignCodeLookup />
                 <div

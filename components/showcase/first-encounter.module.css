@@ -63,6 +63,7 @@
 .content .description { text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
 .action { pointer-events: auto; min-width: 0; font-family: var(--luminous-sans); }
+.action:not(:has(svg)) { justify-content: center; padding-inline: 1.35rem; }
 .jump {
   display: inline-flex;
   align-items: center;

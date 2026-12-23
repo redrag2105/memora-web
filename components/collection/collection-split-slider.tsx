@@ -1,6 +1,5 @@
 import Image from "next/image";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { collectionSlides } from "@/components/collection/collection-data";
@@ -50,7 +49,7 @@ export function CollectionSplitSlider() {
                 </p>
                 <Link href={"/collection/" + slide.id} aria-label={"Explore " + slide.title} className={exploreAction}>
                   Explore now
-                  <CollectionLinkProgress><ArrowUpRight className="size-4 [--editorial-arrow-y:-2px]" data-editorial-arrow /></CollectionLinkProgress>
+                  <CollectionLinkProgress />
                 </Link>
               </div>
             </div>

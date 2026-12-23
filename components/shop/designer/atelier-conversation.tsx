@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ArrowUp, ChevronDown, Ellipsis, Gem, Heart, ImagePlus, Paintbrush, Paperclip, PencilLine, Ruler, Shapes, Sparkles } from "lucide-react";
+import { ArrowRight, ArrowUp, ChevronDown, Ellipsis, Gem, Heart, ImagePlus, Paintbrush, Paperclip, PencilLine, Ruler, Shapes } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ActionMedallion } from "@/components/ui/action-medallion";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,7 @@ import styles from "./ivory-atelier.module.css";
 const presetTools = { engraving: "Engraving", shape: "Shape & details", stone: "Gemstones", size: "Custom size", other: "Other" };
 const originalTools = { inspiration: "Inspiration", motif: "Motif", style: "Style", material: "Material", stone: "Gemstones", memory: "Personal meaning", other: "Other" };
 const icons = { engraving: PencilLine, shape: Shapes, stone: Gem, size: Ruler, style: Paintbrush, inspiration: ImagePlus, memory: Heart,
-  material: Sparkles, motif: Shapes, other: Ellipsis };
+  material: undefined, motif: Shapes, other: Ellipsis };
 const hints: Record<AtelierTopic, string> = {
   engraving: "What words should the ring carry?", shape: "Describe the silhouette or profile you have in mind…",
   stone: "Describe where and how you’d place the stone…", size: "Add any sizing context…",
@@ -256,7 +256,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
           return <button key={key} type="button" disabled={locked} aria-pressed={creative.topic === topic}
             className="group inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-(--luminous-ocean) hover:bg-white aria-pressed:bg-white aria-pressed:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary disabled:opacity-55"
             onClick={() => chooseTopic(topic)}>
-            <Icon size={15} strokeWidth={1.6} aria-hidden />
+            {Icon && <Icon size={15} strokeWidth={1.6} aria-hidden />}
             <span>{label}</span>
           </button>;
         })}

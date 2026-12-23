@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 
-import { ChevronLeft, Maximize2, Minimize2, Sparkles, X } from "lucide-react";
+import { ChevronLeft, Maximize2, Minimize2, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { Dialog as DialogPrimitive } from "radix-ui";
@@ -73,7 +73,7 @@ function ConsultationDock({ accountEnabled, guestEnabled, view, setView, templat
         <button type="button" aria-label="Chat with AI" aria-controls={consultationDialogId} data-ai-chat-root=""
           className="fixed top-1/2 right-0 z-40 flex w-10 -translate-y-1/2 cursor-pointer flex-col items-center gap-2.5 rounded-l-lg border border-r-0 border-ring-accent/30 bg-ring-background px-2 py-3.5 text-ring-primary shadow-[-6px_4px_20px_rgb(10_21_25/0.14)] transition-colors hover:bg-white active:bg-ring-background-warm focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-ring-primary motion-reduce:transition-none sm:w-11">
           <ChevronLeft size={15} strokeWidth={1.5} aria-hidden />
-          <Sparkles size={16} strokeWidth={1.5} aria-hidden />
+
           <span aria-hidden className="rotate-180 text-[10px] font-semibold tracking-[0.16em] whitespace-nowrap uppercase [writing-mode:vertical-rl]">Chat with AI</span>
         </button>
       </DialogTrigger>

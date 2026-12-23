@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ArrowRight, Bookmark, Pencil } from "lucide-react";
+import { Bookmark, Pencil } from "lucide-react";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { canSelectAccountRing, cartCheckoutBlock, displayedCartEstimate, selectAllState, selectedCartEstimate } from "@/lib/catalog/cart-selection";
 import { CartError, CartLayout, CartSkeleton, CartSummary, EmptyCart, cartAction } from "@/components/cart/cart-layout";
@@ -137,7 +137,7 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
                   selected={selected} disabled={Boolean(estimateBlocked)} />
                 <CartItemOptions scope="account" draftId={item.draftId} name={item.templateName} disabled={Boolean(estimateBlocked)}
                   duplicate={item.duplicateKey ? () => void changeRing("copy", item.draftId) : undefined}
-                  remove={item.removeKey ? () => void changeRing("remove", item.draftId) : undefined} />
+                  remove={item.removeKey ? () => changeRing("remove", item.draftId) : undefined} />
               </>}
             >
               <CartPriceNote price={price} inStock={item.inStock} />
@@ -195,7 +195,7 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
           </div>
         </div>
         {canSignIn && <Link href={accountSignInHref(cartSelectionHref(selected))} className={cartAction}>
-          Sign in <ArrowRight aria-hidden size={16} />
+          Sign in
         </Link>}
       </div>}
       toolbar={state.phase === "ready" && items.length > 0 &&
@@ -203,7 +203,7 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
           toggleAll={checked === true ? clearSelection : () => selectAll(selectable.map(({ draftId }) => draftId))} removableCount={selected.length}
           remove={removeRings} removing={pending === "bulkRemove" || pending === "remove"}
           locked={cartLocked} stale={stale}
-          clear={() => void change({ kind: "abandon", cartId: state.cart.id })} />}
+          clear={() => change({ kind: "abandon", cartId: state.cart.id })} />}
       items={<>
         {state.phase === "error" && (
           <CartError message={state.recovery !== "retry" || state.meaningful ? state.message : undefined}>
@@ -250,7 +250,7 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
                 <CartItemOptions scope="guest" draftId={item.draftId} name={item.templateName} disabled={cartLocked || stale}
                   sharingDisabled={Boolean(editor)}
                   duplicate={canEdit && !editor ? () => void change({ kind: "duplicate", item }) : undefined}
-                  remove={() => void change({ kind: "remove", item })} />
+                  remove={() => change({ kind: "remove", item })} />
               </>}
             >
               <CartPriceNote price={price} inStock={item.inStock} />

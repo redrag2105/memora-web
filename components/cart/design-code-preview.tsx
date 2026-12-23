@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ArrowRight } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PriceAmount } from "@/components/ui/price-amount";
 import { accountClient } from "@/lib/account-client";
 import { designCodeInput, designPreviewSchema, savedDesignCode } from "@/lib/design-code-preview";
 import { ensureGuestSession } from "@/lib/guest-session-client";
@@ -14,17 +14,18 @@ const errorSchema = z.object({ error: z.string().min(1).max(250) });
 const unavailable = "The design preview is temporarily unavailable.";
 const packageNames = { NONE: "No personalization", FINGERPRINT: "Fingerprint", SOUNDWAVE: "Soundwave" };
 const planNames = { POLISHING_3Y: "3-year polishing", LIFETIME_POLISHING: "Lifetime polishing" };
-const priceFormat = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 const dateFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 type View =
   | { state: "idle" | "loading" }
   | { state: "ready"; preview: z.infer<typeof designPreviewSchema> }
   | { state: "error"; message: string };
 
-export function DesignCodePreview({ scope, disabled, onSaved }: { scope: "guest" | "account"; disabled: boolean; onSaved: (draftId: string) => void }) {
+export function DesignCodePreview({ scope, disabled, code, onCodeChange, onPendingChange, onSaved }: {
+  scope: "guest" | "account"; disabled: boolean; code: string; onCodeChange: (code: string) => void;
+  onPendingChange: (pending: boolean) => void; onSaved: (draftId: string) => void;
+}) {
   const id = useId();
   const requestRef = useRef<AbortController | null>(null);
-  const [code, setCode] = useState("");
   const [view, setView] = useState<View>({ state: "idle" });
   const [saving, setSaving] = useState(false);
   useEffect(() => () => requestRef.current?.abort(), []);
@@ -40,6 +41,7 @@ export function DesignCodePreview({ scope, disabled, onSaved }: { scope: "guest"
     const controller = new AbortController();
     const { signal } = controller;
     requestRef.current = controller;
+    onPendingChange(true);
     setView({ state: "loading" });
 
     const request = () => fetch(`/api/${scope}/cart/design-code`, {
@@ -64,6 +66,7 @@ export function DesignCodePreview({ scope, disabled, onSaved }: { scope: "guest"
       if (!signal.aborted) setView({ state: "error", message: unavailable });
     } finally {
       requestRef.current = null;
+      if (!signal.aborted) onPendingChange(false);
     }
   }
 
@@ -72,6 +75,7 @@ export function DesignCodePreview({ scope, disabled, onSaved }: { scope: "guest"
     const controller = new AbortController();
     const { signal } = controller;
     requestRef.current = controller;
+    onPendingChange(true);
     setSaving(true);
     const failure = "Saving could not be confirmed. Check your cart before trying again.";
     try {
@@ -86,14 +90,14 @@ export function DesignCodePreview({ scope, disabled, onSaved }: { scope: "guest"
         return;
       }
       const { draftId } = savedDesignCode.parse(payload);
-      setCode("");
+      onCodeChange("");
       setView({ state: "idle" });
       onSaved(draftId);
     } catch {
       if (!signal.aborted) setView({ state: "error", message: failure });
     } finally {
       requestRef.current = null;
-      if (!signal.aborted) setSaving(false);
+      if (!signal.aborted) { setSaving(false); onPendingChange(false); }
     }
   }
 
@@ -103,9 +107,9 @@ export function DesignCodePreview({ scope, disabled, onSaved }: { scope: "guest"
   return (
     <div className="min-w-0">
       <form className="grid gap-2" onSubmit={(event) => void submit(event)}>
-        <label className="sr-only" htmlFor={id}>Design Code</label>
-        <Input id={id} appearance="customer" className="bg-customer-surface font-mono text-sm"
-          value={code} onChange={(event) => { setCode(event.target.value); setView({ state: "idle" }); }}
+        <label className="text-sm font-semibold" htmlFor={id}>Design Code</label>
+        <Input id={id} appearance="customer" className="bg-customer-surface text-base"
+          value={code} onChange={(event) => { onCodeChange(event.target.value); setView({ state: "idle" }); }}
           onBlur={() => {
             if (!busy && code.trim() && !valid) setView({ state: "error", message: "Enter a valid Design Code starting with DC-." });
           }}
@@ -113,9 +117,9 @@ export function DesignCodePreview({ scope, disabled, onSaved }: { scope: "guest"
           aria-invalid={view.state === "error" && !valid} required maxLength={80} autoComplete="off" autoCapitalize="off"
           spellCheck={false} disabled={disabled} readOnly={busy} />
         {view.state === "error" && <p id={`${id}-error`} className="text-sm text-customer-error" role="alert">{view.message}</p>}
-        <Button type="submit" variant="customer-secondary" size="customer" className="w-full justify-between bg-customer-surface"
+        <Button type="submit" variant={view.state === "ready" ? "customer-secondary" : "customer-primary"} size="customer" className="mt-3 w-full"
           disabled={disabled || busy || !valid}>
-          {view.state === "loading" ? "Loading preview…" : "Preview design"} <ArrowRight size={16} aria-hidden />
+          {view.state === "loading" ? "Loading preview…" : "Preview design"}
         </Button>
       </form>
       <span role="status" className="sr-only">{saving ? "Adding a copy to your cart…" :
@@ -140,12 +144,12 @@ function DesignCodeResult({ preview, disabled, saving, save }: {
           <><dt>Care plan</dt><dd>{planNames[preview.maintenancePlan]}</dd></>
         )}
         {preview.estimatedPrice !== undefined && (
-          <><dt>Current estimate</dt><dd className="font-semibold tabular-nums">{priceFormat.format(preview.estimatedPrice)}</dd></>
+          <><dt>Current estimate</dt><dd className="text-right"><PriceAmount amount={preview.estimatedPrice} variant="deposit" /></dd></>
         )}
         <dt>Code expires</dt><dd><time dateTime={preview.expiresAt}>{dateFormat.format(new Date(preview.expiresAt))}</time> (Vietnam time)</dd>
       </dl>
       {preview.requiredCertifiedSlots.length > 0 && <p>This design needs replacement certified stones before an estimate is available.</p>}
-      {preview.review && <Button type="button" variant="customer-secondary" size="customer" className="w-full bg-customer-surface"
+      {preview.review && <Button type="button" variant="customer-primary" size="customer" className="w-full"
         disabled={disabled} onClick={save}>{saving ? "Adding to cart…" : "Add a copy to cart"}</Button>}
     </div>
   );

@@ -175,8 +175,8 @@ export function useGuestCart(preserveOnRefresh = false) {
 
   async function change(action: Change) {
     if (action.kind === "remove") return removeRings([action.item.draftId]);
-    if (active.current || editorRequest.current || state.phase !== "ready" || refreshFailed) return;
-    if (action.kind === "abandon" && (state.cart.id !== action.cartId || !state.cart.items.length)) return;
+    if (active.current || editorRequest.current || state.phase !== "ready" || refreshFailed) return false;
+    if (action.kind === "abandon" && (state.cart.id !== action.cartId || !state.cart.items.length)) return false;
     const controller = new AbortController();
     active.current = controller;
     setFeedback(null);
@@ -188,7 +188,7 @@ export function useGuestCart(preserveOnRefresh = false) {
       else await changeGuestCartItem(action.item, controller.signal, action.size);
       confirmed = true;
       const cart = await loadGuestCart(controller.signal);
-      if (active.current !== controller) return;
+      if (active.current !== controller) return false;
       if (action.kind === "abandon" && cart.id === action.cartId) {
         throw new Error("The closed guest cart was returned as active.");
       }
@@ -199,8 +199,9 @@ export function useGuestCart(preserveOnRefresh = false) {
       if (action.kind === "abandon") setFeedback({ text: changeSuccess.abandon, focus: true });
       else toast.success(changeSuccess[action.kind]);
       window.dispatchEvent(new Event(cartPickerInvalidated));
+      return true;
     } catch (error) {
-      if (active.current !== controller || controller.signal.aborted) return;
+      if (active.current !== controller || controller.signal.aborted) return false;
       if (!confirmed && error instanceof GuestCartRequestError && ["invalid-selection", "rate-limit"].includes(error.code)) {
         setFeedback({ error: true, text: error.message });
       } else {
@@ -209,6 +210,7 @@ export function useGuestCart(preserveOnRefresh = false) {
           ? { ...result, message: "The change was confirmed. Refresh to see the updated cart.", meaningful: true }
           : result);
       }
+      return false;
     } finally {
       if (active.current === controller) {
         active.current = null;
@@ -219,9 +221,9 @@ export function useGuestCart(preserveOnRefresh = false) {
 
   async function removeRings(ids: readonly string[]) {
     if (!preserveOnRefresh || active.current || editorRequest.current || refreshFailed || feedback?.error ||
-        state.phase !== "ready" || !ids.length) return;
+        state.phase !== "ready" || !ids.length) return false;
     const initial = state.cart;
-    if (ids.some((id) => !initial.items.some((item) => item.draftId === id))) return;
+    if (ids.some((id) => !initial.items.some((item) => item.draftId === id))) return false;
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -255,13 +257,15 @@ export function useGuestCart(preserveOnRefresh = false) {
       setSelected((previous) => retainCartSelection(previous, result.cart.items));
       setFeedback({ text: cartRemovalMessage(result.removed, result.failed) + (result.refreshRequired ? " Refresh your cart before trying again." : ""),
         error: result.refreshRequired, focus: true });
+      return !result.failed && !result.refreshRequired;
     } catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       if (expiry) {
         setSelected([]);
         setState(cartError(expiry));
       } else if (error instanceof CartRemovalScopeChanged) void load("current", undefined, true);
       else setFeedback({ text: "Removal could not be confirmed. Refresh your cart before trying again.", error: true, focus: true });
+      return false;
     } finally {
       if (active.current === controller) {
         active.current = null;

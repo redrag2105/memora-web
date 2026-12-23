@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight, Check, X } from "lucide-react";
 import {
   buildComponentGroups,
   flattenComponents,
@@ -14,10 +13,9 @@ import {
 import { getPrototypeProduct } from "@/lib/prototype/catalog";
 import type { PrototypeDesignDraft } from "@/lib/prototype/design-draft";
 import { RingBenefitSummary } from "@/components/shop/ring-benefit-summary";
-import { tw } from "@/lib/ui/memora-tw";
-import { useDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
-import { cn } from "@/lib/utils";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { OperationalDialog } from "@/components/ui/folio-dialogs";
+import { PriceAmount } from "@/components/ui/price-amount";
 
 const SUMMARY_IDS: ComponentId[] = ["material", "gemstone", "size", "package"];
 
@@ -40,46 +38,16 @@ export function DesignCodeModal({
   onClose,
   onConfirm,
 }: DesignCodeModalProps) {
-  useDialogScrollLock();
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ring-secondary/45 p-2 backdrop-blur-[3px] sm:p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={
-          action === "cart" ? "Review cart items" : "Review Order items"
-        }
-        className="relative flex h-[calc(100dvh-1rem)] max-h-[46rem] w-full max-w-md flex-col overflow-hidden rounded-[1.5rem] border border-ring-accent/20 bg-ring-background shadow-[0_24px_80px_rgba(10,21,25,0.18)] sm:h-[min(92dvh,46rem)]"
-      >
-        <div
-          className="pointer-events-none absolute inset-0 rounded-[1.5rem] bg-[radial-gradient(ellipse_70%_50%_at_80%_0%,rgba(201,173,122,0.14),transparent_60%)]"
-          aria-hidden
-        />
-        <button
-          type="button"
-          aria-label="Close"
-          onClick={onClose}
-          disabled={confirming}
-          className={buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "absolute top-3 right-3 z-10" })}
-        >
-          <X size={16} />
-        </button>
-
-        <div className="relative min-h-0 flex-1 touch-pan-y overflow-y-scroll overscroll-contain p-6 pb-10 [scrollbar-gutter:stable] sm:p-8 sm:pb-10">
-          <p className={cn(tw.label, "relative text-ring-accent")}>
-            {action === "cart" ? "Review cart items" : "Review Order items"}
-          </p>
-          <h2 className="relative mt-3 font-serif text-2xl font-medium text-ring-primary md:text-3xl">
-            Confirm your <span className={tw.titleAccent}>selection</span>
-          </h2>
-          <p className="relative mt-3 font-sans text-sm leading-relaxed font-light text-shop-body">
-            {action === "cart"
-              ? "Each configured ring below will be saved in this browser as a separate cart item. No account is required."
-              : "Check every configured ring before continuing. Add your name, phone number, and email at checkout."}
-          </p>
-
-          <div className="relative mt-6">
-            <p className={cn(tw.label, "text-ring-accent")}>Your selection</p>
+    <OperationalDialog open onOpenChange={(open) => { if (!open) onClose(); }} pending={confirming} size="selection"
+      title={action === "cart" ? "Review your cart items" : "Review your order"}
+      description={action === "cart" ? "Each configured ring is saved as a separate cart item in this browser."
+        : "Check each configured ring before adding your contact details at checkout."}
+      actions={<Button type="button" onClick={onConfirm} variant="customer-primary" size="customer-lg"
+        pending={confirming} pendingLabel={action === "cart" ? "Adding…" : "Continuing…"}>
+        {action === "cart" ? "Add to cart" : "Continue to order"}
+      </Button>}>
+          <div>
             <p className="mt-2 font-serif text-lg text-ring-primary">
               {draft.items.length === 2
                 ? "Two independently configured cart items"
@@ -142,8 +110,8 @@ export function DesignCodeModal({
                 <dt className="shrink-0 font-sans text-[11px] tracking-[0.18em] text-shop-muted uppercase">
                   Estimate
                 </dt>
-                <dd className="text-right font-sans text-sm text-ring-primary">
-                  {priceLabel}
+                <dd className="min-w-0 text-right">
+                  <PriceAmount formatted={priceLabel} variant="deposit" />
                 </dd>
               </div>
             </dl>
@@ -157,23 +125,6 @@ export function DesignCodeModal({
               {error}
             </p>
           ) : null}
-        </div>
-
-        <div className="relative z-20 shrink-0 border-t border-ring-accent/12 bg-ring-background/94 px-8 py-5 backdrop-blur-xl">
-          <Button
-            type="button"
-            onClick={onConfirm}
-            variant="customer-primary"
-            size="customer-lg"
-            pending={confirming}
-            pendingLabel={action === "cart" ? "Adding…" : "Continuing…"}
-            className="w-full"
-          >
-            {action === "cart" ? <Check size={14} /> : <ArrowRight size={14} />}
-            {action === "cart" ? "Add to cart" : "Continue to order"}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </OperationalDialog>
   );
 }

@@ -1,4 +1,3 @@
-import { ArrowDown, ArrowUpRight } from "lucide-react";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { loadPublishedShowroom } from "@/server/catalog/published-showroom";
 import { ShowroomExhibition, ShowroomJourney } from "./showroom-enhancements";
@@ -27,7 +26,7 @@ export async function CollectionShowroom() {
                 <p>Explore our ring designs, from classic signets to sculptural bands.</p>
               </div>
               <StorefrontLink href="/collection" className={styles.explore} data-showroom-primary>
-                Explore all collections <ArrowUpRight size={18} aria-hidden />
+                Explore all collections
               </StorefrontLink>
             </header>
             {exhibitions.length ? (
@@ -40,7 +39,7 @@ export async function CollectionShowroom() {
             <footer className={styles.closing}>
               {unavailable && exhibitions.length > 0 && <p role="status">Some collections are temporarily unavailable.</p>}
               <StorefrontLink href="#atelier" className={styles.atelierLink}>
-                Try the Mini Studio <ArrowDown size={16} aria-hidden />
+                Try the Mini Studio
               </StorefrontLink>
             </footer>
           </div>

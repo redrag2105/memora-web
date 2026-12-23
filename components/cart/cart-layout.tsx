@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ArrowRight, ShoppingBag } from "lucide-react";
+import { ShoppingBag } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { CustomerState } from "@/components/ui/customer-feedback";
@@ -42,7 +42,7 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
             {count !== undefined && <p className="mt-2 text-sm text-customer-muted">{count} {count === 1 ? "ring" : "rings"} in your bag</p>}
             {loading && <Skeleton className="mt-2 h-5 w-24" />}
           </div>
-          <Link href={studio ?? "/collection"} className={cartAction}>{studio ? "Continue designing" : "Continue shopping"} <ArrowRight aria-hidden size={16} /></Link>
+          <Link href={studio ?? "/collection"} className={cartAction}>{studio ? "Continue designing" : "Continue shopping"}</Link>
         </header>
         <div className="mt-4 min-w-0 sm:mt-5">
           <div className={styles.layout} data-summary={summary ? "" : undefined}>
@@ -97,7 +97,7 @@ export function EmptyCart() {
     <h2 className="mt-4 font-serif text-4xl">Your bag is empty.</h2>
     <p className="mt-2 text-sm text-customer-muted">Find a design that feels like you, and make it your own.</p>
     <Button asChild variant="customer-primary" size="customer" className="mt-5">
-      <Link href="/collection">Explore collection <ArrowRight size={16} aria-hidden /></Link>
+      <Link href="/collection">Explore collection</Link>
     </Button>
   </div>;
 }
@@ -156,7 +156,7 @@ export function CartSummary({ selected, items, total, preview, disabled, checkin
 }
 
 function CartCheckoutAction({ count, href, hintId }: { count: number; href?: string; hintId: string }) {
-  const label = <>Checkout{count > 0 && ` (${count})`} <ArrowRight size={16} aria-hidden /></>;
+  const label = <>Checkout{count > 0 && ` (${count})`}</>;
   return href
     ? <Button asChild variant="customer-primary" size="customer-lg" className={styles.checkoutAction}><Link href={href} aria-describedby={hintId}>{label}</Link></Button>
     : <Button type="button" disabled aria-describedby={hintId} variant="customer-primary" size="customer-lg" className={styles.checkoutAction}>{label}</Button>;

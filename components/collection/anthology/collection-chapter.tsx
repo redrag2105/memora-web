@@ -1,4 +1,3 @@
-import { ArrowUpRight } from "lucide-react";
 import { anthologyCopy, collectionAnchor, collectionCopy } from "@/lib/catalog/collection-presentation";
 import type { ChapterImage } from "@/server/catalog/collection-exhibition";
 import { LocalImage } from "@/components/ui/local-image";
@@ -48,7 +47,7 @@ export function CollectionChapter({ id, name, images }: {
           </dl>
         </>}
         <StorefrontLink href={`/collection/${id}`} prefetch={false} className={styles.explore}>
-          Explore {name} <ArrowUpRight aria-hidden="true" />
+          Explore {name}
         </StorefrontLink>
       </div>
     </div>

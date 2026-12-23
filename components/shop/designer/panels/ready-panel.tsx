@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight, ArrowUpRight, Sparkles } from "lucide-react";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -31,7 +30,6 @@ export function ReadyPanel({
         )}
         aria-hidden
       >
-        <Sparkles size={24} strokeWidth={1.6} />
       </span>
 
       <div>
@@ -74,7 +72,6 @@ export function ReadyPanel({
           className="min-w-44"
         >
           Add to cart
-          <ArrowUpRight size={18} strokeWidth={1.7} aria-hidden />
         </Button>
         <Button
           type="button"
@@ -85,7 +82,6 @@ export function ReadyPanel({
           className="min-w-44"
         >
           Continue to order
-          <ArrowRight size={18} strokeWidth={1.7} aria-hidden />
         </Button>
       </div>
     </div>

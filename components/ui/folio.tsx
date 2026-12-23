@@ -68,15 +68,18 @@ export function FolioBillItem({ item, thumbnail, detail, expanded }: {
   </li>;
 }
 
-export function FolioBillTotals({ document, live }: { document: FolioDocument; live?: boolean }) {
+export function FolioBillTotals({ document, live, presentation }: { document: FolioDocument; live?: boolean; presentation?: "salon" }) {
   return <dl className={styles.totals} aria-live={live ? "polite" : undefined}>
-    {folioDocumentRows(document).map(({ id, label, amount, emphasis, unavailableLabel, zeroLabel, priceStyle }, index) =>
-      <div key={`${id}:${index}`} className={styles.line} data-emphasis={emphasis ? "" : undefined} data-price-style={priceStyle}>
+    {folioDocumentRows(document).map(({ id, label, amount, emphasis, unavailableLabel, zeroLabel, priceStyle }, index) => {
+      const style = priceStyle ?? (presentation === "salon" && ["deposit", "due", "paid"].includes(id) ? "deposit"
+        : presentation === "salon" && emphasis ? "total" : undefined);
+      return <div key={`${id}:${index}`} className={styles.line} data-emphasis={emphasis ? "" : undefined} data-price-style={style}>
         <dt>{label}</dt><dd>{amount === 0 && zeroLabel ? zeroLabel :
           <PriceAmount key={document.kind === "cart-estimate" && id === "total" ? amount ?? "unavailable" : id}
             className={styles.money} amount={amount} fallback={unavailableLabel}
-            variant={priceStyle ?? (emphasis ? "total" : "inline")} compactCurrency={priceStyle === "total" || priceStyle === "deposit"} />}</dd>
-      </div>)}
+            variant={style ?? (emphasis ? "total" : "inline")} compactCurrency={style === "total" || style === "deposit"} />}</dd>
+      </div>;
+    })}
   </dl>;
 }
 

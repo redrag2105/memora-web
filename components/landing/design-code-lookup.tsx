@@ -1,7 +1,6 @@
 "use client";
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ArrowRight } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 
 type DesignCodeLookupProps = {
@@ -17,7 +16,6 @@ export function DesignCodeLookup({ className }: DesignCodeLookupProps) {
         className: `min-w-[220px] max-sm:min-w-full ${className ?? ""}` })}
     >
       View my Orders
-      <ArrowRight aria-hidden />
     </Link>
   );
 }

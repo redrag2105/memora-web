@@ -56,13 +56,12 @@ export function ShowroomExhibition({ exhibition, index }: { exhibition: Publishe
           <h3>{name}</h3>
           {description && <p className={styles.statement}>{description}</p>}
           {story && <p className={styles.description}>{story}</p>}
-          <StorefrontLink href={href} className={styles.storyLink}>Explore {name}<ArrowUpRight size={18} aria-hidden /></StorefrontLink>
+          <StorefrontLink href={href} className={styles.storyLink}>Explore {name}</StorefrontLink>
         </div>
       </div>
       <button type="button" className={styles.rail} inert data-showroom-rail aria-label={`Introduce ${name}`}>
         <span className={styles.number} aria-hidden="true">{number}</span>
         <span className={styles.railName}>{name}</span>
-        <ArrowUpRight size={18} aria-hidden />
       </button>
     </article>
   );

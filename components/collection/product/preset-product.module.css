@@ -179,6 +179,7 @@
 .certifiedAction .textAction { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; color: var(--pdp-ink); font-size: .8rem; }
 .packageOptions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .packageOptions label { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 8px; min-height: 60px; padding: 8px 9px; border-radius: 11px; cursor: pointer; }
+.packageOptions label:not(:has(svg)), .packageOptions .noEngraving:not(:has(svg)) { grid-template-columns: auto minmax(0, 1fr); }
 .packageOptions label:has(input:disabled) { color: var(--pdp-muted); cursor: default; }
 .packageOptions label:has(input:focus-visible) { outline: 2px solid var(--luminous-lapis); outline-offset: 2px; }
 .packageName { display: grid; gap: 3px; min-width: 0; }

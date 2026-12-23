@@ -6,7 +6,7 @@ import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useRouter } from "next/navigation";
 import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
-import { ArrowRight, Check, CircleAlert, Store, Truck } from "lucide-react";
+import { Check, CircleAlert, Store, Truck } from "lucide-react";
 import { z } from "zod";
 import { CheckoutDeliveryAddress } from "@/components/account/order-delivery-address";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -451,7 +451,6 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
       aria-describedby={`${formId}-requirements`}>
       {!reviewMode ? "Continue to review" : retry ? "Retry this order"
         : reviewedTotal !== undefined && !updates ? "Accept new price & pay deposit" : "Place order & pay deposit"}
-      <ArrowRight size={16} aria-hidden />
     </Button>
     <p id={`${formId}-requirements`} aria-live="polite" className="text-xs leading-relaxed text-customer-muted">
       {blocked ?? (reviewMode ? phonePreviewEnabled ? "Real payment is unavailable in this preview."
@@ -461,7 +460,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   const afterSummary = reviewMode && phonePreviewEnabled ? <section className={styles.checkoutAction} aria-label="Development preview">
     <Button type="button" variant="customer-primary" size="customer-lg" className={styles.checkoutPrimary} aria-describedby={`${formId}-preview-action-note`}
       disabled={!previewReady || Boolean(blocked) || Boolean(phonePreview.action)} pending={phonePreview.action === "simulate"} pendingLabel="Simulating…"
-      onClick={() => void simulatePayment()}>Simulate payment success <ArrowRight size={15} aria-hidden /></Button>
+      onClick={() => void simulatePayment()}>Simulate payment success</Button>
     <p id={`${formId}-preview-action-note`} className="text-xs leading-relaxed text-customer-muted">
       {previewReady ? "No real order or payment will be created."
         : previewPricing && !quote?.autoFinalQuoteEligible ? "Payment simulation is limited to orders with a final-quote estimate."
@@ -474,7 +473,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
       {placed ? <div className="grid gap-3">
         <p role="status" className="wrap-anywhere">Order {placed.number} was placed.</p>
         <Button asChild variant="customer-primary" size="customer" className="w-fit">
-          <Link href={placed.href}>View order <ArrowRight size={14} aria-hidden /></Link>
+          <Link href={placed.href}>View order</Link>
         </Button>
       </div> : <>
         {reviewMode && <div ref={reviewHeading} tabIndex={-1} aria-label="Order review">

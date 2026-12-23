@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { ArrowRight, BookHeart, RotateCcw } from "lucide-react";
+import { BookHeart, RotateCcw } from "lucide-react";
 import { z } from "zod";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { placementCheckResultSchema, soundwavePlacementCheckInput, soundwavePlacementCheckViewSchema } from "@/lib/account-placement-check";
@@ -258,7 +258,7 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref, on
           setValidationAttempt((value) => value + 1);
         }}>Try checking selection again</Button>}
         {context.canSave && (dirty || !context.hasPlacement || pending === "save") && <Button type="button" variant="customer-primary" size="customer" pending={pending === "save"}
-          pendingLabel="Rendering engraving…" disabled={readonly || dragging || !validation?.valid || pending === "load"} onClick={() => void run(true)}>Try on ring <ArrowRight aria-hidden /></Button>}
+          pendingLabel="Rendering engraving…" disabled={readonly || dragging || !validation?.valid || pending === "load"} onClick={() => void run(true)}>Try on ring</Button>}
         {message?.error && !pending && <Button type="button" variant="customer-tertiary" size="customer" onClick={() => void run(false)}>Try loading settings again</Button>}
         {context.hasPlacement && dirty && !locked && !pending && <Button type="button" variant="customer-tertiary" size="customer" onClick={() => {
           setSelection({ segmentStartMs: context.segmentStartMs, waveStyle: context.waveStyle });
@@ -268,7 +268,7 @@ export function AccountSoundwaveCheck({ orderId, ringId, versionId, backHref, on
       {savedPreview && <SavedEngravingPreview asset={savedPreview} compact />}
       {(canReview || canReplace) && <div className="grid gap-1" aria-label="Engraving actions" role="group">
         {canReview && <Button type="button" variant="customer-primary" size="customer" className="w-full justify-between gap-3 whitespace-normal text-left" onClick={onReview}>
-          Review saved engraving <ArrowRight aria-hidden />
+          Review saved engraving
         </Button>}
         <div className="flex flex-wrap items-center gap-x-3 empty:hidden">
           {canReview && context.memoryEnabled && <Button asChild variant="customer-tertiary" size="customer" className="px-1.5 text-sm whitespace-normal">

@@ -87,6 +87,7 @@ export function replaceDemoChoice(state: SignatureDemo, choice: DemoChoice): Sig
 }
 
 export const demoTextLimit = 18;
+const originalEngravingTextStorageLimit = 160;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 export function demoTextCount(value: string) {
   return Array.from(graphemes.segment(value)).length;
@@ -107,6 +108,7 @@ export function inspectOriginalEngravingText(value: string, zone: Zone, font: ke
   const count = demoTextCount(text);
   const { state } = validateDemoText({ service: "TEXT", zone, font, text, prepared: false });
   return { count, state: count > demoTextLimit ? "too-long" as const
+    : normalized.length > originalEngravingTextStorageLimit ? "too-complex" as const
     : lines.length > 2 || lines.length === 2 && lines.some((line) => !line.trim()) ? "lines" as const : state };
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Pencil, Plus, ArrowUpRight, CircleAlert } from "lucide-react";
+import { Minus, Pencil, Plus, CircleAlert } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { memoraSizeMeasurements } from "@/lib/catalog/memora-size-measurements";
@@ -128,7 +128,7 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
         {candidate === undefined ? (valid ? parsed : "—") : options[candidate]}
       </output></h2>
       <Link href="/sizing?scale=memora#how-to-measure" className={styles.sizeGuide} target="_blank" rel="noopener noreferrer">
-        Size guide <ArrowUpRight size={13} aria-hidden />
+        Size guide
       </Link>
     </div>
     <div className={styles.wheel} data-invalid={Boolean(message) || undefined}>

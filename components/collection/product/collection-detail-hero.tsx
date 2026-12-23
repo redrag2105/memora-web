@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowDown, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { LocalImage } from "@/components/ui/local-image";
 import { buttonVariants } from "@/components/ui/button";
@@ -74,12 +74,6 @@ export function CollectionDetailHero({ slide, count, loading = false }: {
                 className={buttonVariants({ variant: "editorial-midnight", size: "customer-lg" })}
               >
                 View pieces
-                <ArrowDown
-                  className="size-4 [--editorial-arrow-x:0px] [--editorial-arrow-y:3px]"
-                  data-editorial-arrow
-                  strokeWidth={1.7}
-                  aria-hidden
-                />
               </Action>
               {count}
             </div>

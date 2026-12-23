@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import {
   SIZE_METRICS,
   SIZE_OPTIONS,
@@ -333,7 +333,6 @@ export function SizeGuidePage({ memoraScale = false }: { memoraScale?: boolean }
               className={buttonVariants({ variant: "customer-primary", size: "customer-lg" })}
             >
               Collection
-              <ArrowUpRight className="size-4" strokeWidth={1.7} aria-hidden />
             </Link>
             <Link
               href="/#atelier"

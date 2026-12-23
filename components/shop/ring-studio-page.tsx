@@ -1,7 +1,6 @@
 "use client";
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { Sparkles } from "lucide-react";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { RingDesigner } from "@/components/shop/ring-designer";
 import { tw } from "@/lib/ui/memora-tw";
@@ -55,7 +54,7 @@ export function RingStudioPage({
     return (
       <main className="flex min-h-screen flex-col bg-ring-background text-ring-primary">
         <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-          <Sparkles size={32} className="mb-4 text-ring-accent" />
+
           <h1 className="mb-3 font-serif text-3xl font-medium text-ring-primary">
             Ring Studio is for bands
           </h1>

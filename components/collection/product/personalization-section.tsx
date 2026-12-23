@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { ArrowUpRight, Fingerprint, Sparkles, ShoppingBag, Type, AudioLines } from "lucide-react";
+import { Fingerprint, ShoppingBag, Type, AudioLines } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { StorefrontLink } from "@/components/ui/storefront-link";
@@ -109,7 +109,7 @@ export function PersonalizationSection({ ringId, exitHref, heading = true, suppo
       <legend className="sr-only">Engraving services</legend>
       <button type="button" aria-pressed={!choices.length} className={styles.noEngraving}
         onClick={(event) => { if (choices.length) open("clear", event.currentTarget); }}>
-        <span className={styles.noneIndicator} aria-hidden /><Sparkles size={19} strokeWidth={1.5} aria-hidden />
+        <span className={styles.noneIndicator} aria-hidden />
         <span className={styles.packageName}><strong>No engraving</strong><span className={styles.packageFee}>Included</span></span>
       </button>
       {demoServices.map((service) => {
@@ -228,7 +228,7 @@ export function SignatureDemoPurchase({ ringId, actionClassName, buyClassName, b
     {prompt && (!ready || !configurationReady) && <p role="status" className="mt-2 text-xs text-shop-muted">{prompt}</p>}
     <div className={actionClassName ?? "grid grid-cols-1 gap-2 px-4 pb-4 min-[375px]:grid-cols-2"}>
       <Button type="button" variant="customer-primary" size="customer" className={buyClassName} onClick={(event) => proceed("buy", event.currentTarget)}>
-        Buy Now <ArrowUpRight size={16} aria-hidden />
+        Buy Now
       </Button>
       <Button type="button" variant="customer-secondary" size="customer" className={bagClassName} onClick={(event) => proceed("bag", event.currentTarget)}>
         <ShoppingBag size={16} aria-hidden /> Add to bag

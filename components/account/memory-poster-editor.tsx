@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowUpRight, AudioLines, Check, Eye, Fingerprint, ImagePlus, Images, LockKeyhole, PencilLine, RotateCcw, Type } from "lucide-react";
+import { ArrowLeft, AudioLines, Check, Eye, Fingerprint, ImagePlus, Images, LockKeyhole, PencilLine, RotateCcw, Type } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type Ref } from "react";
 import { z } from "zod";
@@ -382,7 +382,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
                       : signatureReady === false ? "The engraving preview couldn’t be loaded." : "Loading your engraving…"
                     : "Set up your engraving to add it to this poster."}</p>
                   {!view.signature && orderHref && <StorefrontLink href={`${orderHref}#order-personalization`}
-                    className="inline-flex min-h-11 items-center gap-1.5 font-semibold underline underline-offset-4">Go to engraving <ArrowUpRight size={14} aria-hidden /></StorefrontLink>}
+                    className="inline-flex min-h-11 items-center gap-1.5 font-semibold underline underline-offset-4">Go to engraving</StorefrontLink>}
                 </div>
               </div>
               {layout.fields.map(({ id, maxLength }) => {

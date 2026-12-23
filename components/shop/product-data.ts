@@ -1,4 +1,4 @@
-import { Gem, Fingerprint, Heart, Sparkles, LucideIcon } from "lucide-react";
+import { AudioLines, Gem, Fingerprint, Heart, LucideIcon } from "lucide-react";
 
 export interface Product {
   id: string;
@@ -126,7 +126,7 @@ export const products: Product[] = [
       "/image/ring-engraving.jpg",
       "/image/ring-silver-lavender.png",
     ],
-    icon: Sparkles,
+    icon: AudioLines,
     features: ["Voice waveform", "Custom width", "Private memory page"],
     badge: "LIMITED",
     specifications: [

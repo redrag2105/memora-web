@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Sparkle } from "lucide-react";
 import { lunarCampaign, type LunarPresentation, type lunarPreviewPrice } from "@/lib/ui/lunar-campaign";
 import { estimateFirstDeposit } from "@/lib/catalog/cart-checkout-quote";
 import { formatVND } from "@/lib/formatters";
@@ -28,7 +27,7 @@ export function LunarTicketHeader({ mode, animated = false }: { mode: LunarPrese
 
   return <div ref={header} className={styles.header} data-lunar-ticket={mode} data-animated={animated || undefined}>
     <div className={styles.lunarTitle}>
-      <span><Sparkle size={12} strokeWidth={1.5} aria-hidden />{lunarCampaign.editionLabel}</span>
+      <span>{lunarCampaign.editionLabel}</span>
       <p>{lunarCampaign.headline}.</p>
     </div>
     {mode === "preview" && <p className={styles.lunarOffer}>

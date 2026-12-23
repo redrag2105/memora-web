@@ -6,7 +6,6 @@ import { SplitText } from "gsap/SplitText";
 import { CustomEase } from "gsap/CustomEase";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import type { Product } from "../shop/product-data";
-import { Sparkles } from "lucide-react";
 
 if (typeof window !== "undefined") {
   gsap.registerPlugin(SplitText, CustomEase);
@@ -150,7 +149,7 @@ export function ProductOverlay({
       <div className="max-w-2xl space-y-5">
         {product.badge && (
           <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-1.5 text-xs font-semibold tracking-widest text-white/90 backdrop-blur-md">
-            <Sparkles className="h-3.5 w-3.5" />
+
             {product.badge}
           </div>
         )}

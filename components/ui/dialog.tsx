@@ -54,18 +54,20 @@ function DialogContent({
   appearance = "default",
   layout = "confirmation",
   folioDocument = false,
+  salonSize,
   overlayClassName,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
-  appearance?: "default" | "customer" | "luminous" | "folio"
+  appearance?: "default" | "customer" | "luminous" | "folio" | "private-salon"
   folioDocument?: boolean
+  salonSize?: "acknowledgement" | "confirmation" | "input" | "selection" | "document"
   layout?: "confirmation" | "selection" | "media"
   overlayClassName?: string
 }) {
   const customer = appearance === "customer"
   const luminous = appearance === "luminous"
-  const isFolio = appearance === "folio"
+  const isFolio = appearance === "folio" || appearance === "private-salon"
   return (
     <DialogPortal>
       {isFolio ? <DialogPrimitive.Overlay data-slot="dialog-overlay" className={cn(folio.theme, folio.overlay, overlayClassName)} />
@@ -74,6 +76,7 @@ function DialogContent({
         data-slot="dialog-content"
         data-lenis-prevent={customer || luminous || isFolio ? "" : undefined}
         data-folio-document={isFolio && folioDocument ? "" : undefined}
+        data-salon-size={isFolio ? salonSize ?? (folioDocument ? "document" : layout) : undefined}
         className={cn(
           isFolio ? cn(folio.theme, folio.dialog) : "bg-background data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 ring-foreground/10 grid max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm ring-1 duration-100 sm:max-w-sm fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 outline-none",
           customer && cn(customerUi.dialog, "duration-150 motion-reduce:animate-none"),

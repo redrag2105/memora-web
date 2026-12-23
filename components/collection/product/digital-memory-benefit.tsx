@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowUpRight, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { memoryKitThumbnail } from "@/lib/memory-kit";
 import { cn } from "@/lib/utils";
@@ -43,6 +43,5 @@ export function BenefitPreviewButton({ kind, action, className, ...props }: Comp
     className={cn("flex min-h-14 w-full min-w-0 items-center gap-2 rounded-lg border border-ring-primary/12 bg-white/65 p-2 text-left transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none", className)}>
     <Image src={image} width={35} height={42} unoptimized alt="" className="h-10 w-8 shrink-0 rounded object-cover" />
     <span className="min-w-0 grow text-sm font-semibold">{title}<span className="block text-xs font-medium leading-snug text-(--luminous-muted)">{action}</span></span>
-    <ArrowUpRight size={14} className="shrink-0" aria-hidden />
   </button>;
 }

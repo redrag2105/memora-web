@@ -18,7 +18,7 @@ import { openOrderTask } from "./order-gallery-navigation";
 import { orderActionPresentation } from "@/lib/orders/order-action-presentation";
 import { OrderProductionWaitNotice } from "./order-production-wait";
 import { OrderPersonalization } from "./order-personalization";
-import { ArrowUpRight, BookHeart, ScanLine } from "lucide-react";
+import { BookHeart, ScanLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { isMemoryOrderAfterDeposit, memoryPosterHref } from "@/lib/orders/memory-design-context";
@@ -133,7 +133,7 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
               {configuration && <p className="mt-1 text-sm leading-relaxed text-customer-muted">{configuration}</p>}
               <div className="mt-1 flex flex-wrap gap-x-4">
                 <button type="button" className={actionClass} aria-label={`View design and versions for ${ring.templateName}, ring ${ring.itemNo}`}
-                  onClick={() => openRing(ring.id)}>Design &amp; versions <ArrowUpRight size={14} aria-hidden /></button>
+                  onClick={() => openRing(ring.id)}>Design &amp; versions</button>
                 {canStartOrderClaim(order) && <button type="button" className={actionClass} aria-label={`Start a claim for ring ${ring.itemNo}`}
                   onClick={() => openRing(ring.id, true)}>Start a claim</button>}
               </div>
@@ -158,7 +158,7 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
               <p className="mt-1 text-sm text-customer-muted">{note}</p></div>
             {canDesign && <div className="flex flex-wrap gap-2">
               <Button asChild variant={active ? "customer-secondary" : "customer-primary"} size="customer">
-                <StorefrontLink href={memoryPosterHref(card.cardId, order.id)}>Design Memory poster <ArrowUpRight size={15} aria-hidden /></StorefrontLink>
+                <StorefrontLink href={memoryPosterHref(card.cardId, order.id)}>Design Memory poster</StorefrontLink>
               </Button>
               {active && cardHref && <Button asChild variant="customer-secondary" size="customer">
                 <StorefrontLink href={`${cardHref}#memory-experience`}><ScanLine aria-hidden /> Open Memory &amp; WebAR</StorefrontLink>

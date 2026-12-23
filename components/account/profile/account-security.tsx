@@ -1,14 +1,13 @@
 "use client";
 
 import { useState, type RefObject } from "react";
-import { ArrowRight } from "lucide-react";
 import { AccountField } from "@/components/account/account-form";
 import { Button } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { registrationPasswordHint } from "@/lib/account-registration";
-import { profileActionArrow, profileActionRow } from "./account-workspace-shell";
+import { profileActionRow } from "./account-workspace-shell";
 
 export type ProfileSecurityAction = "password" | "disconnect-google" | "logout-all";
 
@@ -32,7 +31,7 @@ export const profileDialogMotion = "data-open:zoom-in-[.985] data-open:slide-in-
 function ActionLabel({ title, description }: { title: string; description: string }) {
   return <>
     <span><span className="block font-semibold">{title}</span><span className="mt-0.5 block text-sm text-customer-muted">{description}</span></span>
-    <ArrowRight aria-hidden className={profileActionArrow} />
+
   </>;
 }
 

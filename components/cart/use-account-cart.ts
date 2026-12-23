@@ -337,7 +337,7 @@ export function useAccountCart(checkoutOnly = false) {
 
   async function removeRings(ids: readonly string[]) {
     if (checkoutOnly || state.phase !== "ready" || current.current || feedback?.error ||
-        !ids.length || ids.some((id) => !state.account.cart.items.some((item) => item.draftId === id && item.removeKey))) return;
+        !ids.length || ids.some((id) => !state.account.cart.items.some((item) => item.draftId === id && item.removeKey))) return false;
     const controller = new AbortController();
     current.current = controller;
     const { signal } = controller;
@@ -368,10 +368,12 @@ export function useAccountCart(checkoutOnly = false) {
       setSelected((previous) => retainCartSelection(previous, result.cart.cart.items.filter(canSelectAccountRing)));
       setFeedback({ message: cartRemovalMessage(result.removed, result.failed) + (result.refreshRequired ? ` ${removeUncertain}` : ""),
         error: result.refreshRequired, focus: true });
+      return !result.failed && !result.refreshRequired;
     } catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted) return false;
       if (error instanceof CartRemovalScopeChanged) void refresh(undefined, false, true);
       else setFeedback({ error: true, focus: true, message: removeUncertain });
+      return false;
     } finally {
       if (current.current === controller) {
         current.current = null;

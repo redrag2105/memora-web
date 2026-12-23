@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUpRight, PencilLine } from "lucide-react";
+import { PencilLine } from "lucide-react";
 import { ActionMedallion } from "@/components/ui/action-medallion";
 import { buttonVariants } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
@@ -26,14 +26,14 @@ export function FirstEncounter() {
           <p className={styles.description} data-hero-opening-content>Personalize a signature ring from our collections, or bring an entirely new idea to life.</p>
           <div className={styles.actions} data-hero-opening-content>
             <StorefrontLink href="/collection" className={buttonVariants({ variant: "sculptural-porcelain", size: "sculptural", className: styles.action })}>
-              <span>Explore the collection</span> <ActionMedallion icon={ArrowUpRight} className="motion-safe:group-hover:[&>svg]:translate-x-0.5 motion-safe:group-hover:[&>svg]:-translate-y-0.5" />
+              Explore the collection
             </StorefrontLink>
             <DesignFromScratchLink className={buttonVariants({ variant: "sculptural-inverse", size: "sculptural", className: styles.action })}>
               <span>Design an original ring</span> <ActionMedallion icon={PencilLine} tone="champagne" />
             </DesignFromScratchLink>
           </div>
         </div>
-        <a href="#capabilities" className={styles.jump} data-hero-opening-content>Discover how it works <ArrowDown size={17} aria-hidden /></a>
+        <a href="#capabilities" className={styles.jump} data-hero-opening-content>Discover how it works</a>
       </div>
     </section>
   );

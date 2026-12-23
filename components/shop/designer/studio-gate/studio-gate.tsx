@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, type PointerEvent } from "react";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { useStorefrontChromeScreen } from "@/components/ui/storefront-chrome-state";
@@ -57,13 +56,12 @@ export function StudioGate() {
           <h2 id={`gateway-title-${destination.id}`}>{destination.title}</h2>
           <span id={`gateway-description-${destination.id}`} className={styles.description}>{destination.description}</span>
           <span className={styles.action} id={`gateway-action-${destination.id}`}>
-            {destination.label}<span className={styles.arrow} aria-hidden="true"><ArrowRight size={19} /></span>
+            {destination.label}
           </span>
         </div>
       </StorefrontLink>)}
     </div>
     <span ref={cursor} className={styles.cursor} aria-hidden="true">
-      <span className={styles.cursorArrow}><ArrowRight size={20} /></span>
       {gatewayPortals.map(({ id, cursor: label }) => <span key={id} data-cursor-label={id}>{label}</span>)}
     </span>
     <p role="status" className="sr-only">
@@ -71,7 +69,7 @@ export function StudioGate() {
         : phase === "handoff" ? `Opening ${portal?.title}…` : ""}
     </p>
     {canSkip && <button ref={skipButton} type="button" className={styles.passageAction} onClick={skip}>
-      Skip animation <ArrowRight size={16} aria-hidden />
+      Skip animation
     </button>}
     {phase === "recovery" && portal && <div className={styles.passageAction}>
       <span role="status">This page is taking longer than expected.</span>

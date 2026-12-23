@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { useId, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
@@ -9,7 +9,7 @@ import { profileNameLength, profilePhoneLength, type ProfileField, type reviewPr
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { cn } from "@/lib/utils";
-import { profileActionArrow, profileActionRow, profileLabel, profileRow } from "./account-workspace-shell";
+import { profileActionRow, profileLabel, profileRow } from "./account-workspace-shell";
 
 function VerifiedEmail({ email, verifiedAt }: { email: string; verifiedAt?: string }) {
   const verified = Boolean(verifiedAt && /^\d{4}-\d{2}-\d{2}T/.test(verifiedAt) && Number.isFinite(Date.parse(verifiedAt)));
@@ -105,7 +105,6 @@ export function PersonalDetails({ account, review, pending, blocked, error, succ
     <button type="button" onClick={openSecurity} disabled={pending} className={cn(profileActionRow, "mt-8 border-t border-customer-border/35")}>
       <span><span className="block font-semibold">Account security</span>
         <span className="mt-0.5 block text-sm text-customer-muted">Manage your password and active sessions.</span></span>
-      <ArrowRight aria-hidden className={profileActionArrow} />
     </button>
   </div>;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUpRight, Minus, Plus } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { memoraSizeMeasurements, memoraSizeOptions } from "@/lib/catalog/memora-size-measurements";
 import { studioSizeNumber } from "@/lib/catalog/studio-size";
@@ -149,7 +149,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
     </dl>
     <div className={styles.fitLinks}>
       <Dialog>
-        <DialogTrigger asChild><button type="button" className={styles.quietLink}>Size guide <ArrowUpRight size={13} aria-hidden /></button></DialogTrigger>
+        <DialogTrigger asChild><button type="button" className={styles.quietLink}>Size guide</button></DialogTrigger>
         <DialogContent appearance="luminous" className={styles.sizeGuide}>
           <DialogTitle>MEMORA size guide</DialogTitle>
           <DialogDescription>Measure the inside diameter of a ring that fits. Use the closest size as a starting point for assessment.</DialogDescription>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUpRight, Copy, Mail, MessageCircle, Phone } from "lucide-react";
+import { Copy, Mail, MessageCircle, Phone } from "lucide-react";
 import { useEffect, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -47,7 +47,7 @@ export function MobilePurchaseJump({ ticket, total, caption, paused }: {
   }, [ticket]);
   return <div className={styles.mobilePurchase} data-visible={visible && !paused && total !== undefined}>
     <div><span>{caption}</span><strong>{total === undefined ? "—" : formatVND(total)}</strong></div>
-    <a href="#purchase-your-ring">View price &amp; order <ArrowDown size={14} aria-hidden /></a>
+    <a href="#purchase-your-ring">View price &amp; order</a>
   </div>;
 }
 
@@ -77,8 +77,8 @@ export function PresetConsultation({ contact, onOpenChange }: {
         </div>}
         {contact?.email && <div><a href={`mailto:${contact.email}`}><Mail size={17} aria-hidden />{contact.email}</a></div>}
         {contact?.onlineConsultation
-          ? <div><Link href="/consultation"><MessageCircle size={17} aria-hidden /> Open MEMORA consultation <ArrowUpRight size={14} aria-hidden /></Link></div>
-          : !phone && !contact?.email && <div><Link href="/sizing?scale=memora#how-to-measure">Read the ring sizing guide <ArrowUpRight size={14} aria-hidden /></Link></div>}
+          ? <div><Link href="/consultation"><MessageCircle size={17} aria-hidden /> Open MEMORA consultation</Link></div>
+          : !phone && !contact?.email && <div><Link href="/sizing?scale=memora#how-to-measure">Read the ring sizing guide</Link></div>}
       </div>
     </DialogContent>
   </Dialog>;

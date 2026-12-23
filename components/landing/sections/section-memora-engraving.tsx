@@ -2,7 +2,6 @@
 
 import { useId, useRef } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ArrowUpRight } from "lucide-react";
 import { gsap, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
 import { cn } from "@/lib/utils";
 import { landingScrollTrigger, LANDING_SCRUB } from "../landing-scroll-config";
@@ -61,12 +60,7 @@ function EngravingCta() {
         <circle cx="18" cy="60" r="0.9" fill="currentColor" />
         <circle cx="102" cy="60" r="0.9" fill="currentColor" />
       </svg>
-      <span className="relative grid size-10 place-items-center rounded-full border border-[#090706]/16 bg-[#090706] text-[#fbfaf5] motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105 motion-safe:group-hover:rotate-45 md:size-12">
-        <ArrowUpRight
-          className="size-4 md:size-5"
-          strokeWidth={1.6}
-        />
-      </span>
+      <span className="relative font-semibold" aria-hidden="true">Browse</span>
     </Link>
   );
 }

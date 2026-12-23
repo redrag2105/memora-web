@@ -7,7 +7,7 @@ import { CustomerNotice, CustomerState, CustomerStatus } from "@/components/ui/c
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import type { ClaimCancellationOutcome } from "@/components/account/account-claim-cancellation";
 import { ClaimDetail, ClaimTime, claimStatuses, claimTypes } from "./account-claim-detail";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
@@ -201,7 +201,7 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
                     </div>
                     <button type="button" className={listLink} aria-label={`View claim ${claim.claimNo}`}
                       onClick={() => select({ page: view.result.page, claimId: claim.claimId, status: selection.status })}>
-                      View claim <ArrowRight size={16} aria-hidden />
+                      View claim
                     </button>
                   </li>
                 ))}

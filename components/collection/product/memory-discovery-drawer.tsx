@@ -216,7 +216,7 @@ export function MemoryDiscoveryDrawer({ onOpenChange }: { onOpenChange: (open: b
                 <figcaption aria-live="polite"><strong lang={galleryKind === "Posters" ? entry.lang : undefined}>
                   {galleryKind === "Envelopes" ? envelope.name : entry.name}</strong>
                   {galleryKind === "Envelopes" ? <button type="button" className={styles.openSample} onClick={() => changeView("Experience")}>
-                    Open this envelope <ArrowRight size={14} aria-hidden /></button> : <small>Sample artwork</small>}
+                    Open this envelope</button> : <small>Sample artwork</small>}
                 </figcaption>
               </figure>
               {galleryKind === "Envelopes" ? <ul className={styles.gallery} aria-label="Envelope styles">

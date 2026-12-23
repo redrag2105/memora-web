@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, AudioLines, ChevronRight, CircleAlert, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Sparkles, Truck } from "lucide-react";
+import { AudioLines, ChevronRight, CircleAlert, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import { Collapsible } from "radix-ui";
 import { toast } from "sonner";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -71,7 +71,7 @@ type PriceApproval = { key: string; mode: PurchaseMode; total: number; money: st
 
 const packageOrder = ["NONE", "FINGERPRINT", "SOUNDWAVE"] as const;
 const engraving = {
-  NONE: { icon: Sparkles, label: "No engraving" },
+  NONE: { icon: undefined, label: "No engraving" },
   FINGERPRINT: { icon: Fingerprint, label: publicRingPackageNames.FINGERPRINT },
   SOUNDWAVE: { icon: AudioLines, label: publicRingPackageNames.SOUNDWAVE },
 };
@@ -146,7 +146,7 @@ function StoneChoice({ position, variantId, templateId, stone, stones, slotType,
       <button type="button" ref={certTrigger} className={styles.textAction} aria-expanded={certifiedOpen}
         data-pdp-validation-control="" aria-describedby={issueId}
         onClick={() => setCertifiedOpen(!certifiedOpen)}>{cert ? "Change certified gemstone" : "Browse certified gemstones"}
-        <ArrowUpRight size={13} aria-hidden /></button>
+</button>
       {certifiedOpen && <CertifiedStonePicker templateId={templateId} variantId={variantId} slotNumber={slotNumber}
         options={certified} selected={cert} usedCertificates={stones.flatMap((value) =>
           value.slotNumber !== slotNumber && value.certifiedGemstoneId ? [value.certifiedGemstoneId] : [])}
@@ -692,7 +692,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                       aria-describedby={attemptedField === `${id}-package` ? `${id}-package-issue` : undefined}
                       disabled={checkoutEdit?.scope === "guest" && value !== "NONE"}
                       onChange={() => { remember({ ...configuration, package: value, packageUnverified: false, memoryEnabled: value !== "NONE" && configuration.memoryEnabled }); setNotice(""); }} />
-                    <Icon size={19} strokeWidth={1.5} aria-hidden />
+                    {Icon && <Icon size={19} strokeWidth={1.5} aria-hidden />}
                     <span className={styles.packageName}><strong>{label}</strong>
                       <span className={styles.packageFee}>{fee === undefined ? "Priced in estimate" : fee === 0 ? "Included" : `+${formatVND(fee)}`}</span></span>
                   </label>;
@@ -774,7 +774,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
             onClick={() => void buy("checkout")}>
             {editingCheckout ? currentApproval ? "Confirm price & save" : "Save & return to checkout"
               : accountUnavailable ? "Account check unavailable" : signInRequired ? "Sign in to order"
-              : currentApproval?.mode === "checkout" ? "Confirm & buy" : "Buy Now"} <ArrowUpRight size={17} aria-hidden />
+              : currentApproval?.mode === "checkout" ? "Confirm & buy" : "Buy Now"}
           </Button>
           {editingCheckout ? <Link className={styles.design} href={returnToCheckout}>Back to checkout</Link>
             : saved?.draftId ? <Link className={styles.design} href={studioCartHref([saved.draftId])}>

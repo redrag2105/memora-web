@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
-import { ArrowRight } from "lucide-react";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { guestOrderSyncApi, guestOrderSyncHref, guestOrderSyncPage, guestOrderSyncResult, guestOrderSyncStatus,
@@ -50,7 +49,7 @@ export function GuestOrderSyncLink({ returnTo, notice = false }: { returnTo?: st
       ? `${pending.orderCount} guest ${pending.orderCount === 1 ? "order is" : "orders are"} available to link to your account.`
       : "You have guest orders available to link to your account."}</p>
     <Button asChild variant="editorial-ivory" size="customer" className="mt-3">
-      <Link href={guestOrderSyncHref(returnTo)}>Review guest orders <ArrowRight aria-hidden data-editorial-arrow /></Link>
+      <Link href={guestOrderSyncHref(returnTo)}>Review guest orders</Link>
     </Button>
   </section>;
   return <Link className="w-fit font-semibold underline underline-offset-4" href={guestOrderSyncHref(returnTo)}>

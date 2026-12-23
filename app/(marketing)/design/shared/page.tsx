@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ArrowRight } from "lucide-react";
 import { PublicRingPreview, PublicRingPreviewLoading } from "@/components/collection/public-ring-preview";
 import { buttonVariants } from "@/components/ui/button";
 import { MemoraPublicApiError, readCachedMemoraCatalog, readMemoraPublicApi } from "@/lib/memora-public-api";
@@ -72,7 +71,7 @@ export default async function SharedDesignPage({ searchParams }: { searchParams:
             <dt className="text-shop-muted">Gemstones</dt><dd className="text-right font-semibold tabular-nums">{preview.gemstoneCount || "None"}</dd>
           </dl>}
           <Link href="/collection" className={buttonVariants({ variant: "customer-primary", size: "customer", className: "mt-8 w-fit px-5" })}>
-            Browse the collection <ArrowRight aria-hidden />
+            Browse the collection
           </Link>
         </section>
       </div>
