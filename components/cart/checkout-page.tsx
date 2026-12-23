@@ -10,7 +10,7 @@ import { CheckoutLoading } from "./checkout-loading";
 import { useAccountCart } from "./use-account-cart";
 import { useGuestCart } from "./use-guest-cart";
 import { readStudioCheckout } from "@/components/shop/designer/studio-cart-add";
-import { sharedCheckoutPackage, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
+import type { CheckoutPriceReview } from "@/lib/catalog/cart-order";
 import { checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import type { PickupStore } from "@/lib/catalog/checkout-phone";
 import type { CheckoutItem } from "./checkout-summary";
@@ -138,8 +138,7 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin, phonePrev
       {!reviewError.refreshCart && <button type="button" className={`${link} cursor-pointer`} onClick={() => void checkEstimates()}>Retry estimate</button>}
     </CheckoutNotice> : reviewing || !review ? <CheckoutNotice>Checking the current price of your rings…</CheckoutNotice>
       : !quote || !review.isValid || !review.checkoutTicket ? <CheckoutNotice error>{checkoutIssue(review)}</CheckoutNotice> : undefined}
-    onReviewAgain={() => void checkEstimates()}
-    sharedPackage={sharedCheckoutPackage(items.map(({ personalizationPackage }) => personalizationPackage))} />;
+    onReviewAgain={() => void checkEstimates()} />;
   return <CheckoutFrame origin={origin} scope="account" studioReturnHref={handoff?.studioHref} cartReturnHref={cartSelectionHref(ringIds)}>
     <CheckoutNotice error>{issue}
       {handoff && <StudioCheckoutRecovery items={items} studioHref={handoff.studioHref} />}

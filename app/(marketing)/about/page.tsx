@@ -50,7 +50,7 @@ export default function AboutPage() {
             </div>
           </div>
         </section>
-        <SiteFooter curveSilk darkCurve />
+        <SiteFooter edge="knockout" darkCurve />
       </div>
     </main>
   );

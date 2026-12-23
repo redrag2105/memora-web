@@ -1,5 +1,13 @@
 # Memora web handoff
 
+## Adaptive Navigation N1 · Maison Signature Footer
+
+The shared storefront policy records intended navigation separately from active rendering ownership. Landing, Cabinet, Salon and Product Detail use the Maison Footer, with the short silk transition on Landing and a standard edge on Product Detail. Sizing uses the global navbar alone. Profile, Checkout and Memory can report resolved screen states through their existing data and workflow owners. Commerce, Essential, Micro and Workspace rollout remains phased. [Policy and route inventory](redesign/ADAPTIVE_NAVIGATION_N1.md)
+
+## Atelier Folio C3 · Independent personalization
+
+Cart and Checkout use one capability check for combined orders. Review shows the remaining capture or recording steps in the matching ring rows. The server supplies `SEPARATE` for legacy matching Fingerprint or SoundWave pairs using the signed draft revisions. The shared-source question has been removed from Checkout. Gateway and Commerce still cap validation and placement at two drafts, and the web preserves the full Cart bill and keeps larger orders gated. [C3 implementation and verification](redesign/ATELIER_FOLIO_C3.md)
+
 ## Atelier Folio C2 · Shopping bag
 
 Cart follows Concept A from `MEMORA_Cart_Concepts.html`. The bag pairs configured product imagery with a shared Folio summary and shows the same checkout action and merchandise estimate in the mobile bar. Guest transfer and Design Code collapse in place, and item and bulk removal retain confirmation. Browser QA covered 11 viewport sizes with synthetic fixtures, including desktop and mobile checks on the isolated production build. Price eligibility, the 24-draft transport bound and the live capability gate remain with C1. [C2 implementation and verification](redesign/ATELIER_FOLIO_C2.md)
@@ -13,6 +21,8 @@ The approved order target supports multiple eligible drafts in one order. Cart n
 Buy Now, Cart and Studio converge on the Folio frame in `/checkout`. The masthead and compact receipt each center the MEMORA logo. The three steps use equal-width columns. Name and email share the first desktop row, with phone and its verification controls below. The compact receipt uses a stronger outline and a soft shadow. The compact receipt and full bill share one pricing presentation. While the preview delivery fee is unknown, both show the net merchandise estimate and 50% merchandise-only deposit. Review groups contact, receiving and the payment schedule above the responsive action dock. Complete pairs the configured pieces with payment details where authorized imagery is available. The receipt action requires a matching issued document. Actual checkout continues to use the verified quote and PayOS terms. Live backend acceptance and rollout remain open. [AF2 refinement verification](redesign/ATELIER_FOLIO_AF2_REFINEMENT.md)
 
 ## MF01 · Studio Capability Parity
+
+P6 refines the Original Studio ruler, contextual panel and Signature Atelier. The size input shares the pending-edit guard, the 3D placement view allows safe camera adjustment, and Review returns to My design with local draft save as the primary action. Signature uses sample artwork, existing fonts, revision-scoped placement and explicit No engraving with Undo. Production Custom quotation and protected source integration remain gated. [P6 implementation and verification](mf01/MNK_P6_VERIFICATION.md)
 
 P5 adds Design Dossier Review in Original Studio, a shared Custom quotation contract, a disabled production adapter and a development-only both-origin Direct Checkout fixture. The target deposit is half of confirmed net merchandise and excludes delivery. Production submission, assessment, quote, checkout and deposit require exact authorized backend contracts. [P4 closure](mf01/MNK_P4_CLOSURE.md) · [P5 verification](mf01/MNK_P5_VERIFICATION.md)
 
@@ -797,7 +807,7 @@ The Gallery, Cart, Design Code Ticket and storefront navigation landed in `1bc3e
 ## Identity, checkout and receiving
 
 - Checkout runs standalone at `/checkout` and uses the signed review for exactly the selected Cart or Studio drafts. Back returns a direct Studio purchase to the saved draft or restores the chosen rings in Cart. Selection and permitted destinations are retained through account login and guest-cart transfer. Guest order linking remains a separate action.
-- Per MF01, placing an order with Fingerprint or SoundWave needs a signed-in customer. An All-NONE guest needs verified email. FP/SW checkout presents the approved `v1` pre-P1 privacy notice and deposit acknowledgement. Two rings with the same package require a shared/separate source decision. Cart distinguishes serviceability, throttling, invalid or expired codes, stale review and uncertain writes. [Contract audit](../../memora-portal/docs/implementation/API_CONTRACT_AUDIT.md)
+- Per MF01, placing an order with Fingerprint or SoundWave needs a signed-in customer. An All-NONE guest needs verified email. FP/SW checkout presents the approved `v1` pre-P1 privacy notice and deposit acknowledgement. For matching pairs, C3 derives the legacy `SEPARATE` value on the server. Cart distinguishes serviceability, throttling, invalid or expired codes, stale review and uncertain writes. [C3 contract evidence](redesign/ATELIER_FOLIO_C3.md#backend-contract)
 - Password, registration OTP, recovery, Google PKCE and retry retain the allowed destination. The Gateway runs the browser callback and the web serves the approved frontend origin. [OAuth settings](../README.md#google-sign-in)
 - Owner-scoped Store pickup recovery uses OTP, the exact appointment/session and a read-back of the QR replacement. Home delivery has its own recovery. Date hold before P3, eligible free rebooking and D-1 response use existing appointment and read-back checks. D-3 is an email reminder. [BE release response](../../memora-portal/docs/implementation/BE_HANDOFF_OPEN_2026-12-09_RESPONSE.md)
 - Protected acceptance still needs real test sessions, payment and refund eligibility, notification delivery and compatible catalog data. The deployed versions and latest open issues are summarized above.

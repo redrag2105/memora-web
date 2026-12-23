@@ -8,8 +8,8 @@ import type { CustomPlacement, StoneAppearance } from "@/lib/design-geometry/cus
 import { StudioOption } from "./editorial/studio-controls";
 import styles from "./ivory-creation.module.css";
 
-export function ArtisanMaterialLibrary({ material, finish, onMaterial, onFinish }: {
-  material?: ArtisanMaterial; finish?: ArtisanFinish;
+export function ArtisanMaterialLibrary({ material, trying, finish, onMaterial, onFinish }: {
+  material?: ArtisanMaterial; trying?: ArtisanMaterial; finish?: ArtisanFinish;
   onMaterial: (id: ArtisanMaterial) => void; onFinish: (id: ArtisanFinish) => void;
 }) {
   return <>
@@ -19,7 +19,7 @@ export function ArtisanMaterialLibrary({ material, finish, onMaterial, onFinish 
         <StudioOption key={id} selected={material === id} onSelect={() => onMaterial(id)}>
           <span className={styles.materialArtwork} data-metal={artwork}>
             <Image src={`/showcase/atelier/${artwork}-bypass.webp`} alt="" width={551} height={585} sizes="170px" />
-          </span>{name}
+          </span><span>{name}{trying === id && <small className="block font-normal">Preview only</small>}</span>
         </StudioOption>)}
     </div>
     <details className={styles.placementSettings}>
@@ -87,10 +87,12 @@ export function ArtisanGemSpecification({ stone, setting, onGem, onStone, onSett
   const settings = setting === "rim" ? (["prongs", "flush", "rim"] as const) : artisanCapabilities.settings;
   return <>
     <fieldset className={styles.gemField}>
-      <legend>Gemstone samples</legend>
+      <legend>Choose your gemstone</legend>
+      <p className={styles.note}>Illustrative samples. MEMORA checks availability during assessment.</p>
       <div className={styles.gemGrid}>{artisanCapabilities.gems.map(({ id, label, artwork }) =>
         <GemstoneOptionCard key={id} label={label} artwork={artwork} selected={sample === id || (!sample && stone.label === label)} onSelect={() => onGem(id)} />)}</div>
     </fieldset>
+    <h3>Refine your stone</h3>
     <fieldset className={styles.gemField}>
       <legend>Cut</legend>
       <div className={styles.cutGrid}>{artisanCapabilities.cuts.map((cut) =>

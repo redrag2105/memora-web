@@ -73,9 +73,9 @@
 }
 .journey {
   --pavilion-ruler-bronze: #9c7948;
-  --pavilion-ruler-label: clamp(1.5625rem, 1.45vw, 1.75rem);
-  --pavilion-ruler-active-label: clamp(1.75rem, 1.65vw, 2rem);
-  --pavilion-ruler-index: clamp(.8125rem, .74vw, .875rem);
+  --pavilion-ruler-label: clamp(1.3125rem, 1.45vw, 1.5625rem);
+  --pavilion-ruler-active-label: clamp(1.375rem, 1.55vw, 1.625rem);
+  --pavilion-ruler-index: clamp(.75rem, .74vw, .8125rem);
   --pavilion-inset: clamp(14px, 2vw, 34px);
   --pavilion-ruler-width: clamp(12rem, 17.75vw, 19rem);
   display: flex;
@@ -257,7 +257,7 @@
 .placementFeedback[data-placement-error], .root .errorText, .fitForm .sizeIssue { color: var(--color-customer-error); }
 .root .errorText, .fitForm .sizeIssue { font-size: var(--pavilion-feedback-size); font-weight: 650; line-height: 1.45; }
 .toolPanel {
-  --pavilion-panel-padding: clamp(18px, 2.15vw, 30px);
+  --pavilion-panel-padding: clamp(18px, 2vw, 28px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-width: 0;
@@ -316,22 +316,39 @@
   border: 1px solid rgb(20 43 59 / .15); border-radius: var(--radius-action); background: rgb(255 255 255 / .36);
   cursor: pointer; transition: background-color 180ms, border-color 180ms; }
 .signatureCard:hover, .signatureMark:hover { background: rgb(255 255 255 / .66); }
-.signatureCard[aria-pressed="true"] { border-color: var(--pavilion-ink); }
+.signatureCard[aria-pressed="true"], .signatureOption[aria-pressed="true"] { border-color: var(--pavilion-ink); background: #efe8db; }
 .signatureCard:focus-visible, .signatureMark:focus-visible, .signatureInput:focus-visible { outline: 2px solid var(--luminous-ocean); outline-offset: 2px; }
 .signatureCard small, .signatureMark small { display: block; margin-top: 3px; color: var(--pavilion-secondary); font-size: var(--pavilion-note-size); }
-.signatureThumb { display: grid; place-items: center; width: clamp(39px, 5vw, 56px); aspect-ratio: 1; overflow: hidden;
+.signatureThumb { position: relative; display: grid; place-items: center; width: clamp(48px, 5vw, 64px); aspect-ratio: 1; overflow: hidden;
   border-radius: 7px; background: #ece4d5; color: var(--pavilion-ink); }
 .signatureThumb img { width: 100%; height: 100%; object-fit: cover; }
-.signatureMark { grid-template-columns: minmax(0, 1fr) auto; }
+.signatureThumb[data-service="TEXT"] > span { position: absolute; inset: 0; display: grid; place-items: center; color: #654622; font: 600 1.05rem Georgia, serif; }
+.signatureMark { grid-template-columns: auto minmax(0, 1fr) auto; overflow-wrap: anywhere; }
+.signatureMark .signatureThumb { width: 42px; }
 .signatureMark > :last-child { display: flex; align-items: center; gap: 4px; }
 .signatureInput { width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid rgb(20 43 59 / .25);
   border-radius: var(--radius-action); background: rgb(255 255 255 / .54); color: var(--pavilion-ink); }
-.signatureText { min-height: 42px; padding: 8px 10px; border-bottom: 1px solid rgb(20 43 59 / .17); text-align: center;
-  font-family: Georgia, serif; font-size: 1.3rem; font-weight: 600; overflow-wrap: anywhere; }
+.signatureText { text-align: center; white-space: pre-line;
+  font-family: Georgia, serif; font-size: 1.16rem; font-weight: 600; overflow-wrap: anywhere; }
 .signatureText[data-font="sans"] { font-family: Arial, sans-serif; }
+.signatureHeading { font-family: var(--font-serif); font-size: 1.65rem; line-height: 1.15; }
+.signatureArtwork { display: grid; justify-items: center; gap: .35rem; padding: .6rem; border-radius: 12px; background: #ece5d8; font-size: .8125rem; }
+.signatureArtwork .signatureThumb { width: min(10rem, 55%); aspect-ratio: 4/3; }
+.signatureSpecimens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.signatureOption { display: inline-grid; position: relative; gap: .3rem; justify-items: center; align-content: center; padding: .55rem;
+  min-height: 44px; border: 1px solid #bdb9af; border-radius: .6rem; color: var(--pavilion-ink); font-size: .8125rem;
+  transition: border-color 150ms ease, background-color 150ms ease; }
+.signatureOption :is(span, small) { min-width: 0; }
+.signatureOption svg { display: inline; vertical-align: middle; }
+.signatureOption:focus-visible { outline: 2px solid var(--pavilion-ink); outline-offset: 2px; }
+.signatureZone { width: 25px; height: 17px; border: 2px solid #956b38; border-radius: 50%; }
+.signatureZone[data-zone="inner"] { box-shadow: inset 0 0 0 2px #f8f6f1, inset 0 0 0 4px #a97c47; }
+.signatureZone[data-zone="side"] { height: 12px; border-bottom-width: 4px; }
+.destructiveLink { color: #873438; }
 @media (prefers-reduced-motion: reduce) {
   .gemScene { animation: none; }
   .gemCard, .gemArtwork img, .signatureCard, .signatureMark { transition: none; }
+  .signatureOption { transition: none; }
   .gemCard:hover .gemArtwork img { transform: none; }
 }
 .finishSample, .settingSample { display: grid; place-items: center; width: 2rem; aspect-ratio: 1; flex: none; border-radius: .5rem; }
@@ -478,11 +495,11 @@
   .journey:has(.workspace[data-workbench="true"]) { --pavilion-ruler-width: clamp(12rem, 16vw, 15rem); }
   .journey:has(.workspace[data-workbench="true"]) > nav [data-ruler-step] button { padding-inline: clamp(2.6rem, 3.4vw, 3.1rem) .125rem; }
   .journey:has(.workspace[data-workbench="true"]) > nav [data-ruler-label] {
-    font-size: clamp(1.31rem, 1.75vw, 1.65rem);
+    font-size: var(--pavilion-ruler-label);
     white-space: nowrap;
   }
-  .journey:has(.workspace[data-workbench="true"]) > nav [aria-current="step"] [data-ruler-label] { font-size: clamp(1.42rem, 1.85vw, 1.75rem); }
-  .journey:has(.workspace[data-workbench="true"]) > nav [data-ruler-step="package"] [data-ruler-label] { font-size: clamp(1.25rem, 1.61vw, 1.55rem); }
+  .journey:has(.workspace[data-workbench="true"]) > nav [aria-current="step"] [data-ruler-label] { font-size: var(--pavilion-ruler-active-label); }
+  .journey:has(.workspace[data-workbench="true"]) > nav [data-ruler-step="package"] [data-ruler-label] { font-size: clamp(1.25rem, 1.6vw, 1.5rem); }
   .bench { grid-template-columns: var(--pavilion-ruler-width) minmax(0, 1fr) clamp(21.875rem, 27.5vw, 28rem); gap: clamp(23px, 2vw, 32px); }
   .root[data-atelier-scene="workbench"]::before {
     background-position: center, right 72%;
@@ -572,11 +589,13 @@
   .root[data-atelier-scene="workbench"]::before { background-position: center, 58% 72%; }
 }
 @media (max-width: 767px) {
-  .journey > nav[data-compact-labels] ol { width: 100%; }
-  .journey > nav[data-compact-labels] [data-ruler-step] { flex: 1 1 0; min-width: 0; }
+  .journey > nav[data-compact-labels] ol { width: max-content; min-width: 100%; }
+  .journey > nav[data-compact-labels] [data-ruler-step] { flex: 1 0 4.5rem; }
   .journey > nav[data-compact-labels] button { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 5px 1px; min-height: 48px; text-align: center; }
-  .journey > nav[data-compact-labels] :is([data-ruler-index], [data-ruler-label]) { font-size: clamp(.65rem, 2.75vw, .75rem); }
-  .journey > nav[data-compact-labels] [data-ruler-mark] { display: none; }
+  .journey > nav[data-compact-labels] :is([data-ruler-index], [data-ruler-label]) { font-size: .8125rem; }
+  .journey > nav[data-compact-labels] [data-ruler-label] { gap: 2px; }
+  .journey > nav[data-compact-labels] [data-ruler-mark] { min-width: 8px; }
+  .journey > nav[data-compact-labels] [data-ruler-mark] svg { width: 10px; height: 10px; }
   .root[data-atelier-scene]::before {
     --pavilion-photo: url("/showcase/atelier/living-pavilion-portrait.webp");
   }

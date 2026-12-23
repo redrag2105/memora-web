@@ -19,7 +19,7 @@ import { issueCheckoutReview } from "./cart/checkout-review.ts";
 import { readCheckoutNotice } from "./cart/checkout-notice.ts";
 import { isGuestCartEnabled } from "./guest/config.ts";
 import { readGuestOrdersBody } from "./guest/orders-http.ts";
-import { multiRingCheckoutUnavailable, orderSourceCapabilityIssue } from "../lib/catalog/order-selection.ts";
+import { orderCheckoutCapabilityIssue } from "../lib/catalog/order-selection.ts";
 import { multiRingCheckoutEnabled } from "./cart/multi-ring-capability.ts";
 import { readGuestSession } from "./guest/session.ts";
 
@@ -333,9 +333,8 @@ export async function reviewAccountCart(request: Request, readNotice = readCheck
   try {
     const selected = matchSelection(await readCart());
     if (selected.length !== input.data.selected.length) return changed();
-    const sourceIssue = orderSourceCapabilityIssue(selected.map(({ personalizationPackage }) => personalizationPackage));
-    if (sourceIssue) return error(422, "source-capability", sourceIssue);
-    if (selected.length > 2 && !multiRingCheckoutEnabled()) return error(422, "multi-ring-unavailable", multiRingCheckoutUnavailable);
+    const capabilityIssue = orderCheckoutCapabilityIssue(selected.length, multiRingCheckoutEnabled());
+    if (capabilityIssue) return error(422, "multi-ring-unavailable", capabilityIssue);
     if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
     const checked = await send(credentials, { selectedDraftIds: selected.map(({ draftId }) => draftId) });
     if (input.data.preview) {

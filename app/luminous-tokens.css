@@ -41,6 +41,9 @@
 }
 
 :root {
+  --storefront-header-height: 4rem;
+  --storefront-content-width: 90rem;
+  --storefront-content-gutter: clamp(20px, 4.15vw, 60px);
   --luminous-ocean: #142b40;
   --luminous-lapis: #2149b5;
   --luminous-porcelain: #f8f6f1;

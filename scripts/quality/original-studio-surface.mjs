@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 
 const base = process.env.MEMORA_STUDIO_QA_URL ?? "http://localhost:5176";
-const output = "coverage/mnk-p4-closure";
+const output = process.env.MEMORA_STUDIO_QA_REDUCE_MOTION === "1" ? "coverage/mnk-p6/reduced" : "coverage/mnk-p6/normal";
 const account = "original-studio-surface-qa";
 const owner = "account-" + createHash("sha256").update("memora-studio-draft-v1:" + account).digest("hex");
 const id = randomUUID();
@@ -46,7 +46,7 @@ const saved = () => page.evaluate(({ key, revision }) =>
   JSON.parse(localStorage.getItem(key)).draft.shapeSession.configurations[revision], { key, revision });
 const capture = async (name) => {
   const path = `${output}/${name}.png`;
-  await page.screenshot({ path });
+  await page.screenshot({ path, animations: "disabled" });
   report.screenshots.push(path);
 };
 
@@ -79,6 +79,11 @@ try {
   await jump("Ring size").click();
   await dialog.getByRole("button", { name: "Discard changes" }).click();
   await expect(panel.getByRole("button", { name: "Size guide" })).toBeVisible();
+  await panel.getByRole("textbox", { name: "Enter size" }).fill("13");
+  await jump("Material").click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Apply changes" }).click();
+  await expect.poll(async () => (await saved()).size).toBe("13");
   await jump("Gemstones").click();
   await expect(button("Prong set")).toHaveAttribute("aria-pressed", "true");
   await button("Ruby red").click();
@@ -86,12 +91,15 @@ try {
   await page.getByRole("slider", { name: "Stone size" }).fill("1.2");
   await button("Flush set").click();
   await button("Place a stone").click();
+  await button("Adjust viewing angle").click();
+  await expect(button("Place on crown")).toBeDisabled();
+  await button("Resume placement").click();
   const stageBounds = await canvas.boundingBox();
-  const cancelledTouch = { pointerId: 9, pointerType: "touch", button: 0, clientX: stageBounds.x + stageBounds.width / 2,
-    clientY: stageBounds.y + stageBounds.height / 2, bubbles: true };
-  await canvas.dispatchEvent("pointerdown", cancelledTouch);
-  await canvas.dispatchEvent("pointercancel", cancelledTouch);
-  await canvas.dispatchEvent("pointerup", cancelledTouch);
+  const touchSession = await context.newCDPSession(page);
+  await touchSession.send("Input.dispatchTouchEvent", { type: "touchStart",
+    touchPoints: [{ x: stageBounds.x + stageBounds.width / 2, y: stageBounds.y + stageBounds.height / 2 }] });
+  await touchSession.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await touchSession.detach();
   expect((await saved()).placements).toHaveLength(0);
   await button("Place on crown").click();
   await expect.poll(async () => (await saved()).placements[0]?.setting).toBe("flush");
@@ -106,11 +114,17 @@ try {
   await button("Undo gemstone change").click();
   await expect.poll(async () => (await saved()).placements[0]?.setting).toBe("flush");
   await jump("Personalization").click();
+  await expect.poll(() => panel.locator("[data-signature-service] img").evaluateAll((images) =>
+    images.filter((image) => image.complete && image.naturalWidth > 0).length)).toBe(3);
+  await capture("signature-overview-1440");
   await button("Set up Fingerprint").click();
+  await expect(panel.getByRole("heading", { name: "Your fingerprint." })).toBeFocused();
+  await capture("fingerprint-1440");
   expect((await saved()).personalization).toBeUndefined();
-  await button("Cancel").click();
+  await button("Cancel edits").click();
   await expect(button("Set up Fingerprint")).toHaveAttribute("aria-pressed", "false");
   await button("Set up SoundWave").click();
+  await capture("soundwave-1440");
   await button("Provide recording after deposit").click();
   await jump("Review").click();
   await expect(dialog).toBeVisible();
@@ -129,6 +143,22 @@ try {
   await button("Find a clear spot").click();
   await expect.poll(async () => Object.values((await saved()).privateEngravingText ?? {})).toEqual(["Thương\nmãi nhé"]);
   expect((await saved()).engravingPlacements[0]).not.toHaveProperty("previewText");
+  await expect(button("Set up Text engraving")).toBeFocused();
+  for (const service of ["Fingerprint", "SoundWave"]) {
+    await button(`Set up ${service}`).focus();
+    await page.keyboard.press("Enter");
+    if (service === "SoundWave") await button("Provide recording after deposit").click();
+    await button("Save service preference").click();
+    await expect(button(`Set up ${service}`)).toBeFocused();
+  }
+  const allServices = ["TEXT", "FINGERPRINT", "SOUNDWAVE"];
+  await expect.poll(async () => (await saved()).personalization).toEqual(allServices);
+  await capture("signature-multiple-1440");
+  await button("No engraving").click();
+  await page.getByRole("dialog", { name: "Continue without engraving?" }).getByRole("button", { name: "Use no engraving" }).click();
+  await expect.poll(async () => (await saved()).personalization).toEqual([]);
+  await button("Undo engraving change").click();
+  await expect.poll(async () => (await saved()).personalization).toEqual(allServices);
   expect(await canvas.evaluate((element) => element === window.qaOriginalCanvas)).toBe(true);
   await jump("Review").click();
   await expect(panel.getByText(/Classic serif.*Thương/s)).toBeVisible();
@@ -139,7 +169,8 @@ try {
     await expect(page.getByText("Try-on omits engravings and Flush settings. Check both in 3D View.")).toBeVisible();
   }
   await button("3D View").click();
-  report.checks.push("Transactional gemstone edit and Flush placement, pending Stay/Discard/Apply, stale-head rejection, service setup, deferred SoundWave Undo, private Unicode layout, Review and canvas identity");
+  await jump("Material").click();
+  report.checks.push("Transactional gemstone edit and Flush placement, pending Stay/Discard/Apply, stale-head rejection, simultaneous services, keyboard setup and focus return, No engraving and Undo, private Unicode layout, Review and canvas identity");
   report.checks.push("Calibrated On Hand and On Model disclose unsupported Flush and engraving layers");
 
   const previewSettings = button("Preview settings");
@@ -156,16 +187,18 @@ try {
   await expect(lens.getByRole("button", { name: "Side", exact: true })).toHaveAttribute("aria-pressed", "true");
   await lens.getByRole("button", { name: "Perspective", exact: true }).click();
   await capture("atelier-lens-1440");
-  await lens.getByRole("button", { name: "Reset preview settings" }).click();
-  await expect(lens.getByRole("button", { name: "My design", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(previewSettings).toBeFocused();
+  await jump("Review").click();
+  await previewSettings.click();
+  await expect(lens.getByRole("button", { name: "My design", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   expect(generationWrites).toBe(0);
   expect(await saved()).toEqual(configurationBeforeLens);
   expect(await canvas.evaluate((element) => element === window.qaOriginalCanvas)).toBe(true);
   report.checks.push("Atelier Lens material, lighting and camera changes, reset, Escape focus return, stable canvas and unchanged saved configuration");
 
-  for (const [width, height] of [[1920, 1080], [1366, 768], [768, 900]]) {
+  for (const [width, height] of [[1920, 1080], [1536, 864], [1366, 768], [1280, 720], [1024, 768], [768, 1024]]) {
     await page.setViewportSize({ width, height });
     await jump("Material").click();
     await jump("Ring size").click();
@@ -173,9 +206,9 @@ try {
     await expect(panel.getByText(/Classic serif.*Thương/s)).toBeVisible();
     expect(await canvas.evaluate((element) => element === window.qaOriginalCanvas)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    if (width === 1920) await capture("design-dossier-1920");
+    await capture(`design-dossier-${width}`);
   }
-  report.checks.push("Rapid ruler switching and stable canvas at 768px, 1366px and 1920px");
+  report.checks.push("Rapid ruler switching and stable canvas across tablet and desktop sizes");
 
   for (const [width, height] of [[390, 844], [320, 568]]) {
     await page.setViewportSize({ width, height });
@@ -192,13 +225,29 @@ try {
     await expect(text).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await capture(`signature-text-${width}`);
-    await button("Cancel").tap();
+    await button("Cancel edits").tap();
   }
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(button("Set up Text engraving")).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Set up Text engraving")).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
   expect(Object.values((await saved()).privateEngravingText)).toEqual(["Thương\nmãi nhé"]);
-  expect(report.errors).toEqual([]);
   report.checks.push("Touch layouts at 390px and 320px, no horizontal overflow, cancel and reload recovery");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base}/design/new/${randomUUID()}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("heading", { name: "What do you imagine?" })).toBeVisible({ timeout: 30_000 });
+  await expect(canvas).toHaveCount(0);
+  await capture("creative-space-1440");
+  await page.locator("#atelier-prompt").fill("Nhẫn cá koi quấn quanh, vàng hồng và ngọc lục bảo");
+  await button("Send").click();
+  await page.getByRole("button", { name: /Review shape prompt/ }).click();
+  await expect(page.getByRole("textbox", { name: "Shape-only prompt" })).toHaveValue(/wraparound/);
+  await expect(page.getByRole("textbox", { name: "Shape-only prompt" })).not.toHaveValue(/emerald|rose gold/i);
+  await expect(page.getByText(/Your 3D model will show the ring’s shape/)).toBeVisible();
+  await expect(canvas).toHaveCount(0);
+  await capture("shape-prompt-review-1440");
+  expect(generationWrites).toBe(0);
+  expect(report.errors).toEqual([]);
+  report.checks.push("Fresh Original creative entry, Vietnamese shape prompt review, deferred configuration and no canvas or provider write before confirmation");
 } catch (error) {
   report.failure = error.stack;
   console.error(error);

@@ -77,6 +77,9 @@ async function sample(frame, action, duration = 1240) {
 }
 
 async function fixture(page, signedIn = false) {
+  await page.addInitScript(() => {
+    try { sessionStorage.setItem("memora:home-opening:v1", "seen"); } catch { /* Some frame origins disable storage. */ }
+  });
   await page.route("**/api/account/session", (route) => route.fulfill({ json: signedIn ? {
     state: "signed-in", account: { id: "navbar-qa", email: "navbar-qa@example.invalid", fullName: "Navbar QA" },
   } : { state: "signed-out" } }));
@@ -176,7 +179,7 @@ async function interactions(viewport, reducedMotion, signedIn = false) {
   try {
     await page.goto(current, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await page.waitForFunction(() => document.querySelector("[data-nav-state]")?.style.width);
-    if (signedIn) await page.getByRole("link", { name: "Profile", exact: true }).waitFor();
+    if (signedIn) await page.getByRole("link", { name: "My Memora", exact: true }).waitFor();
     const toggle = page.locator(button);
     const activate = () => phone ? toggle.tap() : toggle.click();
     const visible = () => page.waitForFunction(() => !document.querySelector("#storefront-menu").inert);
@@ -261,8 +264,7 @@ async function interactions(viewport, reducedMotion, signedIn = false) {
       await page.keyboard.press("Escape");
       await inbox.waitFor({ state: "hidden" });
       await closed();
-      for (const [label, url] of [["Cart", "/cart"], ["Orders", "/order-status"], ["Profile", "/profile"]]) {
-        await move(page, 220);
+      for (const [label, url] of [["Shopping bag", "/cart"], ["Orders", "/order-status"], ["My Memora", "/profile"]]) {
         await page.locator(shell).getByRole("link", { name: label, exact: true }).click();
         await page.waitForURL(`**${url}`, { waitUntil: "commit", timeout: 90_000 });
         await page.goto(current, { waitUntil: "domcontentloaded", timeout: 90_000 });

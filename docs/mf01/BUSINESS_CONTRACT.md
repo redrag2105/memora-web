@@ -4,7 +4,9 @@ M0 · 2026-12-20 · Web `dev` audited at `fae8f857a67485e29fffaf170bcbe4eea6f7bc
 
 ## Authority and applicability
 
-C1 amends Cart and Order cardinality. An order may contain all eligible drafts in the customer’s intended selection, subject to bounded transport and verified backend support. Studio draft limits and approved Fingerprint and SoundWave source rules continue to apply independently. Orders beyond the existing pair require a verified multi-ring source contract before personalization is offered.
+C3 supersedes the original pair-only order and shared-source decisions. The approved target allows all eligible drafts in the customer’s intended selection. Each physical ring owns its own personalization records and each service owns its source reference, readiness, confirmation and applicable consent. Checkout does not request source sharing or duplicate content across rings. The Studio workspace limit applies separately.
+
+The current Gateway and Commerce source supports checkout for up to two drafts. Where Commerce requires a mode for two matching biometric packages, the web server derives `SEPARATE` from the signed review. Historical `SHARED` consent and source records retain their existing read paths. Checkout transport is bounded at 24 draft IDs today. Larger orders require verified backend support and a bounded server-owned transport or equivalent contract. [C3 contract evidence](../redesign/ATELIER_FOLIO_C3.md#backend-contract)
 
 | Label | Meaning |
 |---|---|

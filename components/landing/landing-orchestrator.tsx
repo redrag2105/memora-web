@@ -111,7 +111,7 @@ export default function LandingOrchestrator() {
         </div>
         <SectionMemory />
         <SectionMemoraEngraving />
-        <SiteFooter landing className="relative border-t-0" />
+        <SiteFooter edge="silk" curveFill="var(--color-ring-background)" />
       </div>
     </LenisContext.Provider>
   );

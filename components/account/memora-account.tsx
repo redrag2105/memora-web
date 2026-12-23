@@ -5,6 +5,7 @@ import { accountPrimaryButton as primaryButton } from "@/components/account/acco
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { useStorefrontChromeScreen } from "@/components/ui/storefront-chrome-state";
 import {
   accountClient, accountSessionChanged, AccountRequestError, getAccountSessionChannel, type SettledAccountSession,
 } from "@/lib/account-client";
@@ -113,6 +114,7 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
   }, [checkSession]);
 
   const signedIn = session?.state === "signed-in" ? session.account : null;
+  useStorefrontChromeScreen(session?.state === "signed-out" ? "authentication" : undefined);
   useEffect(() => {
     if (signedIn && destination && !linkGoogle) window.location.replace(destination);
   }, [signedIn, destination, linkGoogle]);

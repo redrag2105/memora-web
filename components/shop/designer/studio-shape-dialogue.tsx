@@ -27,7 +27,9 @@ export function shapeDialogueQuestion(guide: Guide): Question | undefined {
   return {
     id: question.id, kind: motif ? "motif" : "direction",
     label: motif ? "Motif" : question.attribute === "reference" ? "Reference" : "Silhouette",
-    hint: motif ? "Choose a fish or describe it in your own words." : "Choose a direction or describe the outline in your own words.",
+    hint: question.attribute === "variation" ? "Choose a fish or describe it in your own words."
+      : motif ? "Choose a motif or describe what inspires you."
+        : "Choose a direction or describe the outline in your own words.",
     text: question.text, options: question.suggested, acceptsCustom: question.acceptsCustom,
   };
 }

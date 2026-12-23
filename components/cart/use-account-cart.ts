@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { accountClient, AccountRequestError, accountSessionChanged, getAccountSessionChannel, recoverCheckoutAccountSession, withAccountSessionLock, withCurrentAccountSession } from "@/lib/account-client";
 import { canSelectAccountRing, retainCartSelection, toggleCartSelection } from "@/lib/catalog/cart-selection";
+import { readLargeCartEditSelection } from "@/lib/catalog/cart-edit-selection";
 import { CartRemovalScopeChanged, cartRemovalMessage, removeCartSelection } from "@/lib/catalog/cart-removal";
 import {
   accountCartDuplicateInput, accountCartDuplicateResult, accountCartRemoveInput, accountCartRemoveResult,
@@ -193,11 +194,14 @@ export function useAccountCart(checkoutOnly = false) {
           chooseStudioRings.current = false;
           const purchase = readStudioCheckout();
           const requested = new URLSearchParams(window.location.search).getAll("ring");
+          const selectable = checkoutOnly ? eligible : account.cart.items.filter(canSelectAccountRing);
+          const editReturn = !checkoutOnly && !purchase
+            ? readLargeCartEditSelection({ scope: "account", cartId: account.cart.id }, selectable) : undefined;
           const restored = purchase && !purchase.error
             ? purchase.draftIds.filter((id) => eligible.some(({ draftId }) => draftId === id))
-            : readCartSelection(checkoutOnly ? eligible : account.cart.items.filter(canSelectAccountRing));
+            : editReturn?.selected ?? readCartSelection(selectable);
           setSelected(restored);
-          if (!checkoutOnly && !purchase && restored.length !== requested.length) {
+          if (!checkoutOnly && !purchase && (editReturn?.incomplete ?? restored.length !== requested.length)) {
             setFeedback({ message: "Some rings from your previous selection aren’t available in this account cart. Review the selection before checkout." });
           }
         } else {

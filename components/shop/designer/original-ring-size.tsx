@@ -6,16 +6,18 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { memoraSizeMeasurements, memoraSizeOptions } from "@/lib/catalog/memora-size-measurements";
 import { studioSizeNumber } from "@/lib/catalog/studio-size";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import type { ConfigurationCommit, PendingSurfaceEdit } from "./private-shape-workbench";
 import styles from "./ivory-creation.module.css";
 
 const referenceIndex = memoraSizeOptions.indexOf("13");
 
-export function OriginalRingSize({ id, value, preference, onChoose, onContinue }: {
+export function OriginalRingSize({ id, value, preference, onChoose, onContinue, onPendingEdit }: {
   id: string;
   value: string;
   preference?: string;
-  onChoose: (size: string) => void;
+  onChoose: (size: string) => ConfigurationCommit;
   onContinue: () => void;
+  onPendingEdit: (edit?: PendingSurfaceEdit) => void;
 }) {
   const rail = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -24,7 +26,9 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue }
   const [invalid, setInvalid] = useState(false);
   const selected = memoraSizeOptions.indexOf(value);
   const centered = selected < 0 ? referenceIndex : selected;
-  const measurements = draft === undefined ? memoraSizeMeasurements[Number(value)] : undefined;
+  const proposed = draft?.trim() ? String(studioSizeNumber(draft)) : "";
+  const valid = !proposed || memoraSizeOptions.includes(proposed);
+  const measurements = memoraSizeMeasurements[Number(draft === undefined ? value : valid ? proposed : "")];
   const preferredSize = String(studioSizeNumber(preference?.match(/\d+(?:[.,]\d+)?/)?.[0] ?? ""));
 
   useLayoutEffect(() => {
@@ -50,21 +54,29 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue }
   }, [centered]);
 
   function choose(size: string) {
+    const result = size === value ? "unchanged" : onChoose(size);
+    if (result === "rejected") return result;
     setDraft(undefined);
     setInvalid(false);
-    if (size !== value) onChoose(size);
+    onPendingEdit();
+    return result;
   }
 
   function applyInput(showError = true) {
     if (draft === undefined) return true;
-    const size = draft.trim() ? String(studioSizeNumber(draft)) : "";
-    if (size && !memoraSizeOptions.includes(size)) {
+    if (!valid) {
       if (showError) setInvalid(true);
       return false;
     }
-    choose(size);
-    return true;
+    return choose(proposed) !== "rejected";
   }
+
+  useLayoutEffect(() => {
+    if (draft === undefined || valid && proposed === value) onPendingEdit();
+    else onPendingEdit({ apply: valid ? () => choose(proposed) : undefined,
+      discard: () => { setDraft(undefined); setInvalid(false); } });
+  });
+  useLayoutEffect(() => () => onPendingEdit(), [onPendingEdit]);
 
   const previous = selected < 0 ? centered : selected - 1;
   const next = selected < 0 ? centered : selected + 1;
@@ -73,7 +85,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue }
     if (applyInput()) onContinue();
     else field.current?.focus();
   }}>
-    <p>Choose your ring size, or leave it open until you can measure with confidence.</p>
+    <p>{value ? "Choose a different size or check your measurements." : "Size not selected. You can save your design and measure later."}</p>
     {preference && <div className={styles.intent}>
       <p>Mentioned in your idea · {preference}</p>
       {memoraSizeOptions.includes(preferredSize) && value !== preferredSize &&
@@ -86,7 +98,6 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue }
         autoComplete="off" maxLength={12} placeholder="—" value={draft ?? value}
         aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
         onChange={(event) => { setDraft(event.target.value); setInvalid(false); }}
-        onBlur={() => applyInput(false)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.nativeEvent.isComposing) {
             event.preventDefault();

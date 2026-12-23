@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { multiRingCheckoutEnabled } from "./multi-ring-capability.ts";
-import { multiRingCheckoutUnavailable, orderSelectionLimit, orderSourceCapabilityIssue } from "../../lib/catalog/order-selection.ts";
-import { cartCheckoutCommand, cartOrderReceipt, checkoutSourcePlan, sharedCheckoutPackage } from "../../lib/catalog/cart-order.ts";
+import { orderCheckoutCapabilityIssue, orderSelectionLimit } from "../../lib/catalog/order-selection.ts";
+import { cartCheckoutCommand, cartOrderReceipt } from "../../lib/catalog/cart-order.ts";
 import { checkoutValidationResponse, readActiveCart } from "../../lib/catalog/account-cart.ts";
 import { readCartCheckoutQuote } from "../../lib/catalog/cart-checkout-quote.ts";
 import { publicRingPackageSchema } from "../../lib/catalog/public-catalog.ts";
@@ -21,7 +21,7 @@ import { collectionAccessFailure, readCollectionGatewayReason } from "../account
 import { customerIdentityRequired } from "../../lib/account-orders.ts";
 
 const upstreamReceipt = z.object({ statusCode: z.literal(201), data: cartOrderReceipt.extend({
-  itemsCount: z.int().min(1).max(orderSelectionLimit), sourcePlanMode: z.union([z.literal("N/A"), checkoutSourcePlan]), currency: z.literal("VND"),
+  itemsCount: z.int().min(1).max(orderSelectionLimit), sourcePlanMode: z.enum(["N/A", "SEPARATE"]), currency: z.literal("VND"),
   totalAmount: z.int().nonnegative().optional(),
   items: z.array(z.object({ sourceRingDesignDraftId: z.uuidv4(), personalizationPackage: publicRingPackageSchema })).min(1).max(orderSelectionLimit),
 }) });
@@ -125,17 +125,14 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
   const review = readCheckoutReview(command.checkoutTicket, { scope, token: actorToken }, config.secret);
   if (!review) return orderFailure(409, "review-expired", "Your checkout review no longer matches this session. Check Orders before reviewing your cart again.");
   const packages = review.expectedDrafts.map(({ personalizationPackage }) => personalizationPackage);
-  const sourceIssue = orderSourceCapabilityIssue(packages);
-  if (sourceIssue) return orderFailure(422, "source-capability", sourceIssue);
-  if (packages.length > 2 && !multiRingCheckoutEnabled()) return orderFailure(422, "multi-ring-unavailable", multiRingCheckoutUnavailable);
+  const capabilityIssue = orderCheckoutCapabilityIssue(packages.length, multiRingCheckoutEnabled());
+  if (capabilityIssue) return orderFailure(422, "multi-ring-unavailable", capabilityIssue);
   const personalized = packages.some((kind) => kind !== "NONE");
   if (personalized && scope !== "account") {
     return orderFailure(403, "guest-personalization", "Guest ordering for this personalization is currently unavailable.");
   }
-  const needsSourcePlan = Boolean(sharedCheckoutPackage(packages));
-  if (needsSourcePlan !== Boolean(command.sourcePlanMode)) {
-    return orderFailure(400, "invalid-source-plan", "Choose how the selected rings will be personalized.");
-  }
+  // Commerce requires this field for a matching pair. Use only the signed draft packages.
+  const sourcePlanMode = personalized && packages.length === 2 && packages[0] === packages[1] ? "SEPARATE" : undefined;
   if (review.noticeVersion) {
     const notice = resolveNotice(review.noticeVersion);
     if (!notice ||
@@ -163,7 +160,7 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
         requestId, selectedDraftIds, expectedDrafts: versions, expectedTotal,
         ...(personalized ? {
           preP1Acknowledgement: command.preP1Acknowledgement,
-          ...(command.sourcePlanMode && { sourcePlanMode: command.sourcePlanMode }),
+          ...(sourcePlanMode && { sourcePlanMode }),
         } : { confirmFinalQuote: true }) }),
       credentials: "omit", redirect: "error", cache: "no-store", signal: AbortSignal.any([request.signal, AbortSignal.timeout(18_000)]),
     });
@@ -172,7 +169,7 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
       const converted = new Map(data.items.map(({ sourceRingDesignDraftId, personalizationPackage }) =>
         [sourceRingDesignDraftId, personalizationPackage]));
       if (data.orderId !== requestId || data.itemsCount !== selectedDraftIds.length || converted.size !== selectedDraftIds.length ||
-          data.items.length !== selectedDraftIds.length || data.sourcePlanMode !== (command.sourcePlanMode ?? "N/A") ||
+          data.items.length !== selectedDraftIds.length || data.sourcePlanMode !== (sourcePlanMode ?? "N/A") ||
           (personalized && data.totalAmount !== expectedTotal) ||
           expectedDrafts.some(({ draftId, personalizationPackage }) => converted.get(draftId) !== personalizationPackage)) return uncertain();
       return json(cartOrderReceipt.parse(data), 201);

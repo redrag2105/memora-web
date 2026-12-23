@@ -1,34 +1,73 @@
-const sharedFooterPages = new Set([
-  "/cart", "/consultation", "/design/shared", "/privacy/biometrics", "/privacy/requests",
-]);
-const accountFooterPages = new Set(["/order-status", "/profile", "/profile/guest-orders", "/account/claims", "/account/memory"]);
-const overlayPages = new Set(["/", "/collection", "/about", "/blog", "/sizing", "/design/shared"]);
-const focusedPages = new Set([
-  "/checkout", "/forgot-password", "/account/reset-password", "/auth/error", "/memory/invitation", "/demo/webar",
-]);
+export type HeaderVariant = "editorial" | "commerce" | "focused" | "workspace" | "none";
+export type FooterVariant = "maison" | "essential" | "micro" | "none";
+export type HeaderBehavior = "morph" | "sticky" | "static";
+type ChromeOwner = "frame" | "page" | "workspace";
+export type StorefrontScreenState = "authentication" | "checkout-complete" | "payment-processing" | "memory-editor" | "memory-showcase";
+type FrameHeader = "overlay" | "reserved" | "none";
+type FrameFooter = "maison" | "utility" | "page" | "none";
+
+const editorialPages = new Set(["/", "/about", "/blog", "/collection"]);
+const utilityPages = new Set(["/profile", "/profile/guest-orders", "/order-status", "/account/claims", "/account/memory"]);
+const frameMaisonPages = new Set(["/cart", "/consultation", "/design/shared", "/privacy/biometrics", "/privacy/requests"]);
+const authPages = new Set(["/forgot-password", "/account/reset-password", "/auth/error"]);
 const redirectPages = new Set([
   "/demo", "/experts", "/account", "/account/orders", "/account/consultation",
   "/collection/catalog", "/collection/guest-cart", "/consultation/guest",
-  "/auth/callback", "/memory/redeem", "/reset-password",
+  "/auth/callback", "/memory/redeem", "/reset-password", "/design/new",
 ]);
+const previewPages = new Set(["/demo/atelier-folio", "/qa/custom-dossier", "/qa/geometry", "/qa/geometry/technical"]);
 
-export function storefrontPolicy(pathname: string) {
-  const path = pathname.replace(/\/+$/, "") || "/";
-  const collectionPiece = /^\/collection\/[^/]+(?:\/[^/]+)?$/.test(path);
-  const studio = path.startsWith("/design/") && path !== "/design/shared";
-  if (focusedPages.has(path) || studio || /^\/orders\/[^/]+\/personalize$/.test(path)) {
-    return { navbar: "none", footer: "none" } as const;
+function normalize(pathname: string) {
+  return pathname.replace(/\/+$/, "") || "/";
+}
+
+function chrome(header: HeaderVariant, footer: FooterVariant, frameHeader: FrameHeader = "none",
+  frameFooter: FrameFooter = "none", { campaign = false, immersive = false, silk = false }: {
+    campaign?: boolean; immersive?: boolean; silk?: boolean;
+  } = {}) {
+  const headerOwner: ChromeOwner | null = header === "none" ? null : header === "workspace" ? "workspace"
+    : header === "focused" ? "page" : "frame";
+  const footerOwner: ChromeOwner | null = footer === "none" ? null
+    : footer === "micro" || frameFooter === "page" ? "page" : "frame";
+  const behavior: HeaderBehavior = header === "editorial" ? "morph" : header === "commerce" ? "sticky" : "static";
+  return {
+    header: { variant: header, owner: headerOwner, behavior },
+    footer: { variant: footer, owner: footerOwner, edge: silk ? "silk" : "standard" },
+    campaign, immersive,
+    // N1 keeps the active navbar score for all current frame consumers.
+    render: { header: frameHeader, footer: frameFooter, morph: frameHeader !== "none" },
+  } as const;
+}
+
+export function storefrontPolicy(pathname: string, state?: StorefrontScreenState) {
+  const path = normalize(pathname);
+  if (redirectPages.has(path) || /^\/(?:product\/[^/]+|orders(?:\/[^/]+(?:\/delivery)?)?)$/.test(path) || previewPages.has(path)) {
+    return chrome("none", "none");
   }
-  if (redirectPages.has(path) || /^\/(?:orders|product)(?:\/[^/]+)?$/.test(path)) {
-    return { navbar: "none", footer: "none" } as const;
+  if (path === "/checkout") return state === "checkout-complete" ? chrome("none", "none")
+    : chrome("focused", state === "payment-processing" ? "none" : "micro");
+  if (authPages.has(path)) return chrome("focused", "micro");
+  if (path === "/memory/invitation") return chrome("focused", "micro");
+  if (path === "/demo/webar") return chrome("focused", "none", "none", "none", { immersive: true });
+  if (path === "/design/shared") return chrome("focused", "micro", "overlay", "maison");
+  if (path.startsWith("/design/") || /^\/orders\/[^/]+\/personalize$/.test(path)) return chrome("workspace", "none");
+  if (path === "/design") return chrome("commerce", "none", "reserved", "none", { immersive: true });
+  if (path === "/consultation") return chrome("workspace", "none", "reserved", "maison");
+  if (isProductDetailPath(path)) return chrome("commerce", "maison", "overlay", "page", { campaign: true });
+  if (/^\/collection\/[^/]+$/.test(path) || editorialPages.has(path)) return chrome("editorial", "maison", "overlay", "page", {
+    campaign: path !== "/blog",
+    silk: path !== "/blog",
+  });
+  if (path === "/sizing") return chrome("commerce", "essential", "reserved", "page");
+  if (path === "/profile/guest-orders" || path === "/profile" && state === "authentication") {
+    return chrome("focused", "micro", "reserved", "utility");
   }
-  const navbar = overlayPages.has(path) || collectionPiece ? "overlay" : "reserved";
-  if (accountFooterPages.has(path)) return { navbar, footer: "utility" } as const;
-  if (sharedFooterPages.has(path)) {
-    return { navbar, footer: "frame", footerCurveFill: "var(--color-customer-page)" } as const;
+  if (path === "/account/memory" && (state === "memory-editor" || state === "memory-showcase")) {
+    return chrome(state === "memory-editor" ? "workspace" : "focused", "none", "reserved", "utility");
   }
-  const footer = path === "/" || path === "/about" || path === "/blog" || path === "/sizing" || collectionPiece ? "page" : "none";
-  return { navbar, footer } as const;
+  if (utilityPages.has(path)) return chrome("commerce", "essential", "reserved", "utility");
+  if (frameMaisonPages.has(path)) return chrome("commerce", "essential", "reserved", "maison");
+  return chrome("commerce", "none", "reserved");
 }
 
 export function isProductDetailPath(pathname: string) {
@@ -47,24 +86,16 @@ const screenQueryKeys: Record<string, readonly string[]> = {
 };
 
 export function storefrontScreenKey(pathname: string, search: URLSearchParams | string) {
-  const path = pathname.replace(/\/+$/, "") || "/";
+  const path = normalize(pathname);
   const query = typeof search === "string" ? new URLSearchParams(search) : search;
   const keys = /^\/orders\/[^/]+\/personalize$/.test(path) ? ["ring", "version", "editor", "step"] : screenQueryKeys[path];
   return keys ? JSON.stringify([path, ...keys.map((key) => query.getAll(key))]) : path;
 }
 
 export function storefrontNavSection(pathname: string) {
+  pathname = normalize(pathname);
   if (pathname.startsWith("/collection/")) return "/collection";
-  if (pathname === "/design/" || (pathname.startsWith("/design/") && pathname !== "/design/shared")) return "/design";
+  if (pathname.startsWith("/design/") && pathname !== "/design/shared") return "/design";
   if (pathname.startsWith("/account/") || pathname.startsWith("/privacy/") || pathname === "/consultation") return "/profile";
   return pathname;
-}
-
-export function usesLuminousNavbar(pathname: string) {
-  return storefrontPolicy(pathname).navbar !== "none";
-}
-
-export function storefrontFooterDestination(href: string, landing: boolean) {
-  if (!landing && href === "#capabilities") return "/collection";
-  return !landing && href.startsWith("#") ? `/${href}` : href;
 }

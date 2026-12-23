@@ -1,6 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { orderSelectionLimit, orderSourceCapabilityIssue } from "../../lib/catalog/order-selection.ts";
+import { orderSelectionLimit } from "../../lib/catalog/order-selection.ts";
 import { checkoutTicket } from "../../lib/catalog/cart-order.ts";
 import type { CartCheckoutQuote } from "../../lib/catalog/cart-checkout-quote.ts";
 import { publicRingPackageSchema, type PublicRingPackage } from "../../lib/catalog/public-catalog.ts";
@@ -31,7 +31,7 @@ export function issueCheckoutReview(quote: CartCheckoutQuote | undefined,
   items: { draftId: string; updatedAt?: string; personalizationPackage?: PublicRingPackage }[],
   actor: Actor, secret: Buffer, now = Date.now(), notice?: { version: string }) {
   const personalized = items.some(({ personalizationPackage }) => personalizationPackage && personalizationPackage !== "NONE");
-  if (!quote || orderSourceCapabilityIssue(items.map(({ personalizationPackage }) => personalizationPackage ?? "NONE")) ||
+  if (!quote ||
       quote.autoFinalQuoteEligible === personalized || (personalized && actor.scope !== "account") ||
       quote.rings.length !== items.length ||
       new Set(items.map((item) => item.draftId)).size !== items.length ||

@@ -33,6 +33,12 @@ const chargeLabels = {
   MAINTENANCE_PLAN: "Care plan",
 };
 
+const sourceReadiness = {
+  NONE: undefined,
+  FINGERPRINT: "In-store capture required after deposit.",
+  SOUNDWAVE: "Recording required after deposit.",
+} satisfies Record<PublicRingPackage, string | undefined>;
+
 function CheckoutStones({ design }: { design: DesignPreviewDescriptor }) {
   const { data } = useCatalogRequest(designCatalogUrl(design));
   const catalog = studioRingSchema.safeParse(data).data;
@@ -59,7 +65,7 @@ export function CheckoutRingThumbnail({ design, materialName, className = "w-ful
 export function checkoutBillItems(items: readonly (Omit<CheckoutItem, "estimatedPrice"> & { estimatedPrice: number | null })[], quote?: CartCheckoutQuote): FolioItem[] {
   return items.map((item) => {
     const services = [
-      item.personalizationPackage === "NONE" ? "No engraving" : publicRingPackageNames[item.personalizationPackage],
+      item.personalizationPackage === "NONE" ? "No engraving" : `${publicRingPackageNames[item.personalizationPackage]} engraving`,
       item.memoryEnabled && "Digital Memory and WebAR",
       item.hasMaintenance && (item.maintenancePlan ? retailCarePlanLabel : "Care plan included"),
     ].filter((value): value is string => Boolean(value));
@@ -75,10 +81,11 @@ export function checkoutBillItems(items: readonly (Omit<CheckoutItem, "estimated
   });
 }
 
-export function CheckoutSummary({ items, quote, editHref, placementUnavailable, receiving, previewPricing }: {
+export function CheckoutSummary({ items, quote, editHref, placementUnavailable, receiving, previewPricing, showReadiness }: {
   items: CheckoutItem[]; quote?: CartCheckoutQuote; editHref?: string; placementUnavailable?: boolean;
   receiving?: "pickup" | "delivery";
   previewPricing?: CheckoutPreviewPricing;
+  showReadiness?: boolean;
 }) {
   const productId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -97,7 +104,7 @@ export function CheckoutSummary({ items, quote, editHref, placementUnavailable, 
     kind: "checkout-preview", pricing: previewPricing, pickup: receiving === "pickup",
   } : quote ? {
     kind: "reviewed-quote",
-    lines: [delivery],
+    lines: [{ id: "subtotal", label: "Merchandise subtotal", amount: quote.finalTotal - quote.deliveryAmount }, delivery],
     reviewedTotal: quote.finalTotal,
     provisional: !quote.autoFinalQuoteEligible,
     depositEstimate,
@@ -107,14 +114,20 @@ export function CheckoutSummary({ items, quote, editHref, placementUnavailable, 
     const item = byDraft.get(id);
     return <CheckoutRingThumbnail design={item?.preview} materialName={item?.materialName} />;
   }
-  function itemDetail({ id }: FolioItem) {
-    const design = byDraft.get(id)?.preview;
-    return design?.stones.length ? <CheckoutStones design={design} /> : null;
+  function itemDetail({ id }: FolioItem, compact = false) {
+    const item = byDraft.get(id);
+    if (!item) return null;
+    const readiness = showReadiness && sourceReadiness[item.personalizationPackage];
+    const design = item.preview;
+    return <>
+      {readiness && <p className="mt-1 text-xs text-customer-muted sm:text-sm">{readiness}</p>}
+      {(!compact || showReadiness) && design?.stones.length ? <CheckoutStones design={design} /> : null}
+    </>;
   }
 
   const bill = { document, items: billItems, thumbnail };
   return <div className={styles.billRegion}>
-    <FolioBill {...bill} compact title="Order summary"
+    <FolioBill {...bill} compact title="Order summary" itemDetail={showReadiness ? (item) => itemDetail(item, true) : undefined}
       productDisclosure={{ id: productId, expanded, onToggle: () => setExpanded(!expanded) }} actions={<>
       {editHref && <Button asChild variant="customer-tertiary" size="customer"><Link href={editHref}>Edit ring</Link></Button>}
       <FolioBillDialog {...bill} itemDetail={itemDetail} title={quote ? "Price breakdown" : "Order summary"}

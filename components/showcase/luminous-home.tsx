@@ -1,4 +1,4 @@
-import { SiteFooter, type SiteFooterContent } from "@/components/ui/site-footer";
+import { SiteFooter } from "@/components/ui/site-footer";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 import { isGuestConsultationEnabled } from "@/server/guest/config";
 import { AtelierPreview } from "./atelier-preview";
@@ -13,25 +13,8 @@ import { MemoryLensClosing } from "./memory-lens-closing";
 import { SilkFold } from "./silk-fold";
 import styles from "./luminous-home.module.css";
 
-const homeFooter: SiteFooterContent = {
-  title: "Make it yours.",
-  description: "Choose a form, make it personal, and keep a memory close.",
-  action: { href: "/collection", label: "Choose a ring" },
-  links: [
-    { href: "#atelier", label: "Creative Atelier" },
-    { href: "#memory", label: "Digital Memory" },
-    { href: "/account/memory", label: "My Memories" },
-    { href: "/order-status", label: "Get help with an order" },
-    { href: "/privacy/biometrics", label: "Biometric privacy" },
-    { href: "/about", label: "About Memora" },
-  ],
-};
-
 export function LuminousHome() {
   const consultationEnabled = isAccountConsultationEnabled() || isGuestConsultationEnabled();
-  const footer = consultationEnabled
-    ? { ...homeFooter, links: [...homeFooter.links, { href: "/consultation", label: "Talk to Memora" }] }
-    : homeFooter;
 
   return (
     <main id="top" className={styles.home}>
@@ -57,7 +40,7 @@ export function LuminousHome() {
       <DigitalMemory entries={memoryArchiveEntries} />
       <MemoryLensClosing />
 
-      <SiteFooter curveFill="var(--memory-lens-end)" ambientGlow={false} animate={false} luminous content={footer} />
+      <SiteFooter edge="silk" curveFill="var(--memory-lens-end)" consultation={consultationEnabled} animate={false} />
     </main>
   );
 }

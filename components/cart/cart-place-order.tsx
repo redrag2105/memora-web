@@ -11,13 +11,13 @@ import { z } from "zod";
 import { CheckoutDeliveryAddress } from "@/components/account/order-delivery-address";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
+import { PriceAmount } from "@/components/ui/price-amount";
 import { cartCheckoutCommand, cartOrderReceipt, checkoutEmail, checkoutPriceReview, checkoutRecipient, type CheckoutNotice, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
 import { checkoutDepositEstimate, checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import { cartSelectionHref } from "@/lib/catalog/studio-retail";
 import { checkoutPreviewPricing, previewDeliveryForDistance, previewDeliveryLabel, type CheckoutPreviewPricing, type PreviewDelivery } from "@/lib/catalog/checkout-preview-pricing";
 import { useLunarCampaign } from "@/components/ui/lunar-campaign";
 import { FolioBillDialog } from "@/components/ui/folio-dialogs";
-import { formatVND } from "@/lib/formatters";
 import { guestOrderSyncHref, guestOrderSyncRequired } from "@/lib/guest-order-sync";
 import { cartPickerInvalidated } from "@/lib/catalog/guest-cart-concurrency";
 import { checkoutDeliveryExpiresAt, type checkoutDeliveryReview } from "@/lib/delivery-address-lookup";
@@ -46,7 +46,6 @@ type Verification = { kind: "verified"; email: string } | {
 };
 type FieldErrors = Partial<Record<keyof Recipient | "verification" | "code" | "receiving" | "delivery", string>>;
 type Operation = "request" | "confirm" | "place";
-const radioChoice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-sm border border-customer-border/35 px-3 py-3 text-sm leading-snug has-checked:border-ring-primary has-checked:bg-ring-accent/8";
 const recipientFields = [
   { name: "recipientName", label: "Full name", type: "text", autoComplete: "name", maxLength: 120, message: "Enter your full name." },
   { name: "recipientEmail", label: "Email address", type: "email", autoComplete: "email", maxLength: 254, message: "Enter a valid email address." },
@@ -77,10 +76,9 @@ async function post(path: string, body: unknown) {
   return { response, payload, error: errorSchema.safeParse(payload).data };
 }
 
-export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1Notice, sharedPackage, signInHref, priceReview, updatedTotal, onPriceReview, onReviewAgain, onOrderLock, pickupStore, phonePreviewEnabled, quote, items, frame }: {
+export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1Notice, signInHref, priceReview, updatedTotal, onPriceReview, onReviewAgain, onOrderLock, pickupStore, phonePreviewEnabled, quote, items, frame }: {
   scope: "account" | "guest"; draftKey: string; ticket?: string;
   preP1Notice?: CheckoutNotice;
-  sharedPackage?: "FINGERPRINT" | "SOUNDWAVE";
   signInHref?: string;
   priceReview?: CheckoutPriceReview;
   updatedTotal?: number;
@@ -129,7 +127,6 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
       (delivery ? selectedDelivery.current : form.current?.querySelector<HTMLElement>("[name='checkoutAddress']"))?.focus({ preventScroll: true });
     }
   }, [delivery]);
-  const [sourcePlanMode, setSourcePlanMode] = useState<"SHARED" | "SEPARATE">();
   const [privacyVersion, setPrivacyVersion] = useState<string>();
   const [termsVersion, setTermsVersion] = useState<string>();
   const readNotice = Boolean(preP1Notice && privacyVersion === preP1Notice.version);
@@ -311,11 +308,6 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         return;
       }
     }
-    if (!guest && sharedPackage && !sourcePlanMode) {
-      setError("Choose whether the two rings share one source.");
-      focusIssue("[name='sourcePlanMode']");
-      return;
-    }
     if (!guest && preP1Notice && (!readNotice || !readDepositTerms)) {
       setError("Acknowledge the privacy notice and first-deposit terms to continue.");
       focusIssue("input[type='checkbox']:not(:checked)");
@@ -330,7 +322,6 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     if (phonePreviewEnabled) return;
     const command = retry ?? cartCheckoutCommand.safeParse({
       ...details, checkoutTicket: ticket, fulfillmentMode, ...(fulfillmentMode === "DELIVERY" && { delivery }),
-      ...(!guest && sharedPackage && { sourcePlanMode }),
       ...(!guest && preP1Notice && { preP1Acknowledgement: {
         noticeVersion: preP1Notice.version, privacyNoticeAcknowledged: readNotice, p1NonrefundAcknowledged: readDepositTerms,
       } }),
@@ -415,14 +406,14 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   const pickup = fulfillmentMode === "PICKUP";
   const previewDelivery: PreviewDelivery = pickup ? { state: "ready", amount: 0 }
     : delivery ? previewDeliveryForDistance(deliveryDistance) : { state: fulfillmentMode === "DELIVERY" ? deliveryLookup : "pending" };
-  const previewPricing = phonePreviewEnabled && ticket && !stale && quote?.autoFinalQuoteEligible
+  const previewPricing = phonePreviewEnabled && ticket && !stale && quote
     ? checkoutPreviewPricing(quote.rings.map((ring) => ({ amount: checkoutRingAmount(ring), campaignEligible: true })), lunarMode, previewDelivery)
     : undefined;
-  const previewReady = previewPricing?.remainingBalance != null;
+  const previewReady = Boolean(quote?.autoFinalQuoteEligible && previewPricing?.remainingBalance != null);
   const schedule = previewPricing ? { amount: previewPricing.firstDeposit, remaining: previewPricing.remainingBalance }
     : !phonePreviewEnabled && !blocked ? checkoutDepositEstimate(quote) : undefined;
   async function simulatePayment() {
-    if (!reviewMode || !previewPricing || previewPricing.remainingBalance === null || blocked || phonePreview.action || demo) return;
+    if (!reviewMode || !previewReady || !previewPricing || previewPricing.remainingBalance === null || blocked || phonePreview.action || demo) return;
     if (fulfillmentMode === "DELIVERY" && (!delivery || checkoutDeliveryExpiresAt(delivery) <= Date.now())) {
       setFieldErrors((current) => ({ ...current, delivery: "Select a current delivery address to continue." }));
       editTarget.current = "[name='checkoutAddress']";
@@ -473,6 +464,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
       onClick={() => void simulatePayment()}>Simulate payment success <ArrowRight size={15} aria-hidden /></Button>
     <p id={`${formId}-preview-action-note`} className="text-xs leading-relaxed text-customer-muted">
       {previewReady ? "No real order or payment will be created."
+        : previewPricing && !quote?.autoFinalQuoteEligible ? "Payment simulation is limited to orders with a final-quote estimate."
         : previewPricing ? "Choose an address with a supported preview fee or switch to store pickup."
           : "This configuration needs a current first-deposit estimate to simulate payment."}
     </p>
@@ -492,6 +484,8 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
             store={pickupStore} schedule={schedule} preview={phonePreviewEnabled}
             previewDelivery={Boolean(previewPricing && fulfillmentMode === "DELIVERY")}
             editingDisabled={locked || Boolean(phonePreview.action)} onEdit={editDetails} />
+          {items.some(({ personalizationPackage }) => personalizationPackage !== "NONE") &&
+            <p className="mt-4 text-sm leading-relaxed text-customer-muted">After your deposit, we’ll guide you through the remaining personalization steps for each ring.</p>}
         </div>}
         <form ref={form} id={formId} onSubmit={placeOrder} className="grid min-w-0 gap-5" aria-busy={pending} noValidate>
           <div hidden={reviewMode} className={reviewMode ? "hidden" : "grid min-w-0 gap-6"}>
@@ -638,7 +632,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
                       onClick={() => { focusAddress.current = true; setDeliveryLookup("pending"); setDelivery(undefined); }}>Change</button>
                   </div>
                   {phonePreviewEnabled && (previewDelivery.state === "ready"
-                    ? <p className="text-customer-muted">Delivery fee: {previewDeliveryLabel(previewDelivery) ?? formatVND(previewDelivery.amount)}</p>
+                    ? <p className="text-customer-muted">Delivery fee: {previewDeliveryLabel(previewDelivery) ?? <PriceAmount amount={previewDelivery.amount} />}</p>
                     : <p role="status" className={styles.fieldError}>{previewDeliveryLabel(previewDelivery)}. Change the address or choose store pickup to continue.</p>)}
                 </div> : <fieldset aria-label="Delivery address" disabled={formDisabled || stale} className="min-w-0"
                   onKeyDown={(event) => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault(); }}>
@@ -664,17 +658,6 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
             </Collapsible.Content>
           </Collapsible.Root>
           </section>
-          {!guest && sharedPackage && <fieldset disabled={formDisabled} className="grid gap-2">
-            <legend className="pb-2 text-sm font-medium">How should we personalize the two rings?</legend>
-            {(["SHARED", "SEPARATE"] as const).map((mode) => <label key={mode}
-              className={radioChoice}>
-              <input className={customerUi.choice} type="radio" name="sourcePlanMode" checked={sourcePlanMode === mode}
-                onChange={() => setSourcePlanMode(mode)} />
-              {mode === "SHARED"
-                ? sharedPackage === "FINGERPRINT" ? "Use the same fingerprint for both rings" : "Use the same recording for both rings"
-                : sharedPackage === "FINGERPRINT" ? "Use a different fingerprint for each ring" : "Use a different recording for each ring"}
-            </label>)}
-          </fieldset>}
           </div>
           {!guest && preP1Notice && <fieldset disabled={formDisabled}
             className="grid min-w-0 gap-2 border-b border-customer-border/35 pb-3">
@@ -698,7 +681,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           {error && <CustomerNotice appearance="panel" tone="error">{error}</CustomerNotice>}
           {needsGuestSync && <Link href={guestOrderSyncHref("/cart")} className={secondary}>Sync guest orders</Link>}
           {reviewedTotal !== undefined && <p role="status" className="text-sm font-medium">
-            Updated total {formatVND(reviewedTotal)}
+            Updated total <PriceAmount amount={reviewedTotal} />
           </p>}
           {updates?.updateDraftIds.map((draftId, index) => <Link key={draftId} className={recovery}
             href={`/design/edit/${draftId}?${new URLSearchParams({ scope, from: cartSelectionHref(items.map((item) => item.draftId)) })}`}>

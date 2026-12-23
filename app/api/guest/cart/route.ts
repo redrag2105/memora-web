@@ -14,7 +14,7 @@ import { CartPriceChanged, quotedRingCartBody } from "../../../../server/cart/qu
 import { outOfStockMessage, readCartConflictMessage } from "../../../../server/cart/stock-conflict.ts";
 import { issueCheckoutReview } from "../../../../server/cart/checkout-review.ts";
 import { multiRingCheckoutEnabled } from "../../../../server/cart/multi-ring-capability.ts";
-import { multiRingCheckoutUnavailable, orderSourceCapabilityIssue } from "../../../../lib/catalog/order-selection.ts";
+import { orderCheckoutCapabilityIssue } from "../../../../lib/catalog/order-selection.ts";
 import { isGuestCartEnabled, isGuestOrdersEnabled } from "../../../../server/guest/config.ts";
 import { readGuestSession } from "../../../../server/guest/session.ts";
 
@@ -198,9 +198,8 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
             item.targetSize === snapshot.targetSize && item.estimatedPrice === snapshot.estimatedPrice &&
             item.maintenancePlan === snapshot.maintenancePlan && sameGuestConfiguration(item.configuration, snapshot.configuration)));
           if (current.id !== command.cartId || selected.length !== command.selected.length) return changed();
-          const sourceIssue = orderSourceCapabilityIssue(selected.map(({ configuration }) => configuration?.personalizationPackage ?? "NONE"));
-          if (sourceIssue) return issue(422, "source-capability", sourceIssue);
-          if (selected.length > 2 && !multiRingCheckoutEnabled()) return issue(422, "multi-ring-unavailable", multiRingCheckoutUnavailable);
+          const capabilityIssue = orderCheckoutCapabilityIssue(selected.length, multiRingCheckoutEnabled());
+          if (capabilityIssue) return issue(422, "multi-ring-unavailable", capabilityIssue);
 
           async function selectionIsCurrent() {
             const latest = await cart();

@@ -29,8 +29,8 @@ export function folioDocumentRows(document: FolioDocument): readonly TotalLine[]
     case "cart-estimate": {
       const { merchandise, preview } = document;
       return [
+        ...(merchandise !== null ? [{ id: "subtotal", label: "Merchandise subtotal", amount: preview?.merchandiseSubtotal ?? merchandise }] : []),
         ...(preview?.campaignDiscount ? [
-          { id: "subtotal", label: "Merchandise subtotal", amount: preview.merchandiseSubtotal },
           { id: "campaign", label: "Lunar New Year discount", amount: -preview.campaignDiscount, priceStyle: "discount" as const },
         ] : []),
         { id: "total", label: "Estimated merchandise total", amount: merchandise, emphasis: true, priceStyle: "total" },
@@ -50,14 +50,14 @@ export function folioDocumentRows(document: FolioDocument): readonly TotalLine[]
         estimatedOrderTotal === null
           ? { id: "net-merchandise", label: "Merchandise estimate (excludes delivery)", amount: netMerchandiseTotal, priceStyle: "total" }
           : { id: "total", label: "Estimated order total", amount: estimatedOrderTotal, priceStyle: "total" },
-        { id: "deposit", label: "First deposit · 50%", amount: firstDeposit, emphasis: true, priceStyle: "deposit" },
+        { id: "deposit", label: "Estimated deposit due today · 50%", amount: firstDeposit, emphasis: true, priceStyle: "deposit" },
         ...(remainingBalance === null ? [] : [{ id: "remaining", label: "Estimated remaining balance", amount: remainingBalance }]),
       ];
     }
     case "reviewed-quote":
-      return [...document.lines, { id: "total", label: document.provisional ? "Estimated total" : "Reviewed total", amount: document.reviewedTotal, emphasis: true, priceStyle: "total" },
+      return [...document.lines, { id: "total", label: document.provisional ? "Estimated total" : "Reviewed total", amount: document.reviewedTotal, emphasis: !document.depositEstimate, priceStyle: "total" },
         ...(document.depositEstimate ? [
-          { id: "deposit", label: "Estimated deposit", amount: document.depositEstimate.amount, priceStyle: "deposit" as const },
+          { id: "deposit", label: "Estimated deposit due today", amount: document.depositEstimate.amount, emphasis: true, priceStyle: "deposit" as const },
           { id: "remaining", label: "Estimated balance", amount: document.depositEstimate.remaining },
         ] : [])];
     case "placed-order":

@@ -73,7 +73,8 @@ export function FolioBillTotals({ document, live }: { document: FolioDocument; l
     {folioDocumentRows(document).map(({ id, label, amount, emphasis, unavailableLabel, zeroLabel, priceStyle }, index) =>
       <div key={`${id}:${index}`} className={styles.line} data-emphasis={emphasis ? "" : undefined} data-price-style={priceStyle}>
         <dt>{label}</dt><dd>{amount === 0 && zeroLabel ? zeroLabel :
-          <PriceAmount className={styles.money} amount={amount} fallback={unavailableLabel}
+          <PriceAmount key={document.kind === "cart-estimate" && id === "total" ? amount ?? "unavailable" : id}
+            className={styles.money} amount={amount} fallback={unavailableLabel}
             variant={priceStyle ?? (emphasis ? "total" : "inline")} compactCurrency={priceStyle === "total" || priceStyle === "deposit"} />}</dd>
       </div>)}
   </dl>;
@@ -99,7 +100,7 @@ export function FolioBillItems({ items, thumbnail, itemDetail, compact = false, 
     <ul id={productDisclosure?.id} className={styles.products}
       data-compact-hide={productDisclosure && !productDisclosure.expanded ? "" : undefined} aria-label="Ring details">
       {visible.map((item) => <FolioBillItem key={item.id} item={item} thumbnail={thumbnail?.(item)}
-        detail={compact ? undefined : itemDetail?.(item)} expanded={!compact} />)}
+        detail={itemDetail?.(item)} expanded={!compact} />)}
     </ul>
     {visible.length < items.length && <p className={styles.metadata}>{items.length - visible.length} more in the full bill</p>}
   </div>;

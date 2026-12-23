@@ -634,9 +634,14 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
               {guide.references.map((item) => <AtelierAttachmentPreview key={item.id} owner={owner} item={item} onRemove={() => removeReference(item.id)} />)}
             </ul>
           </div>}
-          {savedPreferences.length > 0 && <details className={styles.preferences}><summary>Saved for configuration</summary>
-            <dl className={styles.briefFields}>{savedPreferences.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-          </details>}
+          {savedPreferences.length > 0 && <>
+            <p className={styles.note}>{reconstructingReferences
+              ? "You’ll choose material, gemstones, size and engraving in the configuration steps."
+              : "Your 3D model will show the ring’s shape. You’ll choose material, gemstones, size and engraving in the configuration steps."}</p>
+            <details className={styles.preferences}><summary>Saved for configuration</summary>
+              <dl className={styles.briefFields}>{savedPreferences.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+            </details>
+          </>}
           {(guide.privateNote || guide.privateDirection) && <details><summary>Your private shape note</summary>
             {guide.privateNote && <p className="whitespace-pre-wrap wrap-anywhere">{guide.privateNote}</p>}
             {guide.privateDirection && <p className="mt-2 wrap-anywhere">Chosen direction · {guide.privateDirection}</p>}

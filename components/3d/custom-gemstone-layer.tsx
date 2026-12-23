@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Ray, Raycaster, Vector2, type Box3, type Group } from "three";
+import { DoubleSide, Ray, Raycaster, Vector2, type Box3, type Group } from "three";
 import { sameGeometry, type CustomPlacement } from "@/lib/design-geometry/custom-placement";
 import { buildRingSurface, flushTableInset, type PhysicalScale, type RingSurface } from "@/lib/design-geometry/ring-surface";
 import { planPlacement, type PlacementIntent, type PlacementPlan } from "@/lib/design-geometry/placement-operations";
@@ -25,6 +25,7 @@ type Props = {
   engravingTool?: EngravingTool;
   dragPlacement?: { id: string; engraving?: EngravingTool };
   showDetails?: boolean;
+  showPlacementIssue?: boolean;
   selectedEngravingId?: string;
   onEngravingSelect?: (id: string) => void;
   onEngravingCommit?: (plan: EngravingPlan) => void;
@@ -49,13 +50,14 @@ type Props = {
 
 export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, generatedPreview, scale, sampleFlush, referenceDiameterMm, estimatedMm, protectedZones, prohibitedZones, sample, specificationPreview,
   placementRecords = placements, engravingPlacements, visibleEngravings, engravingText, renderSurface, engravingTool, dragPlacement, selectedEngravingId, onEngravingSelect, onEngravingCommit, onEngravingHover,
-  onSurface, onCommit, onHover, selectedId, onSelect, showDetails = true, enabled = true, metalColor = "#c9a878" }: Props) {
+  onSurface, onCommit, onHover, selectedId, onSelect, showDetails = true, showPlacementIssue, enabled = true, metalColor = "#c9a878" }: Props) {
   const { camera, gl, invalidate } = useThree();
   const surface = useRef<RingSurface>({ status: "unavailable", reason: "NO_BODY" });
   const layer = useRef<Group>(null);
   const [seats] = useState(createFlushSeats);
   const [ghost, setGhost] = useState<{ key: string; items: CustomPlacement[] }>();
   const [markGhost, setMarkGhost] = useState<{ key: string; mark: SurfaceEngraving }>();
+  const [placementIssue, setPlacementIssue] = useState<{ key: string; anchor: CustomPlacement["anchor"] }>();
   const publishSurface = useEffectEvent(onSurface);
   const clearHover = useEffectEvent(() => { onHover?.(); onEngravingHover?.(); });
   const revision = intent.revision;
@@ -65,7 +67,7 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
   const markPreview = (engravingTool || dragPlacement?.engraving) && markGhost?.key === ghostKey ? markGhost.mark : undefined;
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => { setGhost(undefined); setMarkGhost(undefined); invalidate(); });
+    const frame = requestAnimationFrame(() => { setGhost(undefined); setMarkGhost(undefined); setPlacementIssue(undefined); invalidate(); });
     return () => cancelAnimationFrame(frame);
   }, [ghostKey, invalidate]);
 
@@ -90,8 +92,12 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
     const current = surface.current;
     const hit = current.status === "ready" ? canonical ? current.cast(ray) : current.pick(ray) : undefined;
     const markTool = dragging ? dragPlacement?.engraving : engravingTool;
+    const showIssue = (blocked: boolean) => {
+      if (showPlacementIssue) setPlacementIssue(blocked && hit ? { key: ghostKey, anchor: hit.anchor } : undefined);
+    };
     if (markTool) {
       const plan = planEngraving(current, hit, markTool, placements, engravingPlacements ?? [], commit);
+      showIssue(plan.status === "blocked");
       if (commit) { setMarkGhost(undefined); onEngravingCommit?.(plan); }
       else {
         setMarkGhost(plan.status === "preview" ? { key: ghostKey, mark: plan.additions[0] } : undefined);
@@ -102,6 +108,7 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
     }
     const plan = planPlacement(current, hit, dragging ? { ...intent, moving: dragPlacement?.id, symmetric: false } : intent,
       placements, commit, placementRecords, engravingPlacements);
+    showIssue(plan.status === "blocked");
     if (commit) { setGhost(undefined); onCommit(plan); }
     else {
       setGhost(plan.status === "preview" ? { key: ghostKey, items: plan.additions } : undefined);
@@ -138,6 +145,7 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
       cancelAnimationFrame(pending);
       setGhost(undefined);
       setMarkGhost(undefined);
+      setPlacementIssue(undefined);
       clearHover();
       invalidate();
     };
@@ -242,6 +250,12 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
 
   const mm = generatedPreview ? undefined : scaleForRevision(scale, revision)?.mmPerModelUnit;
   return <group ref={layer} visible={showDetails}>
+    {enabled && placementIssue?.key === ghostKey && <group position={placementIssue.anchor.point} quaternion={placementIssue.anchor.orientation}>
+      <mesh rotation-x={-Math.PI / 2} position-y={.004} raycast={() => null}>
+        <ringGeometry args={[.020, .026, 24]} />
+        <meshBasicMaterial color="#873438" side={DoubleSide} />
+      </mesh>
+    </group>}
     <PlacedGemstones placements={placements.filter((placement) => sameGeometry(placement.revision, revision))} mm={mm} estimatedMm={estimatedMm} showFlush={sampleFlush}
       metalColor={metalColor} selectedId={selectedId} onSelect={enabled ? undefined : onSelect} />
     {visibleGhost?.map((placement) => <GemPreview key={`preview-${placement.id}`} placement={placement} mm={mm} estimatedMm={estimatedMm} showFlush={sampleFlush} metalColor={metalColor} ghost

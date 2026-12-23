@@ -19,7 +19,7 @@ const homeCompactAt = 48;
 const menuWidthCurve = "M0,0 C0.036,0 0.28,0 0.328,0.024 C0.429,0.076 0.461,0.221 0.566,0.542 C0.572,0.562 0.693,1 1,1";
 const menuHeightCurve = "M0,0 C0.169,0 0.216,0 0.42,0.015 C0.539,0.023 0.575,0.398 0.621,0.552 C0.668,0.71 0.725,1 1,1";
 
-export function useStorefrontMenu(pathname: string) {
+export function useStorefrontMenu(pathname: string, morph: boolean) {
   const frameRef = useRef<HTMLDivElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -79,7 +79,7 @@ export function useStorefrontMenu(pathname: string) {
     let primaryVisible = false;
     let compactSettled = false;
     let primaryMinShell = 0;
-    let atTop = window.scrollY < compactAt;
+    let atTop = !morph || window.scrollY < compactAt;
     let wantedOpen = false;
     let menuEngaged = false;
     let scrollMotion: gsap.core.Tween | undefined;
@@ -258,10 +258,10 @@ export function useStorefrontMenu(pathname: string) {
     };
     const useDocumentScroll = home || productDetail;
     const onDocumentScroll = () => updateAtTop(window.scrollY);
-    const unsubscribe = useDocumentScroll
+    const unsubscribe = !morph || useDocumentScroll
       ? undefined
       : subscribeScroll(updateAtTop);
-    if (useDocumentScroll) window.addEventListener("scroll", onDocumentScroll, { passive: true });
+    if (morph && useDocumentScroll) window.addEventListener("scroll", onDocumentScroll, { passive: true });
     const updateMotion = () => {
       if (!reduced.matches) return;
       if (menuEngaged) driveMenu.current?.(wantedOpen);
@@ -285,7 +285,7 @@ export function useStorefrontMenu(pathname: string) {
         shell.style.removeProperty(property);
       }
     };
-  }, { scope: shellRef, dependencies: [pathname], revertOnUpdate: true });
+  }, { scope: shellRef, dependencies: [pathname, morph], revertOnUpdate: true });
 
   useLayoutEffect(() => {
     driveMenu.current?.(isOpen);

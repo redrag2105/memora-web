@@ -27,7 +27,8 @@ import { PriceAmount } from "@/components/ui/price-amount";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { studioCartError } from "@/components/shop/designer/studio-cart-add";
-import { orderSourceCapabilityIssue } from "@/lib/catalog/order-selection";
+import { largeCartEditReturnHref, orderCheckoutCapabilityIssue, orderSelectionLimit } from "@/lib/catalog/order-selection";
+import { rememberLargeCartEditSelection } from "@/lib/catalog/cart-edit-selection";
 import { selectedCartBillItems } from "./cart-bill-items";
 import { GuestCartTransfer } from "./guest-cart-transfer";
 
@@ -42,7 +43,7 @@ function ringServices(personalization?: string, memory?: boolean, care?: string)
   return [personalization, memory ? "Digital Memory and WebAR" : "", care].filter((label): label is string => Boolean(label));
 }
 
-export function CartPage({ phonePreview }: { phonePreview: boolean }) {
+export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boolean; multiRingEnabled: boolean }) {
   // Studio can warm the client Cart cache before this route hydrates.
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected,
@@ -54,7 +55,7 @@ export function CartPage({ phonePreview }: { phonePreview: boolean }) {
     if (feedback?.focus && document.activeElement === document.body) feedbackRef.current?.focus({ preventScroll: true });
   }, [feedback]);
   if (!hydrated || state.phase === "loading") return <CartSkeleton />;
-  if (state.phase === "signed-out") return <LiveCart canSignIn phonePreview={phonePreview} />;
+  if (state.phase === "signed-out") return <LiveCart canSignIn phonePreview={phonePreview} multiRingEnabled={multiRingEnabled} />;
 
   const guest = state.phase === "ready" ? state.guest : null;
   const cartLocked = refreshing || claiming || changing !== null;
@@ -62,7 +63,7 @@ export function CartPage({ phonePreview }: { phonePreview: boolean }) {
   const billItems = selectedCartBillItems(selected, items, prices);
   const selectedTotal = selectedCartEstimate(selected, billItems, {});
   const blocker = cartCheckoutBlock(selected, items.map((item) => ({ ...item, canCheckout: Boolean(item.reviewKey) })), prices, selectedTotal)
-    ?? orderSourceCapabilityIssue(billItems.map(({ personalizationPackage }) => personalizationPackage));
+    ?? orderCheckoutCapabilityIssue(selected.length, multiRingEnabled);
   const selectable = items.filter(({ draftId, reviewKey, inStock }) => reviewKey && (prices[draftId]?.isValid || inStock !== false && (!prices[draftId] || prices[draftId]?.unavailable)));
   const checked = selectAllState(selected, selectable);
   const removableCount = items.filter((item) => item.removeKey && selected.includes(item.draftId)).length;
@@ -132,7 +133,8 @@ export function CartPage({ phonePreview }: { phonePreview: boolean }) {
               services={ringServices(accountPackageName[item.personalizationPackage], item.memoryEnabled,
                 item.hasMaintenance ? (item.maintenancePlan ? retailCarePlanLabel : "Care plan included") : undefined)}
               actions={<>
-                <EditCartLink scope="account" draftId={item.draftId} selected={selected} disabled={Boolean(estimateBlocked)} />
+                <EditCartLink scope="account" cartId={state.account.cart.id} draftId={item.draftId}
+                  selected={selected} disabled={Boolean(estimateBlocked)} />
                 <CartItemOptions scope="account" draftId={item.draftId} name={item.templateName} disabled={Boolean(estimateBlocked)}
                   duplicate={item.duplicateKey ? () => void changeRing("copy", item.draftId) : undefined}
                   remove={item.removeKey ? () => void changeRing("remove", item.draftId) : undefined} />
@@ -154,7 +156,9 @@ export function CartPage({ phonePreview }: { phonePreview: boolean }) {
   );
 }
 
-function LiveCart({ canSignIn = false, phonePreview }: { canSignIn?: boolean; phonePreview: boolean }) {
+function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
+  canSignIn?: boolean; phonePreview: boolean; multiRingEnabled: boolean;
+}) {
   const {
     state, pending, feedback, selected, sizeEditor, load, refreshing, refreshFailed, change, openSize, closeSize, saveSize,
     previewPrice, toggleSelection, selectAll, clearSelection, removeRings,
@@ -169,7 +173,7 @@ function LiveCart({ canSignIn = false, phonePreview }: { canSignIn?: boolean; ph
   const billItems = selectedCartBillItems(selected, items, prices);
   const total = selectedCartEstimate(selected, billItems, {});
   const blocker = cartCheckoutBlock(selected, items.map((item) => ({ ...item, canCheckout: true })), prices, total)
-    ?? orderSourceCapabilityIssue(billItems.map(({ personalizationPackage }) => personalizationPackage));
+    ?? orderCheckoutCapabilityIssue(selected.length, multiRingEnabled);
   const selectable = items.filter(({ draftId, inStock }) => prices[draftId]?.isValid || inStock !== false && (!prices[draftId] || prices[draftId]?.unavailable));
   const checked = selectAllState(selected, selectable);
   const cartLocked = refreshing || pending !== null || sizeEditor?.phase === "loading";
@@ -237,7 +241,8 @@ function LiveCart({ canSignIn = false, phonePreview }: { canSignIn?: boolean; ph
               physical={ringPhysicalDetails(item.materialName, item.targetSize, gemstoneCount)}
               services={ringServices(packageName, item.configuration?.memoryEnabled, item.maintenancePlan ? retailCarePlanLabel : undefined)}
               actions={<>
-                {!editor && item.updatedAt && <EditCartLink scope="guest" draftId={item.draftId} selected={selected} disabled={cartLocked || stale} />}
+                {!editor && item.updatedAt && <EditCartLink scope="guest" cartId={state.cart.id} draftId={item.draftId}
+                  selected={selected} disabled={cartLocked || stale} />}
                 {canEdit && !item.updatedAt && <button type="button" className={editButton} aria-expanded={Boolean(editor)} aria-controls={editor ? editorId : undefined}
                   disabled={stale || pending !== null || (cartLocked && !editor)} onClick={() => editor ? closeSize() : void openSize(item.draftId)}>
                   {editor ? "Cancel size edit" : "Edit size"}
@@ -293,9 +298,14 @@ function LiveCart({ canSignIn = false, phonePreview }: { canSignIn?: boolean; ph
   );
 }
 
-function EditCartLink({ draftId, scope, selected, disabled }: { draftId: string; scope: "account" | "guest"; selected: readonly string[]; disabled: boolean }) {
+function EditCartLink({ draftId, scope, cartId, selected, disabled }: {
+  draftId: string; scope: "account" | "guest"; cartId?: string; selected: readonly string[]; disabled: boolean;
+}) {
+  const restoreLocally = selected.length > orderSelectionLimit;
+  const from = restoreLocally ? largeCartEditReturnHref : cartSelectionHref(selected);
   return disabled ? <button type="button" disabled className={editButton}>Edit design</button> :
-    <Link href={`/design/edit/${draftId}?${new URLSearchParams({ scope, from: cartSelectionHref(selected) })}`} className={editButton}>
+    <Link href={`/design/edit/${draftId}?${new URLSearchParams({ scope, from })}`} className={editButton}
+      onClick={restoreLocally ? () => rememberLargeCartEditSelection({ scope, cartId }, selected) : undefined}>
       <Pencil aria-hidden className="size-3.5" /> Edit design
     </Link>;
 }

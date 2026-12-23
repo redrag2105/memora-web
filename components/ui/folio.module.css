@@ -94,6 +94,10 @@
 .paper[data-presentation="cart"] .line[data-emphasis] { display: grid; gap: 3px; }
 .paper[data-presentation="cart"] .line[data-emphasis] dd { margin-inline-start: 0; }
 .paper[data-presentation="cart"] .line[data-emphasis] .money { font-size: clamp(1.95rem, 3vw, 2.5rem); }
+@media (prefers-reduced-motion: no-preference) {
+  .paper[data-presentation="cart"] .line[data-emphasis] .money { animation: folioAmount var(--motion-micro) var(--motion-standard); }
+}
+@keyframes folioAmount { from { opacity: .65; } }
 .thumbnailPreview { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .thumbnailPreview > button { margin-inline-start: auto; }
 .thumbnailStrip {
@@ -142,7 +146,7 @@
 .totals { display: grid; gap: 8px; }
 .line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; }
 .line dd, .line > .money { margin-inline-start: auto; }
-.money { font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+.money { font-variant-numeric: lining-nums tabular-nums; overflow-wrap: anywhere; }
 .line[data-emphasis] { border-top: 1px dashed var(--folio-border); padding-top: 9px; font-weight: 700; }
 .line[data-emphasis] dd { font-size: clamp(1.25rem, 4vw, 1.6rem); }
 .line:is([data-price-style="total"], [data-price-style="deposit"]) .money {

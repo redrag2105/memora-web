@@ -105,7 +105,7 @@ export default async function RootLayout({
         <MarketingScrollProvider><NavigationFeedbackProvider>
           <NuqsAdapter><LunarCampaignProvider window={seasonalWindow} now={seasonalWindow ? requestTime : 0}
             allowPreview={process.env.NODE_ENV === "development"}>
-            <StorefrontFrame>{children}</StorefrontFrame>
+            <StorefrontFrame consultation={accountConsultation || guestConsultation}>{children}</StorefrontFrame>
           </LunarCampaignProvider></NuqsAdapter>
           {accountConsultation || guestConsultation
             ? <ConsultationLauncher accountEnabled={accountConsultation} guestEnabled={guestConsultation} />

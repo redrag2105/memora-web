@@ -1,3 +1,5 @@
+import { storefrontPolicy } from "./storefront-navigation.ts";
+
 export const lunarCampaign = {
   id: "lunar-new-year-2027",
   name: "Lunar New Year 2027",
@@ -36,10 +38,6 @@ export function lunarPresentation(window: LunarWindow | null, time: number, prev
   return window && time >= window.startsAt && time < window.endsAt ? "editorial" : null;
 }
 
-const marqueeLandingPaths = new Set(["/", "/about", "/collection"]);
-const collectionRedirects = new Set(["/collection/catalog", "/collection/guest-cart"]);
-
 export function showsLunarMarquee(pathname: string) {
-  const path = pathname.replace(/\/+$/, "") || "/";
-  return marqueeLandingPaths.has(path) || (!collectionRedirects.has(path) && /^\/collection\/[^/]+(?:\/[^/]+)?$/.test(path));
+  return storefrontPolicy(pathname).campaign;
 }

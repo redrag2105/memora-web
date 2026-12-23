@@ -1,37 +1,23 @@
-import { StorefrontLink } from "./storefront-link";
-import { MemoraLogo } from "./memora-logo";
+import { MemoraBrandLogo } from "./memora-brand-logo";
+import { FooterLinkGroup, footerCopyright } from "./footer-navigation";
+import { clientCareLinks, privacyLinks, storefrontLinks } from "@/lib/ui/storefront-links";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
-const groups = [
-  { title: "Customer care", links: [
-    { href: "/order-status", label: "Track an order" },
-    { href: "/sizing", label: "Ring size guide" },
-    { href: "/#contact", label: "Contact Memora" },
-  ] },
-  { title: "Privacy", links: [
-    { href: "/privacy/biometrics", label: "Biometric privacy" },
-    { href: "/privacy/requests", label: "Privacy requests" },
-  ] },
-];
-
-export function CustomerUtilityFooter({ checkout = false }: { checkout?: boolean }) {
-  const linkProps = checkout ? { target: "_blank", rel: "noopener" } : {};
+export function CustomerUtilityFooter({ checkout = false, consultation = false }: { checkout?: boolean; consultation?: boolean }) {
+  const care = consultation ? [...clientCareLinks, storefrontLinks.consultation] : clientCareLinks;
+  const group = cn("grid content-start [&>p]:mb-0.5 [&>p]:font-semibold [&>p]:text-customer-ink",
+    "[&_a]:inline-flex [&_a]:min-h-11 sm:[&_a]:min-h-8 [&_a]:w-fit [&_a]:items-center [&_a]:rounded-sm [&_a]:underline-offset-4",
+    "[&_a:hover]:text-customer-ink [&_a:hover]:underline [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-ring-primary");
   return (
     <footer data-storefront-footer="utility" className="border-t border-customer-border/35 bg-ring-background-warm/70 text-sm text-customer-muted">
       <div className={cn(customerUi.container, "grid gap-x-8 gap-y-5 py-6 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:py-7")}>
         <div className="min-w-0">
-          {checkout ? <span className="font-serif text-[1.65rem] leading-tight text-customer-ink">Memora</span> : <MemoraLogo size="sm" showMark={false} />}
-          <p className="mt-1 text-xs">© 2026 Memora</p>
+          <MemoraBrandLogo variant="ocean" layout="wordmark" size="sm" />
+          <p className="mt-1 text-xs">{footerCopyright}</p>
         </div>
-        {groups.map(({ title, links }) => <nav key={title} aria-label={title} className="grid content-start">
-          <p className="mb-0.5 font-semibold text-customer-ink">{title}</p>
-          {links.map(({ href, label }) => <StorefrontLink key={href} href={href} {...linkProps}
-            aria-label={checkout ? `${label} (opens in a new tab)` : undefined}
-            className={cn(customerUi.focus, "inline-flex min-h-8 w-fit items-center rounded-sm underline-offset-4 hover:text-customer-ink hover:underline")}>
-            {label}
-          </StorefrontLink>)}
-        </nav>)}
+        <FooterLinkGroup title="Client care" links={care} className={group} target={checkout ? "_blank" : undefined} />
+        <FooterLinkGroup title="Privacy" links={privacyLinks} className={group} target={checkout ? "_blank" : undefined} />
       </div>
     </footer>
   );

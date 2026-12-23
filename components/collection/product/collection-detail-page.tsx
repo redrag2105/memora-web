@@ -116,7 +116,7 @@ export function CollectionDetailPage({ slide, count, children }: CollectionDetai
         {children}
       </section>
 
-      <SiteFooter curveFill={slide.tone} curveSilk ambientGlow={false} />
+      <SiteFooter edge="knockout" />
     </main>
   );
 }

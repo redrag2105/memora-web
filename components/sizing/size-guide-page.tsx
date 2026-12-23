@@ -7,7 +7,6 @@ import {
   SIZE_METRICS,
   SIZE_OPTIONS,
 } from "@/components/shop-3d/ring-studio-config";
-import { MemoraLogo } from "@/components/ui/memora-logo";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
@@ -56,26 +55,11 @@ export function SizeGuidePage({ memoraScale = false }: { memoraScale?: boolean }
   const matchRow = match ? rows.find((row) => row.size === match) : null;
 
   return (
-    <main className="relative min-h-dvh overflow-x-clip bg-ring-background pt-16 text-ring-primary">
+    <main className="relative min-h-dvh overflow-x-clip bg-ring-background text-ring-primary">
       <div
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_45%_at_12%_0%,rgba(255,252,246,0.9),transparent_58%),radial-gradient(ellipse_55%_40%_at_88%_8%,rgba(201,173,122,0.12),transparent_62%),linear-gradient(180deg,#fbf8f2_0%,#f4efe6_42%,#efe8dc_100%)]"
         aria-hidden
       />
-
-      <header className="relative z-20 flex items-center justify-between px-[clamp(1.25rem,4vw,3.5rem)] py-5 md:py-6">
-        <Link href="/" className="group">
-          <MemoraLogo size="md" />
-        </Link>
-        <Link
-          href="/collection"
-          className={cn(
-            tw.label,
-            "text-[11px] tracking-[0.34em] text-ring-primary/55 transition-colors hover:text-ring-primary md:text-xs",
-          )}
-        >
-          Collection
-        </Link>
-      </header>
 
       <section className="relative z-10 px-[clamp(1.25rem,5vw,4.5rem)] pt-10 pb-16 md:pt-16 md:pb-24">
         <div className="mx-auto max-w-5xl">
@@ -361,7 +345,7 @@ export function SizeGuidePage({ memoraScale = false }: { memoraScale?: boolean }
         </div>
       </section>
 
-      <SiteFooter curveSilk />
+      <SiteFooter edge="knockout" />
     </main>
   );
 }

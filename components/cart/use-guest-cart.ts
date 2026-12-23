@@ -2,6 +2,7 @@
 
 import { exactCheckoutDraftIds, readCartSelection } from "@/lib/catalog/studio-retail";
 import { retainCartSelection, toggleCartSelection } from "@/lib/catalog/cart-selection";
+import { readLargeCartEditSelection } from "@/lib/catalog/cart-edit-selection";
 import { CartRemovalScopeChanged, cartRemovalMessage, removeCartSelection } from "@/lib/catalog/cart-removal";
 import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/components/shop/designer/studio-cart-add";
 
@@ -119,11 +120,13 @@ export function useGuestCart(preserveOnRefresh = false) {
           chooseStudioRings.current = false;
           const purchase = readStudioCheckout();
           const requested = new URLSearchParams(window.location.search).getAll("ring");
+          const editReturn = preserveOnRefresh && !purchase
+            ? readLargeCartEditSelection({ scope: "guest", cartId: cart.id }, cart.items) : undefined;
           const restored = purchase && !purchase.error
             ? purchase.draftIds.filter((id) => cart.items.some(({ draftId }) => draftId === id))
-            : readCartSelection(cart.items);
+            : editReturn?.selected ?? readCartSelection(cart.items);
           setSelected(restored);
-          if (preserveOnRefresh && !purchase && restored.length !== requested.length) {
+          if (preserveOnRefresh && !purchase && (editReturn?.incomplete ?? restored.length !== requested.length)) {
             setFeedback({ text: "Some rings from your previous selection aren’t available in this guest cart. Review the selection before checkout." });
           }
         } else if (prior?.id === cart.id) setSelected((previous) => retainCartSelection(previous, cart.items));

@@ -1,11 +1,11 @@
 :global(html):has(.productFrame) {
-  --pdp-nav-dock: 76px;
+  --pdp-nav-dock: calc(var(--storefront-header-height) + 12px);
   scroll-padding-block-start: var(--pdp-nav-dock);
 }
 
 .shell {
   --nav-gutter: 12px;
-  --nav-height: 4rem;
+  --nav-height: var(--storefront-header-height);
   --nav-compact-progress: 0;
   position: relative;
   contain: layout paint;
@@ -160,6 +160,10 @@
 
 .shell[data-luminous] [data-nav-link]:is(:hover, [aria-current]) {
   color: #bdd6ff;
+}
+.shell[data-luminous] [data-nav-link][aria-current] {
+  text-decoration: underline;
+  text-underline-offset: .13em;
 }
 
 .luminousMenuAside {

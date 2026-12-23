@@ -116,6 +116,7 @@ export function CartSummary({ selected, items, total, preview, disabled, checkin
 }) {
   const lunar = useLunarCampaign();
   const hintId = useId();
+  const dockHintId = useId();
   const helper = !selected.length ? "Select a ring to continue." : blocker ??
     (checking ? "Checking the latest prices. The bill shows your last known estimates."
       : disabled ? "Checkout will be available when your cart is ready." : savedEstimate
@@ -123,7 +124,7 @@ export function CartSummary({ selected, items, total, preview, disabled, checkin
         : "Delivery and final prices are confirmed at checkout.");
   const destination = selected.length > 0 && !blocker && !disabled && !checking ? cartCheckoutHref(selected) : undefined;
   const action = { count: selected.length, href: destination === "/cart" ? undefined : destination, hintId };
-  const pricing = preview && total !== null && items.length === selected.length && items.every(({ personalizationPackage }) => personalizationPackage === "NONE")
+  const pricing = preview && total !== null && items.length === selected.length
     ? checkoutPreviewPricing(items.flatMap(({ estimatedPrice }) => estimatedPrice === null ? []
       : [{ amount: estimatedPrice, campaignEligible: true }]), lunar, { state: "pending" })
     : undefined;
@@ -146,9 +147,10 @@ export function CartSummary({ selected, items, total, preview, disabled, checkin
       <div className={styles.dockTotals}>
         <p>{selected.length} selected · Merchandise estimate</p>
         {document.merchandise === null ? <span>{selected.length ? "Estimate unavailable" : "—"}</span>
-          : <PriceAmount amount={document.merchandise} variant="display" compactCurrency className={styles.dockAmount} />}
+          : <PriceAmount key={document.merchandise} amount={document.merchandise} variant="display" compactCurrency className={styles.dockAmount} />}
       </div>
-      <CartCheckoutAction {...action} />
+      <CartCheckoutAction {...action} hintId={action.href ? hintId : dockHintId} />
+      {!action.href && <p id={dockHintId} className={styles.dockHint}>{helper}</p>}
     </div>
   </>;
 }

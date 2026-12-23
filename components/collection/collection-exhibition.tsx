@@ -9,7 +9,6 @@ import { ActionMedallion } from "@/components/ui/action-medallion";
 import { LunarOfferNote } from "@/components/ui/lunar-campaign";
 import type { ExhibitionPortrait } from "@/server/catalog/collection-exhibition";
 import { ExhibitImage } from "./exhibition-image";
-import { CollectionFooter } from "./collection-footer";
 import type { CollectionChapter } from "./collection-data";
 import styles from "./collection-exhibition.module.css";
 
@@ -57,7 +56,7 @@ export function Cabinet({ children, chapters }: {
         <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-(--luminous-muted)">If you haven’t found the ring you imagined, start with an idea of your own.</p>
         <DesignFromScratchLink className={buttonVariants({ variant: "sculptural-creative", size: "sculptural", className: "mt-5" })}>Design an original ring <ActionMedallion tone="champagne" icon={PencilLine} /></DesignFromScratchLink>
     </section>}
-    <CollectionFooter curveFill="var(--luminous-porcelain)" />
+    <SiteFooter edge="silk" animate={false} />
   </main>;
 }
 
@@ -117,7 +116,7 @@ export function Salon({ chapter, portrait, pieces, related, loading = false }: {
       </section>
       {related}
     </div>
-    {!loading && <SiteFooter curveFill="var(--luminous-porcelain)" ambientGlow={false} animate={false} luminous />}
+    {!loading && <SiteFooter edge="silk" animate={false} />}
   </main>;
 }
 

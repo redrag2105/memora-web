@@ -15,6 +15,7 @@ import type { CheckoutPreviewPricing } from "@/lib/catalog/checkout-preview-pric
 import { cn } from "@/lib/utils";
 import { CheckoutSummary, type CheckoutItem } from "./checkout-summary";
 import { useCheckoutMotion } from "./use-checkout-motion";
+import { useStorefrontChromeScreen } from "@/components/ui/storefront-chrome-state";
 import { CheckoutProgress, type CheckoutStage } from "./checkout-progress";
 import styles from "./checkout.module.css";
 
@@ -37,6 +38,7 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
   previewPricing?: CheckoutPreviewPricing;
 }) {
   const motion = useCheckoutMotion(stage, !loading);
+  useStorefrontChromeScreen(stage === "complete" ? "checkout-complete" : undefined);
   const workspace = useRef<HTMLElement>(null);
   const hasAction = Boolean(transactionAction);
   useEffect(() => {
@@ -75,7 +77,8 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
     : cartReturnHref ?? cartSelectionHref(items.map(({ draftId }) => draftId)));
   const summary = loading ? <CheckoutSummarySkeleton /> : orderSummary ?? (items.length > 0 && <CheckoutSummary items={items} quote={quote}
     editHref={orderLocked || stage !== "details" ? undefined : presetHref ?? (items.length === 1 && scope ? `/design/edit/${items[0].draftId}?scope=${scope}` : undefined)}
-    placementUnavailable={placementUnavailable} receiving={receiving} previewPricing={previewPricing} />);
+    placementUnavailable={placementUnavailable} receiving={receiving} previewPricing={previewPricing}
+    showReadiness={stage === "review"} />);
   const heading = orderHref || origin === "custom" && orderLocked ? "Pay your deposit"
     : stage === "review" ? <>One last <em>look.</em></> : <>Your <em>details.</em></>;
   return <main ref={workspace} className={cn(styles.palette, "min-h-dvh text-customer-ink")} data-checkout-layout="atelier-folio"

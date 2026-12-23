@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { Button } from "@/components/ui/button";
-import { CollectionFooter } from "@/components/collection/collection-footer";
+import { SiteFooter } from "@/components/ui/site-footer";
 import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import type { CollectionProduct, CollectionSlide } from "@/components/collection/collection-data";
 import { CertifiedStonePicker } from "@/components/collection/certified-stone-picker";
@@ -830,6 +830,6 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
         personalization: Boolean(configuration.package || configuration.packageUnverified) && !packageValid }}
       personalization={pack} memoryEnabled={memoryEnabled} />
     {!editingCheckout && <PresetConsultation contact={contact} onOpenChange={setConsultationOpen} />}
-    <CollectionFooter />
+    <SiteFooter animate={false} />
   </main>;
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import { MemoraLogo } from "@/components/ui/memora-logo";
 import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import { NotificationInbox } from "@/components/shared/notification-inbox";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
@@ -8,7 +7,8 @@ import { preloadStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
-import { isProductDetailPath, storefrontNavSection, usesLuminousNavbar } from "@/lib/ui/storefront-navigation";
+import { isProductDetailPath, storefrontNavSection } from "@/lib/ui/storefront-navigation";
+import { menuNavigation, primaryNavigation, storefrontLinks } from "@/lib/ui/storefront-links";
 import { useStorefrontMenu } from "./use-storefront-menu";
 import { useCartBadge } from "./use-cart-badge";
 import styles from "./storefront-navbar.module.css";
@@ -24,26 +24,14 @@ import {
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useState } from "react";
 
-const menuLinks = [
-  { label: "Home", href: "/" },
-  { label: "Collection", href: "/collection" },
-  { label: "Studio", href: "/design" },
-  { label: "Orders", href: "/order-status" },
-  { label: "Cart", href: "/cart" },
-  { label: "About", href: "/about" },
-];
-
 async function renewInboxSession() {
   return (await accountClient.recoverSession()).state === "signed-in";
 }
 
-export function Navbar({ pathname }: { pathname: string }) {
-  const collectionPath = "/collection";
-  const ordersPath = "/order-status";
-  const cartPath = "/cart";
-  const accountPath = "/profile";
+export function Navbar({ pathname, morph }: { pathname: string; morph: boolean }) {
+  const { collection, orders, bag, account, studio } = storefrontLinks;
   const { frameRef, shellRef, panelRef, menuButton, isOpen, isAtTop, panelExpanded, panelReady,
-    closeMenu, navigateFromMenu, toggleMenu } = useStorefrontMenu(pathname);
+    closeMenu, navigateFromMenu, toggleMenu } = useStorefrontMenu(pathname, morph);
   const section = storefrontNavSection(pathname);
   const current = (href: string) => section === href ? (pathname === href ? "page" : "location") : undefined;
   const [profile, setProfile] = useState<{ initial: string | null; cartScope?: "guest" | "account" }>();
@@ -81,17 +69,16 @@ export function Navbar({ pathname }: { pathname: string }) {
 
   const isFlat = isAtTop && !isOpen && !panelExpanded;
   const isHome = pathname === "/";
-  const luminous = usesLuminousNavbar(pathname);
-  const accountLabel = profileInitial === null ? "Sign in" : profileInitial === undefined ? "Account" : "Profile";
+  const accountLabel = profileInitial === null ? "Sign in" : profileInitial === undefined ? "Account" : account.label;
 
   return (
-    <div ref={frameRef} className={cn("pointer-events-none fixed inset-x-0 top-0 z-50 flex h-16 items-start justify-center",
+    <div ref={frameRef} data-storefront-navbar className={cn("pointer-events-none fixed inset-x-0 top-0 z-50 flex h-(--storefront-header-height) items-start justify-center",
       isProductDetailPath(pathname) && styles.productFrame)}>
       <div
         ref={shellRef}
-        data-luminous={luminous ? "" : undefined}
+        data-luminous=""
         data-nav-signed-in={typeof profileInitial === "string" || undefined}
-        data-nav-session-pending={luminous && profileInitial === undefined || undefined}
+        data-nav-session-pending={profileInitial === undefined || undefined}
         data-nav-state={isOpen ? "open" : panelExpanded ? "closing" : isFlat ? "flat" : "compact"}
         className={cn(
           styles.shell,
@@ -110,8 +97,7 @@ export function Navbar({ pathname }: { pathname: string }) {
               if (pathname === "/") requestAnimationFrame(scrollToPageTop);
             }}
           >
-            {luminous ? <MemoraBrandLogo className={styles.homeBrand} decorative />
-              : <MemoraLogo className="max-[379px]:[&>span:last-child]:hidden" />}
+            <MemoraBrandLogo className={styles.homeBrand} decorative />
           </Link>
 
           <nav
@@ -123,44 +109,25 @@ export function Navbar({ pathname }: { pathname: string }) {
             aria-label="Primary"
             inert={!isFlat}
           >
-            <Link
-              href={collectionPath}
-              aria-current={current(collectionPath)}
-              className={primaryNavLink}
-            >
-              Collection
-            </Link>
-            <Link href="/design" aria-current={current("/design")} className={primaryNavLink}>Studio</Link>
-            <Link
-              href={ordersPath}
-              aria-current={current(ordersPath)}
-              className={primaryNavLink}
-            >
-              Orders
-            </Link>
-            <Link
-              href="/about"
-              aria-current={current("/about")}
-              className={primaryNavLink}
-            >
-              About
-            </Link>
+            {primaryNavigation.map(({ href, label }) => <Link key={href} href={href} aria-current={current(href)} className={primaryNavLink}>
+              {label}
+            </Link>)}
           </nav>
 
           <div data-nav-actions="" className={cn(styles.actions, "flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]")}>
-            <Link href="/design" aria-current={current("/design")} aria-label="Design Studio" title="Design Studio"
+            <Link href={studio.href} aria-current={current(studio.href)} aria-label="Design Studio" title="Design Studio"
               className={cn(navAction, "hidden sm:inline-flex", isFlat && "invisible pointer-events-none")} onNavigate={navigateFromMenu}>
               <Sparkles className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
             </Link>
-            <Link href={ordersPath} aria-current={current(ordersPath)} aria-label="Orders" title="Orders"
-              className={cn(navAction, styles.orders, !luminous && isFlat && "lg:invisible lg:pointer-events-none")} onNavigate={navigateFromMenu}>
+            <Link href={orders.href} aria-current={current(orders.href)} aria-label={orders.label} title={orders.label}
+              className={cn(navAction, styles.orders)} onNavigate={navigateFromMenu}>
               <PackageSearch className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
             </Link>
             <Link
-              href={cartPath}
-              aria-label="Cart"
-              aria-current={current(cartPath)}
-              title="Cart"
+              href={bag.href}
+              aria-label={bag.label}
+              aria-current={current(bag.href)}
+              title={bag.label}
               className={cn(navAction, "relative")}
               onNavigate={navigateFromMenu}
             >
@@ -169,12 +136,12 @@ export function Navbar({ pathname }: { pathname: string }) {
               <span role="status" className="sr-only">{badgeCount > 0 ? `${badgeCount} ${badgeCount === 1 ? "item" : "items"} in cart` : ""}</span>
             </Link>
             {typeof profileInitial === "string" && <NotificationInbox onOpen={closeMenu} renew={renewInboxSession} className={navAction}
-              iconClassName={luminous ? styles.utilityIcon : undefined} />}
+              iconClassName={styles.utilityIcon} />}
 
             <Link
-              href={accountPath}
+              href={account.href}
               aria-label={accountLabel}
-              aria-current={current(accountPath)}
+              aria-current={current(account.href)}
               title={accountLabel}
               className={cn(navAction, styles.account, typeof profileInitial === "string" && styles.avatar,
                 profileInitial === null && "gap-1.5 px-3")}
@@ -185,7 +152,7 @@ export function Navbar({ pathname }: { pathname: string }) {
                   {profileInitial || <UserRound size={16} strokeWidth={1.6} />}
                 </span>
                 : <UserRound className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />}
-              {profileInitial === null && <span className={luminous ? styles.signInText : undefined}>Sign in</span>}
+              {profileInitial === null && <span className={styles.signInText}>Sign in</span>}
             </Link>
 
             <button
@@ -216,7 +183,7 @@ export function Navbar({ pathname }: { pathname: string }) {
           className={cn(styles.menu, "flex flex-col gap-6 overflow-y-auto overscroll-contain px-5 pb-5 sm:px-6 sm:pb-6 md:flex-row md:gap-8")}
         >
           <div className={cn(styles.menuLinks, "flex flex-1 flex-col gap-2 md:gap-4 md:pl-12")}>
-            {menuLinks.map((link) => (
+            {menuNavigation.map((link) => (
               <div key={link.href} className="overflow-hidden">
                 <Link
                   href={link.href}
@@ -258,7 +225,7 @@ export function Navbar({ pathname }: { pathname: string }) {
                 Personal engraving — voice and touch preserved in gold.
               </p>
               <Link
-                href={collectionPath}
+                href={collection.href}
                 prefetch={false}
                 className="block w-full rounded-full border border-ring-accent/45 bg-txt-inverse/90 px-4 py-3 text-center text-[10px] font-semibold tracking-[0.25em] text-ring-primary uppercase transition-colors hover:bg-txt-inverse focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-accent"
                 onNavigate={navigateFromMenu}
@@ -269,9 +236,8 @@ export function Navbar({ pathname }: { pathname: string }) {
           </div>
 
           <div data-nav-aside="" className={cn("flex shrink-0 flex-wrap justify-between gap-2 border-t border-ring-accent/15 pt-4 text-txt-inverse/60 md:hidden", tw.label)}>
-            <span>Instagram</span>
-            <span>Pinterest</span>
-            <span>Contact</span>
+            <Link href={storefrontLinks.sizing.href} onNavigate={navigateFromMenu}>{storefrontLinks.sizing.label}</Link>
+            <Link href={storefrontLinks.privacyRequests.href} onNavigate={navigateFromMenu}>{storefrontLinks.privacyRequests.label}</Link>
           </div>
           </>}
         </nav>
@@ -280,6 +246,6 @@ export function Navbar({ pathname }: { pathname: string }) {
   );
 }
 
-const primaryNavLink = "inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase transition-colors hover:text-ring-accent aria-[current]:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent";
+const primaryNavLink = "inline-flex min-h-11 items-center rounded-sm text-[11px] font-semibold tracking-[0.14em] text-txt-inverse/80 uppercase underline-offset-4 transition-colors hover:text-ring-accent aria-[current]:text-ring-accent aria-[current]:underline focus-visible:outline-2 focus-visible:outline-ring-accent";
 const navAction = cn(styles.action, "inline-flex h-11 min-w-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-full text-[11px] font-semibold tracking-[0.11em] text-txt-inverse/85 uppercase transition-[color,scale] duration-(--motion-micro) hover:text-ring-accent active:scale-[.985] aria-[current]:text-ring-accent aria-expanded:text-ring-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring-accent motion-reduce:transition-none motion-reduce:active:scale-100");
 const menuIconMotion = "transition-[rotate,opacity] duration-200 motion-reduce:transition-none";
