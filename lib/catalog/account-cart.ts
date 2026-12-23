@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { orderSelectionLimit } from "./order-selection.ts";
 import { cartCheckoutQuote, readCartCheckoutQuote } from "./cart-checkout-quote.ts";
 import { checkoutNotice, checkoutTicket } from "./cart-order.ts";
 import { publicRingPackageSchema, storefrontTemplateCodeSchema } from "./public-catalog.ts";
@@ -57,13 +58,13 @@ const checkoutIssue = z.object({
 });
 export const accountCartReviewInput = z.strictObject({
   preview: z.literal(true).optional(),
-  selected: z.array(z.strictObject({ draftId: z.uuid(), reviewKey: digest })).min(1).max(2)
+  selected: z.array(z.strictObject({ draftId: z.uuid(), reviewKey: digest })).min(1).max(orderSelectionLimit)
     .refine((items) => new Set(items.map(({ draftId }) => draftId.toLowerCase())).size === items.length),
 });
 export const accountCartReviewResult = z.discriminatedUnion("isValid", [
   z.object({ isValid: z.literal(true), totalEstimatedPrice: money.positive(), checkoutQuote: cartCheckoutQuote.optional(),
     checkoutTicket: checkoutTicket.optional(), preP1Notice: checkoutNotice.optional() }),
-  z.object({ isValid: z.literal(false), totalEstimatedPrice: money.positive().optional(), issues: z.array(checkoutIssue).min(1).max(2) }),
+  z.object({ isValid: z.literal(false), totalEstimatedPrice: money.positive().optional(), issues: z.array(checkoutIssue).min(1).max(orderSelectionLimit) }),
 ]);
 export type AccountCartReview = z.infer<typeof accountCartReviewResult>;
 
@@ -71,7 +72,7 @@ export const checkoutValidationResponse = z.object({
   statusCode: z.literal(200),
   data: z.object({
     isValid: z.boolean().default(false), totalEstimatedPrice: money.default(0), currency: z.literal("VND"),
-    issues: z.array(checkoutIssue).default([]),
+    issues: z.array(checkoutIssue).max(orderSelectionLimit).default([]),
   }),
 });
 

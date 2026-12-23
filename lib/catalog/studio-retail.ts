@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cartDraftReturnDestination, exactOrderDraftIds } from "./order-selection.ts";
 import { publicCatalogMaterialCodeSchema, publicRingPackageSchema, storefrontTemplateCodeSchema } from "./public-catalog.ts";
 import { retailCarePlanQuote } from "./retail-care-plan.ts";
 import { gemstoneAnchorMetadataSchema, gemstoneAnchorSchema, gemstoneAppearanceSchema } from "./gemstone-preview.ts";
@@ -98,9 +99,7 @@ export function studioCartDraftIds(values: readonly string[]) {
 }
 
 export function exactCheckoutDraftIds(values: readonly string[]) {
-  if (values.length < 1 || values.length > 2) return [];
-  const ids = normalizeRingIds(values);
-  return ids.length === values.length ? ids : [];
+  return exactOrderDraftIds(values);
 }
 
 export function studioReturnDestination(input: string | null | undefined) {
@@ -128,6 +127,8 @@ export function studioReturnDestination(input: string | null | undefined) {
 }
 
 export function studioCartEditBack(input: string | null | undefined) {
+  const cart = cartDraftReturnDestination(input ?? undefined);
+  if (cart) return { href: cart, label: "Back to cart" };
   const from = studioReturnDestination(input);
   return from && !from.startsWith("/design/edit/")
     ? { href: `${from}${from.includes("?") ? "&" : "?"}resume=cart-edit`, label: "Back to Studio" }
@@ -140,6 +141,18 @@ export function studioCartHref(ids: readonly string[], fromStudio?: string) {
   const resume = studioReturnDestination(fromStudio);
   if (resume) query.set("studio", resume);
   return query.size ? `/cart?${query}` : "/cart";
+}
+
+export function cartSelectionHref(ids: readonly string[], fromStudio?: string) {
+  const query = new URLSearchParams(exactOrderDraftIds(ids).map((id) => ["ring", id]));
+  const resume = studioReturnDestination(fromStudio);
+  if (resume) query.set("studio", resume);
+  return query.size ? `/cart?${query}` : "/cart";
+}
+
+export function readCartSelection(items: readonly { draftId: string }[], search = window.location.search) {
+  const owned = new Set(items.map(({ draftId }) => draftId));
+  return exactOrderDraftIds(new URLSearchParams(search).getAll("ring")).filter((id) => owned.has(id));
 }
 
 export function cartCheckoutHref(ids: readonly string[], resumeGuest = false, origin?: "studio") {

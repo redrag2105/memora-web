@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { orderSelectionLimit } from "./catalog/order-selection.ts";
 import { canStartOrderClaim } from "./account-claim-submission.ts";
 import { accountQuoteSummarySchema, readOrderQuotes } from "./account-order-quote.ts";
 import {
@@ -28,7 +29,7 @@ const selection = z.union([
 ]);
 const date = z.iso.datetime({ offset: true });
 const label = z.string().min(1).max(500);
-const guestRing = z.object({ itemNo: z.int().min(1).max(2), templateName: label,
+const guestRing = z.object({ itemNo: z.int().min(1).max(orderSelectionLimit), templateName: label,
   claimTarget: z.object({ ringItemId: id, versionId: id }).optional(),
 });
 const orderSummary = accountOrdersPageSchema.shape.orders.element;
@@ -64,7 +65,7 @@ export const guestOrderViewSchema = z.object({
     productionWait: orderProductionWaitSchema.optional(), fulfillmentModeChange: fulfillmentModeChangeSchema.optional(),
   }),
   cancellation: orderCancellationStatusSchema.optional(),
-  rings: z.array(guestRing).min(1).max(2),
+  rings: z.array(guestRing).min(1).max(orderSelectionLimit),
   invoiceAvailable: z.literal(true).optional(),
   storeHandoverStatusAvailable: z.literal(true).optional(),
   paymentsAvailable: z.literal(true).optional(),

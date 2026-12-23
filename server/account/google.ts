@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { z } from "zod";
 import { gatewayGoogleErrorCode, googleAttemptIdPattern, googleCallbackPath, googleErrorPath } from "../../lib/account-google.ts";
 import { accountDestination } from "../../lib/account-destination.ts";
+import { cartDestinationLimit } from "../../lib/catalog/order-selection.ts";
 import { getAccountConfig } from "./config.ts";
 import { accountProfileCookie, accountSessionCookie } from "./session.ts";
 import { AccountUpstreamError, createAccountUpstream } from "./upstream.ts";
@@ -10,7 +11,7 @@ const cookieName = "memora_account_google_pkce";
 const cookieScope = Buffer.from(`${cookieName}:v1`);
 const lifetime = 600;
 const flowSchema = z.object({ attemptId: z.string().regex(googleAttemptIdPattern), codeVerifier: z.string().regex(/^[A-Za-z0-9_-]{43}$/), expiresAt: z.int(),
-  destination: z.string().max(512).optional() });
+  destination: z.string().max(cartDestinationLimit).optional() });
 type Flow = z.infer<typeof flowSchema>;
 const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 

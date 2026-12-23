@@ -22,6 +22,7 @@ export default async function Page({ searchParams }: {
   const ringIds = exactCheckoutDraftIds(ids);
   if (ids.length && ringIds.length !== ids.length) redirect("/cart");
   const purchase = typeof query.purchase === "string" ? query.purchase : undefined;
+  if (query.purchase !== undefined && (!purchase || ringIds.length)) redirect("/cart");
   return <CheckoutPage key={purchase ? `studio:${purchase}` : ringIds.join(":")} ringIds={ringIds} purchase={purchase}
     phonePreview={checkoutPhonePreviewEnabled()}
     pickupStore={{

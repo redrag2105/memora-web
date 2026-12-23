@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ import { OriginalDesignLoading } from "./atelier-creative";
 import { AtelierConversation } from "./atelier-conversation";
 import { AtelierAttachmentPreview } from "./atelier-attachments";
 import { DesignGuideMessage, FloatingDialogue, ShapeBriefSummary, shapeDialogueQuestion } from "./studio-shape-dialogue";
-import { AtelierArtifactImage, originalConfigurationProgress, SculpturalWorkbench, type OriginalPlacementProgress } from "./private-shape-workbench";
+import { AtelierArtifactImage, originalConfigurationProgress, SculpturalWorkbench, type OriginalPlacementProgress, type PendingSurfaceEdit } from "./private-shape-workbench";
 import { StudioProgress } from "./editorial/studio-navigation";
 import { StudioOwnerContext } from "./use-studio-owner";
 import { StudioLeaveDialog } from "./editorial/studio-save";
@@ -30,6 +30,7 @@ import styles from "./ivory-creation.module.css";
 
 const initial: OriginalDesignDraft = { title: "", profile: "", material: "", gemstone: "", brief: emptyAtelierBrief };
 const newDesign = () => `/design/new/${crypto.randomUUID()}`;
+type AfterSurfaceEdit = { kind: "continue"; run: () => void } | { kind: "save" } | { kind: "leave"; intent: LeaveIntent };
 const shapeRulerLabels = { shape: "Shape", material: "Metal", gemstone: "Stones", size: "Size", package: "Engrave", ready: "Review" };
 type CreativeScreen = { kind: "guide"; parentId?: string; from?: number; direction?: string } | { kind: "prompt" | "review" | "recovery" } |
   { kind: "shape"; revisionId: string } | { kind: "compare"; revisionId: string; pair: readonly [string, string] };
@@ -56,6 +57,14 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const [viewingSavedWhilePending, setViewingSavedWhilePending] = useState(false);
   const fixturesEnabled = generationMode === "fixture";
   const [leave, setLeave] = useState<LeaveIntent>();
+  const [surfacePending, setSurfacePending] = useState(false);
+  const [surfaceDecision, setSurfaceDecision] = useState<{ action: AfterSurfaceEdit; canApply: boolean }>();
+  const [surfaceContinuation, setSurfaceContinuation] = useState<AfterSurfaceEdit>();
+  const pendingSurfaceRef = useRef<PendingSurfaceEdit>(undefined);
+  const registerPendingSurface = useCallback((edit?: PendingSurfaceEdit) => {
+    pendingSurfaceRef.current = edit;
+    setSurfacePending(Boolean(edit));
+  }, []);
   const [newWorkspace, setNewWorkspace] = useState(false);
   const [briefOpen, setBriefOpen] = useState(false);
   const [editingIdea, setEditingIdea] = useState<{ id: string; text: string }>();
@@ -153,13 +162,42 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const workKey = originalDesignWorkKey(draft);
   const dirty = workKey !== originalDesignWorkKey(saved ?? initial);
   const allowNavigation = useDirtyNavigation({
-    dirty, unload: dirty, storefront: true,
+    dirty: dirty || surfacePending, unload: dirty || surfacePending, storefront: true,
     onLeave(intent) {
-      pauseSave.current = true;
-      lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setLeave(intent);
+      requestSurfaceAction({ kind: "leave", intent });
     },
   });
+
+  function requestSurfaceAction(action: AfterSurfaceEdit) {
+    if (pendingSurfaceRef.current) {
+      lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setSurfaceDecision({ action, canApply: Boolean(pendingSurfaceRef.current.apply) });
+      return;
+    }
+    runSurfaceAction(action);
+  }
+
+  function runSurfaceAction(action: AfterSurfaceEdit) {
+    if (action.kind === "continue") action.run();
+    else if (action.kind === "save") {
+      if (save() && hasOriginalDesignWork(draft)) toast.success("Draft saved on this device.");
+    } else if (!dirty) depart(action.intent);
+    else {
+      pauseSave.current = true;
+      lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setLeave(action.intent);
+    }
+  }
+
+  const continueSurfaceAction = useEffectEvent(runSurfaceAction);
+  useEffect(() => {
+    if (!surfaceContinuation) return;
+    const frame = requestAnimationFrame(() => {
+      setSurfaceContinuation(undefined);
+      continueSurfaceAction(surfaceContinuation);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [surfaceContinuation]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -372,6 +410,11 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
 
   function selectJourneyStep(step: OriginalStudioStep) {
     if (!selected || pendingOnStage || step === activeStep) return;
+    requestSurfaceAction({ kind: "continue", run: () => goToJourneyStep(step) });
+  }
+
+  function goToJourneyStep(step: OriginalStudioStep) {
+    if (!selected) return;
     const study = step === "shape";
     setDraft((current) => {
       const existing = current.shapeSession ?? session;
@@ -453,7 +496,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   function openComparison(entry: ShapeAttempt) {
     if (!comparisonPeer) return;
     const ids = [comparisonPeer.id, entry.id] as const;
-    open({ kind: "compare", revisionId: entry.id, pair: ids }, "atelier-step-heading", true);
+    requestSurfaceAction({ kind: "continue", run: () => open({ kind: "compare", revisionId: entry.id, pair: ids }, "atelier-step-heading", true) });
   }
   async function reloadPreview() {
     const url = workbenchEntry && originalShapeModelPath(workbenchEntry);
@@ -673,11 +716,11 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   return <main data-luminous-atelier="" data-design-origin="CREATE_FROM_SCRATCH" data-creation-state={phase}
     data-atelier-scene={layout} className={styles.root}>
     <AtelierHeader back={{ href: "/design", label: "Studio entry" }}
-      status={hasOriginalDesignWork(draft) ? dirty ? "Unsaved changes" : "Saved on this device" : undefined}
-      onSave={phase === "ENTRY" || pendingOnStage || manual || phase === "MANUAL_SAVED" ? undefined : () => {
-        if (save() && hasOriginalDesignWork(draft)) toast.success("Draft saved on this device.");
-      }}
-      onNew={phase === "ENTRY" || pending || manual ? undefined : () => hasOriginalDesignWork(draft) ? setNewWorkspace(true) : startAnother()} />
+      status={hasOriginalDesignWork(draft) ? dirty || surfacePending ? "Unsaved changes" : "Saved on this device" : undefined}
+      onSave={phase === "ENTRY" || pendingOnStage || manual || phase === "MANUAL_SAVED" ? undefined : () => requestSurfaceAction({ kind: "save" })}
+      onNew={phase === "ENTRY" || pending || manual ? undefined : () => requestSurfaceAction({
+        kind: "continue", run: () => hasOriginalDesignWork(draft) ? setNewWorkspace(true) : startAnother(),
+      })} />
     <div className={styles.journey}>
     <StudioProgress current={activeStep} steps={originalStudioSteps}
       variant={showWorkbench ? "workbench" : "immersive"}
@@ -707,6 +750,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
           configuration={session.configurations[workbenchEntry.id] ?? emptyShapeConfiguration}
           intentions={session.intentions?.[workbenchEntry.id]}
           update={changeConfiguration}
+          onPendingEdit={registerPendingSurface}
           step={configurationStep}
           onStep={selectJourneyStep}
           onPlacementProgress={setPlacementProgress}
@@ -735,16 +779,16 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
               </button>)}
             </div>}
           stageActions={(mode === "choose" || workbenchEntry === selected && (mode === "configure" || mode === "review")) && <div className={styles.quietActions}>
-            {viewingSavedWhilePending && <button type="button" className={styles.quietLink} onClick={() => {
+            {viewingSavedWhilePending && <button type="button" className={styles.quietLink} onClick={() => requestSurfaceAction({ kind: "continue", run: () => {
               if (dirty && !save()) return;
               setViewingSavedWhilePending(false);
               setWaitingPaused(!canCheckPending);
               open();
-            }}>Check pending study</button>}
-            {!pending && remaining > 0 && <button type="button" className={styles.quietLink} onClick={() => {
+            } })}>Check pending study</button>}
+            {!pending && remaining > 0 && <button type="button" className={styles.quietLink} onClick={() => requestSurfaceAction({ kind: "continue", run: () => {
               setPreview(undefined);
               open({ kind: "guide", parentId: workbenchEntry.id, from: creative.messages.length }, "atelier-prompt");
-            }}>Refine shape</button>}
+            } })}>Refine shape</button>}
             {comparisonPeer && mode !== "choose" && <button type="button" className={styles.quietLink}
               onClick={() => openComparison(workbenchEntry)}>Compare revisions</button>}
             {mode === "choose" && <p className={styles.note}>{attemptText}</p>}
@@ -792,6 +836,23 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
         </div>
       </DialogContent>
     </Dialog>
+    <Dialog open={Boolean(surfaceDecision)} onOpenChange={(shown) => { if (!shown) setSurfaceDecision(undefined); }}>
+      <DialogContent appearance="luminous" className={styles.actionDialog} onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        if (!surfaceContinuation) lastFocus.current?.focus({ preventScroll: true });
+      }}>
+        <DialogTitle>Keep your changes?</DialogTitle>
+        <DialogDescription>{surfaceDecision?.canApply
+          ? "Apply the current edit to this revision, discard it, or stay here."
+          : "Finish the edit here to apply it, or discard it and continue."}</DialogDescription>
+        <div className={styles.quietActions}>
+          <Button type="button" variant="customer-secondary" size="customer" onClick={() => setSurfaceDecision(undefined)}>Stay</Button>
+          <Button type="button" variant="customer-secondary" size="customer" onClick={() => finishSurfaceDecision(false)}>Discard changes</Button>
+          <Button type="button" variant="sculptural-studio" size="customer" disabled={!surfaceDecision?.canApply}
+            onClick={() => finishSurfaceDecision(true)}>Apply changes</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
     <StudioLeaveDialog open={Boolean(leave)} mode="unfinished" busy={false} canSave={false} canKeepDraft error={error || undefined} className={styles.actionDialog}
       onClose={() => { pauseSave.current = false; setLeave(undefined); }} onCart={() => {}} onCheckCart={() => {}}
       onDraft={() => { if (leave && save()) depart(leave); }} onDiscard={() => {
@@ -808,5 +869,14 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
       const updated = updateOriginalShapeConfiguration(existing, viewed.id, edit);
       return updated === existing ? current : { ...current, shapeSession: updated };
     });
+  }
+
+  function finishSurfaceDecision(apply: boolean) {
+    const edit = pendingSurfaceRef.current;
+    const resolve = apply ? edit?.apply : edit?.discard;
+    if (!resolve || !surfaceDecision) return;
+    resolve();
+    setSurfaceDecision(undefined);
+    setSurfaceContinuation(surfaceDecision.action);
   }
 }

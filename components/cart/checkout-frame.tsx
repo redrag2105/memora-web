@@ -8,7 +8,7 @@ import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FolioPaper, FolioSurface } from "@/components/ui/folio";
-import { studioCartHref } from "@/lib/catalog/studio-retail";
+import { cartSelectionHref } from "@/lib/catalog/studio-retail";
 import { preparePresetCheckoutEdit } from "@/lib/catalog/preset-checkout-return";
 import type { CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import type { CheckoutPreviewPricing } from "@/lib/catalog/checkout-preview-pricing";
@@ -21,9 +21,9 @@ import styles from "./checkout.module.css";
 export const checkoutLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" });
 
 export function CheckoutFrame({ items = [], quote, children, origin, scope, loading, studioReturnHref, placementUnavailable, requestedDraftId,
-  stage = "details", orderHref, orderLocked, orderSummary, transactionAction, onBack, preview, receiving, previewPricing }: {
+  stage = "details", orderHref, orderLocked, orderSummary, transactionAction, onBack, preview, receiving, previewPricing, cartReturnHref }: {
   items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio"; scope?: "guest" | "account";
-  loading?: boolean; studioReturnHref?: string;
+  loading?: boolean; studioReturnHref?: string; cartReturnHref?: string;
   placementUnavailable?: boolean;
   requestedDraftId?: string;
   stage?: CheckoutStage;
@@ -72,7 +72,7 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
   const presetHref = draftId && presetReturn?.draftId === draftId && presetReturn.scope === scope ? presetReturn.href : undefined;
   const singleStudioRing = origin === "studio" && scope && items.length === 1;
   const back = orderHref ?? studioReturnHref ?? presetHref ?? (singleStudioRing ? `/design/edit/${items[0].draftId}?scope=${scope}`
-    : studioCartHref(items.map(({ draftId }) => draftId)));
+    : cartReturnHref ?? cartSelectionHref(items.map(({ draftId }) => draftId)));
   const summary = loading ? <CheckoutSummarySkeleton /> : orderSummary ?? (items.length > 0 && <CheckoutSummary items={items} quote={quote}
     editHref={orderLocked || stage !== "details" ? undefined : presetHref ?? (items.length === 1 && scope ? `/design/edit/${items[0].draftId}?scope=${scope}` : undefined)}
     placementUnavailable={placementUnavailable} receiving={receiving} previewPricing={previewPricing} />);

@@ -1,7 +1,7 @@
 "use client";
 
-import { exactCheckoutDraftIds, readStudioSelection } from "@/lib/catalog/studio-retail";
-import { allCartDraftIds, retainCartSelection, toggleCartSelection } from "@/lib/catalog/cart-selection";
+import { exactCheckoutDraftIds, readCartSelection } from "@/lib/catalog/studio-retail";
+import { retainCartSelection, toggleCartSelection } from "@/lib/catalog/cart-selection";
 import { CartRemovalScopeChanged, cartRemovalMessage, removeCartSelection } from "@/lib/catalog/cart-removal";
 import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/components/shop/designer/studio-cart-add";
 
@@ -118,9 +118,14 @@ export function useGuestCart(preserveOnRefresh = false) {
         if (chooseStudioRings.current) {
           chooseStudioRings.current = false;
           const purchase = readStudioCheckout();
-          setSelected(purchase && !purchase.error
+          const requested = new URLSearchParams(window.location.search).getAll("ring");
+          const restored = purchase && !purchase.error
             ? purchase.draftIds.filter((id) => cart.items.some(({ draftId }) => draftId === id))
-            : readStudioSelection(cart.items));
+            : readCartSelection(cart.items);
+          setSelected(restored);
+          if (preserveOnRefresh && !purchase && restored.length !== requested.length) {
+            setFeedback({ text: "Some rings from your previous selection aren’t available in this guest cart. Review the selection before checkout." });
+          }
         } else if (prior?.id === cart.id) setSelected((previous) => retainCartSelection(previous, cart.items));
         else setSelected([]);
         if (savedDraftId && cart.items.some(({ draftId }) => draftId === savedDraftId)) {
@@ -337,13 +342,13 @@ export function useGuestCart(preserveOnRefresh = false) {
 
   function toggleSelection(draftId: string) {
     if (active.current || editorRequest.current || state.phase !== "ready") return;
-    setSelected((previous) => toggleCartSelection(previous, draftId, state.cart.items, preserveOnRefresh ? undefined : 2));
+    setSelected((previous) => toggleCartSelection(previous, draftId, state.cart.items));
     setReview(null);
   }
 
-  function selectAll() {
+  function selectAll(ids: readonly string[]) {
     if (preserveOnRefresh && !active.current && !editorRequest.current && state.phase === "ready") {
-      setSelected(allCartDraftIds(state.cart.items));
+      setSelected((previous) => retainCartSelection([...previous, ...ids], state.cart.items));
     }
   }
 

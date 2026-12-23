@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { orderSelectionLimit } from "./order-selection.ts";
 
 const amount = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const ringComponent = z.enum(["RING_BLANK", "GEMSTONE", "RESIZE", "PERSONALIZATION", "MAINTENANCE_PLAN"]);
@@ -18,7 +19,8 @@ const upstreamPrice = z.object({ data: z.object({
 
 const priceLine = z.object({ componentType: ringComponent, amount });
 export const cartCheckoutQuote = z.object({
-  rings: z.array(z.object({ draftId: z.uuid(), lines: z.array(priceLine).min(1) })).min(1).max(2),
+  rings: z.array(z.object({ draftId: z.uuid(), lines: z.array(priceLine).min(1) })).min(1).max(orderSelectionLimit)
+    .refine((rings) => new Set(rings.map(({ draftId }) => draftId.toLowerCase())).size === rings.length),
   deliveryAmount: z.literal(0),
   finalTotal: amount.positive(),
   autoFinalQuoteEligible: z.boolean(),

@@ -25,6 +25,7 @@ import { useSignatureAtelier } from "@/components/collection/product/use-signatu
 import { useSignatureDemo } from "@/components/collection/product/use-signature-demo";
 import { demoLivePackage, serviceNames } from "@/lib/catalog/signature-demo";
 import { studioCartHref, studioReturnDestination, type StudioRing } from "@/lib/catalog/studio-retail";
+import { cartDraftReturnDestination } from "@/lib/catalog/order-selection";
 import { preloadStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { AtelierContext, AtelierNewDesignDialog, AtelierPanel, AtelierShell, AtelierWorkspaceTabs, type AtelierMode } from "./atelier-shell";
 import { AtelierDesignBrief } from "./atelier-creative";
@@ -191,7 +192,7 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
     : complete ? undefined
       : activeReview.issue ?? (reviewItems.some(({ estimating }) => estimating) ? "Updating estimate…"
         : items.length === 2 ? "Resolve the configuration issues for both rings to continue." : "Complete this ring’s configuration to continue."));
-  const cartHref = studioCartHref(reviewItems.flatMap(({ receipt }) => receipt ? [receipt.draftId] : []),
+  const cartHref = (edit && cartDraftReturnDestination(collectionHref)) || studioCartHref(reviewItems.flatMap(({ receipt }) => receipt ? [receipt.draftId] : []),
     studioReturnDestination(pathname + (query ? "?" + query : "")));
   const cartCount = reviewItems.filter(({ receipt }) => receipt).length;
   const editRevision = confirmedEdit?.revision ?? edit?.seed.revision;

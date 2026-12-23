@@ -13,10 +13,14 @@ import { duplicateDraft, DuplicateDraftUpstreamError } from "../../../../server/
 import { CartPriceChanged, quotedRingCartBody } from "../../../../server/cart/quoted-ring.ts";
 import { outOfStockMessage, readCartConflictMessage } from "../../../../server/cart/stock-conflict.ts";
 import { issueCheckoutReview } from "../../../../server/cart/checkout-review.ts";
+import { multiRingCheckoutEnabled } from "../../../../server/cart/multi-ring-capability.ts";
+import { multiRingCheckoutUnavailable, orderSourceCapabilityIssue } from "../../../../lib/catalog/order-selection.ts";
 import { isGuestCartEnabled, isGuestOrdersEnabled } from "../../../../server/guest/config.ts";
 import { readGuestSession } from "../../../../server/guest/session.ts";
 
-const limit = 20_000;
+// Review carries per-draft gemstone snapshots. Other mutations retain the smaller limit.
+const limit = 200_000;
+const mutationLimit = 20_000;
 const unavailable = "The guest cart is temporarily unavailable.";
 const conflict = "This ring changed or is no longer in the cart. Refresh the cart and try again.";
 
@@ -61,7 +65,11 @@ async function readInput(request: Request) {
   try {
     for (;;) {
       const part = await reader.read();
-      if (part.done) return JSON.parse(body + decoder.decode()) as unknown;
+      if (part.done) {
+        const input: unknown = JSON.parse(body + decoder.decode());
+        return size <= mutationLimit || (request.method === "POST" && input && typeof input === "object" &&
+          "action" in input && input.action === "review") ? input : null;
+      }
       size += part.value.byteLength;
       if (size > limit) return null;
       body += decoder.decode(part.value, { stream: true });
@@ -190,6 +198,9 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
             item.targetSize === snapshot.targetSize && item.estimatedPrice === snapshot.estimatedPrice &&
             item.maintenancePlan === snapshot.maintenancePlan && sameGuestConfiguration(item.configuration, snapshot.configuration)));
           if (current.id !== command.cartId || selected.length !== command.selected.length) return changed();
+          const sourceIssue = orderSourceCapabilityIssue(selected.map(({ configuration }) => configuration?.personalizationPackage ?? "NONE"));
+          if (sourceIssue) return issue(422, "source-capability", sourceIssue);
+          if (selected.length > 2 && !multiRingCheckoutEnabled()) return issue(422, "multi-ring-unavailable", multiRingCheckoutUnavailable);
 
           async function selectionIsCurrent() {
             const latest = await cart();

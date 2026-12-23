@@ -1,12 +1,16 @@
 # Memora web handoff
 
+## Atelier Folio C1 · Cart and multi-item orders
+
+The approved order target supports multiple eligible drafts in one order. Cart now shares Folio bills and preview pricing with Checkout and preserves the exact selection through the bounded checkout link, authentication and Cart editing. The web accepts up to 24 drafts per request. The current Gateway and Commerce still reject larger orders, so live review and placement remain gated. Studio keeps its pair-specific draft and source rules. [C1 implementation and verification](redesign/ATELIER_FOLIO_C1.md)
+
 ## Atelier Folio V3 · The Purchase Atelier
 
 Buy Now, Cart and Studio converge on the Folio frame in `/checkout`. The masthead and compact receipt each center the MEMORA logo. The three steps use equal-width columns. Name and email share the first desktop row, with phone and its verification controls below. The compact receipt uses a stronger outline and a soft shadow. The compact receipt and full bill share one pricing presentation. While the preview delivery fee is unknown, both show the net merchandise estimate and 50% merchandise-only deposit. Review groups contact, receiving and the payment schedule above the responsive action dock. Complete pairs the configured pieces with payment details where authorized imagery is available. The receipt action requires a matching issued document. Actual checkout continues to use the verified quote and PayOS terms. Live backend acceptance and rollout remain open. [AF2 refinement verification](redesign/ATELIER_FOLIO_AF2_REFINEMENT.md)
 
 ## MF01 · Studio Capability Parity
 
-Original Studio has the P2.1 Gemstone Cabinet and P3 Signature Atelier. Gemstones and engraving use one revision-scoped surface model. Fixture dimensions, Flush previews, and engraving artwork are indexed separately from official catalogue, sources, technical review and entitlements. [P2.1 verification](mf01/MNK_P2_1_VERIFICATION.md) · [P3 verification](mf01/MNK_P3_VERIFICATION.md)
+Original Studio uses revision-scoped gemstone and signature transactions, pending-edit protection, shared Undo, private inscription recovery and an Atelier Lens for temporary appearance, lighting and camera controls. The technical fixture uses the same renderer and procedural models. B03/B09/B10 gate authorized calibration, Blender operations and export. [Gemstone hardening](mf01/MNK_P2_1_HARDENING.md) · [Signature hardening](mf01/MNK_P3_HARDENING.md) · [Atelier Lens verification](mf01/MNK_P4_VERIFICATION.md)
 
 P1 hardening and P2 add typed local guidance, exact revision/asset readiness, pending catalog identity across revisions and the Original Studio material, finish and gemstone sample editor. Original configuration is local and revision-scoped. The [P2 verification](mf01/MNK_P2_VERIFICATION.md) records evidence and open dependencies.
 

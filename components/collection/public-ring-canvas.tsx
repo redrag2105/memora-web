@@ -3,7 +3,7 @@
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
-import { Box3, Color, Group, Mesh, MeshStandardMaterial, OrthographicCamera, Sphere, Vector3, type Material, type PerspectiveCamera } from "three";
+import { Box3, Color, Group, Mesh, MeshStandardMaterial, OrthographicCamera, Quaternion, Sphere, Vector3, type Material, type PerspectiveCamera } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { normalizeRingObject } from "@/components/3d/prepare-ring-model";
 import { bindStudioGemstoneSlots, isGemstoneSetting, showStudioGemstone } from "@/components/3d/studio-gemstone-model";
@@ -15,13 +15,21 @@ import type { GemstoneAnchorMetadata, GemstonePreview, GemstonePreviewResult } f
 import type { EngravingAnchor, StudioEngravingArtwork } from "@/lib/catalog/studio-engraving";
 import type { EngravingExampleKind } from "@/lib/engraving-examples";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { motionTiming } from "@/lib/motion";
 import gsap from "gsap";
 import { RingPointerControls, type RingViewFit } from "./ring-pointer-controls";
 
 type AtelierLighting = boolean | "pavilion";
+export type StudioLightPreset = "studio" | "jewelry" | "daylight";
+export type StudioDisplayMode = "original" | "clay";
+const lightPresets = {
+  studio: { room: "#9297a0", key: 3, fill: 1.8, rim: 1.5, floor: .95, width: 3.6 },
+  jewelry: { room: "#736862", key: 4.4, fill: .95, rim: 3.1, floor: .6, width: 1.7 },
+  daylight: { room: "#c0b6a7", key: 2.9, fill: 1.4, rim: 1.15, floor: .75, width: 5.2 },
+} as const;
 
-const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, studio, portrait, atelierLighting }: {
-  onUnavailable: () => void; studio?: boolean; portrait?: boolean; atelierLighting?: AtelierLighting;
+const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, studio, portrait, atelierLighting, lightPreset }: {
+  onUnavailable: () => void; studio?: boolean; portrait?: boolean; atelierLighting?: AtelierLighting; lightPreset?: StudioLightPreset;
 }) {
   const canvas = useThree((state) => state.gl.domElement);
 
@@ -38,15 +46,16 @@ const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, stu
   </Environment>;
 
   const pavilion = atelierLighting === "pavilion";
+  const light = lightPreset && lightPresets[lightPreset];
   return (
-    <Environment resolution={128}>
-      <color attach="background" args={[pavilion ? "#aaa39a" : atelierLighting ? "#828588" : studio ? "#9a9a9a" : "#737577"]} />
-      <Lightformer intensity={pavilion ? 3.6 : 3} position={pavilion ? [-3, 3, 2] : [2, 3, 2]}
-        target={[0, 0, 0]} scale={pavilion ? [2.6, 5, 1] : atelierLighting ? [3.5, 4, 1] : [3, 4, 1]} />
-      <Lightformer intensity={pavilion ? 1.45 : 1.6} position={pavilion ? [3, 1, 2] : [-3, 1, 2]}
+    <Environment key={lightPreset ?? "default"} resolution={128}>
+      <color attach="background" args={[light?.room ?? (pavilion ? "#aaa39a" : atelierLighting ? "#828588" : studio ? "#9a9a9a" : "#737577")]} />
+      <Lightformer intensity={light?.key ?? (pavilion ? 3.6 : 3)} position={pavilion ? [-3, 3, 2] : [2, 3, 2]}
+        target={[0, 0, 0]} scale={light ? [light.width, 5, 1] : pavilion ? [2.6, 5, 1] : atelierLighting ? [3.5, 4, 1] : [3, 4, 1]} />
+      <Lightformer intensity={light?.fill ?? (pavilion ? 1.45 : 1.6)} position={pavilion ? [3, 1, 2] : [-3, 1, 2]}
         target={[0, 0, 0]} scale={pavilion ? [1.9, 4, 1] : atelierLighting ? [1, 4, 1] : [1.5, 4, 1]} />
-      <Lightformer intensity={pavilion ? 2.1 : 2} position={[0, 2, -3]} target={[0, 0, 0]} scale={[4, 2, 1]} />
-      {studio && <Lightformer intensity={pavilion ? .8 : atelierLighting ? 1.05 : 1.5} position={[0, -3, 1]}
+      <Lightformer intensity={light?.rim ?? (pavilion ? 2.1 : 2)} position={[0, 2, -3]} target={[0, 0, 0]} scale={[4, 2, 1]} />
+      {studio && <Lightformer intensity={light?.floor ?? (pavilion ? .8 : atelierLighting ? 1.05 : 1.5)} position={[0, -3, 1]}
         target={[0, 0, 0]} scale={[5, 3, 1]} />}
     </Environment>
   );
@@ -54,6 +63,7 @@ const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, stu
 
 type DesignLook = { modelUrl: string; metalColor: string; showGemstones: boolean };
 type StudioModelLook = {
+  displayMode?: StudioDisplayMode;
   renderSurfaceLayer?: (normalizedModel: Group) => ReactNode;
   metalTransitionSeconds?: number;
   previewRoughness?: number;
@@ -70,7 +80,7 @@ type StudioModelLook = {
   onEngravingStatus?: (result: EngravingPreviewResult) => void;
 };
 
-function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, pavilion = false, onBounds, metalTransitionSeconds = .3, previewRoughness,
+function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, studio, pavilion = false, onBounds, metalTransitionSeconds = .3, previewRoughness, displayMode,
   gemstoneAnchorMetadata, gemstones, onGemstoneStatus, artwork, engravingAnchor, engravingKind, engravingRingId, onEngravingNormal,
   templateCode, onEngravingStatus, clearMissingArtwork, renderSurfaceLayer }: DesignLook & StudioModelLook & {
   rotation: number;
@@ -85,7 +95,7 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   const engravingNodeName = engravingAnchor?.nodeName;
   const { group, materials, radius } = useMemo(() => {
     const group = new Group();
-    const materials = new Map<Material, MeshStandardMaterial>();
+    const materials = new Map<MeshStandardMaterial, MeshStandardMaterial>();
     group.add(scene.clone(true));
     group.traverse((node) => {
       if (!(node instanceof Mesh)) return;
@@ -204,23 +214,34 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   useEffect(() => () => materials.forEach((material) => material.dispose()), [materials]);
 
   const painted = useRef<typeof materials | null>(null);
-  const originalRoughness = useMemo(() => Array.from(materials.values(), (material) => [material, material.roughness] as const), [materials]);
+  const materialDefaults = useMemo(() => Array.from(materials, ([source, material]) => ({
+    source, material, roughness: material.roughness, metalness: material.metalness, envMapIntensity: material.envMapIntensity,
+  })), [materials]);
   useLayoutEffect(() => {
-    const target = new Color(metalColor);
+    const target = new Color(displayMode === "clay" ? "#c1b1a0" : metalColor);
     const color = materials.values().next().value?.color.clone();
-    const animate = color && studio && painted.current === materials && !prefersReducedMotion();
+    const animate = !displayMode && color && studio && painted.current === materials && !prefersReducedMotion();
     painted.current = materials;
-    const roughness = originalRoughness.map(([material, baseline]) => ({ material, from: material.roughness, to: previewRoughness ?? baseline }));
+    const properties = materialDefaults.map(({ source, material, roughness, metalness, envMapIntensity }) => {
+      material.metalness = displayMode === "original" ? source.metalness : displayMode === "clay" ? .05 : metalness;
+      material.envMapIntensity = displayMode === "original" ? source.envMapIntensity : displayMode === "clay" ? .55 : envMapIntensity;
+      const map = displayMode === "clay" ? null : source.map;
+      if (material.map !== map) { material.map = map; material.needsUpdate = true; }
+      const targetRoughness = displayMode === "original" ? source.roughness : displayMode === "clay" ? .74 : previewRoughness ?? roughness;
+      return { source, material, from: material.roughness, to: targetRoughness };
+    });
     const paint = (value: Color, progress = 1) => {
-      materials.forEach((material) => material.color.copy(value));
-      for (const { material, from, to } of roughness) material.roughness = from + (to - from) * progress;
+      for (const { source, material, from, to } of properties) {
+        material.color.copy(displayMode === "original" ? source.color : value);
+        material.roughness = from + (to - from) * progress;
+      }
       invalidate();
     };
     if (!color || !animate) { paint(target); return; }
     const tween = gsap.to(color, { r: target.r, g: target.g, b: target.b, duration: metalTransitionSeconds,
       ease: "power2.out", onUpdate() { paint(color, this.ratio); } });
     return () => { tween.kill(); };
-  }, [materials, metalColor, studio, invalidate, metalTransitionSeconds, originalRoughness, previewRoughness]);
+  }, [materials, metalColor, displayMode, studio, invalidate, metalTransitionSeconds, materialDefaults, previewRoughness]);
 
   useLayoutEffect(() => {
     if (radius > 0) onBounds?.(radius * (studio ? 1 : Math.min(1, aspect * 1.15)));
@@ -238,7 +259,7 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   );
 }
 
-export type StudioViewCommand = { action: "in" | "out" | "reset" | "left" | "right" | "up" | "down" };
+export type StudioViewCommand = { action: "in" | "out" | "reset" | "left" | "right" | "up" | "down" | "front" | "side" | "perspective" };
 const viewDirection = new Vector3(1.45, 1, 1.8).normalize();
 const viewCenter = new Vector3();
 
@@ -329,6 +350,22 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
       const scale = command.action === "in" ? 0.82 : 1.22;
       const distance = Math.min(distanceFit * 1.65, Math.max(distanceFit * 0.67, camera.position.length() * scale));
       camera.position.setLength(distance);
+    } else if (command.action === "front" || command.action === "side" || command.action === "perspective") {
+      const start = camera.position.clone().normalize();
+      const target = command.action === "front" ? new Vector3(0, 0, 1) : command.action === "side" ? new Vector3(1, 0, 0) : viewDirection;
+      const distance = camera.position.length();
+      camera.up.set(0, 1, 0);
+      if (prefersReducedMotion() || start.angleTo(target) < .01) camera.position.copy(target).setLength(distance);
+      else {
+        const cursor = { progress: 0 };
+        const rotation = new Quaternion().setFromUnitVectors(start, target);
+        const blended = new Quaternion();
+        focusTween.current = gsap.to(cursor, { progress: 1, duration: motionTiming.expressive / 1000, ease: "power2.out", onUpdate: () => {
+          camera.position.copy(start).applyQuaternion(blended.identity().slerp(rotation, cursor.progress)).setLength(distance);
+          camera.lookAt(viewCenter);
+          invalidate();
+        } });
+      }
     } else {
       const horizontal = command.action === "left" || command.action === "right";
       const axis = horizontal ? camera.up : camera.getWorldDirection(new Vector3()).cross(camera.up).normalize();
@@ -390,7 +427,7 @@ function fittedCamera({ viewpoint, span }: FittedRingProjection) {
 }
 
 export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, rotationSpeed, onInteraction, atelierLighting, engravingFocus,
-  preserveView, lockOrbit, ...look }: StudioModelLook & {
+  preserveView, lockOrbit, lightPreset, ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
@@ -403,6 +440,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   rotationSpeed?: number;
   onInteraction?: () => void;
   atelierLighting?: AtelierLighting;
+  lightPreset?: StudioLightPreset;
   engravingFocus?: string;
   preserveView?: boolean;
   lockOrbit?: boolean;
@@ -410,7 +448,8 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
     dpr={snapshot ? 1 : [1, 1.5]} frameloop={autoRotate ? "always" : "demand"} gl={{ antialias: true, alpha: true }}
     className={pageScroll ? "touch-pan-y touch-pinch-zoom [&_canvas]:touch-pan-y! [&_canvas]:touch-pinch-zoom!" : "touch-none [&_canvas]:touch-none!"}>
-    <PreviewEnvironment studio portrait={snapshot?.fittedProjection?.lighting === "portrait"} atelierLighting={atelierLighting && !snapshot} onUnavailable={onUnavailable} />
+    <PreviewEnvironment studio portrait={snapshot?.fittedProjection?.lighting === "portrait"} atelierLighting={atelierLighting && !snapshot}
+      lightPreset={!snapshot ? lightPreset : undefined} onUnavailable={onUnavailable} />
     <Suspense fallback={null}>
       <StudioView key={snapshot?.id ?? (preserveView ? "shared-view" : modelUrl)} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady}
         pageScroll={pageScroll} rotationSpeed={rotationSpeed} onInteraction={onInteraction} engravingFocus={engravingFocus}

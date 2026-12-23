@@ -3,10 +3,13 @@ import { checkoutDeliveryReview } from "../delivery-address-lookup.ts";
 import { cartCheckoutQuote } from "./cart-checkout-quote.ts";
 import type { PublicRingPackage } from "./public-catalog.ts";
 
-export const checkoutTicket = z.string().regex(/^[A-Za-z0-9_-]{1,1536}\.[0-9a-f]{64}$/);
+import { checkoutReviewPayloadLimit, orderSelectionLimit } from "./order-selection.ts";
+
+export const checkoutTicket = z.string().max(checkoutReviewPayloadLimit + 65).regex(/^[A-Za-z0-9_-]+\.[0-9a-f]{64}$/);
 export const checkoutPriceReview = z.union([
   z.object({ checkoutTicket, checkoutQuote: cartCheckoutQuote }),
-  z.object({ currentTotal: z.int().positive(), updateDraftIds: z.array(z.uuid()).min(1).max(2) }),
+  z.object({ currentTotal: z.int().positive(), updateDraftIds: z.array(z.uuid()).min(1).max(orderSelectionLimit)
+    .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length) }),
 ]);
 export type CheckoutPriceReview = z.output<typeof checkoutPriceReview>;
 const noticeVersion = z.string().trim().min(1).max(50);

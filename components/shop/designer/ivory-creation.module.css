@@ -327,8 +327,8 @@
 .signatureInput { width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid rgb(20 43 59 / .25);
   border-radius: var(--radius-action); background: rgb(255 255 255 / .54); color: var(--pavilion-ink); }
 .signatureText { min-height: 42px; padding: 8px 10px; border-bottom: 1px solid rgb(20 43 59 / .17); text-align: center;
-  font-family: var(--font-serif, Georgia, serif); font-size: 1.3rem; overflow-wrap: anywhere; }
-.signatureText[data-font="sans"] { font-family: inherit; }
+  font-family: Georgia, serif; font-size: 1.3rem; font-weight: 600; overflow-wrap: anywhere; }
+.signatureText[data-font="sans"] { font-family: Arial, sans-serif; }
 @media (prefers-reduced-motion: reduce) {
   .gemScene { animation: none; }
   .gemCard, .gemArtwork img, .signatureCard, .signatureMark { transition: none; }

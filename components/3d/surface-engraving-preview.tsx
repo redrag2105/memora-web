@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useThree } from "@react-three/fiber";
 import { BufferGeometry, CanvasTexture, Float32BufferAttribute, TextureLoader, type Texture } from "three";
 import { engravingPatchGrid, sampleEngravingPatch } from "@/lib/design-geometry/engraving-operations";
+import { measureEngravingArtwork } from "@/lib/design-geometry/engraving-artwork";
 import { effectiveEngravingDimensions } from "@/lib/design-geometry/placement-scale";
 import { reanchorPlacement, type RingSurface } from "@/lib/design-geometry/ring-surface";
 import type { SurfaceEngraving } from "@/lib/design-geometry/surface-placements";
@@ -35,29 +36,26 @@ function createPatch(surface: RingSurface, mark: SurfaceEngraving) {
 }
 
 function textMask(text: string, font?: string) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 384;
-  canvas.height = 96;
-  const context = canvas.getContext("2d");
-  if (!context) return;
+  const art = measureEngravingArtwork(text, font);
+  if (!art) return;
+  const { canvas, context, lines, fontSpec, x, y, lineAdvance } = art;
   context.fillStyle = "#000";
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = "#fff";
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.font = `600 63px ${font === "sans" ? "sans-serif" : "serif"}`;
-  context.fillText(text, canvas.width / 2, canvas.height / 2, canvas.width - 12);
+  context.textBaseline = "alphabetic";
+  context.font = fontSpec;
+  lines.forEach((line, index) => context.fillText(line, x, y + index * lineAdvance));
   return new CanvasTexture(canvas);
 }
 
-export function SurfaceEngravingPreview({ surface, mark, selected, ghost, onSelect }: {
-  surface: RingSurface; mark: SurfaceEngraving; selected?: boolean; ghost?: boolean; onSelect?: (id: string) => void;
+export function SurfaceEngravingPreview({ surface, mark, text, selected, ghost, onSelect }: {
+  surface: RingSurface; mark: SurfaceEngraving; text?: string; selected?: boolean; ghost?: boolean; onSelect?: (id: string) => void;
 }) {
   const invalidate = useThree(({ invalidate }) => invalidate);
   const geometry = useMemo(() => createPatch(surface, mark), [surface, mark]);
   const [art, setArt] = useState<{ key: string; texture: Texture }>();
-  const { service, previewText, fontId, artwork } = mark;
-  const key = JSON.stringify([service, previewText, fontId, artwork.kind]);
+  const { service, fontId, artwork } = mark;
+  const key = JSON.stringify([service, text, fontId, artwork.kind]);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   useEffect(() => {
     if (artwork.kind !== "sample") return;
@@ -71,16 +69,16 @@ export function SurfaceEngravingPreview({ surface, mark, selected, ghost, onSele
     };
     if (service === "TEXT") {
       const frame = requestAnimationFrame(() => {
-        const mask = previewText && textMask(previewText, fontId);
+        const mask = text && textMask(text, fontId);
         if (mask) show(mask);
       });
       return () => { active = false; cancelAnimationFrame(frame); texture?.dispose(); };
     }
     const img = new TextureLoader().load(service === "FINGERPRINT" ? "/fingerprint/fingerprint_alpha.png" : "/soundwave/soundwave_alpha.png", show);
     return () => { active = false; img.dispose(); };
-  }, [key, service, previewText, fontId, artwork.kind, invalidate]);
+  }, [key, service, text, fontId, artwork.kind, invalidate]);
   if (!geometry || art?.key !== key) return null;
-  return <mesh geometry={geometry} renderOrder={2} onClick={onSelect && ((event) => {
+  return <mesh geometry={geometry} renderOrder={2} userData={ghost ? undefined : { surfacePlacementId: mark.id }} onClick={onSelect && ((event) => {
     if (event.delta > 5) return;
     event.stopPropagation();
     onSelect(mark.id);

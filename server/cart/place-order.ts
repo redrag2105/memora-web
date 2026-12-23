@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { multiRingCheckoutEnabled } from "./multi-ring-capability.ts";
+import { multiRingCheckoutUnavailable, orderSelectionLimit, orderSourceCapabilityIssue } from "../../lib/catalog/order-selection.ts";
 import { cartCheckoutCommand, cartOrderReceipt, checkoutSourcePlan, sharedCheckoutPackage } from "../../lib/catalog/cart-order.ts";
 import { checkoutValidationResponse, readActiveCart } from "../../lib/catalog/account-cart.ts";
 import { readCartCheckoutQuote } from "../../lib/catalog/cart-checkout-quote.ts";
@@ -19,9 +21,9 @@ import { collectionAccessFailure, readCollectionGatewayReason } from "../account
 import { customerIdentityRequired } from "../../lib/account-orders.ts";
 
 const upstreamReceipt = z.object({ statusCode: z.literal(201), data: cartOrderReceipt.extend({
-  itemsCount: z.int().min(1).max(2), sourcePlanMode: z.union([z.literal("N/A"), checkoutSourcePlan]), currency: z.literal("VND"),
+  itemsCount: z.int().min(1).max(orderSelectionLimit), sourcePlanMode: z.union([z.literal("N/A"), checkoutSourcePlan]), currency: z.literal("VND"),
   totalAmount: z.int().nonnegative().optional(),
-  items: z.array(z.object({ sourceRingDesignDraftId: z.uuidv4(), personalizationPackage: publicRingPackageSchema })).min(1).max(2),
+  items: z.array(z.object({ sourceRingDesignDraftId: z.uuidv4(), personalizationPackage: publicRingPackageSchema })).min(1).max(orderSelectionLimit),
 }) });
 const orderFailure = (status: number, code: string, error: string) => json({ code, error }, status);
 const uncertain = () => orderFailure(502, "uncertain",
@@ -93,7 +95,7 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
   if (url.search || request.headers.get("Origin") !== (config.origin ?? url.origin)) {
     return orderFailure(403, "unverified", "This checkout request could not be verified.");
   }
-  const command = cartCheckoutCommand.safeParse(await readGuestOrdersBody(request, 4096)).data;
+  const command = cartCheckoutCommand.safeParse(await readGuestOrdersBody(request, 16_384)).data;
   if (!command) return orderFailure(400, "invalid", "Check the recipient and fulfillment details.");
   const cookies = request.headers.get("Cookie");
   let actorToken: string;
@@ -123,6 +125,9 @@ export async function placeCartOrder(request: Request, scope: "guest" | "account
   const review = readCheckoutReview(command.checkoutTicket, { scope, token: actorToken }, config.secret);
   if (!review) return orderFailure(409, "review-expired", "Your checkout review no longer matches this session. Check Orders before reviewing your cart again.");
   const packages = review.expectedDrafts.map(({ personalizationPackage }) => personalizationPackage);
+  const sourceIssue = orderSourceCapabilityIssue(packages);
+  if (sourceIssue) return orderFailure(422, "source-capability", sourceIssue);
+  if (packages.length > 2 && !multiRingCheckoutEnabled()) return orderFailure(422, "multi-ring-unavailable", multiRingCheckoutUnavailable);
   const personalized = packages.some((kind) => kind !== "NONE");
   if (personalized && scope !== "account") {
     return orderFailure(403, "guest-personalization", "Guest ordering for this personalization is currently unavailable.");

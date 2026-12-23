@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { orderSelectionLimit } from "./catalog/order-selection.ts";
 import { describeCartDesign, designPreviewSchema } from "./catalog/design-thumbnail.ts";
 import { editablePlacementStatus } from "./account-ring-constraints.ts";
 import { accountQuoteSummarySchema } from "./account-order-quote.ts";
@@ -41,7 +42,7 @@ const upstreamCancellationStatus = orderCancellationStatusSchema.extend({
 });
 const packageType = z.enum(["NONE", "FINGERPRINT", "SOUNDWAVE"]);
 const ringSchema = z.object({
-  id: z.uuid(), itemNo: z.int().min(1).max(2), templateName: label,
+  id: z.uuid(), itemNo: z.int().min(1).max(orderSelectionLimit), templateName: label,
   personalizationPackage: packageType.optional().catch(undefined),
 });
 const ringVersionReferenceSchema = ringSchema.extend({
@@ -84,7 +85,7 @@ export const orderListLimit = 12;
 export const orderDesignPhase = "DESIGN_IN_PROGRESS";
 export const orderDesignSnapshotSchema = z.object({
   id: z.uuid(), status: reference, issuedP2QuoteId: z.uuid().optional(),
-  rings: z.array(ringSnapshot).max(2),
+  rings: z.array(ringSnapshot).max(orderSelectionLimit),
 });
 export const orderDesignSnapshotsSchema = z.array(orderDesignSnapshotSchema).max(orderListLimit);
 export type OrderDesignSnapshot = z.infer<typeof orderDesignSnapshotSchema>;
@@ -207,7 +208,7 @@ const replacementCertificate = z.object({ previous: certificate, replacement: ce
 export const ringReplacementCertificatesSchema = section(z.array(replacementCertificate));
 export const accountRingHistorySchema = z.object({
   order: orderDetailSchema, ring: ringSchema,
-  siblings: z.array(ringSchema).max(2).optional(),
+  siblings: z.array(ringSchema).max(orderSelectionLimit).optional(),
   versions: z.array(ringVersionSchema.extend({
     isCurrent: z.boolean(), canCheckSoundwave: z.literal(true).optional(), canRecoverSoundwave: z.literal(true).optional(),
     draft: ringDraftFields.optional(),
@@ -225,7 +226,7 @@ export const accountOrderViewSchema = z.object({
   cancellation: orderCancellationStatusSchema.optional(),
   rings: z.array(ringDisplay.extend({
     personalizationPackage: packageType.optional(), memoryEnabled: z.boolean().optional(), review: ringReviewSchema.optional(),
-  })).max(2),
+  })).max(orderSelectionLimit),
   storeHandoverStatusAvailable: z.boolean(),
   quotes: section(z.array(accountQuoteSummarySchema)),
   confirmations: section(z.array(confirmationSchema)),
@@ -278,7 +279,7 @@ function envelope<T extends z.ZodType>(data: T) {
 const listResponse = envelope(z.array(orderSummarySchema).max(orderListLimit))
   .extend({ meta: paginationSchema });
 const accountDetailResponse = envelope(orderDetailSchema.extend({ nextPayment: z.unknown(), cancellationRequest: z.unknown() }));
-const orderRingResponse = envelope(z.object({ items: z.array(ringVersionReferenceSchema).min(1).max(2) }));
+const orderRingResponse = envelope(z.object({ items: z.array(ringVersionReferenceSchema).min(1).max(orderSelectionLimit) }));
 const ringVersionsResponse = envelope(z.object({
   orderId: z.uuid(), ringItemId: z.uuid(),
   designEdit: designEditSchema.optional().catch(undefined),

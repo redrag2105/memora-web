@@ -1,6 +1,6 @@
 "use client";
 
-import { exactCheckoutDraftIds, readStudioSelection } from "@/lib/catalog/studio-retail";
+import { exactCheckoutDraftIds, readCartSelection } from "@/lib/catalog/studio-retail";
 import { loadGuestCart } from "@/lib/catalog/guest-cart-client";
 import { canResumeGuestCheckout, clearGuestCheckout } from "@/lib/catalog/guest-checkout-return";
 import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/components/shop/designer/studio-cart-add";
@@ -8,7 +8,7 @@ import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/comp
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { accountClient, AccountRequestError, accountSessionChanged, getAccountSessionChannel, recoverCheckoutAccountSession, withAccountSessionLock, withCurrentAccountSession } from "@/lib/account-client";
-import { allCartDraftIds, canSelectAccountRing, retainCartSelection, toggleCartSelection } from "@/lib/catalog/cart-selection";
+import { canSelectAccountRing, retainCartSelection, toggleCartSelection } from "@/lib/catalog/cart-selection";
 import { CartRemovalScopeChanged, cartRemovalMessage, removeCartSelection } from "@/lib/catalog/cart-removal";
 import {
   accountCartDuplicateInput, accountCartDuplicateResult, accountCartRemoveInput, accountCartRemoveResult,
@@ -192,9 +192,14 @@ export function useAccountCart(checkoutOnly = false) {
         if (checkoutOnly || chooseStudioRings.current && !resetSession) {
           chooseStudioRings.current = false;
           const purchase = readStudioCheckout();
-          setSelected(purchase && !purchase.error
+          const requested = new URLSearchParams(window.location.search).getAll("ring");
+          const restored = purchase && !purchase.error
             ? purchase.draftIds.filter((id) => eligible.some(({ draftId }) => draftId === id))
-            : readStudioSelection(eligible));
+            : readCartSelection(checkoutOnly ? eligible : account.cart.items.filter(canSelectAccountRing));
+          setSelected(restored);
+          if (!checkoutOnly && !purchase && restored.length !== requested.length) {
+            setFeedback({ message: "Some rings from your previous selection aren’t available in this account cart. Review the selection before checkout." });
+          }
         } else {
           const sameCart = lastReady.current?.account.cart.id === account.cart.id;
           setSelected((previous) => sameCart ? retainCartSelection(previous, account.cart.items.filter(canSelectAccountRing)) : []);
@@ -258,7 +263,6 @@ export function useAccountCart(checkoutOnly = false) {
     const controller = new AbortController();
     current.current = controller;
     const { signal } = controller;
-    const existingDrafts = new Set(state.account.cart.items.map(({ draftId }) => draftId));
     setClaiming(true);
     setFeedback(null);
     setReview(null);
@@ -268,14 +272,12 @@ export function useAccountCart(checkoutOnly = false) {
       const result = await withAccountSessionLock(() => claimReviewedGuestCart(claimKey, revision, signal));
       if (signal.aborted) return;
       setState({ ...state, account: result, guest: result.guest });
-      const selectedGuestDrafts = readStudioSelection(result.cart.items.filter(({ draftId }) => !existingDrafts.has(draftId)));
-      setSelected((previous) => retainCartSelection(
-        [...previous, ...selectedGuestDrafts], result.cart.items.filter(canSelectAccountRing),
-      ));
+      setSelected((previous) => retainCartSelection(previous, result.cart.items.filter(canSelectAccountRing)));
       const moved = result.moved ? `${result.moved} ${result.moved === 1 ? "ring was" : "rings were"} moved to your account cart.` : "No rings could be moved.";
       const repriced = result.repriced ? ` Updated estimates for ${result.repriced} ${result.repriced === 1 ? "ring" : "rings"}.` : "";
       const remaining = result.guest.items.length ? " The remaining rings are still in this guest cart." : "";
-      setFeedback({ message: moved + repriced + remaining });
+      if (result.moved) toast.success(moved + repriced + remaining);
+      else toast.info(moved + remaining);
     } catch (error) {
       if (signal.aborted) return;
       if (error instanceof CartRequestError && (error.code === "changed" || guestCartClaimConflict(error.code ?? ""))) {
@@ -377,14 +379,14 @@ export function useAccountCart(checkoutOnly = false) {
   function toggleSelection(draftId: string) {
     if (current.current || state.phase !== "ready" || reviewError?.refreshCart) return;
     const eligible = state.account.cart.items.filter(checkoutOnly ? (item) => Boolean(item.reviewKey) : canSelectAccountRing);
-    setSelected((previous) => toggleCartSelection(previous, draftId, eligible, checkoutOnly ? 2 : undefined));
+    setSelected((previous) => toggleCartSelection(previous, draftId, eligible));
     setReview(null);
     setReviewError(null);
   }
 
-  function selectAll() {
+  function selectAll(ids: readonly string[]) {
     if (!checkoutOnly && !current.current && state.phase === "ready") {
-      setSelected(allCartDraftIds(state.account.cart.items.filter(canSelectAccountRing)));
+      setSelected((previous) => retainCartSelection([...previous, ...ids], state.account.cart.items.filter(canSelectAccountRing)));
     }
   }
 

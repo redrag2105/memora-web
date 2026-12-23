@@ -3,7 +3,7 @@ import { atelierBriefSchema } from "./atelier-brief.ts";
 import { atelierCreativeSchema, atelierMessageLimit, atelierPreferencesSchema, hasCreativeWork, recoverLegacyCreative } from "./atelier-creative-state.ts";
 import { studioDraftLifetime } from "./studio-draft.ts";
 import { originalPreviewSchema } from "./original-design-preview.ts";
-import { shapeSessionSchema } from "./original-shape-session.ts";
+import { migrateOriginalEngravingText, shapeSessionSchema } from "./original-shape-session.ts";
 import { ownsSurfaceArtwork } from "../design-geometry/surface-placements.ts";
 
 export const originalDesignId = z.uuid();
@@ -34,8 +34,13 @@ const originalRecord = z.strictObject({
       ownsSurfaceArtwork(engravingPlacements, owner) &&
       engravingPlacements.every(({ service, artwork }) => service !== "FINGERPRINT" || artwork.kind === "sample"))));
 export type OriginalDesignDraft = z.infer<typeof originalDraft>;
+
+function recoverPrivateContent(draft: OriginalDesignDraft): OriginalDesignDraft {
+  return draft.shapeSession ? { ...draft, shapeSession: migrateOriginalEngravingText(draft.shapeSession) } : draft;
+}
+
 export function originalDraftSnapshotKey(draft?: OriginalDesignDraft) {
-  return draft ? JSON.stringify(originalDraft.parse(draft)) : "";
+  return draft ? JSON.stringify(originalDraft.parse(recoverPrivateContent(draft))) : "";
 }
 type OriginalDesignRecord = z.infer<typeof originalRecord>;
 const prefix = (owner: string) => `memora:studio-draft:${owner}:original:`;
@@ -64,11 +69,11 @@ export function readOriginalDesign(storage: Storage, owner: string, id: string, 
   try { data = JSON.parse(raw); } catch { return; }
   const result = originalRecord.safeParse(data).data;
   if (result?.owner !== owner || result.id !== id || result.updatedAt > now || now - result.updatedAt >= studioDraftLifetime) return;
-  return result;
+  return { ...result, draft: recoverPrivateContent(result.draft) };
 }
 
 export function saveOriginalDesign(storage: Storage, owner: string, id: string, draft: OriginalDesignDraft, now = Date.now()) {
-  const record = originalRecord.parse({ version: 1, origin: "CREATE_FROM_SCRATCH", id, owner, updatedAt: now, draft });
+  const record = originalRecord.parse({ version: 1, origin: "CREATE_FROM_SCRATCH", id, owner, updatedAt: now, draft: recoverPrivateContent(draft) });
   const key = prefix(owner) + id;
   if (hasOriginalDesignWork(draft)) storage.setItem(key, JSON.stringify(record));
   else storage.removeItem(key);

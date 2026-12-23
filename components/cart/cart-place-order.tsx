@@ -13,6 +13,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { cartCheckoutCommand, cartOrderReceipt, checkoutEmail, checkoutPriceReview, checkoutRecipient, type CheckoutNotice, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
 import { checkoutDepositEstimate, checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import { cartSelectionHref } from "@/lib/catalog/studio-retail";
 import { checkoutPreviewPricing, previewDeliveryForDistance, previewDeliveryLabel, type CheckoutPreviewPricing, type PreviewDelivery } from "@/lib/catalog/checkout-preview-pricing";
 import { useLunarCampaign } from "@/components/ui/lunar-campaign";
 import { FolioBillDialog } from "@/components/ui/folio-dialogs";
@@ -699,7 +700,8 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           {reviewedTotal !== undefined && <p role="status" className="text-sm font-medium">
             Updated total {formatVND(reviewedTotal)}
           </p>}
-          {updates?.updateDraftIds.map((draftId, index) => <Link key={draftId} className={recovery} href={`/design/edit/${draftId}?scope=${scope}`}>
+          {updates?.updateDraftIds.map((draftId, index) => <Link key={draftId} className={recovery}
+            href={`/design/edit/${draftId}?${new URLSearchParams({ scope, from: cartSelectionHref(items.map((item) => item.draftId)) })}`}>
             {updates.updateDraftIds.length === 1 ? "Edit ring" : `Edit affected ring ${index + 1}`}
           </Link>)}
           {signIn && signInHref && <Link href={signInHref} className={recovery}>Sign in again</Link>}

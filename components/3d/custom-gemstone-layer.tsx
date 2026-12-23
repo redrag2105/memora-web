@@ -20,8 +20,11 @@ type Props = {
   specificationPreview?: readonly CustomPlacement[];
   engravingPlacements?: readonly SurfaceEngraving[];
   visibleEngravings?: readonly SurfaceEngraving[];
+  engravingText?: (layout: string) => string | undefined;
   renderSurface?: RingSurface;
   engravingTool?: EngravingTool;
+  dragPlacement?: { id: string; engraving?: EngravingTool };
+  showDetails?: boolean;
   selectedEngravingId?: string;
   onEngravingSelect?: (id: string) => void;
   onEngravingCommit?: (plan: EngravingPlan) => void;
@@ -45,10 +48,11 @@ type Props = {
 };
 
 export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, generatedPreview, scale, sampleFlush, referenceDiameterMm, estimatedMm, protectedZones, prohibitedZones, sample, specificationPreview,
-  placementRecords = placements, engravingPlacements, visibleEngravings, renderSurface, engravingTool, selectedEngravingId, onEngravingSelect, onEngravingCommit, onEngravingHover,
-  onSurface, onCommit, onHover, selectedId, onSelect, enabled = true, metalColor = "#c9a878" }: Props) {
+  placementRecords = placements, engravingPlacements, visibleEngravings, engravingText, renderSurface, engravingTool, dragPlacement, selectedEngravingId, onEngravingSelect, onEngravingCommit, onEngravingHover,
+  onSurface, onCommit, onHover, selectedId, onSelect, showDetails = true, enabled = true, metalColor = "#c9a878" }: Props) {
   const { camera, gl, invalidate } = useThree();
   const surface = useRef<RingSurface>({ status: "unavailable", reason: "NO_BODY" });
+  const layer = useRef<Group>(null);
   const [seats] = useState(createFlushSeats);
   const [ghost, setGhost] = useState<{ key: string; items: CustomPlacement[] }>();
   const [markGhost, setMarkGhost] = useState<{ key: string; mark: SurfaceEngraving }>();
@@ -57,8 +61,8 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
   const revision = intent.revision;
   const ghostKey = JSON.stringify([enabled, revision, intent.stone, intent.setting, intent.moving, intent.snap, intent.symmetric,
     placements, placementRecords, engravingPlacements, engravingTool]);
-  const visibleGhost = enabled && ghost?.key === ghostKey ? ghost.items : specificationPreview;
-  const markPreview = enabled && engravingTool && markGhost?.key === ghostKey ? markGhost.mark : undefined;
+  const visibleGhost = (enabled || dragPlacement) && ghost?.key === ghostKey ? ghost.items : specificationPreview;
+  const markPreview = (engravingTool || dragPlacement?.engraving) && markGhost?.key === ghostKey ? markGhost.mark : undefined;
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => { setGhost(undefined); setMarkGhost(undefined); invalidate(); });
@@ -76,17 +80,18 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
   }, [model, revision, bodyNodes, generatedPreview, scale, sampleFlush, referenceDiameterMm, protectedZones, prohibitedZones, seats]);
 
   useLayoutEffect(() => {
-    const visible = [...placements, ...(visibleGhost ?? [])].filter((stone) => sameGeometry(revision, stone.revision));
+    const visible = showDetails ? [...placements, ...(visibleGhost ?? [])].filter((stone) => sameGeometry(revision, stone.revision)) : [];
     seats.update(model, surface.current, visible);
     invalidate();
-  }, [seats, model, placements, visibleGhost, revision, referenceDiameterMm, invalidate]);
+  }, [seats, model, placements, visibleGhost, revision, referenceDiameterMm, invalidate, showDetails]);
 
-  const interact = useEffectEvent((ray: Ray, commit: boolean, canonical = false) => {
-    if (!enabled) return;
+  const interact = useEffectEvent((ray: Ray, commit: boolean, canonical = false, dragging = false) => {
+    if (!(enabled || dragging && dragPlacement)) return;
     const current = surface.current;
     const hit = current.status === "ready" ? canonical ? current.cast(ray) : current.pick(ray) : undefined;
-    if (engravingTool) {
-      const plan = planEngraving(current, hit, engravingTool, placements, engravingPlacements ?? [], commit);
+    const markTool = dragging ? dragPlacement?.engraving : engravingTool;
+    if (markTool) {
+      const plan = planEngraving(current, hit, markTool, placements, engravingPlacements ?? [], commit);
       if (commit) { setMarkGhost(undefined); onEngravingCommit?.(plan); }
       else {
         setMarkGhost(plan.status === "preview" ? { key: ghostKey, mark: plan.additions[0] } : undefined);
@@ -95,7 +100,8 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
       invalidate();
       return;
     }
-    const plan = planPlacement(current, hit, intent, placements, commit, placementRecords, engravingPlacements);
+    const plan = planPlacement(current, hit, dragging ? { ...intent, moving: dragPlacement?.id, symmetric: false } : intent,
+      placements, commit, placementRecords, engravingPlacements);
     if (commit) { setGhost(undefined); onCommit(plan); }
     else {
       setGhost(plan.status === "preview" ? { key: ghostKey, items: plan.additions } : undefined);
@@ -111,6 +117,7 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
   }, [enabled, sample]);
 
   const cameraCanvas = gl.domElement;
+  const dragId = dragPlacement?.id;
   useFrame(() => {
     if (process.env.NODE_ENV === "development") {
       cameraCanvas.setAttribute("data-geometry-camera", [...camera.position.toArray(), ...camera.quaternion.toArray()].map((value) => value.toFixed(5)).join(","));
@@ -119,12 +126,13 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
     }
   });
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled && !dragId) return;
     const ray = new Raycaster();
     const ndc = new Vector2();
     const threshold = 6;
     const pointers = new Set<number>();
     let press: { id: number; x: number; y: number } | undefined;
+    let drag: { id: number; x: number; y: number; moved: boolean } | undefined;
     let pending = 0;
     const clear = () => {
       cancelAnimationFrame(pending);
@@ -133,65 +141,115 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
       clearHover();
       invalidate();
     };
-    const project = (x: number, y: number, commit: boolean) => {
+    const aim = (x: number, y: number) => {
       const box = cameraCanvas.getBoundingClientRect();
       const u = (x - box.left) / box.width, v = (y - box.top) / box.height;
       if (u < 0 || u > 1 || v < 0 || v > 1 || !Number.isFinite(u + v)) return;
       camera.updateMatrixWorld();
       ray.setFromCamera(ndc.set(u * 2 - 1, 1 - v * 2), camera);
-      interact(ray.ray, commit);
+      return true;
+    };
+    const project = (x: number, y: number, commit: boolean, dragging = false) => {
+      if (aim(x, y)) interact(ray.ray, commit, false, dragging);
+      else clear();
     };
     const down = (event: PointerEvent) => {
       if (event.button !== 0) return;
+      if (!enabled) {
+        if (drag || !dragId || event.pointerType === "touch" || !layer.current || !aim(event.clientX, event.clientY)) return;
+        const selected = ray.intersectObject(layer.current, true).find(({ object }) =>
+          object.userData.surfacePlacementId === dragId || object.parent?.userData.surfacePlacementId === dragId);
+        const body = ray.intersectObject(model, true)[0];
+        if (!selected || body && selected.distance > body.distance + .009) return;
+        event.stopImmediatePropagation();
+        cameraCanvas.setPointerCapture(event.pointerId);
+        drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+        return;
+      }
       pointers.add(event.pointerId);
       press = pointers.size === 1 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined;
       clear();
     };
     const move = (event: PointerEvent) => {
       const { clientX: x, clientY: y } = event;
+      if (!enabled) {
+        if (drag?.id !== event.pointerId) return;
+        event.stopImmediatePropagation();
+        if (!drag.moved && Math.hypot(x - drag.x, y - drag.y) <= threshold) return;
+        drag.moved = true;
+        cancelAnimationFrame(pending);
+        pending = requestAnimationFrame(() => project(x, y, false, true));
+        return;
+      }
       if (press && Math.hypot(x - press.x, y - press.y) > threshold) press = undefined;
       if (pointers.size || event.buttons || event.pointerType === "touch") return;
       cancelAnimationFrame(pending);
       pending = requestAnimationFrame(() => project(x, y, false));
     };
     const end = (event: PointerEvent) => {
+      if (!enabled) {
+        if (drag?.id !== event.pointerId) return;
+        const moved = drag.moved;
+        drag = undefined;
+        event.stopImmediatePropagation();
+        clear();
+        if (moved && event.type === "pointerup") project(event.clientX, event.clientY, true, true);
+        return;
+      }
       pointers.delete(event.pointerId);
+      if (event.type !== "pointerup") {
+        if (press?.id === event.pointerId) press = undefined;
+        clear();
+        return;
+      }
       if (press?.id !== event.pointerId) return;
       const distance = Math.hypot(event.clientX - press.x, event.clientY - press.y);
       press = undefined;
-      if (event.type === "pointerup" && distance <= threshold) project(event.clientX, event.clientY, true);
+      if (distance <= threshold) project(event.clientX, event.clientY, true);
     };
-    cameraCanvas.addEventListener("pointerdown", down);
+    const cancelDrag = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !drag) return;
+      const { id } = drag;
+      drag = undefined;
+      if (cameraCanvas.hasPointerCapture(id)) cameraCanvas.releasePointerCapture(id);
+      clear();
+      event.preventDefault();
+    };
+    cameraCanvas.addEventListener("pointerdown", down, true);
     cameraCanvas.addEventListener("pointermove", move);
     cameraCanvas.addEventListener("pointerup", end);
     cameraCanvas.addEventListener("pointercancel", end);
     cameraCanvas.addEventListener("lostpointercapture", end);
     cameraCanvas.addEventListener("pointerleave", clear);
     cameraCanvas.addEventListener("wheel", clear, { passive: true });
+    window.addEventListener("keydown", cancelDrag);
     return () => {
       cameraCanvas.removeAttribute("data-geometry-camera");
       cameraCanvas.removeAttribute("data-geometry-gpu");
       cameraCanvas.removeAttribute("data-geometry-ghost");
       cancelAnimationFrame(pending);
-      cameraCanvas.removeEventListener("pointerdown", down);
+      cameraCanvas.removeEventListener("pointerdown", down, true);
       cameraCanvas.removeEventListener("pointermove", move);
       cameraCanvas.removeEventListener("pointerup", end);
       cameraCanvas.removeEventListener("pointercancel", end);
       cameraCanvas.removeEventListener("lostpointercapture", end);
       cameraCanvas.removeEventListener("pointerleave", clear);
       cameraCanvas.removeEventListener("wheel", clear);
+      window.removeEventListener("keydown", cancelDrag);
+      if (drag && cameraCanvas.hasPointerCapture(drag.id)) cameraCanvas.releasePointerCapture(drag.id);
     };
-  }, [cameraCanvas, camera, enabled, invalidate]);
+  }, [cameraCanvas, camera, enabled, dragId, model, invalidate]);
 
   const mm = generatedPreview ? undefined : scaleForRevision(scale, revision)?.mmPerModelUnit;
-  return <group>
+  return <group ref={layer} visible={showDetails}>
     <PlacedGemstones placements={placements.filter((placement) => sameGeometry(placement.revision, revision))} mm={mm} estimatedMm={estimatedMm} showFlush={sampleFlush}
       metalColor={metalColor} selectedId={selectedId} onSelect={enabled ? undefined : onSelect} />
     {visibleGhost?.map((placement) => <GemPreview key={`preview-${placement.id}`} placement={placement} mm={mm} estimatedMm={estimatedMm} showFlush={sampleFlush} metalColor={metalColor} ghost
       hoverTone={enabled ? placement.warnings.length ? "#e3a850" : "#4fbf8a" : undefined} />)}
     {renderSurface && visibleEngravings?.map((mark) => <SurfaceEngravingPreview key={mark.id} surface={renderSurface} mark={mark}
-      selected={mark.id === selectedEngravingId} onSelect={enabled ? undefined : onEngravingSelect} />)}
-    {renderSurface && markPreview && <SurfaceEngravingPreview key="engraving-ghost" surface={renderSurface} mark={markPreview} ghost />}
+      text={engravingText?.(mark.layoutRevision)} selected={mark.id === selectedEngravingId} onSelect={enabled ? undefined : onEngravingSelect} />)}
+    {renderSurface && markPreview && <SurfaceEngravingPreview key="engraving-ghost" surface={renderSurface} mark={markPreview}
+      text={engravingText?.(markPreview.layoutRevision)} ghost />}
   </group>;
 }
 
@@ -211,6 +269,7 @@ function GemPreview({ placement, mm, estimatedMm, showFlush, ghost, hoverTone, m
   const { width, length, depth } = dim;
   const angular = placement.stone.cut === "square";
   return <group position={placement.anchor.point} quaternion={placement.anchor.orientation}
+    userData={ghost ? undefined : { surfacePlacementId: placement.id }}
     onClick={onSelect && ((event) => {
       if (event.delta > 5) return;
       event.stopPropagation();

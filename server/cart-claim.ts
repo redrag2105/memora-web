@@ -19,6 +19,8 @@ import { issueCheckoutReview } from "./cart/checkout-review.ts";
 import { readCheckoutNotice } from "./cart/checkout-notice.ts";
 import { isGuestCartEnabled } from "./guest/config.ts";
 import { readGuestOrdersBody } from "./guest/orders-http.ts";
+import { multiRingCheckoutUnavailable, orderSourceCapabilityIssue } from "../lib/catalog/order-selection.ts";
+import { multiRingCheckoutEnabled } from "./cart/multi-ring-capability.ts";
 import { readGuestSession } from "./guest/session.ts";
 
 const unavailable = "The account cart is temporarily unavailable.";
@@ -316,8 +318,8 @@ export async function reviewAccountCart(request: Request, readNotice = readCheck
   if (!writeVerified(request, config)) return error(403, "unverified", "This cart request could not be verified.");
   const session = getSession(request, config);
   if (!session) return error(401, "account-session", sessionMessage);
-  const input = accountCartReviewInput.safeParse(await readGuestOrdersBody(request, 768));
-  if (!input.success) return error(400, "invalid-selection", "Select one or two eligible rings from your account cart.");
+  const input = accountCartReviewInput.safeParse(await readGuestOrdersBody(request, 8192));
+  if (!input.success) return error(400, "invalid-selection", "Select eligible rings from your account cart.");
   const send = upstream(request, config);
   const credentials = { bearer: session.accessToken };
   const readCart = async () => readActiveCart(await send(credentials));
@@ -331,6 +333,9 @@ export async function reviewAccountCart(request: Request, readNotice = readCheck
   try {
     const selected = matchSelection(await readCart());
     if (selected.length !== input.data.selected.length) return changed();
+    const sourceIssue = orderSourceCapabilityIssue(selected.map(({ personalizationPackage }) => personalizationPackage));
+    if (sourceIssue) return error(422, "source-capability", sourceIssue);
+    if (selected.length > 2 && !multiRingCheckoutEnabled()) return error(422, "multi-ring-unavailable", multiRingCheckoutUnavailable);
     if (session.accessExpiresAt <= Date.now()) return error(401, "account-session", sessionMessage);
     const checked = await send(credentials, { selectedDraftIds: selected.map(({ draftId }) => draftId) });
     if (input.data.preview) {

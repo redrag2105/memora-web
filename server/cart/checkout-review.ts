@@ -1,5 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { orderSelectionLimit, orderSourceCapabilityIssue } from "../../lib/catalog/order-selection.ts";
 import { checkoutTicket } from "../../lib/catalog/cart-order.ts";
 import type { CartCheckoutQuote } from "../../lib/catalog/cart-checkout-quote.ts";
 import { publicRingPackageSchema, type PublicRingPackage } from "../../lib/catalog/public-catalog.ts";
@@ -9,7 +10,8 @@ const draft = z.object({
   personalizationPackage: publicRingPackageSchema.default("NONE"),
 });
 const reviewRecord = z.strictObject({
-  requestId: z.uuidv4(), expectedDrafts: z.array(draft).min(1).max(2),
+  requestId: z.uuidv4(), expectedDrafts: z.array(draft).min(1).max(orderSelectionLimit)
+    .refine((drafts) => new Set(drafts.map(({ draftId }) => draftId.toLowerCase())).size === drafts.length),
   expectedTotal: z.int().positive().max(100_000_000_000), expiresAt: z.int().positive(),
   noticeVersion: z.string().min(1).max(50).optional(),
 }).refine(({ expectedDrafts, noticeVersion }) =>
@@ -29,7 +31,8 @@ export function issueCheckoutReview(quote: CartCheckoutQuote | undefined,
   items: { draftId: string; updatedAt?: string; personalizationPackage?: PublicRingPackage }[],
   actor: Actor, secret: Buffer, now = Date.now(), notice?: { version: string }) {
   const personalized = items.some(({ personalizationPackage }) => personalizationPackage && personalizationPackage !== "NONE");
-  if (!quote || quote.autoFinalQuoteEligible === personalized || (personalized && actor.scope !== "account") ||
+  if (!quote || orderSourceCapabilityIssue(items.map(({ personalizationPackage }) => personalizationPackage ?? "NONE")) ||
+      quote.autoFinalQuoteEligible === personalized || (personalized && actor.scope !== "account") ||
       quote.rings.length !== items.length ||
       new Set(items.map((item) => item.draftId)).size !== items.length ||
       !items.every((item) => quote.rings.some(({ draftId }) => draftId === item.draftId))) return;

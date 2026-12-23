@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { orderSelectionLimit } from "./order-selection.ts";
 import { cartCheckoutQuote, readCartCheckoutQuote } from "./cart-checkout-quote.ts";
 import { checkoutTicket } from "./cart-order.ts";
 import { retailCarePlanCode, retailCarePlanQuote } from "./retail-care-plan.ts";
@@ -80,8 +81,8 @@ const guestCartReviewSchema = z.strictObject({
   action: z.literal("review"),
   preview: z.literal(true).optional(),
   cartId: z.uuid(),
-  selected: z.array(guestCartReviewSelectionSchema).min(1).max(2)
-    .refine((items) => new Set(items.map(({ draftId }) => draftId)).size === items.length),
+  selected: z.array(guestCartReviewSelectionSchema).min(1).max(orderSelectionLimit)
+    .refine((items) => new Set(items.map(({ draftId }) => draftId.toLowerCase())).size === items.length),
 });
 const guestCartAbandonSchema = z.strictObject({ action: z.literal("abandon"), cartId: z.uuid() });
 export const guestCartPostSchema = z.union([
@@ -157,13 +158,13 @@ const reviewResponse = z.object({
     isValid: z.boolean().default(false),
     totalEstimatedPrice: money.default(0),
     currency,
-    issues: z.array(reviewIssue).default([]),
+    issues: z.array(reviewIssue).max(orderSelectionLimit).default([]),
   }),
 });
 export const guestCartReviewResultSchema = z.discriminatedUnion("isValid", [
   z.object({ isValid: z.literal(true), totalEstimatedPrice: money.positive(), currency, checkoutQuote: cartCheckoutQuote.optional(),
     checkoutTicket: checkoutTicket.optional(), checkoutBlock: z.literal("guest-personalization").optional() }),
-  z.object({ isValid: z.literal(false), totalEstimatedPrice: money.positive().optional(), issues: z.array(reviewIssue).min(1) }),
+  z.object({ isValid: z.literal(false), totalEstimatedPrice: money.positive().optional(), issues: z.array(reviewIssue).min(1).max(orderSelectionLimit) }),
 ]);
 
 export const guestCartReceiptSchema = z.object({ draftId, estimatedPrice: money.positive().optional() });

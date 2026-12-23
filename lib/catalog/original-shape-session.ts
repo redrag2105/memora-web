@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { customPlacementSchema, placementLimit } from "../design-geometry/custom-placement.ts";
 import { geometryFixtures } from "../design-geometry/fixture-models.ts";
-import { matchesSurfacePlacements, surfaceEngravingList } from "../design-geometry/surface-placements.ts";
+import { matchesSurfacePlacements, surfaceChoicesSchema, surfaceEngravingList } from "../design-geometry/surface-placements.ts";
 import { signatureBindingSchema } from "./mf01-configuration.ts";
 import { publicCatalogMaterialCodeSchema } from "./public-catalog.ts";
 import { artisanFinish, artisanMaterial, artisanMaterialLook } from "./artisan-options.ts";
@@ -60,13 +60,10 @@ const configuration = z.strictObject({
   materialCompatibility: z.literal("pending").optional(),
   size: z.string().max(12).optional(),
   sizeReference: z.strictObject({ system: z.literal("MEMORA_VN"), chart: z.literal("memora-vn-v1") }).optional(),
-  engraving: z.enum(["NONE", "TEXT", "FINGERPRINT", "SOUNDWAVE"]).optional(),
-  personalization: z.array(z.enum(originalEngravingServices)).max(3).refine((items) => new Set(items).size === items.length).optional(),
-  soundwaveSourcePlan: z.literal("after-deposit").optional(),
-  gemstoneChoice: z.literal("none").optional(),
-  settingPreference: z.literal("flush").optional(),
+  ...surfaceChoicesSchema.shape,
   placements: z.array(customPlacementSchema).max(placementLimit),
   engravingPlacements: surfaceEngravingList.optional(),
+  privateEngravingText: z.record(signatureBindingSchema, z.string().max(160)).optional(),
   technicalReview: z.enum(["technical-review-required", "needs-revalidation"]).optional(),
 });
 export const shapeSessionSchema = z.strictObject({
@@ -120,6 +117,28 @@ export function originalMaterialAppearance(config: ShapeConfiguration) {
 export function activeOriginalEngravingPlacements(config: ShapeConfiguration) {
   const selected = selectedOriginalEngravings(config);
   return config.engravingPlacements?.filter(({ service }) => selected?.includes(service)) ?? [];
+}
+
+export function originalEngravingText(config: ShapeConfiguration, layout: string) {
+  const text = config.privateEngravingText;
+  return text && Object.hasOwn(text, layout) ? text[layout] : undefined;
+}
+
+export function migrateOriginalEngravingText(session: ShapeSession): ShapeSession {
+  let changed = false;
+  const configurations = Object.fromEntries(Object.entries(session.configurations).map(([id, config]) => {
+    if (!config.engravingPlacements?.some(({ previewText }) => previewText !== undefined)) return [id, config];
+    changed = true;
+    const privateEngravingText = { ...config.privateEngravingText };
+    const engravingPlacements = config.engravingPlacements.map(({ previewText, ...mark }) => {
+      if (previewText !== undefined && !Object.hasOwn(privateEngravingText, mark.layoutRevision)) {
+        Object.defineProperty(privateEngravingText, mark.layoutRevision, { value: previewText, enumerable: true });
+      }
+      return mark;
+    });
+    return [id, { ...config, engravingPlacements, privateEngravingText }];
+  }));
+  return changed ? { ...session, configurations } : session;
 }
 
 function effectiveConfiguration(config: ShapeConfiguration) {
@@ -185,7 +204,8 @@ export function selectOriginalShape(session: ShapeSession, revisionId: string): 
         engraving: previous.engraving, personalization: previous.personalization,
         ...(previous.soundwaveSourcePlan && { soundwaveSourcePlan: previous.soundwaveSourcePlan }),
         ...(previous.gemstoneChoice && { gemstoneChoice: previous.gemstoneChoice }),
-        ...(previous.settingPreference && { settingPreference: previous.settingPreference }) },
+        ...(previous.settingPreference && { settingPreference: previous.settingPreference }),
+        ...(previous.gemstonePreference && { gemstonePreference: previous.gemstonePreference }) },
     },
   };
 }

@@ -4,6 +4,8 @@ M0 · 2026-12-20 · Web `dev` audited at `fae8f857a67485e29fffaf170bcbe4eea6f7bc
 
 ## Authority and applicability
 
+C1 amends Cart and Order cardinality. An order may contain all eligible drafts in the customer’s intended selection, subject to bounded transport and verified backend support. Studio draft limits and approved Fingerprint and SoundWave source rules continue to apply independently. Orders beyond the existing pair require a verified multi-ring source contract before personalization is offered.
+
 | Label | Meaning |
 |---|---|
 | `APPROVED_TARGET` | Product direction authorized in the M0 brief, the 20 December MF01 tree or Roadmap V3. A target is a requirement for its authorized phase. |

@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   const config = guestOrdersRequest(request);
   if (!config) return json({ error: "Guest orders are unavailable." }, 404);
   if (!config.sameOrigin || config.url.search) return json({ error: "This request could not be verified." }, 403);
-  const command = input.safeParse(await readGuestOrdersBody(request, 2048)).data;
+  const command = input.safeParse(await readGuestOrdersBody(request, 12_288)).data;
   if (!command) return json({ error: "Enter a valid email or six-digit code." }, 400);
   const confirming = command.action === "confirm";
   const { session } = config;

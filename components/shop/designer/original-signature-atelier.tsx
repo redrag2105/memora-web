@@ -7,6 +7,7 @@ import { demoFonts, demoTextCount, demoTextLimit, serviceNames, validateDemoText
 import { originalEngravingServices } from "@/lib/catalog/original-shape-session";
 import type { EngravingService } from "@/lib/catalog/mf01-configuration";
 import type { EngravingTool } from "@/lib/design-geometry/engraving-operations";
+import { measureEngravingArtwork } from "@/lib/design-geometry/engraving-artwork";
 import type { SurfaceEngraving } from "@/lib/design-geometry/surface-placements";
 import { studioSelection } from "./editorial/studio-controls";
 import styles from "./ivory-creation.module.css";
@@ -18,36 +19,43 @@ const samples = {
 } as const;
 
 export const signatureSides = { outer: "Outer band", inner: "Inner band", side: "Side edge" } as const;
+const previewWidth = { version: "atelier-samples-v1", minimum: 1, maximum: 5, step: .1 } as const;
 export type SignatureEditor = { service: EngravingService; side: SurfaceEngraving["side"]; width: number;
-  font: keyof typeof demoFonts; text: string; layout: string; moving?: string };
+  font: keyof typeof demoFonts; text: string; layout: string; moving?: string; recordingLater: boolean };
 
-export function newSignatureEditor(service: EngravingService, outsideOnly: boolean, mark?: SurfaceEngraving): SignatureEditor {
+export function newSignatureEditor(service: EngravingService, outsideOnly: boolean, mark?: SurfaceEngraving,
+  text = "", recordingLater = false): SignatureEditor {
   return { service, side: mark?.side ?? (service === "TEXT" && !outsideOnly ? "inner" : "outer"),
-    width: mark?.requestedWidthMm ?? 2.5, font: mark?.fontId === "sans" ? "sans" : "serif", text: mark?.previewText ?? "",
-    layout: crypto.randomUUID(), moving: mark?.id };
+    width: mark?.requestedWidthMm ?? (mark?.dimensions.unit === "normalized" ? mark.dimensions.width * 36 : 2.5),
+    font: mark?.fontId === "sans" ? "sans" : "serif", text, layout: crypto.randomUUID(), moving: mark?.id, recordingLater };
 }
 
 function signatureTextResult(editor: SignatureEditor) {
-  return validateDemoText({ service: "TEXT", zone: editor.side === "inner" ? "inside" : "shoulder",
-    font: editor.font, text: editor.text, prepared: false });
+  const lines = editor.text.split("\n");
+  if (lines.length > 2 || lines.some((line) => lines.length > 1 && !line.trim())) return "invalid-glyph";
+  const zone = editor.side === "inner" ? "inside" : "shoulder";
+  return validateDemoText({ service: "TEXT", zone, font: editor.font, text: lines.join(" "), prepared: false }).state;
 }
 
 export function signatureSpecification(editor: SignatureEditor, hasScale: boolean): EngravingTool["engraving"] | undefined {
   const isText = editor.service === "TEXT";
-  if (isText && signatureTextResult(editor).state !== "valid") return;
+  if (isText && signatureTextResult(editor) !== "valid") return;
   const width = editor.width / 36;
+  const textArt = isText ? measureEngravingArtwork(editor.text, editor.font) : undefined;
+  if (isText && !textArt) return;
+  const aspect = textArt ? textArt.canvas.height / textArt.canvas.width : editor.service === "FINGERPRINT" ? 1 : .25;
   return { service: editor.service, side: editor.side, zoneId: editor.side, layoutRevision: editor.layout,
     fontId: isText ? editor.font : undefined,
-    artwork: { kind: "sample", ref: editor.service.toLowerCase(), version: "atelier-samples-v1" },
-    previewText: isText ? editor.text.normalize("NFC") : undefined, requestedWidthMm: hasScale ? editor.width : undefined,
-    dimensions: { unit: "normalized", width, length: width * (editor.service === "FINGERPRINT" ? .78 : .27), depth: .009 } };
+    artwork: { kind: "sample", ref: editor.service.toLowerCase(), version: previewWidth.version },
+    requestedWidthMm: hasScale ? editor.width : undefined,
+    dimensions: { unit: "normalized", width, length: width * aspect, depth: .009 } };
 }
 
 export function OriginalSignatureAtelier({ services, marks, visibleMarks, editor, placing, canPlace, canApply, outsideOnly, hasScale,
-  canUndo, recordingLater, onRecordingLater, onOpen, onNone, onEditor, onPlace, onApply, onExit, onRemoveMark, onRemoveService, onUndo, onKeyboardPlace }: {
+  canUndo, onSaveService, onOpen, onNone, onEditor, onPlace, onApply, onExit, onRemoveMark, onRemoveService, onUndo, onKeyboardPlace }: {
   services?: readonly EngravingService[]; marks: readonly SurfaceEngraving[]; visibleMarks: readonly SurfaceEngraving[];
   editor?: SignatureEditor; placing: boolean; canPlace: boolean; canApply: boolean; outsideOnly: boolean; hasScale: boolean; canUndo: boolean;
-  recordingLater: boolean; onRecordingLater: () => void;
+  onSaveService: () => void;
   onOpen: (service: EngravingService, mark?: SurfaceEngraving) => void; onNone: () => void;
   onEditor: (next: SignatureEditor) => void; onPlace: () => void; onApply: () => void; onExit: () => void;
   onRemoveMark: () => void; onRemoveService: () => void; onUndo: () => void; onKeyboardPlace: () => void;
@@ -78,7 +86,7 @@ export function OriginalSignatureAtelier({ services, marks, visibleMarks, editor
   </div>;
 
   const { service } = editor;
-  const textState = service === "TEXT" ? signatureTextResult(editor).state : undefined;
+  const textState = service === "TEXT" ? signatureTextResult(editor) : undefined;
   const change = (next: Partial<SignatureEditor>) => onEditor({ ...editor, ...next });
   return <div className={styles.gemScene} data-signature-mode={placing ? "place" : "edit"}>
     <h3>{serviceNames[service]}</h3>
@@ -91,18 +99,19 @@ export function OriginalSignatureAtelier({ services, marks, visibleMarks, editor
       {service === "FINGERPRINT" && <p className={styles.note}>Sample fingerprint. MEMORA captures your fingerprint in-store after deposit.</p>}
       {service === "SOUNDWAVE" && <div className={styles.gemField}>
         <p className={styles.note}>Sample waveform. Early upload requires an authorized source service.</p>
-        <button type="button" className={studioSelection} aria-pressed={recordingLater} onClick={onRecordingLater}>Provide recording after deposit</button>
+        <button type="button" className={studioSelection} aria-pressed={editor.recordingLater}
+          onClick={() => change({ recordingLater: !editor.recordingLater })}>Provide recording after deposit</button>
       </div>}
       {service === "TEXT" && <>
         <label className={styles.gemField}>Engraving text
-          <input className={styles.signatureInput} value={editor.text} onChange={(event) => change({ text: event.target.value })}
+          <textarea rows={2} maxLength={160} className={styles.signatureInput} value={editor.text} onChange={(event) => change({ text: event.target.value })}
             aria-invalid={Boolean(editor.text && textState !== "valid")} aria-describedby="studio-signature-text-status" />
         </label>
         <p id="studio-signature-text-status" className={styles.note}>{demoTextCount(editor.text)} / {demoTextLimit} characters
-          {textState === "invalid-glyph" && " · Use letters, numbers or supported punctuation."}{textState === "too-long" && " · Shorten your text to preview it."}</p>
+          {textState === "invalid-glyph" && " · Use supported characters on one or two lines."}{textState === "too-long" && " · Shorten your text to preview it."}</p>
         <fieldset className={styles.gemField}><legend>Font</legend><div className="flex flex-wrap gap-2">{(["serif", "sans"] as const).map((font) =>
           <button key={font} type="button" className={studioSelection} aria-pressed={editor.font === font} onClick={() => change({ font })}>{demoFonts[font]}</button>)}</div></fieldset>
-        {textState === "valid" && <p className={styles.signatureText} data-font={editor.font} lang="vi">{editor.text}</p>}
+        {textState === "valid" && <p className={`${styles.signatureText} whitespace-pre-line`} data-font={editor.font}>{editor.text}</p>}
       </>}
       <fieldset className={styles.gemField}><legend>Placement area</legend><div className="flex flex-wrap gap-2">
         {(["outer", "inner", "side"] as const).filter((side) => !outsideOnly || side === "outer").map((side) =>
@@ -110,20 +119,22 @@ export function OriginalSignatureAtelier({ services, marks, visibleMarks, editor
       </div></fieldset>
       <label className={styles.gemField}><span className={styles.sizeCaption}><span>Engraving width</span>
         <output>{hasScale ? `${editor.width.toFixed(1)} mm` : `${(editor.width / .36).toFixed(1)}%`}</output></span>
-        <input className={styles.stoneSlider} type="range" min="1" max="5" step="0.1" value={editor.width} aria-label="Engraving width"
+        <input className={styles.stoneSlider} type="range" min={previewWidth.minimum} max={previewWidth.maximum} step={previewWidth.step} value={editor.width} aria-label="Engraving width"
           aria-valuetext={hasScale ? `${editor.width.toFixed(1)} millimetres requested` : `${(editor.width / .36).toFixed(1)} percent visual width`}
           onChange={(event) => change({ width: event.currentTarget.valueAsNumber })} />
       </label>
-      <p className={styles.note}>Engraving study. The jeweler reviews sizing and compatibility.</p>
+      <p className={styles.note}>Preview width range. The jeweler reviews sizing and compatibility.</p>
       <div className={styles.quietActions}>
         <Button type="button" variant="sculptural-studio" size="customer" disabled={editor.moving ? !canApply : !canPlace}
           onClick={editor.moving ? onApply : onPlace}>{editor.moving ? "Apply mark changes" : "Place engraving"}</Button>
         {editor.moving && <button type="button" className={styles.link} disabled={!canPlace} onClick={onPlace}>Move mark</button>}
+        {(service === "SOUNDWAVE" || service === "FINGERPRINT" && !editor.moving) &&
+          <button type="button" className={styles.link} onClick={onSaveService}>Save service preference</button>}
       </div>
       <div className={styles.quietActions}>
-        <button type="button" className={styles.link} onClick={onExit}>Back to signatures</button>
+        <button type="button" className={styles.link} onClick={onExit}>Cancel</button>
         {editor.moving ? <button type="button" className={styles.link} onClick={onRemoveMark}>Remove mark</button>
-          : <button type="button" className={styles.link} onClick={onRemoveService}>Remove service</button>}
+          : services?.includes(service) && <button type="button" className={styles.link} onClick={onRemoveService}>Remove service</button>}
       </div>
     </>}
   </div>;

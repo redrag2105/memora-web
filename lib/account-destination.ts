@@ -1,4 +1,5 @@
 import { presetStudioPath, presetStudioSignInLimit, safePresetProductDestination, safePresetStudioDestination } from "./catalog/preset-studio-handoff.ts";
+import { cartDestinationLimit, cartDraftReturnDestination, exactOrderDraftIds } from "./catalog/order-selection.ts";
 
 const routes = new Map<string, readonly string[]>([
   ["/cart", ["ring"]],
@@ -23,9 +24,12 @@ const presetFields = {
 };
 
 export function accountDestination(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > 512 || !value.startsWith("/") || /[^!-~]|[\\#]/.test(value)) return;
+  if (typeof value !== "string" || value.length > cartDestinationLimit || !value.startsWith("/") || /[^!-~]|[\\#]/.test(value)) return;
   const question = value.indexOf("?");
   const pathname = question === -1 ? value : value.slice(0, question);
+  const cartRoute = pathname === "/checkout" || pathname === "/cart";
+  const cartEdit = /^\/design\/edit\/[\da-f-]{36}$/i.test(pathname);
+  if (!cartRoute && !cartEdit && pathname !== "/profile/guest-orders" && value.length > 512) return;
   if (/^\/design\/new\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(pathname)) {
     return question === -1 ? pathname.toLowerCase() : undefined;
   }
@@ -44,20 +48,33 @@ export function accountDestination(value: unknown): string | undefined {
   const preset = presetPath.test(pathname);
   const queryKeys = (preset ? Object.keys(presetFields).filter((field) => field !== "preset") : routes.get(pathname))
     ?? (/^\/orders\/[\da-f-]{36}\/personalize$/i.test(pathname) ? ["ring", "version"] : undefined)
-    ?? (/^\/design\/edit\/[\da-f-]{36}$/i.test(pathname) ? ["scope"] : undefined);
+    ?? (cartEdit ? ["scope", "from"] : undefined);
   if (!queryKeys) return;
 
   const params = new URLSearchParams(question === -1 ? "" : value.slice(question + 1));
   const accepted = new URLSearchParams();
   for (const key of queryKeys) {
     const values = params.getAll(key);
-    if (values.length > ((pathname === "/cart" || pathname === "/checkout") && key === "ring" ? 2 : 1)) return;
+    if (cartRoute && key === "ring" && values.length) {
+      const ids = exactOrderDraftIds(values);
+      if (!ids.length) return;
+      for (const id of ids) accepted.append(key, id);
+      continue;
+    }
+    if (values.length > 1) return;
+    if (cartEdit && key === "from" && values.length) {
+      const from = cartDraftReturnDestination(values[0]);
+      if (from) accepted.set("from", from);
+      continue;
+    }
     for (const item of values) {
       if (!(preset ? presetFields[key as keyof typeof presetFields] : /^[\w-]{1,64}$/).test(item)) return;
       accepted.append(key, item);
     }
   }
-  return accepted.size ? `${pathname}?${accepted}` : pathname;
+  if (pathname === "/checkout" && accepted.has("ring") && accepted.has("purchase")) return;
+  const destination = accepted.size ? `${pathname}?${accepted}` : pathname;
+  return destination.length <= cartDestinationLimit ? destination : undefined;
 }
 
 export function accountSignInHref(destination?: string) {

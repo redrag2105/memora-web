@@ -55,6 +55,26 @@ export function planEngraving(surface: RingSurface, hit: SurfaceHit | undefined,
   if (tool.moving && !selected) return { status: "blocked", reason: "REVISION_MISMATCH" };
   const dim = effectiveEngravingDimensions(tool.engraving, surface.physicalScale, surface.previewScale);
   if (!dim) return { status: "blocked", reason: "SCALE_UNAVAILABLE" };
+  if (tool.snap) {
+    const candidates: SurfaceHit[] = [];
+    for (const neighbor of marks) {
+      if (neighbor.id === selected?.id || neighbor.side !== tool.engraving.side || neighbor.artwork.kind !== "sample") continue;
+      const anchor = reanchorPlacement(surface, neighbor);
+      const size = effectiveEngravingDimensions(neighbor, surface.physicalScale, surface.previewScale);
+      if (!anchor || !size) continue;
+      const horizontal = (size.width + dim.width) / 2 + .009;
+      const vertical = (size.length + dim.length) / 2 + .009;
+      for (const [x, y] of [[horizontal, 0], [-horizontal, 0], [0, vertical], [0, -vertical]]) {
+        const candidate = projectEngraving(surface, anchor, x, y);
+        if (candidate && candidate.point.distanceTo(recovered.point) < .025) candidates.push(candidate);
+      }
+    }
+    candidates.sort((a, b) => a.point.distanceToSquared(recovered.point) - b.point.distanceToSquared(recovered.point));
+    for (const candidate of candidates) {
+      const aligned = planEngraving(surface, candidate, { ...tool, snap: false }, stones, marks, commit);
+      if (aligned.status === "preview") return aligned;
+    }
+  }
   if (engravingSide(surface, recovered) !== tool.engraving.side || Math.max(dim.width, dim.length) > .4 ||
       surface.prohibitedZones.some((zone) => zone.distanceToPoint(hit.point) <= Math.max(dim.width, dim.length) / 2))
     return { status: "blocked", reason: "PROHIBITED_SURFACE" };

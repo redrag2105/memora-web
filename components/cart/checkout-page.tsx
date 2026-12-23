@@ -14,7 +14,7 @@ import { sharedCheckoutPackage, type CheckoutPriceReview } from "@/lib/catalog/c
 import { checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import type { PickupStore } from "@/lib/catalog/checkout-phone";
 import type { CheckoutItem } from "./checkout-summary";
-import { cartCheckoutHref, studioCartHref } from "@/lib/catalog/studio-retail";
+import { cartCheckoutHref, cartSelectionHref } from "@/lib/catalog/studio-retail";
 import { accountSignInHref } from "@/lib/account-destination";
 import { guestOrderSyncHref } from "@/lib/guest-order-sync";
 import { GuestOrderSyncLink } from "@/components/account/guest-order-sync";
@@ -65,7 +65,7 @@ function StudioCheckoutRecovery({ items, studioHref }: { items: CheckoutItem[]; 
     </ul>}
     <div className="flex flex-wrap gap-2">
       {studioHref && <Link href={studioHref} className={link}>Return to Studio</Link>}
-      <Link href={studioCartHref(items.map(({ draftId }) => draftId), studioHref)} className={link}>
+      <Link href={cartSelectionHref(items.map(({ draftId }) => draftId), studioHref)} className={link}>
         {count === 1 ? "Review saved ring in cart" : count > 1 ? "Review saved rings in cart" : "Check your cart"}
       </Link>
     </div>
@@ -120,7 +120,7 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin, phonePrev
   useAutoReview(state.phase === "ready" && !issue && selected.length > 0, identity, checkEstimates);
   if (state.phase === "loading" || state.phase === "error") return state.phase === "loading" ? <CheckoutLoading />
     : <CheckoutFrame requestedDraftId={ringIds.length === 1 ? ringIds[0] : undefined}><CheckoutNotice error>{state.message}
-      {state.needsGuestSync ? <Link className={link} href={guestOrderSyncHref("/cart")}>Sync guest orders</Link>
+      {state.needsGuestSync ? <Link className={link} href={guestOrderSyncHref(cartSelectionHref(ringIds))}>Sync guest orders</Link>
         : state.access ? <Link className={link} href={accountSignInHref(originalCheckout)}>Sign in again</Link>
         : <button type="button" className={link + " cursor-pointer"} onClick={() => void refresh()}>Retry checkout</button>}
     </CheckoutNotice></CheckoutFrame>;
@@ -134,16 +134,16 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin, phonePrev
     ticket={quote && review?.isValid ? review.checkoutTicket : undefined} preP1Notice={review?.isValid ? review.preP1Notice : undefined}
     signInHref={accountSignInHref(cartCheckoutHref(selected, false, origin))}
     reviewNotice={reviewError ? <CheckoutNotice error>{reviewError.message}
-      {reviewError.needsGuestSync && <Link className={link} href={guestOrderSyncHref("/cart")}>Sync guest orders</Link>}
+      {reviewError.needsGuestSync && <Link className={link} href={guestOrderSyncHref(cartSelectionHref(ringIds))}>Sync guest orders</Link>}
       {!reviewError.refreshCart && <button type="button" className={`${link} cursor-pointer`} onClick={() => void checkEstimates()}>Retry estimate</button>}
     </CheckoutNotice> : reviewing || !review ? <CheckoutNotice>Checking the current price of your rings…</CheckoutNotice>
       : !quote || !review.isValid || !review.checkoutTicket ? <CheckoutNotice error>{checkoutIssue(review)}</CheckoutNotice> : undefined}
     onReviewAgain={() => void checkEstimates()}
     sharedPackage={sharedCheckoutPackage(items.map(({ personalizationPackage }) => personalizationPackage))} />;
-  return <CheckoutFrame origin={origin} scope="account" studioReturnHref={handoff?.studioHref}>
+  return <CheckoutFrame origin={origin} scope="account" studioReturnHref={handoff?.studioHref} cartReturnHref={cartSelectionHref(ringIds)}>
     <CheckoutNotice error>{issue}
       {handoff && <StudioCheckoutRecovery items={items} studioHref={handoff.studioHref} />}
-      <GuestOrderSyncLink returnTo="/cart" />
+      <GuestOrderSyncLink returnTo={cartSelectionHref(ringIds)} />
       {resumeGuest && state.account.claimKey && <button type="button" className={`${link} cursor-pointer`}
         onClick={() => void refresh(undefined, true)}>Move your guest rings and continue</button>}
     </CheckoutNotice>
@@ -164,7 +164,7 @@ function GuestCheckout({ ringIds, purchase, origin, phonePreview, pickupStore }:
   const identity = `${cartId}:${selected.join(":")}`;
   useAutoReview(state.phase === "ready" && !issue && selected.length > 0, identity, checkEstimates);
   if (state.phase === "loading" || state.phase === "error") return state.phase === "loading" ? <CheckoutLoading />
-    : <CheckoutFrame scope="guest" requestedDraftId={ringIds.length === 1 ? ringIds[0] : undefined}>
+    : <CheckoutFrame scope="guest" cartReturnHref={cartSelectionHref(ringIds)} requestedDraftId={ringIds.length === 1 ? ringIds[0] : undefined}>
       <CheckoutNotice error>{state.message}
         {state.recovery === "retry" && <button type="button" className={`${link} cursor-pointer`} onClick={() => void load("ensure")}>Retry guest checkout</button>}
       </CheckoutNotice>
@@ -184,7 +184,7 @@ function GuestCheckout({ ringIds, purchase, origin, phonePreview, pickupStore }:
     ticket={ticket} reviewNotice={reviewNotice} onReviewAgain={() => void checkEstimates()} phonePreview={phonePreview} pickupStore={pickupStore} />;
   return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="guest" placementUnavailable
     requestedDraftId={ringIds.length === 1 ? ringIds[0] : undefined}
-    studioReturnHref={issue ? handoff?.studioHref : undefined}>
+    studioReturnHref={issue ? handoff?.studioHref : undefined} cartReturnHref={cartSelectionHref(ringIds)}>
     {issue ? <CheckoutNotice error>{issue}{handoff && <StudioCheckoutRecovery items={items} studioHref={handoff.studioHref} />}</CheckoutNotice>
       : reviewNotice}
   </CheckoutFrame>;

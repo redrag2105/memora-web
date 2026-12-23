@@ -80,7 +80,8 @@ export function ArtisanGemSpecification({ stone, setting, onGem, onStone, onSett
   const { min, max } = artisanCapabilities.dimensions;
   const minimum = relative ? min * 100 : nominal.minimum;
   const maximum = relative ? max * 100 : nominal.maximum;
-  const readOnly = stone.provenance.kind === "verified-catalog-reference" || !relative && scale === "unavailable" || value < minimum || value > maximum;
+  const catalogSize = stone.provenance.kind === "verified-catalog-reference";
+  const readOnly = catalogSize || value < minimum || value > maximum;
   const unit = relative ? "%" : " mm";
   const sizeName = stone.cut === "round" ? "Diameter" : stone.cut === "oval" ? "Short axis" : "Side length";
   const settings = setting === "rim" ? (["prongs", "flush", "rim"] as const) : artisanCapabilities.settings;
@@ -114,8 +115,14 @@ export function ArtisanGemSpecification({ stone, setting, onGem, onStone, onSett
             onStone({ ...stone, requestedSizeMm: undefined, dimensions: { ...dimensions, width: next / 100, length: dimensions.length * ratio, depth: dimensions.depth * ratio } });
           } else onStone({ ...stone, requestedSizeMm: next });
         }} />}
+      {relative && !catalogSize && <button type="button" className={styles.link}
+        onClick={() => onStone({ ...stone, requestedSizeMm: nominal.initial })}>Enter a requested size in mm</button>}
+      {!relative && !catalogSize && scale === "unavailable" && dimensions.unit === "normalized" && <button type="button" className={styles.link}
+        onClick={() => onStone({ ...stone, requestedSizeMm: undefined })}>Use visual size instead</button>}
       <p className={styles.note}>{sizeName} · {readOnly ? "Saved size needs catalog or scale verification."
-        : relative ? "Visual scale. This model has no usable diameter estimate." : scale === "estimated" ? "Requested size. The 3D preview uses an estimated scale." : "Requested size. Preview uses calibrated geometry."}</p>
+        : relative ? "Visual scale. This model has no usable diameter estimate."
+          : scale === "unavailable" ? "Requested size only. No physical preview is available."
+            : scale === "estimated" ? "Requested size. The 3D preview uses an estimated scale." : "Requested size. Preview uses calibrated geometry."}</p>
     </div>
   </>;
 }

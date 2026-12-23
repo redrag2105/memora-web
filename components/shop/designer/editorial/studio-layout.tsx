@@ -37,9 +37,9 @@ const viewControls = [
 ] as const;
 const viewControlClass = buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "border-customer-border/45 bg-customer-surface/65" });
 
-export function StudioPreviewToolbar({ photo, photoToolbar, ready, onZoom, orbiting, onOrbit, hint, children }: {
+export function StudioPreviewToolbar({ photo, photoToolbar, ready, onZoom, orbiting, onOrbit, hint, controls, children }: {
   photo: boolean; photoToolbar: Ref<HTMLDivElement>; ready: boolean; onZoom: (action: ZoomAction) => void;
-  orbiting?: boolean; onOrbit?: () => void; hint?: string; children?: ReactNode;
+  orbiting?: boolean; onOrbit?: () => void; hint?: string; controls?: ReactNode; children?: ReactNode;
 }) {
   return <figcaption data-studio-preview-toolbar
     className="grid min-h-[7.75rem] shrink-0 content-center justify-items-center gap-1 px-1 text-(--luminous-ocean) min-[540px]:min-h-[5.25rem]">
@@ -48,6 +48,7 @@ export function StudioPreviewToolbar({ photo, photoToolbar, ready, onZoom, orbit
       <div className="flex flex-wrap items-center justify-center gap-2">
         <PreviewZoomControls onAction={onZoom} disabled={!ready} label="3D view controls" />
         {onOrbit && <PreviewOrbitButton active={Boolean(orbiting)} disabled={!ready} onClick={onOrbit} />}
+        {controls}
       </div>
       {hint && <p role="status" className="max-w-full text-center text-xs">{hint}</p>}
     </>}

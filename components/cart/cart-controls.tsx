@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { Ellipsis, RefreshCw, Trash2 } from "lucide-react";
+import { Ellipsis, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
@@ -14,9 +14,9 @@ import { DesignCodeActions, useDesignCodeAction } from "./design-code-actions";
 
 type CartDestructiveAction = { label: string; title: string; description: string; run: () => void };
 
-function CartOptions({ label, disabled, duplicate, share, destructive, refresh, destructiveDisabled }: {
+function CartOptions({ label, disabled, duplicate, share, destructive, destructiveDisabled }: {
   label: string; disabled: boolean; duplicate?: () => void; share?: ReactNode; destructive?: CartDestructiveAction;
-  refresh?: () => void; destructiveDisabled?: boolean;
+  destructiveDisabled?: boolean;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
@@ -41,9 +41,6 @@ function CartOptions({ label, disabled, duplicate, share, destructive, refresh, 
       <DropdownMenuContent align="end" collisionPadding={12} aria-label={label} inert={!menu}
         className="z-[60] w-49 border border-customer-border/30 bg-customer-surface text-customer-ink shadow-sm ring-0 duration-180 motion-reduce:animate-none"
         onCloseAutoFocus={(event) => { if (dialog) event.preventDefault(); }}>
-        {refresh && <DropdownMenuItem className={itemClass} disabled={disabled} onSelect={refresh}>
-          <RefreshCw aria-hidden className="size-4" /> Refresh cart
-        </DropdownMenuItem>}
         {duplicate && <DropdownMenuItem className={itemClass} disabled={disabled}
           onSelect={duplicate}>Duplicate design</DropdownMenuItem>}
         {share && <DropdownMenuItem className={itemClass} disabled={disabled}
@@ -96,11 +93,11 @@ export function CartItemOptions({ scope, draftId, name, disabled, sharingDisable
     }} />;
 }
 
-export function CartSelection({ selected, selectable, checked, toggleAll, remove, removableCount, removing, scope, locked, stale, refresh, clear }: {
+export function CartSelection({ selected, selectable, checked, toggleAll, remove, removableCount, removing, scope, locked, stale, clear }: {
   selected: readonly string[]; selectable: boolean;
   checked: boolean | "mixed"; toggleAll: () => void; remove: (ids: readonly string[]) => void; removableCount: number;
   removing: boolean; scope: "account" | "guest";
-  locked: boolean; stale: boolean; refresh: () => void; clear?: () => void;
+  locked: boolean; stale: boolean; clear?: () => void;
 }) {
   const [confirmation, setConfirmation] = useState<readonly string[]>([]);
   const count = selected.length;
@@ -143,9 +140,9 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
         </AlertDialogContent>
       </AlertDialog>
       </div>
-      <CartOptions label="Cart options" disabled={locked} refresh={refresh} destructiveDisabled={stale} destructive={clear && {
+      {clear && <CartOptions label="Cart options" disabled={locked} destructiveDisabled={stale} destructive={{
         label: "Clear cart", title: "Clear your guest cart?", description: "All saved rings in this guest cart will be removed.", run: clear,
-      }} />
+      }} />}
     </div>
     {removableCount < count && <p className="w-full text-sm text-customer-muted">
       {removableCount} of {count} selected rings can be removed. Deselect any ring without a Remove option to continue.

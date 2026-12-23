@@ -7,14 +7,18 @@ import { ArrowRight, ShoppingBag } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { CustomerState } from "@/components/ui/customer-feedback";
+import { FolioBill } from "@/components/ui/folio";
+import { FolioBillDialog } from "@/components/ui/folio-dialogs";
+import { useLunarCampaign } from "@/components/ui/lunar-campaign";
+import { checkoutPreviewPricing } from "@/lib/catalog/checkout-preview-pricing";
+import type { FolioDocument } from "@/lib/ui/folio-document";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cartCheckoutHref, studioReturnDestination } from "@/lib/catalog/studio-retail";
-import { cartSelectionMode } from "@/lib/catalog/cart-selection";
-import { formatVND } from "@/lib/formatters";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { CartCardSkeleton } from "./cart-item-card";
 import { useCheckoutMotion } from "./use-checkout-motion";
+import { CheckoutRingThumbnail, checkoutBillItems, type CheckoutItem } from "./checkout-summary";
 
 export const cartAction = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
 const summaryPanel = "min-w-0 border-t border-ring-accent/60 bg-ring-background-warm px-4 py-5 sm:px-6";
@@ -104,30 +108,39 @@ export function CartError({ message, children }: { message?: string; children: R
   </div>;
 }
 
-export function CartSummary({ selected, total, disabled, checking, blocker }: {
-  selected: string[]; total: number | null; disabled: boolean; checking: boolean; blocker?: string;
+export function CartSummary({ selected, items, total, preview, disabled, checking, savedEstimate, blocker }: {
+  selected: string[]; items: readonly CheckoutItem[]; total: number | null; preview: boolean; disabled: boolean; checking: boolean;
+  savedEstimate: boolean; blocker?: string;
 }) {
+  const lunar = useLunarCampaign();
   const label = <>Continue to checkout <ArrowRight size={16} aria-hidden /></>;
-  const mode = cartSelectionMode(selected.length);
-  const excess = selected.length - 2;
-  const helper = mode === "EMPTY" ? "Select a ring to continue."
-    : mode === "BULK_ONLY" ? `Up to two rings per order. Deselect ${excess} ${excess === 1 ? "ring" : "rings"} to continue.`
-      : checking ? "Checking the latest price…" : blocker ??
-        (disabled ? "Checkout will be available when your cart is ready." : "We’ll check the latest price at checkout.");
-  const href = mode === "CHECKOUT" && !blocker && !disabled && !checking && cartCheckoutHref(selected);
-  return <div className={summaryPanel}>
-    <h2 className="font-serif text-[1.75rem] leading-tight">Order summary</h2>
-    <p className="mt-1 text-sm text-customer-muted">{selected.length ? `${selected.length} ${selected.length === 1 ? "ring" : "rings"} selected` : "No rings selected"}</p>
-    <div className="my-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-customer-border/25 pt-3" aria-live="polite">
-      <span className="text-sm text-customer-muted">Estimated total</span>
-      <span className="min-w-0 text-xl font-semibold wrap-anywhere tabular-nums">{total === null || checking || disabled ? "—" : formatVND(total)}</span>
-    </div>
+  const helper = !selected.length ? "Select a ring to continue." : blocker ??
+    (checking ? "Checking the latest prices. The bill shows your last known estimates."
+      : disabled ? "Checkout will be available when your cart is ready." : savedEstimate
+        ? "The bill shows your last known estimates. We’ll check the latest prices at checkout."
+        : "We’ll check the latest price at checkout.");
+  const href = selected.length > 0 && !blocker && !disabled && !checking && cartCheckoutHref(selected);
+  const pricing = preview && total !== null && items.length === selected.length && items.every(({ personalizationPackage }) => personalizationPackage === "NONE")
+    ? checkoutPreviewPricing(items.map(({ estimatedPrice }) => ({ amount: estimatedPrice, campaignEligible: true })), lunar, { state: "pending" })
+    : undefined;
+  const document: FolioDocument = pricing ? { kind: "checkout-preview", pricing, pickup: false } : {
+    kind: "checkout-estimate", estimatedTotal: total, saved: checking || disabled || savedEstimate,
+    lines: selected.length ? [{ id: "delivery", label: "Delivery fee", amount: null, unavailableLabel: "Pending selection" }] : [],
+  };
+  const byId = new Map(items.map((item) => [item.draftId, item]));
+  const bill = { document, items: checkoutBillItems(items), thumbnail: ({ id }: { id: string }) => {
+    const item = byId.get(id);
+    return <CheckoutRingThumbnail design={item?.preview} materialName={item?.materialName} />;
+  } };
+  return <div className="grid gap-3">
+    <FolioBill {...bill} compact title="Order summary" actions={selected.length > 0 && <FolioBillDialog {...bill}
+      title="Price breakdown" trigger={<Button variant="customer-secondary" size="customer">View full bill</Button>} />} />
     {href && href !== "/cart" ?
       <Button asChild variant="customer-primary" size="customer-lg" className="w-full">
         <Link href={href}>{label}</Link>
       </Button> :
       <Button type="button" disabled variant="customer-primary" size="customer-lg" className="w-full">{label}</Button>}
-    <p className={cn("mt-2.5 text-center text-sm", mode === "BULK_ONLY" ? "text-customer-warning" : "text-customer-muted")}
+    <p className="text-center text-sm text-customer-muted"
       role="status">{helper}</p>
   </div>;
 }

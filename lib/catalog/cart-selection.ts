@@ -1,3 +1,5 @@
+import { orderSelectionLimit } from "./order-selection.ts";
+
 export function retainCartSelection(selected: readonly string[], eligible: readonly { draftId: string }[]) {
   const available = new Set(eligible.map(({ draftId }) => draftId));
   return [...new Set(selected)].filter((id) => available.has(id));
@@ -16,12 +18,13 @@ export function toggleCartSelection(selected: readonly string[], draftId: string
 }
 
 export function cartSelectionMode(count: number) {
-  return count === 0 ? "EMPTY" : count <= 2 ? "CHECKOUT" : "BULK_ONLY";
+  return count === 0 ? "EMPTY" : "CHECKOUT";
 }
 
 export function selectAllState(selected: readonly string[], eligible: readonly { draftId: string }[]) {
   const count = retainCartSelection(selected, eligible).length;
-  return count === 0 ? false : count === allCartDraftIds(eligible).length ? true : "mixed";
+  if (!selected.length) return false;
+  return count === allCartDraftIds(eligible).length ? true : "mixed";
 }
 
 export function displayedCartEstimate(saved: number | null | undefined, latest?: number) {
@@ -35,14 +38,15 @@ export function selectedCartEstimate(
   prices: Record<string, { totalEstimatedPrice?: number }>,
 ) {
   if (cartSelectionMode(ids.length) !== "CHECKOUT" || new Set(ids).size !== ids.length) return null;
+  const byId = new Map(items.map((item) => [item.draftId, item]));
   let total = 0;
   for (const id of ids) {
-    const item = items.find(({ draftId }) => draftId === id);
+    const item = byId.get(id);
     const amount = item && displayedCartEstimate(item.estimatedPrice, prices[id]?.totalEstimatedPrice);
     if (amount == null) return null;
     total += amount;
   }
-  return total;
+  return Number.isSafeInteger(total) && total > 0 ? total : null;
 }
 
 export function cartCheckoutBlock(
@@ -51,9 +55,11 @@ export function cartCheckoutBlock(
   prices: Record<string, { isValid: boolean; unavailable?: boolean; issues?: { code: string }[] }>,
   total: number | null,
 ) {
-  if (cartSelectionMode(selected.length) !== "CHECKOUT") return;
+  if (!selected.length) return;
+  if (selected.length > orderSelectionLimit) return "This selection exceeds the checkout request capacity. Deselect some rings to continue.";
+  const byId = new Map(items.map((item) => [item.draftId, item]));
   for (const id of selected) {
-    const item = items.find(({ draftId }) => draftId === id);
+    const item = byId.get(id);
     const price = prices[id];
     if (!item?.canCheckout) return "A selected ring needs your review.";
     if (price?.issues?.some(({ code }) => code === "OUT_OF_STOCK") || (item.inStock === false && !price?.isValid)) {

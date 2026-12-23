@@ -2,7 +2,7 @@ import { z } from "zod";
 import { engravingServiceSchema, engravingSourceReadiness, signatureBindingSchema,
   type EngravingIntent, type SignatureScope } from "../catalog/mf01-configuration.ts";
 import { customPlacementSchema, geometryRevisionSchema, legacyPlacementSnapshotSchema,
-  matchesStonePlacements, placementDimensionsSchema, placementLimit, sameGeometry, surfaceAnchorBindingSchema,
+  matchesStonePlacements, placementDimensionsSchema, placementLimit, sameGeometry, stoneAppearanceSchema, surfaceAnchorBindingSchema,
   type CustomPlacement, type GeometryRevision, type PlacementBlock } from "./custom-placement.ts";
 
 const artworkReference = z.strictObject({ ref: signatureBindingSchema, version: signatureBindingSchema });
@@ -33,6 +33,19 @@ function withinGeometryBudget(raw: string) {
   return raw.length <= surfaceSnapshotByteLimit && new TextEncoder().encode(raw).length <= surfaceSnapshotByteLimit;
 }
 export const surfaceEngravingList = z.array(surfaceEngravingSchema).refine((records) => withinGeometryBudget(JSON.stringify(records)));
+export const surfaceChoicesSchema = z.strictObject({
+  gemstoneChoice: z.literal("none").optional(),
+  settingPreference: z.literal("flush").optional(),
+  gemstonePreference: z.strictObject({ stone: stoneAppearanceSchema, setting: customPlacementSchema.shape.setting }).optional(),
+  engraving: z.enum(["NONE", "TEXT", "FINGERPRINT", "SOUNDWAVE"]).optional(),
+  personalization: z.array(engravingServiceSchema).max(3).refine((items) => new Set(items).size === items.length).optional(),
+  soundwaveSourcePlan: z.literal("after-deposit").optional(),
+});
+export type SurfaceChoices = z.infer<typeof surfaceChoicesSchema>;
+
+export function surfaceChoices({ gemstoneChoice, settingPreference, gemstonePreference, engraving, personalization, soundwaveSourcePlan }: SurfaceChoices): SurfaceChoices {
+  return { gemstoneChoice, settingPreference, gemstonePreference, engraving, personalization, soundwaveSourcePlan };
+}
 export type SurfacePlacement = CustomPlacement | SurfaceEngraving;
 export type SurfacePlacementIntent = { revision: GeometryRevision; moving?: string; snap: boolean };
 export type SurfaceInteraction = { mode: "orbit" } |
@@ -65,13 +78,18 @@ const surfaceSnapshotSchema = z.strictObject({
   revision: geometryRevisionSchema,
   stones: z.array(customPlacementSchema).max(placementLimit),
   engravings: surfaceEngravingList,
+  choices: surfaceChoicesSchema.optional(),
 }).refine(({ ownerScope, revision, stones, engravings }) =>
   ownsSurfaceArtwork(engravings, ownerScope) && matchesSurfacePlacements(revision, stones, engravings))
   .refine((snapshot) => withinGeometryBudget(JSON.stringify(snapshot)));
 export type SurfacePlacementSnapshot = z.infer<typeof surfaceSnapshotSchema>;
 
 export function serializeSurfacePlacements(snapshot: SurfacePlacementSnapshot) {
-  return JSON.stringify(surfaceSnapshotSchema.parse(snapshot));
+  const parsed = surfaceSnapshotSchema.parse(snapshot);
+  return JSON.stringify({ ...parsed, engravings: parsed.engravings.map(({ previewText: _privateText, ...mark }) => {
+    void _privateText;
+    return mark;
+  }) });
 }
 
 /** Legacy snapshots inherit ownership from the authenticated draft that supplied them. */
@@ -99,6 +117,10 @@ export function undoSurfaceEdit(current: SurfacePlacementSnapshot, edit: Surface
   const operation = surfaceEditSchema.safeParse(edit).data;
   if (!head || !operation || head.ownerScope !== operation.after.ownerScope ||
       !sameGeometry(head.revision, operation.after.revision) || JSON.stringify(head) !== JSON.stringify(operation.after)) return;
+  // Undo can change preview choices, but it cannot restore a removed protected reference.
+  const preserved = head.engravings.filter(({ artwork }) => artwork.kind === "source-preview");
+  const previous = operation.before.engravings.filter(({ artwork }) => artwork.kind === "source-preview");
+  if (JSON.stringify(preserved) !== JSON.stringify(previous)) return;
   return operation.before;
 }
 
