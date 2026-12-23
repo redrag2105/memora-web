@@ -181,7 +181,7 @@ function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progr
 }
 
 /** Use the shared paper poses in a compact, click-driven stage. */
-export function createDrawerMemoryOpening(stage: HTMLElement, scene: HTMLElement) {
+export function createDrawerMemoryOpening(stage: HTMLElement, scene: HTMLElement, maxPosterHeight = 352) {
   const envelope = envelopeById(scene.dataset.envelope ?? "");
   if (!envelope) return;
   const { body, hinge, flapHeight, posterInside } = envelope;
@@ -196,7 +196,7 @@ export function createDrawerMemoryOpening(stage: HTMLElement, scene: HTMLElement
     const artboardTop = centreY - bodyCentre * scale;
     const rotatedWidth = Math.min(posterInside.maxRotatedWidth, posterInside.maxRotatedHeight / .75) * scale;
     const rotatedHeight = rotatedWidth * .75;
-    const posterHeight = Math.min(height - 30, width * .86 / .75, 352);
+    const posterHeight = Math.min(height - 30, width * .86 / .75, maxPosterHeight);
     const galleryY = height / 2;
     const riseY = 14 + rotatedHeight / 2;
     const drop = Math.max(0, riseY + rotatedHeight / 2 + 8 - (artboardTop + body.y * scale));

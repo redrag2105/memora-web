@@ -5,6 +5,24 @@ import styles from "./digital-memory.module.css";
 
 const layer = { width: artboard.width, height: artboard.height, unoptimized: true, draggable: false } as const;
 
+export function EnvelopeThumbnail({ envelope, eager }: { envelope: EnvelopeStyle; eager?: boolean }) {
+  const { x, y, width, height } = envelope.body;
+  const margin = 58;
+  const cropWidth = width + margin * 2;
+  const cropHeight = height + margin * 2;
+  return <span className={styles.envelopeThumbnail} aria-hidden>
+    <span className={styles.envelopeCrop} style={{ aspectRatio: cropWidth / cropHeight }}>
+      <span className={styles.envelopeLayers} style={{
+        width: `${artboard.width / cropWidth * 100}%`, height: `${artboard.height / cropHeight * 100}%`,
+        left: `${(margin - x) / cropWidth * 100}%`, top: `${(margin - y) / cropHeight * 100}%`,
+      }}>
+        {[envelope.front, envelope.flapOuter, envelope.seal].map((src) =>
+          <Image key={src} src={src} alt="" fill unoptimized loading={eager ? "eager" : "lazy"} sizes="(max-width: 640px) 80vw, 440px" />)}
+      </span>
+    </span>
+  </span>;
+}
+
 /**
  * One registered envelope: back, inserted content, front pocket, flap and seal, each on the full
  * artboard. The scene is the only stacking context, so the inserted poster can sit between the

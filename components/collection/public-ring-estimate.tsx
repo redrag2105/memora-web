@@ -6,6 +6,7 @@ import { PresetMaterialSwatch } from "./product/preset-material-swatch";
 import productStyles from "./product/preset-product.module.css";
 import { PublishedGemstonePanel, type StudioGemstoneCategory } from "@/components/shop/designer/panels/published-gemstone-panel";
 import { PublishedMemoryPanel, PublishedPersonalizationPanel } from "@/components/shop/designer/panels/published-options";
+import type { StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import { PersonalizationSection } from "./product/personalization-section";
 import { useRingEngravingPreview } from "./product/use-signature-demo";
 import { engravingKind as publicEngravingKind, newDemoChoice } from "@/lib/catalog/signature-demo";
@@ -70,11 +71,12 @@ export type StudioRingProgress = {
 };
 
 export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, freshness, onConfiguration, onChangeMaterial, onReviewGemstone, onCustomize,
-  signatureDemo, demoExitHref, shareSignaturePreview, atelier }: {
+  signatureDemo, demoExitHref, shareSignaturePreview, atelier, keepsake }: {
   signatureDemo?: boolean;
   demoExitHref?: string;
   shareSignaturePreview?: boolean;
   atelier: SignatureAtelierController;
+  keepsake?: StudioKeepsakeContext;
   ringId: string;
   ring: StudioRing;
   step?: PublicRingStudioStep;
@@ -348,12 +350,12 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
         {summary && <span className="text-xs text-shop-muted">{summary}</span>}
       </div>}
       {field(tool)}
+      {tool === "package" && !signatureDemo && packageAvailable && (personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE") &&
+        <PublishedMemoryPanel value={includeMemory} onChange={setIncludeMemory} keepsake={keepsake} service={personalizationPackage} />}
       {onCustomize && tool !== "material" && <button type="button" className="min-h-11 text-xs font-semibold underline decoration-ring-primary/35 underline-offset-4"
         onClick={() => onCustomize(tool === "gemstone" ? "stone" : tool === "package" ? "engraving" : "size")}>
         {tool === "gemstone" ? "Explore custom stone placement" : tool === "package" ? "Discuss a bespoke engraving" : "Request a custom size"}
       </button>}
     </section>)}
-    {!signatureDemo && packageAvailable && (personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE") &&
-      <PublishedMemoryPanel value={includeMemory} onChange={setIncludeMemory} />}
   </div>;
 }

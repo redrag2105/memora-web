@@ -38,7 +38,7 @@ import { PublishedRingPicker, type StudioSavedRing } from "./published-ring-pick
 import { flyToStudioCart, waitForStudioCart, type StudioCartReceipt } from "./studio-cart-add";
 import { StudioFreshDialog, StudioLeaveDialog, StudioMutationNotice, StudioResumeNotice } from "./editorial/studio-save";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { OperationalDialog } from "@/components/ui/folio-dialogs";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { StudioOwnerContext, useStudioOwner, type StudioOwner } from "./use-studio-owner";
 import { useStudioRecovery } from "./use-studio-recovery";
@@ -121,6 +121,7 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   const resumeRequest = useRef<AbortController | null>(null);
   const departureTimer = useRef<number>(undefined);
   const leaveFocus = useRef<HTMLElement | null>(null);
+  const freshFocus = useRef<HTMLElement | null>(null);
   const cartIconRef = useRef<HTMLAnchorElement>(null);
   const pickerTriggerRef = useRef<HTMLElement | null>(null);
   const mutation = useStudioSave((id, receipt, selection) => {
@@ -205,10 +206,10 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
     rings: items.map((item): StudioDraftRing => {
       const catalog = studioItemCatalog(item);
       const receipt = receipts[item.id] ?? item.saved;
-      if (receipt) return { kind: "cart", id: item.id, ...catalog,
+      if (receipt) return { kind: "cart", id: item.id, keepsakeDesignId: item.keepsakeDesignId, ...catalog,
         templateCode: catalog?.templateCode ?? storefrontTemplateCodeSchema.safeParse(item.saved?.templateCode).data, draftId: receipt.draftId };
       const ring = item.ring ?? initialRing;
-      return { kind: "design", id: item.id, templateId: ring.templateId, templateCode: ring.templateCode, chapter: ring.chapter,
+      return { kind: "design", id: item.id, keepsakeDesignId: item.keepsakeDesignId, templateId: ring.templateId, templateCode: ring.templateCode, chapter: ring.chapter,
         configuration: progress[item.id]?.configuration ?? item.restored ?? initialStudioConfiguration(ring, edit?.seed),
         step: stepsByRing[item.id] ?? "material", checkCart: uncertain.includes(item.id) || undefined };
     }),
@@ -221,6 +222,15 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   const candidate = recovery.recovery.record?.workspace;
   const previousPreset = Boolean(presetHandoff && recovery.recovery.previous);
   const waitingForDraft = suspended || recovery.recovery.state === "reading" || Boolean(candidate) || recovering;
+  function prepareKeepsake(item: StudioRingItem) {
+    if (!owner?.accountId || waitingForDraft || unknownMutationOutcome || savingRef.current) return;
+    const ring = workspace.rings.find(({ id }) => id === item.id);
+    if (ring?.kind !== "design" || !ring.configuration.includeMemory) return;
+    const keepsakeDesignId = item.keepsakeDesignId ?? crypto.randomUUID();
+    if (!recovery.persist({ ...workspace, rings: workspace.rings.map((entry) => entry.id === item.id ? { ...entry, keepsakeDesignId } : entry) }, true)) return;
+    setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, keepsakeDesignId } : entry));
+    return keepsakeDesignId;
+  }
   const cleanEdit = Boolean(edit && !isDirty && !unknownMutationOutcome && !revisionConflict && !waitingForDraft && owner);
   const creativeReviews = reviewItems.flatMap(({ id, name, locked }) => {
     if (locked) return [];
@@ -300,7 +310,7 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   }
 
   function removeRing(id: string) {
-    if (edit || savingRef.current || unknownMutationOutcome || liveIds.current.size !== 2 || !liveIds.current.delete(id)) return;
+    if (edit || savingRef.current || unknownMutationOutcome || liveIds.current.size !== 2 || !liveIds.current.delete(id)) return false;
     const remaining = Array.from(liveIds.current)[0];
     setItems((previous) => previous.filter((item) => item.id !== id));
     setProgress((previous) => withoutRing(previous, id));
@@ -311,6 +321,7 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
     setRemoval(undefined);
     mutation.setStatus(undefined);
     setLocalFeedback(undefined);
+    return true;
   }
 
   function depart(target: LeaveIntent) {
@@ -368,15 +379,17 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   }
 
   function saveDraft(target?: LeaveIntent) {
-    if (signatureDemo) return;
-    if (!canSaveLocalDraft || savingRef.current) return;
+    if (signatureDemo || !canSaveLocalDraft || savingRef.current) return false;
     mutation.setStatus(undefined);
     if (!recovery.persist(workspace)) {
-      const text = "This device could not store the draft. Keep Studio open to retain your work.";
+      const text = recovery.storageConflict ? "This draft changed in another Studio tab. Keep this workspace open to retain your current edits."
+        : "This device could not store the draft. Keep Studio open to retain your work.";
       setLocalFeedback({ text, error: true });
       setLeaveError(text);
+      return false;
     } else if (target) depart(target);
     else setLocalFeedback({ text: "Saved on this device." });
+    return true;
   }
 
   async function resumeDraft() {
@@ -452,9 +465,9 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
   function startAnother() {
     const href = `/design/new/${crypto.randomUUID()}`;
     const target = { href, proceed: () => openRoute(href) };
-    setNewWorkspace(false);
-    if (isDirty || unknownMutationOutcome) saveDraft(target);
-    else depart(target);
+    if (isDirty || unknownMutationOutcome) return saveDraft(target);
+    depart(target);
+    return true;
   }
   const creative = creativeByRing[active.id] ?? emptyCreative;
   const activeRequests = creativeRequests(creative);
@@ -561,18 +574,17 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
       onClose={() => setPickerOpen(false)} restoreFocus={restoreHeaderFocus}
       onPick={(ring) => addSecondRing({ ring })} onPickSaved={(saved) => addSecondRing({ saved })} />}
     <StudioRemoveRing target={suspended ? undefined : removal} disabled={!canManage} onConfirm={removeRing} onClose={() => setRemoval(undefined)} restoreFocus={restoreHeaderFocus} />
-    <Dialog open={Boolean(catalogConfirmation)} onOpenChange={(open) => { if (!open) setCatalogConfirmation(undefined); }}>
-      <DialogContent appearance="luminous" onCloseAutoFocus={(event) => { event.preventDefault(); catalogConfirmationTrigger.current?.focus(); }}>
-        <DialogTitle>Continue with the catalog ring?</DialogTitle>
-        <DialogDescription>Your design notes stay in the device draft. This purchase uses the configuration shown in Review.</DialogDescription>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="customer-secondary" size="customer" onClick={() => setCatalogConfirmation(undefined)}>Keep reviewing</Button>
-          <Button type="button" variant="customer-primary" size="customer" onClick={() => {
-            const proceed = catalogConfirmation?.proceed; setCatalogConfirmation(undefined); proceed?.();
-          }}>Continue with catalog design</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <OperationalDialog open={Boolean(catalogConfirmation)} onOpenChange={(open) => { if (!open) setCatalogConfirmation(undefined); }}
+      title="Continue with the catalog ring?" description="Your design notes stay in the device draft. This purchase uses the configuration shown in Review."
+      onCloseAutoFocus={(event) => { event.preventDefault(); catalogConfirmationTrigger.current?.focus(); }}
+      actions={<>
+        <Button type="button" variant="customer-primary" size="customer" onClick={() => {
+          const proceed = catalogConfirmation?.proceed;
+          setCatalogConfirmation(undefined);
+          proceed?.();
+        }}>Continue with catalog design</Button>
+        <Button type="button" variant="customer-tertiary" size="customer" onClick={() => setCatalogConfirmation(undefined)}>Keep reviewing</Button>
+      </>} />
     <StudioLeaveDialog open={Boolean(intent) && !suspended && !catalogConfirmation} mode={unknownMutationOutcome ? "unknown" : edit ? "edit" : saveBlockReason ? "unfinished" : "complete"}
       busy={saving} error={leaveError ?? (mutation.status?.error ? mutation.status.text : undefined)}
       canSave={canCommitToCart || (saving && !unknownMutationOutcome)} canKeepDraft={canSaveLocalDraft} onClose={() => setIntent(undefined)}
@@ -582,14 +594,14 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
         if (!intent || savingRef.current || unknownMutationOutcome) return;
         depart(intent);
       }}
-      onCheckCart={() => saveDraft({ href: cartHref, proceed: () => openRoute(cartHref) })}
+      cartHref={cartHref} onCheckCart={() => saveDraft({ href: cartHref, proceed: () => openRoute(cartHref) })}
       restoreFocus={() => { if (leaveFocus.current?.isConnected) leaveFocus.current.focus(); }} />
     <StudioFreshDialog open={confirmFresh && !suspended} uncertain={candidate?.rings.some((ring) => ring.kind === "design" && ring.checkCart)}
-      onClose={() => setConfirmFresh(false)} onConfirm={() => {
-        if (candidate?.rings.some((ring) => ring.kind === "design" && ring.checkCart)) return;
-        if (!recovery.discard()) setResumeError("The saved draft could not be removed on this device.");
-        setConfirmFresh(false);
-      }} />
+      onClose={() => setConfirmFresh(false)} restoreFocus={() => {
+        if (freshFocus.current?.isConnected) freshFocus.current.focus({ preventScroll: true });
+        else restoreHeaderFocus();
+      }}
+      onConfirm={() => !candidate?.rings.some((ring) => ring.kind === "design" && ring.checkCart) && recovery.discard()} />
     </>}>
     <div className="min-w-0 lg:sticky lg:top-3" data-signature-ring>
       <StudioProductStage atelier ringId={active.id} ring={active.ring} saved={Boolean(active.saved)} savedPreview={active.saved?.preview}
@@ -665,7 +677,13 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
           changedRevision={Boolean(edit && candidate.editing?.revision !== editRevision)}
           comparison={previousPreset ? { current: selectionSummary(initialStudioConfiguration(initialRing)),
             previous: selectionSummary(previousRing?.kind === "design" ? previousRing.configuration : undefined) } : undefined}
-          onResume={() => void resumeDraft()} onFresh={() => previousPreset ? recovery.accept() : setConfirmFresh(true)} />}
+          onResume={() => void resumeDraft()} onFresh={() => {
+            if (previousPreset) recovery.accept();
+            else {
+              freshFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+              setConfirmFresh(true);
+            }
+          }} />}
         {!waitingForDraft && handoffIssues.length > 0 && <div aria-label="Selections to review" className="mb-3 grid gap-2 rounded-lg bg-(--luminous-porcelain) px-3 py-2 text-sm text-shop-muted">
           {handoffIssues.map(({ tool, text }) => <div key={text} className="flex flex-wrap items-baseline justify-between gap-x-2">
             <span>{text}</span>
@@ -677,9 +695,12 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
               </Button>}
           </div>)}
         </div>}
-        {isDirty && recovery.storageFailed && <p role="status" className="mb-3 text-sm text-shop-muted">
-          This device cannot currently store the draft. Keep Studio open to retain your changes.
-        </p>}
+        {(recovery.storageConflict || recovery.recovery.unusable || isDirty && recovery.storageFailed) &&
+          <p role="status" className="mb-3 text-sm text-shop-muted">
+            {recovery.storageConflict ? "This draft changed in another Studio tab. Keep this workspace open to retain your edits, or open Studio again to review the saved version."
+              : recovery.recovery.unusable ? "An older device draft is unavailable. You can continue with the current design."
+              : "This device cannot currently store the draft. Keep Studio open to retain your changes."}
+          </p>}
         {revisionConflict && onReloadSavedDesign && <Button type="button" variant="customer-secondary" size="customer" className="mb-3"
           onClick={() => {
             if (recovery.persist(workspace)) { recovery.suspendAutosave(); onReloadSavedDesign(); }
@@ -689,6 +710,9 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
           disabled={saving || unknownMutationOutcome || waitingForDraft} className="min-w-0">
           <PublicRingEstimate ringId={item.id} ring={item.ring}
             atelier={atelier}
+            keepsake={owner?.accountId && !signatureDemo && active.id === item.id && !receipts[item.id] ? {
+              owner: owner.key, design: item.keepsakeDesignId, ensureDesign: () => prepareKeepsake(item),
+            } : undefined}
             signatureDemo={signatureDemo} demoExitHref={demoProductHref ? signatureDemoHref(demoProductHref, false) : undefined}
             shareSignaturePreview={Boolean(presetHandoff && item.id === initialId && !edit && !item.restored)}
             step={active.id === item.id ? current : undefined} saved={Boolean(receipts[item.id])} seed={edit?.seed}

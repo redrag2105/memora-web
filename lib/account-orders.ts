@@ -242,7 +242,7 @@ export const accountOrderViewSchema = z.object({
   }).optional(),
   recordedSoundwaveRings: z.array(z.uuid()).max(2).optional(),
   fingerprintSources: z.array(z.object({ ringId: z.uuid(), status: sourceStatus })).max(2).optional(),
-  memoryCards: z.array(z.object({ ringId: z.uuid(), cardId: z.uuid(), status: reference })).max(2).optional(),
+  memoryCards: z.array(z.object({ ringId: z.uuid(), cardId: z.uuid(), status: reference, hasLetter: z.boolean().optional() })).max(2).optional(),
 });
 
 export type AccountOrdersPage = z.infer<typeof accountOrdersPageSchema>;
@@ -542,7 +542,8 @@ export function readRingMemoryCard(payload: unknown, orderId: string, ringId: st
   const ring = envelope(z.object({
     id: z.uuid(), orderId: z.uuid(), memoryEnabled: z.literal(true),
     personalizationPackage: packageType.exclude(["NONE"]),
-    memoryCard: z.object({ id: z.uuid(), status: reference }),
+    memoryCard: z.object({ id: z.uuid(), status: reference,
+      template: z.object({ id: z.uuid() }).nullable().optional().catch(undefined) }),
   })).safeParse(payload).data?.data;
   return ring?.id === ringId && ring.orderId === orderId ? ring.memoryCard : undefined;
 }

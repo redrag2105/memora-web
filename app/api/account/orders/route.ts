@@ -468,7 +468,8 @@ export async function GET(request: Request) {
       ringReviews,
       Promise.all(eligibleMemoryRings.map(async ({ id }) => {
         const card = await read(`${path}/items/${id}`).then((result) => readRingMemoryCard(result, orderId, id)).catch(() => undefined);
-        return card ? [{ ringId: id, cardId: card.id, status: card.status }] : [];
+        return card ? [{ ringId: id, cardId: card.id, status: card.status,
+          hasLetter: card.template === undefined ? undefined : card.template !== null }] : [];
       })).then((cards) => cards.flat()),
     ]);
     const personalizing = order.status === soundwaveUploadOrderStatus &&

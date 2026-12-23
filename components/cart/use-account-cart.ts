@@ -209,7 +209,7 @@ export function useAccountCart(checkoutOnly = false) {
           setSelected((previous) => sameCart ? retainCartSelection(previous, account.cart.items.filter(canSelectAccountRing)) : []);
         }
         if (savedDraftId && account.cart.items.some(({ draftId }) => draftId === savedDraftId)) {
-          toast.success("A copy of the shared design was added to your cart.");
+          toast.success("A copy of the shared design was added to your cart.", { id: `cart-import:${savedDraftId}` });
           window.dispatchEvent(new Event(cartPickerInvalidated));
         }
       }
@@ -314,18 +314,18 @@ export function useAccountCart(checkoutOnly = false) {
     setReview(null);
     setReviewError(null);
     try {
-      const { account, repriced } = await withAccountSessionLock(async () => {
+      const { account, copiedDraftId, repriced } = await withAccountSessionLock(async () => {
         const result = await cartRequest(`${accountCartPath}/duplicate`, signal, accountCartDuplicateResult, copyUncertain,
           { draftId, duplicateKey: copyKey, requestId: crypto.randomUUID() });
         const copied = result.cart.items.find((candidate) => candidate.draftId === result.copiedDraftId);
         if (!copied || copied.draftId === draftId) throw new Error(copyUncertain);
-        return { account: result, repriced: copied.estimatedPrice !== item.estimatedPrice };
+        return { account: result, copiedDraftId: copied.draftId, repriced: copied.estimatedPrice !== item.estimatedPrice };
       });
       if (signal.aborted) return;
       setState({ ...state, account });
       setSelected((previous) => retainCartSelection(previous, account.cart.items.filter(canSelectAccountRing)));
       if (repriced) setFeedback({ message: "Ring copied to your cart with an updated estimate." });
-      else toast.success("Ring copied to your cart.");
+      else toast.success("Ring copied to your cart.", { id: `cart-copy:${copiedDraftId}` });
       window.dispatchEvent(new Event(cartPickerInvalidated));
     } catch (error) {
       if (!signal.aborted) setFeedback({ error: true, message: error instanceof Error ? error.message : copyUncertain });

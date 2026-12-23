@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, us
 import { useRouter } from "next/navigation";
 import { customerToast as toast } from "@/lib/ui/customer-toast";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { OperationalDialog } from "@/components/ui/folio-dialogs";
 import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-navigation";
 import { emptyAtelierBrief } from "@/lib/catalog/atelier-brief";
 import { recoverLegacyCreative, removeAtelierReference, setAtelierPreference, type AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
@@ -59,7 +59,9 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   const [leave, setLeave] = useState<LeaveIntent>();
   const [surfacePending, setSurfacePending] = useState(false);
   const [surfaceDecision, setSurfaceDecision] = useState<{ action: AfterSurfaceEdit; canApply: boolean; rejected?: boolean; reason?: string }>();
-  const [surfaceContinuation, setSurfaceContinuation] = useState<AfterSurfaceEdit>();
+  const surfaceContinuation = useRef<AfterSurfaceEdit>(undefined);
+  const surfaceActionRunning = useRef(false);
+  const keepSurfaceEditing = useRef<HTMLButtonElement>(null);
   const pendingSurfaceRef = useRef<PendingSurfaceEdit>(undefined);
   const registerPendingSurface = useCallback((edit?: PendingSurfaceEdit) => {
     pendingSurfaceRef.current = edit;
@@ -169,6 +171,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   });
 
   function requestSurfaceAction(action: AfterSurfaceEdit) {
+    if (surfaceDecision || surfaceActionRunning.current) return;
     if (pendingSurfaceRef.current) {
       lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setSurfaceDecision({ action, canApply: Boolean(pendingSurfaceRef.current.apply), reason: pendingSurfaceRef.current.reason });
@@ -180,7 +183,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   function runSurfaceAction(action: AfterSurfaceEdit) {
     if (action.kind === "continue") action.run();
     else if (action.kind === "save") {
-      if (save() && hasOriginalDesignWork(draft)) toast.success("Draft saved on this device.");
+      if (save() && hasOriginalDesignWork(draft)) toast.success("Draft saved on this device.", { id: `studio-device-draft:${id}` });
     } else if (!dirty) depart(action.intent);
     else {
       pauseSave.current = true;
@@ -188,16 +191,6 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
       setLeave(action.intent);
     }
   }
-
-  const continueSurfaceAction = useEffectEvent(runSurfaceAction);
-  useEffect(() => {
-    if (!surfaceContinuation) return;
-    const frame = requestAnimationFrame(() => {
-      setSurfaceContinuation(undefined);
-      continueSurfaceAction(surfaceContinuation);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [surfaceContinuation]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -398,9 +391,9 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   }
 
   function startAnother() {
-    if (dirty && !save()) return;
-    setNewWorkspace(false);
+    if (dirty && !save()) return false;
     allowNavigation(() => router.push(newDesign()));
+    return true;
   }
 
   function returnToSelected() {
@@ -591,18 +584,16 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
   }
   const dialogue = floating && <FloatingDialogue owner={owner} messages={creative.messages} active={dialogueActive} compact={false}
     onEdit={refinement ? undefined : editIdea}
-    brief={<Dialog open={briefOpen} onOpenChange={setBriefOpen}>
-      <DialogTrigger asChild><button type="button" className={styles.quietLink}>View design brief</button></DialogTrigger>
-      <DialogContent appearance="luminous" className={styles.actionDialog}>
-        <DialogTitle>Your design brief.</DialogTitle>
-        <DialogDescription>Review the idea and shape details you’ve shared.</DialogDescription>
-        {briefSummary()}
-        <div className={styles.quietActions}>
-          <button type="button" className={styles.quietLink} onClick={() => { setBriefOpen(false); openManual(); }}>Save an idea instead</button>
-          <Button type="button" variant="sculptural-studio" size="customer" onClick={() => setBriefOpen(false)}>Done</Button>
-        </div>
-      </DialogContent>
-    </Dialog>}
+    brief={<OperationalDialog open={briefOpen} onOpenChange={setBriefOpen} size="selection"
+      title="Your design brief" description="Review the idea and shape details you’ve shared."
+      trigger={<button type="button" className={styles.quietLink}>View design brief</button>}
+      actions={<>
+        <Button type="button" variant="customer-primary" size="customer" onClick={() => setBriefOpen(false)}>Done</Button>
+        <Button type="button" variant="customer-tertiary" size="customer"
+          onClick={() => { setBriefOpen(false); openManual(); }}>Save an idea instead</Button>
+      </>}>
+      {briefSummary()}
+    </OperationalDialog>}
     introduction={<div className={styles.dialogueIntro}><h1 id="creation-title" tabIndex={-1}>What do you imagine?</h1><p data-atelier-subtitle>{initialLead}</p></div>}
     guide={<DesignGuideMessage key={`${creative.messages.at(-1)?.id}:${activeQuestion?.id ?? guide.ready}`}
       question={activeQuestion} ready={guide.ready && !activeQuestion} value={creative.draft}
@@ -750,6 +741,7 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
           </div>}
         </>}
         {workbenchEntry && !failedPreview && <SculpturalWorkbench key={previewRetry} entry={workbenchEntry} ownerScope={owner} mode={mode}
+          keepsake={selected === workbenchEntry ? { owner, design: id, ensureDesign: () => !pendingOnStage && save() ? id : undefined } : undefined}
           name={draft.title.trim() || untitledOriginalDesign}
           revisionCaption={`${revisionName(workbenchEntry)} · ${workbenchEntry === selected ? "Selected shape" : "Shape study"} · ${originalShapeProvenance(workbenchEntry)}`}
           configuration={session.configurations[workbenchEntry.id] ?? emptyShapeConfiguration}
@@ -827,42 +819,47 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
       </details> : null}
     </div>
     </div>
-    <AtelierNewDesignDialog open={newWorkspace} onClose={() => setNewWorkspace(false)} onContinue={startAnother} className={styles.actionDialog} />
-    <Dialog open={Boolean(editingIdea)} onOpenChange={(shown) => { if (!shown) setEditingIdea(undefined); }}>
-      <DialogContent appearance="luminous" className={styles.actionDialog}>
-        <DialogTitle>Edit your idea</DialogTitle>
-        <DialogDescription>Later answers will reopen in this dialogue. Your uploaded references and selected shape stay available.</DialogDescription>
-        <label className="grid gap-2 text-sm font-semibold">Your idea
-          <textarea className={styles.prompt} rows={4} maxLength={1200} value={editingIdea?.text ?? ""}
-            onChange={(event) => setEditingIdea((current) => current && { ...current, text: event.target.value })} />
-        </label>
-        <div className={styles.quietActions}>
-          <Button type="button" variant="customer-secondary" size="customer" onClick={() => setEditingIdea(undefined)}>Cancel</Button>
-          <Button type="button" variant="sculptural-studio" size="customer" disabled={!editingIdea?.text.trim()} onClick={saveIdeaEdit}>Save changes</Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-    <Dialog open={Boolean(surfaceDecision)} onOpenChange={(shown) => { if (!shown) setSurfaceDecision(undefined); }}>
-      <DialogContent appearance="luminous" className={styles.actionDialog} onCloseAutoFocus={(event) => {
+    <AtelierNewDesignDialog open={newWorkspace} onClose={() => setNewWorkspace(false)} onContinue={startAnother} />
+    <OperationalDialog open={Boolean(editingIdea)} onOpenChange={(shown) => { if (!shown) setEditingIdea(undefined); }}
+      size="input" title="Edit your idea"
+      description="Later answers will reopen in this dialogue. Your uploaded references and selected shape stay available."
+      actions={<>
+        <Button type="button" variant="customer-primary" size="customer" disabled={!editingIdea?.text.trim()} onClick={saveIdeaEdit}>Save changes</Button>
+        <Button type="button" variant="customer-tertiary" size="customer" onClick={() => setEditingIdea(undefined)}>Cancel</Button>
+      </>}>
+      <label className="grid gap-2 text-sm font-semibold">Your idea
+        <textarea className={styles.prompt} rows={4} maxLength={1200} value={editingIdea?.text ?? ""}
+          onChange={(event) => setEditingIdea((current) => current && { ...current, text: event.target.value })} />
+      </label>
+    </OperationalDialog>
+    <OperationalDialog open={Boolean(surfaceDecision)} onOpenChange={(shown) => { if (!shown) setSurfaceDecision(undefined); }}
+      title="Keep your changes?"
+      description={surfaceDecision?.canApply
+        ? "Apply the current edit to this revision, discard it, or keep editing."
+        : surfaceDecision?.reason ?? "Finish the edit here to apply it, or discard it and continue."}
+      onOpenAutoFocus={(event) => { event.preventDefault(); keepSurfaceEditing.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={(event) => {
         event.preventDefault();
-        if (!surfaceContinuation) lastFocus.current?.focus({ preventScroll: true });
-      }}>
-        <DialogTitle>Keep your changes?</DialogTitle>
-        <DialogDescription>{surfaceDecision?.canApply
-          ? "Apply the current edit to this revision, discard it, or stay here."
-          : surfaceDecision?.reason ?? "Finish the edit here to apply it, or discard it and continue."}</DialogDescription>
-        {surfaceDecision?.rejected && <p role="alert" className={styles.errorText}>
-          This edit could not be saved. Stay to review the current placement and draft.
-        </p>}
-        <div className={styles.quietActions}>
-          <Button type="button" variant="customer-secondary" size="customer" onClick={() => setSurfaceDecision(undefined)}>Stay</Button>
-          <Button type="button" variant="customer-secondary" size="customer" onClick={() => finishSurfaceDecision(false)}>Discard changes</Button>
-          <Button type="button" variant="sculptural-studio" size="customer" disabled={!surfaceDecision?.canApply}
-            onClick={() => finishSurfaceDecision(true)}>Apply changes</Button>
+        const action = surfaceContinuation.current;
+        surfaceContinuation.current = undefined;
+        surfaceActionRunning.current = false;
+        if (action) runSurfaceAction(action);
+        else lastFocus.current?.focus({ preventScroll: true });
+      }}
+      actions={<>
+        <Button type="button" variant="customer-primary" size="customer" disabled={!surfaceDecision?.canApply}
+          onClick={() => finishSurfaceDecision(true)}>Apply changes</Button>
+        <div className="flex flex-wrap justify-center gap-x-2">
+          <Button ref={keepSurfaceEditing} type="button" variant="customer-tertiary" size="customer"
+            onClick={() => setSurfaceDecision(undefined)}>Keep editing</Button>
+          <Button type="button" variant="customer-danger-link" size="customer" onClick={() => finishSurfaceDecision(false)}>Discard changes</Button>
         </div>
-      </DialogContent>
-    </Dialog>
-    <StudioLeaveDialog open={Boolean(leave)} mode="unfinished" busy={false} canSave={false} canKeepDraft error={error || undefined} className={styles.actionDialog}
+      </>}>
+      {surfaceDecision?.rejected && <p role="alert" className="text-customer-error">
+        This edit could not be saved. Review the current placement and draft.
+      </p>}
+    </OperationalDialog>
+    <StudioLeaveDialog open={Boolean(leave)} mode="unfinished" busy={false} canSave={false} canKeepDraft error={error || undefined}
       onClose={() => { pauseSave.current = false; setLeave(undefined); }} onCart={() => {}} onCheckCart={() => {}}
       onDraft={() => { if (leave && save()) depart(leave); }} onDiscard={() => {
         if (!leave) return;
@@ -887,15 +884,17 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
 
   function finishSurfaceDecision(apply: boolean) {
     const edit = pendingSurfaceRef.current;
-    if (!edit || !surfaceDecision) return;
+    if (!edit || !surfaceDecision || surfaceActionRunning.current) return;
+    surfaceActionRunning.current = true;
     if (apply) {
       const outcome = edit.apply?.();
       if (!outcome || outcome === "rejected") {
+        surfaceActionRunning.current = false;
         setSurfaceDecision({ ...surfaceDecision, rejected: true });
         return;
       }
     } else edit.discard();
+    surfaceContinuation.current = surfaceDecision.action;
     setSurfaceDecision(undefined);
-    setSurfaceContinuation(surfaceDecision.action);
   }
 }

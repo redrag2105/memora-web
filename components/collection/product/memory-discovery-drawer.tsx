@@ -9,8 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { reducedMotionQuery } from "@/lib/motion";
 import { createDrawerMemoryOpening } from "@/components/showcase/digital-memory/digital-memory-motion";
-import { EnvelopeScene } from "@/components/showcase/digital-memory/envelope-scene";
-import { envelopeArtboard, envelopeFor, prepareEnvelope } from "@/components/showcase/digital-memory/envelope-registry";
+import { EnvelopeScene, EnvelopeThumbnail } from "@/components/showcase/digital-memory/envelope-scene";
+import { envelopeFor, prepareEnvelope } from "@/components/showcase/digital-memory/envelope-registry";
 import { memoryArchiveEntries, type MemoryArchiveEntry } from "@/components/showcase/memory-archive-data";
 import styles from "./memory-discovery-drawer.module.css";
 import { BenefitPreviewButton, benefitPreviewGrid } from "./digital-memory-benefit";
@@ -208,7 +208,7 @@ export function MemoryDiscoveryDrawer({ onOpenChange }: { onOpenChange: (open: b
                   aria-pressed={galleryKind === kind} onClick={() => setGalleryKind(kind)}>{kind}</button>)}
               </div>
               <figure className={styles.templatePreview} data-envelope-preview={galleryKind === "Envelopes" || undefined}>
-                {galleryKind === "Envelopes" ? <div className={styles.envelopePreview}><EnvelopeThumbnail entry={entry} eager /></div>
+                {galleryKind === "Envelopes" ? <div className={styles.envelopePreview}><EnvelopeThumbnail envelope={envelopeFor(entry.id)} eager /></div>
                   : <div className={styles.templatePaper} key={entry.id}
                   style={entry.image !== entry.kitThumbnail ? { backgroundImage: `url("${entry.kitThumbnail}")` } : undefined}>
                   <SamplePoster entry={entry} />
@@ -223,7 +223,7 @@ export function MemoryDiscoveryDrawer({ onOpenChange }: { onOpenChange: (open: b
                 {envelopeSamples.map((sample) => <li key={sample.id}>
                   <button type="button" aria-pressed={envelopeFor(sample.id).id === envelope.id}
                     onClick={() => changeTemplate(entries.indexOf(sample))}>
-                    <EnvelopeThumbnail entry={sample} /><span>{envelopeFor(sample.id).name}</span>
+                    <EnvelopeThumbnail envelope={envelopeFor(sample.id)} /><span>{envelopeFor(sample.id).name}</span>
                   </button>
                 </li>)}
               </ul> : <ul className={styles.gallery} aria-label="Memory Kit sample designs">
@@ -250,23 +250,3 @@ export function MemoryDiscoveryDrawer({ onOpenChange }: { onOpenChange: (open: b
   </Dialog>;
 }
 
-function EnvelopeThumbnail({ entry, eager }: { entry: MemoryArchiveEntry; eager?: boolean }) {
-  const envelope = envelopeFor(entry.id);
-  const { x, y, width, height } = envelope.body;
-  const margin = 58;
-  const cropWidth = width + margin * 2;
-  const cropHeight = height + margin * 2;
-  return <span className={styles.envelopeThumbnail} aria-hidden>
-    <span className={styles.envelopeCrop} style={{ aspectRatio: cropWidth / cropHeight }}>
-      <span className={styles.envelopeLayers} style={{
-        width: `${envelopeArtboard.width / cropWidth * 100}%`,
-        height: `${envelopeArtboard.height / cropHeight * 100}%`,
-        left: `${(margin - x) / cropWidth * 100}%`,
-        top: `${(margin - y) / cropHeight * 100}%`,
-      }}>
-    {[envelope.front, envelope.flapOuter, envelope.seal].map((src) =>
-      <Image key={src} src={src} alt="" fill unoptimized loading={eager ? "eager" : "lazy"} sizes="(max-width: 640px) 80vw, 440px" />)}
-      </span>
-    </span>
-  </span>;
-}

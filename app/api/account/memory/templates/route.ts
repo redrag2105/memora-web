@@ -56,7 +56,8 @@ async function readTemplates(request: Request) {
     if (signatureOnly && change.templateId !== card.template?.id) {
       return respond({ error: "The selected template changed. Refresh the card before changing its signature." }, 409);
     }
-    const applied = change.templateVersion !== undefined ? { ...change, signatureVisible: true } : change;
+    const applied = change.templateVersion !== undefined
+      ? { ...change, signatureVisible: card.template?.signatureVisible ?? true } : change;
     const result = await send(path + "/template", applied);
     if (!result.ok) {
       if (result.status === 409) {

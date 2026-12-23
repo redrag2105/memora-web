@@ -33,6 +33,7 @@ export function GatewayDrafts({ disabled }: { disabled: boolean }) {
   const { owner, checking, failed, retry } = useStudioOwner();
   const mobile = useSyncExternalStore(subscribeViewport, () => matchMedia(mobileQuery).matches, () => false);
   const [saved, setSaved] = useState<{ owner: string; designs: SavedDesign[] | null }>();
+  const [readAttempt, setReadAttempt] = useState(0);
   useEffect(() => {
     if (!owner?.accountId) return;
     const read = () => {
@@ -49,7 +50,7 @@ export function GatewayDrafts({ disabled }: { disabled: boolean }) {
       window.removeEventListener("storage", read);
       window.removeEventListener("pageshow", read);
     };
-  }, [owner]);
+  }, [owner, readAttempt]);
   const designs = owner?.accountId && saved?.owner === owner.key ? saved.designs : undefined;
   return <Sheet>
     <SheetTrigger asChild>
@@ -67,7 +68,10 @@ export function GatewayDrafts({ disabled }: { disabled: boolean }) {
           Sign in to view saved designs
         </StorefrontLink>
         : designs === undefined ? <p role="status">Reading your saved designs…</p>
-        : designs === null ? <p role="status">Saved drafts on this device couldn’t be read.</p>
+        : designs === null ? <div className="grid justify-items-start gap-2">
+          <p role="status">Saved drafts on this device couldn’t be read.</p>
+          <Button type="button" variant="customer-secondary" size="customer" onClick={() => setReadAttempt((attempt) => attempt + 1)}>Try again</Button>
+        </div>
         : designs.length === 0 ? <p>You don’t have any saved designs on this device yet.</p>
         : <ul className={styles.drafts}>{designs.map(({ id, title, updatedAt }) => <li key={id}>
       <StorefrontLink className={styles.draft} href={`/design/new/${id}`} prefetch={false}>

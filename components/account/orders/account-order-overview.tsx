@@ -151,14 +151,14 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRing,
           const cardHref = card && `/account/memory?${new URLSearchParams({ card: card.cardId, order: order.id })}`;
           const canDesign = card && (card.status === "ACTIVE" || card.status === "PENDING");
           const note = active ? "Open this Memory to play it or scan your ring when WebAR is ready." : canDesign
-            ? "Design your poster now. WebAR opens after handover once the scan target is ready."
+            ? card.hasLetter ? "Continue designing your private letter." : "Ready when you are. Choose a letter for this ring."
             : "Your Memory card isn’t available yet.";
           return <div key={ring.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div className="min-w-0"><p className="flex items-start gap-2 font-medium wrap-anywhere"><BookHeart aria-hidden size={17} className="mt-0.5 shrink-0" /> {ring.templateName}</p>
               <p className="mt-1 text-sm text-customer-muted">{note}</p></div>
             {canDesign && <div className="flex flex-wrap gap-2">
               <Button asChild variant={active ? "customer-secondary" : "customer-primary"} size="customer">
-                <StorefrontLink href={memoryPosterHref(card.cardId, order.id)}>Design Memory poster</StorefrontLink>
+                <StorefrontLink href={memoryPosterHref(card.cardId, order.id)}>{active ? "Edit memory" : card.hasLetter ? "Continue designing" : "Design your memory"}</StorefrontLink>
               </Button>
               {active && cardHref && <Button asChild variant="customer-secondary" size="customer">
                 <StorefrontLink href={`${cardHref}#memory-experience`}><ScanLine aria-hidden /> Open Memory &amp; WebAR</StorefrontLink>

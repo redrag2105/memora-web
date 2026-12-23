@@ -2,7 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { OperationalDialog } from "@/components/ui/folio-dialogs";
 import { memoraSizeMeasurements, memoraSizeOptions } from "@/lib/catalog/memora-size-measurements";
 import { studioSizeNumber } from "@/lib/catalog/studio-size";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
@@ -148,11 +148,9 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
       <div><dt>Inner diameter</dt><dd>{measurements ? `${measurements[1]} mm` : "—"}</dd></div>
     </dl>
     <div className={styles.fitLinks}>
-      <Dialog>
-        <DialogTrigger asChild><button type="button" className={styles.quietLink}>Size guide</button></DialogTrigger>
-        <DialogContent appearance="luminous" className={styles.sizeGuide}>
-          <DialogTitle>MEMORA size guide</DialogTitle>
-          <DialogDescription>Measure the inside diameter of a ring that fits. Use the closest size as a starting point for assessment.</DialogDescription>
+      <OperationalDialog size="selection" title="MEMORA size guide"
+        description="Measure the inside diameter of a ring that fits. Use the closest size as a starting point for assessment."
+        trigger={<button type="button" className={styles.quietLink}>Size guide</button>}>
           <div className={styles.sizeGuideTable} data-lenis-prevent tabIndex={0}>
             <table>
               <caption className="sr-only">MEMORA ring sizes and inside measurements</caption>
@@ -166,8 +164,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
               })}</tbody>
             </table>
           </div>
-        </DialogContent>
-      </Dialog>
+      </OperationalDialog>
       <button type="button" className={styles.quietLink} aria-pressed={!value && !draft}
         onClick={() => choose("")}>I’m not sure yet</button>
     </div>

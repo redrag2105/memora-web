@@ -5,8 +5,10 @@ import Image from "next/image";
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ray, Vector3 } from "three";
 import { ArrowLeft } from "lucide-react";
+import { StudioKeepsake, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
+import type { KeepsakeEngraving } from "@/components/account/memory-poster-editor";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { PreviewModeSwitcher, type PreviewMode } from "@/components/ui/preview-tools";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { CustomGemstoneLayer } from "@/components/3d/custom-gemstone-layer";
@@ -136,12 +138,13 @@ export function AtelierArtifactImage({ artifact, label }: { artifact: ShapeArtif
   </figure>;
 }
 
-export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, update, name, revisionCaption, revisions, footer, stageActions, onPendingEdit, guardSurfaceChange,
+export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, update, name, revisionCaption, revisions, footer, stageActions, onPendingEdit, guardSurfaceChange, keepsake,
   intentions, step, onStep, onPlacementProgress, onSaveReview, onPreviewState, preparing, reviewSaved, reveal }: {
   entry: ShapeAttempt; ownerScope: string; mode: "choose" | "configure" | "review" | "compare";
   configuration: ShapeConfiguration; update: (edit: ShapeConfigurationEdit, expected?: ShapeConfiguration) => ConfigurationCommit;
   name: string; revisionCaption: string; revisions?: React.ReactNode; footer?: (previewReady: boolean) => React.ReactNode;
   stageActions?: React.ReactNode;
+  keepsake?: StudioKeepsakeContext;
   onPendingEdit: (edit?: PendingSurfaceEdit) => void;
   guardSurfaceChange: (change: () => void) => void;
   intentions?: Record<string, string>; step: Step; onStep: (step: OriginalStudioStep) => void; onSaveReview: () => void;
@@ -999,20 +1002,15 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
             {gemMode === "edit" && activePlacementError && <p role="status" className={styles.errorText}>{placementFeedback}</p>}
             {gemMode === "edit" && !activePlacementError && editPlan?.status === "blocked" && <p role="status" className={styles.errorText}>{placementMessages[editPlan.reason]}</p>}
             {gemMode !== "place" && notice && !activePlacementError && <p role="status">{notice}</p>}
-            <Dialog open={Boolean(clearOpen)} onOpenChange={(open) => { if (!open) setClearOpen(undefined); }}>
-              <DialogContent appearance="luminous">
-                <DialogTitle>Remove all gemstones?</DialogTitle>
-                <DialogDescription>This clears the gemstones on this revision. You can undo it from the gemstone panel.</DialogDescription>
-                <div className={styles.quietActions}>
-                  <Button type="button" variant="customer-secondary" size="customer" onClick={() => setClearOpen(undefined)}>Cancel</Button>
-                  <Button type="button" variant="destructive" size="customer" onClick={() => {
-                    if (saveStones([], clearOpen === "none" ? "none" : undefined) !== "rejected") {
-                      openGemstones(false); setClearOpen(undefined);
-                    }
-                  }}>Remove all gemstones</Button>
-                </div>
-              </DialogContent>
-            </Dialog>
+            <StandardConfirmation open={Boolean(clearOpen)} onOpenChange={(open) => { if (!open) setClearOpen(undefined); }}
+              title="Remove all gemstones?" description="This clears the gemstones on this revision. You can undo it from the gemstone panel."
+              destructive cancelLabel="Keep gemstones" confirmLabel="Remove all gemstones"
+              failureMessage="The gemstone edit couldn’t be applied. Review the current revision before trying again."
+              onConfirm={() => {
+                if (!clearOpen || saveStones([], clearOpen === "none" ? "none" : undefined) === "rejected") return false;
+                openGemstones(false);
+                return true;
+              }} />
           </div>}
           {sizing && <OriginalRingSize key={entry.id} id={sizeFormId} value={size} preference={intentions?.["Ring size"]}
             onPendingEdit={onPendingEdit} onChoose={(value) => update((current) => ({ ...current, size: value }))} onContinue={() => chooseStep("package")} />}
@@ -1034,7 +1032,15 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
               <p role="status" className={signaturePlacementError || markEdit?.status === "blocked" ? styles.errorText : styles.note}>
                 {signatureFeedback || (markEdit?.status === "blocked" && signatureMessages[markEdit.reason])}
               </p>}
-            {!signature && !recordingOpen && supportsDigitalSignature(services ?? []) && <p className={styles.note}>Fingerprint and SoundWave can support one Digital Memory per ring after approval.</p>}
+            {!signature && !recordingOpen && supportsDigitalSignature(services ?? []) && <div className="border-t border-ring-primary/12 pt-3">
+              <h3 className="font-serif text-2xl">A memory to keep.</h3>
+              <p className={styles.note}>Give your ring a story of its own.</p>
+              {keepsake && <StudioKeepsake context={keepsake} selected previewOnly services={(services ?? []).flatMap<KeepsakeEngraving>((service) => {
+                const marks = activeEngravings.filter((mark) => mark.service === service);
+                return marks.length ? marks.map((mark) => ({ id: mark.id, service, caption: signatureSides[mark.side] }))
+                  : [{ id: service, service }];
+              })} />}
+            </div>}
           </>}
           {unresolved > 0 && <p role="status">{unresolved} saved {unresolved === 1 ? "placement needs" : "placements need"} review. The records are kept for this revision.</p>}
         </section>

@@ -5,6 +5,7 @@ import { BIO_OPTIONS, type BioOption } from "@/components/shop-3d/ring-studio-co
 import type { EngravingExampleKind } from "@/lib/engraving-examples";
 import { StudioBenefitPreview } from "../studio-benefit-preview";
 import { benefitPreviewGrid, DigitalMemoryBenefit } from "@/components/collection/product/digital-memory-benefit";
+import { StudioKeepsake, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import { AudioLines, CircleSlash, Fingerprint } from "lucide-react";
 import { PublishedEngravingSlot } from "@/components/collection/product/published-engraving-slot";
 
@@ -44,8 +45,11 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
   </div>;
 }
 
-export function PublishedMemoryPanel({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {
-  return <div className="py-6"><DigitalMemoryBenefit selected={value} onChange={onChange}>
+export function PublishedMemoryPanel({ value, onChange, keepsake, service }: {
+  value: boolean; onChange: (value: boolean) => void; keepsake?: StudioKeepsakeContext; service: "FINGERPRINT" | "SOUNDWAVE";
+}) {
+  return <div className="pt-4"><DigitalMemoryBenefit selected={value} onChange={onChange} editorial
+    after={keepsake && <StudioKeepsake selected={value} context={keepsake} services={[{ id: service, service }]} />}>
     <div className={benefitPreviewGrid}><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
   </DigitalMemoryBenefit></div>;
 }

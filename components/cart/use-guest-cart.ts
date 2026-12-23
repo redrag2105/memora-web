@@ -132,7 +132,7 @@ export function useGuestCart(preserveOnRefresh = false) {
         } else if (prior?.id === cart.id) setSelected((previous) => retainCartSelection(previous, cart.items));
         else setSelected([]);
         if (savedDraftId && cart.items.some(({ draftId }) => draftId === savedDraftId)) {
-          toast.success("A copy of the shared design was added to your cart.");
+          toast.success("A copy of the shared design was added to your cart.", { id: `cart-import:${savedDraftId}` });
           window.dispatchEvent(new Event(cartPickerInvalidated));
         }
       }

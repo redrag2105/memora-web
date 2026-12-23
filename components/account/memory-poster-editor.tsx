@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowLeft, AudioLines, Check, Eye, Fingerprint, ImagePlus, Images, LockKeyhole, PencilLine, RotateCcw, Type } from "lucide-react";
+import { ArrowLeft, AudioLines, Check, Eye, Fingerprint, ImagePlus, Images, LockKeyhole, PencilLine, RotateCcw, Type, ZoomIn } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useEffectEvent, useId, useImperativeHandle, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type Ref } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
@@ -12,31 +12,77 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { accountClient } from "@/lib/account-client";
 import { defaultMemoryCrop, memoryFieldName, memoryKitThumbnail, memoryPosterView as responseSchema,
-  memoryPosterViewHeader as header, memoryTextLength, type MemoryLayout, type ReadyMemoryPoster as Prepared } from "@/lib/memory-kit";
+  memoryPosterViewHeader as header, memoryTextLength, type MemoryCrop, type MemoryLayout, type MemoryPosterData, type ReadyMemoryPoster as Prepared } from "@/lib/memory-kit";
 import { maxMemoryPhotoBytes, memoryPhotoContentType } from "@/lib/memory-photo";
 import { accountSignInHref } from "@/lib/account-destination";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { restorePosterDraft, type PhotoEdit, type PosterDraft } from "@/lib/memory-poster-draft";
-import { MemoryPoster } from "./memory-poster";
+import { MemoryPhotoCrop, MemoryPoster } from "./memory-poster";
 import { MemoryVinyl, useMemoryExperience } from "./memory-owner-experience";
+import { KeepsakeEnvelope, KeepsakeOpening, KeepsakeProgress, type KeepsakeStep } from "./keepsake-atelier";
+import { envelopeById, envelopeFor } from "@/components/showcase/digital-memory/envelope-registry";
+import { memoryTemplateReceipt } from "@/lib/memory-templates";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import styles from "./memory-editor.module.css";
 
 const endpoint = "/api/account/memory/poster";
 type PhotoDraft = PhotoEdit & { url?: string };
 type View = z.output<typeof responseSchema> | { state: "loading" | "error" | "signed-out" };
+type StudioView = { state: "ready"; local: true; poster: MemoryPosterData };
+type EditorView = View | StudioView;
 const inputClass = styles.field;
 const labelFor = (id: string) => memoryFieldName[id as keyof typeof memoryFieldName] ?? id;
+const emptyPoster: MemoryPosterData = { text: {}, photos: {} };
 
-export type MemoryPosterEditorHandle = { getDraft: () => PosterDraft | undefined };
+export type MemoryPosterEditorHandle = {
+  getDraft: () => PosterDraft | undefined;
+  getChoices: () => { envelope?: string; visible: Record<string, boolean> };
+  save: () => void;
+};
+export type KeepsakeEngraving = { id: string; service: "FINGERPRINT" | "SOUNDWAVE" | "TEXT"; caption?: string };
+export type StudioMemoryPersistence = {
+  envelope?: string; draft?: PosterDraft;
+  services: readonly KeepsakeEngraving[];
+  visible: Record<string, boolean>;
+  onSave: (draft: PosterDraft, envelope: string | undefined, visible: Record<string, boolean>) => Promise<void>;
+};
 
-export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, layout, templateName, templates, locked, startEditing, onDirtyChange,
-  editorRef, transferredDraft, onDraftRestored, onBusyChange }: {
-  cardId: string; orderId?: string; orderHref?: string; posterHref?: string; layout: MemoryLayout; templateName: string; templates: ReactNode;
+export function MemoryPosterEditor({ cardId = "", orderId, orderHref, posterHref, layout, templateName, templates, locked, startEditing, onDirtyChange,
+  editorRef, transferredDraft, onDraftRestored, onBusyChange, studio, initialEnvelope, onEnvelopeChange, onAuthoritativeTemplate, onPosterSaved }: {
+  cardId?: string; orderId?: string; orderHref?: string; posterHref?: string; layout: MemoryLayout; templateName: string; templates: ReactNode | ((next: () => void) => ReactNode);
   locked?: boolean; startEditing?: boolean; onDirtyChange: (dirty: boolean) => void;
   editorRef: Ref<MemoryPosterEditorHandle>; transferredDraft?: PosterDraft; onDraftRestored: () => void;
   onBusyChange: (busy: boolean) => void;
+  studio?: StudioMemoryPersistence; initialEnvelope?: string; onEnvelopeChange?: (id: string) => void;
+  onAuthoritativeTemplate?: (template: Prepared["template"]) => void;
+  onPosterSaved?: () => void;
 }) {
-  const [view, setView] = useState<View>({ state: "loading" });
+  const [view, setView] = useState<EditorView>({ state: "loading" });
+  const [step, setStep] = useState<KeepsakeStep>(1);
+  const [furthest, setFurthest] = useState<KeepsakeStep>(1);
+  const [explicitEnvelope, selectEnvelope] = useState(studio?.envelope ?? initialEnvelope);
+  const [visibility, setVisibility] = useState(studio?.visible ?? {});
+  const [zoomed, setZoomed] = useState(false);
+  const [cropEdit, setCropEdit] = useState<{ id: string; crop: MemoryCrop }>();
+  const form = useRef<HTMLFormElement>(null);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const focusStep = useRef(false);
+  const savedStudio = useRef(studio?.draft);
+  const editorId = useId();
+  const recommendedEnvelope = envelopeFor(layout.id);
+  const envelope = envelopeById(explicitEnvelope ?? "") ?? recommendedEnvelope;
+  function go(next: KeepsakeStep) {
+    if (next === step) return;
+    setFurthest((current) => Math.max(current, next) as KeepsakeStep);
+    focusStep.current = true;
+    setStep(next);
+  }
+  useEffect(() => {
+    if (!focusStep.current) return;
+    focusStep.current = false;
+    stepHeading.current?.focus({ preventScroll: true });
+    stepHeading.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [step]);
   const [tab, setTab] = useState("words");
   const [mobileView, setMobileView] = useState<"preview" | "editor" | undefined>(startEditing ? "editor" : undefined);
   const [previewMode, setPreviewMode] = useState<"sample" | "live" | undefined>(startEditing ? "live" : undefined);
@@ -67,8 +113,8 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
   useEffect(() => () => onBusyChange(false), [onBusyChange]);
   const setFit = useCallback((id: string, fits: boolean) => setOverflow((current) => Boolean(current[id]) === !fits
     ? current : { ...current, [id]: !fits }), []);
-  function show(data: z.output<typeof responseSchema>, draft = retainedDraft.current ?? transferredDraft) {
-    if (data.state === "ready" && (data.template.kitTemplateId !== layout.id || data.template.templateVersion !== layout.version)) {
+  function show(data: z.output<typeof responseSchema> | StudioView, draft = retainedDraft.current ?? transferredDraft) {
+    if (data.state === "ready" && "template" in data && (data.template.kitTemplateId !== layout.id || data.template.templateVersion !== layout.version)) {
       throw new Error("The template changed in another tab. Your edits are held here until you reopen the current card.");
     }
     clearPhotos();
@@ -94,7 +140,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
     setView(data);
   }
 
-  async function request(options: RequestInit, kind: "open" | "unlock" | "save" | "renew") {
+  async function request(options: RequestInit, kind: "open" | "unlock" | "save" | "renew" | "signature") {
     if (running.current || (locked && kind !== "open" && kind !== "renew")) return false;
     const renewing = kind === "renew";
     const controller = new AbortController();
@@ -132,7 +178,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
         payload = await response.json();
         if (response.ok && !controller.signal.aborted) {
           const refreshed = responseSchema.parse(payload);
-          if (viewRejected && refreshed.state === "ready" && view.state === "ready" && refreshed.revision === view.revision &&
+          if (viewRejected && refreshed.state === "ready" && view.state === "ready" && "revision" in view && refreshed.revision === view.revision &&
             refreshed.template.id === view.template.id && refreshed.template.templateVersion === view.template.templateVersion) {
             // The server rejected the proof before accepting any part of the write.
             response = await send({ ...options, headers: { [header]: refreshed.view } });
@@ -143,6 +189,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
             show(refreshed, draft);
             if (refreshed.state === "ready") setFeedback({ error: false, saved: writeConfirmed,
               text: writeConfirmed ? "Poster saved." : "Access restored. Review your edits and save when ready." });
+            if (writeConfirmed && refreshed.state === "ready") onPosterSaved?.();
             return true;
           }
         }
@@ -159,14 +206,17 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
       if (result.state === "ready" && (result.template.kitTemplateId !== layout.id || result.template.templateVersion !== layout.version)) {
         throw new Error("The template changed in another tab. Open its current version to continue editing.");
       }
-      if (renewing && result.state === "ready" && view.state === "ready" && result.revision === view.revision) {
+      if (renewing && result.state === "ready" && view.state === "ready" && "revision" in view && result.revision === view.revision) {
         setView(result);
       } else if (renewing) {
         // Do not replace state from a render captured before the user finished typing.
         pendingReview.current = result;
         setReviewVersion((value) => value + 1);
-      } else show(result);
-      if (kind === "save") setFeedback({ error: false, text: "Poster saved.", saved: true });
+      } else show(result, kind === "signature" ? draftSnapshot() : undefined);
+      if (kind === "save" && result.state === "ready") {
+        setFeedback({ error: false, text: "Poster saved.", saved: true });
+        onPosterSaved?.();
+      }
       return true;
     } catch (error) {
       if (controller.signal.aborted) return false;
@@ -181,16 +231,20 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
     }
   }
 
-  const openPrepared = useEffectEvent(() => { void request({}, "open"); });
+  const openPrepared = useEffectEvent(() => {
+    if (studio) show({ state: "ready", local: true, poster: emptyPoster }, studio.draft);
+    else void request({}, "open");
+  });
   useEffect(() => {
     const queued = window.setTimeout(openPrepared, 0);
     return () => window.clearTimeout(queued);
   }, [editPath]);
 
-  const renewPrepared = useEffectEvent(() => request(view.state === "ready" && view.expiresAt > Date.now()
-    ? { headers: { [header]: view.view } } : {}, "renew"));
-  const expiresAt = view.state === "ready" ? view.expiresAt : undefined;
-  const signatureExpiresAt = view.state === "ready" ? view.signature?.expiresAt : undefined;
+  const orderView = view.state === "ready" && "view" in view ? view : undefined;
+  const renewPrepared = useEffectEvent(() => request(orderView && orderView.expiresAt > Date.now()
+    ? { headers: { [header]: orderView.view } } : {}, "renew"));
+  const expiresAt = orderView?.expiresAt;
+  const signatureExpiresAt = orderView?.signature?.expiresAt;
   useEffect(() => {
     if (!expiresAt || pending || checkingPhoto) return;
     const renewAt = Math.min(expiresAt, signatureExpiresAt ?? expiresAt);
@@ -250,9 +304,60 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
     });
   }
 
-  function save(event: FormEvent<HTMLFormElement>, current: Prepared, fields: Record<string, string>) {
+  async function changeOrderVisibility(visible: boolean) {
+    if (!orderView || pending || renewingAccess || checkingPhoto || locked || running.current) return;
+    const controller = new AbortController();
+    running.current = controller;
+    setPending(true);
+    setFeedback(undefined);
+    try {
+      const response = await fetch("/api/account/memory/templates", { method: "PUT", headers: { "Content-Type": "application/json" },
+        cache: "no-store", credentials: "same-origin", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(18_000)]),
+        body: JSON.stringify({ cardId, orderId, templateId: orderView.template.id, signatureVisible: visible }) });
+      const receipt = memoryTemplateReceipt.parse(await response.json());
+      const template = receipt.template;
+      if (!response.ok || template?.id !== orderView.template.id || template.templateVersion !== orderView.template.templateVersion ||
+        (receipt.signatureVisible ?? template.signatureVisible) !== visible) throw new Error("Unconfirmed signature setting");
+      if (controller.signal.aborted) return;
+      const saved = { ...template, signatureVisible: visible };
+      setView({ ...orderView, template: saved });
+      onAuthoritativeTemplate?.(saved);
+      // Template writes can advance the contents revision. Reload it without dropping unsaved fields.
+      running.current = null;
+      if (await request(orderView.expiresAt > Date.now() ? { headers: { [header]: orderView.view } } : {}, "signature")) {
+        setFeedback({ error: false, text: "Engraving visibility saved.", saved: true });
+      }
+    } catch {
+      if (!controller.signal.aborted) setFeedback({ error: true, text: "We couldn’t confirm the visibility change. Reopen the editor to check it before retrying." });
+    } finally {
+      if (running.current === controller) running.current = null;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+
+  function save(event: FormEvent<HTMLFormElement>, current: Prepared | StudioView, fields: Record<string, string>) {
     event.preventDefault();
-    if (!dirty || invalid || pending || renewingAccess || checkingPhoto || locked) return;
+    if ((!studio && !dirty) || invalid || pending || renewingAccess || checkingPhoto || locked || running.current) return;
+    if (studio && "local" in current) {
+      const draft = draftSnapshot();
+      if (!draft) return;
+      const controller = new AbortController();
+      running.current = controller;
+      setPending(true);
+      setFeedback(undefined);
+      void studio.onSave(draft, explicitEnvelope, visibility).then(() => {
+        if (controller.signal.aborted) return;
+        savedStudio.current = draft;
+        setFeedback({ error: false, text: "Draft saved on this device.", saved: true });
+      }).catch(() => {
+        if (!controller.signal.aborted) setFeedback({ error: true, text: "This device couldn’t save your draft. Keep this editor open and try again." });
+      }).finally(() => {
+        if (running.current === controller) running.current = null;
+        if (!controller.signal.aborted) setPending(false);
+      });
+      return;
+    }
+    if ("local" in current) return;
     setMobileView((mode) => mode ?? "editor");
     const body = new FormData();
     const photoChanges = Object.fromEntries(Object.entries(photos).map(([id, photo]) => {
@@ -269,7 +374,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
     return value === (view.poster.text[id] ?? "").normalize("NFC").trim() ? [] : [[id, value]];
   })) : {};
   const invalid = layout.fields.some(({ id, maxLength }) => memoryTextLength(text[id] ?? "") > maxLength || overflow[id]);
-  const dirty = Object.keys(edits).length > 0 || Object.keys(photos).length > 0;
+  const contentDirty = Object.keys(edits).length > 0 || Object.keys(photos).length > 0;
   function draftSnapshot(): PosterDraft | undefined {
     if (view.state !== "ready") return retainedDraft.current;
     return {
@@ -279,9 +384,11 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
       photos: Object.fromEntries(Object.entries(photos).map(([id, photo]) => [id, {
         value: photo && { crop: photo.crop, file: photo.file }, baseline: view.poster.photos[id]?.id,
       }])),
-      access: { view: view.view, expiresAt: view.expiresAt },
+      access: orderView ? { view: orderView.view, expiresAt: orderView.expiresAt } : undefined,
     };
   }
+  const dirty = studio ? !sameDraft(draftSnapshot(), savedStudio.current) || explicitEnvelope !== studio.envelope ||
+    JSON.stringify(visibility) !== JSON.stringify(studio.visible) : contentDirty;
   const applyReview = useEffectEvent(() => {
     if (!pendingReview.current) return;
     const result = pendingReview.current;
@@ -296,37 +403,53 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
       return () => window.clearTimeout(timer);
     }
   }, [reviewVersion]);
-  useImperativeHandle(editorRef, () => ({ getDraft: draftSnapshot }));
+  useImperativeHandle(editorRef, () => ({ getDraft: draftSnapshot, getChoices: () => ({ envelope: explicitEnvelope, visible: visibility }),
+    save: () => form.current?.requestSubmit() }));
   const hasRetainedEdits = Boolean(Object.keys(retainedDraft.current?.text ?? {}).length || Object.keys(retainedDraft.current?.photos ?? {}).length);
   useEffect(() => { onDirtyChange(dirty || hasRetainedEdits); }, [dirty, hasRetainedEdits, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
   const slots = layout.layers.filter((layer) => layer.type === "photo");
-  const editorId = `poster-editor-${cardId}`;
 
   const ready = view.state === "ready";
   const controlsLocked = Boolean(pending || locked || checkingPhoto);
   const tabStyle = "min-h-9 cursor-pointer px-4 data-active:border-ring-primary/14 data-active:bg-customer-surface data-active:text-ring-primary";
   const hasSavedPoster = ready && (Object.values(view.poster.text).some((value) => value.trim()) || Object.keys(view.poster.photos).length > 0);
   const mobilePreview = (mobileView ?? (hasSavedPoster ? "preview" : "editor")) === "preview";
-  const showSample = ready && (previewMode ? previewMode === "sample" : !dirty && !hasSavedPoster);
+  const showSample = ready && !studio && (previewMode ? previewMode === "sample" : !dirty && !hasSavedPoster);
   const backHref = posterHref ?? orderHref;
-  const media = useMemoryExperience(cardId, orderId, ready ? view.view : undefined);
-  const EngravingIcon = ready && view.signature?.kind === "SOUNDWAVE" ? AudioLines : Fingerprint;
-  const art = ready && <MemoryPoster layout={layout} data={{ ...view.poster, text }} onFit={setFit} emptyPhotoLabels
-    onSignatureReady={setSignatureReady} signature={view.signature} hideSignatureFallback
-    access={{ endpoint, query: { card: cardId, ...(orderId && { order: orderId }) }, header, view: view.view, expiresAt: view.expiresAt }}
+  const media = useMemoryExperience(cardId, orderId, orderView?.view);
+  const signature = orderView?.signature;
+  const signatureVisible = orderView?.template.signatureVisible !== false;
+  const EngravingIcon = signature?.kind === "SOUNDWAVE" ? AudioLines : Fingerprint;
+  const access = orderView && { endpoint, query: { card: cardId, ...(orderId && { order: orderId }) }, header,
+    view: orderView.view, expiresAt: orderView.expiresAt };
+  const art = ready && <MemoryPoster layout={layout} data={{ ...view.poster, text }} onFit={step === 1 ? setFit : undefined} emptyPhotoLabels
+    onSignatureReady={setSignatureReady} signature={signatureVisible ? signature : undefined} hideSignatureFallback access={access}
+    onSelect={step === 1 && !zoomed ? (kind, id) => {
+      setMobileView("editor");
+      setTab(kind === "photo" ? "photos" : "words");
+      requestAnimationFrame(() => {
+        const control = document.getElementById(`${editorId}-control-${id}`);
+        control?.focus({ preventScroll: true });
+        control?.scrollIntoView({ block: "nearest" });
+      });
+    } : undefined}
     localPhotos={Object.fromEntries(Object.entries(photos).map(([id, photo]) => [id, photo &&
       ({ ...view.poster.photos[id], ...photo, id: photo.url ? undefined : view.poster.photos[id]?.id })]))} />;
 
   return <section className={styles.section} aria-labelledby={`${editorId}-title`}>
-    <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div>
-        <h2 id={`${editorId}-title`} className="font-serif text-4xl leading-[1.02] text-ring-primary sm:text-5xl">Design your <em className="font-normal text-[#80613d]">Memory.</em></h2>
-        <p className="mt-2 text-sm text-customer-muted">Make the poster yours with a few words and photos.</p>
-      </div>
-      {templates}
+    <KeepsakeProgress step={step} furthest={furthest} disabled={pending} onStep={go} />
+    <header className={styles.keepsakeHeading}>
+      <h2 id={`${editorId}-title`} tabIndex={-1} ref={stepHeading}>{["Begin your keepsake.", "Write what matters.", "Dress your letter.", "A memory to open."][step]}</h2>
+      <p>{["Choose the letter that feels like your story.", "Add the words and photographs you want to keep.", "Find a beautiful home for your memory.", "Try the opening before you share your memory."][step]}</p>
     </header>
-    {ready && <div className={styles.mobileSwitch} role="group" aria-label="Poster workspace view">
+    {step === 0 && (typeof templates === "function" ? templates(() => go(1)) : templates)}
+    {step === 2 && ready && <KeepsakeEnvelope envelope={envelope} recommendation={recommendedEnvelope} onChoose={(item) => {
+      selectEnvelope(item.id);
+      onEnvelopeChange?.(item.id);
+    }} poster={art} />}
+    {step === 3 && ready && <KeepsakeOpening key={envelope.id} envelope={envelope} poster={art} />}
+    {step === 1 && ready && <div className={styles.mobileSwitch} role="group" aria-label="Poster workspace view">
       <Button type="button" variant="customer-secondary" size="customer" aria-pressed={!mobilePreview} onClick={() => setMobileView("editor")}>
         <PencilLine aria-hidden /> Edit poster
       </Button>
@@ -334,19 +457,21 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
         <Eye aria-hidden /> Preview
       </Button>
     </div>}
-    <div className={styles.workspace} aria-busy={view.state === "loading"}
+    <div className={styles.workspace} hidden={step !== 1} aria-busy={view.state === "loading"}
       data-mobile-view={ready ? mobilePreview ? "preview" : "editor" : undefined}>
       <figure className={styles.stage} aria-label={showSample ? `${templateName} template sample` : "Live poster preview"}>
         <div className={styles.stageTools}>
-          {ready ? <div role="group" aria-label="Poster preview mode" className="flex flex-wrap gap-1">
+          {orderView ? <div role="group" aria-label="Poster preview mode" className="flex flex-wrap gap-1">
             <Button type="button" variant="customer-tertiary" size="customer" className="min-h-9 px-2.5 aria-pressed:bg-customer-surface"
               aria-pressed={showSample} onClick={() => setPreviewMode("sample")}>Sample</Button>
             <Button type="button" variant="customer-tertiary" size="customer" className="min-h-9 px-2.5 aria-pressed:bg-customer-surface"
               aria-pressed={!showSample} onClick={() => setPreviewMode("live")}>Your poster</Button>
           </div> : <span className="text-sm font-medium">Your poster</span>}
           <figcaption className="font-serif text-lg leading-tight">{templateName}</figcaption>
+          {ready && <Button type="button" variant="customer-tertiary" size="customer" aria-pressed={zoomed} onClick={() => setZoomed(!zoomed)}>
+            <ZoomIn aria-hidden /> {zoomed ? "Fit letter" : "Zoom letter"}</Button>}
         </div>
-        <div className={styles.artSlot}>
+        <div className={styles.artSlot} data-zoomed={zoomed} data-lenis-prevent>
           <div className={styles.art} style={{
             "--poster-ratio": layout.canvas.width / layout.canvas.height,
             aspectRatio: `${layout.canvas.width} / ${layout.canvas.height}`,
@@ -355,7 +480,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
               width={layout.canvas.width} height={layout.canvas.height} unoptimized />}
             {view.state === "loading" && <Skeleton tone="inverse" className="absolute inset-0 block rounded-none" />}
             {view.state === "locked" && <div className="absolute inset-0 grid place-content-center text-[#f6ead8]" aria-hidden><LockKeyhole /></div>}
-            <div data-memory-artwork="" className={`absolute inset-0 ${showSample ? "invisible" : ""}`}>{art}</div>
+            <div data-memory-artwork="" className={`absolute inset-0 ${showSample ? "invisible" : ""}`}>{step === 1 && art}</div>
           </div>
         </div>
         {!showSample && media.media?.audio && <div className={styles.posterAudio}>
@@ -363,28 +488,45 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
         </div>}
       </figure>
 
-      {ready ? <form className={styles.panel} onSubmit={(event) => save(event, view, edits)}>
+      {ready ? <form ref={form} className={styles.panel} onSubmit={(event) => save(event, view, edits)}>
         <Tabs value={tab} onValueChange={setTab} className="contents">
           <div className="border-b border-ring-primary/12 px-4 py-3 sm:px-7">
-            <TabsList className="h-auto min-h-11 rounded-lg bg-ring-background-warm" aria-label="Edit poster">
+            <TabsList className="h-auto min-h-11 flex-wrap rounded-lg bg-ring-background-warm" aria-label="Edit poster">
               <TabsTrigger className={tabStyle} value="words"><Type aria-hidden /> Words</TabsTrigger>
-              <TabsTrigger className={tabStyle} value="photos"><Images aria-hidden /> Photos{slots.length > 1 ? ` (${slots.length})` : ""}</TabsTrigger>
+              {slots.length > 0 && <TabsTrigger className={tabStyle} value="photos"><Images aria-hidden /> Photos{slots.length > 1 ? ` (${slots.length})` : ""}</TabsTrigger>}
+              <TabsTrigger className={tabStyle} value="engravings"><EngravingIcon aria-hidden /> Engravings</TabsTrigger>
             </TabsList>
           </div>
           <div data-lenis-prevent className={styles.panelBody} data-memory-editor-fields>
-            <TabsContent className="grid gap-4" value="words">
-              <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-ring-accent/35 bg-ring-background-warm px-3 py-3.5 sm:px-4">
+            <TabsContent className="grid gap-4" value="engravings">
+              {studio ? <div className="grid gap-3">
+                <p className="text-sm text-customer-muted">Choose what you’d like to show when approved engraving artwork becomes available.</p>
+                {studio.services.map(({ id, service, caption }) => <label key={id} className="flex min-h-11 items-center justify-between gap-3 border-b border-ring-primary/12 py-2 text-sm font-semibold">
+                  <span>{service === "FINGERPRINT" ? "Fingerprint" : service === "SOUNDWAVE" ? "SoundWave" : "Text engraving"}
+                    {caption && <span className="ml-1 font-normal">· {caption}</span>}
+                    <small className="block font-normal text-customer-muted">{service === "TEXT" ? "Letter signature support pending" : "Awaiting approved artwork"}</small>
+                  </span>
+                  <input type="checkbox" checked={visibility[id] !== false} disabled={controlsLocked}
+                    onChange={(event) => setVisibility({ ...visibility, [id]: event.currentTarget.checked })} />
+                </label>)}
+              </div> : <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 border-b border-ring-primary/12 py-2">
                 <EngravingIcon size={19} aria-hidden className="mt-0.5 text-customer-warning" />
                 <div className="min-w-0 text-sm">
-                  <p className="font-semibold">Ring engraving</p>
-                  <p role="status" className="mt-1 leading-relaxed text-customer-muted">{view.signature
-                    ? signatureReady ? (view.signature.draft ? "Your saved engraving appears on the poster preview." : "Your engraving is included on the poster.")
+                  <p className="font-semibold">{signature ? signature.kind === "SOUNDWAVE" ? "SoundWave" : "Fingerprint" : "Ring engraving"}</p>
+                  <p role="status" className="mt-1 leading-relaxed text-customer-muted">{!signatureVisible ? "Engraving artwork is hidden on your letter." : signature
+                    ? signatureReady ? (signature.draft ? "Your saved engraving appears on the poster preview." : "Your engraving is included on the poster.")
                       : signatureReady === false ? "The engraving preview couldn’t be loaded." : "Loading your engraving…"
-                    : "Set up your engraving to add it to this poster."}</p>
-                  {!view.signature && orderHref && <StorefrontLink href={`${orderHref}#order-personalization`}
+                    : "Awaiting engraving artwork."}</p>
+                  {!signature && orderHref && <StorefrontLink href={`${orderHref}#order-personalization`}
                     className="inline-flex min-h-11 items-center gap-1.5 font-semibold underline underline-offset-4">Go to engraving</StorefrontLink>}
+                  <label className="flex min-h-11 items-center gap-2 font-semibold">
+                    <input type="checkbox" checked={signatureVisible} disabled={controlsLocked || renewingAccess}
+                      onChange={(event) => { void changeOrderVisibility(event.currentTarget.checked); }} /> Show engraving on letter
+                  </label>
                 </div>
-              </div>
+              </div>}
+            </TabsContent>
+            <TabsContent className="grid gap-4" value="words">
               {layout.fields.map(({ id, maxLength }) => {
                 const length = memoryTextLength(text[id] ?? "");
                 const issue = length > maxLength ? `Use ${maxLength} characters or fewer.` : overflow[id]
@@ -394,7 +536,7 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
                   <span className="flex justify-between gap-2">
                     <span className="font-semibold">{labelFor(id)}</span><span className="text-xs tabular-nums text-customer-muted">{length}/{maxLength}</span>
                   </span>
-                  <textarea className={inputClass} rows={id === "message" ? 4 : 2} value={text[id] ?? ""} disabled={controlsLocked}
+                  <textarea id={`${editorId}-control-${id}`} className={inputClass} rows={id === "message" ? 4 : 2} value={text[id] ?? ""} disabled={controlsLocked}
                     placeholder={id === "message" ? "Write a message…" : id === "recipientName" ? "Who is it for?" : "Give it a title"}
                     aria-invalid={Boolean(error)} aria-describedby={error ? `${editorId}-${id}` : undefined}
                     maxLength={2000} onChange={(event) => {
@@ -417,21 +559,15 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="relative inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-ring-primary/25 p-2.5 text-sm font-medium hover:bg-ring-background-warm focus-within:outline-2">
                       <ImagePlus size={16} aria-hidden /> {hasPhoto ? "Replace photo" : "Add photo"}
-                      <input type="file" className="absolute inset-0 size-full cursor-pointer opacity-0" aria-label={`${hasPhoto ? "Replace" : "Add"} photo ${index + 1}`}
+                      <input id={`${editorId}-control-${id}`} type="file" className="absolute inset-0 size-full cursor-pointer opacity-0" aria-label={`${hasPhoto ? "Replace" : "Add"} photo ${index + 1}`}
                         accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" onChange={(event) => { void selectPhoto(id, event.target.files?.[0]); event.target.value = ""; }} />
                     </label>
-                    {hasPhoto && <Button type="button" size="customer" variant="customer-tertiary" onClick={() => removePhoto(id)}>Remove photo</Button>}
+                    {hasPhoto && <>
+                      <Button type="button" size="customer" variant="customer-secondary" onClick={() => setCropEdit({ id, crop })}>Crop photo</Button>
+                      <Button type="button" size="customer" variant="customer-tertiary" onClick={() => removePhoto(id)}>Remove photo</Button>
+                    </>}
                   </div>
-                  {hasPhoto ? <div className="mt-3 grid gap-2">
-                    {([{ key: "scale", label: "Zoom", min: 1, max: 3, step: 0.05 }, { key: "x", label: "Horizontal position", min: -100, max: 100, step: 1 },
-                      { key: "y", label: "Vertical position", min: -100, max: 100, step: 1 }] as const).map(({ key, label, min, max, step }) => <label key={key} className="grid gap-0.5 text-sm text-customer-muted">
-                        {label}<input type="range" className="min-h-6 w-full cursor-pointer accent-ring-primary" min={min} max={max} step={step} value={crop[key]}
-                          onChange={(event) => {
-                            const value = event.currentTarget.valueAsNumber;
-                            setPhotos((current) => ({ ...current, [id]: { ...current[id], crop: { ...crop, [key]: value } } }));
-                          }} />
-                      </label>)}
-                  </div> : <p className="mt-2 text-xs text-customer-muted">JPG, PNG or WebP up to 8 MB</p>}
+                  {!hasPhoto && <p className="mt-2 text-xs text-customer-muted">JPG, PNG or WebP up to 8 MB</p>}
                 </fieldset>;
               })}
             </TabsContent>
@@ -442,13 +578,13 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
             tone={feedback?.error || invalid ? "error" : feedback?.saved ? "success" : "neutral"}>
             {renewingAccess ? "Restoring access…" : checkingPhoto ? "Checking photo…" : feedback ? feedback.text : invalid ? "Check the text that doesn’t fit." : dirty ? "Unsaved changes" : "Your poster is up to date"}
           </CustomerNotice>
-          <Button type="submit" size="customer" variant="customer-primary" disabled={!dirty || invalid || controlsLocked || renewingAccess}
-            pending={pending} pendingLabel="Saving…"><Check aria-hidden /> Save poster</Button>
+          <Button type="submit" size="customer" variant="customer-primary" disabled={(!studio && !dirty) || invalid || controlsLocked || renewingAccess}
+            pending={pending} pendingLabel="Saving…"><Check aria-hidden /> {studio ? "Save draft" : "Save poster"}</Button>
           {(dirty || backHref) && <div className="col-span-full flex flex-wrap items-center gap-x-4">
             {backHref && <StorefrontLink className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold underline-offset-4 hover:underline" href={backHref}>
               <ArrowLeft size={15} aria-hidden /> {posterHref ? "Back to poster" : "Back to order"}
             </StorefrontLink>}
-            {dirty && <Button ref={reloadTrigger} type="button" size="customer" variant="customer-tertiary" className="w-fit px-0"
+            {dirty && !studio && <Button ref={reloadTrigger} type="button" size="customer" variant="customer-tertiary" className="w-fit px-0"
               disabled={controlsLocked || renewingAccess} onClick={() => setReloadOpen(true)}>
               <RotateCcw aria-hidden /> Discard edits
             </Button>}
@@ -482,6 +618,22 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
         {feedback && <p role="alert" className="text-sm text-customer-error">{feedback.text}</p>}
       </div>}
     </div>
+    {step !== 0 && ready && <footer className={styles.keepsakeFooter}>
+      <Button type="button" variant="customer-secondary" size="customer" onClick={() => go((step - 1) as KeepsakeStep)}>
+        {step === 1 ? "Choose a letter" : step === 2 ? "Back to Personalize" : "Back to Envelope"}
+      </Button>
+      {step === 3 ? <Button type="button" variant="customer-primary" size="customer" pending={pending}
+        disabled={(!studio && !dirty) || invalid || controlsLocked || renewingAccess} onClick={() => form.current?.requestSubmit()}>
+        {studio ? "Save draft" : "Save poster"}
+      </Button> : <Button type="button" variant="customer-primary" size="customer" onClick={() => go((step + 1) as KeepsakeStep)}>
+        {step === 1 ? "Choose an envelope" : "Preview opening"}
+      </Button>}
+      {step !== 1 && feedback && <p role={feedback.error ? "alert" : "status"} className="w-full text-sm">{feedback.text}</p>}
+      {step === 2 && !studio && <p className="w-full text-sm text-customer-muted">Envelope styles are available for this preview.</p>}
+    </footer>}
+    {ready && cropEdit && <PhotoCropDialog layout={layout} value={cropEdit} photo={photos[cropEdit.id]} saved={view.poster.photos[cropEdit.id]}
+      access={access} onChange={setCropEdit} onClose={() => setCropEdit(undefined)}
+      onApply={() => { setPhotos((current) => ({ ...current, [cropEdit.id]: { ...current[cropEdit.id], crop: cropEdit.crop } })); setCropEdit(undefined); }} />}
     <AlertDialog open={reloadOpen} onOpenChange={setReloadOpen}>
       <AlertDialogContent appearance="customer" className="max-w-[calc(100%-2rem)]" onCloseAutoFocus={(event) => { event.preventDefault(); reloadTrigger.current?.focus(); }}>
         <AlertDialogHeader>
@@ -495,4 +647,42 @@ export function MemoryPosterEditor({ cardId, orderId, orderHref, posterHref, lay
       </AlertDialogContent>
     </AlertDialog>
   </section>;
+}
+
+function sameDraft(a: PosterDraft | undefined, b: PosterDraft | undefined) {
+  if (JSON.stringify(a?.text ?? {}) !== JSON.stringify(b?.text ?? {})) return false;
+  const left = Object.entries(a?.photos ?? {});
+  return left.length === Object.keys(b?.photos ?? {}).length && left.every(([id, { value }]) => {
+    const other = b?.photos[id]?.value;
+    return other?.file === value?.file && JSON.stringify(other?.crop) === JSON.stringify(value?.crop);
+  });
+}
+
+function PhotoCropDialog({ layout, value, photo, saved, access, onChange, onClose, onApply }: {
+  layout: MemoryLayout; value: { id: string; crop: MemoryCrop }; photo?: PhotoDraft | null; saved?: MemoryPosterData["photos"][string];
+  access?: Parameters<typeof MemoryPoster>[0]["access"]; onChange: (value: { id: string; crop: MemoryCrop }) => void;
+  onClose: () => void; onApply: () => void;
+}) {
+  const axes = [
+    { key: "scale", label: "Zoom", min: 1, max: 3, step: .05 },
+    { key: "x", label: "Horizontal position", min: -100, max: 100, step: 1 },
+    { key: "y", label: "Vertical position", min: -100, max: 100, step: 1 },
+  ] as const;
+  return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <DialogContent appearance="customer" className="max-h-[90dvh] overflow-y-auto">
+      <DialogTitle className="font-serif text-3xl">Frame the moment.</DialogTitle>
+      <DialogDescription>Adjust the photograph inside its frame on the letter.</DialogDescription>
+      <MemoryPhotoCrop layout={layout} id={value.id} access={access}
+        photo={{ id: photo?.url ? undefined : saved?.id, url: photo?.url, crop: value.crop }} />
+      <div className="grid gap-2">{axes.map(({ key, label, min, max, step }) => <label key={key} className="grid text-sm">
+        {label}<input type="range" className="min-h-8 w-full accent-ring-primary" min={min} max={max} step={step} value={value.crop[key]}
+          onChange={(event) => onChange({ ...value, crop: { ...value.crop, [key]: event.currentTarget.valueAsNumber } })} />
+      </label>)}</div>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="customer-tertiary" size="customer" onClick={() => onChange({ ...value, crop: defaultMemoryCrop })}>Reset framing</Button>
+        <Button type="button" variant="customer-secondary" size="customer" onClick={onClose}>Cancel</Button>
+        <Button type="button" variant="customer-primary" size="customer" onClick={onApply}>Apply crop</Button>
+      </div>
+    </DialogContent>
+  </Dialog>;
 }

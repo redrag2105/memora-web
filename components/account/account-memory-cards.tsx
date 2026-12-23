@@ -19,6 +19,8 @@ import { MemoryPinSettings } from "@/components/account/memory-pin-settings";
 import { MemorySavedNotes } from "@/components/account/memory-saved-notes";
 import { MemoryTemplatePicker } from "@/components/account/memory-template-picker";
 import { MemoryPosterEditor, type MemoryPosterEditorHandle } from "@/components/account/memory-poster-editor";
+import { KeepsakeProgress } from "@/components/account/keepsake-atelier";
+import keepsakeStyles from "@/components/account/memory-editor.module.css";
 import { MemoryShowcase } from "@/components/account/memory-showcase";
 import { memoryKitThumbnail, memoryLayout } from "@/lib/memory-kit";
 import type { PosterDraft } from "@/lib/memory-poster-draft";
@@ -177,9 +179,10 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
   const [posterBusy, setPosterBusy] = useState(false);
   const [transferredDraft, setTransferredDraft] = useState<PosterDraft>();
   const [leavePoster, setLeavePoster] = useState<{ proceed: () => void | Promise<unknown> }>();
+  const leaveAfterSave = useRef<{ proceed: () => void | Promise<unknown> }>(undefined);
   const hasUnsavedPoster = posterDirty || Boolean(transferredDraft &&
     (Object.keys(transferredDraft.text).length || Object.keys(transferredDraft.photos).length));
-  useDirtyNavigation({ dirty: hasUnsavedPoster, unload: false, storefront: true, onLeave: setLeavePoster });
+  useDirtyNavigation({ dirty: hasUnsavedPoster, unload: hasUnsavedPoster, storefront: true, onLeave: setLeavePoster });
   const editor = useRef<MemoryPosterEditorHandle>(null);
   const clearTransfer = useCallback(() => setTransferredDraft(undefined), []);
   const selectedCard = useRef(initialSelection.cardId);
@@ -291,9 +294,10 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
   const showcase = view.state === "detail" && view.card.status === "ACTIVE" && !selection.edit && !selection.settings;
   useStorefrontChromeScreen(editorOnly ? "memory-editor" : showcase ? "memory-showcase"
     : view.state === "list" ? "memory-list" : undefined);
-  const templates = view.state === "detail" && canEditPoster && !selection.settings && !showcase ? (
+  const [envelopePreview, setEnvelopePreview] = useState<{ cardId: string; id: string }>();
+  const templates = view.state === "detail" && canEditPoster && !selection.settings && !showcase ? (onContinue?: () => void) => (
     <MemoryTemplatePicker key={`template-${view.card.id}`} cardId={view.card.id} orderId={orderId} current={view.card.template ?? null}
-      initiallyOpen={editorOnly && !selectedLayout}
+      onContinue={onContinue}
       getDraft={() => editor.current?.getDraft() ?? transferredDraft} locked={lockDetailWrites || posterBusy} onSaved={(template, draft) => {
         if (selectedCard.current !== view.card.id) return;
         activeRequest.current?.abort();
@@ -408,14 +412,23 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
         {selectedLayout && !selection.settings && <MemoryPosterEditor key={`poster-${view.card.id}-${view.card.template?.id}-${selectedLayout.version}-${pinChangeCount}`}
           cardId={view.card.id} orderId={orderId} orderHref={orderHref} layout={selectedLayout} templateName={view.card.template?.name ?? "Your template"}
           posterHref={view.card.status === "ACTIVE" && !selection.orderId ? memoryHref({ ...selection, edit: false }) : undefined}
-          templates={templates} startEditing={editorOnly} locked={lockDetailWrites} onDirtyChange={setPosterDirty}
+          templates={templates ?? null} startEditing={editorOnly} locked={lockDetailWrites} onDirtyChange={setPosterDirty}
+          initialEnvelope={envelopePreview?.cardId === view.card.id ? envelopePreview.id : undefined}
+          onEnvelopeChange={(id) => setEnvelopePreview({ cardId: view.card.id, id })}
+          onAuthoritativeTemplate={(template) => setView((current) => current.state === "detail" && current.card.id === view.card.id
+            ? { ...current, card: { ...current.card, template } } : current)}
+          onPosterSaved={() => {
+            const destination = leaveAfterSave.current;
+            leaveAfterSave.current = undefined;
+            if (destination) void destination.proceed();
+          }}
           editorRef={editor} transferredDraft={transferredDraft} onDraftRestored={clearTransfer} onBusyChange={setPosterBusy} />}
-        {canEditPoster && !selectedLayout && !selection.settings && <section className="mb-6 flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-ring-primary/15 bg-ring-background-warm p-5 sm:p-8">
-          <div>
-            <h2 className="font-serif text-4xl leading-tight">Design your <em className="font-normal text-[#80613d]">Memory.</em></h2>
-            <p className="mt-2 text-sm text-customer-muted">Choose a template for your photos and words.</p>
+        {canEditPoster && !selectedLayout && !selection.settings && <section className={keepsakeStyles.section}>
+          <KeepsakeProgress step={0} furthest={0} onStep={() => undefined} />
+          <div className={keepsakeStyles.keepsakeHeading}>
+            <h2>Begin your keepsake.</h2><p>Choose the letter that feels like your story.</p>
           </div>
-          {templates}
+          {templates?.()}
         </section>}
         {!editorOnly && <div className={`${panelClass} mt-6`}>
           <h2 ref={panelHeading} tabIndex={-1} className="font-serif text-2xl">Card details</h2>
@@ -484,11 +497,15 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
         <AlertDialogContent appearance="customer" className="max-w-[calc(100%-2rem)]">
           <AlertDialogHeader>
             <AlertDialogTitle className="font-serif text-2xl">Leave your poster?</AlertDialogTitle>
-            <AlertDialogDescription>Your unsaved changes will be discarded.</AlertDialogDescription>
+            <AlertDialogDescription>Save your latest edits or keep the previously saved poster.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>
             <AlertDialogAction variant="customer-destructive" onClick={() => void leavePoster?.proceed()}>Discard and leave</AlertDialogAction>
+            <AlertDialogAction onClick={() => {
+              leaveAfterSave.current = leavePoster;
+              editor.current?.save();
+            }}>Save and leave</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

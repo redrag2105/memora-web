@@ -562,6 +562,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
           setPurchase({ text: "", draftId: receipt.draftId, key: purchaseKey, canCheckout: true });
           if (mode === "bag") {
             toast.success("Added to your bag.", {
+              id: `cart-added:${receipt.draftId}`,
               action: { label: "View bag", onClick: () => {
                 const href = studioCartHref([receipt.draftId]);
                 if (navigate) navigate(href); else router.push(href);

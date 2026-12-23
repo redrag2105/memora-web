@@ -14,11 +14,11 @@
   background: var(--luminous-porcelain);
   font-family: var(--luminous-sans);
 }
-:is(.root, .actionDialog) {
+.root {
   --radius-action: .75rem;
   --pavilion-feedback-size: clamp(.9375rem, calc(.86rem + .16vw), 1.0625rem);
 }
-:is(.root, .actionDialog) [data-slot="button"]:is([data-variant="sculptural-studio"], [data-variant="customer-primary"], [data-variant="customer-secondary"]),
+.root [data-slot="button"]:is([data-variant="sculptural-studio"], [data-variant="customer-primary"], [data-variant="customer-secondary"]),
 .root [data-atelier-save-draft] {
   border-radius: var(--radius-action);
   font-size: var(--pavilion-feedback-size);
@@ -460,12 +460,11 @@
   .designSummary dt, .designSummary dd { grid-column: 1; }
   .designSummary > div > button { grid-area: 1 / 2 / 3; align-self: center; }
 }
-.sizeGuide { max-height: calc(100dvh - 32px); grid-template-rows: auto auto minmax(0, 1fr); }
 .sizeGuideTable { overflow: auto; overscroll-behavior: contain; }
 .sizeGuideTable table { width: 100%; border-collapse: collapse; text-align: start; font-variant-numeric: tabular-nums; }
 .sizeGuideTable :is(th, td) { padding: 8px 5px; border-bottom: 1px solid rgb(21 40 52 / .12); text-align: left; }
 .sizeGuideTable [data-selected] { background: var(--luminous-glacier); font-weight: 650; }
-:global(html):has(.root), .root, .sizeGuide {
+:global(html):has(.root), .root {
   --pavilion-scroll-thumb: #957d57;
   --pavilion-scroll-track: #eee8dc;
 }

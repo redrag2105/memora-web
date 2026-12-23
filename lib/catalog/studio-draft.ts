@@ -28,9 +28,9 @@ const configuration = z.strictObject({
 }).refine(({ review, stones }) => !review || review.certificates.every((slot) =>
   stones.some(({ slotNumber, certifiedGemstoneId }) => slot === slotNumber && certifiedGemstoneId)));
 const draftRing = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("design"), id: ringId, ...template, configuration,
+  z.strictObject({ kind: z.literal("design"), id: ringId, ...template, configuration, keepsakeDesignId: z.uuid().optional(),
     step: studioDraftStep, checkCart: z.boolean().optional() }),
-  z.strictObject({ kind: z.literal("cart"), id: ringId, templateId: exactId.optional(),
+  z.strictObject({ kind: z.literal("cart"), id: ringId, templateId: exactId.optional(), keepsakeDesignId: z.uuid().optional(),
     templateCode: storefrontTemplateCodeSchema.optional(), chapter: studioChapterSchema.optional(), draftId: exactId }),
 ]);
 export const studioWorkspace = z.strictObject({
@@ -43,6 +43,7 @@ export const studioWorkspace = z.strictObject({
   rings: z.array(draftRing).min(1).max(2),
 }).refine(({ active, rings, editing, templateId, creativeByRing }) =>
   rings.some(({ id }) => id === active) && new Set(rings.map(({ id }) => id)).size === rings.length &&
+  new Set(rings.flatMap(({ keepsakeDesignId }) => keepsakeDesignId ? [keepsakeDesignId] : [])).size === rings.filter(({ keepsakeDesignId }) => keepsakeDesignId).length &&
   Object.keys(creativeByRing ?? {}).every((key) => rings.some(({ id }) => id === key)) &&
   (!editing || (rings.length === 1 && rings[0].kind === "design" && rings[0].templateId === templateId)));
 const recordSchema = z.strictObject({

@@ -5,7 +5,6 @@ type Tone = keyof typeof durations;
 
 function notify(tone: Tone, message: string, options?: ExternalToast) {
   return toast[tone](message, {
-    id: `customer:${tone}:${message}`,
     duration: options?.action ? 8500 : durations[tone],
     ...options,
   });

@@ -10,6 +10,15 @@
   --toast-header-offset: calc(var(--storefront-header-height) + var(--storefront-campaign-height, 0px));
 }
 
+:global(body:has([data-studio-header])) .toaster {
+  --toast-header-offset: var(--storefront-header-height);
+}
+
+/* Modal and cinematic surfaces own the interaction layer. */
+:global(body:has([aria-modal="true"], [data-slot="dialog-content"][data-state="open"],
+  [data-slot="alert-dialog-content"][data-state="open"], [data-gateway-video][data-visible="true"],
+  [data-gateway-handoff], :fullscreen)) .toaster { visibility: hidden; }
+
 .toaster[data-sonner-toaster][data-y-position="top"] { top: calc(var(--toast-inset) + max(env(safe-area-inset-top), var(--toast-header-offset))); }
 .toaster[data-sonner-toaster][data-y-position="bottom"] { bottom: calc(var(--toast-inset) + max(var(--toast-bottom-offset), var(--cart-dock-reserve, 0px))); }
 .toaster[data-sonner-toaster][data-x-position="right"] { right: max(var(--toast-inset), env(safe-area-inset-right)); }

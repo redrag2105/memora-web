@@ -141,18 +141,31 @@ function PosterField({ layoutId, field, text, canvasWidth, onFit }: {
   }}>{text}</p>;
 }
 
-export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPhotoLabels, signature, signatureAccess, onSignatureReady, hideSignatureFallback }: {
+export function MemoryPhotoCrop({ layout, id, photo, access }: {
+  layout: MemoryLayout; id: string; photo: Photo; access?: MemoryPosterAccess;
+}) {
+  const layer = layout.layers.find((entry): entry is Extract<MemoryLayout["layers"][number], { type: "photo" }> =>
+    entry.type === "photo" && entry.id === id);
+  if (!layer) return null;
+  const [, , width, height] = layer.box;
+  return <div className="relative mx-auto w-full max-w-72 [container-type:inline-size]" style={{ aspectRatio: width / height }}>
+    <PosterPhoto layer={layer} path={`/memory-kit/v${layout.version}/${layout.id}`} photo={photo} access={access} />
+  </div>;
+}
+
+export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPhotoLabels, signature, signatureAccess, onSignatureReady, hideSignatureFallback, onSelect }: {
   layout: MemoryLayout; data: MemoryPosterData; access?: MemoryPosterAccess; localPhotos?: Record<string, Photo | null>; onFit?: (id: string, fits: boolean) => void;
   emptyPhotoLabels?: boolean;
   signature?: MemorySignatureView; signatureAccess?: MemoryPosterAccess; hideSignatureFallback?: boolean;
   onSignatureReady?: (ready: boolean | undefined) => void;
+  onSelect?: (kind: "photo" | "text", id: string) => void;
 }) {
   const path = `/memory-kit/v${layout.version}/${layout.id}`;
   const { width, height } = layout.canvas;
   function position([x, y, w, h]: number[]): CSSProperties {
     return { left: `${x / width * 100}%`, top: `${y / height * 100}%`, width: `${w / width * 100}%`, height: `${h / height * 100}%` };
   }
-  return <div aria-hidden="true" className="relative isolate overflow-hidden bg-ring-background-warm [container-type:inline-size]" style={{ aspectRatio: `${width}/${height}` }}>
+  return <div aria-hidden={onSelect ? undefined : true} className="relative isolate overflow-hidden bg-ring-background-warm [container-type:inline-size]" style={{ aspectRatio: `${width}/${height}` }}>
     {layout.layers.map((layer) => layer.type === "static" ? <img key={layer.asset} src={`${path}/${layer.asset}`} alt="" decoding="async"
       className="pointer-events-none absolute" style={position(layer.box)} /> : <div key={layer.id} className="absolute" style={position(layer.box)}>
       <PosterPhoto key={`${data.photos[layer.id]?.id ?? ""}:${access?.view ?? ""}`} path={path} layer={layer}
@@ -165,5 +178,9 @@ export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPh
     {(signature || !hideSignatureFallback) && <MemoryPosterSignature key={signature ? `${(signatureAccess ?? access)?.view}:${signature.kind}:${signature.expiresAt}` : "fallback"}
       signature={signature} access={signatureAccess ?? access} fallback={hideSignatureFallback ? undefined : `${path}/${layout.signature.asset}`}
       style={position(layout.signature.box)} onReady={onSignatureReady} />}
+    {onSelect && [...layout.layers.flatMap((layer) => layer.type === "photo" ? [{ kind: "photo" as const, id: layer.id, box: layer.box }] : []),
+      ...layout.fields.map((field) => ({ kind: "text" as const, id: field.id, box: field.box }))].map(({ kind, id, box }) => <button
+        key={id} type="button" className="absolute z-10 hover:outline-1 hover:outline-ring-primary focus-visible:outline-2 focus-visible:outline-ring-primary"
+        style={position(box)} onClick={() => onSelect(kind, id)} aria-label={`Edit ${kind === "photo" ? id === "photo_main" ? "main photo" : id.replace("_", " ") : id === "recipientName" ? "recipient name" : id}`} />)}
   </div>;
 }

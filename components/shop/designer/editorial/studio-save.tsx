@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Bookmark, Check, HardDrive } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { OperationalDialog, StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
@@ -104,11 +104,11 @@ export function StudioResumeNotice({ busy, error, changedRevision, comparison, o
   </div>;
 }
 
-export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDraft, onClose, onCart, onDraft, onDiscard, onCheckCart, restoreFocus, className }: {
+export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDraft, onClose, onCart, onDraft, onDiscard, onCheckCart, restoreFocus, cartHref = "/cart" }: {
   open: boolean; mode: "complete" | "unfinished" | "edit" | "unknown"; busy: boolean; error?: string; canSave: boolean;
   canKeepDraft: boolean;
   onClose: () => void; onCart: () => void; onDraft: () => void; onDiscard: () => void; onCheckCart: () => void; restoreFocus: () => void;
-  className?: string;
+  cartHref?: string;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const edit = mode === "edit";
@@ -118,48 +118,49 @@ export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDra
     : mode === "unknown" ? "A save needs to be checked in your cart. Your work can stay on this device while you check."
       : mode === "complete" ? "You've made changes to your ring. Save your design before leaving so you can return to it later."
         : "Your design isn't ready for the cart yet. Keep a draft on this device and finish it later.";
-  return <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) onClose(); }}>
-    <DialogContent appearance="luminous" showCloseButton={false} className={className}
-      onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus(); }}
-      onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}
-      onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}
-      onPointerDownOutside={(event) => { if (busy) event.preventDefault(); }}>
-      <DialogTitle ref={title} tabIndex={-1} className="font-serif text-3xl leading-tight">{heading}</DialogTitle>
-      <DialogDescription className="text-sm leading-relaxed text-shop-muted">{description}</DialogDescription>
-      {error && <p role="alert" className="text-sm leading-relaxed text-customer-error">{error}</p>}
-      <div className="grid gap-2">
-        {mode === "unknown" ? <Button type="button" variant="customer-primary" size="customer" disabled={busy} onClick={onCheckCart}>
+  return <OperationalDialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}
+    pending={busy} title={heading} description={description} titleRef={title}
+    onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus({ preventScroll: true }); }}
+    onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}
+    actions={<>
+      {mode === "unknown" ? <>
+        {canKeepDraft && <Button type="button" variant="customer-primary" size="customer" disabled={busy} onClick={onCheckCart}>
           Keep draft & check cart
-        </Button> : <>
-          {edit && canSave && <Button type="button" variant="customer-primary" size="customer" pending={busy} pendingLabel="Saving…" onClick={onCart}>Save changes & leave</Button>}
-          {canKeepDraft && <Button type="button" variant={edit && canSave ? "customer-secondary" : "customer-primary"} size="customer" disabled={busy}
-            onClick={onDraft}>Save draft & leave</Button>}
-          {!edit && canSave && <Button type="button" variant={canKeepDraft ? "customer-secondary" : "customer-primary"} size="customer"
-            pending={busy} pendingLabel="Adding to bag…" onClick={onCart}>Add to bag & leave</Button>}
-        </>}
-        <div className="flex flex-wrap justify-between gap-x-2 border-t border-ring-primary/12 pt-1">
-          <Button type="button" variant="customer-tertiary" size="customer" className="px-1" disabled={busy} onClick={onClose}>Continue editing</Button>
-          {mode !== "unknown" && <Button type="button" variant="customer-danger-link" size="customer" className="px-1" disabled={busy}
-            onClick={onDiscard}>{edit ? "Keep cart item unchanged" : mode === "complete" ? "Leave without saving" : "Discard unsaved changes"}</Button>}
-        </div>
+        </Button>}
+        {(!canKeepDraft || error) && !busy && <Button asChild variant={canKeepDraft ? "customer-secondary" : "customer-primary"} size="customer">
+          <Link href={cartHref} target="_blank" rel="noopener">Check cart in a new tab</Link>
+        </Button>}
+      </> : <>
+        {edit && canSave && <Button type="button" variant="customer-primary" size="customer" pending={busy} pendingLabel="Saving…" onClick={onCart}>Save changes & leave</Button>}
+        {canKeepDraft && <Button type="button" variant={edit && canSave ? "customer-secondary" : "customer-primary"} size="customer" disabled={busy}
+          onClick={onDraft}>Save draft & leave</Button>}
+        {!edit && canSave && <Button type="button" variant={canKeepDraft ? "customer-secondary" : "customer-primary"} size="customer"
+          pending={busy} pendingLabel="Adding to bag…" onClick={onCart}>Add to bag & leave</Button>}
+      </>}
+      <div className="flex flex-wrap justify-center gap-x-2">
+        <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onClose}>Keep designing</Button>
+        {mode !== "unknown" && <Button type="button" variant="customer-danger-link" size="customer" disabled={busy}
+          onClick={onDiscard}>{edit ? "Keep cart item unchanged" : mode === "complete" ? "Leave without saving" : "Discard unsaved changes"}</Button>}
       </div>
-    </DialogContent>
-  </Dialog>;
+    </>}>
+    {error && <p role="alert" className="text-sm leading-relaxed text-customer-error">{error}</p>}
+  </OperationalDialog>;
 }
 
-export function StudioFreshDialog({ open, uncertain, onClose, onConfirm }: {
-  open: boolean; uncertain?: boolean; onClose: () => void; onConfirm: () => void;
+export function StudioFreshDialog({ open, uncertain, onClose, onConfirm, restoreFocus }: {
+  open: boolean; uncertain?: boolean; onClose: () => void; onConfirm: () => boolean; restoreFocus: () => void;
 }) {
-  return <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-    <DialogContent appearance="luminous">
-      <DialogTitle className="font-serif text-3xl">Start a fresh design?</DialogTitle>
-      <DialogDescription className="text-shop-muted">{uncertain
-        ? "Check your cart for the previous save before starting a fresh design. Your device draft is still available."
-        : "This removes the unfinished draft on this device. Rings already saved in your cart stay there."}</DialogDescription>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="customer-primary" size="customer" onClick={onClose}>Keep draft</Button>
-        {!uncertain && <Button type="button" variant="customer-danger-link" size="customer" onClick={onConfirm}>Start fresh</Button>}
-      </div>
-    </DialogContent>
-  </Dialog>;
+  const onOpenChange = (next: boolean) => { if (!next) onClose(); };
+  const onCloseAutoFocus = (event: Event) => { event.preventDefault(); restoreFocus(); };
+  if (uncertain) return <OperationalDialog {...{ open, onOpenChange, onCloseAutoFocus }}
+    title="Check the previous save"
+    description="Check your cart for the previous save before starting a fresh design. Your device draft is still available."
+    actions={<>
+      <Button asChild variant="customer-primary" size="customer"><Link href="/cart" target="_blank" rel="noopener">Check cart in a new tab</Link></Button>
+      <Button type="button" variant="customer-tertiary" size="customer" onClick={onClose}>Keep draft</Button>
+    </>} />;
+  return <StandardConfirmation {...{ open, onOpenChange, onCloseAutoFocus }} destructive
+    title="Start a fresh design?" description="This removes the unfinished draft on this device. Rings already saved in your cart stay there."
+    cancelLabel="Keep draft" confirmLabel="Start fresh" onConfirm={onConfirm}
+    failureMessage="This device could not remove the draft. You can keep working with the saved draft." />;
 }

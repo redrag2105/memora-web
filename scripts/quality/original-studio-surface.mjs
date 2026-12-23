@@ -4,8 +4,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 
 const base = process.env.MEMORA_STUDIO_QA_URL ?? "http://localhost:5176";
 const providerSurface = process.env.MEMORA_STUDIO_QA_PROVIDER_SURFACE === "1";
-const output = providerSurface ? "coverage/mnk-p6-2/provider-surface"
-  : process.env.MEMORA_STUDIO_QA_REDUCE_MOTION === "1" ? "coverage/mnk-p6-2/reduced" : "coverage/mnk-p6-2/normal";
+const output = process.env.MEMORA_STUDIO_QA_OUTPUT ?? (providerSurface ? "coverage/mnk-p6-2/provider-surface"
+  : process.env.MEMORA_STUDIO_QA_REDUCE_MOTION === "1" ? "coverage/mnk-p6-2/reduced" : "coverage/mnk-p6-2/normal");
 const account = "original-studio-surface-qa";
 const owner = "account-" + createHash("sha256").update("memora-studio-draft-v1:" + account).digest("hex");
 const id = randomUUID();
@@ -101,7 +101,7 @@ async function verifyStudio() {
   await button("Ruby red").click();
   await button("Sapphire blue").click();
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Stay" }).click();
+  await dialog.getByRole("button", { name: "Keep editing" }).click();
   await expect(button("Ruby red")).toHaveAttribute("aria-pressed", "true");
   await button("Flush set").click();
   await jump("Ring size").click();
@@ -118,7 +118,7 @@ async function verifyStudio() {
   await expect(dialog.getByRole("alert")).toContainText("could not be saved");
   await expect(dialog).toBeVisible();
   await page.evaluate(({ key, priorDraft }) => localStorage.setItem(key, priorDraft), { key, priorDraft });
-  await dialog.getByRole("button", { name: "Stay" }).click();
+  await dialog.getByRole("button", { name: "Keep editing" }).click();
   expect((await saved()).settingPreference).toBeUndefined();
   await jump("Ring size").click();
   await dialog.getByRole("button", { name: "Discard changes" }).click();
@@ -133,7 +133,7 @@ async function verifyStudio() {
   await jump("Review").click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Apply changes" })).toBeDisabled();
-  await dialog.getByRole("button", { name: "Stay" }).click();
+  await dialog.getByRole("button", { name: "Keep editing" }).click();
   await expect(dialog).toBeHidden();
   await sizeField.click();
   await sizeField.press("Enter");
@@ -315,6 +315,7 @@ async function verifyStudio() {
   await expect(button("Edit Text engraving")).toBeVisible();
   expect((await saved()).engravingPlacements).toEqual([firstMark]);
   await button("No engraving").click();
+  await capture("signature-remove-confirmation-1440");
   await page.getByRole("dialog", { name: "Continue without engraving?" }).getByRole("button", { name: "Use no engraving" }).click();
   await expect.poll(async () => (await saved()).personalization).toEqual([]);
   await button("Undo engraving change").click();

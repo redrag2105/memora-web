@@ -7,7 +7,7 @@ export const envelopeArtboard = manifest.artboard;
 export const envelopeOpenAngle = manifest.hinge.rotationXOpen;
 
 const layerUrl = (path: string) => `${root}${path}?v=${manifest.version}`;
-const envelopeStyles = manifest.styles.map(({ id, name, body, hinge, flapHeight, sealCenter, posterInside, rects, layers }) => ({
+export const envelopeStyles = manifest.styles.map(({ id, name, body, hinge, flapHeight, sealCenter, posterInside, rects, layers }) => ({
   id, name, body, hinge, flapHeight, sealCenter, posterInside, sealBounds: rects["wax-seal"],
   back: layerUrl(layers["envelope-back"]),
   front: layerUrl(layers["envelope-front"]),

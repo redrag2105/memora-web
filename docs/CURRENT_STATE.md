@@ -1,5 +1,9 @@
 # Memora web handoff
 
+## Digital Memory · The Keepsake Atelier
+
+Preset Studio offers optional design timing within the selected ring’s Personalization controls. Original Studio offers a device-only keepsake preview for eligible engraving concepts. The shared owner editor uses the Memory Kit, a four-step album, registered envelope assets and the existing private poster contract. Studio drafts are owner- and ring-scoped on the device. Order Detail continues through the authoritative card and deposit checks. [Capability matrix, implementation and verification](redesign/KEEPSAKE_ATELIER.md)
+
 ## Private Salon · Phase P2
 
 Customer recovery uses a shared MEMORA presentation. The storefront frame owns the Essential and Micro footer variants, with processing, complete and immersive screens resolving their own footer policy. Guest order linking, Cart transfer, share management, Product Detail advice, bank transfer details and direct order cancellation use the existing Concept C primitives. The single global Sonner provider styles routine updates and keeps mobile Cart notifications above the Checkout dock. See the local verification and remaining acceptance gaps. [P2 route inventory](redesign/PRIVATE_SALON_P2_ROUTE_INVENTORY.md) · [P2 verification](redesign/PRIVATE_SALON_P2_VERIFICATION.md)

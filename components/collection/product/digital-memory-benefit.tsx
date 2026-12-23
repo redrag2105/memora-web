@@ -8,16 +8,19 @@ import { cn } from "@/lib/utils";
 
 export const benefitPreviewGrid = "grid grid-cols-1 gap-2 min-[400px]:grid-cols-2";
 
-export function DigitalMemoryBenefit({ selected, onChange, children, variant = "expanded" }: {
+export function DigitalMemoryBenefit({ selected, onChange, children, variant = "expanded", editorial, after }: {
   selected: boolean; onChange: (value: boolean) => void; children: ReactNode; variant?: "compact" | "expanded";
+  editorial?: boolean; after?: ReactNode;
 }) {
   const id = useId();
   return <section aria-labelledby={id} className={cn("grid gap-3 rounded-2xl border border-(--luminous-solid-gold)/45 bg-(--luminous-porcelain) text-(--luminous-ocean)",
     variant === "compact" ? "p-3" : "p-4 sm:p-5")}>
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <h3 id={id} className="text-base font-semibold [font-family:var(--luminous-sans)]">Digital Memory & WebAR</h3>
+      <h3 id={id} className={editorial ? "font-serif text-2xl" : "text-base font-semibold [font-family:var(--luminous-sans)]"}>
+        {editorial ? "A memory to keep." : "Digital Memory & WebAR"}</h3>
       <span aria-live="polite" className="text-xs font-semibold text-(--luminous-muted)">{selected ? "Added" : "Optional"} · No extra cost</span>
     </div>
+    {editorial && <p className="text-sm text-customer-muted">Give your ring a story of its own.</p>}
     {children}
     <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border-t border-ring-primary/12 px-1 pt-1 text-sm font-semibold has-focus-visible:outline-2 has-focus-visible:outline-offset-2">
       <input type="checkbox" className="sr-only" checked={selected} onChange={(event) => onChange(event.currentTarget.checked)} />
@@ -27,6 +30,7 @@ export function DigitalMemoryBenefit({ selected, onChange, children, variant = "
       </span>
       Add Digital Memory and WebAR
     </label>
+    {after}
   </section>;
 }
 

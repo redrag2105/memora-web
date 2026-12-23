@@ -3,8 +3,7 @@
 import Image from "next/image";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { demoFonts, demoTextLimit, inspectOriginalEngravingText, serviceNames } from "@/lib/catalog/signature-demo";
 import { signatureSides, type OriginalPersonalization } from "@/lib/catalog/original-personalization";
 import type { EngravingService } from "@/lib/catalog/mf01-configuration";
@@ -64,8 +63,8 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
   const heading = useRef<HTMLHeadingElement>(null);
   const signatureId = useId();
   const [removal, setRemoval] = useState<EngravingService | "all">();
-  const [removeError, setRemoveError] = useState(false);
   const removalOpener = useRef<HTMLElement>(null);
+  const servicesGroup = useRef<HTMLDivElement>(null);
   const management = useRef<HTMLElement>(null);
   const sourcePlanOpen = recordingDraft !== undefined;
   const editorLayout = sourcePlanOpen ? "recording" : editor && `${editor.layout}:${placing ? "place" : "edit"}`;
@@ -90,32 +89,22 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
     else onRemoveService(service);
   }
 
-  const confirmation = <Dialog open={Boolean(removal)} onOpenChange={(open) => {
-    if (!open) { setRemoval(undefined); setRemoveError(false); }
-  }}>
-    <DialogContent appearance="luminous" onCloseAutoFocus={(event) => {
+  const confirmation = <StandardConfirmation open={Boolean(removal)} onOpenChange={(open) => { if (!open) setRemoval(undefined); }}
+    title={removing ? `Remove ${removing.name}?` : "Continue without engraving?"}
+    description={removing
+      ? `This removes the service and its ${removing.layouts.length} active ${removing.layouts.length === 1 ? "layout" : "layouts"} from this design. Protected source records stay available. You can restore the selection with Undo.`
+      : "This clears engraving services and their active layouts from this design. Protected source records stay available. You can restore the selection with Undo."}
+    destructive cancelLabel="Keep engravings" confirmLabel={removing ? "Remove service and layouts" : "Use no engraving"}
+    failureMessage="The change couldn’t be applied. Your service selections and layouts are still available."
+    onCloseAutoFocus={(event) => {
       event.preventDefault();
-      removalOpener.current?.focus({ preventScroll: true });
-    }}>
-      <DialogTitle>{removing ? `Remove ${removing.name}?` : "Continue without engraving?"}</DialogTitle>
-      <DialogDescription>{removing
-        ? `This removes the service and its ${removing.layouts.length} active ${removing.layouts.length === 1 ? "layout" : "layouts"} from this design. Protected source records are retained. You can restore the selection with Undo.`
-        : "This removes engraving services and their active layouts from this design. Protected source records are retained. You can restore the selection with Undo."}</DialogDescription>
-      {removeError && <p role="alert">Your draft changed. The active services are still saved.</p>}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="customer-secondary" onClick={() => { setRemoval(undefined); setRemoveError(false); }}>Keep engravings</Button>
-        <Button type="button" variant="destructive" onClick={() => {
-          const outcome = removal === "all" ? onNone() : removal && onRemoveService(removal);
-          if (outcome === "rejected") setRemoveError(true);
-          else {
-            if (removal !== "all") removalOpener.current = null;
-            setRemoval(undefined);
-            setRemoveError(false);
-          }
-        }}>{removing ? "Remove service and layouts" : "Use no engraving"}</Button>
-      </div>
-    </DialogContent>
-  </Dialog>;
+      const target = removalOpener.current;
+      (target?.isConnected ? target : servicesGroup.current)?.focus({ preventScroll: true });
+    }}
+    onConfirm={() => {
+      if (!removal) return false;
+      return (removal === "all" ? onNone() : onRemoveService(removal)) !== "rejected";
+    }} />;
 
   if (sourcePlanOpen) return <div className={styles.gemScene} data-signature-mode="recording">
     <h3 ref={heading} tabIndex={-1} className={styles.signatureHeading}>Your recording plan.</h3>
@@ -129,7 +118,7 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
   </div>;
 
   if (!editor) return <div className={styles.gemScene} data-signature-mode={managed ? "manage" : "select"}>
-    <div className={styles.signatureOptions} role="group" aria-label="Engraving services">
+    <div ref={servicesGroup} tabIndex={-1} className={styles.signatureOptions} role="group" aria-label="Engraving services">
       {presentation.services.map(({ service, layouts, selected: chosen, protectedSource, layout, source, needsReview }) => {
         const status = !chosen ? samples[service].note : [layout, source, needsReview && "Placement needs review"].filter(Boolean).join(" · ");
         const action = layouts.length > 1 ? "Manage" : layouts.length === 1 ? protectedSource ? "Source details" : "Edit" : "Set up";

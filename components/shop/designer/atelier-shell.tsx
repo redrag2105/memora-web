@@ -6,7 +6,7 @@ import { ArrowLeft, CircleCheck, Ellipsis, PencilLine, Plus, Save, ShoppingBag, 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
 import { ActionMedallion } from "@/components/ui/action-medallion";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -126,19 +126,15 @@ export function AtelierWorkspaceTabs({ mode, onMode }: { mode: AtelierMode; onMo
   </div>;
 }
 
-export function AtelierNewDesignDialog({ open, onClose, onContinue, className }: { open: boolean; onClose: () => void; onContinue: () => void; className?: string }) {
-  return <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-    <DialogContent appearance="luminous" className={className} onCloseAutoFocus={(event) => {
+export function AtelierNewDesignDialog({ open, onClose, onContinue }: { open: boolean; onClose: () => void; onContinue: () => boolean }) {
+  return <StandardConfirmation open={open} onOpenChange={(next) => { if (!next) onClose(); }}
+    title="Start an original design?"
+    description="Keep this design on this device and return to it from its current page. Your new design starts with a fresh brief."
+    cancelLabel="Stay here" confirmLabel="Keep draft and start new" onConfirm={onContinue}
+    failureMessage="This device could not save your current draft. You can keep working here."
+    onCloseAutoFocus={(event) => {
       event.preventDefault(); document.querySelector<HTMLElement>("[data-atelier-design-actions]")?.focus();
-    }}>
-      <DialogTitle>Start an original design?</DialogTitle>
-      <DialogDescription>Keep this design on this device and return to it from its current page. Your new design starts with a fresh brief.</DialogDescription>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="customer-secondary" size="customer" onClick={onClose}>Stay here</Button>
-        <Button type="button" variant="customer-primary" size="customer" onClick={onContinue}>Keep draft and start new</Button>
-      </div>
-    </DialogContent>
-  </Dialog>;
+    }} />;
 }
 
 export function AtelierPanel({ title, headingId = "studio-step-title", children, actions, hidden, mode, editorial }: {

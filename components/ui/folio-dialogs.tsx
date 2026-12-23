@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode, type Ref } from "react";
 import { Button } from "./button";
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger,
@@ -28,6 +28,7 @@ type OperationalProps = DialogState & {
   document?: boolean;
   branded?: boolean;
   size?: ComponentProps<typeof DialogContent>["salonSize"];
+  titleRef?: Ref<HTMLHeadingElement>;
 };
 
 function useFolioDialogState(open: DialogState["open"], onOpenChange: DialogState["onOpenChange"], pending?: boolean) {
@@ -43,7 +44,7 @@ function useFolioDialogState(open: DialogState["open"], onOpenChange: DialogStat
 }
 
 export function OperationalDialog({ trigger, open, onOpenChange, pending, title, description,
-  children, actions, document, branded, size, onCloseAutoFocus, onOpenAutoFocus }: OperationalProps) {
+  children, actions, document, branded, size, titleRef, onCloseAutoFocus, onOpenAutoFocus }: OperationalProps) {
   const state = useFolioDialogState(open, onOpenChange, pending);
   const opener = useRef<HTMLElement>(null);
   return <Dialog {...state}>
@@ -66,7 +67,7 @@ export function OperationalDialog({ trigger, open, onOpenChange, pending, title,
       }}>
       <div className={styles.dialogHeader}>
         {branded && <MemoraBrandLogo variant="ocean" className={styles.dialogSignature} />}
-        <DialogTitle className={styles.dialogTitle}>{title}</DialogTitle>
+        <DialogTitle ref={titleRef} tabIndex={titleRef ? -1 : undefined} className={styles.dialogTitle}>{title}</DialogTitle>
         <DialogDescription className={styles.description}>{description}</DialogDescription>
       </div>
       {children && <div className={styles.body} tabIndex={document ? 0 : undefined} role={document ? "region" : undefined}
@@ -119,6 +120,7 @@ export function StandardConfirmation({ trigger, open, onOpenChange, pending, onC
   destructive?: boolean; disabled?: boolean; failureMessage?: string; onConfirm: () => boolean | void | Promise<boolean | void>;
 }) {
   const inFlight = useRef(false);
+  const opener = useRef<HTMLElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [failed, setFailed] = useState(false);
   const busy = pending || submitting;
@@ -145,8 +147,19 @@ export function StandardConfirmation({ trigger, open, onOpenChange, pending, onC
     pending={submitting} disabled={pending || disabled} onClick={() => void confirm()}>{confirmLabel}</Button>;
   return <AlertDialog {...state} onOpenChange={(next) => { if (next) setFailed(false); state.onOpenChange(next); }}>
     {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
-    <AlertDialogContent appearance="private-salon" aria-busy={busy || undefined} onCloseAutoFocus={onCloseAutoFocus}
-      onOpenAutoFocus={onOpenAutoFocus} onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}>
+    <AlertDialogContent appearance="private-salon" aria-busy={busy || undefined}
+      onCloseAutoFocus={(event) => {
+        onCloseAutoFocus?.(event);
+        if (!trigger && !event.defaultPrevented && opener.current?.isConnected) {
+          event.preventDefault();
+          opener.current.focus({ preventScroll: true });
+        }
+      }}
+      onOpenAutoFocus={(event) => {
+        const active = document.activeElement;
+        opener.current = active instanceof HTMLElement ? active : null;
+        onOpenAutoFocus?.(event);
+      }} onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}>
       <div className={styles.dialogHeader}>
         <AlertDialogTitle className={styles.dialogTitle}>{title}</AlertDialogTitle>
         <AlertDialogDescription className={styles.description}>{description}</AlertDialogDescription>

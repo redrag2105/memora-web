@@ -2,7 +2,6 @@
 
 import { Copy, Mail, MessageCircle, Phone } from "lucide-react";
 import { useEffect, useState, type RefObject } from "react";
-import { customerToast as toast } from "@/lib/ui/customer-toast";
 import { OperationalDialog } from "@/components/ui/folio-dialogs";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { formatVND } from "@/lib/formatters";
@@ -55,7 +54,8 @@ export function PresetConsultation({ contact, onOpenChange }: {
   contact?: PresetContactChannels; onOpenChange: (open: boolean) => void;
 }) {
   const phone = contact?.phone;
-  return <OperationalDialog onOpenChange={onOpenChange} size="input" title="Talk to MEMORA"
+  const [copyResult, setCopyResult] = useState<"copied" | "failed">();
+  return <OperationalDialog onOpenChange={(open) => { setCopyResult(undefined); onOpenChange(open); }} size="input" title="Talk to MEMORA"
     description="Need help choosing a size, stone or engraving?"
     trigger={<button type="button" className={styles.consultTrigger} data-memora-advice="">
         {phone ? <Phone size={15} aria-hidden /> : <MessageCircle size={15} aria-hidden />}
@@ -65,8 +65,8 @@ export function PresetConsultation({ contact, onOpenChange }: {
         {phone && <div>
           <a href={`tel:${phone.replace(/[ ().-]/g, "")}`}><Phone size={17} aria-hidden /> Call {phone}</a>
           <button type="button" aria-label="Copy phone number" onClick={async () => {
-            try { await navigator.clipboard.writeText(phone); toast.success("Phone number copied."); }
-            catch { toast.error("Couldn’t copy the number. You can select it manually."); }
+            try { await navigator.clipboard.writeText(phone); setCopyResult("copied"); }
+            catch { setCopyResult("failed"); }
           }}><Copy size={16} aria-hidden /></button>
         </div>}
         {contact?.email && <div><a href={`mailto:${contact.email}`}><Mail size={17} aria-hidden />{contact.email}</a></div>}
@@ -74,5 +74,8 @@ export function PresetConsultation({ contact, onOpenChange }: {
           ? <div><Link href="/consultation"><MessageCircle size={17} aria-hidden /> Open MEMORA consultation</Link></div>
           : !phone && !contact?.email && <div><Link href="/sizing?scale=memora#how-to-measure">Read the ring sizing guide</Link></div>}
       </div>
+      <p role="status" className={copyResult === "failed" ? "mt-2 text-customer-error" : "mt-2"}>
+        {copyResult === "copied" ? "Phone number copied." : copyResult === "failed" ? "Couldn’t copy the number. You can select it manually." : ""}
+      </p>
   </OperationalDialog>;
 }
