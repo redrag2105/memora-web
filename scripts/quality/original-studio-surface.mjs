@@ -3,14 +3,15 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 
 const base = process.env.MEMORA_STUDIO_QA_URL ?? "http://localhost:5176";
-const output = process.env.MEMORA_STUDIO_QA_REDUCE_MOTION === "1" ? "coverage/mnk-p6/reduced" : "coverage/mnk-p6/normal";
+const output = process.env.MEMORA_STUDIO_QA_REDUCE_MOTION === "1" ? "coverage/mnk-p6-1/reduced" : "coverage/mnk-p6-1/normal";
 const account = "original-studio-surface-qa";
 const owner = "account-" + createHash("sha256").update("memora-studio-draft-v1:" + account).digest("hex");
 const id = randomUUID();
 const revision = randomUUID();
+const alternateRevision = randomUUID();
 const key = `memora:studio-draft:${owner}:original:${id}`;
 const route = `/design/new/${id}`;
-const report = { checks: [], screenshots: [], errors: [], reducedMotion: process.env.MEMORA_STUDIO_QA_REDUCE_MOTION === "1" ? "reduce" : "no-preference" };
+const report = { checks: [], screenshots: [], errors: [], simulatedErrors: [], reducedMotion: process.env.MEMORA_STUDIO_QA_REDUCE_MOTION === "1" ? "reduce" : "no-preference" };
 
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ channel: process.env.MEMORA_STUDIO_QA_BROWSER ?? "msedge",
@@ -20,18 +21,25 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 900 
 await context.route("**/api/**", (request) => new URL(request.request().url()).pathname === "/api/account/session"
   ? request.fulfill({ json: { state: "signed-in", account: { id: account, email: "qa@example.invalid", fullName: "QA" } } })
   : request.fulfill({ status: 403 }));
-await context.addInitScript(({ owner, id, key, revision }) => {
+await context.addInitScript(({ owner, id, key, revision, alternateRevision }) => {
   if (localStorage.getItem(key)) return;
   localStorage.setItem(key, JSON.stringify({ version: 1, origin: "CREATE_FROM_SCRATCH", owner, id, updatedAt: Date.now(),
     draft: { title: "Atelier surface study", profile: "", gemstone: "", material: "", brief: { prompt: "" },
       shapeSession: { attempts: [{ id: revision, designId: id, prompt: "A softly tapered band.", referenceIds: [], status: "succeeded",
-        artifact: { kind: "fixture-glb", fixture: "band" } }], selectedId: revision,
+        artifact: { kind: "fixture-glb", fixture: "band" } },
+        { id: alternateRevision, designId: id, parentId: revision, prompt: "A sculptural crown with softly tapered shoulders.",
+          referenceIds: [], status: "succeeded", artifact: { kind: "fixture-glb", fixture: "sculptural" } }], selectedId: revision,
       configurationCursor: { revisionId: revision, step: "gemstone" }, configurations: { [revision]: { placements: [] } } } } }));
-}, { owner, id, key, revision });
+}, { owner, id, key, revision, alternateRevision });
 
 const page = await context.newPage();
 page.setDefaultTimeout(25_000);
-page.on("pageerror", (error) => report.errors.push(error.message));
+let artifactFailureInjected = false;
+page.on("pageerror", (error) => {
+  const simulated = artifactFailureInjected && error.message.includes("Could not load /qa/geometry/model/sculptural:") &&
+    error.message.includes("responded with 503");
+  (simulated ? report.simulatedErrors : report.errors).push(error.message);
+});
 let generationWrites = 0;
 page.on("request", (request) => {
   if (request.method() === "POST" && new URL(request.url()).pathname.startsWith("/api/studio/generation")) generationWrites++;
@@ -53,6 +61,8 @@ const capture = async (name) => {
 try {
   await page.goto(base + route, { waitUntil: "domcontentloaded", timeout: 100_000 });
   await expect(button("Place a stone")).toBeEnabled({ timeout: 100_000 });
+  await expect(page.locator("[data-storefront-navbar], [data-storefront-footer]")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Studio entry" })).toHaveCount(1);
   await canvas.evaluate((element) => { window.qaOriginalCanvas = element; });
   await button("Ruby red").click();
   await button("Sapphire blue").click();
@@ -79,11 +89,26 @@ try {
   await jump("Ring size").click();
   await dialog.getByRole("button", { name: "Discard changes" }).click();
   await expect(panel.getByRole("button", { name: "Size guide" })).toBeVisible();
-  await panel.getByRole("textbox", { name: "Enter size" }).fill("13");
+  const sizeField = panel.getByRole("textbox", { name: "Enter size" });
+  await sizeField.fill("12,0");
+  await expect(panel.getByText(/Typed size is unsaved/)).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Size 12", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await button("Increase size").click();
+  await expect.poll(async () => (await saved()).size).toBe("13");
+  await sizeField.fill("99");
+  await jump("Review").click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Apply changes" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Stay" }).click();
+  await sizeField.press("Enter");
+  await expect(panel.getByRole("alert")).toContainText("Enter a size shown");
+  await sizeField.press("Escape");
+  await expect(sizeField).toHaveValue("13");
+  await sizeField.fill("12");
   await jump("Material").click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Apply changes" }).click();
-  await expect.poll(async () => (await saved()).size).toBe("13");
+  await expect.poll(async () => (await saved()).size).toBe("12");
   await jump("Gemstones").click();
   await expect(button("Prong set")).toHaveAttribute("aria-pressed", "true");
   await button("Ruby red").click();
@@ -91,6 +116,7 @@ try {
   await page.getByRole("slider", { name: "Stone size" }).fill("1.2");
   await button("Flush set").click();
   await button("Place a stone").click();
+  await expect(button("Return to gemstone choices")).toBeVisible();
   await button("Adjust viewing angle").click();
   await expect(button("Place on crown")).toBeDisabled();
   await button("Resume placement").click();
@@ -108,6 +134,10 @@ try {
   await panel.getByRole("button", { name: /^Ruby red 1/ }).click();
   await button("Prong set").click();
   await page.getByRole("slider", { name: "Stone size" }).fill("1.6");
+  await button("Move stone").click();
+  await button("Cancel placement").click();
+  await expect(button("Prong set")).toHaveAttribute("aria-pressed", "true");
+  expect((await saved()).placements[0].setting).toBe("flush");
   await button("Apply stone changes").click();
   await expect.poll(async () => (await saved()).placements[0]?.stone.requestedSizeMm).toBe(1.6);
   expect((await saved()).placements[0].setting).toBe("prongs");
@@ -122,10 +152,15 @@ try {
   await capture("fingerprint-1440");
   expect((await saved()).personalization).toBeUndefined();
   await button("Cancel edits").click();
-  await expect(button("Set up Fingerprint")).toHaveAttribute("aria-pressed", "false");
+  await expect(button("Set up Fingerprint")).not.toHaveAttribute("data-selected");
   await button("Set up SoundWave").click();
   await capture("soundwave-1440");
-  await button("Provide recording after deposit").click();
+  await expect(page.getByRole("radio", { name: "Leave timing open" })).toBeChecked();
+  await button("Save service preference").click();
+  await expect(button("Set up SoundWave")).toContainText("Recording plan needed");
+  expect((await saved()).soundwaveSourcePlan).toBeUndefined();
+  await button("Set up SoundWave").click();
+  await page.getByRole("radio", { name: "Provide recording after deposit" }).check();
   await jump("Review").click();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Apply changes" }).click();
@@ -134,26 +169,65 @@ try {
   await jump("Personalization").click();
   await button("Undo engraving change").click();
   await expect.poll(async () => (await saved()).soundwaveSourcePlan).toBeUndefined();
+  await button("Set up SoundWave").click();
+  await button("Remove service").click();
   await button("Set up Text engraving").click();
   const text = page.getByRole("textbox", { name: "Engraving text" });
+  await text.fill("💕");
+  await expect(panel.getByText(/Use supported Latin letters/)).toBeVisible();
+  await expect(button("Place engraving")).toBeDisabled();
+  await text.fill("ấ".repeat(19));
+  await expect(panel.getByText("19 / 18 characters")).toBeVisible();
+  await expect(button("Place engraving")).toBeDisabled();
   await text.fill("Thương\nmãi nhé");
   await button("Outer band").click();
   await capture("signature-text-1440");
   await button("Place engraving").click();
-  await button("Find a clear spot").click();
+  await button("Adjust viewing angle").click();
+  await expect(button("Place in a clear spot")).toBeDisabled();
+  await button("Resume placement").click();
+  await button("Adjust viewing angle").click();
+  await button("Resume placement").click();
+  await button("Place in a clear spot").click();
   await expect.poll(async () => Object.values((await saved()).privateEngravingText ?? {})).toEqual(["Thương\nmãi nhé"]);
   expect((await saved()).engravingPlacements[0]).not.toHaveProperty("previewText");
-  await expect(button("Set up Text engraving")).toBeFocused();
+  await expect(button("Edit Text engraving")).toBeFocused();
   for (const service of ["Fingerprint", "SoundWave"]) {
     await button(`Set up ${service}`).focus();
     await page.keyboard.press("Enter");
-    if (service === "SoundWave") await button("Provide recording after deposit").click();
+    if (service === "SoundWave") await page.getByRole("radio", { name: "Provide recording after deposit" }).check();
     await button("Save service preference").click();
     await expect(button(`Set up ${service}`)).toBeFocused();
   }
   const allServices = ["TEXT", "FINGERPRINT", "SOUNDWAVE"];
   await expect.poll(async () => (await saved()).personalization).toEqual(allServices);
   await capture("signature-multiple-1440");
+  const firstMark = (await saved()).engravingPlacements[0];
+  await button("Edit Text engraving").click();
+  await expect(text).toHaveValue("Thương\nmãi nhé");
+  expect((await saved()).engravingPlacements).toEqual([firstMark]);
+  await button("Add another engraving").click();
+  await expect(text).toHaveValue("");
+  await text.fill("Mãi mãi");
+  await button("Inner band").click();
+  await button("Place engraving").click();
+  await button("Place in a clear spot").click();
+  await expect.poll(async () => (await saved()).engravingPlacements).toHaveLength(2);
+  await button("Manage Text engraving").click();
+  const markList = panel.getByRole("region", { name: "Text engraving layouts" });
+  await expect(markList.getByRole("listitem")).toHaveCount(2);
+  await capture("signature-mark-management-1440");
+  await markList.getByRole("button", { name: /Inner band/ }).click();
+  await expect(text).toHaveValue("Mãi mãi");
+  await button("Remove engraving").click();
+  expect((await saved()).engravingPlacements).toEqual([firstMark]);
+  await button("Edit Text engraving").click();
+  await button("Remove engraving").click();
+  expect((await saved()).engravingPlacements).toEqual([]);
+  expect((await saved()).personalization).toEqual(allServices);
+  await button("Undo engraving change").click();
+  await expect(button("Edit Text engraving")).toBeVisible();
+  expect((await saved()).engravingPlacements).toEqual([firstMark]);
   await button("No engraving").click();
   await page.getByRole("dialog", { name: "Continue without engraving?" }).getByRole("button", { name: "Use no engraving" }).click();
   await expect.poll(async () => (await saved()).personalization).toEqual([]);
@@ -206,6 +280,13 @@ try {
     await expect(panel.getByText(/Classic serif.*Thương/s)).toBeVisible();
     expect(await canvas.evaluate((element) => element === window.qaOriginalCanvas)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const layout = await panel.evaluate((body) => {
+      const footer = body.parentElement.lastElementChild.getBoundingClientRect();
+      return { contentFits: body.scrollWidth <= body.clientWidth + 1,
+        footerInViewport: footer.bottom <= window.innerHeight + 1,
+        footerBelowBody: footer.top >= body.getBoundingClientRect().bottom - 1 };
+    });
+    expect(layout).toEqual({ contentFits: true, footerInViewport: true, footerBelowBody: true });
     await capture(`design-dossier-${width}`);
   }
   report.checks.push("Rapid ruler switching and stable canvas across tablet and desktop sizes");
@@ -219,20 +300,67 @@ try {
       await lens.getByRole("button", { name: "Done", exact: true }).tap();
     }
     await jump("Personalization").click();
-    await button("Set up Text engraving").tap();
+    await button("Edit Text engraving").tap();
     await text.fill("Chạm vào ký ức");
+    const specimenHeights = await panel.getByRole("group", { name: "Lettering" }).getByRole("button").evaluateAll((cards) =>
+      cards.map((card) => card.getBoundingClientRect().height));
+    expect(specimenHeights[0]).toBe(specimenHeights[1]);
     await text.scrollIntoViewIfNeeded();
     await expect(text).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await capture(`signature-text-${width}`);
     await button("Cancel edits").tap();
   }
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(button("Set up Text engraving")).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
-  expect(Object.values((await saved()).privateEngravingText)).toEqual(["Thương\nmãi nhé"]);
+  await page.reload({ waitUntil: "commit" });
+  await expect(button("Edit Text engraving")).toHaveAttribute("data-selected", "true", { timeout: 70_000 });
+  expect(Object.values((await saved()).privateEngravingText)).toContain("Thương\nmãi nhé");
   report.checks.push("Touch layouts at 390px and 320px, no horizontal overflow, cancel and reload recovery");
 
   await page.setViewportSize({ width: 1440, height: 900 });
+  await button("Compare revisions").click();
+  const comparison = page.getByRole("group", { name: "Compare revisions A and B" });
+  await expect(comparison).toBeVisible();
+  const sculpturalAsset = "**/qa/geometry/model/sculptural";
+  const failArtifact = (request) => {
+    artifactFailureInjected = true;
+    return request.fulfill({ status: 503 });
+  };
+  await page.route(sculpturalAsset, failArtifact);
+  await comparison.getByRole("button", { name: /Revision 2/ }).click();
+  await expect(button("Load this model again")).toBeVisible({ timeout: 30_000 });
+  await capture("artifact-recovery-1440");
+  await page.unroute(sculpturalAsset, failArtifact);
+  await button("Load this model again").click();
+  await expect(button("Use this shape")).toBeEnabled({ timeout: 45_000 });
+  await button("Return to selected shape").click();
+  await expect(button("Continue configuration")).toBeVisible();
+  expect((await saved()).engravingPlacements).toEqual([firstMark]);
+  report.checks.push("Compare revisions, retry existing artifact after failure, return to the selected design with no generation write");
+
+  await page.evaluate(({ key, revision, owner }) => {
+    const entry = JSON.parse(localStorage.getItem(key));
+    const config = entry.draft.shapeSession.configurations[revision];
+    config.personalization = ["SOUNDWAVE"];
+    config.engravingPlacements = [{ ...config.engravingPlacements[0], service: "SOUNDWAVE",
+      artwork: { kind: "source-preview", ref: "opaque-qa-preview", version: "v1", ownerScope: owner,
+        source: { ref: "opaque-qa-source", version: "v1" } } }];
+    delete config.soundwaveSourcePlan;
+    entry.draft.shapeSession.configurationCursor = { revisionId: revision, step: "package" };
+    localStorage.setItem(key, JSON.stringify(entry));
+  }, { key, revision, owner });
+  await page.goto(`${base}${route}?qa=protected-source`, { waitUntil: "commit" });
+  await expect(button("Source details SoundWave")).toBeVisible({ timeout: 70_000 });
+  await button("Source details SoundWave").click();
+  await expect(panel.getByRole("region", { name: "Protected engraving details" })).toBeVisible();
+  await expect(button("Remove engraving")).toHaveCount(0);
+  await capture("signature-protected-1440");
+  await button("Remove service").click();
+  expect((await saved()).engravingPlacements[0].artwork.kind).toBe("source-preview");
+  expect((await saved()).personalization).toEqual([]);
+  await button("Undo engraving change").click();
+  await expect(button("Source details SoundWave")).toBeVisible();
+  report.checks.push("Protected source opens read-only, deactivation preserves the historical mark, and Undo restores the service");
+
   await page.goto(`${base}/design/new/${randomUUID()}`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "What do you imagine?" })).toBeVisible({ timeout: 30_000 });
   await expect(canvas).toHaveCount(0);
@@ -245,9 +373,14 @@ try {
   await expect(page.getByText(/Your 3D model will show the ring’s shape/)).toBeVisible();
   await expect(canvas).toHaveCount(0);
   await capture("shape-prompt-review-1440");
+  await page.goBack({ waitUntil: "commit" });
+  await expect(button("Source details SoundWave")).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator("[data-storefront-navbar], [data-storefront-footer]")).toHaveCount(0);
+  await page.goForward({ waitUntil: "commit" });
+  await expect(page.getByRole("textbox", { name: "Shape-only prompt" })).toBeVisible({ timeout: 45_000 });
   expect(generationWrites).toBe(0);
   expect(report.errors).toEqual([]);
-  report.checks.push("Fresh Original creative entry, Vietnamese shape prompt review, deferred configuration and no canvas or provider write before confirmation");
+  report.checks.push("Fresh Original creative entry, Vietnamese shape prompt review, deferred configuration, Back/Forward recovery and no provider write before confirmation");
 } catch (error) {
   report.failure = error.stack;
   console.error(error);

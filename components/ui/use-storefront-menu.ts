@@ -19,7 +19,7 @@ const homeCompactAt = 48;
 const menuWidthCurve = "M0,0 C0.036,0 0.28,0 0.328,0.024 C0.429,0.076 0.461,0.221 0.566,0.542 C0.572,0.562 0.693,1 1,1";
 const menuHeightCurve = "M0,0 C0.169,0 0.216,0 0.42,0.015 C0.539,0.023 0.575,0.398 0.621,0.552 C0.668,0.71 0.725,1 1,1";
 
-export function useStorefrontMenu(pathname: string, morph: boolean) {
+export function useStorefrontMenu(pathname: string, morph: boolean, blocked: boolean) {
   const frameRef = useRef<HTMLDivElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -29,9 +29,11 @@ export function useStorefrontMenu(pathname: string, morph: boolean) {
   const [isAtTop, setAtTop] = useState(true);
   const [panelExpanded, setPanelExpanded] = useState(false);
   const [panelReady, setPanelReady] = useState(false);
-  const [menu, setMenu] = useState({ pathname, open: false });
-  if (menu.pathname !== pathname) setMenu({ pathname, open: false });
-  const isOpen = menu.pathname === pathname && menu.open;
+  const [menu, setMenu] = useState({ pathname, morph, open: false });
+  if (menu.pathname !== pathname || menu.morph !== morph || blocked && menu.open) {
+    setMenu({ pathname, morph, open: false });
+  }
+  const isOpen = !blocked && menu.pathname === pathname && menu.morph === morph && menu.open;
 
   const closeMenu = useCallback(() => {
     setMenu((previous) => previous.open ? { ...previous, open: false } : previous);
@@ -43,7 +45,7 @@ export function useStorefrontMenu(pathname: string, morph: boolean) {
   }, [closeMenu]);
 
   function toggleMenu() {
-    setMenu((previous) => ({ pathname, open: !previous.open }));
+    if (!blocked) setMenu((previous) => ({ pathname, morph, open: !previous.open }));
   }
 
   useGSAP((_, contextSafe) => {
@@ -91,16 +93,25 @@ export function useStorefrontMenu(pathname: string, morph: boolean) {
     };
     unlockForNavigation.current = unlock;
 
+    const clearGeometry = () => {
+      for (const property of ["width", "height", "translate", "border-radius", "--nav-drawn-height", "--nav-compact-progress"]) {
+        shell.style.removeProperty(property);
+      }
+    };
     // Measure only on resize. The menu content keeps its open dimensions throughout the reveal.
     const draw = () => {
       const floatingWidth = viewportWidth - gutter * 2;
       const width = viewportWidth - gutter * 2 * geometry.inset - Math.max(0, floatingWidth - compactSize.width) * geometry.compact;
-      shell.style.width = `${width}px`;
       const fits = primaryWidth > 0 && width >= primaryMinShell && geometry.compact < 0.12;
       if (primaryVisible !== fits) {
         primaryVisible = fits;
         shell.toggleAttribute("data-primary-ready", fits);
       }
+      if (!morph && !menuEngaged) {
+        clearGeometry();
+        return;
+      }
+      shell.style.width = `${width}px`;
       const height = headerHeight - (headerHeight - compactHeight) * geometry.compact;
       const settled = geometry.compact >= .999 && !menuEngaged;
       if (compactSettled !== settled) {
@@ -281,15 +292,14 @@ export function useStorefrontMenu(pathname: string, morph: boolean) {
       panel.style.removeProperty("visibility");
       shell.removeAttribute("data-primary-ready");
       shell.removeAttribute("data-nav-settled");
-      for (const property of ["width", "height", "translate", "border-radius", "--nav-drawn-height", "--nav-compact-progress", "--nav-compact-width"]) {
-        shell.style.removeProperty(property);
-      }
+      clearGeometry();
+      shell.style.removeProperty("--nav-compact-width");
     };
   }, { scope: shellRef, dependencies: [pathname, morph], revertOnUpdate: true });
 
   useLayoutEffect(() => {
     driveMenu.current?.(isOpen);
-  }, [isOpen, pathname]);
+  }, [isOpen, pathname, morph]);
 
   useLayoutEffect(() => {
     if (isOpen && panelReady && (document.activeElement === menuButton.current || document.activeElement === document.body)) {

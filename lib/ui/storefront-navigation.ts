@@ -2,7 +2,9 @@ export type HeaderVariant = "editorial" | "commerce" | "focused" | "workspace" |
 export type FooterVariant = "maison" | "essential" | "micro" | "none";
 export type HeaderBehavior = "morph" | "sticky" | "static";
 type ChromeOwner = "frame" | "page" | "workspace";
-export type StorefrontScreenState = "authentication" | "checkout-complete" | "payment-processing" | "memory-editor" | "memory-showcase";
+export type StorefrontScreenState = "authentication" | "account-ready" | "checkout-complete" | "payment-processing"
+  | "memory-list" | "memory-editor" | "memory-showcase" | "gateway-passage";
+export type NavbarPresentation = "editorial" | "commerce";
 type FrameHeader = "overlay" | "reserved" | "none";
 type FrameFooter = "maison" | "utility" | "page" | "none";
 
@@ -22,8 +24,8 @@ function normalize(pathname: string) {
 }
 
 function chrome(header: HeaderVariant, footer: FooterVariant, frameHeader: FrameHeader = "none",
-  frameFooter: FrameFooter = "none", { campaign = false, immersive = false, silk = false }: {
-    campaign?: boolean; immersive?: boolean; silk?: boolean;
+  frameFooter: FrameFooter = "none", { campaign = false, immersive = false, silk = false, compatibility = false }: {
+    campaign?: boolean; immersive?: boolean; silk?: boolean; compatibility?: boolean;
   } = {}) {
   const headerOwner: ChromeOwner | null = header === "none" ? null : header === "workspace" ? "workspace"
     : header === "focused" ? "page" : "frame";
@@ -34,8 +36,11 @@ function chrome(header: HeaderVariant, footer: FooterVariant, frameHeader: Frame
     header: { variant: header, owner: headerOwner, behavior },
     footer: { variant: footer, owner: footerOwner, edge: silk ? "silk" : "standard" },
     campaign, immersive,
-    // N1 keeps the active navbar score for all current frame consumers.
-    render: { header: frameHeader, footer: frameFooter, morph: frameHeader !== "none" },
+    render: {
+      header: frameHeader,
+      footer: frameFooter,
+      navbar: frameHeader === "none" ? null : header === "commerce" && !compatibility ? "commerce" : "editorial",
+    },
   } as const;
 }
 
@@ -65,9 +70,11 @@ export function storefrontPolicy(pathname: string, state?: StorefrontScreenState
   if (path === "/account/memory" && (state === "memory-editor" || state === "memory-showcase")) {
     return chrome(state === "memory-editor" ? "workspace" : "focused", "none", "reserved", "utility");
   }
-  if (utilityPages.has(path)) return chrome("commerce", "essential", "reserved", "utility");
+  if (utilityPages.has(path)) return chrome("commerce", "essential", "reserved", "utility", {
+    compatibility: path === "/profile" && state !== "account-ready" || path === "/account/memory" && state !== "memory-list",
+  });
   if (frameMaisonPages.has(path)) return chrome("commerce", "essential", "reserved", "maison");
-  return chrome("commerce", "none", "reserved");
+  return chrome("commerce", "none", "reserved", "none", { compatibility: true });
 }
 
 export function isProductDetailPath(pathname: string) {

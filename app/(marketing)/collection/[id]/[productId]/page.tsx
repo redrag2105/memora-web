@@ -5,6 +5,7 @@ import { getCollectionChapterById, type CollectionProduct } from "@/components/c
 import { ProductDetailPage } from "@/components/collection/product/product-detail-page";
 import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
 import { isGuestConsultationEnabled } from "@/server/guest/config";
+import { readStoreContact } from "@/server/catalog/store-contact";
 import type { PresetCatalog } from "@/lib/catalog/preset-configuration";
 import {
   publicCatalogMaterialCodeSchema,
@@ -90,11 +91,8 @@ export default async function CollectionProductDetailRoute({
     const code = storefrontTemplateCodeSchema.safeParse(piece.templateCode).data;
     return { ...collectionProduct(piece, collection.material.name), catalogRender: code && `/image/order-rings/${code.toLowerCase()}.webp` };
   });
-  const phone = process.env.MEMORA_STORE_PHONE?.trim();
-  const email = process.env.MEMORA_STORE_EMAIL?.trim();
   const contact = {
-    phone: phone && /^\+?\d{8,15}$/.test(phone.replace(/[ ().-]/g, "")) ? phone : undefined,
-    email: email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : undefined,
+    ...readStoreContact(),
     onlineConsultation: isAccountConsultationEnabled() || isGuestConsultationEnabled(),
   };
   return <ProductDetailPage

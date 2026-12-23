@@ -9,6 +9,8 @@ import {
 import localFont from "next/font/local";
 import "./globals.css";
 import { ConsultationLauncher } from "@/components/account/consultation-launcher";
+import { StorefrontSupportProvider } from "@/components/ui/storefront-support";
+import { readStoreContact } from "@/server/catalog/store-contact";
 import { Toaster } from "@/components/ui/sonner";
 import { StorefrontFrame } from "@/components/ui/storefront-frame";
 import { NavigationFeedbackProvider } from "@/components/page-transition-layer";
@@ -93,6 +95,7 @@ export default async function RootLayout({
   const requestTime = await connection().then(Date.now);
   const accountConsultation = isAccountConsultationEnabled();
   const guestConsultation = isGuestConsultationEnabled();
+  const support = { ...readStoreContact(), consultation: accountConsultation || guestConsultation };
   const seasonalWindow = process.env.MEMORA_LUNAR_EDITORIAL === "true"
     ? lunarWindow(process.env.MEMORA_LUNAR_START, process.env.MEMORA_LUNAR_END) : null;
   return (
@@ -102,15 +105,15 @@ export default async function RootLayout({
     >
       <head><script dangerouslySetInnerHTML={{ __html: placeReloadedDocument }} /></head>
       <body suppressHydrationWarning className="antialiased">
-        <MarketingScrollProvider><NavigationFeedbackProvider>
+        <MarketingScrollProvider><NavigationFeedbackProvider><StorefrontSupportProvider support={support}>
           <NuqsAdapter><LunarCampaignProvider window={seasonalWindow} now={seasonalWindow ? requestTime : 0}
             allowPreview={process.env.NODE_ENV === "development"}>
-            <StorefrontFrame consultation={accountConsultation || guestConsultation}>{children}</StorefrontFrame>
+            <StorefrontFrame>{children}</StorefrontFrame>
           </LunarCampaignProvider></NuqsAdapter>
           {accountConsultation || guestConsultation
             ? <ConsultationLauncher accountEnabled={accountConsultation} guestEnabled={guestConsultation} />
             : null}
-        </NavigationFeedbackProvider></MarketingScrollProvider>
+        </StorefrontSupportProvider></NavigationFeedbackProvider></MarketingScrollProvider>
         <Toaster />
       </body>
     </html>

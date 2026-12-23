@@ -1,15 +1,16 @@
 import type { ConsultationActionCode, ConsultationCandidate } from "./account-consultation.ts";
 import { accountSignInHref } from "./account-destination.ts";
+import { storeContactLink, type StoreContact } from "./ui/storefront-links.ts";
 
-export function consultationActionHref(code: ConsultationActionCode, audience: "guest" | "account") {
+export function consultationActionHref(code: ConsultationActionCode, audience: "guest" | "account", contact?: StoreContact) {
   const guest = audience === "guest" ? "?view=guest" : "";
-  const routes: Record<ConsultationActionCode, string> = {
+  if (code === "CONTACT_STORE") return contact && storeContactLink(contact)?.href;
+  const routes: Record<Exclude<ConsultationActionCode, "CONTACT_STORE">, string> = {
     BROWSE_CATALOG: "/collection",
     CONFIGURE_RING: "/collection",
     VIEW_ORDERS: `/order-status${guest}`,
     CREATE_AFTER_SALES_CLAIM: `/order-status${guest}`,
     VIEW_CLAIMS: `/account/claims${guest}`,
-    CONTACT_STORE: "/#contact",
     SIGN_IN: accountSignInHref("/consultation?view=account"),
   };
   return routes[code];

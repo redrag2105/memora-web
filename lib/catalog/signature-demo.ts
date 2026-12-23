@@ -99,6 +99,17 @@ export function validateDemoText(choice: Extract<DemoChoice, { service: "TEXT" }
   });
 }
 
+export function inspectOriginalEngravingText(value: string, zone: Zone, font: keyof typeof demoFonts) {
+  const normalized = value.normalize("NFC").replace(/\r\n?/g, "\n");
+  const lines = normalized.split("\n");
+  // A line break occupies the same grapheme budget as the space used for glyph validation.
+  const text = lines.join(" ");
+  const count = demoTextCount(text);
+  const { state } = validateDemoText({ service: "TEXT", zone, font, text, prepared: false });
+  return { count, state: count > demoTextLimit ? "too-long" as const
+    : lines.length > 2 || lines.length === 2 && lines.some((line) => !line.trim()) ? "lines" as const : state };
+}
+
 export function signatureDemoIssues(state: SignatureDemo) {
   const issues = validateTargetEngraving({
     state: "selected",

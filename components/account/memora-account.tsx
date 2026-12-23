@@ -114,7 +114,7 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
   }, [checkSession]);
 
   const signedIn = session?.state === "signed-in" ? session.account : null;
-  useStorefrontChromeScreen(session?.state === "signed-out" ? "authentication" : undefined);
+  useStorefrontChromeScreen(signedIn ? "account-ready" : session?.state === "signed-out" ? "authentication" : undefined);
   useEffect(() => {
     if (signedIn && destination && !linkGoogle) window.location.replace(destination);
   }, [signedIn, destination, linkGoogle]);

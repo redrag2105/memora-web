@@ -36,7 +36,7 @@
 .content {
   width: min(100%, var(--storefront-content-width));
   margin-inline: auto;
-  padding: clamp(26px, 3.15vw, 48px) var(--storefront-content-gutter) 15px;
+  padding: clamp(26px, 3.15vw, 48px) var(--storefront-content-gutter) max(18px, env(safe-area-inset-bottom));
 }
 .grid {
   display: grid;
@@ -45,6 +45,7 @@
 }
 .brand { grid-column: 1 / -1; }
 .brandLink { display: inline-flex; min-height: 44px; align-items: center; }
+.brandLink .brandLogo { --brand-width: clamp(150px, 42vw, 170px); }
 .tagline {
   margin-block-start: 9px;
   color: var(--luminous-solid-gold);
@@ -89,6 +90,8 @@
 @media (min-width: 1024px) {
   .grid { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, .9fr); }
   .group a { min-height: 32px; }
+  .brandLink .brandLogo { --brand-width: clamp(190px, 14.8vw, 220px); }
+  .description { max-width: 36ch; }
 }
 @media (max-width: 959px) {
   :global(#storefront-content):has(:global([data-cart-dock])) .footer { padding-block-end: var(--cart-dock-reserve, 0px); }
@@ -96,6 +99,10 @@
 @media (max-width: 639px) {
   .transition { padding-block-start: 0; }
   .transition .backTop { padding-block-end: 12px; }
+}
+@media (min-width: 360px) and (max-width: 767px) {
+  .privacy { grid-column: 1 / -1; }
+  .privacy ul { display: flex; flex-wrap: wrap; column-gap: 24px; }
 }
 @media (max-width: 359px) {
   .grid { grid-template-columns: minmax(0, 1fr); }

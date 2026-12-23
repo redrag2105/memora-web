@@ -6,6 +6,8 @@ import type { fulfillmentModeChangeSchema } from "@/lib/account-orders";
 import { Check, ChevronDown, MessageCircle } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
+import { useStorefrontSupport } from "@/components/ui/storefront-support";
+import { storeContactLink, storefrontLinks } from "@/lib/ui/storefront-links";
 import { orderCustomerStatus, orderStageNote } from "@/lib/orders/order-customer-status";
 import { galleryOrderDate } from "@/lib/orders/order-gallery-query";
 import { customerUi } from "@/lib/ui/memora-tw";
@@ -19,17 +21,19 @@ const grid = "grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(
 export const orderTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" });
 
 export function OrderSupportActions({ children }: { children: ReactNode }) {
+  const support = useStorefrontSupport();
+  const action = storeContactLink(support) ?? (support.consultation ? storefrontLinks.consultation : undefined);
   return <div className="flex flex-wrap items-start gap-3
     [&>section]:w-full [&>section]:border-0 [&>section]:p-0
     sm:[&>section:has(>button):not(:has(>p,>form))]:w-auto
     [&>section>button]:min-h-11 [&>section>button]:w-full sm:[&>section>button]:w-48">
     {children}
-    <StorefrontLink href="/#contact" className={buttonVariants({
+    {action && <StorefrontLink href={action.href} className={buttonVariants({
       variant: "customer-secondary", size: "customer", className: "min-h-11 w-full sm:w-48",
     })}>
       <MessageCircle aria-hidden size={17} />
-      Contact Memora
-    </StorefrontLink>
+      {action.label}
+    </StorefrontLink>}
   </div>;
 }
 

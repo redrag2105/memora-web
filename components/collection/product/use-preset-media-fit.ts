@@ -35,7 +35,9 @@ export function usePresetMediaFit(regionRef: RefObject<HTMLElement | null>) {
       // reserved budget participates in viewport fitting.
       const supportHeight = mediaGap + benefits.offsetHeight + ticketGap +
         pixels(ticket.hasAttribute("data-seasonal") ? "--pdp-seasonal-reserve" : "--pdp-ticket-reserve");
-      const stickyTop = pixels("--pdp-nav-dock") + pixels("--pdp-sticky-gap");
+      // Read the resolved length. The custom property itself contains calc().
+      const dock = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+      const stickyTop = (Number.isFinite(dock) ? dock : 0) + pixels("--pdp-sticky-gap");
       const breadcrumbBottom = breadcrumb ? breadcrumb.getBoundingClientRect().bottom + window.scrollY : 0;
       const usable = document.documentElement.clientHeight - Math.max(stickyTop, breadcrumbBottom)
         - pixels("--pdp-rail-end") - supportHeight;

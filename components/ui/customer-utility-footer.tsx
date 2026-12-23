@@ -1,11 +1,12 @@
 import { MemoraBrandLogo } from "./memora-brand-logo";
 import { FooterLinkGroup, footerCopyright } from "./footer-navigation";
-import { clientCareLinks, privacyLinks, storefrontLinks } from "@/lib/ui/storefront-links";
+import { privacyLinks, storefrontCareLinks } from "@/lib/ui/storefront-links";
+import { useStorefrontSupport } from "./storefront-support";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 
-export function CustomerUtilityFooter({ checkout = false, consultation = false }: { checkout?: boolean; consultation?: boolean }) {
-  const care = consultation ? [...clientCareLinks, storefrontLinks.consultation] : clientCareLinks;
+export function CustomerUtilityFooter({ checkout = false }: { checkout?: boolean }) {
+  const care = storefrontCareLinks(useStorefrontSupport());
   const group = cn("grid content-start [&>p]:mb-0.5 [&>p]:font-semibold [&>p]:text-customer-ink",
     "[&_a]:inline-flex [&_a]:min-h-11 sm:[&_a]:min-h-8 [&_a]:w-fit [&_a]:items-center [&_a]:rounded-sm [&_a]:underline-offset-4",
     "[&_a:hover]:text-customer-ink [&_a:hover]:underline [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-ring-primary");

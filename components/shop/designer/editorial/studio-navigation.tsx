@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { Check, CircleAlert, Minus } from "lucide-react";
+import { Check, CircleAlert, Clock3, Minus } from "lucide-react";
 import type { PublicRingStudioStep } from "@/components/collection/public-ring-estimate";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { studioSteps } from "./studio-layout";
@@ -23,7 +23,8 @@ export function StudioNavigation({ current, values, locked, busy, onSelect }: {
     disabled={(id) => busy || (locked && id !== "ready")} onSelect={onSelect} />;
 }
 
-const statusLabels = { completed: "Completed", pending: "Pending", optional: "Optional", skipped: "Skipped", attention: "Needs attention" } as const;
+const statusLabels = { completed: "Completed", pending: "Pending", optional: "Optional", skipped: "Skipped", attention: "Needs attention",
+  assessment: "Technical assessment pending" } as const;
 export type StudioStepStatus = keyof typeof statusLabels;
 
 export function StudioProgress<Step extends string>({ current, steps, values, statuses, variant, mobileLabels, onSelect, disabled }: {
@@ -167,6 +168,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
                 {statuses[id] === "completed" && <Check size={14} />}
                 {statuses[id] === "skipped" && <Minus size={14} />}
                 {statuses[id] === "attention" && <CircleAlert size={14} />}
+                {statuses[id] === "assessment" && <Clock3 size={14} />}
               </span>}
             </span>
             <span data-ruler-value title={values?.[id]} className="sr-only min-[1120px]:not-sr-only min-[1120px]:mt-1.5 min-[1120px]:block min-[1120px]:h-8 min-[1120px]:overflow-hidden min-[1120px]:text-xs min-[1120px]:leading-4">

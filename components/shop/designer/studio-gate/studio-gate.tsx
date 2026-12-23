@@ -4,6 +4,7 @@ import Image from "next/image";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useRef, type PointerEvent } from "react";
 import { StorefrontLink } from "@/components/ui/storefront-link";
+import { useStorefrontChromeScreen } from "@/components/ui/storefront-chrome-state";
 import { GatewayDrafts } from "./gateway-drafts";
 import { gatewayLobby, gatewayPortals, type GatewayPortal } from "./gateway-portals";
 import { useGatewayPassage } from "./use-gateway-passage";
@@ -15,6 +16,7 @@ export function StudioGate() {
   const skipButton = useRef<HTMLButtonElement>(null);
   const recovery = useRef<HTMLAnchorElement>(null);
   const pending = phase !== "idle";
+  useStorefrontChromeScreen(pending ? "gateway-passage" : undefined);
   const canSkip = phase === "preparing" || phase === "playing";
 
   useEffect(() => {

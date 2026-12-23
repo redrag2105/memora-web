@@ -24,11 +24,12 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
   const errorId = useId();
   const [draft, setDraft] = useState<string>();
   const [invalid, setInvalid] = useState(false);
+  const [rejected, setRejected] = useState(false);
   const selected = memoraSizeOptions.indexOf(value);
   const centered = selected < 0 ? referenceIndex : selected;
   const proposed = draft?.trim() ? String(studioSizeNumber(draft)) : "";
   const valid = !proposed || memoraSizeOptions.includes(proposed);
-  const measurements = memoraSizeMeasurements[Number(draft === undefined ? value : valid ? proposed : "")];
+  const measurements = memoraSizeMeasurements[Number(value)];
   const preferredSize = String(studioSizeNumber(preference?.match(/\d+(?:[.,]\d+)?/)?.[0] ?? ""));
 
   useLayoutEffect(() => {
@@ -55,7 +56,11 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
 
   function choose(size: string) {
     const result = size === value ? "unchanged" : onChoose(size);
-    if (result === "rejected") return result;
+    if (result === "rejected") {
+      setRejected(true);
+      return result;
+    }
+    setRejected(false);
     setDraft(undefined);
     setInvalid(false);
     onPendingEdit();
@@ -74,12 +79,14 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
   useLayoutEffect(() => {
     if (draft === undefined || valid && proposed === value) onPendingEdit();
     else onPendingEdit({ apply: valid ? () => choose(proposed) : undefined,
-      discard: () => { setDraft(undefined); setInvalid(false); } });
+      discard: () => { setDraft(undefined); setInvalid(false); setRejected(false); } });
   });
   useLayoutEffect(() => () => onPendingEdit(), [onPendingEdit]);
 
-  const previous = selected < 0 ? centered : selected - 1;
-  const next = selected < 0 ? centered : selected + 1;
+  const typedIndex = draft === undefined ? -1 : memoraSizeOptions.indexOf(proposed);
+  const stepIndex = typedIndex >= 0 ? typedIndex : selected;
+  const previous = stepIndex < 0 ? centered : stepIndex - 1;
+  const next = stepIndex < 0 ? centered : stepIndex + 1;
   return <form id={id} className={styles.fitForm} onSubmit={(event) => {
     event.preventDefault();
     if (applyInput()) onContinue();
@@ -94,19 +101,24 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
 
     <div className={styles.fitEntry}>
       <label htmlFor={`${id}-value`}>Enter size</label>
-      <input ref={field} id={`${id}-value`} className={styles.sizeReadout} type="text" inputMode="numeric"
+      <input ref={field} id={`${id}-value`} className={styles.sizeReadout} type="text" inputMode="decimal"
         autoComplete="off" maxLength={12} placeholder="—" value={draft ?? value}
-        aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
-        onChange={(event) => { setDraft(event.target.value); setInvalid(false); }}
+        aria-invalid={invalid || undefined} aria-describedby={invalid || rejected ? errorId : undefined}
+        onChange={(event) => { setDraft(event.target.value); setInvalid(false); setRejected(false); }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.nativeEvent.isComposing) {
             event.preventDefault();
             applyInput();
           }
-          if (event.key === "Escape") { setDraft(undefined); setInvalid(false); }
+          if (event.key === "Escape") { setDraft(undefined); setInvalid(false); setRejected(false); }
         }} />
     </div>
-    {invalid && <p id={errorId} className={styles.sizeIssue} role="alert">Enter a size shown on the MEMORA ruler.</p>}
+    {(invalid || rejected) && <p id={errorId} className={styles.sizeIssue} role="alert">
+      {rejected ? "This size could not be saved. Your saved size is unchanged." : "Enter a size shown on the MEMORA ruler."}
+    </p>}
+    {!invalid && !rejected && draft !== undefined && proposed !== value && <p className={styles.note}>
+      Typed size is unsaved. Press Enter or Continue to confirm it.
+    </p>}
 
     <div className={styles.fitWheel}>
       <button className={styles.fitStep} type="button" aria-label="Decrease size" disabled={previous < 0}

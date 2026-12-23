@@ -1,11 +1,11 @@
 "use client";
 
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Navbar } from "./navbar";
 import { SiteFooter } from "./site-footer";
 import { RouteReveal } from "./route-reveal";
-import { storefrontPolicy } from "@/lib/ui/storefront-navigation";
+import { storefrontPolicy, storefrontScreenKey } from "@/lib/ui/storefront-navigation";
 import { cn } from "@/lib/utils";
 import { useStorefrontPresentation, usePendingStorefrontRoute } from "@/components/page-transition-layer";
 import { StorefrontRouteLoading } from "./storefront-route-loading";
@@ -15,9 +15,11 @@ import { LunarMarquee, useLunarCampaign } from "./lunar-campaign";
 import { GatewayHandoff } from "@/components/shop/designer/studio-gate/gateway-handoff";
 import { StorefrontChromeState, type ActiveChromeScreen } from "./storefront-chrome-state";
 
-export function StorefrontFrame({ children, consultation }: { children: ReactNode; consultation: boolean }) {
+export function StorefrontFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const search = useSearchParams();
   const [screen, setScreen] = useState<ActiveChromeScreen>();
+  const [revealedPassage, setRevealedPassage] = useState<number>();
   const lunar = useLunarCampaign();
   const pendingHref = usePendingStorefrontRoute();
   const presentation = useStorefrontPresentation();
@@ -50,18 +52,22 @@ export function StorefrontFrame({ children, consultation }: { children: ReactNod
     window.matchMedia(reducedMotionQuery).matches || storefrontMotion(pathname) === "transaction" ? 0 : motionTiming.fast);
     return () => window.clearTimeout(timeout);
   }, [pathname, transition.exiting]);
-  const policy = storefrontPolicy(pathname, screen?.pathname === pathname ? screen.state : undefined);
+  const screenState = screen?.key === storefrontScreenKey(pathname, search) ? screen.state : undefined;
+  const policy = storefrontPolicy(pathname, screenState);
   const { header, footer } = policy.render;
   const hasFrameFooter = footer === "maison" || footer === "utility";
-  const visiblePath = skeleton ?? pathname;
-  // Immersive routes keep their current handoff until the route commits.
-  const visiblePolicy = skeleton && pendingPolicy ? pendingPolicy : policy;
+  // Keep a mounted header in its current presentation until the destination commits.
+  const visiblePolicy = skeleton && pendingPolicy && (!policy.render.navbar || !pendingPolicy.render.navbar) ? pendingPolicy : policy;
+  const visiblePath = visiblePolicy === policy ? pathname : pendingPath ?? pathname;
+  const concealsArrival = Boolean(presentation && passageFrame && pathname !== presentation.from && revealedPassage !== presentation.id);
   return <>
-    <a href={skeleton ? "#storefront-loading" : "#storefront-content"} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-3 focus:z-[95] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:text-ring-primary">
+    <a data-storefront-skip inert={screenState === "gateway-passage" || concealsArrival}
+      href={skeleton ? "#storefront-loading" : "#storefront-content"} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-3 focus:z-[95] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3 focus:text-ring-primary">
         Skip to content
     </a>
-    {visiblePolicy.render.header !== "none" &&
-      <Navbar pathname={visiblePath} morph={visiblePolicy.render.morph} />}
+    {visiblePolicy.render.navbar &&
+      <Navbar pathname={visiblePath} presentation={visiblePolicy.render.navbar}
+        blocked={screenState === "gateway-passage"} concealed={concealsArrival} />}
     {lunar && policy.campaign && visiblePolicy.render.header !== "none" &&
       <LunarMarquee mode={lunar} obscured={Boolean(skeleton)} home={pathname === "/"} />}
     <div id="storefront-content" tabIndex={-1} inert={Boolean(skeleton)}
@@ -77,11 +83,11 @@ export function StorefrontFrame({ children, consultation }: { children: ReactNod
           <StorefrontChromeState.Provider value={setScreen}>{children}</StorefrontChromeState.Provider>
         </RouteReveal>
       </Suspense>
-      {footer === "maison" && <SiteFooter animate={false} consultation={consultation && pathname !== "/consultation"} />}
-      {footer === "utility" && <CustomerUtilityFooter consultation={consultation} />}
+      {footer === "maison" && <SiteFooter animate={false} />}
+      {footer === "utility" && <CustomerUtilityFooter />}
     </div>
-    {presentation && passageFrame && <GatewayHandoff key={presentation.id} frame={passageFrame}
-      pathname={pathname} origin={presentation.from} target={presentation.to} />}
+    {presentation && passageFrame && <GatewayHandoff key={presentation.id} passageId={presentation.id} frame={passageFrame}
+      pathname={pathname} origin={presentation.from} target={presentation.to} onFinished={setRevealedPassage} />}
     {(pendingPath === "/" || pendingPath === "/design" || isCollectionEntry && !passageFrame) &&
       <div className="pointer-events-none fixed inset-x-0 top-0 z-[51] h-0.5 bg-ring-accent" role="status">
       <span className="sr-only">{isCollectionEntry ? "Opening collections…" : pendingPath === "/design" ? "Opening Studio…" : "Opening home…"}</span>

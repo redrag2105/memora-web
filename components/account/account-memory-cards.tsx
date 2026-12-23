@@ -289,7 +289,8 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
   const orderHref = orderId ? `/order-status?${new URLSearchParams({ order: orderId })}` : undefined;
   const editorOnly = Boolean(selection.edit && canEditPoster);
   const showcase = view.state === "detail" && view.card.status === "ACTIVE" && !selection.edit && !selection.settings;
-  useStorefrontChromeScreen(editorOnly ? "memory-editor" : showcase ? "memory-showcase" : undefined);
+  useStorefrontChromeScreen(editorOnly ? "memory-editor" : showcase ? "memory-showcase"
+    : view.state === "list" ? "memory-list" : undefined);
   const templates = view.state === "detail" && canEditPoster && !selection.settings && !showcase ? (
     <MemoryTemplatePicker key={`template-${view.card.id}`} cardId={view.card.id} orderId={orderId} current={view.card.template ?? null}
       initiallyOpen={editorOnly && !selectedLayout}

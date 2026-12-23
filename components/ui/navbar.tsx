@@ -7,10 +7,11 @@ import { preloadStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
-import { isProductDetailPath, storefrontNavSection } from "@/lib/ui/storefront-navigation";
+import { isProductDetailPath, storefrontNavSection, type NavbarPresentation } from "@/lib/ui/storefront-navigation";
 import { menuNavigation, primaryNavigation, storefrontLinks } from "@/lib/ui/storefront-links";
 import { useStorefrontMenu } from "./use-storefront-menu";
 import { useCartBadge } from "./use-cart-badge";
+import { cartBadgeLabel } from "@/lib/ui/cart-badge";
 import styles from "./storefront-navbar.module.css";
 import {
   ArrowUpRight,
@@ -28,10 +29,13 @@ async function renewInboxSession() {
   return (await accountClient.recoverSession()).state === "signed-in";
 }
 
-export function Navbar({ pathname, morph }: { pathname: string; morph: boolean }) {
+export function Navbar({ pathname, presentation, blocked = false, concealed = false }: {
+  pathname: string; presentation: NavbarPresentation; blocked?: boolean; concealed?: boolean;
+}) {
+  const morph = presentation === "editorial";
   const { collection, orders, bag, account, studio } = storefrontLinks;
   const { frameRef, shellRef, panelRef, menuButton, isOpen, isAtTop, panelExpanded, panelReady,
-    closeMenu, navigateFromMenu, toggleMenu } = useStorefrontMenu(pathname, morph);
+    closeMenu, navigateFromMenu, toggleMenu } = useStorefrontMenu(pathname, morph, blocked);
   const section = storefrontNavSection(pathname);
   const current = (href: string) => section === href ? (pathname === href ? "page" : "location") : undefined;
   const [profile, setProfile] = useState<{ initial: string | null; cartScope?: "guest" | "account" }>();
@@ -72,8 +76,9 @@ export function Navbar({ pathname, morph }: { pathname: string; morph: boolean }
   const accountLabel = profileInitial === null ? "Sign in" : profileInitial === undefined ? "Account" : account.label;
 
   return (
-    <div ref={frameRef} data-storefront-navbar className={cn("pointer-events-none fixed inset-x-0 top-0 z-50 flex h-(--storefront-header-height) items-start justify-center",
-      isProductDetailPath(pathname) && styles.productFrame)}>
+    <div ref={frameRef} data-storefront-navbar inert={blocked || concealed} data-navbar-presentation={presentation}
+      className={cn("pointer-events-none fixed inset-x-0 top-0 z-50 flex h-(--storefront-header-height) items-start justify-center",
+        concealed && "invisible", isProductDetailPath(pathname) && styles.productFrame)}>
       <div
         ref={shellRef}
         data-luminous=""
@@ -116,7 +121,7 @@ export function Navbar({ pathname, morph }: { pathname: string; morph: boolean }
 
           <div data-nav-actions="" className={cn(styles.actions, "flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]")}>
             <Link href={studio.href} aria-current={current(studio.href)} aria-label="Design Studio" title="Design Studio"
-              className={cn(navAction, "hidden sm:inline-flex", isFlat && "invisible pointer-events-none")} onNavigate={navigateFromMenu}>
+              className={cn(navAction, styles.studio, "hidden sm:inline-flex", morph && isFlat && "invisible pointer-events-none")} onNavigate={navigateFromMenu}>
               <Sparkles className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
             </Link>
             <Link href={orders.href} aria-current={current(orders.href)} aria-label={orders.label} title={orders.label}
@@ -126,14 +131,15 @@ export function Navbar({ pathname, morph }: { pathname: string; morph: boolean }
             <Link
               href={bag.href}
               aria-label={bag.label}
+              aria-describedby="storefront-shopping-bag-count"
               aria-current={current(bag.href)}
               title={bag.label}
               className={cn(navAction, "relative")}
               onNavigate={navigateFromMenu}
             >
               <ShoppingBag className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
-              {badgeCount > 0 && <span key={badgeCount} className={styles.cartBadge} aria-hidden>{badgeCount}</span>}
-              <span role="status" className="sr-only">{badgeCount > 0 ? `${badgeCount} ${badgeCount === 1 ? "item" : "items"} in cart` : ""}</span>
+              {badgeCount > 0 && <span key={badgeCount} className={styles.cartBadge} aria-hidden>{cartBadgeLabel(badgeCount)}</span>}
+              <span id="storefront-shopping-bag-count" role="status" className="sr-only">{`${badgeCount} ${badgeCount === 1 ? "ring" : "rings"} in shopping bag`}</span>
             </Link>
             {typeof profileInitial === "string" && <NotificationInbox onOpen={closeMenu} renew={renewInboxSession} className={navAction}
               iconClassName={styles.utilityIcon} />}

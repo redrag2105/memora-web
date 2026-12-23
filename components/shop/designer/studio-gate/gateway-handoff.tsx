@@ -9,8 +9,8 @@ const revealDeadline = 8_000;
 const shellDelay = 2_400;
 const animationFallback = 800;
 
-export function GatewayHandoff({ frame, pathname, origin, target }: {
-  frame: string; pathname: string; origin: string; target: string;
+export function GatewayHandoff({ passageId, frame, pathname, origin, target, onFinished }: {
+  passageId: number; frame: string; pathname: string; origin: string; target: string; onFinished: (id: number) => void;
 }) {
   const [phase, setPhase] = useState<"holding" | "revealing" | "finished">("holding");
   const arrived = pathname !== origin;
@@ -57,6 +57,10 @@ export function GatewayHandoff({ frame, pathname, origin, target }: {
     const timer = window.setTimeout(() => setPhase("finished"), animationFallback);
     return () => clearTimeout(timer);
   }, [phase]);
+
+  useEffect(() => {
+    if (phase === "finished") onFinished(passageId);
+  }, [phase, onFinished, passageId]);
 
   if (phase === "finished") return null;
   return <div className={styles.handoff} aria-hidden="true" data-gateway-handoff

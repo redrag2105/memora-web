@@ -4,13 +4,13 @@ import { useLayoutEffect, useRef, type FocusEvent } from "react";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import styles from "./preset-product.module.css";
 
-function productViewport(target: HTMLElement) {
+function productViewport() {
   const viewport = window.visualViewport;
   const nav = document.querySelector("[data-nav-state]");
   const ribbon = document.querySelector("[data-lunar-marquee]");
   const purchaseBar = document.querySelector(`.${styles.mobilePurchase}[data-visible="true"]`);
   const viewportTop = viewport?.offsetTop ?? 0;
-  const dock = Number.parseFloat(getComputedStyle(target).getPropertyValue("--pdp-nav-dock")) || 0;
+  const dock = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
   const bar = purchaseBar?.getBoundingClientRect();
   return {
     top: Math.max(viewportTop, dock, nav?.getBoundingClientRect().bottom ?? 0, ribbon?.getBoundingClientRect().bottom ?? 0) + 12,
@@ -25,7 +25,7 @@ export function usePresetValidationFocus(request?: { target: string }) {
     const field = document.getElementById(request.target);
     if (!field || document.querySelector('[data-slot="dialog-content"][data-state="open"]')) return;
     const control = field.querySelector<HTMLElement>("[data-pdp-validation-control]:not(:disabled)") ?? field;
-    const { top, bottom } = productViewport(field);
+    const { top, bottom } = productViewport();
     movingFocus.current = true;
     control.focus({ preventScroll: true });
     movingFocus.current = false;
@@ -45,7 +45,7 @@ export function usePresetValidationFocus(request?: { target: string }) {
   return ({ currentTarget, target }: FocusEvent<HTMLElement>) => {
     if (movingFocus.current || !(target instanceof HTMLElement) || !currentTarget.contains(target) ||
         target.closest(`.${styles.mobilePurchase}, .${styles.consultTrigger}, [data-pdp-media-stage]:fullscreen`)) return;
-    const { top, bottom } = productViewport(target);
+    const { top, bottom } = productViewport();
     const box = target.getBoundingClientRect();
     if (box.top < top) window.scrollBy({ top: box.top - top, behavior: "instant" });
     else if (box.bottom > bottom && box.height < bottom - top) window.scrollBy({ top: box.bottom - bottom, behavior: "instant" });

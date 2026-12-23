@@ -16,7 +16,7 @@
   background: var(--pdp-paper);
   color: var(--pdp-ink);
   font-family: var(--luminous-sans);
-  padding-top: var(--pdp-nav-dock, 4rem);
+  padding-top: var(--pdp-nav-dock, var(--storefront-header-height));
 }
 :is(.boutique, .controlTokens) :is(a, button, input, select, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--luminous-lapis, #2149b5);

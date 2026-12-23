@@ -80,7 +80,9 @@
   :global(body):has(.page [data-cart-dock]) :global([data-sonner-toaster][data-y-position="bottom"]) {
     bottom: var(--cart-dock-reserve);
   }
-  .page:has([data-cart-dock]) .container { padding-bottom: var(--cart-dock-reserve); }
+  :global(#storefront-content:not(:has(> [data-storefront-footer]))) .page:has([data-cart-dock]) .container {
+    padding-bottom: var(--cart-dock-reserve);
+  }
   .dock {
     position: fixed; z-index: 20; inset: auto 0 0;
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px;

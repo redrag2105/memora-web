@@ -1,5 +1,9 @@
 # Memora web handoff
 
+## Adaptive Navigation N2 · Stable Heritage Header
+
+Editorial pages retain the animated capsule and menu. Product Detail, Cart, Sizing, Studio Gateway, Orders, Claims and Privacy use the stable 64 px Commerce header. Profile and the My Memories shelf adopt it after their existing authorized reads resolve. Maison keeps the approved silk curve, uses a responsive logo, and distinguishes AI consultation from a configured store contact. Edge verified the 11-width matrix and additional standalone route and motion checks with fixtures. The isolated production build passed. [N2 implementation and verification](redesign/ADAPTIVE_NAVIGATION_N2.md)
+
 ## Adaptive Navigation N1 · Maison Signature Footer
 
 The shared storefront policy records intended navigation separately from active rendering ownership. Landing, Cabinet, Salon and Product Detail use the Maison Footer, with the short silk transition on Landing and a standard edge on Product Detail. Sizing uses the global navbar alone. Profile, Checkout and Memory can report resolved screen states through their existing data and workflow owners. Commerce, Essential, Micro and Workspace rollout remains phased. [Policy and route inventory](redesign/ADAPTIVE_NAVIGATION_N1.md)
@@ -21,6 +25,8 @@ The approved order target supports multiple eligible drafts in one order. Cart n
 Buy Now, Cart and Studio converge on the Folio frame in `/checkout`. The masthead and compact receipt each center the MEMORA logo. The three steps use equal-width columns. Name and email share the first desktop row, with phone and its verification controls below. The compact receipt uses a stronger outline and a soft shadow. The compact receipt and full bill share one pricing presentation. While the preview delivery fee is unknown, both show the net merchandise estimate and 50% merchandise-only deposit. Review groups contact, receiving and the payment schedule above the responsive action dock. Complete pairs the configured pieces with payment details where authorized imagery is available. The receipt action requires a matching issued document. Actual checkout continues to use the verified quote and PayOS terms. Live backend acceptance and rollout remain open. [AF2 refinement verification](redesign/ATELIER_FOLIO_AF2_REFINEMENT.md)
 
 ## MF01 · Studio Capability Parity
+
+P6.1 refines Original Studio service cards, mark management, text validation, placement and camera interaction, typed sizing and technical assessment states. Existing marked layouts stay revision-scoped, and protected details open read-only. [P6.1 implementation and verification](mf01/MNK_P6_1_VERIFICATION.md)
 
 P6 refines the Original Studio ruler, contextual panel and Signature Atelier. The size input shares the pending-edit guard, the 3D placement view allows safe camera adjustment, and Review returns to My design with local draft save as the primary action. Signature uses sample artwork, existing fonts, revision-scoped placement and explicit No engraving with Undo. Production Custom quotation and protected source integration remain gated. [P6 implementation and verification](mf01/MNK_P6_VERIFICATION.md)
 

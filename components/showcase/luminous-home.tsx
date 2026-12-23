@@ -1,6 +1,4 @@
 import { SiteFooter } from "@/components/ui/site-footer";
-import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
-import { isGuestConsultationEnabled } from "@/server/guest/config";
 import { AtelierPreview } from "./atelier-preview";
 import { CollectionShowroom } from "./collection-showroom";
 import { AssemblySection, AssemblyStoryboard } from "./assembly/assembly-section";
@@ -14,8 +12,6 @@ import { SilkFold } from "./silk-fold";
 import styles from "./luminous-home.module.css";
 
 export function LuminousHome() {
-  const consultationEnabled = isAccountConsultationEnabled() || isGuestConsultationEnabled();
-
   return (
     <main id="top" className={styles.home}>
       <HomeOpening />
@@ -40,7 +36,7 @@ export function LuminousHome() {
       <DigitalMemory entries={memoryArchiveEntries} />
       <MemoryLensClosing />
 
-      <SiteFooter edge="silk" curveFill="var(--memory-lens-end)" consultation={consultationEnabled} animate={false} />
+      <SiteFooter edge="silk" curveFill="var(--memory-lens-end)" animate={false} />
     </main>
   );
 }

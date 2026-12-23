@@ -9,6 +9,7 @@ import { publicRingPackageNames } from "@/lib/catalog/public-catalog";
 import { formatVND } from "@/lib/formatters";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
+import { useStorefrontSupport } from "@/components/ui/storefront-support";
 import { cn } from "@/lib/utils";
 import styles from "./consultation-chat.module.css";
 
@@ -80,6 +81,7 @@ export function ChatBubble({ user = false, text, clarification, details, audienc
   audience?: "guest" | "account"; questions?: readonly string[];
   onSelect?: (question: string) => void; onNavigate?: () => void;
 }) {
+  const contact = useStorefrontSupport();
   const rings = details?.productCandidates?.filter((ring, index, all) => all.findIndex(({ templateId }) => templateId === ring.templateId) === index) ?? [];
   const references = details?.references?.filter((entry, index, all) => all.findIndex(({ title, documentType }) =>
     title === entry.title && documentType === entry.documentType) === index) ?? [];
@@ -87,8 +89,8 @@ export function ChatBubble({ user = false, text, clarification, details, audienc
   if (audience) {
     for (const { code, label } of details?.actions ?? []) {
       if (code === "CONFIGURE_RING" && rings.length) continue;
-      const href = consultationActionHref(code, audience);
-      if (!actions.has(href)) actions.set(href, label);
+      const href = consultationActionHref(code, audience, contact);
+      if (href && !actions.has(href)) actions.set(href, code === "CONTACT_STORE" ? "Contact Memora" : label);
     }
   }
   return (
