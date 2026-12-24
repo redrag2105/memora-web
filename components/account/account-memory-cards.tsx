@@ -8,9 +8,10 @@ import { CustomerState } from "@/components/ui/customer-feedback";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { customerUi } from "@/lib/ui/memora-tw";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { MemoryFirstPhoto } from "@/components/account/memory-first-photo";
 import { MemoryGrantManagement } from "@/components/account/memory-grant-management";
@@ -168,6 +169,7 @@ function MemoryActivation({ card, onActivated, onRefresh }: {
 }
 
 export function AccountMemoryCards({ initialSelection }: { initialSelection: Selection }) {
+  const router = useRouter();
   const [selection, setSelection] = useState(initialSelection);
   const [view, setView] = useState<View>({ state: "loading" });
   const [refreshFailed, setRefreshFailed] = useState(false);
@@ -179,7 +181,6 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
   const [posterBusy, setPosterBusy] = useState(false);
   const [transferredDraft, setTransferredDraft] = useState<PosterDraft>();
   const [leavePoster, setLeavePoster] = useState<{ proceed: () => void | Promise<unknown> }>();
-  const leaveAfterSave = useRef<{ proceed: () => void | Promise<unknown> }>(undefined);
   const hasUnsavedPoster = posterDirty || Boolean(transferredDraft &&
     (Object.keys(transferredDraft.text).length || Object.keys(transferredDraft.photos).length));
   useDirtyNavigation({ dirty: hasUnsavedPoster, unload: hasUnsavedPoster, storefront: true, onLeave: setLeavePoster });
@@ -295,9 +296,9 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
   useStorefrontChromeScreen(editorOnly ? "memory-editor" : showcase ? "memory-showcase"
     : view.state === "list" ? "memory-list" : undefined);
   const [envelopePreview, setEnvelopePreview] = useState<{ cardId: string; id: string }>();
-  const templates = view.state === "detail" && canEditPoster && !selection.settings && !showcase ? (onContinue?: () => void) => (
+  const templates = view.state === "detail" && canEditPoster && !selection.settings && !showcase ? (onContinue?: () => void, draftActions?: ReactNode) => (
     <MemoryTemplatePicker key={`template-${view.card.id}`} cardId={view.card.id} orderId={orderId} current={view.card.template ?? null}
-      onContinue={onContinue}
+      onContinue={onContinue} draftActions={draftActions}
       getDraft={() => editor.current?.getDraft() ?? transferredDraft} locked={lockDetailWrites || posterBusy} onSaved={(template, draft) => {
         if (selectedCard.current !== view.card.id) return;
         activeRequest.current?.abort();
@@ -411,24 +412,16 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
         </div>
         {selectedLayout && !selection.settings && <MemoryPosterEditor key={`poster-${view.card.id}-${view.card.template?.id}-${selectedLayout.version}-${pinChangeCount}`}
           cardId={view.card.id} orderId={orderId} orderHref={orderHref} layout={selectedLayout} templateName={view.card.template?.name ?? "Your template"}
-          posterHref={view.card.status === "ACTIVE" && !selection.orderId ? memoryHref({ ...selection, edit: false }) : undefined}
+          onReturn={() => router.push(orderHref ?? (editorOnly ? memoryHref({ ...selection, edit: false }) : listReturn))}
           templates={templates ?? null} startEditing={editorOnly} locked={lockDetailWrites} onDirtyChange={setPosterDirty}
           initialEnvelope={envelopePreview?.cardId === view.card.id ? envelopePreview.id : undefined}
           onEnvelopeChange={(id) => setEnvelopePreview({ cardId: view.card.id, id })}
           onAuthoritativeTemplate={(template) => setView((current) => current.state === "detail" && current.card.id === view.card.id
             ? { ...current, card: { ...current.card, template } } : current)}
-          onPosterSaved={() => {
-            const destination = leaveAfterSave.current;
-            leaveAfterSave.current = undefined;
-            if (destination) void destination.proceed();
-          }}
           editorRef={editor} transferredDraft={transferredDraft} onDraftRestored={clearTransfer} onBusyChange={setPosterBusy} />}
         {canEditPoster && !selectedLayout && !selection.settings && <section className={keepsakeStyles.section}>
           <KeepsakeProgress step={0} furthest={0} onStep={() => undefined} />
-          <div className={keepsakeStyles.keepsakeHeading}>
-            <h2>Begin your keepsake.</h2><p>Choose the letter that feels like your story.</p>
-          </div>
-          {templates?.()}
+          <div className={keepsakeStyles.galleryStep}>{templates?.()}</div>
         </section>}
         {!editorOnly && <div className={`${panelClass} mt-6`}>
           <h2 ref={panelHeading} tabIndex={-1} className="font-serif text-2xl">Card details</h2>
@@ -502,9 +495,9 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>
             <AlertDialogAction variant="customer-destructive" onClick={() => void leavePoster?.proceed()}>Discard and leave</AlertDialogAction>
-            <AlertDialogAction onClick={() => {
-              leaveAfterSave.current = leavePoster;
-              editor.current?.save();
+            <AlertDialogAction disabled={posterBusy} onClick={() => {
+              const intent = leavePoster;
+              if (intent) void editor.current?.save().then((saved) => { if (saved) void intent.proceed(); });
             }}>Save and leave</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

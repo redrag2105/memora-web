@@ -10,6 +10,13 @@ export function sameStudioOwner(owner: StudioOwner, session: SettledAccountSessi
   return session.state === "signed-in" ? owner.accountId === session.account.id : owner.key === "guest";
 }
 
+export function verifyStudioAccount(owner: StudioOwner, signal: AbortSignal) {
+  return withCurrentAccountSession(async (session) => {
+    signal.throwIfAborted();
+    if (!owner.accountId || !sameStudioOwner(owner, session)) throw new Error("Account changed");
+  });
+}
+
 export function useStudioOwner(verifyAccount = false) {
   const [owner, setOwner] = useState<StudioOwner | null>();
   const [generation, setGeneration] = useState(0);

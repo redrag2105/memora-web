@@ -141,14 +141,29 @@ function PosterField({ layoutId, field, text, canvasWidth, onFit }: {
   }}>{text}</p>;
 }
 
-export function MemoryPhotoCrop({ layout, id, photo, access }: {
-  layout: MemoryLayout; id: string; photo: Photo; access?: MemoryPosterAccess;
+export function MemoryPhotoCrop({ layout, id, photo, access, onReframe }: {
+  layout: MemoryLayout; id: string; photo: Photo; access?: MemoryPosterAccess; onReframe?: (crop: MemoryCrop) => void;
 }) {
+  const drag = useRef<{ pointer: number; x: number; y: number; width: number; height: number; crop: MemoryCrop }>(null);
   const layer = layout.layers.find((entry): entry is Extract<MemoryLayout["layers"][number], { type: "photo" }> =>
     entry.type === "photo" && entry.id === id);
   if (!layer) return null;
   const [, , width, height] = layer.box;
-  return <div className="relative mx-auto w-full max-w-72 [container-type:inline-size]" style={{ aspectRatio: width / height }}>
+  return <div className={`relative mx-auto w-full max-w-72 select-none [container-type:inline-size] ${onReframe ? "touch-none cursor-grab active:cursor-grabbing" : ""}`}
+    data-memory-crop-frame={onReframe ? "" : undefined} style={{ aspectRatio: width / height }} onDragStart={(event) => event.preventDefault()}
+    onPointerDown={(event) => {
+      if (!onReframe || event.button !== 0 || drag.current) return;
+      const frame = event.currentTarget;
+      const { width, height } = frame.getBoundingClientRect();
+      drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, width, height, crop: photo.crop };
+      frame.setPointerCapture(event.pointerId);
+    }} onPointerMove={(event) => {
+      const start = drag.current;
+      if (!start || start.pointer !== event.pointerId) return;
+      const limit = (value: number) => Math.max(-100, Math.min(100, Math.round(value)));
+      onReframe?.({ ...start.crop, x: limit(start.crop.x + 100 * (event.clientX - start.x) / start.width),
+        y: limit(start.crop.y + 100 * (event.clientY - start.y) / start.height) });
+    }} onLostPointerCapture={() => { drag.current = null; }}>
     <PosterPhoto layer={layer} path={`/memory-kit/v${layout.version}/${layout.id}`} photo={photo} access={access} />
   </div>;
 }

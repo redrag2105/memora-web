@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { accountRegistrationSchema } from "../../../../lib/account-registration.ts";
+import {
+  accountEmailSchema as email, accountLoginPasswordSchema as password, accountNewPasswordSchema,
+  accountRegistrationSchema, accountVerificationCodeSchema,
+} from "../../../../lib/account-registration.ts";
 import { getAccountConfig, type AccountConfig } from "../../../../server/account/config.ts";
 import { readRecoveryCredential, recoveryCookie, recoveryIdPattern } from "../../../../server/account/recovery.ts";
 import {
@@ -11,17 +14,11 @@ import { AccountUpstreamError, createAccountUpstream, type AccountUser } from ".
 
 type Context = { params: Promise<{ action: string }> };
 
-const email = z.string().trim().max(254).pipe(z.email());
-const password = z.string().min(8).max(128);
 const emailBody = z.object({ email });
 const loginBody = emailBody.extend({ password });
 const fullName = z.string().trim().min(1).max(150);
-const confirmBody = emailBody.extend({ otp: z.string().regex(/^\d{6}$/) });
-const resetBody = z.strictObject({
-  requestId: z.string().regex(recoveryIdPattern),
-  password: password.regex(/[A-Z]/).regex(/[0-9]/).regex(/[^A-Za-z0-9\s]/),
-  confirmPassword: password,
-}).refine((form) => form.password === form.confirmPassword);
+const confirmBody = emailBody.extend({ otp: accountVerificationCodeSchema });
+const resetBody = accountNewPasswordSchema.safeExtend({ requestId: z.string().regex(recoveryIdPattern) }).strict();
 const accountId = z.string().min(1).max(128);
 const settingsBody = z.discriminatedUnion("action", [
   z.object({ action: z.literal("profile"), body: z.strictObject({
@@ -332,8 +329,10 @@ export async function POST(request: Request, { params }: Context) {
         return error("The account service could not complete your request. Please try again.", 502);
       }
       if (cause.status >= 400 && cause.status < 500 && action !== "refresh" && action !== "logout") {
-        if (action === "login") return error("Sign-in failed. Check your credentials or verify your email.", cause.status);
-        if (action === "confirm") return error("That code could not be verified. Check it or request a new one.", cause.status);
+        if (action === "login") return cause.emailVerificationRequired
+          ? json({ error: "Verify your email to finish setting up your account.", code: "email_verification_required" }, cause.status)
+          : error("Your email or password is incorrect. Please try again.", cause.status);
+        if (action === "confirm") return error("That code is incorrect or has expired. Check it or request a new one.", cause.status);
         return error("We could not send a verification code. Please check your details or try again later.", cause.status);
       }
     }

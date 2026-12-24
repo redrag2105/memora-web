@@ -1,9 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { useId, useLayoutEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { StandardConfirmation } from "@/components/ui/folio-dialogs";
+import { DemoWaveform, type PreviewRecording } from "@/components/collection/product/signature-demo-audio";
+import { EngravingSelection, FingerprintPreferenceFields, SoundwaveEngravingFields, TextEngravingFields } from "@/components/collection/product/engraving-controls";
+import { EngravingSelect } from "@/components/collection/product/engraving-select";
+import { SignatureSampleArtwork } from "@/components/collection/product/published-engraving-slot";
+import type { StudioEngravingStyle } from "@/lib/catalog/studio-engraving";
+import { localWaveformArtwork, soundwavePreviewStyle } from "@/lib/soundwave-audio";
 import { demoFonts, demoTextLimit, inspectOriginalEngravingText, serviceNames } from "@/lib/catalog/signature-demo";
 import { signatureSides, type OriginalPersonalization } from "@/lib/catalog/original-personalization";
 import type { EngravingService } from "@/lib/catalog/mf01-configuration";
@@ -14,66 +19,73 @@ import type { SurfaceEngraving } from "@/lib/design-geometry/surface-placements"
 import styles from "./ivory-creation.module.css";
 
 const samples = {
-  FINGERPRINT: { image: "/showcase/atelier/mark-fingerprint.webp", note: "A trace of someone close.", title: "Your fingerprint." },
-  SOUNDWAVE: { image: "/showcase/atelier/mark-soundwave.webp", note: "Turn a recording into a waveform.", title: "A sound to remember." },
-  TEXT: { image: "/showcase/atelier/mark-blank.webp", note: "Letters and dates in your own words.", title: "In your own words." },
+  FINGERPRINT: { image: "/showcase/atelier/mark-fingerprint.webp", note: "Sample preview · Capture in store after deposit" },
+  SOUNDWAVE: { image: "/showcase/atelier/mark-soundwave.webp", note: "Preview audio now or provide it after deposit" },
+  TEXT: { image: "/showcase/atelier/mark-blank.webp", note: "Letters and dates in your own words" },
 } as const;
 
 const previewWidth = { version: "atelier-samples-v1", minimum: 1, maximum: 5, step: .1 } as const;
 export type SignatureEditor = { service: EngravingService; side: SurfaceEngraving["side"]; width: number;
-  font: keyof typeof demoFonts; text: string; layout: string; moving?: string };
+  font: keyof typeof demoFonts; text: string; layout: string; moving?: string; style?: string;
+  timing?: "now" | "later"; fingerprintPreference?: SurfaceEngraving["fingerprintPreference"] };
+const visualWidthPerStep = .02;
 
 export function newSignatureEditor(service: EngravingService, outsideOnly: boolean, mark?: SurfaceEngraving, text = ""): SignatureEditor {
   return { service, side: mark?.side ?? (service === "TEXT" && !outsideOnly ? "inner" : "outer"),
-    width: mark?.requestedWidthMm ?? (mark?.dimensions.unit === "normalized" ? mark.dimensions.width * 36 : 2.5),
-    font: mark?.fontId === "sans" ? "sans" : "serif", text, layout: crypto.randomUUID(), moving: mark?.id };
+    width: mark?.requestedWidthMm ?? (mark?.dimensions.unit === "normalized" ? mark.dimensions.width / visualWidthPerStep : 2.5),
+    font: mark?.fontId === "sans" ? "sans" : "serif", text, layout: crypto.randomUUID(), moving: mark?.id,
+    style: mark?.styleId, fingerprintPreference: mark?.fingerprintPreference,
+    timing: service === "SOUNDWAVE" ? mark?.artwork.ref === localWaveformArtwork ? "now" : "later" : undefined };
 }
 
 function signatureTextResult(editor: SignatureEditor) {
   return inspectOriginalEngravingText(editor.text, editor.side === "inner" ? "inside" : "shoulder", editor.font);
 }
 
-export function signatureSpecification(editor: SignatureEditor, hasScale: boolean): EngravingTool["engraving"] | undefined {
+export function signatureSpecification(editor: SignatureEditor, mmPerModelUnit: number | undefined, style: string | undefined,
+  hasRecording: boolean): EngravingTool["engraving"] | undefined {
   const isText = editor.service === "TEXT";
   if (isText && signatureTextResult(editor).state !== "valid") return;
-  const width = editor.width / 36;
+  const width = mmPerModelUnit ? editor.width / mmPerModelUnit : editor.width * visualWidthPerStep;
   const textArt = isText ? measureEngravingArtwork(editor.text, editor.font) : undefined;
   if (isText && !textArt) return;
-  const aspect = textArt ? textArt.canvas.height / textArt.canvas.width : editor.service === "FINGERPRINT" ? 1 : .25;
+  const aspect = textArt ? textArt.canvas.height / textArt.canvas.width : editor.service === "FINGERPRINT" ? 1 : 72 / 320;
+  const localAudio = editor.service === "SOUNDWAVE" && editor.timing === "now";
+  if (localAudio && !hasRecording) return;
   return { service: editor.service, side: editor.side, zoneId: editor.side, layoutRevision: editor.layout,
     fontId: isText ? editor.font : undefined,
-    artwork: { kind: "sample", ref: editor.service.toLowerCase(), version: previewWidth.version },
-    requestedWidthMm: hasScale ? editor.width : undefined,
+    styleId: isText ? undefined : style,
+    fingerprintPreference: editor.fingerprintPreference,
+    artwork: { kind: "sample", ref: localAudio ? localWaveformArtwork : editor.service.toLowerCase(), version: previewWidth.version },
+    requestedWidthMm: mmPerModelUnit ? editor.width : undefined,
     dimensions: { unit: "normalized", width, length: width * aspect, depth: .009 } };
 }
 
-export function OriginalSignatureAtelier({ presentation, editor, protectedMark, placing, canPlace, areas, scale, surfaceStatus,
-  managing, setManaging, recordingDraft, onRecordingDraft, onOpenRecording, canUndo, textFor, onSaveService, onOpen, onNone, onEditor, onPlace, onRemoveMark, onRemoveService, onUndo }: {
+export function OriginalSignatureAtelier({ presentation, editor, protectedMark, placing, areas, scale, surfaceStatus,
+  managing, setManaging, recording, onRecording, onAudioBusy, catalog, textFor, onOpen, onNone, onSelect, onEditor, onRemoveMark, onRemoveService }: {
   presentation: OriginalPersonalization;
-  editor?: SignatureEditor; protectedMark?: SurfaceEngraving; placing: boolean; canPlace: boolean; areas: readonly SurfaceEngraving["side"][];
+  editor?: SignatureEditor; protectedMark?: SurfaceEngraving; placing: boolean; areas: readonly SurfaceEngraving["side"][];
   scale: "verified" | "estimated" | "unavailable"; surfaceStatus: "model" | "analyzing" | "unsupported" | "ready";
   managing?: EngravingService; setManaging: (service?: EngravingService) => void;
-  recordingDraft?: boolean; onRecordingDraft: (value: boolean) => void; onOpenRecording: () => void;
-  canUndo: boolean; textFor: (layout: string) => string | undefined;
-  onSaveService?: () => void;
+  recording?: PreviewRecording; onRecording: (recording?: PreviewRecording) => void; onAudioBusy: (busy: boolean) => void;
+  catalog: { options?: StudioEngravingStyle[]; code?: string; retry: () => void; status?: "ready" | "loading" | "unavailable"; svg?: string };
+  textFor: (layout: string) => string | undefined;
   onOpen: (service: EngravingService, mark?: SurfaceEngraving) => void; onNone: () => ConfigurationCommit;
-  onEditor: (next: SignatureEditor) => void; onPlace: () => void;
-  onRemoveMark: () => void; onRemoveService: (service: EngravingService) => ConfigurationCommit; onUndo: () => void;
+  onSelect: (service: EngravingService) => void;
+  onEditor: (next: SignatureEditor) => void;
+  onRemoveMark: () => void; onRemoveService: (service: EngravingService) => ConfigurationCommit;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  const signatureId = useId();
   const [removal, setRemoval] = useState<EngravingService | "all">();
   const removalOpener = useRef<HTMLElement>(null);
   const servicesGroup = useRef<HTMLDivElement>(null);
   const management = useRef<HTMLElement>(null);
-  const sourcePlanOpen = recordingDraft !== undefined;
-  const editorLayout = sourcePlanOpen ? "recording" : editor && `${editor.layout}:${placing ? "place" : "edit"}`;
+  const editorLayout = editor?.layout;
   useLayoutEffect(() => {
     if (editorLayout) heading.current?.focus({ preventScroll: true });
   }, [editorLayout]);
 
   const { selected } = presentation;
-  const soundwave = presentation.services.find(({ service }) => service === "SOUNDWAVE");
   const managed = presentation.services.find(({ service }) => service === managing && selected?.includes(service));
   const current = presentation.services.find(({ service }) => service === editor?.service);
   const removing = presentation.services.find(({ service }) => service === removal);
@@ -106,46 +118,31 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
       return (removal === "all" ? onNone() : onRemoveService(removal)) !== "rejected";
     }} />;
 
-  if (sourcePlanOpen) return <div className={styles.gemScene} data-signature-mode="recording">
-    <h3 ref={heading} tabIndex={-1} className={styles.signatureHeading}>Your recording plan.</h3>
-    <p className={styles.note}>This applies to SoundWave on this ring. Upload is unavailable at this stage.</p>
-    <fieldset className={styles.recordingOptions}><legend className="sr-only">Recording timing</legend>
-      <label><input type="radio" name={signatureId} checked={recordingDraft} onChange={() => onRecordingDraft(true)} />
-        Provide recording after deposit</label>
-      <label><input type="radio" name={signatureId} checked={!recordingDraft} onChange={() => onRecordingDraft(false)} />
-        Decide later</label>
-    </fieldset>
-  </div>;
-
   if (!editor) return <div className={styles.gemScene} data-signature-mode={managed ? "manage" : "select"}>
-    <div ref={servicesGroup} tabIndex={-1} className={styles.signatureOptions} role="group" aria-label="Engraving services">
-      {presentation.services.map(({ service, layouts, selected: chosen, protectedSource, layout, source, needsReview }) => {
-        const status = !chosen ? samples[service].note : [layout, source, needsReview && "Placement needs review"].filter(Boolean).join(" · ");
-        const action = layouts.length > 1 ? "Manage" : layouts.length === 1 ? protectedSource ? "Source details" : "Edit" : "Set up";
-        const statusId = `${signatureId}-${service}`;
-        return <button key={service} type="button" className={styles.signatureCard} data-signature-service={service}
-          aria-label={`${action} ${serviceNames[service]}`} data-selected={chosen || undefined}
-          aria-describedby={statusId}
-          aria-expanded={layouts.length > 1 ? managing === service : undefined}
-          onClick={() => {
+    <div ref={servicesGroup} tabIndex={-1}>
+      <EngravingSelection options={[{ service: "NONE", selected: selected?.length === 0, description: "Keep the ring unengraved" },
+        ...presentation.services.map(({ service, layouts, selected: chosen, protectedSource, layout, source, needsReview }) => ({
+          service, selected: chosen,
+          description: !chosen ? samples[service].note : [layout, source, needsReview && "Placement needs review"].filter(Boolean).join(" · "),
+          action: chosen ? {
+            label: layouts.length > 1 ? "Manage" : layouts.length === 1 ? protectedSource ? "Source details" : "Edit" : "Set up",
+            expanded: layouts.length > 1 ? managing === service : undefined,
+            run: () => {
             if (layouts.length < 2) onOpen(service, layouts[0]?.mark);
             else if (managing === service) setManaging(undefined);
             else {
               setManaging(service);
               requestAnimationFrame(() => management.current?.scrollIntoView({ block: "nearest", behavior: "instant" }));
             }
-          }}>
-          <SignatureArtwork service={service} />
-          <span><strong>{serviceNames[service]}</strong><small id={statusId}>{status}</small></span>
-          <span className={styles.signatureAction}>{action}{chosen && <Check size={14} aria-hidden />}</span>
-        </button>;
-      })}
-      {soundwave?.selected && !soundwave.protectedSource &&
-        <button type="button" data-recording-plan className={styles.link} onClick={onOpenRecording}>Recording timing</button>}
-      <button type="button" className={styles.link} aria-pressed={selected?.length === 0}
-        onClick={() => selected?.length ? confirmRemoval("all") : onNone()}>
-        No engraving {selected?.length === 0 && <Check size={14} aria-hidden />}
-      </button>
+          } } : undefined,
+        }))]} onSelect={(service, chosen) => {
+          if (service === "NONE") {
+            if (selected?.length === 0) return;
+            if (presentation.services.some(({ layouts }) => layouts.length > 0)) confirmRemoval("all");
+            else onNone();
+          } else if (chosen) onSelect(service);
+          else removeService(service);
+        }} />
     </div>
     {managed && managed.layouts.length > 1 &&
       <section ref={management} aria-label={`${managed.name} layouts`} className={styles.gemScene}>
@@ -154,7 +151,7 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
         <button type="button" className={styles.signatureMark} data-signature-mark={mark.id} onClick={() => onOpen(mark.service, mark)}>
           <span>{signatureSides[mark.side]}<small>
             {mark.service === "TEXT" && mark.artwork.kind === "sample" && textFor(mark.layoutRevision) && <>“{textFor(mark.layoutRevision)}” · </>}
-            {mark.artwork.kind === "source-preview" ? "Protected source" : "Sample placed"}
+            {mark.artwork.kind === "source-preview" ? "Protected source" : mark.artwork.ref === localWaveformArtwork ? "Local waveform layout" : "Preview layout"}
             {needsReview && " · Needs review"}
           </small></span>
           <span>{locked ? "Source details" : "Edit"}</span>
@@ -165,7 +162,6 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
         <button type="button" className={`${styles.link} ${styles.destructiveLink}`} onClick={() => removeService(managed.service)}>Remove service</button>
       </div>
     </section>}
-    {canUndo && <button type="button" className={styles.link} onClick={onUndo}>Undo engraving change</button>}
     {confirmation}
   </div>;
 
@@ -178,46 +174,38 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
         : textState === "too-complex" ? "Use fewer combined marks on each letter." : undefined;
   const change = (next: Partial<SignatureEditor>) => onEditor({ ...editor, ...next });
   return <div className={styles.gemScene} data-signature-mode={protectedMark ? "protected" : placing ? "place" : editor.moving ? "edit" : "create"}>
-    <h3 ref={heading} tabIndex={-1} className={styles.signatureHeading}>{samples[service].title}</h3>
+    <h3 ref={heading} tabIndex={-1} className={styles.signatureHeading}>{serviceNames[service]}</h3>
     {protectedMark ? <section className={styles.intent} aria-label="Protected engraving details">
       <p>{signatureSides[protectedMark.side]} · Protected source</p>
       <p>MEMORA reviews the source and layout through the authorized personalization workflow.</p>
       {current?.layouts.some(({ mark, needsReview }) => mark.id === protectedMark.id && needsReview) && <p>This placement needs technical review.</p>}
       {current?.selected && <button type="button" className={`${styles.link} ${styles.destructiveLink}`} onClick={() => removeService(service)}>Remove service</button>}
-    </section> : placing ? <>
-      <p>{signatureSides[editor.side]} · {hasScale ? `${editor.width.toFixed(1)} ${widthUnit}` : "Visual width"}</p>
-      <p className={styles.note}>Choose a spot on the selected surface. The outline follows the curve of the band.</p>
-    </> : <>
-      {service !== "TEXT" && <figure className={styles.signatureArtwork}>
-        <SignatureArtwork service={service} />
-        <figcaption>Sample preview</figcaption>
+    </section> : <>
+      {service !== "TEXT" && (service !== "SOUNDWAVE" || placing || editor.timing !== "now") && <figure className={styles.signatureArtwork}>
+        {service === "SOUNDWAVE" && editor.timing === "now" && recording
+          ? <DemoWaveform envelope={recording.envelope} style={soundwavePreviewStyle(catalog.code ?? editor.style)} />
+          : catalog.svg ? <SignatureSampleArtwork service={service} sampleSvg={catalog.svg} officialOnly />
+            : editor.timing !== "now" && !catalog.code && <SignatureArtwork service={service} />}
+        <figcaption>{service === "SOUNDWAVE" && editor.timing === "now"
+          ? recording ? "Waveform from your audio · Temporary preview" : "Add audio to preview your waveform"
+          : catalog.code && !catalog.svg ? "Loading sample artwork" : "Sample artwork · Surface visualization"}</figcaption>
       </figure>}
-      {service === "FINGERPRINT" && <p className={styles.note}>{current?.source ?? "In-store capture after deposit"}</p>}
-      {service === "SOUNDWAVE" && !current?.protectedSource && <div className={styles.signaturePlan}>
-        <span>{current?.source ?? "Recording plan pending"}</span>
-        <button type="button" className={styles.link} onClick={onOpenRecording}>Recording timing</button>
-      </div>}
-      {service === "TEXT" && <>
-        <label className={styles.gemField}>Your words
-          <textarea rows={2} className={styles.signatureInput} value={editor.text} onChange={(event) => change({ text: event.target.value })}
-            placeholder="A name, a date, a few words…" aria-label="Engraving text" aria-invalid={Boolean(textIssue)}
-            aria-describedby="studio-signature-text-status" />
-        </label>
-        <div id="studio-signature-text-status" className={styles.signatureCounter}>
-          <span className={textIssue ? styles.errorText : styles.note} role="status">{textIssue}</span>
-          <span>{textResult?.count ?? 0} / {demoTextLimit} characters</span>
-        </div>
-        <fieldset className={styles.gemField}><legend>Lettering</legend><div className={styles.signatureSpecimens}>{(["serif", "sans"] as const).map((font) =>
-          <button key={font} type="button" className={styles.signatureOption} aria-label={demoFonts[font]} aria-pressed={editor.font === font} onClick={() => change({ font })}>
-            <span className={styles.signatureText} data-font={font} aria-hidden>Thương</span>
-            <span>{demoFonts[font]} {editor.font === font && <Check size={14} aria-hidden />}</span>
-          </button>)}</div>
-          {textState === "valid" && <figure className={styles.signatureProof}>
-            <figcaption>Full lettering preview</figcaption>
-            <p data-font={editor.font} dir="auto">{editor.text}</p>
-          </figure>}
-        </fieldset>
+      {!placing && service !== "TEXT" && <>
+        {catalog.options && catalog.code && <EngravingSelect label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}
+          value={catalog.code} options={catalog.options.map(({ code, name }) => ({ value: code, name }))}
+          onChange={(style) => change({ style })} />}
+        {catalog.status === "unavailable" && <p className={styles.note}>The official sample is unavailable.{" "}
+          <button type="button" className={styles.link} onClick={catalog.retry}>Retry styles</button></p>}
       </>}
+      {service === "FINGERPRINT" && <p className={styles.note}>{current?.source ?? "In-store capture after deposit"}</p>}
+      {!placing && service === "FINGERPRINT" && <FingerprintPreferenceFields value={editor.fingerprintPreference}
+        onChange={(fingerprintPreference) => change({ fingerprintPreference })} />}
+      {!placing && service === "SOUNDWAVE" && <SoundwaveEngravingFields
+        method={editor.timing ?? "later"} recording={recording} style={catalog.code ?? editor.style}
+        onMethod={(timing) => { onAudioBusy(false); change({ timing }); }} onRecording={onRecording} onBusy={onAudioBusy} />}
+      {!placing && service === "TEXT" && <TextEngravingFields multiline value={editor.text} font={editor.font}
+        count={textResult?.count ?? 0} issue={textIssue} valid={textState === "valid"}
+        onText={(text) => change({ text })} onFont={(font) => change({ font })} />}
       {surfaceStatus === "ready" && <>
         <fieldset className={styles.gemField}><legend>Placement area</legend>
           {editor.moving && !areas.includes(editor.side) &&
@@ -226,33 +214,29 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
             {areas.map((side) =>
               <button key={side} type="button" className={styles.signatureOption} aria-pressed={editor.side === side} onClick={() => change({ side })}>
                 <span className={styles.signatureZone} data-zone={side} aria-hidden />{signatureSides[side]}
-                {editor.side === side && <Check size={14} aria-hidden />}
               </button>)}
           </div>
         </fieldset>
         <label className={styles.gemField}><span className={styles.sizeCaption}><span>Engraving width</span>
-          <output className="tabular-nums">{hasScale ? `${editor.width.toFixed(1)} ${widthUnit}` : `${(editor.width / .36).toFixed(1)}% visual`}</output></span>
+          <output className="tabular-nums">{hasScale ? `${editor.width.toFixed(1)} ${widthUnit}` : `${(editor.width * visualWidthPerStep * 100).toFixed(1)}% visual`}</output></span>
           <input className={styles.stoneSlider} type="range" min={previewWidth.minimum} max={previewWidth.maximum} step={previewWidth.step} value={editor.width} aria-label="Engraving width"
-            aria-valuetext={hasScale ? `${editor.width.toFixed(1)} ${widthUnit}` : `${(editor.width / .36).toFixed(1)} percent visual width`}
+            aria-valuetext={hasScale ? `${editor.width.toFixed(1)} ${widthUnit}` : `${(editor.width * visualWidthPerStep * 100).toFixed(1)} percent visual width`}
             onChange={(event) => change({ width: event.currentTarget.valueAsNumber })} />
         </label>
       </>}
       {surfaceStatus !== "ready" && <p className={styles.note} role="status">{surfaceStatus === "model" ? "Loading the ring model…"
         : surfaceStatus === "analyzing" ? "Checking available engraving areas…" : "This shape has no supported engraving preview area."}</p>}
       {surfaceStatus === "ready" && scale !== "verified" && <p className={styles.note}>Preview sizing. Your jeweler checks fit and compatibility.</p>}
-      <div className={styles.quietActions}>
-        {editor.moving && <button type="button" className={styles.link} disabled={!canPlace} onClick={onPlace}>Move engraving</button>}
-        {editor.moving && areas.length > 0 && <button type="button" className={styles.link} onClick={() => onOpen(service)}>Add another engraving</button>}
-        {surfaceStatus === "ready" && onSaveService &&
-          <button type="button" className={styles.link} onClick={onSaveService}>Save service preference</button>}
-      </div>
-      {editor.moving ? <button type="button" className={`${styles.link} ${styles.destructiveLink}`} onClick={onRemoveMark}>Remove engraving</button>
-        : null}
-      {current?.selected && <button type="button" className={`${styles.link} ${styles.destructiveLink}`} onClick={() => removeService(service)}>Remove service</button>}
+      {!placing && editor.moving && <div className={styles.quietActions}>
+        {areas.length > 0 && <button type="button" className={styles.link} onClick={() => onOpen(service)}>Add another engraving</button>}
+        <button type="button" className={`${styles.link} ${styles.destructiveLink}`} onClick={onRemoveMark}>Remove engraving</button>
+      </div>}
+      {!placing && current?.selected && <button type="button" className={`${styles.link} ${styles.destructiveLink}`} onClick={() => removeService(service)}>Remove service</button>}
     </>}
     {confirmation}
   </div>;
 }
+
 
 function SignatureArtwork({ service }: { service: EngravingService }) {
   return <span className={styles.signatureThumb} data-service={service}>

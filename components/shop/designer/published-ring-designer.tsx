@@ -40,7 +40,7 @@ import { StudioFreshDialog, StudioLeaveDialog, StudioMutationNotice, StudioResum
 import { Button } from "@/components/ui/button";
 import { OperationalDialog } from "@/components/ui/folio-dialogs";
 import { StorefrontLink } from "@/components/ui/storefront-link";
-import { StudioOwnerContext, useStudioOwner, type StudioOwner } from "./use-studio-owner";
+import { StudioOwnerContext, useStudioOwner, verifyStudioAccount, type StudioOwner } from "./use-studio-owner";
 import { useStudioRecovery } from "./use-studio-recovery";
 import { useStudioSave } from "./use-studio-save";
 import { restoreStudioWorkspace, studioItemCatalog, type StudioRingItem } from "./studio-workspace-data";
@@ -609,7 +609,7 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
         fitting={Boolean(activeProgress?.materialValid && (active.id !== initialId || !handoffIssues.some(({ tool }) => tool === "material")) &&
           (!activeProgress.configuration.stones.length || (activeProgress.gemstoneCatalog === "ready" && !activeProgress.stoneIssue)))}
         name={activeReview.name} material={activeReview.material} gemstones={activeProgress?.gemstonePreviews} engraving={previewEngraving}
-        pauseRotation={atelier.active} engravingFocus={atelier.focus}
+        pauseRotation={atelier.active} engravingEditing={atelier.active} engravingFocus={atelier.active ? atelier.focus : undefined}
         clearMissingArtwork engravingLabel={previewEngraving?.status === "ready"
           ? `Sample engraving · ${previewEngraving.artwork.name}` : "Sample engraving"} />
       <AtelierDesignBrief summary={activeRequests.applied.length ? "Catalog selections and custom requests" : "Catalog selections and design preferences"}
@@ -708,10 +708,14 @@ export function StudioWorkspace({ initialRing, collectionHref, backLabel, owner,
           }}>Reload saved design</Button>}
         {items.map((item) => item.ring && <fieldset key={`${item.id}:${item.freshness ?? "initial"}`}
           disabled={saving || unknownMutationOutcome || waitingForDraft} className="min-w-0">
-          <PublicRingEstimate ringId={item.id} ring={item.ring}
+          <PublicRingEstimate ringId={item.id} ring={item.ring} previewAccountId={!suspended ? owner?.accountId : undefined}
             atelier={atelier}
-            keepsake={owner?.accountId && !signatureDemo && active.id === item.id && !receipts[item.id] ? {
-              owner: owner.key, design: item.keepsakeDesignId, ensureDesign: () => prepareKeepsake(item),
+            keepsake={owner?.accountId && !suspended && !signatureDemo && active.id === item.id && !receipts[item.id] ? {
+              owner: owner.key, design: item.keepsakeDesignId, verify: (signal) => verifyStudioAccount(owner, signal),
+              ensureDesign: async (signal) => {
+                await verifyStudioAccount(owner, signal);
+                return prepareKeepsake(item);
+              },
             } : undefined}
             signatureDemo={signatureDemo} demoExitHref={demoProductHref ? signatureDemoHref(demoProductHref, false) : undefined}
             shareSignaturePreview={Boolean(presetHandoff && item.id === initialId && !edit && !item.restored)}

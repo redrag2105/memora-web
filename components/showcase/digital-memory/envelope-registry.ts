@@ -40,11 +40,22 @@ export function envelopeFor(templateId: string) {
   return envelopeById(id) ?? envelopeStyles[0];
 }
 
-export async function prepareEnvelope(envelope: EnvelopeStyle) {
+const preparedEnvelopes = new Map<string, Promise<void>>();
+
+export function prepareEnvelope(envelope: EnvelopeStyle, view: "sealed" | "open" = "open") {
+  const key = `${envelope.id}:${view}`;
+  const pending = preparedEnvelopes.get(key);
+  if (pending) return pending;
   const { back, front, flapOuter, flapInner, seal } = envelope;
-  await Promise.all([back, front, flapOuter, flapInner, seal].map((src) => {
+  const layers = view === "sealed" ? [front, flapOuter, seal] : [back, front, flapOuter, flapInner, seal];
+  const request = Promise.all(layers.map((src) => {
     const image = new window.Image();
     image.src = src;
     return image.decode();
-  }));
+  })).then(() => undefined).catch((error: unknown) => {
+    if (preparedEnvelopes.get(key) === request) preparedEnvelopes.delete(key);
+    throw error;
+  });
+  preparedEnvelopes.set(key, request);
+  return request;
 }

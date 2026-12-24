@@ -50,7 +50,8 @@ export function storefrontPolicy(pathname: string, state?: StorefrontScreenState
   }
   if (path === "/checkout") return state === "checkout-complete" ? chrome("none", "none")
     : state === "payment-processing" ? chrome("focused", "none") : chrome("focused", "micro", "none", "micro");
-  if (authPages.has(path) || path === "/memory/invitation") return chrome("focused", "micro", "none", "micro");
+  if (authPages.has(path)) return chrome("focused", "none");
+  if (path === "/memory/invitation") return chrome("focused", "micro", "none", "micro");
   if (path === "/demo/webar") return chrome("focused", "none", "none", "none", { immersive: true });
   if (path === "/design/shared") return chrome("focused", "micro", "reserved", "micro");
   if (path.startsWith("/design/") || /^\/orders\/[^/]+\/personalize$/.test(path)) return chrome("workspace", "none");
@@ -61,14 +62,13 @@ export function storefrontPolicy(pathname: string, state?: StorefrontScreenState
     campaign: path !== "/blog",
     silk: path !== "/blog",
   });
-  if (path === "/profile/guest-orders" || path === "/profile" && state === "authentication") {
-    return chrome("focused", "micro", "reserved", "micro");
-  }
+  if (path === "/profile" && state !== "account-ready") return chrome("focused", "none");
+  if (path === "/profile/guest-orders") return chrome("focused", "micro", "reserved", "micro");
   if (path === "/account/memory" && (state === "memory-editor" || state === "memory-showcase")) {
     return chrome(state === "memory-editor" ? "workspace" : "focused", "none", "reserved");
   }
   if (utilityPages.has(path)) return chrome("commerce", "essential", "reserved", "essential", {
-    compatibility: path === "/profile" && state !== "account-ready" || path === "/account/memory" && state !== "memory-list",
+    compatibility: path === "/account/memory" && state !== "memory-list",
   });
   if (essentialPages.has(path)) return chrome("commerce", "essential", "reserved", "essential");
   return chrome("commerce", "none", "reserved", "none", { compatibility: true });

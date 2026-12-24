@@ -102,7 +102,7 @@ export default async function CollectionProductDetailRoute({
     model={model}
     siblings={products.filter(({ id }) => id !== ring.id)}
     catalog={catalog}
-    signatureDemo={signatureDemoEnabled(query[signatureDemoParam])}
+    signatureDemo={query[signatureDemoParam] === "1" && signatureDemoEnabled(query[signatureDemoParam])}
     offerSignatureDemo={process.env.NODE_ENV === "development"}
     contact={contact}
     lifetimeCarePublished={process.env.MEMORA_RING_CARE_POLICY_VERSION === "lifetime-care-six-months-v1"}

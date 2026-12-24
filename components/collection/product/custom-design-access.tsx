@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { accountSignInHref } from "@/lib/account-destination";
 import { Button } from "@/components/ui/button";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
@@ -77,7 +78,7 @@ export function PresetStudioResume({ templateId, reference }: { templateId: stri
     actions={expired ? <Link href="/collection" className="mt-3 inline-flex min-h-11 items-center underline">Back to collections</Link> : undefined} />;
 }
 
-export function PresetStudioSignInBack({ templateId, reference, productPath }: { templateId: string; reference: string; productPath?: string }) {
+export function PresetStudioSignInBack({ templateId, reference, productPath, className }: { templateId: string; reference: string; productPath?: string; className: string }) {
   const [href, setHref] = useState<string>();
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -92,7 +93,7 @@ export function PresetStudioSignInBack({ templateId, reference, productPath }: {
     return () => cancelAnimationFrame(frame);
   }, [templateId, reference, productPath]);
   const back = href ?? productPath ?? "/collection";
-  return <Link href={back} className="mt-3 inline-flex py-2 font-medium text-customer-ink underline underline-offset-4">
-    {back === "/collection" ? "Back to collections" : "Back to product"}
+  return <Link href={back} className={className}>
+    <ArrowLeft aria-hidden />{back === "/collection" ? "Back to collections" : "Back to your ring"}
   </Link>;
 }

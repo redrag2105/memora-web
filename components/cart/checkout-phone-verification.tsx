@@ -1,5 +1,7 @@
 "use client";
 
+import folio from "@/components/ui/folio-controls.module.css";
+
 import { useEffect, useRef, useState } from "react";
 import { Collapsible } from "radix-ui";
 import { Check } from "lucide-react";
@@ -116,7 +118,7 @@ export function CheckoutPhoneCode({ id, phone }: { id: string; phone: PhoneCodeC
           <label className={customerUi.label} htmlFor={`${id}-code`}>Verification code</label>
           <div className={styles.contactControl}>
             <input ref={codeInput} id={`${id}-code`} name="phoneCode" inputMode="numeric" autoComplete="one-time-code"
-              className={cn(customerUi.control, customerUi.otp, styles.field, "w-full min-w-0")} maxLength={session?.codeLength}
+              className={cn(customerUi.control, customerUi.otp, folio.field, "w-full min-w-0")} maxLength={session?.codeLength}
               value={phone.code} disabled={phone.expired}
               aria-describedby={`${id}-code-help${phone.message ? ` ${id}-error` : ""}`}
               aria-invalid={Boolean(phone.message) || undefined}

@@ -1,6 +1,6 @@
 "use client";
 
-import { AudioLines, ChevronRight, CircleAlert, Fingerprint, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
+import { ChevronRight, CircleAlert, Headphones, LoaderCircle, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import { Collapsible } from "radix-ui";
 import { customerToast as toast } from "@/lib/ui/customer-toast";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -22,7 +22,7 @@ import { StoneSwatch } from "./gemstone-swatch";
 import { DigitalMemoryBenefit } from "./digital-memory-benefit";
 import { estimateFirstDeposit } from "@/lib/catalog/cart-checkout-quote";
 import { distinctGemstoneChoices, type GemstoneChoice } from "@/lib/catalog/gemstone-selection";
-import { publicRingPackageNames, publicRingTemplateIdSchema, type PublicCatalogMaterial, type PublicRingPackage } from "@/lib/catalog/public-catalog";
+import { publicRingTemplateIdSchema, type PublicCatalogMaterial, type PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { presetMetalPreviewColor } from "@/lib/catalog/ring-model-options";
 import { PresetMaterialSwatch } from "./preset-material-swatch";
 import { orderRingThumbnailPath } from "@/lib/catalog/order-ring-thumbnail";
@@ -51,12 +51,13 @@ import { catalogEstimateMoney } from "@/lib/catalog/configuration-estimate";
 import { usePresetMediaFit } from "./use-preset-media-fit";
 import { usePresetValidationFocus } from "./use-preset-validation-focus";
 import { PresetStudioEntry } from "./preset-studio-entry";
-import { PublishedEngravingSlot } from "./published-engraving-slot";
+import { EngravingSelection } from "./engraving-controls";
 import { PersonalizationSection, SignatureDemoPurchase } from "./personalization-section";
+import ProductKeepsakeEntry, { currentProductKeepsakeHistory, productKeepsakeSignInHistory, rememberProductKeepsakeSignIn } from "./product-keepsake-entry";
 import { SignatureAtelier } from "./signature-atelier";
-import { useSignatureAtelier } from "./use-signature-atelier";
+import { publishedPreviewScope, useSignatureAtelier } from "./use-signature-atelier";
 import { signatureDemoHref } from "@/lib/catalog/signature-demo-route";
-import { demoLivePackage, demoMemoryEligible, emptySignatureDemo, engravingKind, newDemoChoice, signatureDemoEstimate } from "@/lib/catalog/signature-demo";
+import { demoLivePackage, demoMemoryEligible, emptySignatureDemo, engravingKind, newDemoChoice, serviceNames, signatureDemoEstimate } from "@/lib/catalog/signature-demo";
 import { updateSignatureDemo, useRingEngravingPreview, useSignatureDemo } from "./use-signature-demo";
 import { PresetCheckoutEditError, savePresetCheckoutEdit, usePresetCheckoutEdit } from "./use-preset-checkout-edit";
 import styles from "./preset-product.module.css";
@@ -70,11 +71,6 @@ type PurchaseMode = "checkout" | "bag";
 type PriceApproval = { key: string; mode: PurchaseMode; total: number; money: string };
 
 const packageOrder = ["NONE", "FINGERPRINT", "SOUNDWAVE"] as const;
-const engraving = {
-  NONE: { icon: undefined, label: "No engraving" },
-  FINGERPRINT: { icon: Fingerprint, label: publicRingPackageNames.FINGERPRINT },
-  SOUNDWAVE: { icon: AudioLines, label: publicRingPackageNames.SOUNDWAVE },
-};
 
 function readConfiguration(catalog: PresetCatalog, search: URLSearchParams,
   preferredMaterial?: PublicCatalogMaterial["materialCode"]): Configuration {
@@ -277,7 +273,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
       catch { /* The existing product remains available. */ }
       if (destination) {
         setConfiguration(readConfiguration(catalog, new URL(destination, location.origin).searchParams, preferredMaterial));
-        history.replaceState(null, "", destination);
+        history.replaceState(productKeepsakeSignInHistory(product.id, destination), "", destination);
       } else {
         setPurchase({ text: "This sign-in link expired or belongs to another tab. Review your ring before continuing." });
         history.replaceState(null, "", location.pathname);
@@ -287,6 +283,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   }, [catalog, preferredMaterial, product.id, signInReturn]);
   const [pending, setPending] = useState<PurchaseMode>();
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const [keepsakeOpen, setKeepsakeOpen] = useState(false);
   const [consultationOpen, setConsultationOpen] = useState(false);
   const [editingSize, setEditingSize] = useState(false);
   const [validationRequest, setValidationRequest] = useState<{ target: string }>();
@@ -377,7 +374,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   useEffect(() => {
     if (verifiedAmount !== undefined && details.trace) reportQuoteTiming("rendered-price", { trace: details.trace });
   }, [verifiedAmount, details.expiry, details.trace]);
-  const memoryEligible = demo ? demoMemoryEligible(demoState.choices) : packageValid && pack !== "NONE";
+  const memoryEligible = demo ? demoMemoryEligible(demoState.choices) : pack === "FINGERPRINT" || pack === "SOUNDWAVE";
   const memoryEnabled = memoryEligible && (demo ? demoState.memory : configuration.memoryEnabled);
   const needsAccount = packageValid && pack !== "NONE";
   const signInRequired = needsAccount && account === "signed-out";
@@ -387,6 +384,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     : signInRequired ? "Sign in to order engraving. Your selections will be saved."
       : pack === "NONE" && account === "signed-out" ? "Guest checkout is available with email verification." : undefined;
   const purchaseKey = JSON.stringify([details.key, memoryEnabled, account, priceActor, checkoutEdit?.seed.revision]);
+  const engravingScope = JSON.stringify([product.id, checkoutDraftId, checkoutEdit?.seed.revision, priceActor, account]);
   const saved = sizeValid && purchase?.key === purchaseKey && purchase.draftId ? purchase : undefined;
   const currentApproval = approval?.key === purchaseKey ? approval : undefined;
   const pricingMessage = checkingPrice ? "Checking price…"
@@ -398,7 +396,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     (editingCheckout && (!checkoutEdit || editMustReopen || (checkoutEdit.scope === "guest" && pack !== "NONE"))));
   const preset: PresetStudioHandoff = { templateId: product.id, collection: studioChapterSchema.safeParse(slide.id).data, variant: configuration.variantId,
     material: configuration.material ?? material?.materialCode, package: demo ? pack : configuration.package, size: configuration.size || undefined,
-    stones: configuration.stones, memory: demo ? Boolean(pack && memoryEnabled) : configuration.memoryEnabled,
+    stones: configuration.stones, memory: Boolean(pack && memoryEnabled),
     review: { package: !demo && configuration.packageUnverified, stones: configuration.stonesUnverified, size: configuration.sizeUnverified,
       variant: configuration.variantUnverified, certificates: configuration.certificateReviews } };
   const demoPreset = { ...preset, package: undefined, memory: false, intent: "package" as const,
@@ -412,13 +410,19 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const edition = editionParts.join(" – ");
   const collectionLabel = /\bcollection$/i.test(slide.title) ? slide.title : `${slide.title} Collection`;
 
-  function signInToPreset() {
+  function signInToPreset(keepsake = false) {
     const destination = presetProductHref(preset);
-    if (destination.length <= presetStudioSignInLimit) return accountSignInHref(destination);
+    if (destination.length <= presetStudioSignInLimit) {
+      if (keepsake) rememberProductKeepsakeSignIn(product.id, destination);
+      return accountSignInHref(destination);
+    }
     let short: string | undefined;
     try { short = storePresetStudioSignIn(sessionStorage, destination, crypto.randomUUID()); }
     catch { /* Keep this page and its current configuration available. */ }
-    if (short) return accountSignInHref(short);
+    if (short) {
+      if (keepsake) rememberProductKeepsakeSignIn(product.id, destination);
+      return accountSignInHref(short);
+    }
     setPurchase({ text: "This tab could not keep the full configuration through sign-in. Keep this page open and allow browser storage to continue." });
   }
 
@@ -431,7 +435,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     const requestedSize = studioSizeNumber(next.size);
     const parameters = presetSelectionParams({ variant: next.variantId, material: next.material ?? code,
       size: Number.isFinite(requestedSize) && requestedSize > 0 ? String(requestedSize) : undefined,
-      stones: next.stones, package: next.package, memory: next.memoryEnabled,
+      stones: next.stones, package: next.package, memory: next.memoryEnabled && !next.packageUnverified &&
+        (next.package === "FINGERPRINT" || next.package === "SOUNDWAVE") && catalog.packages.includes(next.package),
       review: { package: next.packageUnverified, stones: next.stonesUnverified, variant: next.variantUnverified,
         size: next.sizeUnverified, certificates: next.certificateReviews } });
     for (const name of configurationParams) {
@@ -442,7 +447,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     }
     if (url.href !== location.href) {
       lastConfigurationSearch.current = configurationSearch(url.searchParams);
-      history.replaceState(null, "", url);
+      history.replaceState(currentProductKeepsakeHistory(), "", url);
     }
   }
 
@@ -596,8 +601,9 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
         <Link href={`/collection/${slide.id}#pieces`}>{slide.title}</Link>
       </nav>
       <div className={styles.mediaColumn} data-pdp-media-column data-signature-ring>
-        <PresetProductMedia name={product.name} images={images} model={model} pauseRotation={atelier.active || consultationOpen || (memoryOpen && memoryEligible)}
-          engraving={atelier.preview ?? signature.sample.preview} engravingFocus={atelier.focus}
+        <PresetProductMedia name={product.name} images={images} model={model} pauseRotation={atelier.active || consultationOpen || keepsakeOpen || (memoryOpen && memoryEligible)}
+          engraving={atelier.preview ?? signature.sample.preview} engravingFocus={atelier.active ? atelier.focus : undefined}
+          engravingEditing={atelier.active}
           engravingContext={{ ringId: product.id, templateCode: catalog.templateCode }}
           color={previewColor} gemstones={gemstonePreviews} onHandTemplate={product.id}
           onHandConfigurationReady={Boolean(!materialBlocked && !configuration.stonesUnverified &&
@@ -610,9 +616,13 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
             <h1 id={`${id}-title`}>{productName}{edition && <> <span className={styles.edition}>{edition}</span></>}</h1>
             {product.description && <p className={styles.lead}>{product.description}</p>}
           </header>
-          {!editingCheckout && <PresetStudioEntry id={`${id}-custom`} href={simulatedPurchase ? signatureDemoHref(presetStudioHref(demoPreset)) : presetStudioHref(preset)} artwork={customArtwork}
+          {!editingCheckout && <PresetStudioEntry id={`${id}-custom`} href={demo
+            ? signatureDemoHref(presetStudioHref(simulatedPurchase ? demoPreset : preset))
+            : presetStudioHref(preset)} artwork={customArtwork}
             pending={Boolean(pending)} onNavigate={() => {
               if (demo) updateSignatureDemo(product.id, (current) => current === emptySignatureDemo ? initialDemo : current);
+              else if (pack === "FINGERPRINT" || pack === "SOUNDWAVE")
+                atelier.preparePublishedHandoff(engravingScope, publishedPreviewScope(priceActor, product.id, variant?.id), pack);
               cancelQuoteIntent();
             }} />}
         </div>
@@ -679,39 +689,42 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                 if (demoLivePackage(previous, catalog.packages) !== demoLivePackage(next, catalog.packages) || previous.memory !== next.memory) cancelQuoteIntent();
               }} />
           </section> : catalog.packages.length > 0 && <section className={styles.personalization} aria-labelledby={`${id}-personalize`}>
-            <h2 className={styles.groupTitle} id={`${id}-personalize`}>Personalization</h2>
+            <h2 className={styles.groupTitle} id={`${id}-personalize`}>Make it personal.</h2>
             <fieldset className={styles.field} id={`${id}-package`} tabIndex={-1} data-invalid={attemptedField === `${id}-package` || undefined}
               aria-describedby={attemptedField === `${id}-package` ? `${id}-package-issue` : undefined}>
               <legend className="sr-only">Engraving</legend>
-              <div className={styles.packageOptions}>
-                {packageOrder.filter((value) => catalog.packages.includes(value)).map((value) => {
-                  const { icon: Icon, label } = engraving[value];
+              <EngravingSelection single issue={attemptedField === `${id}-package` ? `${id}-package-issue` : undefined}
+                options={packageOrder.filter((value) => catalog.packages.includes(value)).map((value) => {
                   const fee = details.engravingFee(value);
-                  return <label key={value}>
-                    <input type="radio" name={`${id}-personalization`} value={value} checked={pack === value} aria-label={label}
-                      data-pdp-validation-control=""
-                      aria-describedby={attemptedField === `${id}-package` ? `${id}-package-issue` : undefined}
-                      disabled={checkoutEdit?.scope === "guest" && value !== "NONE"}
-                      onChange={() => { remember({ ...configuration, package: value, packageUnverified: false, memoryEnabled: value !== "NONE" && configuration.memoryEnabled }); setNotice(""); }} />
-                    {Icon && <Icon size={19} strokeWidth={1.5} aria-hidden />}
-                    <span className={styles.packageName}><strong>{label}</strong>
-                      <span className={styles.packageFee}>{fee === undefined ? "Priced in estimate" : fee === 0 ? "Included" : `+${formatVND(fee)}`}</span></span>
-                  </label>;
-                })}
-              </div>
+                  const preview = value === "NONE" ? undefined : atelier.publishedChoice(engravingScope, value);
+                  const price = fee === undefined ? "Priced in estimate" : fee === 0 ? "Included" : `+${formatVND(fee)}`;
+                  return { service: value, selected: pack === value, disabled: checkoutEdit?.scope === "guest" && value !== "NONE",
+                    description: preview?.prepared ? `${price} · Preview saved in this tab` : price,
+                    action: value !== "NONE" && pack === value && checkoutEdit?.scope !== "guest" ? {
+                      label: preview?.prepared ? "Edit" : "Set up",
+                      run: (trigger: HTMLButtonElement) => atelier.openPublished(engravingScope, value, signature.sample.code, trigger, signature.select),
+                    } : undefined };
+                })} onSelect={(value) => {
+                  if (value === "TEXT") return;
+                  remember({ ...configuration, package: value, packageUnverified: false, memoryEnabled: value !== "NONE" && configuration.memoryEnabled });
+                  setNotice("");
+                }} />
               {checkoutEdit?.scope === "guest" && <p className={styles.muted}>Guest checkout is available for No engraving.</p>}
-              {pack && pack !== "NONE" && signature.kind && <PublishedEngravingSlot selected={pack} service={pack} onSetup={(trigger) =>
-                atelier.open({ choice: newDemoChoice(pack), style: signature.sample.code,
-                  commit: (_, code) => { if (code) signature.select(code); },
-                }, trigger)} />}
               {attemptedField === `${id}-package` && <p id={`${id}-package-issue`} className={styles.fieldError} role="status">
                 <CircleAlert size={14} aria-hidden />Choose a personalization option.
               </p>}
             </fieldset>
             <Collapsible.Root open={memoryEligible} className="contents">
               <Collapsible.Content id={`${id}-memory-benefits`} className={styles.memoryReveal} inert={!memoryEligible}>
-                <DigitalMemoryBenefit variant="compact" selected={memoryEnabled}
-                  onChange={(value) => remember({ ...configuration, memoryEnabled: value })}>
+                <DigitalMemoryBenefit variant="compact" selected={memoryEnabled} editorial included headingId={`${id}-memory-title`}
+                  onChange={(value) => remember({ ...configuration, memoryEnabled: value })}
+                  after={(pack === "FINGERPRINT" || pack === "SOUNDWAVE") && (!editingCheckout || (checkoutEdit && !editMustReopen)) &&
+                    <ProductKeepsakeEntry key={checkoutDraftId ?? product.id} template={product.id} selected={memoryEnabled} service={pack}
+                      checkoutEdit={checkoutEdit} editingCheckout={editingCheckout} onOpenChange={setKeepsakeOpen}
+                      onSignIn={() => {
+                        const href = signInToPreset(true);
+                        if (href) router.push(href);
+                      }} onCheckout={() => router.push(returnToCheckout)} />}>
                   <MemoryDiscoveryDrawer onOpenChange={setMemoryOpen} />
                 </DigitalMemoryBenefit>
               </Collapsible.Content>
@@ -730,12 +743,14 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
       <section ref={ticketRef} className={styles.purchaseSummary} id="purchase-your-ring" tabIndex={-1} aria-label="Purchase your ring"
         data-seasonal={Boolean(lunarTicket) || undefined}>
         {lunarTicket && <LunarTicketHeader mode={lunarTicket} animated />}
-        {simulatedPurchase ? <SignatureDemoPurchase ringId={product.id} actionClassName={`${styles.actions} ${styles.ticketStub}`}
+        {simulatedPurchase ? <><p className="mb-3 text-sm text-shop-muted">
+          This engraving combination is a design preview. Open Studio to continue with your choices, or choose one catalog package for a real quote.
+        </p><SignatureDemoPurchase ringId={product.id} actionClassName={`${styles.actions} ${styles.ticketStub}`}
           beforePurchase={atelier.allowPurchase}
           buyClassName={styles.buy} bagClassName={styles.design}
           figures={demoLunarPrice ? <LunarPreviewFigures price={demoLunarPrice} showDeposit={sizeValid} simulated /> : undefined}
           configurationReady={!materialBlocked && sizeValid && !stoneIssue && liveCatalog.standardStones !== undefined}
-          onReview={() => { if (blockedField && blockedField !== `${id}-package`) document.getElementById(blockedField)?.focus(); }} /> : <>
+          onReview={() => { if (blockedField && blockedField !== `${id}-package`) document.getElementById(blockedField)?.focus(); }} /></> : <>
         {lunarTicket === "preview" ? <LunarPreviewFigures price={lunarPrice} showDeposit={deposit !== undefined} reserve
           caption={!confirmed ? priceCaption : undefined} referenceSize={!sizeValid && quoteSize ? quoteSize : undefined} /> : <div className={styles.purchaseFigures}>
           <div className={styles.price}>
@@ -749,7 +764,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
           </div>
         </div>}
         <p className={styles.purchaseSelection}>{variant && pack ? [material?.name,
-          sizeValid ? `Size ${size}` : undefined, ...gemstonePreviews.map(({ name }) => name), engraving[pack].label].filter(Boolean).join(" · ") : null}</p>
+          sizeValid ? `Size ${size}` : undefined, ...gemstonePreviews.map(({ name }) => name),
+          pack === "NONE" ? "No engraving" : serviceNames[pack]].filter(Boolean).join(" · ") : null}</p>
         <p className={styles.purchaseHint}>{purchaseHint}</p>
         <div className={styles.priceStatus}>
           <span role="status" aria-atomic="true">
@@ -821,7 +837,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     </section>
     {!editingCheckout && <MobilePurchaseJump ticket={ticketRef} total={simulatedPurchase ? demoLunarPrice?.total ?? demoEstimate : lunarPrice?.total ?? visiblePrice}
       caption={simulatedPurchase ? "Simulated estimate" : confirmed && lunarPrice ? "Lunar preview total" : priceCaption}
-      paused={atelier.active || editingSize || consultationOpen || (memoryOpen && memoryEligible)} />}
+      paused={atelier.active || editingSize || consultationOpen || keepsakeOpen || (memoryOpen && memoryEligible)} />}
     <ProductDetailNotes catalogPhoto={images[1] ?? images[0]} model={model} color={previewColor}
       product={product} chapter={slide.id} collectionName={slide.title} siblings={siblings} lifetimeCarePublished={lifetimeCarePublished}
       material={!materialBlocked ? material?.name : undefined} size={sizeValid ? size : undefined} gemstones={gemstonePreviews}

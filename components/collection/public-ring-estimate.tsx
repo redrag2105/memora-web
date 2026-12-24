@@ -9,8 +9,8 @@ import { PublishedMemoryPanel, PublishedPersonalizationPanel } from "@/component
 import type { StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import { PersonalizationSection } from "./product/personalization-section";
 import { useRingEngravingPreview } from "./product/use-signature-demo";
-import { engravingKind as publicEngravingKind, newDemoChoice } from "@/lib/catalog/signature-demo";
-import type { SignatureAtelierController } from "./product/use-signature-atelier";
+import { engravingKind as publicEngravingKind } from "@/lib/catalog/signature-demo";
+import { publishedPreviewScope, type SignatureAtelierController } from "./product/use-signature-atelier";
 
 import { isStudioSize, studioSizeNumber } from "@/lib/catalog/studio-size";
 import { studioGemstonePositions } from "@/lib/catalog/studio-gemstones";
@@ -71,13 +71,14 @@ export type StudioRingProgress = {
 };
 
 export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, freshness, onConfiguration, onChangeMaterial, onReviewGemstone, onCustomize,
-  signatureDemo, demoExitHref, shareSignaturePreview, atelier, keepsake }: {
+  signatureDemo, demoExitHref, shareSignaturePreview, atelier, keepsake, previewAccountId }: {
   signatureDemo?: boolean;
   demoExitHref?: string;
   shareSignaturePreview?: boolean;
   atelier: SignatureAtelierController;
   keepsake?: StudioKeepsakeContext;
   ringId: string;
+  previewAccountId?: string;
   ring: StudioRing;
   step?: PublicRingStudioStep;
   saved: boolean;
@@ -136,6 +137,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const missingRequired = stoneReview.issues.some(({ kind }) => kind === "incomplete");
   const materialName = variant?.materialName ?? "";
   const availablePackage = publishedEngravingChoice(packages, personalizationPackage);
+  const memoryIncluded = includeMemory && (availablePackage === "FINGERPRINT" || availablePackage === "SOUNDWAVE");
   const packageLabel = personalizationPackage ? `${publicRingPackageNames[personalizationPackage]}${availablePackage ? "" : " · Needs review"}` : "Choose a package";
   const gemstoneSummary = selected.length > 1 ? `${selected.length} gemstones` : selected[0]?.name ?? "No gemstone";
   const gemstoneName = selected.map(({ name, stone }) =>
@@ -147,10 +149,10 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   }] : []), [selected]);
   const configuration = useMemo(() => ({
     variantId, size: targetSize, package: personalizationPackage, stones: choices,
-    includeMemory, includeCare: includeCarePlan, styles: engravingCodes,
+    includeMemory: memoryIncluded, includeCare: includeCarePlan, styles: engravingCodes,
     ...((certificateReviews.length || stonesUnverified) && { review: { version: 1 as const, certificates: certificateReviews,
       stonesUnverified: stonesUnverified ? true as const : undefined } }),
-  }), [variantId, targetSize, personalizationPackage, choices, includeMemory, includeCarePlan, engravingCodes, certificateReviews, stonesUnverified]);
+  }), [variantId, targetSize, personalizationPackage, choices, memoryIncluded, includeCarePlan, engravingCodes, certificateReviews, stonesUnverified]);
   const request = useMemo(() => personalizationPackage && canonicalCatalogEstimate({
     templateCode, templateId, variantId, targetSize: size, personalizationPackage,
     ...(choices.length && { gemstones: choices }),
@@ -207,13 +209,13 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     : quote && !estimateFresh ? "Check the current estimate again before continuing." : unavailable) : undefined);
   const issue = configurationIssue?.message ?? estimateError;
   const retryEstimate = estimateError && !selectedPlanUnpriced ? estimate.refresh : undefined;
-  const memory = personalizationPackage && personalizationPackage !== "NONE" ? (includeMemory ? "Included" : "Declined") : undefined;
+  const memory = availablePackage && availablePackage !== "NONE" ? (memoryIncluded ? "Included" : "Declined") : undefined;
   const care = includeCarePlan ? retailCarePlanLabel : "None";
   const stockIssue = variant?.inStock === false;
   useLayoutEffect(() => {
     const selection: AccountCartAddSelection | undefined = quoteMatches && quote && personalizationPackage ? {
       templateCode, templateId, variantId, targetSize: size, personalizationPackage,
-      memoryEnabled: personalizationPackage !== "NONE" && includeMemory, estimatedPrice: quote.estimatedTotal,
+      memoryEnabled: memoryIncluded, estimatedPrice: quote.estimatedTotal,
       ...(quotedStones.length && { gemstones: quotedStones.map(({ name, ...stone }) => { void name; return stone; }) }),
       carePlan: quote.carePlan,
     } : undefined;
@@ -230,7 +232,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
       adjustmentNote, memory, care, engraving,
       breakdown: selection && quote ? studioPriceBreakdown(quote, packageLabel, memory) : undefined });
   }, [ringId, onConfiguration, materialName, targetSize, packageLabel, gemstoneName, gemstoneSummary, gemstonePreviews, variantId,
-    quoteMatches, quote, previousEstimate, personalizationPackage, templateCode, templateId, size, includeMemory, quotedStones, estimate.loading,
+    quoteMatches, quote, previousEstimate, personalizationPackage, templateCode, templateId, size, memoryIncluded, quotedStones, estimate.loading,
     issue, configurationIssue, gemstoneCatalog, estimateError, retryEstimate, estimate.refresh, revalidateEstimate, request, verified, sizeValid, sizeUnverified, materialStatus,
     stockIssue, selectionNeedsReview, missingRequired, adjustmentNote, memory, care, engraving, configuration]);
 
@@ -317,20 +319,20 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
           fingerprintPrice.retry?.();
           soundWavePrice.retry?.();
         } : undefined}
-        engraving={engravingKind && personalizationPackage && personalizationPackage !== "NONE" ? {
-          kind: engravingKind,
-          setup: (trigger) => atelier.open({
-            choice: newDemoChoice(personalizationPackage), style: signature.sample.code,
-            commit: (_, code) => {
-              if (!code) return;
+        engraving={previewAccountId && engravingKind && personalizationPackage && personalizationPackage !== "NONE" ? {
+          label: atelier.publishedChoice(ringId, personalizationPackage)?.prepared ? "Edit" : "Set up",
+          run: (trigger) => atelier.openPublished(ringId, personalizationPackage, signature.sample.code, trigger,
+            (code) => {
               signature.select(code);
               setEngravingCodes((current) => ({ ...current, [engravingKind]: code }));
-            },
-          }, trigger),
+            }, shareSignaturePreview ? publishedPreviewScope(previewAccountId, templateId, variantId) : undefined),
         } : undefined}
         onPackage={(bio) => {
           const selected = packages.find((item) => bioByPackage[item] === bio);
-          if (selected) setPackage(selected);
+          if (selected) {
+            setPackage(selected);
+            if (selected === "NONE") setIncludeMemory(false);
+          }
         }}
         legacyCare={includeCarePlan ? retailCarePlanLabel : undefined} />;
     }
@@ -351,7 +353,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
       </div>}
       {field(tool)}
       {tool === "package" && !signatureDemo && packageAvailable && (personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE") &&
-        <PublishedMemoryPanel value={includeMemory} onChange={setIncludeMemory} keepsake={keepsake} service={personalizationPackage} />}
+        <PublishedMemoryPanel value={memoryIncluded} onChange={setIncludeMemory} keepsake={keepsake} service={personalizationPackage} />}
       {onCustomize && tool !== "material" && <button type="button" className="min-h-11 text-xs font-semibold underline decoration-ring-primary/35 underline-offset-4"
         onClick={() => onCustomize(tool === "gemstone" ? "stone" : tool === "package" ? "engraving" : "size")}>
         {tool === "gemstone" ? "Explore custom stone placement" : tool === "package" ? "Discuss a bespoke engraving" : "Request a custom size"}

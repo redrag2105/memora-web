@@ -2,8 +2,10 @@
 
 import { Check } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
+import { StandardConfirmation } from "@/components/ui/folio-dialogs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { memoryKitThumbnail, type MemoryLayout } from "@/lib/memory-kit";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
@@ -14,38 +16,65 @@ import discovery from "@/components/collection/product/memory-discovery-drawer.m
 import styles from "./memory-editor.module.css";
 
 export type KeepsakeStep = 0 | 1 | 2 | 3;
-const steps = ["Choose a letter", "Personalize", "Envelope", "Preview"] as const;
+export const keepsakeStepLabels = ["Choose a letter", "Personalize", "Envelope", "Preview"] as const;
 
 export function KeepsakeProgress({ step, furthest, onStep, disabled }: {
   step: KeepsakeStep; furthest: KeepsakeStep; onStep: (step: KeepsakeStep) => void; disabled?: boolean;
 }) {
-  return <nav className={styles.keepsakeProgress} aria-label="Memory design progress">
-    {steps.map((label, index) => <button key={label} type="button" disabled={disabled || index > furthest}
-      aria-current={step === index ? "step" : undefined} onClick={() => onStep(index as KeepsakeStep)}>
-      <span aria-hidden>{index < furthest && step !== index ? <Check size={13} /> : `0${index + 1}`}</span>{label}
+  return <nav className={styles.keepsakeProgress} data-progress={furthest} aria-label="Memory design progress">
+    {keepsakeStepLabels.map((label, index) => <button key={label} type="button" disabled={disabled || index > furthest}
+      aria-current={step === index ? "step" : undefined} data-complete={index < furthest} onClick={() => onStep(index as KeepsakeStep)}>
+      <span className={styles.stepMark} aria-hidden>{index < furthest && step !== index ? <Check size={13} /> : <i />}</span>
+      <span>{label}{index < furthest && step !== index && <span className="sr-only">, complete</span>}</span>
     </button>)}
   </nav>;
 }
 
 export type KeepsakeLetter = { key: string; name: string; layout?: MemoryLayout; previewOnly?: boolean };
+export type KeepsakeGalleryFilter = "all" | "one" | "multiple";
 
-export function KeepsakeGallery({ items, selected, onSelect, disabled, children }: {
-  items: readonly KeepsakeLetter[]; selected?: string; onSelect: (id: string) => void; disabled?: boolean; children?: ReactNode;
+export function ConfirmLetterChange({ open, onOpenChange, onConfirm }: {
+  open: boolean; onOpenChange: (open: boolean) => void; onConfirm: () => void;
 }) {
-  const [count, setCount] = useState<"all" | "one" | "multiple">("all");
+  return <StandardConfirmation open={open} onOpenChange={onOpenChange} onConfirm={onConfirm}
+    title="Change to this letter?" description="Compatible edits will carry over. Fields or photos without a matching space will be omitted."
+    cancelLabel="Keep current letter" confirmLabel="Change letter" />;
+}
+
+export function KeepsakeGallery({ items, selected, onSelect, disabled, children, filter, scrollRef }: {
+  items: readonly KeepsakeLetter[]; selected?: string; onSelect: (id: string) => void; disabled?: boolean; children?: ReactNode;
+  filter?: { value: KeepsakeGalleryFilter; onChange: (value: KeepsakeGalleryFilter) => void };
+  scrollRef?: RefObject<number>;
+}) {
+  const [localFilter, setLocalFilter] = useState<KeepsakeGalleryFilter>("all");
+  const count = filter?.value ?? localFilter;
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const region = list.current;
+    if (region && scrollRef) region.scrollTop = scrollRef.current;
+  }, [scrollRef]);
   const current = items.find((item) => item.key === selected);
   const photoCount = (item: KeepsakeLetter) => item.layout?.layers.filter(({ type }) => type === "photo").length ?? 0;
   const visible = items.filter((item) => count === "all" || (count === "one" ? photoCount(item) === 1 : photoCount(item) > 1));
   return <div className={styles.keepsakeBook}>
     <section className={styles.letterCollection} aria-label="Letter collection">
       <div className={styles.collectionHeading}>
-        <h3 className="font-serif text-2xl">Letter collection</h3>
-        <select className={styles.photoFilter} aria-label="Filter by number of photos" value={count}
-          onChange={(event) => setCount(event.currentTarget.value as typeof count)}>
-          <option value="all">All formats</option><option value="one">One photo</option><option value="multiple">Two or more photos</option>
-        </select>
+        <h3 className="font-serif text-xl">Letter collection</h3>
+        <Select value={count} disabled={disabled} onValueChange={(value) => {
+            (filter?.onChange ?? setLocalFilter)(value as KeepsakeGalleryFilter);
+            if (list.current) list.current.scrollTop = 0;
+            if (scrollRef) scrollRef.current = 0;
+          }}>
+          <SelectTrigger className={styles.photoFilter} aria-label="Filter by number of photos"><SelectValue /></SelectTrigger>
+          <SelectContent className={styles.photoFilterMenu} align="end" sideOffset={6}>
+            <SelectItem value="all">All formats</SelectItem>
+            <SelectItem value="one">One photo</SelectItem>
+            <SelectItem value="multiple">Two or more photos</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
-      <ul className={styles.letterGrid} aria-label="Template gallery" data-lenis-prevent>
+      <ul ref={list} className={styles.letterGrid} aria-label="Template gallery" data-lenis-prevent
+        onScroll={(event) => { if (scrollRef) scrollRef.current = event.currentTarget.scrollTop; }}>
         {visible.map((item) => <li key={item.key}>
           <button type="button" aria-pressed={item.key === selected} disabled={disabled} onClick={() => onSelect(item.key)}>
             {item.layout && <Image width={480} height={640} unoptimized loading="lazy" src={memoryKitThumbnail(item.layout)} alt="" />}
@@ -58,47 +87,100 @@ export function KeepsakeGallery({ items, selected, onSelect, disabled, children 
       {visible.length === 0 && <p role="status" className="text-sm text-customer-muted">No letters match this format.</p>}
     </section>
     <figure className={styles.letterPreview}>
-      {current?.layout && <Image key={current.key} width={480} height={640} unoptimized src={memoryKitThumbnail(current.layout)} alt={`${current.name} letter sample`} />}
+      {current?.layout && <LetterSample src={memoryKitThumbnail(current.layout)} name={current.name} />}
       <figcaption className="font-serif text-2xl">{current?.name ?? "Choose a letter to preview"}</figcaption>
-      {children}
     </figure>
+    {children && <div className={styles.galleryActions}>{children}</div>}
   </div>;
 }
 
-export function KeepsakeEnvelope({ envelope, recommendation, onChoose, poster }: {
-  envelope: EnvelopeStyle; recommendation: EnvelopeStyle; onChoose: (envelope: EnvelopeStyle) => void; poster: ReactNode;
-}) {
-  const [shown, setShown] = useState(envelope);
-  const [previous, setPrevious] = useState<EnvelopeStyle>();
-  const shownRef = useRef(envelope);
+function LetterSample({ src, name }: { src: string; name: string }) {
+  const [sample, setSample] = useState({ src, name });
+  const [previous, setPrevious] = useState<string>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
-    prepareEnvelope(envelope).then(() => {
+    const image = new window.Image();
+    image.src = src;
+    void image.decode().then(() => {
       if (!active) return;
-      if (shownRef.current !== envelope) {
-        setPrevious(prefersReducedMotion() ? undefined : shownRef.current);
-        shownRef.current = envelope;
-        setShown(envelope);
-      }
       setFailed(false);
+      if (sample.src !== src) {
+        setPrevious(prefersReducedMotion() ? undefined : sample.src);
+        setSample({ src, name });
+      }
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [envelope]);
+  }, [src, name, sample.src]);
+  return <div className={styles.letterSample} aria-busy={src !== sample.src && !failed}>
+    {previous && <Image className={styles.previousLetter} src={previous} width={480} height={640} unoptimized alt="" />}
+    <Image key={sample.src} width={480} height={640} unoptimized src={sample.src} alt={`${sample.name} letter sample`}
+      data-crossfade={Boolean(previous)} onAnimationEnd={() => setPrevious(undefined)} />
+    {failed && <span role="status" className="text-sm text-customer-muted">Letter sample unavailable.</span>}
+  </div>;
+}
+
+export function KeepsakeEnvelope({ envelope, recommendation, onChoose, onPending, poster }: {
+  envelope: EnvelopeStyle; recommendation: EnvelopeStyle; onChoose: (envelope: EnvelopeStyle) => void; poster: ReactNode;
+  onPending: (pending: boolean) => void;
+}) {
+  const [previous, setPrevious] = useState<EnvelopeStyle>();
+  const [pending, setPending] = useState<EnvelopeStyle>();
+  const [failed, setFailed] = useState<EnvelopeStyle>();
+  const [opened, setOpened] = useState(false);
+  const request = useRef<AbortController>(null);
+  useEffect(() => () => { request.current?.abort(); onPending(false); }, [onPending]);
+
+  async function choose(item: EnvelopeStyle) {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(item);
+    onPending(true);
+    setFailed(undefined);
+    const timeout = window.setTimeout(() => {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      setFailed(item);
+      setPending(undefined);
+      onPending(false);
+    }, 8000);
+    try {
+      await prepareEnvelope(item, opened ? "open" : "sealed");
+      if (controller.signal.aborted) return;
+      if (item.id !== envelope.id) setPrevious(opened || prefersReducedMotion() ? undefined : envelope);
+      onChoose(item);
+      if (!opened) void prepareEnvelope(item).catch(() => { /* Opening offers its existing retry and letter fallback. */ });
+    } catch {
+      if (!controller.signal.aborted) setFailed(item);
+    } finally {
+      window.clearTimeout(timeout);
+      if (!controller.signal.aborted) { setPending(undefined); onPending(false); }
+    }
+  }
   return <>
     <div className={styles.stationery}>
       <div className={styles.stationeryLetter} data-keepsake-letter>{poster}</div>
-      <div className={styles.stationeryEnvelope}>
+      <div className={styles.stationeryEnvelope} aria-busy={Boolean(pending)}>
         {previous && <div className={styles.previousEnvelope}><EnvelopeThumbnail envelope={previous} eager /></div>}
-        <div key={shown.id} data-crossfade={Boolean(previous)} onAnimationEnd={() => setPrevious(undefined)}>
-          <EnvelopeThumbnail envelope={shown} eager />
+        <div key={envelope.id} data-crossfade={Boolean(previous)} onAnimationEnd={() => setPrevious(undefined)}>
+          {opened ? <OpenedEnvelope envelope={envelope} onUnavailable={() => { setOpened(false); setFailed(envelope); }} />
+            : <EnvelopeThumbnail envelope={envelope} eager />}
         </div>
       </div>
     </div>
-    {failed && <p role="status" className="text-sm text-customer-muted">The chosen envelope preview is unavailable.</p>}
+    <div className={styles.envelopeModes} role="group" aria-label="Envelope view">
+      <button type="button" aria-pressed={!opened} onClick={() => { setPrevious(undefined); setOpened(false); }}>Sealed</button>
+      <button type="button" aria-pressed={opened} onClick={() => { setPrevious(undefined); setOpened(true); }}>Open flap</button>
+    </div>
+    {failed && <div className="flex flex-wrap items-center gap-2 text-sm text-customer-muted">
+      <span role="status">{failed.name} couldn’t be loaded.</span>
+      <Button type="button" size="customer" variant="customer-tertiary" onClick={() => { void choose(failed); }}>Retry envelope</Button>
+    </div>}
     <ul className={styles.envelopeChoices} aria-label="Envelope styles">
       {envelopeStyles.map((item) => <li key={item.id}>
-        <button type="button" aria-pressed={item.id === envelope.id} onClick={() => onChoose(item)}>
+        <button type="button" aria-pressed={item.id === envelope.id} aria-busy={item.id === pending?.id}
+          onClick={() => { void choose(item); }}>
           <EnvelopeThumbnail envelope={item} />
           <span>{item.name}</span>
           {item.id === envelope.id && <Check size={15} className={styles.letterCheck} aria-hidden />}
@@ -109,6 +191,22 @@ export function KeepsakeEnvelope({ envelope, recommendation, onChoose, poster }:
   </>;
 }
 
+function OpenedEnvelope({ envelope, onUnavailable }: { envelope: EnvelopeStyle; onUnavailable: () => void }) {
+  const stage = useRef<HTMLDivElement>(null);
+  useGSAP(() => {
+    const root = stage.current;
+    const scene = root?.querySelector<HTMLElement>("[data-memory-scene]");
+    if (!root || !scene) return;
+    const opening = createDrawerMemoryOpening(root, scene);
+    if (!opening) return;
+    opening.renderAt(opening.opened);
+    return () => opening.dispose();
+  }, { scope: stage });
+  return <div ref={stage} className={styles.openedEnvelope} aria-hidden>
+    <EnvelopeScene envelope={envelope} initial={false} onUnavailable={onUnavailable} />
+  </div>;
+}
+
 export function KeepsakeOpening({ envelope, poster }: { envelope: EnvelopeStyle; poster: ReactNode }) {
   const id = useId();
   const stage = useRef<HTMLDivElement>(null);
@@ -116,6 +214,7 @@ export function KeepsakeOpening({ envelope, poster }: { envelope: EnvelopeStyle;
   const motion = useRef<ReturnType<typeof createDrawerMemoryOpening>>(undefined);
   const playback = useRef<gsap.core.Tween>(undefined);
   const [assets, setAssets] = useState<"loading" | "ready" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<"closed" | "opening" | "revealed">("closed");
   useEffect(() => {
     let active = true;
@@ -124,7 +223,7 @@ export function KeepsakeOpening({ envelope, poster }: { envelope: EnvelopeStyle;
       if (active) setAssets("failed");
     }).finally(() => window.clearTimeout(timeout));
     return () => { active = false; window.clearTimeout(timeout); };
-  }, [envelope]);
+  }, [envelope, attempt]);
   useGSAP(() => {
     const root = stage.current;
     const scene = root?.querySelector<HTMLElement>("[data-memory-scene]");
@@ -160,13 +259,18 @@ export function KeepsakeOpening({ envelope, poster }: { envelope: EnvelopeStyle;
       {assets === "loading" && <p className={discovery.stageStatus} role="status">Preparing your letter…</p>}
       {assets === "failed" && <div className={styles.openingFallback}>{poster}</div>}
     </div>
-    {assets === "failed" ? <p role="status" className="text-sm text-customer-muted">The envelope couldn’t be opened. Your letter is shown above.</p>
+    {assets === "failed" ? <div className={styles.openingActions}>
+      <p role="status" className="text-sm text-customer-muted">The envelope couldn’t be opened. Your letter is shown above.</p>
+      <Button type="button" size="customer" variant="customer-secondary" onClick={() => { setAssets("loading"); setAttempt(attempt + 1); }}>
+        Retry opening
+      </Button>
+    </div>
       : <div className={styles.openingActions}>
-        <Button ref={action} type="button" variant="customer-primary" size="customer" aria-controls={id}
+        <Button ref={action} type="button" variant="customer-secondary" size="customer" aria-controls={id}
           aria-disabled={assets !== "ready" || phase === "opening"} onClick={play}>
           {phase === "opening" ? "Opening the letter…" : phase === "revealed" ? "Replay opening" : "Open the letter"}
         </Button>
-        <Button type="button" variant="customer-secondary" size="customer" aria-controls={id}
+        <Button type="button" variant="customer-tertiary" size="customer" aria-controls={id} disabled={assets !== "ready"}
           onClick={() => { show(phase !== "revealed"); action.current?.focus({ preventScroll: true }); }}>
           {phase === "revealed" ? "Close envelope" : "Skip to letter"}
         </Button>

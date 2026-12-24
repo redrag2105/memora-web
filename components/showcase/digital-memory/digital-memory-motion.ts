@@ -11,6 +11,7 @@ export const scrollScoreQuery = "(min-width: 981px) and (min-height: 700px) and 
 const settledAt = .86;
 const sealedAt = .15;
 const pocketClearAt = .60;
+const flapOpenedAt = .47;
 const memoryScrollPace = createScrollPace([
   [0, 0], [.10, .11], [.20, .20], [.33, .31], [.49, .47], [.64, pocketClearAt], [.85, .77], [1, 1],
 ]);
@@ -151,7 +152,7 @@ function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progr
   at(.385, { "flap-face": 0, "flap-z": 5 }, { "flap-face": 1, "flap-z": 1, duration: 0 });
   at(.385, { flap: edgeAngle, "flap-shade": .17 }, { flap: openAngle, "flap-shade": 0, duration: .085, ease: "sine.out" });
   // 47–73 · the poster slides fully out of the pocket, turns upright and comes forward.
-  at(.47, { hy: () => g().inY, ey: 0 }, { hy: () => g().riseY, ey: () => g().drop, duration: pocketClearAt - .47, ease: slide });
+  at(flapOpenedAt, { hy: () => g().inY, ey: 0 }, { hy: () => g().riseY, ey: () => g().drop, duration: pocketClearAt - flapOpenedAt, ease: slide });
   at(pocketClearAt, { hz: 3 }, { hz: 30, duration: 0 });
   at(pocketClearAt, { hx: () => g().inX, hy: () => g().riseY, hr: () => g().orientation },
     { hx: 0, hy: 0, hr: 0, duration: .13, ease: turn });
@@ -223,7 +224,7 @@ export function createDrawerMemoryOpening(stage: HTMLElement, scene: HTMLElement
   });
   resize.observe(stage);
   return {
-    score, renderAt, from: sealedAt, to: settledAt,
+    score, renderAt, from: sealedAt, opened: flapOpenedAt, to: settledAt,
     dispose() {
       resize.disconnect();
       score.kill();

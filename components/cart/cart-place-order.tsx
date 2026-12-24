@@ -11,6 +11,7 @@ import { z } from "zod";
 import { CheckoutDeliveryAddress } from "@/components/account/order-delivery-address";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
+import folio from "@/components/ui/folio-controls.module.css";
 import { PriceAmount } from "@/components/ui/price-amount";
 import { cartCheckoutCommand, cartOrderReceipt, checkoutEmail, checkoutPriceReview, checkoutRecipient, type CheckoutNotice, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
 import { checkoutDepositEstimate, checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
@@ -35,8 +36,8 @@ import styles from "./checkout.module.css";
 const errorSchema = z.object({ code: z.string().optional(), error: z.string().max(250), priceReview: checkoutPriceReview.optional() });
 const verified = z.object({ ok: z.literal(true) });
 const challengeResult = verified.extend({ expiresAt: z.int().positive(), resendAt: z.int().positive() });
-const field = cn(customerUi.control, styles.field);
-const secondary = buttonVariants({ variant: "customer-secondary", size: "customer", className: cn(styles.field, "w-fit") });
+const field = cn(customerUi.control, folio.field);
+const secondary = buttonVariants({ variant: "customer-secondary", size: "customer", className: cn(folio.field, "w-fit") });
 const recovery = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "w-fit px-2" });
 const uncertain = "We could not confirm whether your order was placed. Retry this same order or check Orders.";
 type Recipient = z.output<typeof checkoutRecipient>;
@@ -444,7 +445,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         trigger={<Button variant="customer-secondary" size="customer">View preview bill</Button>} />} /> });
   }
   const action = !placed ? <div className={styles.checkoutAction}>
-    <Button type="submit" form={formId} variant="customer-primary" size="customer-lg" className={styles.checkoutPrimary}
+    <Button type="submit" form={formId} variant="customer-primary" size="customer-lg" className={folio.action}
       disabled={pending || Boolean(blocked) || (reviewMode ? phonePreviewEnabled : Boolean(phonePreview.action))}
       pending={reviewMode ? operation === "place" : phonePreview.action === "continue"}
       pendingLabel={reviewMode ? "Placing order…" : "Opening review…"}
@@ -458,7 +459,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     </p>
   </div> : undefined;
   const afterSummary = reviewMode && phonePreviewEnabled ? <section className={styles.checkoutAction} aria-label="Development preview">
-    <Button type="button" variant="customer-primary" size="customer-lg" className={styles.checkoutPrimary} aria-describedby={`${formId}-preview-action-note`}
+    <Button type="button" variant="customer-primary" size="customer-lg" className={folio.action} aria-describedby={`${formId}-preview-action-note`}
       disabled={!previewReady || Boolean(blocked) || Boolean(phonePreview.action)} pending={phonePreview.action === "simulate"} pendingLabel="Simulating…"
       onClick={() => void simulatePayment()}>Simulate payment success</Button>
     <p id={`${formId}-preview-action-note`} className="text-xs leading-relaxed text-customer-muted">

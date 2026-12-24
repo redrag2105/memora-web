@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { DoubleSide, Ray, Raycaster, Vector2, type Box3, type Group } from "three";
 import { sameGeometry, type CustomPlacement } from "@/lib/design-geometry/custom-placement";
@@ -11,6 +11,7 @@ import type { SurfaceEngraving } from "@/lib/design-geometry/surface-placements"
 import { createFlushSeats } from "./flush-preview";
 import { planEngraving, type EngravingPlan, type EngravingTool } from "@/lib/design-geometry/engraving-operations";
 import { SurfaceEngravingPreview } from "./surface-engraving-preview";
+import type { RecordingEnvelope } from "@/lib/soundwave-audio";
 
 type Props = {
   model: Group;
@@ -21,6 +22,9 @@ type Props = {
   engravingPlacements?: readonly SurfaceEngraving[];
   visibleEngravings?: readonly SurfaceEngraving[];
   engravingText?: (layout: string) => string | undefined;
+  engravingRecording?: (layout: string) => RecordingEnvelope | undefined;
+  engravingCandidate?: SurfaceEngraving;
+  findVisibleEngraving?: Ref<() => EngravingPlan | undefined>;
   renderSurface?: RingSurface;
   engravingTool?: EngravingTool;
   dragPlacement?: { id: string; engraving?: EngravingTool };
@@ -49,7 +53,7 @@ type Props = {
 };
 
 export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, generatedPreview, scale, sampleFlush, referenceDiameterMm, estimatedMm, protectedZones, prohibitedZones, sample, specificationPreview,
-  placementRecords = placements, engravingPlacements, visibleEngravings, engravingText, renderSurface, engravingTool, dragPlacement, selectedEngravingId, onEngravingSelect, onEngravingCommit, onEngravingHover,
+  placementRecords = placements, engravingPlacements, visibleEngravings, engravingText, engravingRecording, engravingCandidate, findVisibleEngraving, renderSurface, engravingTool, dragPlacement, selectedEngravingId, onEngravingSelect, onEngravingCommit, onEngravingHover,
   onSurface, onCommit, onHover, selectedId, onSelect, showDetails = true, showPlacementIssue, enabled = true, metalColor = "#c9a878" }: Props) {
   const { camera, gl, invalidate } = useThree();
   const surface = useRef<RingSurface>({ status: "unavailable", reason: "NO_BODY" });
@@ -64,7 +68,24 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
   const ghostKey = JSON.stringify([enabled, revision, intent.stone, intent.setting, intent.moving, intent.snap, intent.symmetric,
     placements, placementRecords, engravingPlacements, engravingTool]);
   const visibleGhost = (enabled || dragPlacement) && ghost?.key === ghostKey ? ghost.items : specificationPreview;
-  const markPreview = (engravingTool || dragPlacement?.engraving) && markGhost?.key === ghostKey ? markGhost.mark : undefined;
+  const markPreview = (engravingTool || dragPlacement?.engraving) && markGhost?.key === ghostKey ? markGhost.mark : engravingCandidate;
+
+  useImperativeHandle(findVisibleEngraving, () => () => {
+    if (!engravingTool || surface.current.status !== "ready") return;
+    const eye = new Raycaster();
+    const screen = new Vector2();
+    camera.updateMatrixWorld();
+    for (const distance of [.1, .2, .3, .4, .5, .6, .7, .8]) {
+      for (let step = 0; step < 24; step++) {
+        const angle = step * Math.PI / 12;
+        eye.setFromCamera(screen.set(Math.cos(angle) * distance, Math.sin(angle) * distance), camera);
+        const hit = surface.current.pick(eye.ray);
+        if (!hit) continue;
+        const plan = planEngraving(surface.current, hit, { ...engravingTool, snap: false }, placements, engravingPlacements ?? []);
+        if (plan.status === "preview") return plan;
+      }
+    }
+  }, [camera, engravingTool, placements, engravingPlacements]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => { setGhost(undefined); setMarkGhost(undefined); setPlacementIssue(undefined); invalidate(); });
@@ -96,7 +117,7 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
       if (showPlacementIssue) setPlacementIssue(blocked && hit ? { key: ghostKey, anchor: hit.anchor } : undefined);
     };
     if (markTool) {
-      const plan = planEngraving(current, hit, markTool, placements, engravingPlacements ?? [], commit);
+      const plan = planEngraving(current, hit, markTool, placements, engravingPlacements ?? []);
       showIssue(plan.status === "blocked");
       if (commit) { setMarkGhost(undefined); onEngravingCommit?.(plan); }
       else {
@@ -266,9 +287,10 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
     {visibleGhost?.map((placement) => <GemPreview key={`preview-${placement.id}`} placement={placement} mm={mm} estimatedMm={estimatedMm} showFlush={sampleFlush} metalColor={metalColor} ghost
       hoverTone={enabled ? placement.warnings.length ? "#e3a850" : "#4fbf8a" : undefined} />)}
     {renderSurface && visibleEngravings?.map((mark) => <SurfaceEngravingPreview key={mark.id} surface={renderSurface} mark={mark}
-      text={engravingText?.(mark.layoutRevision)} selected={mark.id === selectedEngravingId} onSelect={enabled ? undefined : onEngravingSelect} />)}
+      text={engravingText?.(mark.layoutRevision)} recording={engravingRecording?.(mark.layoutRevision)}
+      selected={mark.id === selectedEngravingId} onSelect={enabled ? undefined : onEngravingSelect} />)}
     {renderSurface && markPreview && <SurfaceEngravingPreview key="engraving-ghost" surface={renderSurface} mark={markPreview}
-      text={engravingText?.(markPreview.layoutRevision)} ghost />}
+      text={engravingText?.(markPreview.layoutRevision)} recording={engravingRecording?.(markPreview.layoutRevision)} ghost />}
   </group>;
 }
 

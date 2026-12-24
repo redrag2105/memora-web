@@ -8,6 +8,9 @@ import { measureEngravingArtwork } from "@/lib/design-geometry/engraving-artwork
 import { effectiveEngravingDimensions } from "@/lib/design-geometry/placement-scale";
 import { reanchorPlacement, type RingSurface } from "@/lib/design-geometry/ring-surface";
 import type { SurfaceEngraving } from "@/lib/design-geometry/surface-placements";
+import { useCatalogRequest } from "@/components/collection/use-catalog-request";
+import { studioSampleResponse, studioSampleUrl } from "@/lib/catalog/studio-engraving";
+import { engravingWaveform, localWaveformArtwork, soundwavePreviewStyle, type RecordingEnvelope } from "@/lib/soundwave-audio";
 
 function createPatch(surface: RingSurface, mark: SurfaceEngraving) {
   if (surface.status !== "ready") return;
@@ -48,14 +51,36 @@ function textMask(text: string, font?: string) {
   return new CanvasTexture(canvas);
 }
 
-export function SurfaceEngravingPreview({ surface, mark, text, selected, ghost, onSelect }: {
+function waveformMask(recording: RecordingEnvelope, style?: string) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 320;
+  canvas.height = 72;
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  const { outline, baseline, stroke } = engravingWaveform(recording, soundwavePreviewStyle(style));
+  context.strokeStyle = "#fff";
+  context.lineCap = "round";
+  if (baseline) context.stroke(new Path2D(baseline));
+  context.lineWidth = stroke;
+  context.stroke(new Path2D(outline));
+  return new CanvasTexture(canvas);
+}
+
+export function SurfaceEngravingPreview({ surface, mark, text, recording, selected, ghost, onSelect }: {
   surface: RingSurface; mark: SurfaceEngraving; text?: string; selected?: boolean; ghost?: boolean; onSelect?: (id: string) => void;
+  recording?: RecordingEnvelope;
 }) {
   const invalidate = useThree(({ invalidate }) => invalidate);
   const geometry = useMemo(() => createPatch(surface, mark), [surface, mark]);
   const [art, setArt] = useState<{ key: string; texture: Texture }>();
-  const { service, fontId, artwork } = mark;
-  const key = JSON.stringify([service, text, fontId, artwork.kind]);
+  const { service, fontId, styleId, artwork } = mark;
+  const local = artwork.ref === localWaveformArtwork;
+  const example = service === "FINGERPRINT" ? "fingerprint" : service === "SOUNDWAVE" ? "soundwave" : undefined;
+  const samplePath = !local && artwork.kind === "sample" && example && styleId && studioSampleUrl(example, styleId)
+    ? `/api/engraving-examples/${example}?sample=${encodeURIComponent(styleId)}` : undefined;
+  const sample = useCatalogRequest(samplePath, undefined, 0, 15 * 60_000);
+  const svg = studioSampleResponse.safeParse(sample.data).data?.sampleSvg;
+  const key = JSON.stringify([service, text, fontId, artwork.kind, artwork.ref, styleId, svg]);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   useEffect(() => {
     if (artwork.kind !== "sample") return;
@@ -67,17 +92,35 @@ export function SurfaceEngravingPreview({ surface, mark, text, selected, ghost, 
       setArt({ key, texture });
       invalidate();
     };
-    if (service === "TEXT") {
+    if (service === "TEXT" || local) {
       const frame = requestAnimationFrame(() => {
-        const mask = text && textMask(text, fontId);
+        const mask = local ? recording && waveformMask(recording, styleId) : text && textMask(text, fontId);
         if (mask) show(mask);
       });
       return () => { active = false; cancelAnimationFrame(frame); texture?.dispose(); };
     }
+    if (samplePath) {
+      if (!svg) return;
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 256;
+        canvas.height = 128;
+        const context = canvas.getContext("2d");
+        if (!context) return;
+        context.drawImage(image, 0, 0, 256, 128);
+        context.globalCompositeOperation = "source-in";
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, 256, 128);
+        show(new CanvasTexture(canvas));
+      };
+      image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+      return () => { active = false; image.onload = null; texture?.dispose(); };
+    }
     const img = new TextureLoader().load(service === "FINGERPRINT" ? "/fingerprint/fingerprint_alpha.png" : "/soundwave/soundwave_alpha.png", show);
     return () => { active = false; img.dispose(); };
-  }, [key, service, text, fontId, artwork.kind, invalidate]);
-  if (!geometry || art?.key !== key) return null;
+  }, [key, service, text, fontId, artwork.kind, invalidate, local, recording, styleId, samplePath, svg]);
+  if (!geometry || art?.key !== key || local && !recording) return null;
   return <mesh geometry={geometry} renderOrder={2} userData={ghost ? undefined : { surfacePlacementId: mark.id }} onClick={onSelect && ((event) => {
     if (event.delta > 5) return;
     event.stopPropagation();

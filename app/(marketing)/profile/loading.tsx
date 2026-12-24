@@ -1,5 +1,5 @@
-import { AccountWorkspaceLoading } from "@/components/account/profile/account-workspace-loading";
+import { AuthenticationLoading } from "@/components/account/authentication-layout";
 
 export default function Loading() {
-  return <AccountWorkspaceLoading />;
+  return <AuthenticationLoading />;
 }

@@ -1,26 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { accountPrimaryButton as primaryButton } from "@/components/account/account-form";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
-import { CustomerPageHeading } from "@/components/ui/customer-page";
-import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useStorefrontChromeScreen } from "@/components/ui/storefront-chrome-state";
 import {
   accountClient, accountSessionChanged, AccountRequestError, getAccountSessionChannel, type SettledAccountSession,
 } from "@/lib/account-client";
 import { accountRegistrationSchema, registrationPasswordHint } from "@/lib/account-registration";
 import type { ProfilePatch, ProfileSection } from "@/lib/account-profile-edit";
-import { customerUi } from "@/lib/ui/memora-tw";
-import { cn } from "@/lib/utils";
-import { AccountAuthForm, screens, type Mode } from "./account-auth-form";
+import { AccountAuthForm, screens, type AuthSubmission, type Mode } from "./account-auth-form";
+import { AuthenticationAction, authenticationTextAction } from "./authentication-fields";
+import { AuthenticationLayout, AuthenticationLoading, AuthenticationScreen } from "./authentication-layout";
+import { authenticationMode, rememberRecoveryEmail, setAuthenticationMode, takePasswordResetNotice } from "./authentication-navigation";
 import { AccountGoogleConnection } from "./account-google-connection";
 import { AccountWorkspace } from "./profile/account-workspace";
-import { AccountWorkspaceLoading } from "./profile/account-workspace-loading";
 import type { ProfileSecurityAction } from "./profile/account-security";
 
 type Action = Mode | "resend" | "logout" | "profile" | ProfileSecurityAction;
-type Feedback = { kind: "error"; message: string; field?: string; action?: Action } | { kind: "status"; message: string; action?: Action };
+type Feedback = { kind: "error" | "status"; message: string; field?: "otp"; action?: Action; verificationRequired?: boolean };
 
 function codeNotice(expiresInSeconds?: number) {
   if (!expiresInSeconds) return "Check your email for a six-digit verification code.";
@@ -29,27 +26,24 @@ function codeNotice(expiresInSeconds?: number) {
   return `Check your email for a six-digit code. It expires in ${expiresIn} ${unit}${expiresIn === 1 ? "" : "s"}.`;
 }
 
-export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle = false, destination, initialView, preset, signInBack }: {
+export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle = false, destination, entry, initialView, initialMode, signInBack }: {
   consultationEnabled: boolean; googleAvailable: boolean; destination?: string; initialView: ProfileSection;
-  linkGoogle?: boolean;
-  preset?: { name: ReactNode; size: string; engraving?: string };
+  linkGoogle?: boolean; initialMode: Mode; entry?: string;
   signInBack?: ReactNode;
 }) {
   const [session, setSession] = useState<SettledAccountSession | null>(null);
   const currentSession = useRef<SettledAccountSession | null>(null);
-  const [mode, setMode] = useState<Mode>("login");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [email, setEmail] = useState("");
+  const [registeredEmail, setRegisteredEmail] = useState<string>();
   const [checking, setChecking] = useState(true);
   const [checkingIdentity, setCheckingIdentity] = useState(false);
   const [sessionError, setSessionError] = useState("");
   const [pending, setPending] = useState<Action | null>(null);
   const [openingGoogle, setOpeningGoogle] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const feedbackId = useId();
-  const invalidField = mode === "register" && feedback?.kind === "error" ? feedback.field : undefined;
   const heading = useRef<HTMLHeadingElement>(null);
-  const emailInput = useRef<HTMLInputElement>(null);
-  const requests = useRef({ revision: 0, mutating: false, receivedChange: false, checkingIdentity: false });
+  const requests = useRef({ revision: 0, mutating: false, receivedChange: false, checkingIdentity: false, openingGoogle: false });
   const focusHeading = useRef(false);
 
   const commitSession = useCallback((next: SettledAccountSession | null) => {
@@ -101,24 +95,37 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
     queueMicrotask(refresh);
     window.addEventListener("focus", refresh);
     const restorePage = (event: PageTransitionEvent) => {
-      if (event.persisted) { setOpeningGoogle(false); void checkSession(true); }
+      if (event.persisted) { ongoing.openingGoogle = false; setOpeningGoogle(false); void checkSession(true); }
+    };
+    const restoreMode = () => {
+      focusHeading.current = true;
+      setMode(authenticationMode(new URLSearchParams(location.search).get("step")));
+      setFeedback(null);
     };
     window.addEventListener("pageshow", restorePage);
+    window.addEventListener("popstate", restoreMode);
     return () => {
       active = false;
       ongoing.revision++;
       channel?.removeEventListener("message", receive);
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pageshow", restorePage);
+      window.removeEventListener("popstate", restoreMode);
     };
   }, [checkSession]);
 
   const signedIn = session?.state === "signed-in" ? session.account : null;
-  useStorefrontChromeScreen(signedIn ? "account-ready" : session?.state === "signed-out" ? "authentication" : undefined);
+  const sessionState = session?.state;
+  useEffect(() => {
+    if (sessionState !== "signed-out" || mode !== "login") return;
+    const notice = takePasswordResetNotice();
+    if (notice) queueMicrotask(() => setFeedback({ kind: "status", message: notice }));
+  }, [sessionState, mode]);
+  useStorefrontChromeScreen(signedIn && !destination && !linkGoogle ? "account-ready" : "authentication");
   useEffect(() => {
     if (signedIn && destination && !linkGoogle) window.location.replace(destination);
   }, [signedIn, destination, linkGoogle]);
-  const title = !session ? "Memora account" : signedIn ? "Your Memora account" : screens[mode].title;
+  const title = !session ? "My Memora" : signedIn ? "Your Memora account" : screens[mode].title;
 
   useEffect(() => {
     if (focusHeading.current) {
@@ -127,15 +134,25 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
     }
   }, [title]);
 
-  function chooseMode(nextMode: Mode) {
+  function chooseMode(nextMode: Mode, replace = false) {
     focusHeading.current = true;
+    setAuthenticationMode(nextMode, replace);
     setMode(nextMode);
+    setRegisteredEmail(undefined);
     setFeedback(null);
+  }
+
+  function startGoogle() {
+    const ongoing = requests.current;
+    if (ongoing.mutating || ongoing.openingGoogle || ongoing.checkingIdentity) return false;
+    ongoing.openingGoogle = true;
+    setOpeningGoogle(true);
+    return true;
   }
 
   async function perform(action: Action, work: () => Promise<void>) {
     const ongoing = requests.current;
-    if (ongoing.mutating || ongoing.checkingIdentity) return false;
+    if (ongoing.mutating || ongoing.checkingIdentity || ongoing.openingGoogle) return false;
     ongoing.mutating = true;
     ongoing.revision++;
     setChecking(false);
@@ -149,7 +166,11 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
       if (currentSession.current?.state === "signed-in" && error instanceof AccountRequestError && [401, 403, 409].includes(error.status)) {
         ongoing.receivedChange = true;
       }
-      setFeedback({ kind: "error", message: error instanceof Error ? error.message : "Please try again.", action });
+      const invalidCode = action === "verify" && error instanceof AccountRequestError && [400, 401, 403, 404, 410, 422].includes(error.status);
+      const message = invalidCode && error.status === 410 ? "That code has expired. Request a new code and try again."
+        : error instanceof Error ? error.message : "Please try again.";
+      const verificationRequired = action === "login" && error instanceof AccountRequestError && error.code === "email_verification_required";
+      setFeedback({ kind: "error", message, action, field: invalidCode ? "otp" : undefined, verificationRequired });
       return false;
     } finally {
       ongoing.mutating = false;
@@ -164,57 +185,42 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
   function acceptSession(next: SettledAccountSession, status: string, action?: Action) {
     focusHeading.current = next.state !== session?.state || mode !== "login";
     commitSession(next);
+    setAuthenticationMode("login", true);
     setMode("login");
+    setRegisteredEmail(undefined);
     setFeedback({ kind: "status", message: status, action });
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const fields = new FormData(form);
-    const contactEmail = String(fields.get("email") ?? "").trim();
+  async function submit(values: AuthSubmission) {
+    const { mode, email } = values;
     if (mode === "verify") {
-      const otp = String(fields.get("otp") ?? "");
       await perform(mode, async () => {
-        acceptSession(await accountClient.confirm({ email: contactEmail, otp }), "Your email is verified.");
+        acceptSession(await accountClient.confirm({ email, otp: values.otp }), "Your email is verified.");
       });
       return;
     }
-    const password = String(fields.get("password") ?? "");
     if (mode === "login") {
       await perform(mode, async () => {
-        acceptSession(await accountClient.login({ email: contactEmail, password }), "You're signed in.");
+        acceptSession(await accountClient.login({ email, password: values.password }), "You're signed in.");
       });
-      return;
-    }
-    const registration = accountRegistrationSchema.safeParse({
-      email: contactEmail, fullName: String(fields.get("fullName") ?? ""), password,
-      confirmPassword: String(fields.get("confirmPassword") ?? ""),
-    });
-    if (!registration.success) {
-      const { path, message } = registration.error.issues[0];
-      const field = String(path[0] ?? "");
-      setFeedback({ kind: "error", message, field });
-      const input = form.elements.namedItem(field);
-      if (input instanceof HTMLInputElement) input.focus();
       return;
     }
     await perform(mode, async () => {
-      const result = await accountClient.register(registration.data);
-      chooseMode("verify");
-      setEmail(contactEmail);
+      const result = await accountClient.register({ email, fullName: values.fullName, password: values.password, confirmPassword: values.confirmPassword });
+      chooseMode("verify", true);
+      setEmail(email);
+      setRegisteredEmail(email);
       setFeedback({ kind: "status", message: codeNotice(result.expiresInSeconds) });
     });
   }
 
-  async function resendCode() {
-    if (!emailInput.current?.reportValidity()) return;
+  async function resendCode(email: string) {
     await perform("resend", async () => {
-      const result = await accountClient.resend({ email: email.trim() });
-      if (result.alreadyVerified) chooseMode("login");
+      const result = await accountClient.resend({ email });
+      if (result.alreadyVerified) chooseMode("login", true);
       setFeedback({ kind: "status", message: result.alreadyVerified
         ? "This email is already verified. Sign in with your password."
-        : codeNotice(result.expiresInSeconds) });
+        : "A new code was sent. Check your email.", action: "resend" });
     });
   }
 
@@ -269,11 +275,11 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
     });
   }
 
-  if ((!session && checking) || (signedIn && destination && !linkGoogle)) {
-    return <AccountWorkspaceLoading consultationEnabled={consultationEnabled} section={initialView} />;
+  if (signedIn && destination && !linkGoogle) {
+    return <AuthenticationLoading destination={destination} entry={entry} backLink={signInBack} message="Opening your destination…" />;
   }
 
-  if (signedIn && linkGoogle) return <AccountGoogleConnection key={signedIn.id} account={signedIn} destination={destination} />;
+  if (signedIn && linkGoogle) return <AccountGoogleConnection key={signedIn.id} account={signedIn} destination={destination} entry={entry} backLink={signInBack} />;
 
   if (signedIn) return <AccountWorkspace key={signedIn.id} account={signedIn} consultationEnabled={consultationEnabled} initialView={initialView}
     pending={pending} checkingIdentity={checkingIdentity} checkingSession={checking} sessionError={sessionError} feedback={feedback}
@@ -281,30 +287,28 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
     onClear={() => setFeedback(null)} onRetry={() => void checkSession()} onSave={updateProfile} onSecurity={securitySettings}
     onLogout={() => void perform("logout", async () => { acceptSession(await accountClient.logout(), "You're signed out.", "logout"); })} />;
 
-  return (
-    <main className={cn(customerUi.page, "px-4 pb-16 sm:px-8")}>
-      <section aria-labelledby="memora-account-title" className={cn(customerUi.panel, "mx-auto mt-8 w-full max-w-md sm:mt-14 sm:p-8")}>
-        <CustomerPageHeading id="memora-account-title" ref={heading} tabIndex={-1} className="text-[clamp(2.5rem,5vw,3.5rem)]">
-          {title}
-        </CustomerPageHeading>
-        {linkGoogle && mode === "login" && <p className="mt-3 text-sm text-customer-muted">
-          Use your existing Memora password. You can connect Google once you’re signed in.
-        </p>}
-        {preset && destination && <div className="mt-3 grid gap-1.5 text-sm text-customer-muted">
-          {preset.name}
-          <p>{[`Size ${preset.size}`, preset.engraving].filter(Boolean).join(" · ")}</p>
-          <p>Your selections are saved. After signing in, review your ring and continue when you’re ready.</p>
-          <Link href={destination} className="w-fit py-2 font-medium text-customer-ink underline underline-offset-4">Back to your ring</Link>
-        </div>}
-        {signInBack}
-        {feedback && <CustomerNotice id={feedbackId} tone={feedback.kind === "error" ? "error" : "neutral"} className="mt-3">{feedback.message}</CustomerNotice>}
-        {sessionError && !checking && <CustomerNotice tone="error" className="mt-3">{sessionError}</CustomerNotice>}
-        {!session ? <button type="button" className={`${primaryButton} mt-5`} onClick={() => void checkSession()}>Try again</button>
-          : <AccountAuthForm mode={mode} pending={pending} hasFeedback={Boolean(feedback)} openingGoogle={openingGoogle}
-            feedbackId={feedbackId} invalidField={invalidField} clearFieldError={() => setFeedback(null)}
-            setOpeningGoogle={setOpeningGoogle} email={email} emailInput={emailInput} setEmail={setEmail} submit={submit}
-            resendCode={resendCode} chooseMode={chooseMode} googleAvailable={googleAvailable && !linkGoogle} destination={destination} />}
-      </section>
-    </main>
-  );
+  const notice = feedback && !feedback.field && <CustomerNotice appearance="panel" tone={feedback.kind === "error" ? "error" : "success"}>
+    {feedback.message}
+    {feedback.verificationRequired && <><br /><button type="button" className={authenticationTextAction} onClick={() => chooseMode("verify")}>Verify your email</button></>}
+  </CustomerNotice>;
+  const contextualDescription = destination?.startsWith("/design/") ? "Sign in to continue your design."
+    : destination?.startsWith("/checkout") ? "Sign in to continue to checkout." : undefined;
+  return <AuthenticationLayout destination={destination} entry={entry} backLink={signInBack}>
+    <AuthenticationScreen key={session ? mode : "session"} title={title} ref={heading} description={session && screens[mode].description}>
+      {linkGoogle && mode === "login" && <CustomerNotice appearance="panel">
+        Use your existing Memora password. You can connect Google once you’re signed in.
+      </CustomerNotice>}
+      {!linkGoogle && mode === "login" && session && contextualDescription && <p className="-mt-2 text-sm text-customer-secondary">{contextualDescription}</p>}
+      {sessionError && !checking && <CustomerNotice tone="error" appearance="panel">{sessionError}</CustomerNotice>}
+      {!session ? checking ? <p role="status" className="text-sm text-customer-muted">Checking your account…</p>
+        : <AuthenticationAction type="button" onClick={() => void checkSession()}>Try again</AuthenticationAction>
+        : <AccountAuthForm mode={mode} pending={pending ?? (checkingIdentity ? "session" : null)} openingGoogle={openingGoogle} startGoogle={startGoogle}
+          otpError={feedback?.field === "otp" ? feedback.message : undefined}
+          clearOtpError={() => { if (feedback?.field === "otp") setFeedback(null); }}
+          email={mode === "verify" ? registeredEmail ?? email : email} fixedEmail={mode === "verify" && Boolean(registeredEmail)}
+          setEmail={setEmail} submit={submit} feedback={notice} resendFeedback={mode === "verify" && feedback?.action === "resend"}
+          rememberEmail={() => rememberRecoveryEmail(email)} resendCode={resendCode} chooseMode={chooseMode}
+          googleAvailable={googleAvailable && !linkGoogle} destination={destination} entry={entry} />}
+    </AuthenticationScreen>
+  </AuthenticationLayout>;
 }

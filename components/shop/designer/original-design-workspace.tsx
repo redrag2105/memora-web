@@ -24,7 +24,7 @@ import { AtelierAttachmentPreview } from "./atelier-attachments";
 import { DesignGuideMessage, FloatingDialogue, ShapeBriefSummary, shapeDialogueQuestion } from "./studio-shape-dialogue";
 import { AtelierArtifactImage, originalConfigurationProgress, SculpturalWorkbench, type ConfigurationCommit, type OriginalPlacementProgress, type PendingSurfaceEdit } from "./private-shape-workbench";
 import { StudioProgress } from "./editorial/studio-navigation";
-import { StudioOwnerContext } from "./use-studio-owner";
+import { StudioOwnerContext, verifyStudioAccount, type StudioOwner } from "./use-studio-owner";
 import { StudioLeaveDialog } from "./editorial/studio-save";
 import styles from "./ivory-creation.module.css";
 
@@ -39,11 +39,12 @@ type Job = { id: string; controller: AbortController };
 
 export function OriginalDesignWorkspace({ id, generationMode }: { id: string; generationMode: ShapeGenerationMode }) {
   const session = useContext(StudioOwnerContext);
-  const owner = session?.owner?.accountId ? session.owner.key : undefined;
-  return owner ? <OriginalDraft key={`${owner}:${id}`} id={id} owner={owner} generationMode={generationMode} /> : <OriginalDesignLoading />;
+  const account = session?.owner?.accountId ? session.owner : undefined;
+  return account ? <OriginalDraft key={`${account.key}:${id}`} id={id} account={account} generationMode={generationMode} /> : <OriginalDesignLoading />;
 }
 
-function OriginalDraft({ id, owner, generationMode }: { id: string; owner: string; generationMode: ShapeGenerationMode }) {
+function OriginalDraft({ id, account, generationMode }: { id: string; account: StudioOwner; generationMode: ShapeGenerationMode }) {
+  const owner = account.key;
   const router = useRouter();
   const [draft, setDraft] = useState(initial);
   const [saved, setSaved] = useState<OriginalDesignDraft>();
@@ -741,7 +742,13 @@ function OriginalDraft({ id, owner, generationMode }: { id: string; owner: strin
           </div>}
         </>}
         {workbenchEntry && !failedPreview && <SculpturalWorkbench key={previewRetry} entry={workbenchEntry} ownerScope={owner} mode={mode}
-          keepsake={selected === workbenchEntry ? { owner, design: id, ensureDesign: () => !pendingOnStage && save() ? id : undefined } : undefined}
+          keepsake={selected === workbenchEntry ? { owner, design: id,
+            verify: (signal) => verifyStudioAccount(account, signal),
+            ensureDesign: async (signal) => {
+              await verifyStudioAccount(account, signal);
+              return !pendingOnStage && save() ? id : undefined;
+            },
+          } : undefined}
           name={draft.title.trim() || untitledOriginalDesign}
           revisionCaption={`${revisionName(workbenchEntry)} · ${workbenchEntry === selected ? "Selected shape" : "Shape study"} · ${originalShapeProvenance(workbenchEntry)}`}
           configuration={session.configurations[workbenchEntry.id] ?? emptyShapeConfiguration}

@@ -16,6 +16,10 @@ export function audioPeaks(buffer: Pick<AudioBuffer, "length" | "numberOfChannel
 }
 
 export type SoundwaveStyle = "CLASSIC" | "HAIRLINE" | "OSCILLOSCOPE";
+export const localWaveformArtwork = "local-waveform";
+export function soundwavePreviewStyle(code?: string): SoundwaveStyle {
+  return code === "HAIRLINE" || code === "OSCILLOSCOPE" ? code : "CLASSIC";
+}
 const engravingColumns = 23;
 export const engravingViewBox = "0 0 320 72";
 

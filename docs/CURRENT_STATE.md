@@ -1,8 +1,24 @@
 # Memora web handoff
 
+## Unified Configuration and Personalization · P3-R2
+
+Original, Preset and Product Detail share engraving selection rows and editor fields. Original stages a service choice separately from placing a mark, hides fitting modes during engraving, and exposes Digital Memory when Fingerprint or SoundWave is selected. Product Detail retains the catalog package and quote gates. [Implementation and acceptance](redesign/UNIFIED_CONFIGURATION_P3R2.md)
+
+## Luminous Atelier · Customer authentication
+
+Signature Refinement keeps the original editorial composition across authentication and Google linking. Account form actions now use the shared 50 px Folio geometry with the 10 px field radius. Checkout keeps its existing pill-shaped dock actions. An explicit IAM response after password verification can guide an unverified customer into the existing email confirmation flow. Storefront Back context stays separate from the validated sign-in destination.
+
+Profile sign-in, registration, email verification, password recovery and Google errors share a focused layout and the Atelier Folio Checkout controls. The existing account client and Gateway contracts still own sessions, OTP delivery, reset links and Google account linking. Validated destinations and Studio handoff references continue through authentication. The browser fixtures in `tests/authentication.spec.ts` exercise local UI and handoffs without using live credentials or email.
+
+## Signature Atelier · P3-R
+
+Original Studio uses the shared SoundWave recorder and renders the resulting local waveform through the surface geometry preview. Position selection and Apply are separate. Width and area stay available while positioning. Fingerprint keeps its official sample styles and hand and finger preferences on the layout. Original Keepsake timing is a device preference. The fixture route passed the eight-size matrix. Physical audio verification, shared Product Detail checks and Original order linking remain open. [Audit and verification](redesign/SIGNATURE_ATELIER_P3R.md)
+
 ## Digital Memory · The Keepsake Atelier
 
 Preset Studio offers optional design timing within the selected ring’s Personalization controls. Original Studio offers a device-only keepsake preview for eligible engraving concepts. The shared owner editor uses the Memory Kit, a four-step album, registered envelope assets and the existing private poster contract. Studio drafts are owner- and ring-scoped on the device. Order Detail continues through the authoritative card and deposit checks. [Capability matrix, implementation and verification](redesign/KEEPSAKE_ATELIER.md)
+
+DM2.1 separates in-place saving from returning or leaving, updates the local draft revision after each save, and remembers the last saved editor step and tab. The shared gallery, action area, tabs, photo controls and engraving visibility now use the existing customer primitives. [DM2.1 implementation and verification](redesign/KEEPSAKE_ATELIER.md#dm21--editor-interaction)
 
 ## Private Salon · Phase P2
 

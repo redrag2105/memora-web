@@ -7,8 +7,12 @@ import { Ray, Vector3 } from "three";
 import { ArrowLeft } from "lucide-react";
 import { StudioKeepsake, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import type { KeepsakeEngraving } from "@/components/account/memory-poster-editor";
+import { DigitalMemoryBenefit } from "@/components/collection/product/digital-memory-benefit";
+import { atelierCheck } from "@/components/collection/product/engraving-controls";
 import { Button } from "@/components/ui/button";
 import { StandardConfirmation } from "@/components/ui/folio-dialogs";
+import { useEngravingPreview } from "@/components/collection/use-engraving-preview";
+import type { PreviewRecording } from "@/components/collection/product/signature-demo-audio";
 import { PreviewModeSwitcher, type PreviewMode } from "@/components/ui/preview-tools";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { CustomGemstoneLayer } from "@/components/3d/custom-gemstone-layer";
@@ -21,6 +25,7 @@ import { publicCatalogMaterialNames } from "@/lib/catalog/public-catalog";
 import { activeOriginalEngravingPlacements, chooseOriginalEngravings, originalEngravingText, originalMaterialAppearance, originalStudioSteps, selectedOriginalEngravings, shapeGeometry, type OriginalConfigurationStep, type OriginalStudioStep, type ShapeArtifact, type ShapeAttempt, type ShapeConfiguration, type ShapeConfigurationEdit } from "@/lib/catalog/original-shape-session";
 import { originalPersonalization, signatureSides } from "@/lib/catalog/original-personalization";
 import { demoFonts } from "@/lib/catalog/signature-demo";
+import { localWaveformArtwork } from "@/lib/soundwave-audio";
 import { fixtureBodyName } from "@/lib/design-geometry/fixture-models";
 import { planPlacement, planPlacementEdit, removePlacement, type PlacementPlan } from "@/lib/design-geometry/placement-operations";
 import { reanchorPlacement, revisionPlacementSurface, surfaceOrientation, type RingSurface } from "@/lib/design-geometry/ring-surface";
@@ -179,7 +184,11 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const [signature, setSignature] = useState<SignatureEditor>();
   const [signatureStart, setSignatureStart] = useState<SignatureEditor>();
   const [signatureManaging, setSignatureManaging] = useState<EngravingService>();
-  const [recordingDraft, setRecordingDraft] = useState<boolean>();
+  const [recording, setRecording] = useState<PreviewRecording>();
+  const [audioBusy, setAudioBusy] = useState(false);
+  const [localRecordings, setLocalRecordings] = useState<Record<string, PreviewRecording>>({});
+  const [signatureCandidate, setSignatureCandidate] = useState<SurfaceEngraving>();
+  const findVisibleEngraving = useRef<() => EngravingPlan | undefined>(null);
   const [placingSignature, setPlacingSignature] = useState(false);
   const [signatureFeedback, setSignatureFeedback] = useState("");
   const [signaturePlacementError, setSignaturePlacementError] = useState(false);
@@ -226,9 +235,6 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const previewRoughness = artisanCapabilities.finishes.find(({ id }) => id === configuration.finishPreference)?.roughness ?? undefined;
   const activePlacement = mode === "configure" && step === "gemstone" && Boolean(placement);
   const signatureStep = mode === "configure" && step === "package";
-  const recordingOpen = recordingDraft !== undefined;
-  const recordingChanged = recordingOpen && (!services?.includes("SOUNDWAVE") ||
-    recordingDraft !== (configuration.soundwaveSourcePlan === "after-deposit"));
   const activeSignature = signatureStep && placingSignature && Boolean(signature);
   const surfaceEditing = activePlacement || activeSignature;
   const lensSuspended = surfaceEditing || mode === "configure" && (step === "gemstone" && selectedStone || signatureStep && signature);
@@ -249,11 +255,16 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const verifiedMm = placementSurface?.mmPerModelUnit;
   const flush = Boolean(placementSurface?.flushPreview);
   const stoneScale = verifiedMm ? "verified" : estimatedMm ? "estimated" : "unavailable";
-  const markSpec = useMemo(() => signature ? signatureSpecification(signature, stoneScale !== "unavailable") : undefined,
-    [signature, stoneScale]);
-  const hasSignatureEdit = signatureStep && Boolean(signature) && JSON.stringify(signature) !== JSON.stringify(signatureStart);
-  const signatureLayoutChanged = Boolean(signature && signatureStart && (signature.side !== signatureStart.side ||
-    signature.width !== signatureStart.width || signature.font !== signatureStart.font || signature.text !== signatureStart.text));
+  const example = signature?.service === "FINGERPRINT" ? "fingerprint" : signature?.service === "SOUNDWAVE" ? "soundwave" : undefined;
+  const styleCatalog = useEngravingPreview(protectedMark ? undefined : example, signature?.style, Boolean(signature?.style));
+  const style = styleCatalog.code ?? signature?.style;
+  const hasRecording = Boolean(recording);
+  const markSpec = useMemo(() => signature && !audioBusy
+    ? signatureSpecification(signature, verifiedMm ?? estimatedMm, style, hasRecording) : undefined,
+    [signature, verifiedMm, estimatedMm, style, hasRecording, audioBusy]);
+  const hasSignatureEdit = signatureStep && Boolean(signature) && (activeSignature || audioBusy ||
+    recording !== (editedMark && localRecordings[editedMark.layoutRevision]) ||
+    JSON.stringify(signature) !== JSON.stringify(signatureStart));
   const markTool: EngravingTool | undefined = markSpec && !protectedMark && engravingAreas.includes(markSpec.side)
     ? { mode: "engraving", revision, moving: signature?.moving, snap: activeSignature && snap, engraving: markSpec } : undefined;
   const gemstoneStep = mode === "configure" && step === "gemstone";
@@ -284,7 +295,8 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const calibration = getFixtureFittingCalibration(fixture);
   const fittingSource = useMemo(() => calibratedFittingSource(calibration, previewReady, modelUrl, metalColor, undefined, undefined,
     portable.stones.length ? portable.stones : undefined), [calibration, previewReady, modelUrl, metalColor, portable.stones]);
-  const showViewSelector = mode === "choose" || mode === "configure" || mode === "review";
+  const engravingEditorOpen = signatureStep && Boolean(signature);
+  const showViewSelector = !engravingEditorOpen && (mode === "choose" || mode === "configure" || mode === "review");
   const photoMode = showViewSelector && !surfaceEditing && fittingSource && fittedView?.revisionId === entry.id ? fittedView.mode : null;
   const capability = placementSurface?.capability ?? "VIEW_ONLY";
   const pairsAvailable = Boolean(placementSurface?.symmetric);
@@ -312,7 +324,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
       !window.matchMedia("(min-width: 768px) and (min-height: 560px)").matches) return;
     panelMotion.current = panel.animate([{ blockSize: `${from}px` }, { blockSize: `${height}px` }],
       { duration: motionTiming.normal, easing: motionEasing.enter });
-  }, [currentStep, mode, gemstoneStep, gemMode, signatureStep, signature?.layout, signatureManaging, recordingOpen, activeSignature]);
+  }, [currentStep, mode, gemstoneStep, gemMode, signatureStep, signature?.layout, signatureManaging]);
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;
@@ -347,7 +359,9 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     setSignature(undefined);
     setSignatureStart(undefined);
     setSignatureManaging(undefined);
-    setRecordingDraft(undefined);
+    setRecording(undefined);
+    setAudioBusy(false);
+    setSignatureCandidate(undefined);
     setPlacingSignature(false);
     setSignatureFeedback("");
     setSignaturePlacementError(false);
@@ -474,10 +488,11 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   }, [gemstoneStep, activePlacement, canPlace, placementSurface, inspected, stone, setting, revision, snap, validated, configuration.placements, activeEngravings]);
   const visibleStones = editPlan?.status === "preview"
     ? [...validated.filter(({ id }) => !editPlan.replaced.includes(id)), ...editPlan.additions] : validated;
-  const markEdit = signatureLayoutChanged && !activeSignature && placementSurface && markTool && editedMark
-    ? planEngraving(placementSurface, reanchorPlacement(placementSurface, editedMark), markTool, validated, activeEngravings) : undefined;
-  const visibleMarks = markEdit?.status === "preview" ?
-    [...validatedMarks.filter(({ id }) => !markEdit.replaced.includes(id)), ...markEdit.additions] : validatedMarks;
+  const candidatePlan = activeSignature && signatureCandidate && placementSurface && markTool
+    ? planEngraving(placementSurface, reanchorPlacement(placementSurface, signatureCandidate),
+      { ...markTool, snap: false }, validated, activeEngravings) : undefined;
+  const visibleMarks = activeSignature && candidatePlan?.status === "preview"
+    ? validatedMarks.filter(({ id }) => !candidatePlan.replaced.includes(id)) : validatedMarks;
   const specificationPreview = useMemo(() => {
     if (!gemstoneStep || gemMode !== "select" || !canPlace || !placementSurface || photoMode) return;
     const hole = placementSurface.hole;
@@ -536,19 +551,23 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
       mark?.artwork.kind === "sample" ? originalEngravingText(configuration, mark.layoutRevision) : undefined);
     setSignature(editor);
     setSignatureStart(editor);
-    setRecordingDraft(undefined);
+    setRecording(mark ? localRecordings[mark.layoutRevision] : undefined);
+    setAudioBusy(false);
+    setSignatureCandidate(undefined);
     resetPlacementFeedback();
     setPlacingSignature(false);
   }
 
   function exitSignature() {
     setRepositioningCamera(false);
+    setSignatureCandidate(undefined);
     if (placingSignature) setPlacingSignature(false);
     else {
       setSignature(undefined);
       setSignatureStart(undefined);
-      setRecordingDraft(undefined);
-      restoreSignatureFocus(recordingOpen ? "SOUNDWAVE" : signature?.service);
+      setRecording(undefined);
+      setAudioBusy(false);
+      restoreSignatureFocus();
     }
     resetPlacementFeedback();
   }
@@ -560,23 +579,12 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     signatureFocusFrame.current = requestAnimationFrame(() => {
       const matchingMark = mark && panelRef.current?.querySelector<HTMLElement>(`[data-signature-mark="${CSS.escape(mark)}"]`);
       const matchingService = service && panelRef.current?.querySelector<HTMLElement>(`[data-signature-service="${service}"]`);
-      const target = opener?.isConnected ? opener : matchingMark || matchingService;
+      const matchingChoice = service && panelRef.current?.querySelector<HTMLElement>(`[data-signature-choice="${service}"]`);
+      const target = opener?.isConnected ? opener : matchingMark || matchingService || matchingChoice;
       if (target) {
         target.focus({ preventScroll: true });
         target.scrollIntoView({ block: "nearest", behavior: "instant" });
       }
-    });
-  }
-
-  function openRecordingPlan() {
-    if (personalization.services.some(({ service, protectedSource }) => service === "SOUNDWAVE" && protectedSource)) return;
-    guardSurfaceChange(() => {
-      cancelAnimationFrame(signatureFocusFrame.current);
-      if (!signature) signatureOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setSignature(undefined);
-      setSignatureStart(undefined);
-      setRecordingDraft(configuration.soundwaveSourcePlan === "after-deposit");
-      resetPlacementFeedback();
     });
   }
 
@@ -585,19 +593,11 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     setSignatureFeedback("This edit could not be saved. The saved design is unchanged. Review the draft and try again.");
   }
 
-  function saveRecordingPlan() {
-    if (!recordingOpen) return "rejected";
-    const outcome = saveSurface({ ...signedConfiguration("SOUNDWAVE"),
-      soundwaveSourcePlan: recordingDraft ? "after-deposit" : undefined }, "engraving");
-    if (outcome === "rejected") { reportRejectedSignature(); return outcome; }
-    exitSignature();
-    setSignatureFeedback(recordingDraft ? "Recording after deposit." : "You can choose recording timing later.");
-    return outcome;
-  }
-
   function saveSignaturePreference() {
     if (!signature || signature.service === "TEXT" || protectedMark || !canKeepSignaturePreference) return "rejected";
-    const outcome = saveSurface(signedConfiguration(signature.service), "engraving");
+    const chosen = signedConfiguration(signature.service);
+    const outcome = saveSurface(signature.service === "SOUNDWAVE" && signature.timing === "later"
+      ? { ...chosen, soundwaveSourcePlan: "after-deposit" } : chosen, "engraving");
     if (outcome === "rejected") { reportRejectedSignature(); return outcome; }
     exitSignature();
     setSignatureFeedback(outcome === "committed" ? "Service preference saved." : "Service preference retained.");
@@ -627,6 +627,10 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     if (!placementSurface || !markTool) return;
     setOrbit(false);
     resetPlacementFeedback();
+    setSignatureCandidate(editedMark?.side === signature?.side ? editedMark : undefined);
+    if (!editedMark && signature?.side && signature.side !== "outer") {
+      setCommand({ action: signature.side === "inner" ? "front" : "side" });
+    }
     setPlacingSignature(true);
     if (window.matchMedia("(max-width: 767px), (max-height: 559px)").matches) {
       stageRef.current?.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "instant" : "smooth" });
@@ -644,22 +648,47 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     const chosen = signedConfiguration(signature.service);
     const next = [...(chosen.engravingPlacements ?? []).filter(({ id }) => !plan.replaced.includes(id)), ...plan.additions];
     const outcome = saveSurface({ ...chosen, engravingPlacements: next,
+      ...(signature.service === "SOUNDWAVE" && { soundwaveSourcePlan: signature.timing === "later" ? "after-deposit" : undefined }),
       ...(signature.service === "TEXT" && { privateEngravingText: { ...configuration.privateEngravingText,
         [signature.layout]: signature.text.normalize("NFC") } }) }, "engraving");
     if (outcome === "rejected") { reportRejectedSignature(); return outcome; }
+    if (signature.service === "SOUNDWAVE" && signature.timing === "now" && recording) {
+      setLocalRecordings((previous) => ({ ...previous, [signature.layout]: recording }));
+    }
     committedSignatureTool.current = signature.layout;
     resetPlacementFeedback();
     setPlacingSignature(false);
     setSignature(undefined);
     setSignatureStart(undefined);
+    setSignatureCandidate(undefined);
+    setRecording(undefined);
     setSignatureFeedback("Engraving study saved.");
     setRepositioningCamera(false);
     restoreSignatureFocus();
     return outcome;
   }
 
+  function selectSignaturePosition(plan: EngravingPlan) {
+    if (plan.status === "blocked") {
+      setSignatureCandidate(undefined);
+      setSignaturePlacementError(true);
+      setSignatureFeedback(signatureMessages[plan.reason]);
+      return;
+    }
+    resetPlacementFeedback();
+    setSignatureCandidate(plan.additions[0]);
+  }
+
+  function applySignaturePosition() {
+    if (!placementSurface || !markTool || !signatureCandidate) return "rejected";
+    return commitSignature(planEngraving(placementSurface, reanchorPlacement(placementSurface, signatureCandidate),
+      { ...markTool, snap: false }, validated, activeEngravings, true));
+  }
+
   function placeSignatureFromKeyboard() {
     if (repositioningCamera || !activeSignature || !placementSurface?.hole || !markTool) return;
+    const visible = findVisibleEngraving.current?.();
+    if (visible) { selectSignaturePosition(visible); return; }
     const { axis, center } = placementSurface.hole;
     const { tangent, bitangent } = surfaceOrientation(axis);
     const facing = new Vector3(1.45, 1, 1.8).projectOnPlane(axis).normalize();
@@ -677,8 +706,8 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
         const point = inside.point.clone().lerp(outside.point, .5);
         ray = new Ray(point.addScaledVector(axis, 1.6), axis.clone().negate());
       }
-      const plan = planEngraving(placementSurface, placementSurface.cast(ray), markTool, validated, activeEngravings, true);
-      if (plan.status === "preview") { commitSignature(plan); return; }
+      const plan = planEngraving(placementSurface, placementSurface.cast(ray), markTool, validated, activeEngravings);
+      if (plan.status === "preview") { selectSignaturePosition(plan); return; }
     }
     setSignaturePlacementError(true);
     setSignatureFeedback("There is no clear spot on this surface at the selected width. Try a smaller mark or another area.");
@@ -719,7 +748,8 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const canKeepStonePreference = !inspected && (configuration.gemstonePreference !== undefined || hasStoneEdit) ||
     !canPlace && (setting === "flush" || workingStone.requestedSizeMm !== undefined);
   const canKeepSignaturePreference = Boolean(signature && signature.service !== "TEXT" && !signature.moving &&
-    !signatureLayoutChanged && !services?.includes(signature.service));
+    (!services?.includes(signature.service) || signature.service === "SOUNDWAVE" && configuration.soundwaveSourcePlan !== "after-deposit") &&
+    (signature.service !== "SOUNDWAVE" || signature.timing === "later"));
   useLayoutEffect(() => {
     if (mode === "configure" && step === "size") return;
     if (hasStoneEdit) {
@@ -727,14 +757,13 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
         apply: editPlan?.status === "preview" ? applyStoneChanges : canKeepStonePreference ? saveStonePreference : undefined,
         discard: () => openGemstones(false),
       });
-    } else if (signatureStep && recordingChanged) {
-      onPendingEdit({ apply: saveRecordingPlan, discard: () => { setRecordingDraft(undefined); resetPlacementFeedback(); } });
     } else if (hasSignatureEdit) {
       onPendingEdit({
-        apply: markEdit?.status === "preview" ? () => commitSignature(markEdit) : canKeepSignaturePreference ? saveSignaturePreference : undefined,
-        reason: markEdit?.status === "blocked" ? signatureMessages[markEdit.reason]
-          : !canKeepSignaturePreference && markEdit?.status !== "preview" ? "Finish the lettering and place the layout before applying it." : undefined,
-        discard: () => { setPlacingSignature(false); setSignature(undefined); setSignatureStart(undefined); setRepositioningCamera(false); resetPlacementFeedback(); },
+        apply: candidatePlan?.status === "preview" ? applySignaturePosition : preferenceOnly ? saveSignaturePreference : undefined,
+        reason: candidatePlan?.status === "blocked" ? signatureMessages[candidatePlan.reason]
+          : !preferenceOnly && candidatePlan?.status !== "preview" ? "Select a valid position and apply the engraving before continuing." : undefined,
+        discard: () => { setPlacingSignature(false); setSignature(undefined); setSignatureStart(undefined); setSignatureCandidate(undefined);
+          setRecording(undefined); setAudioBusy(false); setRepositioningCamera(false); resetPlacementFeedback(); },
       });
     } else onPendingEdit();
   });
@@ -745,12 +774,12 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     const target = event.target;
     if (target instanceof HTMLElement && (target.isContentEditable || target.closest("textarea, input, select, [role=slider]")) &&
       !(signatureStep && event.key === "Escape")) return;
-    if (event.key === "Escape" && (surfaceEditing || signatureStep && (signature || recordingOpen || signatureManaging))) {
+    if (event.key === "Escape" && (surfaceEditing || signatureStep && (signature || signatureManaging))) {
       event.preventDefault();
       if (activeSignature && repositioningCamera) {
         setRepositioningCamera(false);
         resetPlacementFeedback();
-      } else if (signature || recordingOpen) exitSignature();
+      } else if (signature) exitSignature();
       else if (signatureManaging && !surfaceEditing) {
         setSignatureManaging(undefined);
         restoreSignatureFocus(signatureManaging);
@@ -759,7 +788,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
         document.getElementById("atelier-step-heading")?.focus({ preventScroll: true });
       }
     } else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" &&
-      mode === "configure" && !hasStoneEdit && !hasSignatureEdit && !recordingChanged && history.length) {
+      mode === "configure" && !hasStoneEdit && !hasSignatureEdit && history.length) {
       event.preventDefault();
       undoStoneChange();
     }
@@ -776,16 +805,16 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const panelTitle = mode === "review" ? "Your Design Dossier." : configuring ? stepTitles[currentStep]
     : mode === "compare" ? "Compare shapes." : "Choose your shape.";
   const fittingAvailability = !calibration ? "Try-on needs fitting calibration for this shape."
-    : surfaceEditing ? "Finish placement to return to try-on."
-      : previewFailed ? "The 3D preview is unavailable for try-on."
+    : previewFailed ? "The 3D preview is unavailable for try-on."
         : !fittingSource ? "Preparing the 3D model for try-on…" : undefined;
   const placementMessage = repositioningCamera ? "Rotate or zoom, then resume placement."
-    : activeSignature ? signatureFeedback || signatureHover?.message || "Select a spot on the ring to place the engraving." : placementFeedback;
+    : activeSignature ? signatureFeedback || signatureHover?.message || (candidatePlan?.status === "preview"
+      ? "Position selected. Apply when ready." : "Select a position on the ring.") : placementFeedback;
   const placementInvalid = !repositioningCamera &&
     (activeSignature ? signaturePlacementError || signatureHover?.invalid : activePlacementError || stoneHoverError);
   const signatureSurfaceStatus = engravingAreas.length ? "ready"
     : previewFailed || auditedFor === previewKey ? "unsupported" : loadedFor === previewKey ? "analyzing" : "model";
-  const preferenceOnly = signatureSurfaceStatus !== "ready" && canKeepSignaturePreference;
+  const preferenceOnly = signatureSurfaceStatus === "unsupported" && canKeepSignaturePreference;
   return <section className={cn(studioGrid, styles.bench)} data-pavilion-stage data-shape-capability={capability} data-design-step={currentStep}
     data-preparing-preview={preparing || undefined} aria-hidden={preparing || undefined} inert={preparing || undefined}
     aria-label="Original design workbench">
@@ -824,9 +853,12 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                 placements={visibleStones} specificationPreview={specificationPreview} placementRecords={configuration.placements} engravingPlacements={activeEngravings}
                 renderSurface={placementSurface} visibleEngravings={visibleMarks} engravingTool={activeSignature ? markTool : undefined}
                 dragPlacement={photoMode || surfaceEditing ? undefined : gemMode === "edit" && gemstoneStep && inspected && canPlace
-                  ? { id: inspected.id } : signatureStep && editedMark && markTool ? { id: editedMark.id, engraving: { ...markTool, snap } } : undefined}
+                  ? { id: inspected.id } : undefined}
                 engravingText={(layout) => signature?.layout === layout ? signature.text : originalEngravingText(configuration, layout)}
-                selectedEngravingId={signature?.moving} onEngravingCommit={commitSignature}
+                engravingRecording={(layout) => (signature?.layout === layout ? recording : localRecordings[layout])?.envelope}
+                engravingCandidate={candidatePlan?.status === "preview" ? candidatePlan.additions[0] : undefined}
+                findVisibleEngraving={findVisibleEngraving}
+                selectedEngravingId={signature?.moving} onEngravingCommit={selectSignaturePosition}
                 onEngravingSelect={signatureStep && !photoMode && !surfaceEditing ? (markId) => {
                   const mark = activeEngravings.find(({ id }) => id === markId);
                   if (mark) openSignature(mark.service, mark);
@@ -837,7 +869,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                     setSignaturePlacementError(false);
                     setSignatureFeedback("");
                   }
-                  const message = plan?.status === "preview" ? "Select this spot to place the engraving." : invalid ? signatureMessages[plan.reason] : "";
+                  const message = plan?.status === "preview" ? "Select this position to preview the engraving." : invalid ? signatureMessages[plan.reason] : "";
                   setSignatureHover((previous) => previous?.message === message && previous.invalid === invalid ? previous :
                     message ? { message, invalid } : undefined);
                 }}
@@ -875,11 +907,15 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
         {!photoMode && lensLook !== "design" && <small className={styles.fitStatus}>Preview appearance only</small>}
       </StudioPreviewToolbar>
       {surfaceEditing && <div className={styles.placementDock} role="group" aria-label="Placement controls">
-        <button type="button" className={styles.quietLink} onClick={() => {
+        <p className={styles.placementFeedback} data-placement-error={placementInvalid || undefined}>{placementMessage}</p>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+        <Button type="button" variant="customer-secondary" size="customer" onClick={() => {
           resetPlacementFeedback();
           setRepositioningCamera(!repositioningCamera);
-        }}>{repositioningCamera ? "Resume placement" : "Adjust viewing angle"}</button>
-        <p className={styles.placementFeedback} data-placement-error={placementInvalid || undefined}>{placementMessage}</p>
+        }}>{repositioningCamera ? "Resume placement" : "Adjust viewing angle"}</Button>
+        {activeSignature && !repositioningCamera && <Button type="button" variant="customer-secondary" size="customer"
+          disabled={!markTool} onClick={placeSignatureFromKeyboard}>Find a clear spot</Button>}
+        </div>
         <span role="status" className="sr-only">
           {repositioningCamera || (activeSignature ? signaturePlacementError : placementInvalid || activePlacement && placementStored && !hoverFeedback)
             ? placementMessage : ""}
@@ -893,12 +929,14 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
         {isGenerated && canAutoPlaceStone && !repositioningCamera && <button type="button" className={styles.quietLink} onClick={placeFromKeyboard}>
           {moving ? "Move to outer band" : "Place on outer band"}
         </button>}
-        </> : <label className="flex min-h-11 items-center justify-center gap-2">
-          <input type="checkbox" disabled={repositioningCamera} checked={snap} onChange={(event) => {
+        </> : <>
+        {!repositioningCamera && activeEngravings.some(({ id, side }) => id !== signature?.moving && side === signature?.side) &&
+          <label className="flex min-h-11 items-center justify-center gap-2 text-sm">
+          <input type="checkbox" className={atelierCheck} checked={snap} onChange={(event) => {
             resetPlacementFeedback();
             setSnap(event.target.checked);
           }} /> Align with nearby marks
-        </label>}
+        </label>}</>}
       </div>}
       {photoMode && (portable.engravings || portable.recessed || portable.unresolved) && <p className={styles.fitStatus}>
         {portable.engravings && portable.recessed ? "Try-on omits engravings and Flush settings. Check both in 3D View."
@@ -968,7 +1006,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
               </div>
               <p className={styles.note}>Point at the outer band to preview. Select a spot to {moving ? "move" : "place"} the stone.</p>
               <div className={styles.quietActions}>
-                <label className="flex min-h-11 items-center gap-2"><input type="checkbox" disabled={repositioningCamera} checked={snap} onChange={(event) => {
+                <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className={atelierCheck} disabled={repositioningCamera} checked={snap} onChange={(event) => {
                   resetPlacementFeedback();
                   setSnap(event.target.checked);
                 }} /> Snap</label>
@@ -1015,32 +1053,53 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
           {sizing && <OriginalRingSize key={entry.id} id={sizeFormId} value={size} preference={intentions?.["Ring size"]}
             onPendingEdit={onPendingEdit} onChoose={(value) => update((current) => ({ ...current, size: value }))} onContinue={() => chooseStep("package")} />}
           {signatureStep && <>
-            {!signature && !recordingOpen && intentions?.Engraving && <div className={styles.intent}><p>Mentioned in your idea · {intentions.Engraving}</p></div>}
+            {!signature && intentions?.Engraving && <div className={styles.intent}><p>Mentioned in your idea · {intentions.Engraving}</p></div>}
             <OriginalSignatureAtelier presentation={personalization} editor={signature} protectedMark={protectedMark}
               managing={signatureManaging} setManaging={setSignatureManaging} surfaceStatus={signatureSurfaceStatus}
-              recordingDraft={recordingDraft} onRecordingDraft={setRecordingDraft} onOpenRecording={openRecordingPlan}
+              recording={recording} onRecording={setRecording} onAudioBusy={setAudioBusy}
+              catalog={{ ...styleCatalog, status: styleCatalog.preview?.status,
+                svg: styleCatalog.preview?.status === "ready" ? styleCatalog.preview.artwork.sampleSvg : undefined }}
               textFor={(layout) => originalEngravingText(configuration, layout)}
-              placing={activeSignature} canPlace={Boolean(placementSurface && markTool)}
-              areas={engravingAreas} scale={stoneScale} canUndo={history.at(-1)?.kind === "engraving"}
-              onSaveService={canKeepSignaturePreference ? saveSignaturePreference : undefined}
-              onOpen={openSignature} onNone={() => selectSignatures([])} onEditor={(edit) => {
+              placing={activeSignature}
+              areas={engravingAreas} scale={stoneScale}
+              onOpen={openSignature} onSelect={(service) => {
                 resetPlacementFeedback();
+                if (selectSignatures([...(services ?? []), service]) === "rejected") reportRejectedSignature();
+              }} onNone={() => {
+                const outcome = selectSignatures([]);
+                if (outcome === "committed") setSignatureFeedback("Engraving layouts cleared.");
+                return outcome;
+              }} onEditor={(edit) => {
+                resetPlacementFeedback();
+                if (edit.side !== signature?.side) {
+                  setSignatureCandidate(undefined);
+                  if (activeSignature) setCommand({ action: edit.side === "outer" ? "perspective" : edit.side === "inner" ? "front" : "side" });
+                }
                 setSignature(edit);
-              }} onPlace={enterSignature}
-              onUndo={undoStoneChange} onRemoveService={removeSignatureService} onRemoveMark={removeSignatureMark} />
-            {!activeSignature && (signatureFeedback || markEdit?.status === "blocked") &&
-              <p role="status" className={signaturePlacementError || markEdit?.status === "blocked" ? styles.errorText : styles.note}>
-                {signatureFeedback || (markEdit?.status === "blocked" && signatureMessages[markEdit.reason])}
-              </p>}
-            {!signature && !recordingOpen && supportsDigitalSignature(services ?? []) && <div className="border-t border-ring-primary/12 pt-3">
-              <h3 className="font-serif text-2xl">A memory to keep.</h3>
-              <p className={styles.note}>Give your ring a story of its own.</p>
-              {keepsake && <StudioKeepsake context={keepsake} selected previewOnly services={(services ?? []).flatMap<KeepsakeEngraving>((service) => {
+              }}
+              onRemoveService={removeSignatureService} onRemoveMark={removeSignatureMark} />
+            {(signatureFeedback || candidatePlan?.status === "blocked") &&
+              <div className="flex flex-wrap items-center gap-x-2">
+                <p role="status" className={signaturePlacementError || candidatePlan?.status === "blocked" ? styles.errorText : styles.note}>
+                  {signatureFeedback || (candidatePlan?.status === "blocked" && signatureMessages[candidatePlan.reason])}
+                </p>
+                {!signature && signatureFeedback && !signaturePlacementError && history.at(-1)?.kind === "engraving" &&
+                  <button type="button" className={styles.link} onClick={undoStoneChange}>Undo engraving change</button>}
+              </div>}
+            {supportsDigitalSignature(services ?? []) && !activeSignature && <DigitalMemoryBenefit editorial variant="compact"
+              selected={Boolean(configuration.memoryPreview)} onChange={(memoryPreview) => {
+                if (update((current) => ({ ...current, memoryPreview }), configuration) === "rejected") reportRejectedSignature();
+              }}
+              after={keepsake && <StudioKeepsake context={keepsake} selected={Boolean(configuration.memoryPreview)} previewOnly services={(services ?? []).flatMap<KeepsakeEngraving>((service) => {
                 const marks = activeEngravings.filter((mark) => mark.service === service);
                 return marks.length ? marks.map((mark) => ({ id: mark.id, service, caption: signatureSides[mark.side] }))
                   : [{ id: service, service }];
-              })} />}
-            </div>}
+              })} />}>
+              <p className={styles.note}>Digital Memory &amp; WebAR · Private design preview</p>
+            </DigitalMemoryBenefit>}
+            {!signature && activeEngravings.some(({ artwork, layoutRevision }) =>
+              artwork.ref === localWaveformArtwork && !localRecordings[layoutRevision]) &&
+              <p className={styles.note}>Audio from a previous session has expired. Edit SoundWave to add it again. Your layout is saved.</p>}
           </>}
           {unresolved > 0 && <p role="status">{unresolved} saved {unresolved === 1 ? "placement needs" : "placements need"} review. The records are kept for this revision.</p>}
         </section>
@@ -1074,7 +1133,9 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                 {!!layouts.length && <ul className="grid gap-1">{layouts.map(({ mark, protected: locked }) => <li key={mark.id}>
                   <small className="block">{signatureSides[mark.side]} · {mark.requestedWidthMm
                     ? `${mark.requestedWidthMm.toFixed(1)} mm requested` : `${(mark.dimensions.width * 100).toFixed(1)}% visual width`}
-                    {" · "}{locked ? "Protected layout" : "Sample"}
+                    {" · "}{locked ? "Protected layout" : mark.artwork.ref === localWaveformArtwork
+                      ? localRecordings[mark.layoutRevision] ? "Local waveform preview" : "Audio preview unavailable"
+                      : mark.service === "TEXT" ? "Lettering preview" : "Sample"}
                   </small>
                   {mark.service === "TEXT" && mark.artwork.kind === "sample" && <small className="block whitespace-pre-line wrap-anywhere">
                     {demoFonts[mark.fontId === "sans" ? "sans" : "serif"]} · {originalEngravingText(configuration, mark.layoutRevision)}
@@ -1102,24 +1163,14 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
       </section>}
       </div>
       {footer && <div className={styles.panelFooter}>{footer(previewReady)}</div>}
-      {signatureStep && (signature || recordingOpen) ? <div className={cn(studioActionsFrame, styles.stepFooter)}>
+      {signatureStep && signature ? <div className={cn(studioActionsFrame, styles.stepFooter)}>
         <Button type="button" size="customer" variant="customer-secondary" onClick={exitSignature}>
           {protectedMark ? "Close details" : activeSignature ? "Cancel placement" : "Cancel edits"}
         </Button>
-        {recordingOpen ? <Button type="button" size="customer" variant="sculptural-studio" onClick={saveRecordingPlan}>Save recording plan</Button>
-          : preferenceOnly ? <Button type="button" size="customer" variant="sculptural-studio" onClick={saveSignaturePreference}>Save service preference</Button>
+        {preferenceOnly ? <Button type="button" size="customer" variant="sculptural-studio" onClick={saveSignaturePreference}>Save capture preference</Button>
           : signature && !protectedMark && signatureSurfaceStatus === "ready" && <Button type="button" size="customer" variant="sculptural-studio"
-          disabled={activeSignature ? repositioningCamera || !markTool || !placementSurface?.hole
-            : signature.moving ? markEdit?.status !== "preview" : !placementSurface || !markTool}
-          onClick={() => {
-            if (activeSignature) placeSignatureFromKeyboard();
-            else if (signature.moving) {
-              if (markEdit?.status === "preview") commitSignature(markEdit);
-            }
-            else enterSignature();
-          }}>{activeSignature ? "Place in a clear spot" : signature.moving
-            ? "Apply mark changes"
-            : "Place engraving"}</Button>}
+          disabled={activeSignature ? candidatePlan?.status !== "preview" || repositioningCamera : !placementSurface || !markTool}
+          onClick={activeSignature ? applySignaturePosition : enterSignature}>{activeSignature ? "Apply engraving" : "Position on ring"}</Button>}
       </div> : gemstoneStep && (gemMode === "place" || gemMode === "edit" || gemMode === "select") ?
         <div className={cn(studioActionsFrame, styles.stepFooter)}>
           <Button type="button" size="customer" variant="customer-secondary" onClick={() => {

@@ -20,12 +20,18 @@ export const surfaceEngravingSchema = surfaceAnchorBindingSchema.extend({
   layoutRevision: signatureBindingSchema,
   fontId: signatureBindingSchema.optional(),
   styleId: signatureBindingSchema.optional(),
+  fingerprintPreference: z.strictObject({
+    hand: z.enum(["left", "right"]).optional(),
+    finger: z.enum(["thumb", "index", "middle", "ring", "little"]).optional(),
+  }).optional(),
   artwork: surfaceArtworkSchema,
   dimensions: placementDimensionsSchema,
   requestedWidthMm: z.number().positive().max(50).optional(),
   previewText: z.string().max(160).optional(),
   review: z.literal("technical-review-required"),
-}).refine(({ service, previewText, artwork }) => previewText === undefined || service === "TEXT" && artwork.kind === "sample");
+}).refine(({ service, previewText, artwork, fingerprintPreference }) =>
+  (fingerprintPreference === undefined || service === "FINGERPRINT") &&
+  (previewText === undefined || service === "TEXT" && artwork.kind === "sample"));
 export type SurfaceEngraving = z.infer<typeof surfaceEngravingSchema>;
 // Transport budget for local geometry and history. Service eligibility is a separate policy.
 export const surfaceSnapshotByteLimit = 192 * 1024;

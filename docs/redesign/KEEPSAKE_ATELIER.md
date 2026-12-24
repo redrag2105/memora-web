@@ -37,3 +37,63 @@ Local `dev` and fetched `origin/dev` initially matched `a50e74c1456e32a9fe098c0b
 | DM6 | `account-order-overview.tsx`, `account-orders.ts` and the existing Orders BFF keep exact ring and card identities. Where the ring detail explicitly reports a template, Order Detail can label the card as a design to continue. The card editor still checks lock, ownership and deposit through the existing BFF. Server draft transfer is pending an authoritative association and receipt. A local draft never becomes an order draft automatically. |
 
 Device drafts expire after seven days. They are intentionally scoped to the owning account, local design and current browser. Media files stay in IndexedDB with the device draft and uploads still require the authorized owner route after deposit. Changing the thumbnail or playing the opening does not change what has been shared.
+
+## Verification
+
+- TypeScript, focused ESLint and [720 domain tests](../../coverage/keepsake-atelier/domain.log) passed. The isolated [Webpack production build](../../coverage/keepsake-atelier/production-build.log) compiled and generated all 107 pages.
+- Edge verified the template gallery, touch scroll, upload and actual-slot crop, compatible draft changes, expired-session recovery, rejected-save retry, single-signature visibility receipt, all five envelope openings and reduced motion. A controlled Original Studio account verified that Save Draft preserved the same URL, 3D canvas, ring configuration and independent visibility preferences.
+- The published Preset Studio SoundWave ring test verified that opting in leaves the editor closed and that deferring retains inclusion without any Cart, Order or Memory write. [Preset timing](../../coverage/keepsake-atelier/preset-deferred-1440.png)
+- [Desktop album](../../coverage/keepsake-atelier/order-album-1440.png) · [Crop](../../coverage/keepsake-atelier/order-crop-1440.png) · [Desktop stationery](../../coverage/keepsake-atelier/order-stationery-1440.png) · [Mobile stationery](../../coverage/keepsake-atelier/order-stationery-390.png) · [Original Studio preview](../../coverage/keepsake-atelier/studio-preview-1440.png). Responsive checks covered 1920×1080, 1440×900, 1366×768, 768×1024, 390×844 and 320×568.
+- Local Studio route recovery was checked on port 5176 after regenerating Next's development output. Edge verified the Gateway CTA, the reported deep link and the guest sign-in return destination. [Original Studio entry](../../coverage/keepsake-atelier/studio-route-recovery-1440.png)
+- Live deposit, draft transfer, recipient scan and multiple approved signatures were outside the fixture run. The published backend fields and authorized recipient routes remain the release boundary.
+
+## DM0/DM1 follow-up and Product Detail
+
+The follow-up was based on `dev` at `ae18ef143d079a365607762f81e36c99d637e74b`. The requested `mainflows/LATEST/README.md` was unavailable in the workspace. The checked-in MF01 rules and runtime decisions, [current state](../CURRENT_STATE.md), [API contract gaps](../mf01/API_CONTRACT_GAPS.md), the current account and cart BFF routes, and the sibling backend at `c781bd87` supplied the evidence available for this pass. Any unpublished revisions to the flow documents remain unverified.
+
+| Capability | Status and authority |
+| --- | --- |
+| Include Memory and WebAR on a preset ring | Backend-supported per-ring `memoryEnabled` for a catalog Fingerprint or SoundWave package. No engraving removes commercial inclusion. The timing and letter remain optional. |
+| Order Detail Memory editing | Existing production BFF supports exact card/ring/order authorization, confirmed first deposit and card edit permissions. It owns template, poster content, private media and revision validation. |
+| Preset and original pre-deposit letters | Device-only. An account-verified Studio owner scopes IndexedDB records. Preset PDP uses a UUID allocated on explicit action and kept in that product history entry. Reload and a matching sign-in return recover that identity. Independent product entries receive independent IDs. Checkout edit uses the exact authorized cart draft ID in its own namespace and checks the current revision before editing or saving. Existing Studio records retain their storage keys. |
+| Original Studio benefit | Local concept preview. The preview can show eligible individual engraving preferences without declaring a commercial entitlement. |
+| Gallery and envelopes | Backend availability governs Order Detail template selection. Older or bundled layouts absent from the catalog are labeled preview-only. The existing five layered envelopes, sealed/open comparison and opening preview reuse manifest geometry. A device save can retain the envelope. Order envelope persistence has no backend field. |
+| Engraving visibility | One shareable signature and one visibility flag are supported by the existing order contract. Separate processed FP/SW instances, independently persisted visibility, and text signatures still require backend contracts and authored layouts. |
+| Transfer from pre-deposit draft to an order | Missing. A future receipt must bind the verified owner, source draft ID, exact cart draft and exact resulting ring item/card. No association is inferred from the product ID or inclusion flag. Until a receipt exists, reopen the local draft on the originating device and use Order Detail to design the order’s Memory after deposit. |
+
+Product Detail previously exposed discovery and inclusion without an editor entry. On localhost, the default development route also opened the engraving simulation. The normal Product Detail URL now shows catalog options, and `engravingDemo=1` still opens the development preview. The same `StudioKeepsake` presents timing and opens `MemoryPosterEditor` directly from the eligible Personalization area. The Product Detail adapter preserves the current route and configuration. Memory-only edits do not change physical engraving, trigger a price lookup, create a cart item or invoke activation. The modal pauses viewer rotation and restores the opening action and scroll position.
+
+The earlier Save and leave implementation retained a mutable destination across failed saves. The editor now returns the outcome of the specific save. Only the corresponding verified success can consume the navigation intent. Failed or conflicting saves keep the current contents and surface retry feedback.
+
+### Changed files
+
+- Product Detail and checkout adapter: `app/(marketing)/collection/[id]/[productId]/page.tsx`, `product-detail-page.tsx`, `product-keepsake-entry.tsx`, `digital-memory-benefit.tsx`, `use-preset-checkout-edit.ts`.
+- Shared entry, owner verification and Studio wiring: `studio-keepsake.tsx`, `studio-memory-draft.ts`, `use-studio-owner.ts`, `public-ring-estimate.tsx`, `published-options.tsx`, `published-ring-designer.tsx`, `original-design-workspace.tsx`.
+- Shared album and order editor: `account-memory-cards.tsx`, `keepsake-atelier.tsx`, `memory-poster-editor.tsx`, `memory-poster.tsx`, `memory-editor.module.css`.
+- Existing envelope assets and score adapters: `envelope-registry.ts`, `digital-memory-motion.ts`.
+- Regression verification: `studio-memory-draft.test.mjs`, `memory-template.spec.ts`.
+
+### Follow-up verification evidence
+
+- [Domain tests](../../coverage/keepsake-atelier/dm2-domain.log) cover ring/owner/source isolation, supported packages, poster permissions and private photo writes. All 25 passed.
+- Scoped ESLint and final TypeScript passed both in the verification snapshot and on `dev`. Restarting the local development server regenerated a malformed route validator under `.next/dev`. The published Product Detail then returned HTTP 200 with the Keepsake entry.
+- The isolated [Webpack build](../../coverage/keepsake-atelier/dm2-production-build.log) compiled, passed its TypeScript stage and completed page generation. The isolated snapshot preceded the final opt-in control and layout adjustments.
+- Product Detail captures compare the original localhost entry with the revised catalog entry. [Before desktop](../../coverage/keepsake-atelier/pdp-before-1440.png) · [After desktop](../../coverage/keepsake-atelier/pdp-after-1440.png) · [Before mobile](../../coverage/keepsake-atelier/pdp-before-390.png) · [After mobile](../../coverage/keepsake-atelier/pdp-after-390.png).
+- [PDP editor desktop](../../coverage/keepsake-atelier/pdp-editor-1440.png) · [PDP editor mobile](../../coverage/keepsake-atelier/pdp-editor-390x660.png) · [Letter and envelope at short desktop height](../../coverage/keepsake-atelier/dm2-order-stationery-1280x640.png) · [Letter and envelope on mobile](../../coverage/keepsake-atelier/dm2-order-stationery-390x844.png).
+- [Final PDP and Preset Studio browser checks](../../coverage/keepsake-atelier/dm2-browser-final-scope.log) passed. [Separate reruns](../../coverage/keepsake-atelier/dm2-playwright-current.log) verified the gallery, all five envelopes, exact checkout ring revision, Buy Now with undecided timing and Add to bag after deferral. The earlier failed PDP assertion in that log was rerun after the invitation received an explicit hidden state.
+- Account, poster and cart browser responses were synthetic. The PDP server still reads live catalog availability. Catalog outages and one local server interruption affected the [initial browser run](../../coverage/keepsake-atelier/dm2-playwright.log). Live payment, order-level device-draft transfer and recipient WebAR scanning were unverified.
+
+## DM2.1 · Editor interaction
+
+The work started from `dev` at `ae18ef1` with existing uncommitted DM2 and storefront changes. Product Detail, Preset Studio and Original Studio use the existing device-draft adapter. Order Detail still uses the authorized poster endpoint and its exact template/version/content revision, with the existing single-signature receipt. The `mainflows/LATEST` copy was unavailable. Existing MF01 rules, Memory documentation and the checked-in BFF define the verified boundary.
+
+- **Save draft** stays in place. Device persistence uses the last confirmed IndexedDB revision and updates the baseline for the active template version, text, photo crops, envelope and eligible visibility preferences. Legacy drafts open at Personalize. Current drafts retain the last saved step and tab. A conflict leaves the draft open and requires reviewing the current device record before overwriting.
+- **Next** retains edits without a write. **Save & return** and **Save & leave** act only after their own successful save. Order saves continue to use the existing server readback and never write device-only envelope or resume metadata. The original entry retains focus and scroll when the device dialog closes.
+- The shared action area uses the customer Button. The gallery reuses Radix Select, the live view uses Radix Tabs with a single sliding indicator, and both engraving presentations use the shared Checkbox while keeping their separate persistence. A photo replacement is scoped to that slot. Invalid replacements retain the previous photo, and crop cancellation restores focus to the triggering action.
+- The four-step journey retains its editorial heading, current step and completed states. Directional content transitions, subtle tab movement and lighter Sealed/Open controls leave the existing manifest and GSAP opening score intact. Thin themed native scrollbars preserve touch and keyboard scrolling.
+
+Files for this checkpoint are `components/account/{studio-keepsake,memory-poster-editor,keepsake-atelier,memory-template-picker,memory-poster,account-memory-cards}.tsx`, `components/account/memory-editor.module.css`, `lib/studio-memory-draft.ts`, `lib/studio-memory-draft.test.mjs` and `tests/memory-template.spec.ts`.
+
+The backend still needs an exact pre-deposit-to-order receipt, persisted envelope fields and authorized multiple/independent FP, SW and text artworks. Original Studio preferences demonstrate expected UI behavior only. Current order editing can verify the existing single FP/SW signature and its visibility flag.
+
+The viewport follow-up removes repeated intro copy, keeps the device-storage notice, and gives the modal gallery a bounded album area with its actions in a dedicated row. Keepsake scrollbars use the champagne thumb without arrow buttons. Browser tests and new captures were skipped for this follow-up at the user's request.
