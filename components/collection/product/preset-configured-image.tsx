@@ -21,15 +21,15 @@ export function usePresetConfiguredImage(asset: PresetModel | undefined, color: 
   });
 }
 
-type Props = { name: string; model: Promise<PresetModel | undefined>; color: string; gemstones: GemstonePreview[]; catalogPhoto?: string };
+type Props = { name: string; model: Promise<PresetModel | undefined>; color: string; gemstones: GemstonePreview[]; catalogPhoto?: string; editorial?: boolean };
 
-function DetailImage({ name, model, color, gemstones, catalogPhoto }: Props) {
-  const still = usePresetConfiguredImage(use(model), color, gemstones, 180, 0, { enabled: true, idle: true });
+function DetailImage({ name, model, color, gemstones, catalogPhoto, nearby, sizes }: Props & { nearby: boolean; sizes: string }) {
+  const still = usePresetConfiguredImage(use(model), color, gemstones, 180, 0, { enabled: nearby, idle: true });
   const photo = still.url ?? catalogPhoto;
   if (!photo) return <p role="status" className={styles.mediaNotice}>{still.loading ? "Updating ring preview…" : "Ring preview unavailable."}</p>;
   const caption = still.previous ? "Previous preview" : still.url ? (gemstones.length ? "Configured preview · model-supported settings" : "Configured preview") : "Catalog detail";
   return <>
-    <Image key={photo} src={photo} alt={`${name} · ${caption}`} fill sizes="(min-width: 960px) 42vw, 100vw"
+    <Image key={photo} src={photo} alt={`${name} · ${caption}`} fill sizes={sizes}
       unoptimized={Boolean(still.url)} onError={still.url ? still.onError : undefined} className={still.url ? styles.configuredPhoto : undefined} />
     <span className={styles.modelCaption}>{caption}</span>
   </>;
@@ -38,15 +38,26 @@ function DetailImage({ name, model, color, gemstones, catalogPhoto }: Props) {
 export function PresetConfiguredDetailImage(props: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const [nearby, setNearby] = useState(false);
+  const [started, setStarted] = useState(false);
   useEffect(() => {
     if (!frame.current) return;
-    const observer = new IntersectionObserver(([entry]) => setNearby(entry.isIntersecting), { rootMargin: "240px" });
+    const observer = new IntersectionObserver(([entry]) => {
+      setNearby(entry.isIntersecting);
+      if (entry.isIntersecting) setStarted(true);
+    }, { rootMargin: "240px" });
     observer.observe(frame.current);
     return () => observer.disconnect();
   }, []);
-  const placeholder = props.catalogPhoto && <Image src={props.catalogPhoto} alt={`${props.name} · Catalog detail`}
-    fill sizes="(min-width: 960px) 42vw, 100vw" />;
+  const sizes = props.editorial
+    ? "(min-width: 1570px) 600px, (min-width: 768px) 42vw, 100vw"
+    : "(min-width: 960px) 42vw, 100vw";
+  const placeholder = props.catalogPhoto && <>
+    <Image src={props.catalogPhoto} alt={`${props.name} · Catalog detail`} fill sizes={sizes} />
+    {props.editorial && <span className={styles.modelCaption}>Catalog detail</span>}
+  </>;
   return <div className={styles.detailImage} ref={frame}>
-    {nearby ? <Suspense fallback={placeholder}><DetailImage {...props} /></Suspense> : placeholder}
+    {(props.editorial ? started : nearby)
+      ? <Suspense fallback={placeholder}><DetailImage {...props} nearby={nearby} sizes={sizes} /></Suspense>
+      : placeholder}
   </div>;
 }

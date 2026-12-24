@@ -23,6 +23,7 @@
   font-size: clamp(1.45rem, 2.3vw, 1.95rem);
 }
 .reading {
+  composes: scrollArea from "../../ui/atelier-interaction.module.css";
   display: grid;
   align-content: start;
   gap: clamp(16px, 3dvh, 30px);
@@ -63,7 +64,7 @@
 }
 .scene:not([data-dialogue-active]) [data-dialogue-send] { width: 55px; min-height: 55px; }
 .dock [data-dialogue-send]:disabled { opacity: 1; background: #e5dfd3; color: var(--pavilion-secondary); }
-.dock form > [role="status"]:empty { position: absolute; }
+.dock form > [role="status"] { min-block-size: 1lh; }
 .dock [data-dialogue-attachments] {
   grid-row: 1;
   margin-top: -30px;
@@ -179,8 +180,6 @@
     overflow: auto;
     overscroll-behavior: contain;
     padding: 8px 8px 20px;
-    scrollbar-width: thin;
-    scrollbar-color: var(--pavilion-scroll-thumb) transparent;
   }
 }
 

@@ -21,7 +21,7 @@ import { collectionFailure } from "../../../../lib/customer-collection.ts";
 import { collectionAccessFailure, readCollectionGatewayReason } from "../../../../server/account/customer-collection-access.ts";
 import { guestOrderSyncRequired, guestOrderSyncRequiredMessage } from "../../../../lib/guest-order-sync.ts";
 import { trustedGatewayHeaders } from "../../../../server/trusted-client-ip.ts";
-import { isMemoryOrderAfterDeposit } from "../../../../lib/orders/memory-design-context.ts";
+import { hasOrderRingMemory, isMemoryOrderAfterDeposit, isPendingMemoryDesignStage } from "../../../../lib/orders/memory-design-context.ts";
 import {
   readFinalQuoteAudit, readFinalQuoteWrite, reviewAccountFinalQuote, reviewFinalQuoteProductionPayment,
 } from "../../../../server/account/final-confirmation.ts";
@@ -429,15 +429,22 @@ export async function GET(request: Request) {
       if (!ring) return respond({ error: "This ring is unavailable." }, 404);
       const ringPath = `${path}/items/${ring.id}`;
       const certificatesEligible = order.fulfillmentMode === "PICKUP" && ["READY_FOR_HANDOVER", "COMPLETED"].includes(order.status);
-      const memorySelected = ring.memoryEnabled === true && (ring.personalizationPackage === "FINGERPRINT" || ring.personalizationPackage === "SOUNDWAVE");
+      const memorySelected = hasOrderRingMemory(ring);
+      const memoryAvailable = memorySelected && isMemoryOrderAfterDeposit(order.status);
       const versions = read(`${ringPath}/versions`).then((details) => readRingHistory(details, orderId, ring));
-      const details = memorySelected || certificatesEligible ? read(ringPath) : undefined;
+      const details = memoryAvailable || certificatesEligible ? read(ringPath) : undefined;
       const otherSoundwave = order.status === orderDesignPhase && ring.personalizationPackage === "SOUNDWAVE"
         ? rings.find(({ id, personalizationPackage }) => id !== ring.id && personalizationPackage === "SOUNDWAVE") : undefined;
       const [history, replacementCertificates, memoryCard, siblingReview] = await Promise.all([
         versions,
         certificatesEligible ? readSection(async () => readRingReplacementCertificates(await details, orderId, ring)) : undefined,
-        memorySelected ? details?.then((value) => readRingMemoryCard(value, orderId, ring.id)).catch(() => undefined) : undefined,
+        memoryAvailable ? details?.then(async (value) => {
+          const card = readRingMemoryCard(value, orderId, ring.id);
+          if (card?.status !== "PENDING") return card;
+          if (!isPendingMemoryDesignStage(order.status, cancellation?.status)) return;
+          const payments = readOrderPayments(await read(`${path}/payments`), orderId);
+          return hasPaidSoundwaveDeposit(payments) ? card : undefined;
+        }).catch(() => undefined) : undefined,
         otherSoundwave && readRingReviews(read, orderId, [otherSoundwave]).then(([review]) => review),
       ]);
       const unfinished = otherSoundwave && siblingReview && ["DRAFT", "READY_FOR_REVIEW", "CHANGES_REQUESTED"].includes(siblingReview.status);
@@ -454,8 +461,7 @@ export async function GET(request: Request) {
     const sourcePayload = read(`${path}/personalization-sources`);
     const issuedP2QuoteId = readIssuedP2QuoteId(payload, orderId);
     const ringReviews = order.status === orderDesignPhase || issuedP2QuoteId ? readRingReviews(read, orderId, rings) : undefined;
-    const eligibleMemoryRings = isMemoryOrderAfterDeposit(order.status) ? rings.filter(({ memoryEnabled, personalizationPackage }) =>
-      memoryEnabled && (personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE")) : [];
+    const eligibleMemoryRings = isMemoryOrderAfterDeposit(order.status) ? rings.filter(hasOrderRingMemory) : [];
     const [quotes, confirmations, payments, invoice, consents, personalizationSources, reviews, memoryCards] = await Promise.all([
       readSection(async () => readOrderQuotes(await read(`${path}/quotes`), orderId)),
       readSection(async () => readOrderConfirmations(await read(`${path}/final-confirmations`), orderId)),

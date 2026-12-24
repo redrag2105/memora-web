@@ -23,7 +23,7 @@ const configuration = z.strictObject({
   includeMemory: z.boolean(),
   includeCare: z.boolean(),
   styles: z.strictObject({ fingerprint: styleCode.optional(), soundwave: styleCode.optional() }),
-  review: z.strictObject({ version: z.literal(1), stonesUnverified: z.literal(true).optional(),
+  review: z.strictObject({ version: z.literal(1), stonesUnverified: z.literal(true).optional(), sizeUnverified: z.literal(true).optional(),
     certificates: z.array(z.int().min(0).max(99_999_999)).max(gemstoneLimit).refine((slots) => new Set(slots).size === slots.length) }).optional(),
 }).refine(({ review, stones }) => !review || review.certificates.every((slot) =>
   stones.some(({ slotNumber, certifiedGemstoneId }) => slot === slotNumber && certifiedGemstoneId)));
@@ -35,6 +35,7 @@ const draftRing = z.discriminatedUnion("kind", [
 ]);
 export const studioWorkspace = z.strictObject({
   templateId: exactId,
+  mode: z.enum(["configure", "customize"]).optional(),
   creativeBrief: atelierBriefSchema.optional(),
   creativeByRing: z.record(ringId, atelierCreativeSchema).optional(),
   editing: z.strictObject({ draftId: exactId, revision: z.iso.datetime({ offset: true }) }).optional(),
@@ -98,7 +99,7 @@ export function readStudioDraft(storage: StorageAccess, scope: StudioDraftScope,
 export function writeStudioDraft(storage: StorageAccess, scope: StudioDraftScope, workspace: StudioDraftWorkspace | undefined, now = Date.now(), keepSavedRings = false) {
   try {
     const key = studioDraftKey(scope);
-    if (!workspace || (!keepSavedRings && workspace.rings.every(({ kind }) => kind === "cart") &&
+    if (!workspace || (!keepSavedRings && workspace.rings.every(({ kind, keepsakeDesignId }) => kind === "cart" && !keepsakeDesignId) &&
         !workspace.creativeBrief && !Object.values(workspace.creativeByRing ?? {}).some(hasCreativeWork))) {
       storage.removeItem(key);
     } else {
@@ -148,8 +149,8 @@ export function initialStudioConfiguration(ring: StudioRing, seed?: CartDesignSe
     stones: studioStoneChoices(initialStudioStones(ring, seed)),
     includeMemory: seed?.memoryEnabled ?? Boolean(ring.defaultMemory && (pack ? pack !== "NONE" : ring.defaultPackage === null)),
     includeCare: seed?.carePlan ?? false, styles: {},
-    ...(review && !seed && (review.certificates.length || review.stonesUnverified) && {
-      review: { version: 1 as const, certificates: review.certificates, stonesUnverified: review.stonesUnverified },
+    ...(review && !seed && (review.certificates.length || review.stonesUnverified || review.sizeUnverified) && {
+      review: { version: 1 as const, certificates: review.certificates, stonesUnverified: review.stonesUnverified, sizeUnverified: review.sizeUnverified },
     }),
   };
 }
@@ -165,8 +166,10 @@ export function studioConfigurationKey(snapshot: StudioConfigurationSnapshot, co
 }
 
 export function studioWorkspaceKey(workspace: StudioDraftWorkspace) {
-  return JSON.stringify([workspace.editing ?? null, workspace.confirmedHandoff ?? null, workspace.creativeByRing ?? workspace.creativeBrief ?? null, workspace.active, workspace.rings.map((ring) => ring.kind === "cart"
-    ? [ring.id, ring.draftId] : [ring.id, ring.templateId, ring.step, Boolean(ring.checkCart), studioConfigurationKey(ring.configuration)])]);
+  return JSON.stringify([workspace.editing ?? null, workspace.confirmedHandoff ?? null, workspace.creativeByRing ?? workspace.creativeBrief ?? null,
+    workspace.active, workspace.mode, workspace.rings.map((ring) => ring.kind === "cart"
+      ? [ring.id, ring.draftId, ring.keepsakeDesignId] :
+        [ring.id, ring.templateId, ring.step, ring.keepsakeDesignId, Boolean(ring.checkCart), studioConfigurationKey(ring.configuration)])]);
 }
 
 export function hasStudioChanges(workspace: StudioDraftWorkspace, initialRing: StudioRing, seed?: CartDesignSeed, commerce = false,

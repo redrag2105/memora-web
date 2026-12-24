@@ -77,11 +77,21 @@ export function accountDestination(value: unknown): string | undefined {
   return destination.length <= cartDestinationLimit ? destination : undefined;
 }
 
-export function accountSignInHref(destination?: string) {
-  return accountFlowHref("/profile", destination);
+/** Browsing context is only used by the Back control. A protected return still uses `next`. */
+export function accountEntry(value: unknown): string | undefined {
+  if (value === "/" || value === "/collection" || value === "/design" || value === "/cart") return value;
+  if (typeof value !== "string") return;
+  if (/^\/collection\/(?:aurelia|rose-memory|nocturne)$/.test(value)) return value;
+  if (value.startsWith("/collection/")) return accountDestination(value);
 }
 
-export function accountFlowHref(path: string, destination: unknown) {
+export function accountSignInHref(destination?: string, entry?: string) {
+  return accountFlowHref("/profile", destination, entry);
+}
+
+export function accountFlowHref(path: string, destination: unknown, entry?: string) {
   const target = accountDestination(destination);
-  return target ? `${path}?${new URLSearchParams({ next: target })}` : path;
+  const from = accountEntry(entry);
+  const query = new URLSearchParams({ ...(target && { next: target }), ...(from && { from }) });
+  return query.size ? `${path}?${query}` : path;
 }

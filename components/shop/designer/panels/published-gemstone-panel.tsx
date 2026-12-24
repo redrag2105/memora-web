@@ -75,10 +75,13 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
     </div>}
     {selected.some(({ stone, valid }) => multiple || !valid || stone.kind === "certified") && <ul aria-label="Selected gemstones" className="divide-y divide-ring-primary/10 border-l border-ring-accent pl-3">
       {selected.filter(({ stone, valid }) => multiple || !valid || stone.kind === "certified").map(({ stone, name, valid }) => <li key={stone.slotNumber} className="flex items-center justify-between gap-2 text-xs leading-relaxed text-shop-muted">
-        <span className="min-w-0 wrap-anywhere"><strong className="font-semibold text-ring-primary">{name}</strong>{multiple && ` · Position ${stone.slotNumber}`}
-          {stone.kind === "certified" && <> · {[stone.provider, stone.certificate].filter(Boolean).join(" ")}</>}
+        <div className="min-w-0 wrap-anywhere"><strong className="font-semibold text-ring-primary">{name}</strong>{multiple && ` · Position ${stone.slotNumber}`}
+          {stone.kind === "certified" && (stone.provider || stone.certificate) && <details>
+            <summary className="min-h-11 cursor-pointer content-center font-semibold">Certificate details</summary>
+            <span className="block pb-2">{[stone.provider, stone.certificate].filter(Boolean).join(" · ")}</span>
+          </details>}
           {!valid && !unavailable && <span className="block text-red-800">Review this selection</span>}
-        </span>
+        </div>
         {!unavailable && !positions.some((slot) => slot.slotNumber === stone.slotNumber && slot.required) &&
           <button type="button" aria-label={`Remove gemstone from Position ${stone.slotNumber}`} onClick={() => onRemove(stone.slotNumber)}
             className={buttonVariants({ variant: "customer-danger-link", size: "customer", className: "px-2" })}>Remove</button>}
@@ -98,10 +101,10 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
         ? "Choose a gemstone for this required position." : "Choose a gemstone to continue."}</p>}
       {(hasStandard || !position.required || certified) && renderOptions("standard", position)}
       {selectedAtPosition && quotePrice !== undefined && <p className={productStyles.stoneFee}>Selected stone · +{formatVND(quotePrice)}</p>}
-      {hasCertified && <details open={category === "certified" || !hasStandard}
+      {hasCertified && <details open={category === "certified"}
         onToggle={(event) => onCategory(event.currentTarget.open ? "certified" : "standard")}>
-        <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Certified gemstones</summary>
-        {(category === "certified" || !hasStandard) && renderOptions("certified", position)}
+        <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{!hasStandard && position.required ? "Choose a certified gemstone" : "Certified gemstones"}</summary>
+        {category === "certified" && renderOptions("certified", position)}
       </details>}
     </>}
   </div>;

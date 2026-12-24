@@ -24,13 +24,14 @@ export function CustomerMasthead({ back }: { back?: { href: string; label: strin
   );
 }
 
-export function CustomerPageHeading({ className, description, ...title }: ComponentProps<"h1"> & {
+export function CustomerPageHeading({ className, description, descriptionClassName, ...title }: ComponentProps<"h1"> & {
   description?: ReactNode;
+  descriptionClassName?: string;
 }) {
   return (
     <div className="min-w-0">
       <h1 {...title} className={cn(customerUi.title, className)} />
-      {description && <p className="mt-3 max-w-prose text-sm leading-relaxed text-customer-muted">{description}</p>}
+      {description && <p className={cn("mt-3 max-w-prose text-sm leading-relaxed text-customer-muted", descriptionClassName)}>{description}</p>}
     </div>
   );
 }

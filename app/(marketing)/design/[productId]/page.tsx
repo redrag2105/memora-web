@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createHash } from "node:crypto";
 import { PublishedRingDesigner } from "@/components/shop/designer/published-ring-designer";
@@ -8,6 +9,8 @@ import { loadPublishedCollectionPieceMaterial, loadPublishedRing, loadStudioRing
 import { presetProductHref, presetStudioHref, presetStudioReference, readPresetStudioHandoff, requestedPresetSelection } from "@/lib/catalog/preset-studio-handoff";
 import { resolvePresetStudio } from "@/server/catalog/preset-studio";
 import { signatureDemoEnabled, signatureDemoHref, signatureDemoParam } from "@/lib/catalog/signature-demo-route";
+
+export const metadata: Metadata = { title: "Ring Studio | Memora", robots: { index: false, follow: false } };
 
 type DesignProductPageProps = {
   params: Promise<{
@@ -52,7 +55,9 @@ export default async function DesignProductPage({
       stonesUnverified: requested.review?.stones ? true : undefined, sizeUnverified: requested.review?.size ? true : undefined } : undefined };
   if (query.preset === "1" && chapter && query[signatureDemoParam] === "1" && signatureDemoEnabled(query[signatureDemoParam])) {
     return <PublishedRingDesigner initialRing={initialRing} collectionHref={signatureDemoHref(back)} backLabel="Back to product"
-      photos={photos} signatureDemo demoExitHref={back} />;
+      photos={photos} signatureDemo demoExitHref={back}
+      presetHandoff={{ scope, initialTool, intent: requested.intent, issues, carried: !issues.length &&
+        (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />;
   }
   return <CustomDesignAccess key={destination} destination={destination} returnHref={chapter ? back : undefined}>
     <PublishedRingDesigner initialRing={initialRing} collectionHref={back} backLabel={chapter ? "Back to product" : "Collection"} photos={photos}

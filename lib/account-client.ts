@@ -77,10 +77,12 @@ type SettingsAction = "profile" | "password" | "disconnect-google" | "logout-all
 
 export class AccountRequestError extends Error {
   readonly status: number;
+  readonly code?: "email_verification_required";
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: "email_verification_required") {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -98,8 +100,10 @@ async function requestAccount<T>(
   }).catch(() => { throw new Error(unavailable); });
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const failure = z.object({ error: z.string().min(1) }).safeParse(payload);
-    throw new AccountRequestError(failure.success ? failure.data.error : unavailable, response.status);
+    const failure = z.object({ error: z.string().min(1), code: z.unknown().optional() }).safeParse(payload);
+    const code = action === "login" && response.status === 401 && failure.success && failure.data.code === "email_verification_required"
+      ? "email_verification_required" : undefined;
+    throw new AccountRequestError(failure.success ? failure.data.error : unavailable, response.status, code);
   }
   const result = schema.safeParse(payload);
   if (!result.success) throw new Error(unavailable);

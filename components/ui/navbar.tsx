@@ -3,6 +3,7 @@
 import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import { NotificationInbox } from "@/components/shared/notification-inbox";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { accountSignInHref } from "@/lib/account-destination";
 import { preloadStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
@@ -137,7 +138,7 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
               iconClassName={styles.utilityIcon} />}
 
             <Link
-              href={account.href}
+              href={typeof profileInitial === "string" ? account.href : accountSignInHref(undefined, pathname)}
               aria-label={accountLabel}
               aria-current={current(account.href)}
               title={accountLabel}

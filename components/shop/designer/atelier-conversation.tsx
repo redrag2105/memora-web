@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ArrowUp, ChevronDown, Ellipsis, Gem, Heart, ImagePlus, Paintbrush, Paperclip, PencilLine, Ruler, Shapes } from "lucide-react";
+import { ArrowUp, ChevronDown, Ellipsis, Gem, Heart, ImagePlus, Paintbrush, Paperclip, PencilLine, Ruler, Shapes, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ActionMedallion } from "@/components/ui/action-medallion";
 import { cn } from "@/lib/utils";
@@ -88,6 +88,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
     mounted.current = true;
     return () => { mounted.current = false; request.current?.abort(); };
   }, []);
+  useLayoutEffect(() => { if (hidden) request.current?.abort(); }, [hidden]);
 
   useEffect(() => {
     const textarea = prompt.current;
@@ -134,23 +135,27 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
     if (next.messages.length === creative.messages.length) return;
     const controller = new AbortController();
     request.current = controller;
-    if (cinematic?.floating) beforeDialogueSend?.();
     setPhase("sending");
+    let discardReveal: (() => void) | undefined;
     try {
+      discardReveal = cinematic?.floating ? beforeDialogueSend?.() : undefined;
       await localAtelierInteraction(simulated, qa)(next.messages.at(-1)!, controller.signal);
       controller.signal.throwIfAborted();
       const current = latest.current;
       if (!mounted.current) return;
       const accepted = !current.disabled && current.creative === creative && current.onAccept(next);
       if (accepted) { setExploring(false); setFileStatus(""); }
+      else discardReveal?.();
       setPhase(accepted ? "sent" : "failed");
     } catch {
+      discardReveal?.();
       if (mounted.current) setPhase(controller.signal.aborted ? "cancelled" : "failed");
     } finally {
       request.current = null;
       if (mounted.current) requestAnimationFrame(() => {
         const field = prompt.current;
-        if (field && (!cinematic?.floating || document.activeElement === document.body || field.form?.contains(document.activeElement))) {
+        if (field && !field.closest("[hidden], [inert]") &&
+          (document.activeElement === document.body || field.form?.contains(document.activeElement))) {
           field.focus({ preventScroll: true });
         }
       });
@@ -323,14 +328,14 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
             {cinematic?.floating && referenceCount > 0 && <span aria-label={`${referenceCount} of 3 references`}>{referenceCount}/3</span>}
           </button>
           {cinematic?.floating && <span data-dialogue-keyhint aria-hidden>Enter to send</span>}
-          {phase === "sending" ? <button type="button" className={link} onClick={() => request.current?.abort()}>Cancel</button>
-            : <Button type="submit" variant="sculptural-studio" size="customer"
-              aria-label={cinematic?.floating ? phase === "failed" ? "Retry" : cinematic.label : undefined}
-              data-dialogue-send={cinematic?.floating ? "" : undefined}
-              disabled={locked || savingFile || (cinematic?.onSaveBrief ? !canSaveBrief : maxReached || !canSend)}>
-              {!cinematic?.floating && (phase === "failed" ? "Retry" : cinematic?.label ?? "Save idea")}
-              {cinematic?.floating ? <ArrowRight size={22} aria-hidden /> : !cinematic?.onSaveBrief && <ArrowUp size={16} aria-hidden />}
-            </Button>}
+          <Button type={phase === "sending" ? "button" : "submit"} variant={phase === "sending" ? "customer-secondary" : "sculptural-studio"} size="customer"
+            aria-label={cinematic?.floating ? phase === "sending" ? "Cancel sending" : phase === "failed" ? "Retry" : cinematic.label : undefined}
+            data-dialogue-send={cinematic?.floating ? "" : undefined}
+            disabled={phase !== "sending" && (locked || savingFile || (cinematic?.onSaveBrief ? !canSaveBrief : maxReached || !canSend))}
+            onClick={phase === "sending" ? () => request.current?.abort() : undefined}>
+            {cinematic?.floating ? phase === "sending" ? <X size={21} aria-hidden /> : <ArrowUp size={22} aria-hidden />
+              : phase === "sending" ? "Cancel" : phase === "failed" ? "Retry" : cinematic?.label ?? "Save idea"}
+          </Button>
         </div>
         <p id="atelier-composer-status" role="status" className="px-1 text-xs leading-relaxed text-(--luminous-muted)">
           {simulated && "Guided demo · "}

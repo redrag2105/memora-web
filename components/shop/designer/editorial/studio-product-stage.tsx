@@ -20,13 +20,14 @@ import { motionTiming, reducedMotionQuery } from "@/lib/motion";
 import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
 import { StudioPreviewCaption, StudioPreviewToolbar, studioCanvas, studioStage } from "./studio-layout";
-import { previewCanvas, previewFrame } from "../atelier-shell";
+import { previewFrame } from "../atelier-shell";
 import { calibratedFittingSource, getOnHandCalibration, supportsOnModel } from "@/components/collection/product/on-hand-calibration";
 import { warmFittingPlate } from "@/components/collection/product/on-hand-skin";
 import type { FittedPhotoMode } from "@/components/collection/product/on-hand-stage";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { cn } from "@/lib/utils";
 import styles from "../ivory-atelier.module.css";
+import workspace from "./studio-workspace.module.css";
 
 const StudioRingCanvas = dynamic(() => import("@/components/collection/public-ring-canvas").then(({ StudioRingCanvas }) => StudioRingCanvas), { ssr: false });
 const OnHandStage = dynamic(() => import("@/components/collection/product/on-hand-stage").then(({ OnHandStage }) => OnHandStage), { ssr: false });
@@ -36,7 +37,7 @@ function PreviewMessage({ children, atelier }: { children: string; atelier?: boo
   return <p role="status" className={cn("absolute inset-0 grid place-items-center px-5 text-center text-sm", atelier ? "text-(--luminous-muted)" : "text-shop-muted")}>{children}</p>;
 }
 
-export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting, pauseRotation, engravingFocus }: {
+export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting, pauseRotation, engravingFocus, engravingEditing }: {
   ringId: string;
   ring?: StudioRing;
   saved: boolean;
@@ -54,6 +55,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   fitting?: boolean;
   pauseRotation?: boolean;
   engravingFocus?: string;
+  engravingEditing?: boolean;
 }) {
   const endpoint = ring ? `/api/catalog/studio?ring=${ring.templateId}&part=model` : undefined;
   const model = useCatalogRequest(ring && needsStudioAsset(ring, Boolean(engraving)) ? endpoint : undefined);
@@ -69,9 +71,14 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const [gemstoneResult, setGemstoneResult] = useState<{ key: object; results: GemstonePreviewResult[] }>();
   const [engravingResult, setEngravingResult] = useState<{ key: object; result: EngravingPreviewResult }>();
   const [autoRotate, setAutoRotate] = useState(false);
+  const [hasRotated, setHasRotated] = useState(false);
+  const acknowledgeRotation = useCallback(() => setHasRotated(true), []);
   const [command, setCommand] = useState<StudioViewCommand>();
   const [fittedView, setFittedView] = useState<{ ringId: string; mode: FittedPhotoMode }>();
+  const [displayedView, setDisplayedView] = useState<{ ringId: string; mode: FittedPhotoMode | null }>();
   const [photoToolbar, setPhotoToolbar] = useState<HTMLDivElement | null>(null);
+  const [photoStatus, setPhotoStatus] = useState<HTMLDivElement | null>(null);
+  const onFittingDisplayed = useCallback((mode: FittedPhotoMode | null) => setDisplayedView({ ringId, mode }), [ringId]);
   const [full, setFull] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
   const frame = useRef<HTMLElement>(null);
@@ -85,19 +92,20 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const metalColor = atelier ? presetMetalPreviewColor(material ?? "") : metalPreviewColor(material ?? "");
   const fittedSource = useMemo(() => calibratedFittingSource(calibration, Boolean(fitting), modelUrl, metalColor, gemstones, gemstoneAnchorMetadata),
     [fitting, calibration, modelUrl, metalColor, gemstones, gemstoneAnchorMetadata]);
-  const photoMode = fittedSource && fittedView?.ringId === ringId ? fittedView.mode : null;
+  const photoMode = !engravingEditing && fittedSource && fittedView?.ringId === ringId ? fittedView.mode : null;
+  const visiblePhoto = photoMode && displayedView?.ringId === ringId ? displayedView.mode : null;
   const hasPortrait = Boolean(calibration && supportsOnModel(calibration));
   const inspectionEntry = engravingFocus?.split(":")[0];
   const lastInspection = useRef<string>(undefined);
   useEffect(() => {
-    if (!inspectionEntry) { lastInspection.current = undefined; return; }
+    if (!inspectionEntry || engravingEditing) { lastInspection.current = undefined; return; }
     if (!modelUrl || !engravingAnchor || lastInspection.current === inspectionEntry) return;
     const frame = requestAnimationFrame(() => {
       lastInspection.current = inspectionEntry;
       setFittedView(undefined);
     });
     return () => cancelAnimationFrame(frame);
-  }, [inspectionEntry, modelUrl, engravingAnchor]);
+  }, [inspectionEntry, modelUrl, engravingAnchor, engravingEditing]);
   const onReady = useCallback(() => setAsset({ url: modelUrl, attempt, status: "ready" }), [modelUrl, attempt]);
   const onUnavailable = useCallback(() => setAsset({ url: modelUrl, attempt, status: "failed" }), [modelUrl, attempt]);
   const gemstoneKey = useMemo(() => ({ ringId, gemstones, modelUrl, mappingVersion, gemstoneAnchorMetadata, attempt }),
@@ -112,13 +120,14 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const engravingStatus = engravingResult?.key === engravingKey ? engravingResult.result : undefined;
   const results = ready && gemstoneResult?.key === gemstoneKey ? gemstoneResult.results : [];
   const missing = results.some(({ status }) => status === "unavailable");
-  const hint = !ready ? "" : engravingStatus?.status === "shown" ? `${engravingLabel ?? "Illustrative engraving"} · Drag to rotate`
+  const rotationHint = atelier && hasRotated ? "" : "Drag to rotate";
+  const hint = !ready ? "" : engravingStatus?.status === "shown" ? [engravingLabel ?? "Illustrative engraving", rotationHint].filter(Boolean).join(" · ")
     : engravingStatus?.status === "unavailable" ? (engravingStatus.retained
     ? "Showing the previous engraving preview." : "This engraving preview is unavailable.")
       : engraving?.status === "unavailable" ? "Sample engraving could not load."
     : missing ? "Some selected gemstones cannot be shown in 3D."
       : engraving?.status === "loading" || (artwork && !engravingStatus) || (gemstones?.length && !results.length)
-        ? "Updating preview…" : "Drag to rotate";
+        ? "Updating preview…" : rotationHint;
   const debug = process.env.NODE_ENV === "development"
     ? modelFailed ? "MODEL_LOAD_FAILED"
       : results.flatMap((result) => result.status === "unavailable" ? [`${result.slotNumber}:${result.reason}`] : []).join(",") || undefined
@@ -179,21 +188,22 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   }
 
   return <figure ref={frame} id="studio-3d-preview" aria-label={`${atelier ? "Design Canvas" : "3D product stage"} for ${name}`} data-preview-diagnostics={debug}
+    data-signature-ring={atelier || undefined}
     data-preview-ready={atelier ? Boolean(ready) : undefined}
     data-engraving-diagnostic={process.env.NODE_ENV === "development" && engravingStatus?.status === "unavailable" ? engravingStatus.reason : undefined}
-    className={atelier ? cn(previewFrame, styles.lensExhibition, "flex flex-col fullscreen:h-dvh fullscreen:w-full fullscreen:rounded-none") : studioStage}>
-      {atelier && <div className="relative z-10 flex shrink-0 items-center justify-between gap-1 px-2 pt-2 sm:px-3 sm:pt-3">
-        <PreviewModeSwitcher value={photoMode ?? "3d"}
+    className={atelier ? cn(previewFrame, styles.lensExhibition, workspace.stageFigure, "flex flex-col fullscreen:h-dvh fullscreen:w-full fullscreen:rounded-none") : studioStage}>
+      {atelier && (!engravingEditing || canFullscreen) && <div className={cn(workspace.previewBar, "relative z-10 flex shrink-0 items-center justify-between gap-1 px-2 pt-2 sm:px-3 sm:pt-3")}>
+        {!engravingEditing && <PreviewModeSwitcher value={visiblePhoto ?? "3d"}
           onWarm={fittedSource ? warmFittingPlate : undefined}
           disabled={(mode) => mode !== "3d" && (!fittedSource || mode === "model" && !hasPortrait)}
           description={!fittedSource || !hasPortrait ? "atelier-fitting-state" : undefined}
-          onSelect={(mode) => setFittedView(mode === "3d" ? undefined : { ringId, mode })} />
+          onSelect={(mode) => setFittedView(mode === "3d" ? undefined : { ringId, mode })} />}
         {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(previewToolAction, "shrink-0")}
           aria-label={full ? "Exit fullscreen" : "Fullscreen"} onClick={toggleFullscreen}>
           {full ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
         </button>}
       </div>}
-    <div className={atelier ? cn(full ? "relative min-h-0 min-w-0 flex-1" : previewCanvas, styles.exhibitionStage) : studioCanvas}
+    <div className={atelier ? cn("relative min-w-0", full ? "min-h-0 flex-1" : workspace.stageCanvas, styles.exhibitionStage) : studioCanvas}
       data-signature-model-frame={atelier && !full || undefined}>
       {loading || retrying || (!modelUrl && model.loading) ? <ModelPreviewSkeleton /> : modelFailed ?
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-5 text-center">
@@ -209,7 +219,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
           fallback={<PreviewMessage atelier={atelier}>The 3D preview could not load.</PreviewMessage>}>
           <div ref={preview} data-lenis-prevent-wheel={!atelier || full ? "" : undefined} role="group"
             aria-label={`3D preview of ${name}. Use arrow keys to rotate${atelier && !full ? "." : ", or scroll or pinch to zoom."}`}
-            inert={Boolean(photoMode)} tabIndex={ready && !photoMode ? 0 : undefined}
+            inert={Boolean(visiblePhoto)} tabIndex={ready && !visiblePhoto ? 0 : undefined}
             className={cn("absolute inset-0 cursor-grab active:cursor-grabbing focus-visible:outline-offset-[-3px]", atelier && !ready && "opacity-0")}
             onKeyDown={(event) => {
               const action = keyboardOrbit[event.key as keyof typeof keyboardOrbit];
@@ -217,8 +227,9 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
               event.preventDefault();
               setCommand({ action });
             }}>
-            <StudioRingCanvas modelUrl={modelUrl} metalColor={metalColor} command={command} pageScroll={Boolean(atelier && !full)}
-              autoRotate={autoRotate && !photoMode && !pauseRotation} atelierLighting={atelier} onReady={onReady} onUnavailable={onUnavailable}
+            <StudioRingCanvas modelUrl={modelUrl} metalColor={metalColor} command={command} preserveView={atelier} pageScroll={Boolean(atelier && !full)}
+              autoRotate={autoRotate && !photoMode && !pauseRotation} atelierLighting={atelier ? "pavilion" : false}
+              onInteraction={atelier ? acknowledgeRotation : undefined} onReady={onReady} onUnavailable={onUnavailable}
               engravingFocus={!photoMode ? engravingFocus : undefined}
               gemstoneAnchorMetadata={gemstoneAnchorMetadata} gemstones={gemstones} onGemstoneStatus={onGemstoneStatus}
               artwork={artwork} engravingAnchor={engravingAnchor} engravingKind={engraving?.kind} engravingRingId={ringId} clearMissingArtwork={clearMissingArtwork}
@@ -228,12 +239,13 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
         </RingCanvasErrorBoundary>}
       {calibration && <div className="pointer-events-none absolute inset-0 z-5 [--pdp-ease:var(--luminous-ease)] [--pdp-ink:var(--luminous-ocean)]">
         <OnHandStage key={ringId} name={name} calibration={calibration} mode={photoMode} source={fittedSource}
-          fullscreen={full} studioToolbar={photoToolbar} fitNote={engraving ? "Visual fit · Engraving in 3D View" : "Visual fit preview"} />
+          fullscreen={full} onDisplayed={onFittingDisplayed} studioToolbar={photoToolbar} studioStatus={photoStatus}
+          fitNote={engraving ? "Visual fit · Engraving in 3D View" : "Visual fit preview"} />
       </div>}
     </div>
-    {atelier ? <StudioPreviewToolbar photo={Boolean(photoMode)} photoToolbar={setPhotoToolbar} ready={ready} orbiting={autoRotate}
+    {atelier ? <StudioPreviewToolbar photo={Boolean(visiblePhoto)} photoToolbar={setPhotoToolbar} photoStatus={setPhotoStatus} ready={ready} orbiting={autoRotate}
       onZoom={(action) => setCommand({ action })} onOrbit={() => setAutoRotate((value) => !value)} hint={engravingAnchor === null ? "Base ring preview" : hint}>
-      {(!fittedSource || !hasPortrait) && <p id="atelier-fitting-state" className="text-center text-xs">
+      {!engravingEditing && (!fittedSource || !hasPortrait) && <p id="atelier-fitting-state" className="text-center text-xs">
         {fittedSource ? "On Model is unavailable for this ring." : "Fitting preview unavailable for this configuration."}
         {!calibration && productHref?.startsWith("/collection/") && <> <Link href={productHref} className="underline">View product</Link></>}
       </p>}

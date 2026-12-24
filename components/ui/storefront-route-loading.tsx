@@ -7,7 +7,8 @@ import { OriginalDesignLoading } from "@/components/shop/designer/atelier-creati
 import { CartSkeleton } from "@/components/cart/cart-layout";
 import { CheckoutLoading } from "@/components/cart/checkout-loading";
 import { OrdersRouteLoading } from "@/components/account/orders/order-gallery-loading";
-import { AccountWorkspaceLoading } from "@/components/account/profile/account-workspace-loading";
+import { AuthenticationLoading } from "@/components/account/authentication-layout";
+import { accountDestination, accountEntry } from "@/lib/account-destination";
 import { CustomerRouteLoading } from "./customer-route-loading";
 import { ClaimsRouteLoading, MemoryRouteLoading } from "@/components/account/account-list-loading";
 import { StorefrontLink } from "./storefront-link";
@@ -24,10 +25,13 @@ const accountPages = new Map<string, { title: string; layout: AccountLoadingLayo
 ]);
 
 const focusedTitles = new Map([
-  ["/forgot-password", "Reset your password"],
-  ["/account/reset-password", "Choose a new password"],
-  ["/auth/error", "Sign in"],
   ["/memory/invitation", "Open a Memory invitation"],
+]);
+const authLoadingMessages = new Map([
+  ["/profile", "Checking your account…"],
+  ["/forgot-password", "Opening password recovery…"],
+  ["/account/reset-password", "Opening your reset link…"],
+  ["/auth/error", "Opening sign-in help…"],
 ]);
 
 function PlaceholderPanel({ className }: { className?: string }) {
@@ -110,7 +114,10 @@ export function StorefrontRouteLoading({ pathname, search }: { pathname: string;
   if (pathname === "/account/memory") return <MemoryRouteLoading detail={Boolean(search?.get("card"))}
     showcase={!search?.get("mode") && !search?.get("tab")} />;
   if (pathname === "/account/claims") return <ClaimsRouteLoading detail={Boolean(search?.get("claim"))} guest={search?.get("view") === "guest"} />;
-  if (pathname === "/profile") return <AccountWorkspaceLoading />;
+  const authLoading = authLoadingMessages.get(pathname);
+  if (authLoading) {
+    return <AuthenticationLoading destination={accountDestination(search?.get("next"))} entry={accountEntry(search?.get("from"))} message={authLoading} />;
+  }
   if (pathname === "/profile/guest-orders") return <CustomerRouteLoading label="Guest orders" />;
   const personalization = /^\/orders\/([0-9a-f-]{36})\/personalize$/i.exec(pathname);
   if (personalization) {

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 import { Check, Gem } from "lucide-react";
+import { Slider } from "@/components/ui/slider";
 import { artisanCapabilities, artisanCut, cutArtwork, settingArtwork, type ArtisanFinish, type ArtisanGemId, type ArtisanMaterial } from "@/lib/catalog/artisan-options";
 import type { CustomPlacement, StoneAppearance } from "@/lib/design-geometry/custom-placement";
 import { StudioOption } from "./editorial/studio-controls";
@@ -13,7 +14,6 @@ export function ArtisanMaterialLibrary({ material, trying, finish, onMaterial, o
   onMaterial: (id: ArtisanMaterial) => void; onFinish: (id: ArtisanFinish) => void;
 }) {
   return <>
-    <p className={styles.note}>Material and finish samples. Availability for this shape needs verification.</p>
     <div className={styles.materialChoices} role="group" aria-label="Material samples">
       {artisanCapabilities.materials.map(({ id, name, artwork }) =>
         <StudioOption key={id} selected={material === id} onSelect={() => onMaterial(id)}>
@@ -87,12 +87,11 @@ export function ArtisanGemSpecification({ stone, setting, onGem, onStone, onSett
   const settings = setting === "rim" ? (["prongs", "flush", "rim"] as const) : artisanCapabilities.settings;
   return <>
     <fieldset className={styles.gemField}>
-      <legend>Choose your gemstone</legend>
-      <p className={styles.note}>Illustrative samples. MEMORA checks availability during assessment.</p>
+      <legend>Choose a stone</legend>
+      <p className={styles.note}>Samples · Availability confirmed by your jeweler.</p>
       <div className={styles.gemGrid}>{artisanCapabilities.gems.map(({ id, label, artwork }) =>
         <GemstoneOptionCard key={id} label={label} artwork={artwork} selected={sample === id || (!sample && stone.label === label)} onSelect={() => onGem(id)} />)}</div>
     </fieldset>
-    <h3>Refine your stone</h3>
     <fieldset className={styles.gemField}>
       <legend>Cut</legend>
       <div className={styles.cutGrid}>{artisanCapabilities.cuts.map((cut) =>
@@ -103,15 +102,14 @@ export function ArtisanGemSpecification({ stone, setting, onGem, onStone, onSett
       <legend>Setting</legend>
       <div className={styles.gemGrid}>{settings.map((id) => <GemstoneOptionCard key={id} label={artisanSettingLabels[id]}
         artwork={settingArtwork[id]} selected={setting === id} onSelect={() => onSetting(id)} />)}</div>
-      {setting === "flush" && <p className={styles.note}>{flush ? "Recessed visual study. A jeweler verifies the seat and clearance."
-        : "This shape has no Flush preview. Keep it as a preference, or try Prong set."}</p>}
+      {setting === "flush" && <p className={styles.note}>{flush ? "Your jeweler verifies the recessed setting and clearance."
+        : "Flush placement is unavailable for this shape. Save it as a preference or choose Prong set."}</p>}
     </fieldset>
     <div className={styles.gemField}>
-      <div className={styles.sizeCaption}><label htmlFor="artisan-stone-size">Stone size</label><output htmlFor="artisan-stone-size">{value.toFixed(1)}{unit}</output></div>
-      {!readOnly && <input id="artisan-stone-size" className={styles.stoneSlider} type="range" min={minimum} max={maximum}
-        step={.1} value={value} aria-valuetext={`${value.toFixed(1)}${unit}`}
-        onChange={(event) => {
-          const next = event.currentTarget.valueAsNumber;
+      <div className={styles.sizeCaption}><span>Stone size</span><output>{value.toFixed(1)}{unit}</output></div>
+      {!readOnly && <Slider appearance="atelier" min={minimum} max={maximum}
+        step={.1} value={[value]} thumbLabel="Stone size" thumbValueText={`${value.toFixed(1)}${unit}`}
+        onValueChange={([next]) => {
           if (relative) {
             const ratio = next / 100 / dimensions.width;
             onStone({ ...stone, requestedSizeMm: undefined, dimensions: { ...dimensions, width: next / 100, length: dimensions.length * ratio, depth: dimensions.depth * ratio } });

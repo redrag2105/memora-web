@@ -41,7 +41,7 @@ export function productKeepsakeSignInHistory(template: string, destination: stri
   return currentProductKeepsakeHistory();
 }
 
-export default function ProductKeepsakeEntry({ template, selected, service, checkoutEdit, editingCheckout, onSignIn, onCheckout, onOpenChange }: {
+export default function ProductKeepsakeEntry({ template, selected, service, checkoutEdit, editingCheckout, onSignIn, onCheckout, onOpenChange, onDraftStatus }: {
   template: string;
   selected: boolean;
   service: "FINGERPRINT" | "SOUNDWAVE";
@@ -50,6 +50,7 @@ export default function ProductKeepsakeEntry({ template, selected, service, chec
   onSignIn: () => void;
   onCheckout: () => void;
   onOpenChange: (open: boolean) => void;
+  onDraftStatus?: (label?: string) => void;
 }) {
   const { owner, checking, failed, retry } = useStudioOwner(true);
   const [productDesign, setProductDesign] = useState<string>();
@@ -82,7 +83,7 @@ export default function ProductKeepsakeEntry({ template, selected, service, chec
   }
 
   return <StudioKeepsake key={draftId ?? productDesign ?? template} compact selected={selected} services={[{ id: service, service }]}
-    access={access} onOpenChange={onOpenChange} context={{
+    access={access} onOpenChange={onOpenChange} onDraftStatus={onDraftStatus} context={{
       owner: owner?.key ?? "pending",
       design: editingCheckout ? draftId : productDesign,
       source: editingCheckout ? "checkout" : "product",

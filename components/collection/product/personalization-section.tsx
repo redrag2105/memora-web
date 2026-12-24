@@ -1,27 +1,31 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
-import { Fingerprint, ShoppingBag, Type, AudioLines } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { ShoppingBag } from "lucide-react";
+import { StudioKeepsake } from "@/components/account/studio-keepsake";
+import { useStudioOwner, verifyStudioAccount } from "@/components/shop/designer/use-studio-owner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { formatVND } from "@/lib/formatters";
+import { isDigitalSignatureService } from "@/lib/catalog/mf01-configuration";
 import {
-  demoFees, demoFonts, demoMemoryEligible, demoProfiles, demoServices, demoSignatureStatus, engravingKind, newDemoChoice,
+  demoFonts, demoMemoryEligible, demoProfiles, demoServices, demoSignatureStatus, engravingKind, newDemoChoice,
   replaceDemoChoice, replaceDemoChoices, serviceNames, signatureDemoEstimate, signatureDemoIssues, zoneNames,
   type DemoChoice, type SignatureDemo,
 } from "@/lib/catalog/signature-demo";
 import { DigitalMemoryBenefit } from "./digital-memory-benefit";
 import { SignatureSampleArtwork } from "./published-engraving-slot";
 import { DemoWaveform } from "./signature-demo-audio";
-import { updateSignatureDemo, useSignatureDemo } from "./use-signature-demo";
+import { soundwavePreviewStyle } from "@/lib/soundwave-audio";
+import { signatureDemoSnapshot, updateSignatureDemo, useSignatureDemo } from "./use-signature-demo";
 import type { PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { EngravingSelect } from "./engraving-select";
+import { EngravingSelection } from "./engraving-controls";
 import { MemoryDiscoveryDrawer } from "./memory-discovery-drawer";
 import type { SignatureAtelierController, SignatureAtelierEntry } from "./use-signature-atelier";
 import styles from "./preset-product.module.css";
 
-const serviceIcons = { FINGERPRINT: Fingerprint, SOUNDWAVE: AudioLines, TEXT: Type };
 const focusLink = "min-h-11 text-left text-sm font-semibold underline decoration-ring-primary/40 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2";
 const sectionId = (ringId: string) => `signature-demo-${ringId}`;
 
@@ -33,7 +37,7 @@ function Artwork({ choice, compact, styleCode, sampleSvg, resolveStyle }: {
       ? <span className={`w-full text-center [overflow-wrap:anywhere] ${compact ? "text-base" : "text-2xl"} ${choice.font === "serif" ? "font-serif" : "font-sans"}`}>
         {choice.text || <span className="text-shop-muted">Your words</span>}
       </span> : choice.service === "SOUNDWAVE" && choice.method === "now" && choice.recording
-        ? <DemoWaveform envelope={choice.recording.envelope} />
+        ? <DemoWaveform envelope={choice.recording.envelope} style={soundwavePreviewStyle(styleCode)} />
         : <SignatureSampleArtwork service={choice.service} code={styleCode ?? (choice.service === "FINGERPRINT" ? choice.frame : undefined)}
           sampleSvg={sampleSvg} resolveStyle={resolveStyle}
           className={`max-w-full object-contain ${compact ? "h-12" : "h-20"}`} />}
@@ -60,36 +64,42 @@ function SignatureDialog({ onClose, title, description, returnFocus, children }:
   </Dialog>;
 }
 
-export function PersonalizationSection({ ringId, exitHref, heading = true, supported, fee, onOptionsChange, onMemoryOpen, initial, atelier }: {
+export function PersonalizationSection({ ringId, exitHref, heading = true, supported, fee, onOptionsChange, onMemoryOpen, onKeepsakeOpen, onMemoryDraftStatus, initial, atelier }: {
   ringId: string; exitHref?: string; heading?: boolean;
   supported: readonly PublicRingPackage[];
   fee?: (service: PublicRingPackage) => number | undefined;
   onOptionsChange?: (previous: SignatureDemo, next: SignatureDemo) => void;
   onMemoryOpen?: (open: boolean) => void;
+  onKeepsakeOpen?: (open: boolean) => void;
+  onMemoryDraftStatus?: (label?: string) => void;
   initial?: SignatureDemo;
   atelier: SignatureAtelierController;
 }) {
   const state = useSignatureDemo(ringId, initial);
-  const id = useId();
+  const { owner, checking, failed, retry } = useStudioOwner(true);
   const [dialog, setDialog] = useState<"review" | "clear">();
   const [trigger, setTrigger] = useState<HTMLElement>();
   const issues = signatureDemoIssues(state);
   const choices = demoServices.flatMap((service) => state.choices.find((choice) => choice.service === service) ?? []);
   function update(edit: (current: SignatureDemo) => SignatureDemo) {
-    const next = edit(state);
-    onOptionsChange?.(state, next);
+    const current = signatureDemoSnapshot(ringId, initial);
+    const next = edit(current);
+    onOptionsChange?.(current, next);
     updateSignatureDemo(ringId, () => next);
   }
   const close = () => setDialog(undefined);
   function open(value: typeof dialog, element: HTMLElement) { setTrigger(element); setDialog(value); }
-  function getEntry(service: DemoChoice["service"], snapshot = state): SignatureAtelierEntry | undefined {
+  function chooseNoEngraving() {
+    update((current) => ({ ...replaceDemoChoices(current, []), noEngravingSelected: true }));
+  }
+  function getEntry(service: DemoChoice["service"], snapshot = signatureDemoSnapshot(ringId, initial)): SignatureAtelierEntry | undefined {
     const choice = snapshot.choices.find((value) => value.service === service);
     if (!choice) return undefined;
     const kind = engravingKind(choice.service);
     return {
-      choice, style: kind ? snapshot.styles?.[kind] : undefined, demo: snapshot, getEntry: (next) => getEntry(next, snapshot),
-      commit: (draft, style) => update(() => {
-        const current = snapshot;
+      choice, style: kind ? snapshot.styles?.[kind] : undefined, demo: snapshot, getEntry,
+      commit: (draft, style) => update((current) => {
+        if (!current.choices.some(({ service }) => service === draft.service)) return current;
         const next = replaceDemoChoice(current, draft);
         return kind ? { ...next, focus: kind, styles: style ? { ...next.styles, [kind]: style } : next.styles } : next;
       }),
@@ -102,57 +112,44 @@ export function PersonalizationSection({ ringId, exitHref, heading = true, suppo
 
   return <div id={sectionId(ringId)} tabIndex={-1} className={`${styles.controlTokens} grid min-w-0 scroll-mt-28 gap-3 rounded-sm focus-visible:outline-2 focus-visible:outline-ring-primary`}>
     <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3">
-      {heading && <h2 className={styles.groupTitle}>Personalization</h2>}
+      {heading && <h2 className={styles.groupTitle}>Make it personal.</h2>}
       <p className="text-xs text-shop-muted">Text and combinations · Demo</p>
     </div>
-    <fieldset className={styles.packageOptions}>
-      <legend className="sr-only">Engraving services</legend>
-      <button type="button" aria-pressed={!choices.length} className={styles.noEngraving}
-        onClick={(event) => { if (choices.length) open("clear", event.currentTarget); }}>
-        <span className={styles.noneIndicator} aria-hidden />
-        <span className={styles.packageName}><strong>No engraving</strong><span className={styles.packageFee}>Included</span></span>
-      </button>
-      {demoServices.map((service) => {
-        const Icon = serviceIcons[service];
-        const checked = choices.some((choice) => choice.service === service);
+    <EngravingSelection compact={heading} options={[{ service: "NONE", selected: !choices.length && Boolean(state.noEngravingSelected), description: "Keep the ring unengraved" },
+      ...demoServices.map((service) => {
+        const choice = choices.find((option) => option.service === service);
         const published = service !== "TEXT" && supported.includes(service);
         const price = published ? fee?.(service) : undefined;
-        return <label key={service}>
-          <input type="checkbox" checked={checked} aria-label={serviceNames[service]} aria-describedby={issues[service] ? `${id}-${service}` : undefined}
-            onChange={(event) => {
-              const selected = event.target.checked;
-              const next = replaceDemoChoices(state, selected ? [...state.choices, newDemoChoice(service)]
-                : state.choices.filter((choice) => choice.service !== service));
-              update(() => next);
-              if (selected && service === "TEXT") {
-                const entry = getEntry(service, next);
-                if (entry) atelier.open(entry, event.currentTarget);
-              }
-            }} />
-          <Icon size={19} strokeWidth={1.5} aria-hidden />
-          <span className={styles.packageName}>
-            <strong>{serviceNames[service]}</strong>
-            <span className={styles.packageFee}>{!published ? `Demo · +${formatVND(demoFees[service])}`
-              : price === undefined ? "Priced in estimate" : price === 0 ? "Included" : `+${formatVND(price)}`}</span>
-          </span>
-        </label>;
-      })}
-    </fieldset>
-    {choices.length > 0 && <ul className="divide-y divide-ring-primary/12">
-      {choices.map((choice) => <li key={choice.service} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
-        <div className="min-w-0 py-2">
-          <strong className="block text-sm font-semibold">{serviceNames[choice.service]}</strong>
-          <p className="text-xs leading-relaxed text-shop-muted">{choice.prepared ? demoSignatureStatus(choice) :
-            choice.service === "FINGERPRINT" ? "In-store capture after deposit" :
-              choice.service === "SOUNDWAVE" ? "Recording after deposit" : "Choose text and font"}</p>
-        </div>
-          <button type="button" className={focusLink} aria-label={`${choice.prepared ? "Edit" : "Set up"} ${serviceNames[choice.service]}`}
-            onClick={(event) => openEditor(choice.service, event.currentTarget)}>{choice.prepared ? "Edit" : "Set up"}</button>
-        {issues[choice.service] && <p className="col-span-full text-sm text-customer-error" role="status" id={`${id}-${choice.service}`}>{issues[choice.service]}</p>}
-      </li>)}
-    </ul>}
-    {demoMemoryEligible(choices) && <DigitalMemoryBenefit variant="compact" selected={state.memory}
-      onChange={(memory) => update((current) => ({ ...current, memory }))}>
+        return { service, selected: Boolean(choice), invalid: Boolean(issues[service]),
+          description: issues[service] ?? (choice ? demoSignatureStatus(choice)
+            : published && price !== undefined ? `Catalog option · ${formatVND(price)}` : "Design preview"),
+          action: choice ? { label: choice.prepared ? "Edit" : "Set up",
+            run: (trigger: HTMLButtonElement) => openEditor(service, trigger) } : undefined };
+      })]} onSelect={(service, selected, control) => {
+        if (service === "NONE") {
+          if (!selected) return;
+          if (choices.some((choice) => choice.prepared)) {
+            open("clear", control);
+          } else chooseNoEngraving();
+          return;
+        }
+        update((current) => replaceDemoChoices(current, selected
+          ? [...current.choices, current.retainedChoices?.[service] ?? newDemoChoice(service)] : current.choices.filter((choice) => choice.service !== service)));
+      }} />
+    {demoMemoryEligible(choices) && <DigitalMemoryBenefit variant="compact" editorial selected={state.memory}
+      onChange={(memory) => update((current) => ({ ...current, memory }))}
+      after={<StudioKeepsake previewOnly compact selected={state.memory}
+        onOpenChange={onKeepsakeOpen} onDraftStatus={onMemoryDraftStatus}
+        access={checking ? { message: "Checking your account…" } : failed ? { message: "Verify your account to save a device draft.", request: retry }
+          : !owner?.accountId ? { message: "Sign in to save a device draft." } : undefined}
+        context={{ owner: owner?.key ?? "pending", design: ringId, source: "product",
+          verify: owner?.accountId ? (signal) => verifyStudioAccount(owner, signal) : undefined,
+          ensureDesign: async (signal) => {
+          if (!owner?.accountId) return;
+          await verifyStudioAccount(owner, signal);
+          return ringId;
+        } }}
+        services={choices.map(({ service }) => service).filter(isDigitalSignatureService).map((service) => ({ id: service, service }))} />}>
       <MemoryDiscoveryDrawer onOpenChange={(open) => onMemoryOpen?.(open)} />
     </DigitalMemoryBenefit>}
     <div className="flex flex-wrap items-center justify-between gap-x-3">
@@ -163,7 +160,7 @@ export function PersonalizationSection({ ringId, exitHref, heading = true, suppo
     </div>
     {dialog === "review" && <SignatureDialog title="Review engraving details" returnFocus={trigger} onClose={close}
       description="The 3D view shows one official sample on supported models. Demo zones and personal previews are illustrative.">
-      {choices.length === 0 ? <p>No engraving selected.</p> : <ul className="divide-y divide-ring-primary/12">
+      {choices.length === 0 ? <p>{state.noEngravingSelected ? "No engraving" : "Engraving selection pending."}</p> : <ul className="divide-y divide-ring-primary/12">
         {choices.map((choice) => {
           const kind = engravingKind(choice.service);
           const code = kind ? state.styles?.[kind] : undefined;
@@ -189,11 +186,11 @@ export function PersonalizationSection({ ringId, exitHref, heading = true, suppo
         onChange={(profile) => update((current) => ({ ...current, profile }))} />
       <DialogClose asChild><Button type="button" size="customer" variant="customer-secondary" className="justify-self-end">Done</Button></DialogClose>
     </SignatureDialog>}
-    {dialog === "clear" && <SignatureDialog title="Choose No engraving?" description="This clears the selected services and their previews from this demo ring."
+    {dialog === "clear" && <SignatureDialog title="Choose No engraving?" description="This removes engraving from the ring. Your prepared previews stay available in this tab if you select those services again."
       returnFocus={trigger} onClose={close}>
       <div className="flex flex-wrap justify-end gap-2">
         <DialogClose asChild><Button type="button" size="customer" variant="customer-secondary">Cancel</Button></DialogClose>
-        <Button type="button" size="customer" variant="customer-primary" onClick={() => { update((current) => replaceDemoChoices(current, [])); close(); }}>Clear engravings</Button>
+        <Button type="button" size="customer" variant="customer-primary" onClick={() => { chooseNoEngraving(); close(); }}>Clear engravings</Button>
       </div>
     </SignatureDialog>}
   </div>;
@@ -211,7 +208,8 @@ export function SignatureDemoPurchase({ ringId, actionClassName, buyClassName, b
   function proceed(mode: "buy" | "bag", element: HTMLElement) {
     if (beforePurchase && !beforePurchase()) return;
     if (!configurationReady || !ready) {
-      setPrompt(configurationReady ? "Finish the engraving setup to continue." : "Review the ring configuration to continue.");
+      setPrompt(!configurationReady ? "Review the ring configuration to continue." : !state.choices.length
+        ? "Choose an engraving or select No engraving." : "Finish the engraving setup to continue.");
       onReview?.();
       if (configurationReady) requestAnimationFrame(() => document.getElementById(sectionId(ringId))?.focus());
       return;

@@ -22,6 +22,10 @@
 .toaster[data-sonner-toaster][data-y-position="top"] { top: calc(var(--toast-inset) + max(env(safe-area-inset-top), var(--toast-header-offset))); }
 .toaster[data-sonner-toaster][data-y-position="bottom"] { bottom: calc(var(--toast-inset) + max(var(--toast-bottom-offset), var(--cart-dock-reserve, 0px))); }
 .toaster[data-sonner-toaster][data-x-position="right"] { right: max(var(--toast-inset), env(safe-area-inset-right)); }
+.toaster.studioLane[data-sonner-toaster] {
+  left: max(var(--toast-inset), env(safe-area-inset-left));
+  width: min(16vw, 15.5rem);
+}
 
 .toaster :global([data-sonner-toast][data-styled="true"]) {
   --normal-bg: var(--color-customer-surface);

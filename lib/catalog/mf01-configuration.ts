@@ -213,8 +213,14 @@ export function engravingSourceReadiness(selection: unknown, revision: string, c
   return { readyForReview, sourcesComplete: readyForReview && !pendingAfterDeposit.length, pendingAfterDeposit };
 }
 
+export type DigitalSignatureService = Extract<EngravingService, "FINGERPRINT" | "SOUNDWAVE">;
+
+export function isDigitalSignatureService(service: unknown): service is DigitalSignatureService {
+  return service === "FINGERPRINT" || service === "SOUNDWAVE";
+}
+
 export function supportsDigitalSignature(services: readonly EngravingService[]) {
-  return services.some((service) => service === "FINGERPRINT" || service === "SOUNDWAVE");
+  return services.some(isDigitalSignatureService);
 }
 
 export function validateTargetConfiguration(ring: RingConfiguration, approved?: ApprovedRingCapability) {

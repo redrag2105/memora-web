@@ -12,6 +12,9 @@ import { motionTiming, reducedMotionQuery } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { PublicRingStudioStep } from "@/components/collection/public-ring-estimate";
 import { studioSelection } from "./studio-controls";
+import { useStudioContentReveal } from "./use-studio-content-reveal";
+import workspace from "./studio-workspace.module.css";
+import { useStudioPanelScroll } from "./use-studio-panel-scroll";
 
 export const studioSteps = [
   { id: "material", label: "Material", guide: "Choose the metal for your ring." },
@@ -26,7 +29,23 @@ export const studioWorkspace = "bg-[radial-gradient(ellipse_at_43%_34%,var(--col
 export const studioViewport = "min-h-dvh min-[768px]:[@media(min-height:560px)]:h-dvh";
 export const studioStage = "m-0 flex min-h-0 min-w-0 scroll-mt-3 flex-col";
 export const studioCanvas = "relative h-[clamp(10.5rem,27dvh,23rem)] min-h-0 min-w-0 min-[768px]:[@media(min-height:560px)]:h-auto min-[768px]:[@media(min-height:560px)]:flex-1";
-export const studioActionsFrame = "sticky bottom-0 z-10 shrink-0 border-t border-ring-primary/15 bg-ring-background px-5 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-7 min-[768px]:[@media(min-height:560px)]:static min-[768px]:[@media(min-height:560px)]:bg-transparent xl:px-9";
+
+export function StudioPanelRegion({ scrollScope, stepKey, scrollRevision, restoring, children, editor, editing, actions }: {
+  scrollScope?: string; stepKey: string; scrollRevision?: string; restoring: boolean; children: ReactNode;
+  editor: ReactNode; editing: boolean; actions: ReactNode;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  useStudioContentReveal(content, stepKey, !restoring && !editing);
+  useStudioPanelScroll(body, scrollScope, `${stepKey}:${scrollRevision ?? ""}`, !editing && !restoring);
+
+  return <div className={cn(workspace.panel, workspace.ivoryPanel)} data-editing={editing || undefined}>
+    <div ref={body} className={workspace.panelBody} inert={editing} data-lenis-prevent tabIndex={0}
+      role="region" aria-label="Studio settings"><div ref={content} className={workspace.panelContent}>{children}</div></div>
+    <div className={workspace.editor}>{editor}</div>
+    <div className={workspace.panelActions} inert={editing}>{actions}</div>
+  </div>;
+}
 const headerLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "shrink-0 gap-1.5 px-2.5 text-[13px] no-underline sm:px-3 sm:text-sm" });
 const addRing = buttonVariants({ variant: "customer-secondary", size: "customer", className: "shrink-0 px-2.5" });
 const ringOptions = buttonVariants({ variant: "customer-icon", size: "customer-icon" });
@@ -37,23 +56,24 @@ const viewControls = [
 ] as const;
 const viewControlClass = buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "border-customer-border/45 bg-customer-surface/65" });
 
-export function StudioPreviewToolbar({ photo, photoToolbar, ready, onZoom, orbiting, onOrbit, hint, controls, children }: {
-  photo: boolean; photoToolbar: Ref<HTMLDivElement>; ready: boolean; onZoom: (action: ZoomAction) => void;
+export function StudioPreviewToolbar({ photo, photoToolbar, photoStatus, ready, onZoom, orbiting, onOrbit, hint, controls, children }: {
+  photo: boolean; photoToolbar: Ref<HTMLDivElement>; photoStatus?: Ref<HTMLDivElement>; ready: boolean; onZoom: (action: ZoomAction) => void;
   orbiting?: boolean; onOrbit?: () => void; hint?: string; controls?: ReactNode; children?: ReactNode;
 }) {
-  return <figcaption data-studio-preview-toolbar
-    className="grid min-h-[7.75rem] shrink-0 content-center justify-items-center gap-1 px-1 text-(--luminous-ocean) min-[540px]:min-h-[5.25rem]">
+  return <div data-studio-preview-toolbar role="group" aria-label="Viewer controls"
+    className="grid min-h-[5.5rem] min-w-0 shrink-0 content-start justify-items-center gap-1 px-2 py-2 text-(--luminous-ocean)">
     <div ref={photoToolbar} hidden={!photo} className="w-full" />
     {!photo && <>
-      <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className={workspace.viewerTools}>
         <PreviewZoomControls onAction={onZoom} disabled={!ready} label="3D view controls" />
         {onOrbit && <PreviewOrbitButton active={Boolean(orbiting)} disabled={!ready} onClick={onOrbit} />}
         {controls}
       </div>
       {hint && <p role="status" className="max-w-full text-center text-xs">{hint}</p>}
     </>}
+    {photoStatus && <div ref={photoStatus} className="w-full text-center empty:hidden" />}
     {children}
-  </figcaption>;
+  </div>;
 }
 
 export function StudioPreviewCaption({ title, children, ready, autoRotate = false, onView, onOrbit, sectionHeading, atelier, hideControls, className, controlsClassName, controlsDescription }: {

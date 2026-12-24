@@ -1,13 +1,15 @@
 "use client";
 
 import { Maximize2, Minimize2, Minus, Plus, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useRenderedRingImage } from "@/components/cart/use-rendered-ring-image";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { Slider } from "@/components/ui/slider";
 import { PreviewZoomControls, previewToolAction, type ZoomAction } from "@/components/ui/preview-tools";
 import type { DesignThumbnailScene } from "@/lib/catalog/design-thumbnail-scene";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { motionTiming } from "@/lib/motion";
 import { photoCalibration, photoPlate, type FittedPhotoView, type OnHandCalibration, type PortraitModel } from "./on-hand-calibration";
 import { loadOnHandPlate, paintSkinTone } from "./on-hand-skin";
 import styles from "./on-hand-stage.module.css";
@@ -87,12 +89,13 @@ function PhotoScene({ name, view, calibration, source, requestKey, shown, outgoi
   </div>;
 }
 
-export function OnHandStage({ name, calibration, mode, source, fullscreen, onFullscreen, onDisplayed, fitNote, studioToolbar }: {
+export function OnHandStage({ name, calibration, mode, source, fullscreen, onFullscreen, onDisplayed, fitNote, studioToolbar, studioStatus }: {
   name: string; calibration: OnHandCalibration; mode: FittedPhotoMode | null;
   source?: Source; fullscreen: boolean; onFullscreen?: () => void;
   onDisplayed?: (mode: FittedPhotoMode | null) => void;
   fitNote?: string;
   studioToolbar?: HTMLElement | null;
+  studioStatus?: HTMLElement | null;
 }) {
   const studio = studioToolbar !== undefined;
   const [model, setModel] = useState<PortraitModel>("female");
@@ -112,6 +115,7 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
   const requestedPhase = requested && statuses[requested.key];
   const shown = Boolean(mode && current && source);
   const label = mode === "model" ? "On Model" : "On Hand";
+  const visibleLabel = current?.view === "hand" ? "On Hand" : "On Model";
   const toneLabel = toneValue === 0 ? "Lightest" : toneValue < 35 ? "Light" : toneValue < 65 ? "Medium" : toneValue < 100 ? "Deep" : "Deepest";
 
   const register = useCallback((key: string, paint?: Paint) => {
@@ -128,16 +132,17 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
     });
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!requested || requestedPhase !== "ready") return;
     const next = requestAnimationFrame(() => setFrame((old) => old.current?.key === requested.key ? old : { current: requested, outgoing: old.current }));
     return () => cancelAnimationFrame(next);
   }, [requested, requestedPhase]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (mode && !outgoing) return;
-    const end = window.setTimeout(() => setFrame((old) => mode ? { current: old.current } : {}), prefersReducedMotion() ? 0 : mode ? 260 : 340);
+    const end = window.setTimeout(() => setFrame((old) => mode ? { current: old.current } : {}),
+      prefersReducedMotion() ? 0 : studio ? motionTiming.normal : mode ? 260 : 340);
     return () => window.clearTimeout(end);
-  }, [outgoing, mode]);
+  }, [outgoing, mode, studio]);
   useEffect(() => onDisplayed?.(shown ? current?.view === "hand" ? "hand" : "model" : null), [current, onDisplayed, shown]);
   useEffect(() => () => { if (paintFrame.current !== null) cancelAnimationFrame(paintFrame.current); }, []);
 
@@ -156,14 +161,15 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
     if (scene) scenes.set(scene.key, scene);
   }
   const failed = requestedPhase === "failed" || !source;
-  const status = failed ? shown ? "Showing the previous preview." : `${label} is unavailable for this configuration.`
+  const status = failed ? shown ? `${label} could not load. Showing the previous preview.` : `${label} could not load. Showing 3D View.`
     : current?.key !== requested?.key ? `Preparing ${label} preview…` : fitNote ?? "Visual fit preview";
   const retry = () => {
     if (view) setAttempts((old) => ({ ...old, [view]: (old[view] ?? 0) + 1 }));
   };
   const changeZoom = (action: ZoomAction) => setZoom((old) => action === "reset" ? 0
     : Math.max(0, Math.min(zoomStops.length - 1, old + (action === "in" ? 1 : -1))));
-  const portraitControls = mode === "model" && <div className={studio ? styles.studioModel : styles.modelSwitch}
+  const modelControls = studio ? shown && current?.view !== "hand" : mode === "model";
+  const portraitControls = modelControls && <div className={studio ? styles.studioModel : styles.modelSwitch}
     role="group" aria-label="Portrait model" data-model={model}>
     {models.map((option) => <button key={option} type="button" aria-pressed={model === option} onClick={() => setModel(option)}>
       {option === "female" ? "Female" : "Male"}
@@ -176,7 +182,7 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
   </button>;
   return <>
     <div className={styles.layer} data-shown={shown} data-studio-fitting={studio || undefined} data-portrait={Boolean(current && current.view !== "hand")}
-      inert={!shown} role="group" aria-label={`${label} preview`} aria-hidden={!shown || undefined}>
+      inert={!shown} role="group" aria-label={`${studio && shown ? visibleLabel : label} preview`} aria-hidden={!shown || undefined}>
       <div className={styles.photoRoom}>
         {Array.from(scenes.values()).map((scene) => <PhotoScene key={scene.key} name={name} view={scene.view} source={scene.source} requestKey={scene.key}
           shown={scene.key === current?.key} outgoing={scene.key === outgoing?.key} calibration={photoCalibration(calibration, scene.view)}
@@ -203,26 +209,26 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
     {!studio && mode && !shown && <div className={styles.fallback} role="status">{status}
       {requestedPhase === "failed" && source && <button type="button" onClick={retry}>Retry</button>}
     </div>}
-    {mode && studioToolbar && createPortal(<div className={styles.studioTools} data-fitting-toolbar>
+    {shown && studioToolbar && createPortal(<div className={styles.studioTools} data-fitting-toolbar>
       {portraitControls}
       <Popover>
         <PopoverTrigger asChild><button type="button" className={previewToolAction}>
           <span className={styles.swatch} data-tone={toneLabel} aria-hidden /> Skin tone
         </button></PopoverTrigger>
-        <PopoverContent align="center" side="top" sideOffset={9} collisionPadding={12} aria-label="Skin tone"
+        <PopoverContent align="center" side="top" sideOffset={9} collisionPadding={12} motion="slide" aria-label="Skin tone"
           portalContainer={fullscreen ? studioToolbar.closest("figure") : undefined} className={styles.tonePopover}>
           <div className={styles.toneHeader}><PopoverTitle>Skin tone</PopoverTitle><span className={styles.swatch} data-tone={toneLabel} aria-hidden /></div>
-          <input aria-label="Skin tone" aria-valuetext={toneLabel} type="range" min={0} max={100} value={toneValue}
-            onChange={(event) => changeTone(event.target.valueAsNumber)} />
+          <Slider appearance="atelier" thumbLabel="Skin tone" thumbValueText={toneLabel} min={0} max={100}
+            value={[toneValue]} onValueChange={([tone]) => changeTone(tone)} />
           <div className={styles.toneLabels} aria-hidden><span>Lighter</span><span>Deeper</span></div>
           <button type="button" className={previewToolAction} onClick={() => changeTone(50)}>Reset skin tone</button>
         </PopoverContent>
       </Popover>
-      <PreviewZoomControls label={`${label} zoom`} suffix={mode === "model" ? "on model" : "on hand"}
+      <PreviewZoomControls label={modelControls ? "On Model zoom" : "On Hand zoom"} suffix={modelControls ? "on model" : "on hand"}
         onAction={changeZoom} disabled={!shown} canZoomIn={zoom < zoomStops.length - 1} canZoomOut={zoom > 0} />
       {fullscreenControl}
-      <p className={styles.studioFitNote} role="status">{status}
-        {requestedPhase === "failed" && <button type="button" onClick={retry}>Retry</button>}</p>
     </div>, studioToolbar)}
+    {mode && studioStatus && createPortal(<p className={styles.studioFitNote} role="status">{status}
+      {requestedPhase === "failed" && <button type="button" onClick={retry}>Retry</button>}</p>, studioStatus)}
   </>;
 }

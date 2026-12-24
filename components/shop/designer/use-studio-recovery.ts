@@ -21,7 +21,7 @@ export function useStudioRecovery({ owner, workspace, dirty, writing, handoff }:
   const [storageConflict, setStorageConflict] = useState(false);
   const [hasLocal, setHasLocal] = useState(false);
   const departing = useRef(false);
-  const observed = useRef<{ key: string; raw: string | null }>(null);
+  const observed = useRef<{ key: string; raw: string | null; savedKey?: string }>(null);
   const key = studioWorkspaceKey(workspace);
 
   useEffect(() => {
@@ -39,6 +39,7 @@ export function useStudioRecovery({ owner, workspace, dirty, writing, handoff }:
         setRecovery(previous ? { state: "ready", record: previous, previous: true }
           : { ...result, unusable: raw !== null && result.state === "ready" && !("record" in result) });
         setHasLocal(Boolean("record" in result && result.record));
+        setPreserved(undefined);
       } catch { setRecovery({ state: "unavailable" }); }
     });
     return () => { cancelled = true; };
@@ -53,14 +54,21 @@ export function useStudioRecovery({ owner, workspace, dirty, writing, handoff }:
           setStorageConflict(true);
           return false;
         }
+        const savedKey = snapshot && studioWorkspaceKey(snapshot);
+        if (savedKey && savedKey === observed.current.savedKey) return true;
         success = writeStudioDraft(localStorage, scope, snapshot, Date.now(), keepSavedRings);
-        if (success) observed.current = { key: storageKey, raw: localStorage.getItem(storageKey) };
+        if (success) {
+          const raw = localStorage.getItem(storageKey);
+          observed.current = { key: storageKey, raw, savedKey: raw === null ? undefined : savedKey };
+          success = !snapshot || observed.current.raw !== null || !keepSavedRings &&
+            snapshot.rings.every(({ kind, keepsakeDesignId }) => kind === "cart" && !keepsakeDesignId);
+        }
       }
     } catch { /* storage unavailable */ }
     setStorageFailed(!success);
     if (success) {
-      setPreserved(snapshot ? studioWorkspaceKey(snapshot) : undefined);
-      setHasLocal(Boolean(snapshot?.rings.some(({ kind }) => kind === "design")));
+      setPreserved(observed.current?.savedKey);
+      setHasLocal(Boolean(observed.current?.raw));
     }
     return success;
   }, [scope]);

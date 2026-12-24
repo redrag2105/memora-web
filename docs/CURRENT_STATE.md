@@ -1,5 +1,85 @@
 # Memora web handoff
 
+## Studio · Living Pavilion backdrop
+
+Restored the existing curtain and stone plinth photographs in the current Studio shell. Desktop crops use the center of the preview column and the plinth in the source image. Phones use the portrait photograph. Visual alignment is pending browser review.
+
+The Original Studio desktop ruler fades its ivory veil within the scrollable content to soften all four edges against the curtain. Its bronze active tick uses a single soft shadow.
+
+## F4 · Studio interaction consistency
+
+The shared header omits successful autosave labels. Explicit saves acknowledge successful writes through the existing toast ID. Original and preset use one panel reveal, independent of the viewer, with reduced-motion cancellation. Scrollbar styling is local to scrollable controls and panels. The existing inscription, fitting, quotation and purchase gates remain in place.
+
+Source review only. See [owner checks](redesign/QA_REPORT.md#f4-studio-owner-checks). No production or backend acceptance is implied.
+
+## F3 · Setting panels and personalization
+
+Studio uses the shared illustrated engraving selector. Original supports independent services and confirms removal of active layouts. Published choices still follow the available packages. The Studio Memory footer delegates to the existing device draft editor. Only Fingerprint and SoundWave qualify. A custom draft is not a quotation or a deposit.
+
+Owner checks pending: multi-service setup, protected layout removal, cancel and undo, saved versus deferred letters, preset ring switching, and short viewport footer access. Source edits only. No automated checks, browser runs or captures.
+
+## F2 · Studio product presentation
+
+Original and preset Atelier previews use the pavilion light rig and shared zoom/orbit controls. Neutral fit targets 72% width or 84% height, whichever limits the projected sphere. Static meshes use visible vertex distances from the orbit pivot. Dynamic meshes retain the box fallback. Finish selection still takes precedence. No changes to GLB files, physical specifications, calibrated photo support or architectural imagery.
+
+Source review only. Owner checks pending for metal highlights and stone edges, asymmetric shapes at reset, retained orbit/zoom across edits and fitting switches, and toolbar wrapping on narrow screens. No automated checks or captures requested.
+
+## F1 · Atelier of Light
+
+Original, loading and preset shells now anchor the existing photograph below the in-flow header. Desktop stage clearance follows the photographed skylight rim. Refine shape is available in Shape design. Owner visual checks remain pending for short desktops, long titles, review metadata, tablet and mobile scrolling. No runtime checks were performed.
+
+## F0 · Studio ruler
+
+The historical reference is `0a031f0`, the last committed workspace before the local R0–R5 edits. Its shared ruler also appears at `7c1cbfe`. Git does not record explicit owner approval. The Original ruler uses the historical 48 px marker, serif labels, tick rhythm and completion check within the current 200–240 px desktop track. Scrolling remains local and accessible without a visible ruler scrollbar. Owner review of short screens, keyboard focus and localized labels is pending.
+
+## Product Detail D4 · SEO, performance and interaction
+
+Published Product Detail URLs use catalog metadata and public canonical URLs. Clean production routes emit Product and BreadcrumbList data. Configured or private URLs and preview hosts carry noindex. The gallery keeps its model and camera mounted across views and suspends drawing offscreen. Quote inputs and verification are memoized, and routine loading uses compact ticket feedback. [Source review and limitations](redesign/PRODUCT_DETAIL_D4.md)
+
+## Product Detail D3 · Rich editorial story
+
+The finer details, aftercare and related pieces use the D1 content rail. Warranty keeps its comparison table with mobile service groups, and the care guide keeps all three original illustrations. Details reuse the queued static preview and related pieces use published catalog assets. [Source review and limitations](redesign/PRODUCT_DETAIL_D3.md)
+
+## Product Detail D2 · Configuration and personalization
+
+Product Detail shares catalog swatches, the size ruler, engraving controls and the Keepsake editor with Studio. It groups compatible options more tightly, uses existing material and gemstone artwork, opens the existing custom-sizing topic for an unavailable size, and shows Memory timing and device-draft status only for eligible selections. [Source changes and owner checks](redesign/PRODUCT_DETAIL_D2.md)
+
+## Product Detail D1 · Viewport and purchase composition
+
+Product Detail follows the approved Editorial Atelier HTML for its first-viewport composition. The desktop media gallery, benefits and Lunar ticket share one left rail that sticks only when its rendered height fits. Narrow screens place the gallery above configuration and keep the ticket below it. The ticket has no empty status, summary or deposit rows. [Source changes and owner checks](redesign/PRODUCT_DETAIL_D1.md)
+
+## Product Detail D0 · Configuration integrity
+
+Product Detail now requires an explicit engraving choice and can still show a catalog reference estimate for a published non-engraved configuration. Demo previews and their retained edits stay separate from live selections. The finer details reflects each selected service and the eligible device Memory draft status. Purchase revalidation and the Cart write use the current configuration and account. [Source changes, contract limits and owner checks](redesign/PRODUCT_DETAIL_D0.md)
+
+## Original Studio scene continuity
+
+Original Studio now shares the Atelier of Light background from loading and prompt entry through generation, recovery and configuration. This supersedes the earlier R2 and R5 prompt background notes. The model readiness gate controls the workbench layout only.
+
+## Studio R5 · Final polish and source review
+
+Preset loading uses the same Atelier of Light composition as the ready workspace. Studio headers and Review rows adapt to their available width, Original action footers wrap without a second sticky layer, and Preset keeps unreadable gemstone selections flagged until explicitly resolved. The existing integration review covers Original Digital Memory eligibility and the confirmed first-deposit gate for order-side editing. [Source review, open contracts and owner checklist](redesign/STUDIO_R5_INTEGRATION.md)
+
+## Studio R4 · Interaction and motion
+
+Original, Preset and Keepsake share accessible controls and the Atelier dialog motion profile. Step transitions animate only the settings content after an active step changes. Studio uses a navy primary action and confirms explicit device saves once per saved snapshot. Floating Dialogue preserves the reading position and cancels pending sends when its panel closes. The viewer indicator follows the displayed asset, and the letter can be read while its envelope loads or opens. [Implementation and manual acceptance](redesign/STUDIO_R4_INTERACTION.md)
+
+## Studio R3 · Settings and design review
+
+Original designs can be renamed inline through the existing draft title. Gemstone positions remain previews until confirmed against the current surface. No gemstones is an explicit choice for an empty band, and removing saved placements requires confirmation. Personalization gives No engraving the same selection treatment as the independent Original services. Both reviews show eligible device Keepsake draft progress. Preset keeps catalog purchase rules and lets customers confirm the same size when a carried selection requires rechecking. [Implementation and contract boundaries](redesign/STUDIO_R3_SETTINGS.md)
+
+## Studio R2 · Atelier of Light
+
+Original Workbench and Preset Studio share the owner's exact skylight photograph and one responsive crop. The crop positions the lower rim above the title and viewer controls, with wider and portrait framing from the same asset. The settings use near-opaque ivory and the ruler retains its editorial typography and muted bronze accent. The Original prompt keeps its Pavilion scene. [Asset, implementation and open checks](redesign/STUDIO_R2_ATELIER_OF_LIGHT.md)
+
+## Studio R1 · Stable workspace
+
+Original and Preset Studio share the desktop ruler, preview and settings proportions. On desktop the workspace fits beneath its in-flow header. The settings body scrolls with its footer in view, and the viewer fills the space between its identity and toolbar. Tablet and mobile use a horizontal ruler and natural document scrolling. Studio fitting switches the active view when the calibrated image is ready. The Keepsake dialog keeps its header, progress and actions in place while the active content scrolls. [Implementation and open checks](redesign/STUDIO_R1_WORKSPACE.md)
+
+## Studio R0 · Business and state reliability
+
+Preset device drafts retain the active ring, Configure or Customize tab, placement in the workflow and unresolved size checks from product handoff. Original saves use the latest local snapshot and check for a competing saved draft before writing. Review status reflects missing or unresolved selections. Digital Memory still uses the owner-scoped draft contract and rechecks the active ring and eligible engraving after authentication. Local SoundWave previews, technical assessment and production authorization retain their existing boundaries. Runtime and manual acceptance are pending.
+
 ## Unified Configuration and Personalization · P3-R2
 
 Original, Preset and Product Detail share engraving selection rows and editor fields. Original stages a service choice separately from placing a mark, hides fitting modes during engraving, and exposes Digital Memory when Fingerprint or SoundWave is selected. Product Detail retains the catalog package and quote gates. [Implementation and acceptance](redesign/UNIFIED_CONFIGURATION_P3R2.md)

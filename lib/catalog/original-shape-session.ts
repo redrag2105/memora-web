@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { customPlacementSchema, placementLimit } from "../design-geometry/custom-placement.ts";
 import { geometryFixtures } from "../design-geometry/fixture-models.ts";
-import { matchesSurfacePlacements, surfaceChoicesSchema, surfaceEngravingList } from "../design-geometry/surface-placements.ts";
-import { signatureBindingSchema } from "./mf01-configuration.ts";
+import { matchesSurfacePlacements, surfaceChoicesSchema, surfaceEngravingList, type SurfaceChoices } from "../design-geometry/surface-placements.ts";
+import { signatureBindingSchema, supportsDigitalSignature } from "./mf01-configuration.ts";
 import { publicCatalogMaterialCodeSchema } from "./public-catalog.ts";
 import { artisanFinish, artisanMaterial, artisanMaterialLook } from "./artisan-options.ts";
 import { memoraSizeOptions } from "./memora-size-measurements.ts";
@@ -64,8 +64,11 @@ const configuration = z.strictObject({
   placements: z.array(customPlacementSchema).max(placementLimit),
   engravingPlacements: surfaceEngravingList.optional(),
   privateEngravingText: z.record(signatureBindingSchema, z.string().max(160)).optional(),
+  memoryPreview: z.boolean().optional(),
   technicalReview: z.enum(["technical-review-required", "needs-revalidation"]).optional(),
-});
+}).transform((config) => config.memoryPreview && !supportsDigitalSignature(selectedOriginalEngravings(config) ?? [])
+  ? { ...config, memoryPreview: undefined }
+  : config);
 export const shapeSessionSchema = z.strictObject({
   review: z.strictObject({
     text: z.string().max(1200), confirmed: prompt.optional(), parentId: z.uuid().optional(),
@@ -162,7 +165,7 @@ export function migrateOriginalEngravingText(session: ShapeSession): ShapeSessio
 function effectiveConfiguration(config: ShapeConfiguration) {
   const current = configuration.parse(config);
   return JSON.stringify({
-    ...current, technicalReview: undefined, metal: originalMaterialAppearance(current),
+    ...current, technicalReview: undefined, memoryPreview: undefined, metal: originalMaterialAppearance(current),
     engraving: undefined, personalization: selectedOriginalEngravings(current)?.slice().sort(),
     soundwaveSourcePlan: selectedOriginalEngravings(current)?.includes("SOUNDWAVE") ? current.soundwaveSourcePlan : undefined,
     engravingPlacements: activeOriginalEngravingPlacements(current), inactiveEngravingIds: undefined,
@@ -236,7 +239,7 @@ export function shapeGeometry(entry: ShapeAttempt) {
     ? geometryFixtures[artifact.fixture].assetId : artifact ? `${artifact.assetId}:v${artifact.version}` : "" };
 }
 
-export function selectedOriginalEngravings(configuration: ShapeConfiguration) {
+export function selectedOriginalEngravings(configuration: Pick<SurfaceChoices, "personalization" | "engraving">) {
   if (configuration.personalization) return configuration.personalization;
   if (!configuration.engraving) return undefined;
   return configuration.engraving === "NONE" ? [] : [configuration.engraving];

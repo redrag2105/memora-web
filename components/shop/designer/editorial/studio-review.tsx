@@ -1,12 +1,14 @@
 import { ChevronDown } from "lucide-react";
-import type { MouseEvent } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import type { MouseEvent, ReactNode } from "react";
+import { StudioKeepsakeReviewState, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
+import { Button } from "@/components/ui/button";
 import { LunarOfferNote } from "@/components/ui/lunar-campaign";
 import type { PublicRingStudioStep, StudioRingProgress } from "@/components/collection/public-ring-estimate";
 import { formatVND } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type { PriceLine } from "@/lib/catalog/studio-pricing";
 import type { AtelierMessage } from "@/lib/catalog/atelier-creative-state";
+import { StudioSummaryChoice } from "./studio-controls";
 
 export type StudioReviewRing = {
   id: string;
@@ -16,6 +18,7 @@ export type StudioReviewRing = {
   size?: string;
   packageLabel?: string;
   memory?: string;
+  memoryScope?: Pick<StudioKeepsakeContext, "owner" | "design" | "source">;
   care?: string;
   estimate?: number;
   breakdown?: PriceLine[];
@@ -77,13 +80,14 @@ export function StudioReview({ rings, busy, onEdit }: {
   const paired = rings.length > 1;
   return <div className="divide-y divide-ring-primary/15">
     {rings.map((ring, index) => {
-      const rows: { label: string; value?: string; step: PublicRingStudioStep }[] = [
+      const rows: { label: string; value?: ReactNode; step: PublicRingStudioStep; optional?: boolean }[] = [
         { label: "Material", value: ring.material, step: "material" },
         { label: "Gemstone", value: ring.gemstone, step: "gemstone" },
         { label: "Ring size", value: ring.size, step: "size" },
         { label: "Personalization", value: ring.packageLabel, step: "package" },
-        { label: "Digital Memory", value: ring.breakdown && ring.memory === "Included" ? undefined : ring.memory, step: "package" },
-        { label: "Saved care benefit", value: ring.care === "None" ? undefined : ring.care, step: "package" },
+        { label: "Digital Memory & WebAR", value: ring.memory === "Included"
+          ? <StudioKeepsakeReviewState context={ring.memoryScope} /> : ring.memory === "Declined" ? "Not selected" : ring.memory, step: "package", optional: true },
+        { label: "Saved care benefit", value: ring.care === "None" ? undefined : ring.care, step: "package", optional: true },
       ];
       const number = `Ring 0${index + 1}`;
       return <article key={ring.id} aria-label={`${number}, ${ring.name}`} className="py-4 first:pt-0 last:pb-0">
@@ -96,17 +100,12 @@ export function StudioReview({ rings, busy, onEdit }: {
         </div>}
         <h3 className="wrap-anywhere text-lg leading-tight font-bold tracking-tight">{ring.name}</h3>
         {ring.locked && <p className="mt-1 text-sm text-shop-muted">Saved in cart</p>}
-        <dl aria-label="Configuration summary" className="mt-2 mb-2">
-          {rows.filter(({ label, value }) => value !== undefined || ["Material", "Gemstone", "Ring size", "Personalization"].includes(label))
-            .map(({ label, value, step }) => <div key={label} className="grid min-h-11 grid-cols-[minmax(0,.86fr)_minmax(0,1.14fr)_auto] items-center gap-x-2 border-b border-ring-primary/8 text-sm">
-              <dt className="text-shop-muted">{label}</dt>
-              <dd className="wrap-anywhere py-1 font-medium text-ring-primary">{value || "—"}</dd>
-              {!ring.locked && <dd>
-                <button type="button" disabled={busy} onClick={() => onEdit(ring.id, step)}
-                  aria-label={`Edit ${label.toLowerCase()} for ${number}`}
-                  className={buttonVariants({ variant: "customer-tertiary", size: "customer-sm", className: "px-2 text-shop-muted no-underline max-[767px]:min-h-11" })}>Edit</button>
-              </dd>}
-            </div>)}
+        <dl aria-label="Configuration summary" className="@container mt-2 mb-2">
+          {rows.filter(({ value, optional }) => value !== undefined || !optional)
+            .map(({ label, value, step }) => <StudioSummaryChoice key={label} label={label} disabled={busy}
+              editLabel={`Edit ${label.toLowerCase()} for ${number}`} onEdit={ring.locked ? undefined : () => onEdit(ring.id, step)}>
+              {value || (ring.locked ? "Unavailable" : "Choose a selection")}
+            </StudioSummaryChoice>)}
         </dl>
         {ring.breakdown && <StudioPriceBreakdown lines={ring.breakdown} initiallyOpen={false} />}
         {ring.issue && <p className="mt-2 text-sm text-red-800">{ring.issue}</p>}
@@ -115,13 +114,15 @@ export function StudioReview({ rings, busy, onEdit }: {
   </div>;
 }
 
-export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, edit, quietBlocker, customQuote,
-  pendingNotes, onReview, onRepair, onPrimary, onAdd, onRefine, showEstimate = true }: {
+export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, edit, quietBlocker, customQuote, memoryFooter,
+  pendingNotes, onReview, onRepair, onPrimary, onAdd, onRefine, showEstimate = true, secondaryReview = false }: {
   step: PublicRingStudioStep; price?: number; total?: number; showTotal: boolean; updatingTotal?: boolean;
   progress?: StudioRingProgress; busy: boolean; blocker?: string; checkCart: boolean; actionLabel: string;
   edit: boolean; quietBlocker?: boolean; customQuote?: string; pendingNotes?: boolean; onReview: () => void; onRepair?: () => void; onRefine?: () => void;
   onPrimary: () => void; onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
   showEstimate?: boolean;
+  memoryFooter?: import("@/components/account/studio-keepsake").StudioKeepsakeContext["footer"];
+  secondaryReview?: boolean;
 }) {
   const review = step === "ready";
   const error = review ? blocker : progress?.estimateError;
@@ -139,10 +140,12 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
         onClick={onRefine}>Return to design notes</Button>
         : review && !canPurchase && onRepair && !checkCart && !quietBlocker
         ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1" disabled={busy} onClick={onRepair}>Review selection</Button>
-        : <Button type="button" variant={review && !edit ? "customer-purchase" : "sculptural-studio"} size="customer" className="min-w-0 flex-1"
-          disabled={busy || (review && !canPurchase)} pending={busy && review} pendingLabel={edit ? "Saving changes…" : "Updating bag…"}
+        : <Button type="button" variant={secondaryReview && !review ? "customer-secondary" : "sculptural-studio"} size="customer" className="min-w-0 flex-1"
+          disabled={busy || memoryFooter?.action === "busy" || (review && !canPurchase)} pending={busy && review} pendingLabel={edit ? "Saving changes…" : "Updating bag…"}
           aria-describedby={error && !checkCart ? "studio-action-reason" : undefined}
-          onClick={review ? onPrimary : onReview}>{review ? actionLabel : customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design"}</Button>}
+          onClick={review ? onPrimary : memoryFooter?.action === "design" ? (event) => memoryFooter.open.current?.(event.currentTarget) : onReview}>
+          {review ? actionLabel : memoryFooter?.action === "design" ? "Design your memory" : memoryFooter?.action === "busy" ? "Please wait…"
+            : customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design"}</Button>}
     </div>
   </section>;
 }

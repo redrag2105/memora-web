@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { readDesignPlacement } from "../../../../../lib/account-design-review.ts";
 import { readOrderRings } from "../../../../../lib/account-orders.ts";
+import { isDigitalSignatureService } from "../../../../../lib/catalog/mf01-configuration.ts";
 import { readOwnedMemoryCard } from "../../../../../lib/memory-cards.ts";
 import { memoryLayout } from "../../../../../lib/memory-kit.ts";
 import { matchesMemoryPosterChanges, memoryPosterChange, projectMemoryPoster, updateMemoryPosterRows, validatePosterChanges } from "../../../../../lib/memory-kit-contents.ts";
@@ -135,7 +136,7 @@ async function handle(request: Request) {
         if (!accessChecked && await checkEditAccess() !== "ready") return;
         const ring = readOrderRings(orderPayload).find(({ id }) => id === card.ringItemId);
         const kind = ring?.personalizationPackage;
-        if (!ring?.memoryEnabled || (kind !== "FINGERPRINT" && kind !== "SOUNDWAVE")) return;
+        if (!ring?.memoryEnabled || !isDigitalSignatureService(kind)) return;
         const startedAt = Date.now();
         const placement = await readOrder(`/orders/${orderId}/items/${ring.id}/placement`);
         if (!placement.ok) return;

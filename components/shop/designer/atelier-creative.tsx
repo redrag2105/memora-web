@@ -5,6 +5,7 @@ import { ChevronDown, LockKeyhole } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AtelierHeader } from "./atelier-shell";
+import workspaceLayout from "./editorial/studio-workspace.module.css";
 import { atelierInspiration, type AtelierInspirationId } from "@/lib/catalog/atelier-creative-state";
 import styles from "./ivory-atelier.module.css";
 import creation from "./ivory-creation.module.css";
@@ -85,8 +86,10 @@ export function AtelierInspiration({ selected, onInspire }: {
 export function OriginalDesignLoading({ message = "Opening your design…", children }: { message?: string; children?: ReactNode }) {
   return <main data-luminous-atelier="" data-atelier-scene="creation" className={creation.root}>
     <AtelierHeader back={{ href: "/design", label: "Studio entry" }} />
+    <div className={workspaceLayout.architecture}>
     <div className={creation.workspace} data-immersive="true"><div className={creation.content}>
       <p role={children ? "alert" : "status"} className="text-sm font-semibold">{message}</p>{children}
     </div></div>
+    </div>
   </main>;
 }

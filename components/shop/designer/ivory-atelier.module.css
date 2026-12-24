@@ -9,6 +9,7 @@
   background: radial-gradient(ellipse 32% 6% at 50% 86%, rgb(73 55 34 / .15), transparent);
 }
 .lensExhibition { border-color: transparent; box-shadow: none; }
+.lensExhibition:not(:fullscreen) { background: transparent; }
 .progress {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; color: var(--luminous-muted); font-size: .76rem;
 }
@@ -44,14 +45,12 @@
 .folio [data-changed] { animation: folio-change 360ms ease-out both; }
 .folioValue { display: block; overflow-wrap: anywhere; }
 .folioSource { display: block; margin-top: 2px; color: var(--luminous-muted); font-size: .71rem; }
-.workspacePanel:not([hidden]) { animation: panel-reveal 220ms var(--luminous-ease, ease-out) both; }
-@keyframes panel-reveal { from { opacity: .55; } to { opacity: 1; } }
 @keyframes unfold { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 @keyframes folio-change { from { background-color: rgb(193 154 91 / .22); } to { background-color: transparent; } }
 @media (max-width: 767px), (max-height: 600px) {
   .composer { position: relative; bottom: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .exhibition, .guided, .folio [data-changed], .workspacePanel:not([hidden]) { animation: none; }
+  .exhibition, .guided, .folio [data-changed] { animation: none; }
   .directions button { transition: none; }
 }

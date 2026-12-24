@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { accountClient } from "@/lib/account-client";
 import { memoryKitNames, memoryLayout, type MemoryLayout } from "@/lib/memory-kit";
 import { transferPosterDraft, type PosterDraft } from "@/lib/memory-poster-draft";
 import { memoryTemplateList, memoryTemplateReceipt, type MemoryTemplate, type MemoryTemplateOption } from "@/lib/memory-templates";
-import { KeepsakeGallery, type KeepsakeLetter } from "./keepsake-atelier";
+import { ConfirmLetterChange, KeepsakeGallery, type KeepsakeLetter } from "./keepsake-atelier";
 
 const endpoint = "/api/account/memory/templates";
 const availability = z.discriminatedUnion("available", [
@@ -16,7 +16,6 @@ const availability = z.discriminatedUnion("available", [
 ]);
 type Options = { state: "loading" | "unavailable" | "error" } | { state: "ready"; items: MemoryTemplateOption[] };
 type GalleryItem = { key: string; name: string; layout?: MemoryLayout; option?: MemoryTemplateOption | null };
-type Preview = { item: GalleryItem; omitted: number };
 
 export function useKeepsakeCatalog(enabled: boolean) {
   const [reload, setReload] = useState(0);
@@ -46,21 +45,23 @@ export function useKeepsakeCatalog(enabled: boolean) {
   return { options, refreshTemplates };
 }
 
-export function MemoryTemplatePicker({ cardId, orderId, current, locked, onContinue, getDraft, onSaved }: {
+export function MemoryTemplatePicker({ cardId, orderId, current, locked, onContinue, getDraft, onSaved, draftActions }: {
   cardId: string; orderId?: string; current: MemoryTemplate | null; locked?: boolean; onContinue?: () => void;
   getDraft: () => PosterDraft | undefined;
+  draftActions?: ReactNode;
   onSaved: (template: MemoryTemplate | null, draft?: PosterDraft) => void;
 }) {
   const { options, refreshTemplates } = useKeepsakeCatalog(true);
-  const [preview, setPreview] = useState<Preview>();
+  const [preview, setPreview] = useState<GalleryItem>();
   const [pending, setPending] = useState(false);
+  const [confirmChange, setConfirmChange] = useState<GalleryItem>();
   const [feedback, setFeedback] = useState<string>();
   const write = useRef<AbortController | null>(null);
   useEffect(() => () => write.current?.abort(), []);
 
   function inspect(item: GalleryItem) {
     setFeedback(undefined);
-    setPreview({ item, omitted: transferPosterDraft(getDraft(), item.layout)?.omitted ?? 0 });
+    setPreview(item);
   }
 
   function isCurrent(option: GalleryItem["option"]) {
@@ -119,7 +120,7 @@ export function MemoryTemplatePicker({ cardId, orderId, current, locked, onConti
     ? [{ key: current.id, name: current.name, option: current, layout: memoryLayout(current) }] : [];
   const choices = [...available, ...fallback, ...previews, ...(current ? [{ key: "default", name: "Default layout", option: null }] : [])];
   const letters: KeepsakeLetter[] = choices.map((item) => ({ ...item, previewOnly: !("option" in item) }));
-  const selected = preview?.item ?? choices.find(({ key }) => key === current?.id) ?? available[0];
+  const selected = preview ?? choices.find(({ key }) => key === current?.id) ?? available[0];
   return <>
     {options.state === "loading" && <p role="status" className="mb-3 text-sm text-customer-muted">Checking available letters…</p>}
     {(options.state === "error" || options.state === "unavailable") && <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -130,14 +131,19 @@ export function MemoryTemplatePicker({ cardId, orderId, current, locked, onConti
       const item = choices.find(({ key }) => key === id);
       if (item) inspect(item);
     }}>
-      {feedback ? <p className="text-sm text-customer-error" role="alert">{feedback}</p>
-        : Boolean(preview?.omitted) && <p className="text-sm text-customer-muted">The new letter leaves out unsaved edits for fields or photos it doesn’t have.</p>}
+      {feedback && <p className="text-sm text-customer-error" role="alert">{feedback}</p>}
+      {draftActions}
       {selected && (isCurrent(selected.option) ? (onContinue && <Button type="button" variant="customer-primary" size="customer" onClick={onContinue}>Personalize</Button>)
         : selected.option !== undefined && <Button type="button" variant="customer-primary" size="customer" disabled={locked || pending}
-          pending={pending} pendingLabel="Applying…" onClick={() => { void apply(selected); }}>
+          pending={pending} pendingLabel="Applying…" onClick={() => {
+            if (transferPosterDraft(getDraft(), selected.layout)?.omitted) setConfirmChange(selected);
+            else void apply(selected);
+          }}>
           {selected.option ? "Use this letter" : "Use default layout"}
         </Button>)}
     </KeepsakeGallery>
+    <ConfirmLetterChange open={Boolean(confirmChange)} onOpenChange={(open) => { if (!open) setConfirmChange(undefined); }}
+      onConfirm={() => { if (confirmChange) void apply(confirmChange); }} />
   </>;
 
 }

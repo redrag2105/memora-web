@@ -10,8 +10,15 @@ import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { guestOrderSyncPath } from "@/lib/guest-order-sync";
+import { customerToast } from "@/lib/ui/customer-toast";
 
-const saveClass = "min-w-11 gap-1.5 px-2.5 shadow-none motion-safe:hover:-translate-y-px motion-safe:transition-transform motion-safe:duration-180";
+const saveClass = "min-w-11 gap-1.5 px-2.5 shadow-none";
+
+export type StudioDraftState = "unsaved" | "saving" | "saved" | "failed";
+
+export function acknowledgeStudioDraft(toastId: string) {
+  customerToast.success("Draft saved on this device.", { id: toastId });
+}
 
 export function StudioMutationNotice({ text, checkCart, needsGuestSync, reviewCartHref }: {
   text?: string; checkCart: boolean; needsGuestSync?: boolean; reviewCartHref?: string;
@@ -97,7 +104,7 @@ export function StudioResumeNotice({ busy, error, changedRevision, comparison, o
     <div className="flex flex-wrap items-center gap-2">
       {comparison && <Button type="button" variant="customer-primary" size="customer" disabled={busy}
         onClick={onFresh}>Customize current selection</Button>}
-      <Button type="button" variant={comparison ? "customer-secondary" : "editorial-ivory"} size="customer" pending={busy}
+      <Button type="button" variant={comparison ? "customer-secondary" : "sculptural-studio"} size="customer" pending={busy}
         pendingLabel="Checking…" onClick={onResume}>{comparison ? "Resume previous design" : "Resume"}</Button>
       {!comparison && <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onFresh}>Start fresh</Button>}
     </div>
@@ -118,7 +125,7 @@ export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDra
     : mode === "unknown" ? "A save needs to be checked in your cart. Your work can stay on this device while you check."
       : mode === "complete" ? "You've made changes to your ring. Save your design before leaving so you can return to it later."
         : "Your design isn't ready for the cart yet. Keep a draft on this device and finish it later.";
-  return <OperationalDialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}
+  return <OperationalDialog atelierMotion open={open} onOpenChange={(next) => { if (!next) onClose(); }}
     pending={busy} title={heading} description={description} titleRef={title}
     onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus({ preventScroll: true }); }}
     onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus(); }}
@@ -152,14 +159,14 @@ export function StudioFreshDialog({ open, uncertain, onClose, onConfirm, restore
 }) {
   const onOpenChange = (next: boolean) => { if (!next) onClose(); };
   const onCloseAutoFocus = (event: Event) => { event.preventDefault(); restoreFocus(); };
-  if (uncertain) return <OperationalDialog {...{ open, onOpenChange, onCloseAutoFocus }}
+  if (uncertain) return <OperationalDialog atelierMotion {...{ open, onOpenChange, onCloseAutoFocus }}
     title="Check the previous save"
     description="Check your cart for the previous save before starting a fresh design. Your device draft is still available."
     actions={<>
       <Button asChild variant="customer-primary" size="customer"><Link href="/cart" target="_blank" rel="noopener">Check cart in a new tab</Link></Button>
       <Button type="button" variant="customer-tertiary" size="customer" onClick={onClose}>Keep draft</Button>
     </>} />;
-  return <StandardConfirmation {...{ open, onOpenChange, onCloseAutoFocus }} destructive
+  return <StandardConfirmation atelierMotion {...{ open, onOpenChange, onCloseAutoFocus }} destructive
     title="Start a fresh design?" description="This removes the unfinished draft on this device. Rings already saved in your cart stay there."
     cancelLabel="Keep draft" confirmLabel="Start fresh" onConfirm={onConfirm}
     failureMessage="This device could not remove the draft. You can keep working with the saved draft." />;

@@ -9,6 +9,7 @@ import { customerUi, luminousDialog } from "@/lib/ui/memora-tw"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Cancel01Icon } from "@hugeicons/core-free-icons"
 import folio from "./folio.module.css"
+import interaction from "./atelier-interaction.module.css"
 
 function Dialog({
   ...props
@@ -56,6 +57,7 @@ function DialogContent({
   folioDocument = false,
   salonSize,
   overlayClassName,
+  atelierMotion,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -64,14 +66,16 @@ function DialogContent({
   salonSize?: "acknowledgement" | "confirmation" | "input" | "selection" | "document"
   layout?: "confirmation" | "selection" | "media"
   overlayClassName?: string
+  atelierMotion?: boolean
 }) {
   const customer = appearance === "customer"
   const luminous = appearance === "luminous"
   const isFolio = appearance === "folio" || appearance === "private-salon"
   return (
     <DialogPortal>
-      {isFolio ? <DialogPrimitive.Overlay data-slot="dialog-overlay" className={cn(folio.theme, folio.overlay, overlayClassName)} />
-        : <DialogOverlay className={cn(customer && "bg-customer-ink/35 backdrop-blur-none motion-reduce:animate-none", luminous && luminousDialog.overlay, overlayClassName)} />}
+      {isFolio ? <DialogPrimitive.Overlay data-slot="dialog-overlay" className={cn(folio.theme, folio.overlay, atelierMotion && interaction.overlay, overlayClassName)} />
+        : <DialogOverlay className={cn(customer && "bg-customer-ink/35 backdrop-blur-none motion-reduce:animate-none", luminous && luminousDialog.overlay,
+          atelierMotion && interaction.overlay, overlayClassName)} />}
       <DialogPrimitive.Content
         data-slot="dialog-content"
         data-lenis-prevent={customer || luminous || isFolio ? "" : undefined}
@@ -81,6 +85,7 @@ function DialogContent({
           isFolio ? cn(folio.theme, folio.dialog) : "bg-background data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 ring-foreground/10 grid max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm ring-1 duration-100 sm:max-w-sm fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 outline-none",
           customer && cn(customerUi.dialog, "duration-150 motion-reduce:animate-none"),
           luminous && cn(luminousDialog.surface, luminousDialog[layout]),
+          atelierMotion && interaction.surface,
           className
         )}
         {...props}

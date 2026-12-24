@@ -16,6 +16,7 @@ import styles from "./folio.module.css";
 type DialogState = Pick<ComponentProps<typeof Dialog>, "open" | "onOpenChange"> & {
   trigger?: ReactElement;
   pending?: boolean;
+  atelierMotion?: boolean;
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
   onOpenAutoFocus?: ComponentProps<typeof DialogContent>["onOpenAutoFocus"];
 };
@@ -44,12 +45,12 @@ function useFolioDialogState(open: DialogState["open"], onOpenChange: DialogStat
 }
 
 export function OperationalDialog({ trigger, open, onOpenChange, pending, title, description,
-  children, actions, document, branded, size, titleRef, onCloseAutoFocus, onOpenAutoFocus }: OperationalProps) {
+  children, actions, document, branded, size, titleRef, onCloseAutoFocus, onOpenAutoFocus, atelierMotion }: OperationalProps) {
   const state = useFolioDialogState(open, onOpenChange, pending);
   const opener = useRef<HTMLElement>(null);
   return <Dialog {...state}>
     {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-    <DialogContent appearance="private-salon" folioDocument={document} salonSize={size}
+    <DialogContent appearance="private-salon" folioDocument={document} salonSize={size} atelierMotion={atelierMotion}
       showCloseButton={!pending} aria-busy={pending || undefined}
       onOpenAutoFocus={(event) => {
         const active = window.document.activeElement;
@@ -114,7 +115,7 @@ export function BrandedAcknowledgement({ trigger, open, onOpenChange, onCloseAut
 }
 
 export function StandardConfirmation({ trigger, open, onOpenChange, pending, onCloseAutoFocus, onOpenAutoFocus, title, description, children,
-  cancelLabel, confirmLabel, destructive, disabled, failureMessage = "The action could not be completed. Please try again.", onConfirm }: DialogState & {
+  cancelLabel, confirmLabel, destructive, disabled, failureMessage = "The action could not be completed. Please try again.", onConfirm, atelierMotion }: DialogState & {
   title: string; description: string; cancelLabel: string; confirmLabel: string;
   children?: ReactNode;
   destructive?: boolean; disabled?: boolean; failureMessage?: string; onConfirm: () => boolean | void | Promise<boolean | void>;
@@ -142,12 +143,13 @@ export function StandardConfirmation({ trigger, open, onOpenChange, pending, onC
     }
   }
 
-  const cancel = <AlertDialogCancel variant={destructive ? "customer-primary" : "customer-tertiary"} disabled={busy}>{cancelLabel}</AlertDialogCancel>;
+  const cancel = <AlertDialogCancel variant={destructive ? "customer-primary" : atelierMotion ? "customer-secondary" : "customer-tertiary"}
+    disabled={busy}>{cancelLabel}</AlertDialogCancel>;
   const action = <Button type="button" variant={destructive ? "customer-danger-link" : "customer-primary"} size="customer"
     pending={submitting} disabled={pending || disabled} onClick={() => void confirm()}>{confirmLabel}</Button>;
   return <AlertDialog {...state} onOpenChange={(next) => { if (next) setFailed(false); state.onOpenChange(next); }}>
     {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
-    <AlertDialogContent appearance="private-salon" aria-busy={busy || undefined}
+    <AlertDialogContent appearance="private-salon" atelierMotion={atelierMotion} aria-busy={busy || undefined}
       onCloseAutoFocus={(event) => {
         onCloseAutoFocus?.(event);
         if (!trigger && !event.defaultPrevented && opener.current?.isConnected) {

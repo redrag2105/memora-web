@@ -1,8 +1,8 @@
 .header {
   position: relative; isolation: isolate; overflow: hidden;
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin: 0 calc(-1 * var(--ticket-padding)) 9px;
-  padding: 9px var(--ticket-padding);
+  margin: 0 calc(-1 * var(--ticket-padding)) .75rem;
+  padding: clamp(.625rem, 1vw, .875rem) var(--ticket-padding);
   border-radius: calc(var(--ticket-radius) - 1px) calc(var(--ticket-radius) - 1px) 0 0;
   border-block-end: 1px solid #d5c6a7;
   background: linear-gradient(106deg, #ede2c8, #f5edda 52%, #e8dabc);
@@ -16,28 +16,26 @@
 .lunarOffer > :last-child { letter-spacing: .09em; }
 .lunarOffer strong { font: 500 clamp(1.65rem, 2.6vw, 2.4rem)/.97 var(--font-serif); letter-spacing: -.02em; }
 
-.figures {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: start; gap: 5px 12px;
-  color: #526473; font-size: .77rem; line-height: 1.3;
-}
-.total, .deposit { display: grid; gap: 7px; }
-.amount, .deposit dd { color: #142b3c; font-variant-numeric: lining-nums tabular-nums; overflow-wrap: anywhere; }
-.amount { font: 500 clamp(2rem, 3.4vw, 3.25rem)/1.06 var(--font-serif); letter-spacing: -.025em; }
-.amount small { font-size: .54em; vertical-align: .12em; }
-.amount[data-provisional] { color: #526473; }
-.deposit { text-align: end; }
-.deposit dt, .deposit dd, .savings { min-block-size: 1lh; }
-.deposit dd { font: 500 clamp(1.15rem, 1.9vw, 1.68rem)/1.1 var(--font-serif); }
-.savings { display: flex; flex-wrap: wrap; column-gap: .75rem; row-gap: .1rem; color: #755b31; }
-.original { color: #626b72; text-decoration-thickness: 1px; }
+.figures { display: grid; align-items: end; gap: .375rem .75rem; color: var(--luminous-muted); font-size: .8125rem; line-height: 1.3; }
+.figures:has(.savings, .deposit) { grid-template-columns: minmax(0, 1fr) minmax(0, 46%); }
+.total, .deposit { display: grid; gap: .25rem; }
+.total { grid-column: 1; }
+.total dt, .deposit dt { overflow-wrap: anywhere; }
+.figures .amount { color: var(--luminous-ocean); font-size: var(--ticket-amount-size, 2.5rem); line-height: 1.06; }
+.total [data-provisional] .amount { color: var(--luminous-muted); }
+.deposit { color: var(--luminous-ocean); text-align: end; }
+.figures:has(.savings):has(.deposit) .deposit { grid-column: 2; }
+.figures:has(.savings):has(.deposit) .total { grid-row: span 2; }
+.savings dd { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .125rem .625rem; color: #755b31; text-align: end; overflow-wrap: anywhere; }
 
 @media (max-width: 390px) {
   .header { gap: 8px; }
   .lunarTitle > span { gap: 5px; letter-spacing: .11em; }
-  .figures:has(.deposit) { grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 6px 10px; }
 }
-@media (max-width: 359px) {
-  .figures:has(.deposit) { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 399px) {
+  .figures:has(.savings, .deposit) { grid-template-columns: minmax(0, 1fr); }
+  .figures:has(.savings):has(.deposit) :is(.total, .deposit) { grid-column: 1; grid-row: auto; }
+  .savings dd { justify-content: flex-start; text-align: start; }
   .deposit { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; text-align: start; }
 }
 @media (prefers-reduced-motion: no-preference) {

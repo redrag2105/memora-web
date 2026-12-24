@@ -8,7 +8,28 @@
   border-radius: 999px;
   background: var(--luminous-porcelain);
 }
-.modes { gap: 2px; }
+.modes {
+  --mode-index: 0;
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+}
+.modes[data-preview-mode="hand"] { --mode-index: 1; }
+.modes[data-preview-mode="model"] { --mode-index: 2; }
+.modes::before {
+  position: absolute;
+  z-index: -1;
+  inset: 2px auto 2px 2px;
+  width: calc((100% - 8px) / 3);
+  border-radius: inherit;
+  background: var(--luminous-ocean);
+  transform: translateX(calc(var(--mode-index) * (100% + 2px)));
+  transition: transform var(--motion-fast) var(--motion-enter);
+  pointer-events: none;
+  content: "";
+}
 .modes button, .zoom button, .action {
   display: inline-flex;
   min-width: 44px;
@@ -26,12 +47,18 @@
 .zoom button, .orbit { padding-inline: 0; }
 .action { border: 1px solid rgb(21 45 63 / .15); background: var(--luminous-porcelain); }
 :is(.modes, .zoom) button:enabled:hover, .action:enabled:hover { background: var(--luminous-glacier); }
-.modes button[aria-pressed="true"], .modes button[aria-pressed="true"]:hover, .orbit[aria-pressed="true"] {
+.modes button[aria-pressed="true"], .modes button[aria-pressed="true"]:hover {
+  background: transparent;
+  color: var(--luminous-porcelain);
+}
+.orbit[aria-pressed="true"] {
   background: var(--luminous-ocean);
   color: var(--luminous-porcelain);
 }
 .zoom button + button { box-shadow: -1px 0 0 -1px rgb(21 45 63 / .22); }
 :is(.modes, .zoom) button:disabled, .action:disabled { opacity: .5; }
 :is(.modes, .zoom) button:focus-visible, .action:focus-visible { outline: 2px solid var(--luminous-ocean); outline-offset: -2px; }
+.modes button[aria-pressed="true"]:focus-visible { outline-color: var(--luminous-porcelain); }
+:is(.modes, .zoom) button:active:not(:disabled), .action:active:not(:disabled) { opacity: .82; }
 @media (max-width: 359px) { .modes button { padding-inline: 7px; font-size: .75rem; gap: 4px; } }
-@media (prefers-reduced-motion: reduce) { .modes button, .zoom button, .action { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .modes::before, .modes button, .zoom button, .action { transition: none; } }

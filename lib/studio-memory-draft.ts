@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { studioDraftLifetime } from "./catalog/studio-draft.ts";
-import { memoryCrop, memoryLayout, memoryTextLength } from "./memory-kit.ts";
+import { memoryCrop, memoryLayout } from "./memory-kit.ts";
 import { maxMemoryPhotoBytes } from "./memory-photo.ts";
 import type { PosterDraft } from "./memory-poster-draft.ts";
 
@@ -11,7 +11,18 @@ const keepsakeResume = z.strictObject({
 });
 export type KeepsakeResume = z.infer<typeof keepsakeResume>;
 export class StudioMemoryConflictError extends Error {
-  constructor() { super("This draft changed in another tab. Reopen it to review the saved version before replacing your edits."); }
+  constructor() { super("This draft changed elsewhere. Keep this editor open to retain your edits, or reopen to load the saved version."); }
+}
+export class StudioMemoryAccessError extends Error {}
+class StudioMemoryReadError extends Error {}
+
+export function studioMemorySaveMessage(error: unknown) {
+  if (error instanceof StudioMemoryConflictError) return error.message;
+  if (error instanceof StudioMemoryAccessError) return "Couldn’t verify access to this ring. Check your account and retry.";
+  if (error instanceof z.ZodError) return "This letter contains incompatible content. Check the text and photos, then retry.";
+  if (error instanceof DOMException && error.name === "QuotaExceededError") return "Device storage is full. Free up space and retry.";
+  if (error instanceof StudioMemoryReadError) return "The existing draft couldn’t be read safely. Keep this editor open to retain your edits.";
+  return "Couldn’t write to device storage. Keep this editor open and retry.";
 }
 export type StudioMemoryDraft = {
   timing: "deferred" | "design";
@@ -43,8 +54,7 @@ const valueSchema = z.strictObject({
 }).superRefine(({ letter }, context) => {
   if (!letter) return;
   const layout = memoryLayout({ kitTemplateId: letter.id, templateVersion: letter.version });
-  if (!layout || Object.entries(letter.draft.text).some(([id, { value }]) =>
-    !layout.fields.some((field) => field.id === id && memoryTextLength(value) <= field.maxLength)) ||
+  if (!layout || Object.keys(letter.draft.text).some((id) => !layout.fields.some((field) => field.id === id)) ||
     Object.keys(letter.draft.photos).some((id) => !layout.layers.some((layer) => layer.type === "photo" && layer.id === id))) {
     context.addIssue({ code: "custom", message: "Draft contents do not match the selected letter" });
   }
@@ -61,6 +71,13 @@ export function projectStudioMemoryRecord(input: unknown, scope: StudioMemorySco
   const data = recordSchema.safeParse(input).data;
   return data?.key === recordKey(scope) && data.owner === scope.owner && data.design === scope.design &&
     data.source === scope.source && data.expiresAt > now ? data : undefined;
+}
+
+function readCurrentRecord(input: unknown, scope: StudioMemoryScope, now: number) {
+  if (input === undefined) return;
+  const record = projectStudioMemoryRecord(input, scope, 0);
+  if (!record) throw new StudioMemoryReadError();
+  return record.expiresAt > now ? record : undefined;
 }
 
 async function open() {
@@ -81,7 +98,10 @@ export async function readStudioMemory(scope: StudioMemoryScope) {
     return await new Promise<StudioMemoryRecord | undefined>((resolve, reject) => {
       const request = db.transaction("drafts").objectStore("drafts").get(recordKey(checked));
       request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(projectStudioMemoryRecord(request.result, checked, Date.now()));
+      request.onsuccess = () => {
+        try { resolve(readCurrentRecord(request.result, checked, Date.now())); }
+        catch (error) { reject(error); }
+      };
     });
   } finally { db.close(); }
 }
@@ -96,24 +116,31 @@ export async function saveStudioMemory(scope: StudioMemoryScope, value: StudioMe
     signal?.throwIfAborted();
     return await new Promise<StudioMemoryRecord>((resolve, reject) => {
       const tx = db.transaction("drafts", "readwrite");
-      const abort = () => tx.abort();
+      const abort = () => {
+        try { tx.abort(); } catch (error) {
+          // The database may have committed while its completion event is still queued.
+          if (!(error instanceof DOMException) || error.name !== "InvalidStateError") throw error;
+        }
+      };
       signal?.addEventListener("abort", abort, { once: true });
       const store = tx.objectStore("drafts");
       const read = store.get(record.key);
-      let conflict = false;
+      let failure: unknown;
       read.onsuccess = () => {
-        if (projectStudioMemoryRecord(read.result, checked, now)?.revision !== expectedRevision) { conflict = true; tx.abort(); return; }
-        store.put(record);
-        const expired = store.index("expiresAt").openCursor(IDBKeyRange.upperBound(now));
-        expired.onsuccess = () => {
-          const cursor = expired.result;
-          if (cursor) { cursor.delete(); cursor.continue(); }
-        };
+        try {
+          if (readCurrentRecord(read.result, checked, Date.now())?.revision !== expectedRevision) throw new StudioMemoryConflictError();
+          store.put(record);
+          const expired = store.index("expiresAt").openCursor(IDBKeyRange.upperBound(now));
+          expired.onsuccess = () => {
+            const cursor = expired.result;
+            if (cursor) { cursor.delete(); cursor.continue(); }
+          };
+        } catch (error) { failure = error; tx.abort(); }
       };
       tx.oncomplete = () => { signal?.removeEventListener("abort", abort); resolve(record); };
       tx.onabort = () => {
         signal?.removeEventListener("abort", abort);
-        reject(conflict ? new StudioMemoryConflictError() : tx.error ?? new Error("The draft write was interrupted."));
+        reject(failure ?? tx.error ?? new Error("The draft write was interrupted."));
       };
     });
   } finally { db.close(); }

@@ -1,5 +1,20 @@
 # Renaissance milestone QA
 
+## Living Pavilion backdrop restoration
+
+Source review confirmed the existing landscape and portrait files show the curtain and stone plinth. Desktop placement uses the source focal point and the current preview column. Browser review is pending for the title, ring and toolbar at desktop, tablet and phone sizes.
+
+## F4 Studio owner checks
+
+Pending manual verification. No runtime checks or captures performed in F4.
+
+- Open Original and a preset from Product Detail. Confirm the selected revision or preset options survive navigation and reload under the same account.
+- Change material, place a stone, edit size and switch views. Check model orientation, the six-step Original ruler, centered selector, toolbar and reachable settings footer at desktop, tablet and mobile widths.
+- Wait for autosave, then use Save draft twice. Expect no persistent success label, acknowledgement on explicit saves and no step change. Verify conflict and storage failure recovery in a disposable draft.
+- Leave an unapplied placement and cancel. Check focus restoration, then confirm applied and saved edits do not cause a redundant leave prompt.
+- Check text alone, fingerprint, SoundWave and supported combinations. Only eligible signatures should offer Memory. Verify deferred design, explicit save, return, template change confirmation and independent signature visibility.
+- Review a custom concept and a purchase-eligible preset. Confirm assessment versus catalog actions without placing an order. Repeat step navigation with reduced motion and keyboard only.
+
 ## Scroll recovery and route placement
 
 - The Explore Roseraie link initially moved to 0 px, then ScrollTrigger restored the departing document's 2413 px coordinate. All three repeats stayed at 0 px after resetting the measurement cache. Edge also verified the section hash, Back and Forward at 1440, 390 and 320 px.

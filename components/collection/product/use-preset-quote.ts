@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useCatalogEstimateFreshness, useCatalogRequest } from "@/components/collection/use-catalog-request";
 import type { PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { canonicalCatalogEstimate, currentEstimateEvidence, verifyCatalogEstimate, type CatalogEstimateInput } from "@/lib/catalog/configuration-estimate";
@@ -13,11 +13,13 @@ const quoteTTL = 30_000;
 const currentTime = () => Date.now();
 
 export function usePresetQuote(selection: PresetQuoteInput | undefined, packages: readonly PublicRingPackage[]) {
-  const input = selection && canonicalCatalogEstimate(selection);
-  const key = input && JSON.stringify(input);
-  const basis = input && JSON.stringify([input.templateId, input.templateCode, input.variantId, input.targetSize, input.gemstones]);
+  const { input, key, basis } = useMemo(() => {
+    const input = selection && canonicalCatalogEstimate(selection);
+    return { input, key: input && JSON.stringify(input),
+      basis: input && JSON.stringify([input.templateId, input.templateCode, input.variantId, input.targetSize, input.gemstones]) };
+  }, [selection]);
   const request = useCatalogRequest(key ? estimatePath : undefined, key, 150, quoteTTL, undefined, true, true);
-  const verified = verifyCatalogEstimate(request.data, input);
+  const verified = useMemo(() => verifyCatalogEstimate(request.data, input), [request.data, input]);
   const expiry = request.expiresAt;
   const fresh = useCatalogEstimateFreshness(expiry);
   const [prefetch, setPrefetch] = useState<Prefetch>();
@@ -34,7 +36,8 @@ export function usePresetQuote(selection: PresetQuoteInput | undefined, packages
   const warm = useCatalogRequest(!prefetchDone && canPrefetch ? estimatePath : undefined,
     warmKey, 750, quoteTTL, undefined, true);
   if (!prefetchDone && prefetch && (!canPrefetch || warm.data !== undefined || warm.error)) setPrefetchDone(true);
-  const alternateQuote = verifyCatalogEstimate(warm.data, prefetch?.input);
+  const alternateInput = prefetch?.input;
+  const alternateQuote = useMemo(() => verifyCatalogEstimate(warm.data, alternateInput), [warm.data, alternateInput]);
   const pickedPackage = input?.personalizationPackage;
   const alternatePackage = prefetch?.input.personalizationPackage;
   const currentFee = verified?.quote.breakdown.personalizationFee;

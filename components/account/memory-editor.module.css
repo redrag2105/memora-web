@@ -28,13 +28,12 @@
 .photoFilterMenu :is([data-slot="select-scroll-up-button"], [data-slot="select-scroll-down-button"]) { display: none; }
 @media (prefers-reduced-motion: reduce) { .photoFilterMenu[data-slot="select-content"] { animation: none; } }
 .letterGrid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%, 7.3rem),1fr)); align-content: start; gap: .75rem; max-height: min(54dvh, 30rem); overflow-y: auto; overscroll-behavior-y: auto; scrollbar-gutter: stable; padding: .15rem; }
-:is(.letterGrid, .panelBody, .artSlot, .keepsakeDialog, .cropDialog, .photoFilterMenu) { scrollbar-width: thin; scrollbar-color: var(--luminous-solid-gold) transparent; }
-@supports selector(::-webkit-scrollbar) {
-  :is(.letterGrid, .panelBody, .artSlot, .keepsakeDialog, .cropDialog, .photoFilterMenu) { scrollbar-width: auto; scrollbar-color: auto; }
-  :is(.letterGrid, .panelBody, .artSlot, .keepsakeDialog, .cropDialog, .photoFilterMenu)::-webkit-scrollbar { width: 7px; height: 7px; }
-  :is(.letterGrid, .panelBody, .artSlot, .keepsakeDialog, .cropDialog, .photoFilterMenu)::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-  :is(.letterGrid, .panelBody, .artSlot, .keepsakeDialog, .cropDialog, .photoFilterMenu)::-webkit-scrollbar-thumb { background: var(--luminous-solid-gold); border-radius: 999px; }
-}
+.letterGrid { composes: scrollArea from "../ui/atelier-interaction.module.css"; }
+.panelBody { composes: scrollArea from "../ui/atelier-interaction.module.css"; }
+.artSlot { composes: scrollArea from "../ui/atelier-interaction.module.css"; }
+.keepsakeDialog { composes: scrollArea from "../ui/atelier-interaction.module.css"; }
+.cropDialog { composes: scrollArea from "../ui/atelier-interaction.module.css"; }
+.photoFilterMenu { composes: scrollArea from "../ui/atelier-interaction.module.css"; }
 .letterGrid button, .envelopeChoices button { position: relative; display: grid; align-content: start; gap: .2rem; min-width: 0; width: 100%; height: 100%; border: 1px solid transparent; border-radius: .48rem; padding: .36rem; text-align: left; }
 .letterGrid button[aria-pressed="true"], .envelopeChoices button[aria-pressed="true"] { border-color: var(--luminous-ocean); }
 .letterGrid img { width: 100%; height: auto; aspect-ratio: 3/4; object-fit: contain; background: var(--color-ring-background-warm); }
@@ -99,6 +98,7 @@
 .keepsakeDialog .letterPreview img { height: min(35dvh, 21rem); }
 .keepsakeDialog .letterPreview figcaption { font-size: clamp(.95rem, 2vw, 1.35rem); }
 .keepsakeDialog .galleryActions { padding-block: .45rem; }
+.stationeryBody { composes: scrollArea from "../ui/atelier-interaction.module.css"; min-width: 0; min-height: 0; }
 .invitation { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows 270ms var(--luminous-ease), opacity 270ms var(--luminous-ease), visibility 0s 270ms; }
 .invitation[data-visible="true"] { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
 .invitation > div { min-height: 0; overflow: hidden; }
@@ -138,7 +138,8 @@
   .keepsakeDialog .letterPreview { grid-row: auto; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .keepsakeProgress::after, .editorTabs::before { transition: transform 270ms var(--luminous-ease); }
+  .keepsakeProgress::after { transition: transform var(--motion-normal) var(--motion-enter); }
+  .editorTabs::before { transition: transform var(--motion-fast) var(--motion-enter); }
   .stepMark, .editorTabs [data-slot="tabs-trigger"] { transition: color 160ms, background-color 160ms; }
   .section[data-step-direction] { --step-offset: .25rem; }
   .section[data-step-direction="backward"] { --step-offset: -.25rem; }
@@ -146,9 +147,9 @@
   @keyframes keepsake-step-in { from { opacity: .55; translate: var(--step-offset) 0; } to { opacity: 1; translate: 0 0; } }
   .letterSample > [data-crossfade="true"], .stationeryEnvelope > [data-crossfade="true"] { animation: keepsake-reveal 270ms var(--luminous-ease) both; }
   .previousEnvelope, .previousLetter { animation: keepsake-reveal 270ms var(--luminous-ease) reverse both; }
-  .panelBody [data-state="active"] { animation: keepsake-reveal 180ms var(--luminous-ease) both; }
-  .letterGrid button, .envelopeChoices button { transition: border-color 160ms, transform 160ms; }
-  .letterGrid button:hover, .envelopeChoices button:hover { transform: translateY(-2px); }
+  .panelBody [data-slot="tabs-content"][data-state="active"] { animation: keepsake-reveal var(--motion-fast) var(--motion-enter) both; }
+  .letterGrid button, .envelopeChoices button { transition: border-color var(--motion-micro), background-color var(--motion-micro); }
+  .letterGrid button:enabled:hover, .envelopeChoices button:enabled:hover { background-color: color-mix(in srgb, var(--keepsake-paper) 35%, transparent); }
   @keyframes keepsake-reveal { from { opacity: 0; } to { opacity: 1; } }
 }
 
@@ -293,8 +294,28 @@
     height: var(--editor-height);
   }
 
-  .keepsakeDialog .workspace { --editor-height: clamp(20rem, calc(96dvh - 24.5rem), 39rem); }
-  .keepsakeDialog .keepsakeFooter { position: sticky; z-index: 2; bottom: 0; }
+  .keepsakeDialog[data-slot="dialog-content"] {
+    block-size: min(94dvh, 54rem);
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: clip;
+  }
+  .keepsakeDialog .section {
+    display: grid;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: .65rem;
+  }
+  .keepsakeDialog .section > .keepsakeProgress,
+  .keepsakeDialog .section > .galleryStep,
+  .keepsakeDialog .section > .keepsakeFooter { margin-block: 0; }
+  .keepsakeDialog .workspace { height: auto; min-height: 0; }
+  .keepsakeDialog .stationeryBody {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+  .keepsakeDialog .panelBody { overscroll-behavior: contain; overflow-anchor: none; }
+  .keepsakeDialog .keepsakeFooter { padding-block: .55rem max(.55rem, env(safe-area-inset-bottom)); }
 
   .stage {
     min-height: 0;

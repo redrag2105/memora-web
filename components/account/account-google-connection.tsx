@@ -1,27 +1,38 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { accountClient, type SettledAccountSession } from "@/lib/account-client";
-import { AccountField } from "./account-form";
-import { Button } from "@/components/ui/button";
+import { accountLoginPasswordSchema } from "@/lib/account-registration";
+import { z } from "zod";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
-import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { StorefrontLink } from "@/components/ui/storefront-link";
-import { customerUi } from "@/lib/ui/memora-tw";
-import { cn } from "@/lib/utils";
+import { AuthenticationAction, AuthenticationPasswordField, authenticationQuietAction, useAuthenticationValidation } from "./authentication-fields";
+import { AuthenticationLayout, AuthenticationScreen, authenticationFormGap } from "./authentication-layout";
 
 type Account = Extract<SettledAccountSession, { state: "signed-in" }>["account"];
+const passwordCheck = z.object({ currentPassword: accountLoginPasswordSchema });
 
-export function AccountGoogleConnection({ account, destination }: { account: Account; destination?: string }) {
+export function AccountGoogleConnection({ account, destination, entry, backLink }: {
+  account: Account; destination?: string; entry?: string; backLink?: ReactNode;
+}) {
   const [authorizationUrl, setAuthorizationUrl] = useState<string>();
   const [working, setWorking] = useState(false);
   const [started, setStarted] = useState(false);
   const [connected, setConnected] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>();
   const reading = useRef(false);
+  const active = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { errors, validate, revalidate } = useAuthenticationValidation();
   const alreadyConnected = account.authProvider === "GOOGLE" || account.authProvider === "HYBRID";
   const connectable = account.authProvider === "LOCAL" && !connected;
   const continueTo = destination ?? "/profile?section=security";
+
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  useEffect(() => { heading.current?.focus(); }, [authorizationUrl, connected]);
 
   const checkConnection = useCallback(async (explicit: boolean) => {
     if (reading.current) return;
@@ -29,6 +40,7 @@ export function AccountGoogleConnection({ account, destination }: { account: Acc
     if (explicit) { setWorking(true); setFeedback(undefined); }
     try {
       const latest = await accountClient.recoverSession();
+      if (!active.current) return;
       if (latest.state !== "signed-in" || latest.account.id !== account.id) {
         setStarted(false);
         setFeedback({ error: true, text: "Your session changed. Sign in with your Memora password again." });
@@ -40,10 +52,10 @@ export function AccountGoogleConnection({ account, destination }: { account: Acc
         setFeedback({ text: "Google is still disconnected. Finish in the Google tab or restart with the email shown here." });
       }
     } catch {
-      if (explicit) setFeedback({ error: true, text: "We couldn't check the connection. Please try again." });
+      if (explicit && active.current) setFeedback({ error: true, text: "We couldn't check the connection. Please try again." });
     } finally {
       reading.current = false;
-      if (explicit) setWorking(false);
+      if (explicit && active.current) setWorking(false);
     }
   }, [account.id, destination]);
 
@@ -56,61 +68,64 @@ export function AccountGoogleConnection({ account, destination }: { account: Acc
 
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (working) return;
+    if (reading.current) return;
     const form = event.currentTarget;
-    const { currentPassword } = Object.fromEntries(new FormData(form));
-    if (typeof currentPassword !== "string") return;
+    const result = validate(form, passwordCheck);
+    if (!result.success) return;
+    reading.current = true;
     setWorking(true);
     setFeedback(undefined);
     try {
-      const result = await accountClient.connectGoogle({ accountId: account.id, currentPassword });
+      const connected = await accountClient.connectGoogle({ accountId: account.id, currentPassword: result.data.currentPassword });
+      if (!active.current) return;
       form.reset();
-      setAuthorizationUrl(result.authorizationUrl);
+      setAuthorizationUrl(connected.authorizationUrl);
     } catch (cause) {
-      setFeedback({ error: true, text: cause instanceof Error ? cause.message : "Google could not be connected. Try again." });
+      if (active.current) setFeedback({ error: true, text: cause instanceof Error ? cause.message : "Google could not be connected. Try again." });
     } finally {
-      setWorking(false);
+      reading.current = false;
+      if (active.current) setWorking(false);
     }
   }
 
-  return <main className={cn(customerUi.page, "px-4 pb-16 sm:px-8")}>
-    <section aria-labelledby="connect-google-title" className={cn(customerUi.panel, "mx-auto mt-8 grid w-full max-w-md gap-4 sm:mt-14 sm:p-8")}>
-      <CustomerPageHeading id="connect-google-title">Connect Google</CustomerPageHeading>
-      {connectable && <p className="text-sm text-customer-muted">
-        Choose the Google account that uses this email.
-        <strong className="mt-1 block text-customer-ink [overflow-wrap:anywhere]">{account.email}</strong>
-      </p>}
-      {connectable && !authorizationUrl && <form method="post" aria-busy={working} className="grid gap-4" onSubmit={prepare}>
+  const notice = feedback && <CustomerNotice appearance="panel" tone={feedback.error ? "error" : "neutral"}>{feedback.text}</CustomerNotice>;
+  return <AuthenticationLayout destination={destination} entry={entry} backLink={backLink}>
+    <AuthenticationScreen key={connected ? "connected" : authorizationUrl ? "provider" : "password"} ref={heading}
+      title={connected ? "Google is connected." : "Connect Google."}
+      description={connectable && (authorizationUrl ? "Choose the Google account with your MEMORA email." : "Confirm your password before connecting Google to this account.")}>
+      {connectable && <p className="-mt-2 wrap-anywhere text-sm font-semibold text-customer-ink">{account.email}</p>}
+      {connectable && !authorizationUrl && <form method="post" noValidate aria-busy={working} className={authenticationFormGap} onSubmit={prepare}
+        onChange={(event) => revalidate(event.currentTarget, passwordCheck, "currentPassword")}>
         <input type="hidden" name="username" autoComplete="username" value={account.email} />
-        <AccountField name="currentPassword" label="Current Memora password" type="password" autoComplete="current-password"
-          minLength={8} maxLength={128} required disabled={working} />
-        <Button type="submit" variant="customer-primary" size="customer" pending={working} pendingLabel="Checking password…">Verify password</Button>
+        <AuthenticationPasswordField name="currentPassword" label="Current Memora password" autoComplete="current-password"
+          placeholder="Enter your password" error={errors.currentPassword} disabled={working} />
+        {notice}
+        <AuthenticationAction type="submit" pending={working} pendingLabel="Checking password…">Verify password</AuthenticationAction>
       </form>}
       {connectable && authorizationUrl && <div className="grid gap-3">
-        <p className="text-sm text-customer-muted">Google opens in a new tab. Return here once you’ve approved the connection.</p>
-        {!started && <Button asChild variant="customer-primary" size="customer">
+        <p className="text-sm leading-relaxed text-customer-muted">Google opens in a new tab. Return here once you’ve approved the connection.</p>
+        {notice}
+        {!started && <AuthenticationAction asChild>
           <a href={authorizationUrl} target="_blank" rel="noopener noreferrer" onClick={() => setStarted(true)}>Open Google</a>
-        </Button>}
-        {started && <Button type="button" variant="customer-primary" size="customer" pending={working} pendingLabel="Checking connection…"
-          onClick={() => void checkConnection(true)}>Check connection</Button>}
-        <Button type="button" variant="customer-tertiary" size="customer" disabled={working} onClick={() => {
+        </AuthenticationAction>}
+        {started && <AuthenticationAction type="button" pending={working} pendingLabel="Checking connection…"
+          onClick={() => void checkConnection(true)}>Check connection</AuthenticationAction>}
+        <button type="button" className={`${authenticationQuietAction} justify-self-center`} disabled={working} onClick={() => {
           setStarted(false);
           setAuthorizationUrl(undefined);
           setFeedback(undefined);
-        }}>Start again</Button>
+        }}>Start again</button>
       </div>}
-      {feedback && <CustomerNotice tone={feedback.error ? "error" : "neutral"}>{feedback.text}</CustomerNotice>}
-      {connected && <CustomerNotice tone="neutral">Google is connected to this Memora account.</CustomerNotice>}
-      {!connected && alreadyConnected && <CustomerNotice tone="neutral">
+      {connected && <CustomerNotice appearance="panel" tone="success">You can now sign in to this MEMORA account with Google.</CustomerNotice>}
+      {!connected && alreadyConnected && <CustomerNotice appearance="panel">
         This Memora account already has a Google sign-in. If you selected a different Google account, check your sign-in methods in Security.
       </CustomerNotice>}
-      {!connectable && !alreadyConnected && !connected && <CustomerNotice tone="neutral">This Memora account cannot connect Google here.</CustomerNotice>}
-      <Button asChild variant="customer-secondary" size="customer"><StorefrontLink href={continueTo}>
+      {!connectable && !alreadyConnected && !connected && <CustomerNotice appearance="panel">This Memora account cannot connect Google here.</CustomerNotice>}
+      <AuthenticationAction asChild variant={connectable ? "customer-secondary" : "customer-primary"}><StorefrontLink href={continueTo}>
         {connected || alreadyConnected ? "Continue" : "Continue without connecting"}
-      </StorefrontLink></Button>
-      {destination && alreadyConnected && !connected && <Button asChild variant="customer-tertiary" size="customer">
-        <StorefrontLink href="/profile?section=security">Open Security</StorefrontLink>
-      </Button>}
-    </section>
-  </main>;
+      </StorefrontLink></AuthenticationAction>
+      {destination && alreadyConnected && !connected && <StorefrontLink href="/profile?section=security"
+        className={`${authenticationQuietAction} justify-self-center`}>Open Security</StorefrontLink>}
+    </AuthenticationScreen>
+  </AuthenticationLayout>;
 }

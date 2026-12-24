@@ -15,13 +15,16 @@ type SizeVariant = Pick<PresetVariant, "minSize" | "maxSize" | "standardSize">;
 const cell = 54;
 const settleMs = 130;
 
-export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee, onChoose, onEdit = () => {}, onOutsideRange }: {
+export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee, onChoose, onEdit = () => {}, onOutsideRange, studio, confirmSize }: {
   id: string; value: string; variants: SizeVariant[]; variant: SizeVariant; issue?: string;
   resizeFee?: number; onChoose: (value: string) => void; onEdit?: (editing: boolean) => void; onOutsideRange?: (size: string) => void;
+  studio?: { active: boolean; confirmSize: boolean };
+  confirmSize?: boolean;
 }) {
   const parsed = studioSizeNumber(value);
   const valid = isStudioSize(value, variant);
   const options = [...new Set([...variants.flatMap(studioSizeShortcuts), ...(valid ? [parsed] : [])])].sort((a, b) => a - b);
+  const optionsKey = options.join(",");
   const selected = options.indexOf(parsed);
   const anchor = selected >= 0 ? selected : Math.max(0, options.indexOf(variant.standardSize));
   const previous = selected > 0 ? selected - 1 : -1;
@@ -40,17 +43,26 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
   const [draft, setDraft] = useState<string>();
   const [invalid, setInvalid] = useState(false);
   const editing = draft !== undefined;
+  const active = studio?.active ?? true;
+  const needsConfirmation = confirmSize ?? studio?.confirmSize;
   const message = invalid ? "Enter a size available in this metal." : issue;
   const issueId = `${id}-issue`;
   const describedBy = `${id}-range${message ? ` ${issueId}` : ""}`;
 
   useLayoutEffect(() => {
+    if (!active) {
+      clearTimeout(settleTimer.current);
+      programTarget.current = undefined;
+      userScroll.current = false;
+      setCandidate(undefined);
+      return;
+    }
     const row = rail.current;
     if (!row || programTarget.current === anchor) return;
     programTarget.current = anchor;
     row.scrollTo({ left: anchor * cell, behavior: "instant" });
-  }, [anchor, editing]);
-  useEffect(() => () => clearTimeout(settleTimer.current), []);
+  }, [active, anchor, editing]);
+  useLayoutEffect(() => () => clearTimeout(settleTimer.current), [optionsKey, variant]);
 
   function commit(index: number) {
     const option = options[index];
@@ -60,7 +72,7 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
     programTarget.current = index;
     setCandidate(undefined);
     rail.current?.scrollTo({ left: index * cell, behavior: prefersReducedMotion() ? "instant" : "smooth" });
-    if (option !== parsed) onChoose(String(option));
+    if (option !== parsed || needsConfirmation) onChoose(String(option));
   }
 
   function scrollChanged(row: HTMLDivElement) {
@@ -201,20 +213,20 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
       className="min-h-11 text-xs font-semibold underline underline-offset-4" onPointerDown={(event) => event.preventDefault()} onClick={() => {
         onOutsideRange(String(studioSizeNumber(draft)));
         finishEditing(false);
-      }}>Use size {draft} in a custom design</button>}
-    <div className={styles.measurements}>
+      }}>{studio ? `Use size ${draft} in a custom design` : "Discuss custom sizing in Studio"}</button>}
+    {(message || valid) && <div className={styles.measurements}>
       {message ? <p className={styles.fieldError} role="status" id={issueId}><CircleAlert size={14} aria-hidden />{message}</p>
         : metrics ? <dl className={styles.wheelMetrics}>
         <div><dt>Circumference</dt><dd>{metrics[0]} mm</dd></div>
         <div><dt>Inner diameter</dt><dd>{metrics[1]} mm</dd></div>
       </dl> : valid && <p className={styles.muted}>Measurements are unavailable for this size.</p>}
-    </div>
+    </div>}
     <div className={styles.wheelFoot}>
       <p className={styles.muted} id={`${id}-range`}>
         {variant.minSize === variant.maxSize ? `Standard size ${variant.standardSize}` : `Sizes ${variant.minSize}–${variant.maxSize} for this blank`}
         {valid && resizeFee !== undefined && <span>{resizeFee ? ` · Resize +${formatVND(resizeFee)}` : ""}</span>}
       </p>
-      {variants.some(({ minSize, maxSize }) => minSize !== maxSize) && (editing
+      {(onOutsideRange || variants.some(({ minSize, maxSize }) => minSize !== maxSize)) && (editing
         ? <button type="button" className={styles.sizeGuide} onPointerDown={(event) => event.preventDefault()}
           onClick={() => finishEditing(false, true)}>Cancel</button>
         : <button type="button" ref={editControl} className={styles.sizeGuide}

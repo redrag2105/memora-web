@@ -12,13 +12,14 @@
 .layer[data-shown="true"] { opacity: 1; visibility: visible; transition-delay: 0ms; }
 .layer[data-studio-fitting] {
   background: transparent;
-  transition: opacity 340ms var(--luminous-ease), visibility 0ms 340ms;
+  transition: opacity var(--motion-normal) var(--motion-enter), visibility 0ms var(--motion-normal);
 }
 .layer[data-studio-fitting][data-shown="true"] { transition-delay: 0ms; }
 .photoRoom { position: absolute; z-index: 0; inset: 0; container-type: size; overflow: hidden; }
 .photoScene { position: absolute; inset: 0; opacity: 0; transition: opacity 240ms var(--pdp-ease); }
 .photoScene[data-outgoing="true"] { z-index: 1; opacity: 1; }
 .photoScene[data-current="true"] { z-index: 2; opacity: 1; }
+.layer[data-studio-fitting] .photoScene { transition-duration: var(--motion-normal); }
 .plate {
   position: absolute;
   top: 50%;

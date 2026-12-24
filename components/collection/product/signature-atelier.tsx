@@ -1,40 +1,45 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronUp, X } from "lucide-react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useEngravingPreview } from "@/components/collection/use-engraving-preview";
 import {
-  demoFonts, demoFrames, demoTextCount, demoTextLimit, engravingKind, replaceDemoChoice, serviceNames,
+  demoFrames, demoTextCount, demoTextLimit, engravingKind, replaceDemoChoice, serviceNames,
   signatureDemoIssues, signatureDemoZones, validateDemoText, zoneNames, type DemoChoice,
 } from "@/lib/catalog/signature-demo";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { SignatureSampleArtwork } from "./published-engraving-slot";
-import { DemoWaveform, SignatureDemoAudio } from "./signature-demo-audio";
+import { FingerprintPreferenceFields, SoundwaveEngravingFields, TextEngravingFields } from "./engraving-controls";
+import { EngravingSelect } from "./engraving-select";
 import type { SignatureAtelierController } from "./use-signature-atelier";
 import styles from "./signature-atelier.module.css";
 
-function Options<Value extends string>({ label, value, options, onChange, errorId }: {
+function Options<Value extends string>({ label, value, options, onChange, error }: {
   label: string; value: Value; options: readonly { value: Value; label: string; image: ReactNode }[];
-  onChange: (value: Value) => void; errorId?: string;
+  onChange: (value: Value) => void; error?: string;
 }) {
   const id = useId();
+  const errorId = error ? `${id}-issue` : undefined;
   return <fieldset className={styles.options} aria-describedby={errorId}>
     <legend>{label}</legend>
     <div className={styles.cards}>
       {options.map((option) => <label key={option.value} className={styles.card}>
-        <input type="radio" name={id} checked={value === option.value} onChange={() => onChange(option.value)} />
+        <input type="radio" name={id} checked={value === option.value} aria-invalid={Boolean(error) && value === option.value || undefined}
+          onChange={() => onChange(option.value)} />
         <span className={styles.cardImage} aria-hidden>{option.image}</span>
         <span>{option.label}</span>
-        <Check className={styles.check} size={15} strokeWidth={2} aria-hidden />
       </label>)}
     </div>
+    {error && <p className={styles.error} id={errorId} role="status">{error}</p>}
   </fieldset>;
 }
 
 function changedChoice(original: DemoChoice, draft: DemoChoice) {
   if (original.zone !== draft.zone) return true;
   if (original.service === "SOUNDWAVE" && draft.service === "SOUNDWAVE") return original.method !== draft.method || original.recording !== draft.recording;
+  if (original.service === "FINGERPRINT" && draft.service === "FINGERPRINT")
+    return original.fingerprintPreference?.hand !== draft.fingerprintPreference?.hand || original.fingerprintPreference?.finger !== draft.fingerprintPreference?.finger;
   return original.service === "TEXT" && draft.service === "TEXT" && (original.font !== draft.font || original.text !== draft.text);
 }
 
@@ -46,7 +51,6 @@ function SignatureEditor({ atelier, session, bodyId }: {
   const [draft, setDraft] = useState(original);
   const [style, setStyle] = useState<string>();
   const [audioBusy, setAudioBusy] = useState(false);
-  const fieldId = useId();
   const { service } = draft;
   const kind = engravingKind(service);
   const sample = useEngravingPreview(atelier.active ? kind : undefined, style ?? entry.style);
@@ -58,7 +62,7 @@ function SignatureEditor({ atelier, session, bodyId }: {
   const dirty = changedChoice(original, draft) || (style !== undefined && style !== (entry.style ?? sample.defaultCode)) || audioBusy;
   const needsAudio = draft.service === "SOUNDWAVE" && draft.method === "now";
   const ready = !conflict && !audioBusy && (!needsAudio || Boolean(draft.recording))
-    && (kind ? state === "ready" : textState === "valid");
+    && (draft.service === "TEXT" ? textState === "valid" : draft.service === "SOUNDWAVE" || state === "ready");
   const { feedback } = atelier;
   const focus = kind ? `${id}:${draft.zone}` : undefined;
   useLayoutEffect(() => {
@@ -75,8 +79,7 @@ function SignatureEditor({ atelier, session, bodyId }: {
     atelier.close();
   }
   const styleOptions = draft.service !== "TEXT" ? sample.options?.map(({ code, name }) => ({
-    value: code, label: name,
-    image: <SignatureSampleArtwork service={draft.service} code={code} className={styles.sampleMark} officialOnly />,
+    value: code, name,
   })) : undefined;
 
   return <>
@@ -90,64 +93,42 @@ function SignatureEditor({ atelier, session, bodyId }: {
           }}>{serviceNames[item]}</button>)}
       </div> : <h3 className={styles.serviceTitle}>{serviceNames[service]}</h3>}
       {service === "FINGERPRINT" && <p className={styles.note}>MEMORA captures your fingerprint in-store after the first deposit.</p>}
-      {kind && styleOptions && sample.code && <Options label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}
+      {kind && styleOptions && sample.code && <EngravingSelect label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}
         value={sample.code} options={styleOptions} onChange={chooseStyle} />}
+      {draft.service === "FINGERPRINT" && <FingerprintPreferenceFields value={draft.fingerprintPreference}
+        onChange={(fingerprintPreference) => setDraft({ ...draft, fingerprintPreference })} />}
+      {draft.service !== "TEXT" && !needsAudio && sample.preview?.status === "ready" && <figure className={styles.samplePreview}>
+        <SignatureSampleArtwork service={draft.service} sampleSvg={sample.preview.artwork.sampleSvg} className={styles.sampleMark} officialOnly />
+        <figcaption className={styles.note}>Official sample · Preview only</figcaption>
+      </figure>}
       {kind && state === "loading" && <p role="status" className={styles.note}>Loading official sample…</p>}
       {kind && state === "unavailable" && <p role="status" className={styles.note}>Sample artwork is unavailable.{" "}
         <button type="button" className={styles.retry} onClick={sample.retry}>Try again</button>
       </p>}
-      {draft.service === "SOUNDWAVE" && (demo ? <fieldset className={styles.timing}>
-        <legend>Recording</legend>
-        {(["now", "later"] as const).map((method) => <label key={method}>
-          <input type="radio" name={fieldId} checked={draft.method === method}
-            onChange={() => { setAudioBusy(false); setDraft({ ...draft, method, recording: undefined }); }} />
-          {method === "now" ? "Add audio now" : "Provide audio after deposit"}
-        </label>)}
-      </fieldset> : <p className={styles.note}>Add your recording in Audio Studio after the first deposit.</p>)}
-      {demo && draft.service === "SOUNDWAVE" && needsAudio && <>
-        <SignatureDemoAudio recording={draft.recording} onBusy={setAudioBusy}
-          onRecording={(recording) => setDraft((current) => current.service === "SOUNDWAVE" ? { ...current, recording } : current)} />
-        {draft.recording && <div className={styles.proof}><DemoWaveform envelope={draft.recording.envelope} />
-          <span>Local recording preview</span></div>}
-      </>}
-      {draft.service === "TEXT" && <>
-        <div className={styles.textField}>
-          <label htmlFor={fieldId}>Your engraving</label>
-          <input id={fieldId} type="text" autoComplete="off" spellCheck={false} maxLength={144} value={draft.text}
-            aria-invalid={Boolean(textError)} aria-describedby={`${fieldId}-count${textError ? ` ${fieldId}-error` : ""}`}
-            onChange={(event) => setDraft({ ...draft, text: event.target.value })} />
-          <span id={`${fieldId}-count`}>{demoTextCount(draft.text)} / {demoTextLimit}</span>
-          {textError && <p id={`${fieldId}-error`} role="status" className={styles.error}>{textError}</p>}
-        </div>
-        <Options label="Typography" value={draft.font} onChange={(font) => setDraft({ ...draft, font })}
-          options={Object.entries(demoFonts).map(([value, label]) => ({ value: value as typeof draft.font, label,
-            image: <span data-font={value} className={styles.fontSample}>Aa</span>,
-          }))} />
-      </>}
-      {demo && <Options label="Placement · Demo" value={draft.zone} errorId={conflict ? `${fieldId}-zone` : undefined}
+      {draft.service === "SOUNDWAVE" && <SoundwaveEngravingFields method={draft.method} recording={draft.recording}
+        style={sample.code} onBusy={setAudioBusy}
+        onMethod={(method) => { setAudioBusy(false); setDraft({ ...draft, method }); }}
+        onRecording={(recording) => setDraft((current) => current.service === "SOUNDWAVE" ? { ...current, recording } : current)} />}
+      {draft.service === "TEXT" && <TextEngravingFields value={draft.text} font={draft.font} count={demoTextCount(draft.text)}
+        valid={textState === "valid"} issue={textError} onText={(text) => setDraft({ ...draft, text })}
+        onFont={(font) => setDraft({ ...draft, font })} />}
+      {demo && <Options label="Preview placement" value={draft.zone} error={conflict}
         options={signatureDemoZones(service).map((value) => ({ value, label: zoneNames[value], image: <i className={styles.zone} data-zone={value} /> }))}
         onChange={(zone) => setDraft({ ...draft, zone })} />}
-      {conflict && <p className={styles.error} id={`${fieldId}-zone`} role="status">{conflict}</p>}
-      {draft.service === "TEXT" && <div className={styles.proof}>
-        <i className={styles.zone} data-zone={draft.zone} aria-hidden />
-        <strong data-font={draft.font}>{draft.text || "Your engraving"}</strong>
-        <span>Demo proof · {zoneNames[draft.zone]}</span>
-      </div>}
-      {kind && state === "ready" && <p className={styles.note}>Official sample shown in 3D where placement is verified. The sample style stays in this device preview. Final artwork is confirmed separately.</p>}
     </div>
     <footer className={styles.actions}>
       {atelier.intent ? <div className={styles.discard} role="status">
-        <p>{atelier.intent.type === "purchase" ? "Save or discard your engraving changes before purchasing." : "Discard unsaved engraving changes?"}</p>
+        <p>{atelier.intent.type === "purchase" ? "Keep or discard your preview changes before purchasing." : "Discard unsaved preview changes?"}</p>
         <div>
           <Button type="button" variant="customer-secondary" size="customer" onClick={atelier.discard}>Discard changes</Button>
           <Button type="button" variant="customer-primary" size="customer" disabled={atelier.intent.type === "purchase" && !ready}
             onClick={atelier.intent.type === "purchase" ? save : atelier.keepEditing}>
-            {atelier.intent.type === "purchase" ? "Save engraving" : "Keep editing"}
+            {atelier.intent.type === "purchase" ? "Keep preview" : "Keep editing"}
           </Button>
         </div>
       </div> : <>
         <Button type="button" variant="customer-tertiary" size="customer" onClick={() => atelier.request({ type: "close" })}>Cancel</Button>
-        <Button type="button" variant="customer-primary" size="customer" disabled={!ready} onClick={save}>Save engraving</Button>
+        <Button type="button" variant="customer-primary" size="customer" disabled={!ready} onClick={save}>Keep preview</Button>
       </>}
     </footer>
   </>;
@@ -160,6 +141,7 @@ export function SignatureAtelier({ atelier }: { atelier: SignatureAtelierControl
   const [keyboardSession, setKeyboardSession] = useState<number>();
   const dock = useRef<HTMLElement>(null);
   const drag = useRef<{ y: number; moved: boolean }>(undefined);
+  const positioned = useRef(false);
   const open = atelier.active;
   const { heading } = atelier;
   const sessionId = atelier.session?.id;
@@ -167,7 +149,10 @@ export function SignatureAtelier({ atelier }: { atelier: SignatureAtelierControl
   const keyboard = sessionId !== undefined && keyboardSession === sessionId;
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open) {
+      positioned.current = false;
+      return;
+    }
     document.body.dataset.signatureAtelier = "";
     const mobile = window.matchMedia("(max-width: 959px)");
     const viewport = window.visualViewport;
@@ -177,15 +162,18 @@ export function SignatureAtelier({ atelier }: { atelier: SignatureAtelierControl
       setKeyboardSession(typing && viewport && mobile.matches && viewport.height < window.innerHeight - 100 ? sessionId : undefined);
     };
     const frame = requestAnimationFrame(() => {
-      if (mobile.matches) {
-        const ring = document.querySelector("[data-signature-ring]");
-        if (ring) window.scrollTo({ top: Math.max(0, window.scrollY + ring.getBoundingClientRect().top - 76), behavior: "instant" });
-      } else {
+      if (!positioned.current && mobile.matches) {
+        const scope = dock.current?.closest("[data-preset-product]") ?? document;
+        const ring = scope.querySelector("[data-signature-ring]");
+        const top = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 76;
+        if (ring) window.scrollTo({ top: Math.max(0, window.scrollY + ring.getBoundingClientRect().top - top), behavior: "instant" });
+      } else if (!positioned.current) {
         const bounds = dock.current?.getBoundingClientRect();
         if (bounds && (bounds.top < 72 || bounds.top > window.innerHeight * .6)) {
           dock.current?.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "instant" : "smooth" });
         }
       }
+      positioned.current = true;
       heading.current?.focus({ preventScroll: true });
     });
     viewport?.addEventListener("resize", updateKeyboard);
@@ -198,10 +186,6 @@ export function SignatureAtelier({ atelier }: { atelier: SignatureAtelierControl
       document.removeEventListener("focusout", updateKeyboard);
       delete document.body.dataset.signatureAtelier;
     };
-  }, [heading, open, sessionId]);
-
-  useLayoutEffect(() => {
-    if (open) heading.current?.focus({ preventScroll: true });
   }, [heading, open, sessionId]);
 
   if (!atelier.session) return null;

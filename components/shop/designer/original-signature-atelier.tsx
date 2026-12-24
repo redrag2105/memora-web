@@ -3,8 +3,9 @@
 import Image from "next/image";
 import { useLayoutEffect, useRef, useState } from "react";
 import { StandardConfirmation } from "@/components/ui/folio-dialogs";
+import { Slider } from "@/components/ui/slider";
 import { DemoWaveform, type PreviewRecording } from "@/components/collection/product/signature-demo-audio";
-import { EngravingSelection, FingerprintPreferenceFields, SoundwaveEngravingFields, TextEngravingFields } from "@/components/collection/product/engraving-controls";
+import { EngravingSelection, FingerprintPreferenceFields, SoundwaveEngravingFields, TextEngravingFields, type EngravingOption } from "@/components/collection/product/engraving-controls";
 import { EngravingSelect } from "@/components/collection/product/engraving-select";
 import { SignatureSampleArtwork } from "@/components/collection/product/published-engraving-slot";
 import type { StudioEngravingStyle } from "@/lib/catalog/studio-engraving";
@@ -19,9 +20,9 @@ import type { SurfaceEngraving } from "@/lib/design-geometry/surface-placements"
 import styles from "./ivory-creation.module.css";
 
 const samples = {
-  FINGERPRINT: { image: "/showcase/atelier/mark-fingerprint.webp", note: "Sample preview · Capture in store after deposit" },
-  SOUNDWAVE: { image: "/showcase/atelier/mark-soundwave.webp", note: "Preview audio now or provide it after deposit" },
-  TEXT: { image: "/showcase/atelier/mark-blank.webp", note: "Letters and dates in your own words" },
+  FINGERPRINT: { image: "/showcase/atelier/mark-fingerprint.webp", note: "In-store capture after deposit" },
+  SOUNDWAVE: { image: "/showcase/atelier/mark-soundwave.webp", note: "Preview now or record later" },
+  TEXT: { image: "/showcase/atelier/mark-blank.webp", note: "A name, date or message" },
 } as const;
 
 const previewWidth = { version: "atelier-samples-v1", minimum: 1, maximum: 5, step: .1 } as const;
@@ -97,11 +98,11 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
   }
   function removeService(service: EngravingService) {
     const layouts = presentation.services.find((item) => item.service === service)?.layouts ?? [];
-    if (layouts.length > 1 || layouts.some((item) => item.protected)) confirmRemoval(service);
+    if (layouts.length > 0) confirmRemoval(service);
     else onRemoveService(service);
   }
 
-  const confirmation = <StandardConfirmation open={Boolean(removal)} onOpenChange={(open) => { if (!open) setRemoval(undefined); }}
+  const confirmation = <StandardConfirmation atelierMotion open={Boolean(removal)} onOpenChange={(open) => { if (!open) setRemoval(undefined); }}
     title={removing ? `Remove ${removing.name}?` : "Continue without engraving?"}
     description={removing
       ? `This removes the service and its ${removing.layouts.length} active ${removing.layouts.length === 1 ? "layout" : "layouts"} from this design. Protected source records stay available. You can restore the selection with Undo.`
@@ -120,29 +121,36 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
 
   if (!editor) return <div className={styles.gemScene} data-signature-mode={managed ? "manage" : "select"}>
     <div ref={servicesGroup} tabIndex={-1}>
-      <EngravingSelection options={[{ service: "NONE", selected: selected?.length === 0, description: "Keep the ring unengraved" },
-        ...presentation.services.map(({ service, layouts, selected: chosen, protectedSource, layout, source, needsReview }) => ({
-          service, selected: chosen,
-          description: !chosen ? samples[service].note : [layout, source, needsReview && "Placement needs review"].filter(Boolean).join(" · "),
-          action: chosen ? {
-            label: layouts.length > 1 ? "Manage" : layouts.length === 1 ? protectedSource ? "Source details" : "Edit" : "Set up",
-            expanded: layouts.length > 1 ? managing === service : undefined,
-            run: () => {
-            if (layouts.length < 2) onOpen(service, layouts[0]?.mark);
-            else if (managing === service) setManaging(undefined);
-            else {
-              setManaging(service);
-              requestAnimationFrame(() => management.current?.scrollIntoView({ block: "nearest", behavior: "instant" }));
-            }
-          } } : undefined,
-        }))]} onSelect={(service, chosen) => {
-          if (service === "NONE") {
-            if (selected?.length === 0) return;
-            if (presentation.services.some(({ layouts }) => layouts.length > 0)) confirmRemoval("all");
-            else onNone();
-          } else if (chosen) onSelect(service);
+      <EngravingSelection studio options={presentation.services.map<EngravingOption>(({ service, layouts, selected: chosen, protectedSource, layout, source, needsReview }) => {
+          const lettering = service === "TEXT" && layouts[0]?.mark.artwork.kind === "sample"
+            ? textFor(layouts[0].mark.layoutRevision)?.trim() : undefined;
+          return {
+            service, selected: chosen,
+            description: !chosen ? samples[service].note : needsReview ? "Check placement"
+              : lettering ? `“${lettering}”` : layouts.length ? layout : source ?? "Choose text and font",
+            action: chosen ? {
+              label: layouts.length > 1 ? "Manage" : protectedSource ? "Details" : layouts.length ? "Edit" : "Set up",
+              expanded: layouts.length > 1 ? managing === service : undefined,
+              run: () => {
+                if (layouts.length < 2) onOpen(service, layouts[0]?.mark);
+                else if (managing === service) setManaging(undefined);
+                else {
+                  setManaging(service);
+                  requestAnimationFrame(() => management.current?.scrollIntoView({ block: "nearest", behavior: "instant" }));
+                }
+              },
+            } : undefined,
+          };
+        })} onSelect={(service, chosen) => {
+          if (service === "NONE") return;
+          if (chosen) onSelect(service);
           else removeService(service);
         }} />
+      {selected?.length === 0 ? <p role="status" className="mt-3 text-sm">No engraving selected</p>
+        : <button type="button" className={`${styles.quietLink} mt-1 min-h-11`} onClick={() => {
+          if (presentation.services.some(({ layouts }) => layouts.length)) confirmRemoval("all");
+          else onNone();
+        }}>Leave the ring unengraved</button>}
     </div>
     {managed && managed.layouts.length > 1 &&
       <section ref={management} aria-label={`${managed.name} layouts`} className={styles.gemScene}>
@@ -217,12 +225,13 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
               </button>)}
           </div>
         </fieldset>
-        <label className={styles.gemField}><span className={styles.sizeCaption}><span>Engraving width</span>
-          <output className="tabular-nums">{hasScale ? `${editor.width.toFixed(1)} ${widthUnit}` : `${(editor.width * visualWidthPerStep * 100).toFixed(1)}% visual`}</output></span>
-          <input className={styles.stoneSlider} type="range" min={previewWidth.minimum} max={previewWidth.maximum} step={previewWidth.step} value={editor.width} aria-label="Engraving width"
-            aria-valuetext={hasScale ? `${editor.width.toFixed(1)} ${widthUnit}` : `${(editor.width * visualWidthPerStep * 100).toFixed(1)} percent visual width`}
-            onChange={(event) => change({ width: event.currentTarget.valueAsNumber })} />
-        </label>
+        <details className={styles.placementSettings} open={placing || undefined}>
+          <summary>Engraving width · {hasScale ? `${editor.width.toFixed(1)} ${widthUnit}` : `${(editor.width * visualWidthPerStep * 100).toFixed(1)}% visual`}</summary>
+          <Slider appearance="atelier" min={previewWidth.minimum} max={previewWidth.maximum} step={previewWidth.step}
+            value={[editor.width]} thumbLabel="Engraving width"
+            thumbValueText={hasScale ? `${editor.width.toFixed(1)} ${widthUnit}` : `${(editor.width * visualWidthPerStep * 100).toFixed(1)} percent visual width`}
+            onValueChange={([width]) => change({ width })} />
+        </details>
       </>}
       {surfaceStatus !== "ready" && <p className={styles.note} role="status">{surfaceStatus === "model" ? "Loading the ring model…"
         : surfaceStatus === "analyzing" ? "Checking available engraving areas…" : "This shape has no supported engraving preview area."}</p>}

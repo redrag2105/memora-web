@@ -6,6 +6,7 @@ import { PresetMaterialSwatch } from "./product/preset-material-swatch";
 import productStyles from "./product/preset-product.module.css";
 import { PublishedGemstonePanel, type StudioGemstoneCategory } from "@/components/shop/designer/panels/published-gemstone-panel";
 import { PublishedMemoryPanel, PublishedPersonalizationPanel } from "@/components/shop/designer/panels/published-options";
+import { isDigitalSignatureService } from "@/lib/catalog/mf01-configuration";
 import type { StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import { PersonalizationSection } from "./product/personalization-section";
 import { useRingEngravingPreview } from "./product/use-signature-demo";
@@ -98,7 +99,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const [stones, setStones] = useState<StudioDesignStone[]>(() => restored ? restoredStudioStones(restored.stones) : initialStudioStones(ring, seed));
   const [certificateReviews, setCertificateReviews] = useState(() => initial.review?.certificates ?? []);
   const [stonesUnverified, setStonesUnverified] = useState(Boolean(initial.review?.stonesUnverified));
-  const [sizeUnverified, setSizeUnverified] = useState(Boolean(ring.initialReview?.sizeUnverified && !restored?.size && !seed));
+  const [sizeUnverified, setSizeUnverified] = useState(Boolean(initial.review?.sizeUnverified || ring.initialReview?.sizeUnverified && !restored?.size && !seed));
   const [browsingSlot, setBrowsingSlot] = useState(stones[0]?.slotNumber);
   const [browsingCategory, setBrowsingCategory] = useState<StudioGemstoneCategory>(stones[0]?.kind ?? "standard");
   const [adjustmentNote, setAdjustmentNote] = useState("");
@@ -137,7 +138,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const missingRequired = stoneReview.issues.some(({ kind }) => kind === "incomplete");
   const materialName = variant?.materialName ?? "";
   const availablePackage = publishedEngravingChoice(packages, personalizationPackage);
-  const memoryIncluded = includeMemory && (availablePackage === "FINGERPRINT" || availablePackage === "SOUNDWAVE");
+  const memoryIncluded = includeMemory && isDigitalSignatureService(availablePackage);
   const packageLabel = personalizationPackage ? `${publicRingPackageNames[personalizationPackage]}${availablePackage ? "" : " · Needs review"}` : "Choose a package";
   const gemstoneSummary = selected.length > 1 ? `${selected.length} gemstones` : selected[0]?.name ?? "No gemstone";
   const gemstoneName = selected.map(({ name, stone }) =>
@@ -150,9 +151,9 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const configuration = useMemo(() => ({
     variantId, size: targetSize, package: personalizationPackage, stones: choices,
     includeMemory: memoryIncluded, includeCare: includeCarePlan, styles: engravingCodes,
-    ...((certificateReviews.length || stonesUnverified) && { review: { version: 1 as const, certificates: certificateReviews,
-      stonesUnverified: stonesUnverified ? true as const : undefined } }),
-  }), [variantId, targetSize, personalizationPackage, choices, memoryIncluded, includeCarePlan, engravingCodes, certificateReviews, stonesUnverified]);
+    ...((certificateReviews.length || stonesUnverified || sizeUnverified) && { review: { version: 1 as const, certificates: certificateReviews,
+      stonesUnverified: stonesUnverified ? true as const : undefined, sizeUnverified: sizeUnverified ? true as const : undefined } }),
+  }), [variantId, targetSize, personalizationPackage, choices, memoryIncluded, includeCarePlan, engravingCodes, certificateReviews, stonesUnverified, sizeUnverified]);
   const request = useMemo(() => personalizationPackage && canonicalCatalogEstimate({
     templateCode, templateId, variantId, targetSize: size, personalizationPackage,
     ...(choices.length && { gemstones: choices }),
@@ -209,7 +210,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     : quote && !estimateFresh ? "Check the current estimate again before continuing." : unavailable) : undefined);
   const issue = configurationIssue?.message ?? estimateError;
   const retryEstimate = estimateError && !selectedPlanUnpriced ? estimate.refresh : undefined;
-  const memory = availablePackage && availablePackage !== "NONE" ? (memoryIncluded ? "Included" : "Declined") : undefined;
+  const memory = isDigitalSignatureService(availablePackage) ? (memoryIncluded ? "Included" : "Declined") : undefined;
   const care = includeCarePlan ? retailCarePlanLabel : "None";
   const stockIssue = variant?.inStock === false;
   useLayoutEffect(() => {
@@ -250,7 +251,6 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     if (choice.kind === "certified" && stones.some((stone) =>
       stone.slotNumber !== choice.slotNumber && stone.kind === "certified" && stone.id.toLowerCase() === choice.id.toLowerCase())) return;
     setCertificateReviews((current) => current.filter((slot) => slot !== choice.slotNumber));
-    setStonesUnverified(false);
     setStones((current) => {
       return [...current.filter(({ slotNumber }) => slotNumber !== choice.slotNumber), choice]
         .sort((a, b) => a.slotNumber - b.slotNumber);
@@ -285,10 +285,11 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
           <p role="status" className="text-sm text-shop-muted">{configurationIssue.message}</p>
           <Button type="button" variant="customer-tertiary" size="customer" className="px-2" onClick={onReviewGemstone}>Review gemstone</Button>
         </div>}
-        {stockIssue && <p role="status" className="mt-2 text-sm text-red-800">{issue}</p>}
+        {stockIssue && <p role="status" className="mt-2 text-sm text-customer-error">{issue}</p>}
       </div>;
     case "size":
-      return variant ? <PresetSizeWheel id="studio-field-size" value={targetSize} variant={variant} variants={[variant]}
+      return variant ? <PresetSizeWheel id={step === "size" ? "studio-field-size" : `studio-field-size-${ringId}`} value={targetSize} variant={variant} variants={[variant]}
+        studio={{ active: step === "size", confirmSize: sizeUnverified }}
         issue={sizeUnverified ? "Choose your ring size again to continue." : adjustmentNote || undefined} resizeFee={quoteMatches ? quote?.breakdown.resizeFee : undefined}
         onChoose={(value) => { setTargetSize(value); setAdjustmentNote(""); setSizeUnverified(false); }} onOutsideRange={onCustomize && ((size) => onCustomize("size", size))} />
         : <p className="text-sm text-shop-muted">Choose a material to see its available sizes.</p>;
@@ -320,7 +321,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
           soundWavePrice.retry?.();
         } : undefined}
         engraving={previewAccountId && engravingKind && personalizationPackage && personalizationPackage !== "NONE" ? {
-          label: atelier.publishedChoice(ringId, personalizationPackage)?.prepared ? "Edit" : "Set up",
+          label: atelier.publishedChoice(ringId, personalizationPackage)?.prepared ? "Edit details" : "Set up",
           run: (trigger) => atelier.openPublished(ringId, personalizationPackage, signature.sample.code, trigger,
             (code) => {
               signature.select(code);
@@ -330,8 +331,9 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
         onPackage={(bio) => {
           const selected = packages.find((item) => bioByPackage[item] === bio);
           if (selected) {
+            if (selected === personalizationPackage) return;
             setPackage(selected);
-            if (selected === "NONE") setIncludeMemory(false);
+            setIncludeMemory(false);
           }
         }}
         legacyCare={includeCarePlan ? retailCarePlanLabel : undefined} />;
@@ -339,25 +341,15 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   }
   if (step === "ready") return null;
 
-  return <div className={`${productStyles.controlTokens} divide-y divide-ring-primary/12`}>
-    {([
-      ["material", "Material", materialName],
-      ["size", "Ring size", undefined],
-      ["gemstone", "Gemstone", positions.length === 1 ? selected.find(({ stone, valid }) =>
-        valid && stone.kind === "standard" && stone.slotNumber === position?.slotNumber)?.name : undefined],
-      ["package", "Personalization", undefined],
-    ] as const).map(([tool, title, summary]) => <section key={tool} className="scroll-mt-4 py-4 first:pt-0 sm:py-5" aria-label={title}>
-      {tool !== "size" && <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id={`studio-field-${tool}`} tabIndex={-1} className="text-base font-bold">{title}</h3>
-        {summary && <span className="text-xs text-shop-muted">{summary}</span>}
-      </div>}
+  return <div className={`${productStyles.controlTokens} min-w-0`}>
+    {(["material", "size", "gemstone", "package"] as const).map((tool) => <div key={tool} hidden={step !== tool} className="min-w-0">
       {field(tool)}
-      {tool === "package" && !signatureDemo && packageAvailable && (personalizationPackage === "FINGERPRINT" || personalizationPackage === "SOUNDWAVE") &&
+      {tool === "package" && !signatureDemo && packageAvailable && isDigitalSignatureService(personalizationPackage) &&
         <PublishedMemoryPanel value={memoryIncluded} onChange={setIncludeMemory} keepsake={keepsake} service={personalizationPackage} />}
       {onCustomize && tool !== "material" && <button type="button" className="min-h-11 text-xs font-semibold underline decoration-ring-primary/35 underline-offset-4"
         onClick={() => onCustomize(tool === "gemstone" ? "stone" : tool === "package" ? "engraving" : "size")}>
         {tool === "gemstone" ? "Explore custom stone placement" : tool === "package" ? "Discuss a bespoke engraving" : "Request a custom size"}
       </button>}
-    </section>)}
+    </div>)}
   </div>;
 }

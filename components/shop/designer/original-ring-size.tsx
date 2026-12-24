@@ -92,15 +92,8 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
     if (applyInput()) onContinue();
     else field.current?.focus();
   }}>
-    <p>{value ? "Choose a different size or check your measurements." : "Size not selected. You can save your design and measure later."}</p>
-    {preference && <div className={styles.intent}>
-      <p>Mentioned in your idea · {preference}</p>
-      {memoraSizeOptions.includes(preferredSize) && value !== preferredSize &&
-        <button type="button" className={styles.link} onClick={() => choose(preferredSize)}>Use this size preference</button>}
-    </div>}
-
     <div className={styles.fitEntry}>
-      <label htmlFor={`${id}-value`}>Enter size</label>
+      <label htmlFor={`${id}-value`}>Ring size</label>
       <input ref={field} id={`${id}-value`} className={styles.sizeReadout} type="text" inputMode="decimal"
         autoComplete="off" maxLength={12} placeholder="—" value={draft ?? value}
         aria-invalid={invalid || undefined} aria-describedby={invalid || rejected ? errorId : undefined}
@@ -143,12 +136,12 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
         onClick={() => choose(memoraSizeOptions[next])}><Plus size={17} aria-hidden /></button>
     </div>
 
-    <dl className={styles.fitMeasurements} aria-live="polite">
-      <div><dt>Inner circumference</dt><dd>{measurements ? `${measurements[0]} mm` : "—"}</dd></div>
-      <div><dt>Inner diameter</dt><dd>{measurements ? `${measurements[1]} mm` : "—"}</dd></div>
-    </dl>
+    {measurements && <dl className={styles.fitMeasurements} aria-live="polite">
+      <div><dt>Inner circumference</dt><dd>{measurements[0]} mm</dd></div>
+      <div><dt>Inner diameter</dt><dd>{measurements[1]} mm</dd></div>
+    </dl>}
     <div className={styles.fitLinks}>
-      <OperationalDialog size="selection" title="MEMORA size guide"
+      <OperationalDialog atelierMotion size="selection" title="MEMORA size guide"
         description="Measure the inside diameter of a ring that fits. Use the closest size as a starting point for assessment."
         trigger={<button type="button" className={styles.quietLink}>Size guide</button>}>
           <div className={styles.sizeGuideTable} data-lenis-prevent tabIndex={0}>
@@ -168,6 +161,13 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
       <button type="button" className={styles.quietLink} aria-pressed={!value && !draft}
         onClick={() => choose("")}>I’m not sure yet</button>
     </div>
-    <p className={styles.fitNote}>MEMORA Vietnam size chart. The 3D preview stays at its original scale. Your jeweler confirms fit during assessment.</p>
+    {preference && <details className={styles.placementSettings}>
+      <summary>From your design brief</summary>
+      <p>{preference}</p>
+      {memoraSizeOptions.includes(preferredSize) && value !== preferredSize &&
+        <button type="button" className={styles.link} onClick={() => choose(preferredSize)}>Use this size preference</button>}
+    </details>}
+    <p className={styles.note}>{value ? "MEMORA Vietnam chart · Fit subject to confirmation."
+      : "Unsure? Confirm your size later with your jeweler."}</p>
   </form>;
 }

@@ -1,9 +1,8 @@
 .sheet {
+  composes: scrollArea from "../../ui/atelier-interaction.module.css";
   width: min(19rem, calc(100vw - 1.75rem));
   max-height: min(var(--radix-popover-content-available-height), 32rem);
   overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--luminous-ocean) 35%, transparent) transparent;
   padding: .95rem;
   border: 1px solid color-mix(in srgb, var(--color-customer-border) 40%, transparent);
   border-radius: 1rem;

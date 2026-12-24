@@ -1,7 +1,7 @@
 import { orderListPath, readAccountOrderDetail, readOrderPage, readOrderPayments, readOrderRings } from "../../lib/account-orders.ts";
 import { hasPaidSoundwaveDeposit } from "../../lib/account-soundwave.ts";
 import type { MemoryCard, MemoryEditAccess } from "../../lib/memory-cards.ts";
-import { isMemoryOrderAfterDeposit } from "../../lib/orders/memory-design-context.ts";
+import { hasOrderRingMemory, isPendingMemoryDesignStage } from "../../lib/orders/memory-design-context.ts";
 import { orderHistoryPageLimit } from "../../lib/orders/order-history.ts";
 
 type ReadAccount = (path: string) => Promise<Response>;
@@ -58,10 +58,9 @@ export async function reviewMemoryEditAccess(card: MemoryCard, orderId: string |
     }
     const detail = readAccountOrderDetail(payload, orderId);
     const ring = readOrderRings(payload).find(({ id }) => id === card.ringItemId);
-    if (!detail || !ring?.memoryEnabled || (ring.personalizationPackage !== "FINGERPRINT" && ring.personalizationPackage !== "SOUNDWAVE")) return "restricted";
+    if (!detail || !ring || !hasOrderRingMemory(ring)) return "restricted";
     if (detail.order.status === "AWAITING_P1") return "awaiting-payment";
-    if (!isMemoryOrderAfterDeposit(detail.order.status) ||
-      detail.cancellation?.status === "PROCESSING" || detail.cancellation?.status === "REFUND_PENDING") return "restricted";
+    if (!isPendingMemoryDesignStage(detail.order.status, detail.cancellation?.status)) return "restricted";
     const payments = await read(`${path}/payments`);
     if (payments.status === 401) return "session-expired";
     if (!payments.ok) return "unavailable";

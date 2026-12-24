@@ -23,7 +23,7 @@ export function PreviewModeSwitcher({ value, onSelect, onWarm, disabled, descrip
   onWarm?: (mode: PreviewMode) => void;
   disabled?: (mode: PreviewMode) => boolean; description?: string;
 }) {
-  return <div className={styles.modes} role="group" aria-label="Preview modes" aria-describedby={description}
+  return <div className={styles.modes} data-preview-mode={value} role="group" aria-label="Preview modes" aria-describedby={description}
     onKeyDown={(event) => {
       const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
       if (!direction) return;
@@ -47,7 +47,7 @@ export function PreviewZoomControls({ onAction, label = "Zoom controls", suffix,
     {zoomActions.map(({ id, label, Icon }) => {
       const text = suffix ? id === "reset" ? `Reset ${suffix} zoom` : `${label} ${suffix}` : label;
       return <Tooltip key={id}><TooltipTrigger asChild>
-        <button type="button" aria-label={text} title={text}
+        <button type="button" aria-label={text}
           disabled={disabled || (id === "in" && !canZoomIn) || (id === "out" && !canZoomOut)}
           onClick={() => onAction(id)}><Icon size={17} strokeWidth={1.6} aria-hidden /></button>
       </TooltipTrigger><TooltipContent>{text}</TooltipContent></Tooltip>;
@@ -56,8 +56,10 @@ export function PreviewZoomControls({ onAction, label = "Zoom controls", suffix,
 }
 
 export function PreviewOrbitButton({ active, disabled, onClick }: { active: boolean; disabled: boolean; onClick: () => void }) {
-  return <button type="button" className={cn(styles.action, styles.orbit)} aria-label="Auto-rotate" title="Auto-rotate"
-    aria-pressed={active} disabled={disabled} onClick={onClick}><Orbit size={17} strokeWidth={1.6} aria-hidden /></button>;
+  return <TooltipProvider delayDuration={350}><Tooltip><TooltipTrigger asChild>
+    <button type="button" className={cn(styles.action, styles.orbit)} aria-label="Auto-rotate"
+      aria-pressed={active} disabled={disabled} onClick={onClick}><Orbit size={17} strokeWidth={1.6} aria-hidden /></button>
+  </TooltipTrigger><TooltipContent>Auto-rotate</TooltipContent></Tooltip></TooltipProvider>;
 }
 
 export const previewToolAction = styles.action;

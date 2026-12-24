@@ -8,6 +8,7 @@ import type { PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { studioSampleUrl } from "@/lib/catalog/studio-engraving";
 
 const rings = new Map<string, SignatureDemo>();
+const publishedStyles = new Map<string, NonNullable<SignatureDemo["styles"]>>();
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -15,29 +16,38 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-export function updateSignatureDemo(ringId: string, update: (state: SignatureDemo) => SignatureDemo) {
-  rings.set(ringId, update(rings.get(ringId) ?? emptySignatureDemo));
+export function signatureDemoSnapshot(ringId: string, initial = emptySignatureDemo) {
+  return rings.get(ringId) ?? initial;
+}
+
+export function updateSignatureDemo(ringId: string, update: (state: SignatureDemo) => SignatureDemo, initial = emptySignatureDemo) {
+  rings.set(ringId, update(signatureDemoSnapshot(ringId, initial)));
   listeners.forEach((listener) => listener());
 }
 
 export function useSignatureDemo(ringId: string, initial = emptySignatureDemo) {
-  return useSyncExternalStore(subscribe, () => rings.get(ringId) ?? initial, () => initial);
+  return useSyncExternalStore(subscribe, () => signatureDemoSnapshot(ringId, initial), () => initial);
 }
 
 export function useRingEngravingPreview(ringId: string, supported: readonly PublicRingPackage[], demo: boolean,
   liveKind?: EngravingExampleKind, savedStyle?: string, initial?: SignatureDemo, share = true) {
-  const state = useSignatureDemo(share ? ringId : "", initial);
+  const state = useSignatureDemo(demo && share ? ringId : "", initial);
   const kinds = demo ? demoPreviewKinds(state, supported) : [];
   const kind = demo ? state.focus && kinds.includes(state.focus) ? state.focus : kinds[0] : liveKind;
-  const sample = useEngravingPreview(kind, kind ? savedStyle ?? state.styles?.[kind] : undefined, Boolean(savedStyle));
+  const publishedStyle = useSyncExternalStore(subscribe,
+    () => !demo && share && kind ? publishedStyles.get(ringId)?.[kind] : undefined,
+    () => undefined);
+  const sample = useEngravingPreview(kind, savedStyle ?? (demo && kind ? state.styles?.[kind] : publishedStyle), Boolean(savedStyle));
   return {
     kind, sample,
     select: (code: string) => {
       if (share && kind && studioSampleUrl(kind, code) && (!sample.options || sample.options.some((style) => style.code === code))) {
-        updateSignatureDemo(ringId, (current) => {
-          const base = current === emptySignatureDemo && initial ? initial : current;
-          return { ...base, styles: { ...base.styles, [kind]: code } };
-        });
+        if (demo) {
+          updateSignatureDemo(ringId, (state) => ({ ...state, styles: { ...state.styles, [kind]: code } }), initial);
+        } else {
+          publishedStyles.set(ringId, { ...publishedStyles.get(ringId), [kind]: code });
+          listeners.forEach((listener) => listener());
+        }
       }
     },
   };

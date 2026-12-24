@@ -3,6 +3,7 @@ import { validateSignatureText } from "./personal-signature-editor.ts";
 import type { RecordingEnvelope } from "../soundwave-audio.ts";
 import type { EngravingExampleKind } from "../engraving-examples.ts";
 import type { PublicRingPackage } from "./public-catalog.ts";
+import type { SurfaceEngraving } from "../design-geometry/surface-placements.ts";
 
 export const demoServices = ["FINGERPRINT", "SOUNDWAVE", "TEXT"] as const;
 export const serviceNames = { FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave", TEXT: "Text engraving" };
@@ -14,13 +15,15 @@ export const demoFees = { FINGERPRINT: 600_000, SOUNDWAVE: 500_000, TEXT: 250_00
 
 type Zone = keyof typeof zoneNames;
 type DemoChoice =
-  | { service: "FINGERPRINT"; zone: Zone; frame: keyof typeof demoFrames; prepared: boolean }
+  | { service: "FINGERPRINT"; zone: Zone; frame: keyof typeof demoFrames; prepared: boolean; fingerprintPreference?: SurfaceEngraving["fingerprintPreference"] }
   | { service: "SOUNDWAVE"; zone: Zone; method: "now" | "later"; recording?: { blob: Blob; envelope: RecordingEnvelope }; prepared: boolean }
   | { service: "TEXT"; zone: Zone; font: keyof typeof demoFonts; text: string; prepared: boolean };
 export type { DemoChoice };
 export type SignatureDemo = {
   profile: keyof typeof demoProfiles;
   choices: readonly DemoChoice[];
+  noEngravingSelected?: boolean;
+  retainedChoices?: Partial<Record<EngravingService, DemoChoice>>;
   memory: boolean;
   focus?: EngravingExampleKind;
   styles?: Partial<Record<EngravingExampleKind, string>>;
@@ -53,7 +56,7 @@ export function demoPreviewKinds(state: SignatureDemo, supported: readonly Publi
 }
 
 export function demoLivePackage(state: SignatureDemo, supported: readonly PublicRingPackage[]): PublicRingPackage | undefined {
-  if (!state.choices.length) return supported.includes("NONE") ? "NONE" : undefined;
+  if (!state.choices.length) return state.noEngravingSelected && supported.includes("NONE") ? "NONE" : undefined;
   if (state.choices.length !== 1) return undefined;
   const [choice] = state.choices;
   if (choice.service === "TEXT" || !supported.includes(choice.service) ||
@@ -79,7 +82,13 @@ export function demoMemoryEligible(choices: SignatureDemo["choices"]) {
 }
 
 export function replaceDemoChoices(state: SignatureDemo, choices: SignatureDemo["choices"]): SignatureDemo {
-  return { ...state, choices, memory: state.memory && demoMemoryEligible(choices) };
+  const retainedChoices = { ...state.retainedChoices };
+  for (const choice of state.choices) {
+    if (!choices.some(({ service }) => service === choice.service)) retainedChoices[choice.service] = choice;
+  }
+  for (const { service } of choices) delete retainedChoices[service];
+  return { ...state, choices, retainedChoices, noEngravingSelected: !choices.length && state.noEngravingSelected,
+    memory: state.memory && demoMemoryEligible(choices) };
 }
 
 export function replaceDemoChoice(state: SignatureDemo, choice: DemoChoice): SignatureDemo {
@@ -135,15 +144,16 @@ export function signatureDemoIssues(state: SignatureDemo) {
 }
 
 export function demoSignatureStatus(choice: DemoChoice) {
-  if (!choice.prepared) return choice.service === "TEXT" ? "Setup needed" : "Illustrative sample";
-  if (choice.service === "FINGERPRINT") return "Layout selected · In-store capture after deposit";
-  if (choice.service === "SOUNDWAVE" && choice.method === "later") return "Deferred · Recording after deposit";
-  return "Confirmed in this demo";
+  if (!choice.prepared) return choice.service === "TEXT" ? "Selected · Setup pending" : "Selected · Sample preview";
+  if (choice.service === "FINGERPRINT") return "Preview prepared · In-store capture after first deposit";
+  if (choice.service === "SOUNDWAVE") return choice.method === "later"
+    ? "Deferred · Record after first deposit" : choice.recording ? "Recording prepared in this tab" : "Selected · Recording pending";
+  return "Text preview prepared in this tab";
 }
 
 export function signatureDemoEstimate(state: SignatureDemo) {
   const total = state.choices.reduce((amount, { service }) => amount + demoFees[service], 7_200_000);
-  const prepared = state.choices.every((choice) => choice.prepared &&
+  const prepared = Boolean(state.choices.length || state.noEngravingSelected) && state.choices.every((choice) => choice.prepared &&
     (choice.service !== "TEXT" || validateDemoText(choice).state === "valid") &&
     (choice.service !== "SOUNDWAVE" || choice.method === "later" || Boolean(choice.recording)));
   return { total, ready: prepared && !Object.keys(signatureDemoIssues(state)).length };

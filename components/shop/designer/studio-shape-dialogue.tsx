@@ -84,7 +84,7 @@ export function ShapeBriefSummary({ idea, motifs, form, hasReference, onEdit }: 
   </dl>;
 }
 
-export const DialogueSendContext = createContext<(() => void) | undefined>(undefined);
+export const DialogueSendContext = createContext<(() => (() => void) | undefined) | undefined>(undefined);
 
 export function FloatingDialogue({ owner, messages, active, compact, introduction, guide, brief, onEdit, children }: {
   owner: string; messages: readonly Message[]; active: boolean; compact: boolean;
@@ -102,8 +102,10 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
     const form = dock.current?.querySelector("form");
     if (!form) return;
     const scroll = reading.current;
-    previous.current = { bounds: form.getBoundingClientRect(), id: newestId, viewport: window.innerWidth,
+    const snapshot = { bounds: form.getBoundingClientRect(), id: newestId, viewport: window.innerWidth,
       follow: !scroll || scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 56 };
+    previous.current = snapshot;
+    return () => { if (previous.current === snapshot) previous.current = undefined; };
   }
 
   useLayoutEffect(() => {
@@ -146,7 +148,13 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
   return <div className={styles.scene} ref={scene} data-dialogue-active={active || undefined} data-dialogue-compact={compact || undefined}>
     {!active && introduction}
     {active && <header className={styles.dialogueHeader}><h2>Shape dialogue.</h2>{brief}</header>}
-    <div className={styles.reading} ref={reading} data-lenis-prevent role="region" aria-label="Shape dialogue" tabIndex={active ? 0 : undefined}>
+    <div className={styles.reading} ref={reading} data-lenis-prevent role="region" aria-label="Shape dialogue" tabIndex={active ? 0 : undefined}
+      onScroll={(event) => {
+        const pending = previous.current;
+        if (!pending || pending.id !== newestId) return;
+        const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+        pending.follow = scrollHeight - scrollTop - clientHeight < 56;
+      }}>
       {messages.length > 1 && <details className={styles.history}>
         <summary>Earlier ideas <span>{messages.length - 1}</span></summary>
         <ol>{messages.slice(0, -1).map((message) => <li key={message.id}><DialogueMessage message={message} owner={owner}

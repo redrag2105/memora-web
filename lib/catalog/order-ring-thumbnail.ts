@@ -9,11 +9,18 @@ const metalNames = [
   ["wg18k", /\b(?:white gold|vang trang)\b.*\b18\s*k\b/],
 ] as const;
 
-export function orderRingThumbnailPath(design: DesignPreviewDescriptor, materialName: string | undefined) {
-  const templateCode = design.templateCode?.toUpperCase();
-  if (!templateCode || !publishedRenders.has(templateCode) || design.stones.length || !materialName) return;
+export function publishedRingRenderPath(code: string | undefined, materialName?: string) {
+  const templateCode = code?.toUpperCase();
+  if (!templateCode || !publishedRenders.has(templateCode)) return;
+  const path = `/image/order-rings/${templateCode.toLowerCase()}`;
+  if (materialName === undefined) return `${path}.webp`;
   const name = materialName.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
   const metal = /\b(wg14k|wg18k|yg18k|rg18k|pt950)\b/.exec(name)?.[1]
     ?? metalNames.find(([, label]) => label.test(name))?.[0];
-  if (metal) return `/image/order-rings/${templateCode.toLowerCase()}-${metal}.webp`;
+  if (metal) return `${path}-${metal}.webp`;
+}
+
+export function orderRingThumbnailPath(design: DesignPreviewDescriptor, materialName: string | undefined) {
+  if (design.stones.length || !materialName) return;
+  return publishedRingRenderPath(design.templateCode, materialName);
 }

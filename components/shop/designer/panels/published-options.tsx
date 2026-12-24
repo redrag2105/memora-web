@@ -6,6 +6,7 @@ import { StudioBenefitPreview } from "../studio-benefit-preview";
 import { benefitPreviewGrid, DigitalMemoryBenefit } from "@/components/collection/product/digital-memory-benefit";
 import { StudioKeepsake, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import { EngravingSelection, type EngravingOption } from "@/components/collection/product/engraving-controls";
+
 const serviceByOption = { none: "NONE", fingerprint: "FINGERPRINT", soundwave: "SOUNDWAVE" } as const;
 
 export function PublishedPersonalizationPanel({ value, allowed, prices, onPackage, legacyCare, retryPrices, engraving }: {
@@ -18,7 +19,7 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
   engraving?: EngravingOption["action"];
 }) {
   return <div className="space-y-3">
-    <EngravingSelection single label="Personalization package" options={BIO_OPTIONS.filter(({ id }) => allowed.includes(id))
+    <EngravingSelection studio single label="Personalization package" options={BIO_OPTIONS.filter(({ id }) => allowed.includes(id))
       .map(({ id }) => ({ service: serviceByOption[id], selected: value === id, description: prices[id] ?? "Price unavailable",
         action: value === id && id !== "none" ? engraving : undefined }))}
       onSelect={(service) => {
@@ -33,7 +34,7 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
 export function PublishedMemoryPanel({ value, onChange, keepsake, service }: {
   value: boolean; onChange: (value: boolean) => void; keepsake?: StudioKeepsakeContext; service: "FINGERPRINT" | "SOUNDWAVE";
 }) {
-  return <div className="pt-4"><DigitalMemoryBenefit selected={value} onChange={onChange} editorial included
+  return <div className="pt-4"><DigitalMemoryBenefit selected={value} onChange={onChange} variant="studio" included
     after={keepsake && <StudioKeepsake selected={value} context={keepsake} services={[{ id: service, service }]} />}>
     <div className={benefitPreviewGrid}><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
   </DigitalMemoryBenefit></div>;

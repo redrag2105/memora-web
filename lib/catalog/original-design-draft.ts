@@ -8,9 +8,10 @@ import { ownsSurfaceArtwork } from "../design-geometry/surface-placements.ts";
 
 export const originalDesignId = z.uuid();
 export const untitledOriginalDesign = "Untitled original design";
+export const originalDesignTitleLimit = 90;
 const ownerId = z.string().regex(/^account-[a-f0-9]{64}$/);
 const originalDraft = z.strictObject({
-  title: z.string().max(90),
+  title: z.string().max(originalDesignTitleLimit),
   material: z.string().max(90),
   gemstone: z.string().max(90),
   profile: z.string().max(90),

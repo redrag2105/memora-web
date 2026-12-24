@@ -31,11 +31,13 @@ type AuthPath = typeof refreshPaths[number];
 
 export class AccountUpstreamError extends Error {
   readonly status: number;
+  readonly emailVerificationRequired: boolean;
 
-  constructor(status: number) {
+  constructor(status: number, emailVerificationRequired = false) {
     super("The account service could not complete this action.");
     this.name = "AccountUpstreamError";
     this.status = status;
+    this.emailVerificationRequired = emailVerificationRequired;
   }
 }
 
@@ -149,7 +151,12 @@ export function createAccountUpstream(config: AccountConfig, fetcher: typeof fet
     } catch {
       throw new AccountUpstreamError(502);
     }
-    if (!response.ok) throw new AccountUpstreamError(response.status >= 400 && response.status < 500 ? response.status : 502);
+    if (!response.ok) {
+      const status = response.status >= 400 && response.status < 500 ? response.status : 502;
+      const emailVerificationRequired = path === "/auth/login" && status === 401 &&
+        obj(await response.json().catch(() => undefined))?.message === "Email is not verified";
+      throw new AccountUpstreamError(status, emailVerificationRequired);
+    }
     return response;
   }
 

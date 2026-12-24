@@ -1,9 +1,7 @@
 import Image from "next/image";
-import { Gem } from "lucide-react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import type { CollectionProduct } from "@/components/collection/collection-data";
 import type { GemstonePreview } from "@/lib/catalog/gemstone-preview";
-import { publicRingPackageNames, type PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { PresetConfiguredDetailImage, type PresetModel } from "./preset-configured-image";
 import styles from "./preset-product.module.css";
 
@@ -15,71 +13,111 @@ const care = [
 
 export type RelatedPreset = CollectionProduct & { catalogRender?: string };
 
+export function splitPresetName(name: string) {
+  const [title, ...edition] = name.split(/\s+[-–—]\s+/);
+  return { title, edition: edition.join(" – ") };
+}
+
+function WarrantyComparison({ lifetime }: { lifetime: boolean }) {
+  const services = [
+    { key: "cleaning", name: "Standard cleaning & polishing",
+      complimentary: lifetime ? "Lifetime" : "Within care plan benefits", paid: lifetime ? "—" : "Outside plan benefits" },
+    { key: "defects", name: "Covered technical defects",
+      complimentary: lifetime ? "First 6 months" : "First 12 months", paid: lifetime ? "After 6 months" : "Outside warranty" },
+  ];
+  return <table role="table" className={styles.coverageTable} aria-labelledby="warranty-title" aria-describedby="coverage-conditions">
+    <colgroup><col className={styles.coverageService} /><col className={styles.coverageTerm} span={2} /></colgroup>
+    <thead role="rowgroup"><tr role="row">
+      <th scope="col" role="columnheader">Service</th>
+      <th scope="col" role="columnheader" id="coverage-complimentary">Complimentary</th>
+      <th scope="col" role="columnheader" id="coverage-paid">Paid</th>
+    </tr></thead>
+    <tbody role="rowgroup">
+      {services.map(({ key, name, complimentary, paid }) => <tr role="row" key={key}>
+        <th scope="row" role="rowheader" id={`coverage-${key}`}>{name}</th>
+        <td role="cell" headers={`coverage-${key} coverage-complimentary`}>
+          <span className={styles.coverageLabel} aria-hidden="true">Complimentary</span>{complimentary}
+        </td>
+        <td role="cell" headers={`coverage-${key} coverage-paid`}>
+          <span className={styles.coverageLabel} aria-hidden="true">Paid</span>{paid}
+        </td>
+      </tr>)}
+    </tbody>
+  </table>;
+}
+
 export function ProductDetailNotes({ catalogPhoto, model, color, product, chapter, collectionName, siblings, material, size, gemstones,
-  personalization, memoryEnabled, lifetimeCarePublished, unresolved }: {
+  engraving, noEngraving, memoryStatus, lifetimeCarePublished, unresolved }: {
   catalogPhoto?: string; model: Promise<PresetModel | undefined>; color: string; product: CollectionProduct; chapter: string; collectionName: string; siblings: RelatedPreset[];
-  material?: string; size?: number; gemstones: GemstonePreview[]; personalization?: PublicRingPackage; memoryEnabled: boolean; lifetimeCarePublished: boolean;
+  material?: string; size?: number; gemstones: GemstonePreview[]; engraving: readonly { name: string; status: string }[];
+  noEngraving: boolean; memoryStatus: string; lifetimeCarePublished: boolean;
   unresolved: { metal: boolean; size: boolean; gemstones: boolean; personalization: boolean };
 }) {
-  return <>
-    <section className={`${styles.lower} ${styles.finer}`} aria-label="The Finer Details">
-      <PresetConfiguredDetailImage name={product.name} model={model} color={color} gemstones={gemstones} catalogPhoto={catalogPhoto} />
+  const related = siblings.filter(({ id }) => id.toLowerCase() !== product.id.toLowerCase()).slice(0, 3);
+  return <div className={`${styles.contentRail} ${styles.productStory}`}>
+    <nav className={styles.storyNav} aria-label="Product information">
+      <a href="#finer-details">The finer details</a>
+      <a href="#warranty-aftercare">Warranty &amp; care</a>
+      {related.length > 0 && <a href="#related-pieces">Other pieces</a>}
+    </nav>
+    <section id="finer-details" className={styles.finer} aria-labelledby="details-title">
+      <PresetConfiguredDetailImage name={product.name} model={model} color={color} gemstones={gemstones} catalogPhoto={catalogPhoto} editorial />
       <div>
-        <h2>The finer details</h2>
+        <h2 id="details-title">The finer details</h2>
         <dl className={styles.specifications}>
           <div><dt>Collection</dt><dd>{collectionName}</dd></div>
-          {material && <div><dt>Metal</dt><dd>{material}</dd></div>}
-          {unresolved.metal && <div><dt>Metal</dt><dd>Needs review</dd></div>}
-          {size !== undefined && <div><dt>Selected size</dt><dd>{size}</dd></div>}
-          {unresolved.size && <div><dt>Selected size</dt><dd>Needs review</dd></div>}
+          {(material || unresolved.metal) && <div><dt>Metal</dt><dd>{unresolved.metal ? "Needs review" : material}</dd></div>}
+          {(size !== undefined || unresolved.size) && <div><dt>Selected size</dt><dd>{unresolved.size ? "Needs review" : size}</dd></div>}
           {gemstones.map(({ name, slotNumber, shape, dimensionLengthMm, dimensionWidthMm }) => <div key={slotNumber}>
             <dt>{`Gemstone · Setting ${slotNumber}`}</dt>
             <dd>{[name, shape?.toLowerCase().replaceAll("_", " "), dimensionLengthMm && dimensionWidthMm && `${dimensionLengthMm} × ${dimensionWidthMm} mm`].filter(Boolean).join(" · ")}</dd>
           </div>)}
           {unresolved.gemstones && <div><dt>Gemstones</dt><dd>Some selections need review</dd></div>}
-          {personalization && <div><dt>Engraving</dt><dd>{personalization === "NONE" ? "No engraving" : publicRingPackageNames[personalization]}</dd></div>}
-          {unresolved.personalization && <div><dt>Engraving</dt><dd>Needs review</dd></div>}
-          {memoryEnabled && <div><dt>Digital Memory</dt><dd>Included with this ring</dd></div>}
+          <div><dt>Engraving</dt><dd>{engraving.length
+            ? <ul className="grid gap-1">{engraving.map(({ name, status }) => <li key={name}>
+              {name}<span className="block text-xs text-shop-muted">{status}</span>
+            </li>)}</ul>
+            : noEngraving ? "No engraving" : unresolved.personalization ? "Needs review" : "Selection pending"}</dd></div>
+          <div><dt>Digital Memory &amp; WebAR</dt><dd>{memoryStatus}</dd></div>
         </dl>
       </div>
     </section>
-    <section id="warranty-aftercare" className={`${styles.lower} ${styles.aftercare}`} aria-labelledby="warranty-title">
-      <div className={styles.carePanel}>
+    <div className={styles.aftercare}>
+      <section id="warranty-aftercare" className={styles.carePanel} aria-labelledby="warranty-title">
         <h2 id="warranty-title">Warranty &amp; Care</h2>
-        <table className={styles.coverageTable} aria-label="Warranty and care coverage" aria-describedby="coverage-conditions">
-          <colgroup><col className={styles.coverageService} /><col className={styles.coverageComplimentary} /><col /></colgroup>
-          <thead><tr><th scope="col">Service</th><th scope="col">Complimentary</th><th scope="col">Paid</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">Standard cleaning &amp; polishing</th><td>{lifetimeCarePublished ? "Lifetime" : "Within care plan benefits"}</td><td>{lifetimeCarePublished ? "—" : "Outside plan benefits"}</td></tr>
-            <tr><th scope="row">Covered technical defects</th><td>{lifetimeCarePublished ? "First 6 months" : "First 12 months"}</td><td>{lifetimeCarePublished ? "After 6 months" : "Outside warranty"}</td></tr>
-          </tbody>
-        </table>
+        <WarrantyComparison lifetime={lifetimeCarePublished} />
         <p id="coverage-conditions" className={styles.policyStatus}>Warranty starts at handover. Eligibility is subject to inspection and applicable conditions.</p>
-      </div>
-      <div className={styles.carePanel}>
-        <h2>Wear &amp; Care Guide</h2>
+      </section>
+      <section className={styles.carePanel} aria-labelledby="wear-title">
+        <h2 id="wear-title">Wear &amp; Care Guide</h2>
         <ul className={styles.careList}>
           {care.map(({ image, title, copy }) => <li key={title}>
-            <Image src={`/showcase/aftercare/${image}.webp`} alt="" width={128} height={128} /><h3>{title}</h3><p>{copy}</p>
+            <Image src={`/showcase/aftercare/${image}.webp`} alt="" width={256} height={256} sizes="(min-width: 768px) 160px, 96px" />
+            <div><h3>{title}</h3><p>{copy}</p></div>
           </li>)}
         </ul>
-        {(personalization === "FINGERPRINT" || personalization === "SOUNDWAVE") && <p className={styles.policyStatus}>
+        {engraving.length > 0 && <p className={`${styles.policyStatus} ${styles.wearNote}`}>
           Consult Memora before intensive polishing or restoration to protect your engraving.
         </p>}
+      </section>
+    </div>
+    {related.length > 0 && <section id="related-pieces" className={styles.storyRelated} aria-labelledby="related-title">
+      <div className={styles.relatedHeading}>
+        <h2 id="related-title">Discover other pieces</h2>
+        <Link href={`/collection/${chapter}#pieces`}>Explore {collectionName}</Link>
       </div>
-    </section>
-    {siblings.length > 0 && <section className={styles.lower} aria-label="Discover other pieces">
-      <h2>Discover other pieces</h2>
       <ul className={styles.related}>
-        {siblings.slice(0, 3).map((piece) => {
-          const image = piece.image || piece.catalogRender;
+        {related.map((piece) => {
+          const image = piece.catalogRender || piece.image;
+          const { title, edition } = splitPresetName(piece.name);
           return <li key={piece.id}><Link href={`/collection/${chapter}/${piece.id}`}>
-          <div className={styles.relatedImage}>{image ? <Image src={image} fill
-            alt="" className={!piece.image ? styles.relatedRender : undefined} sizes="(min-width: 960px) 28vw, 48vw" /> : <Gem size={30} strokeWidth={1.2} aria-hidden />}</div>
-          <span>{piece.name}</span>
+          <div className={styles.relatedImage}>{image ? <Image src={image} fill alt=""
+            sizes="(min-width: 1570px) 470px, (min-width: 768px) 32vw, 48vw" /> : <span>Image unavailable</span>}</div>
+          <h3>{title}</h3>
+          {(edition || piece.subtitle) && <p>{edition || piece.subtitle}</p>}
           </Link></li>;
         })}
       </ul>
     </section>}
-  </>;
+  </div>;
 }
