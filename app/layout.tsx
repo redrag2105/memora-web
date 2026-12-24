@@ -108,11 +108,10 @@ export default async function RootLayout({
         <MarketingScrollProvider><NavigationFeedbackProvider><StorefrontSupportProvider support={support}>
           <NuqsAdapter><LunarCampaignProvider window={seasonalWindow} now={seasonalWindow ? requestTime : 0}
             allowPreview={process.env.NODE_ENV === "development"}>
-            <StorefrontFrame>{children}</StorefrontFrame>
+            <ConsultationLauncher accountEnabled={accountConsultation} guestEnabled={guestConsultation}>
+              <StorefrontFrame>{children}</StorefrontFrame>
+            </ConsultationLauncher>
           </LunarCampaignProvider></NuqsAdapter>
-          {accountConsultation || guestConsultation
-            ? <ConsultationLauncher accountEnabled={accountConsultation} guestEnabled={guestConsultation} />
-            : null}
         </StorefrontSupportProvider></NavigationFeedbackProvider></MarketingScrollProvider>
         <Toaster />
       </body>

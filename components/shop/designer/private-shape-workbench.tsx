@@ -954,6 +954,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     : previewFailed || auditedFor === previewKey ? "unsupported" : loadedFor === previewKey ? "analyzing" : "model";
   const preferenceOnly = signatureSurfaceStatus === "unsupported" && canKeepSignaturePreference;
   return <section className={styles.bench} data-pavilion-stage data-shape-capability={capability} data-design-step={currentStep}
+    data-concierge-block={activePlacement || activeSignature || undefined}
     data-preparing-preview={preparing || undefined} aria-hidden={preparing || undefined} inert={preparing || undefined}
     aria-label="Original design workbench">
     <figure className={styles.modelStage}>

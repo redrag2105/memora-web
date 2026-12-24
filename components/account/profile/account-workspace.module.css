@@ -1,0 +1,15 @@
+.workspace[data-account-workspace] {
+  --color-customer-border: color-mix(in srgb, var(--luminous-gold) 28%, var(--luminous-porcelain));
+  --profile-warm-white: color-mix(in srgb, white 90%, var(--luminous-porcelain));
+  --checkout-control: var(--profile-warm-white);
+  font-family: var(--luminous-sans);
+}
+
+.sidebar {
+  background: linear-gradient(180deg, var(--profile-warm-white),
+    color-mix(in srgb, var(--luminous-solid-gold) 10%, var(--luminous-porcelain)));
+}
+
+.dialog {
+  --font-sans: var(--luminous-sans);
+}

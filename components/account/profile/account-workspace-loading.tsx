@@ -1,38 +1,52 @@
+import { ArrowLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { accountDestinations } from "@/lib/ui/profile-destinations";
-import { AccountWorkspaceShell, profileRow } from "./account-workspace-shell";
+import { AccountWorkspaceShell, ProfileNavigationLabel, ProfileSectionHeading, ProfileSidebarIdentity, profileActionLayout, profileBack,
+  profileDetailActions, profileGroupSpacing, profileLabel, profileMonogram, profileNavigationRow,
+  profilePanel, profilePanelInset, profileRow, profileRules, profileSidebarInset } from "./account-workspace-shell";
 import { StorefrontLink } from "@/components/ui/storefront-link";
+import { cn } from "@/lib/utils";
 
 export function AccountWorkspaceLoading({ consultationEnabled = false, section = "account" }: {
   consultationEnabled?: boolean; section?: "account" | "details" | "security";
 }) {
+  const security = section === "security";
   return <AccountWorkspaceShell loading overview={section === "account"} sidebar={<>
-    <div className="px-5 md:px-7 lg:px-9">
-      <p className="mb-2 text-[11px] font-semibold tracking-[.19em] text-customer-muted uppercase">Your account</p>
-      <h1 className="font-serif text-[2.625rem] leading-[1.12]">My Memora</h1>
-      <div aria-hidden className="mt-6 flex items-center gap-3 border-b border-customer-border/35 pb-6">
-        <Skeleton className="size-10 shrink-0 rounded-full" />
-        <div className="grid min-w-0 flex-1 gap-2">
-          <Skeleton className="h-4 w-3/5" />
-          <Skeleton className="h-3 w-4/5" />
-        </div>
+    <ProfileSidebarIdentity>
+      <Skeleton className={profileMonogram} />
+      <div aria-hidden className="grid min-w-0 flex-1 gap-2">
+        <Skeleton className="h-4 w-3/5" />
+        <Skeleton className="h-3 w-4/5" />
       </div>
-      <nav aria-label="Your account" className="mt-3">
-        <p className="flex h-12 items-center">Personal details</p>
-        {accountDestinations(consultationEnabled).map(({ title, href }) =>
-          <StorefrontLink className="flex h-12 items-center underline-offset-4 hover:underline" key={href} href={href}>{title}</StorefrontLink>)}
-        <p className="flex h-12 items-center">Security &amp; privacy</p>
-      </nav>
+    </ProfileSidebarIdentity>
+    <div aria-hidden className="mt-3">
+      <p className={profileNavigationRow}><ProfileNavigationLabel title="Personal details" /></p>
+      {accountDestinations(consultationEnabled).map(({ title, href }) => <p className={profileNavigationRow} key={href}>
+        <ProfileNavigationLabel title={title} desktopArrow />
+      </p>)}
+      <p className={profileNavigationRow}><ProfileNavigationLabel title="Security & privacy" /></p>
+    </div>
+    <div className={cn(profileSidebarInset, "mt-4")}>
+      <div className="border-t border-customer-border/75 pt-3">
+        <Skeleton className="h-11 w-24 rounded-[var(--folio-control-radius)]" />
+      </div>
     </div>
   </>}>
     <div>
-      <StorefrontLink href="/profile" className="mb-5 inline-flex min-h-10 items-center text-sm underline underline-offset-4 md:hidden">Back to account</StorefrontLink>
-      <p className="text-xs text-customer-muted">Account</p>
-      <h2 className="mt-3 font-serif text-3xl">{section === "security" ? "Security & privacy" : "Personal details"}</h2>
-      <div className="mt-7 divide-y divide-customer-border/35 border-y border-customer-border/35">
-        {(section === "security" ? ["Sign-in methods", "Password", "Sessions"] : ["Full name", "Email address", "Phone number"]).map((label) =>
-          <div className={profileRow} key={label}><span className="text-sm text-customer-muted">{label}</span><Skeleton className="h-5 w-40 max-w-full" /></div>)}
+      <Button asChild variant="customer-tertiary" size="customer" className={profileBack}>
+        <StorefrontLink href="/profile"><ArrowLeft aria-hidden /> Back to account</StorefrontLink>
+      </Button>
+      <ProfileSectionHeading security={security} />
+      <div className={cn(profilePanel, profileRules, profileGroupSpacing, !security && profilePanelInset)} aria-hidden>
+        {security ? [0, 1, 2].map((row) => <div className={profileActionLayout} key={row}>
+          <Skeleton className="size-5 shrink-0" />
+          <div className="grid min-w-0 flex-1 gap-2"><Skeleton className="h-4 w-36 max-w-full" /><Skeleton className="h-3 w-56 max-w-full" /></div>
+          <Skeleton className="size-4 shrink-0" />
+        </div>) : ["Full name", "Email address", "Phone number"].map((label) =>
+          <div className={profileRow} key={label}><span className={profileLabel}>{label}</span><Skeleton className="h-5 w-40 max-w-full" /></div>)}
       </div>
+      {!security && <div className={profileDetailActions}><Skeleton className="h-[var(--folio-control-height)] w-28 rounded-[var(--folio-control-radius)]" /></div>}
     </div>
   </AccountWorkspaceShell>;
 }

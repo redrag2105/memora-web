@@ -49,6 +49,20 @@ export function isShapePrompt(value: string) {
 export type ShapeGuideProvider = { guide: typeof localGuide };
 export const localShapeGuide: ShapeGuideProvider = { guide: localGuide };
 
+/** Classify a local direction without authorizing a generation request. */
+export function reviewPresetShapeDirection(value: string) {
+  const text = fold(value);
+  const outsidePreset = /\b(?:from scratch|completely different|unrelated|new design|replace (?:the|this) (?:ring|design)|thiet ke moi|tu dau)\b/.test(text) ||
+    /\b(?:turn|convert|transform)\b.{0,45}\b(?:into|to)\b/.test(text);
+  const stone = /\b(?:diamonds?|gemstones?|stones?|rub(?:y|ies)|sapphires?|emeralds?|moissanites?|pearls?|kim cuong|da quy|gan da|kham da)\b/.test(text);
+  const engraving = /\b(?:fingerprint|sound\s?wave|engrav\w*|inscri\w*|van tay|song am|khac chu)\b/.test(text);
+  const configuration = stone || engraving || !isSafeShapeDirection(value);
+  const direction = outsidePreset ? [] : value.split(/[,;.!?\n]|\s+(?:and|va|và)\s+/i).map((part) => part.trim())
+    .filter((part) => isSafeShapeDirection(part) &&
+      /\b(?:silhouette|outline|contour|edges?|slim(?:mer)?|wider|narrower|soften|rounded|taper\w*|profile|duong vien|bo tron|thon gon)\b/.test(fold(part)));
+  return { outsidePreset, stone, engraving, configuration, direction };
+}
+
 function explicitContours(notes: string) {
   return notes.split(/[.!?;\n]/).flatMap((sentence) => {
     const contour = /\b(?:shaped like|silhouette of|outline of)\s+(.+)$/i.exec(sentence)?.[1] ??

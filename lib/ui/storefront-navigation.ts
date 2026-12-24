@@ -9,7 +9,7 @@ type FrameHeader = "overlay" | "reserved" | "none";
 type FrameFooter = "essential" | "micro" | "page" | "none";
 
 const editorialPages = new Set(["/", "/about", "/blog", "/collection"]);
-const utilityPages = new Set(["/profile", "/profile/guest-orders", "/order-status", "/account/claims", "/account/memory"]);
+const utilityPages = new Set(["/order-status", "/account/claims", "/account/memory"]);
 const essentialPages = new Set(["/cart", "/sizing", "/privacy/biometrics", "/privacy/requests"]);
 const authPages = new Set(["/forgot-password", "/account/reset-password", "/auth/error"]);
 const redirectPages = new Set([
@@ -62,7 +62,9 @@ export function storefrontPolicy(pathname: string, state?: StorefrontScreenState
     campaign: path !== "/blog",
     silk: path !== "/blog",
   });
-  if (path === "/profile" && state !== "account-ready") return chrome("focused", "none");
+  if (path === "/profile") return state === "account-ready"
+    ? chrome("commerce", "maison", "reserved", "page", { silk: true })
+    : chrome("focused", "none");
   if (path === "/profile/guest-orders") return chrome("focused", "micro", "reserved", "micro");
   if (path === "/account/memory" && (state === "memory-editor" || state === "memory-showcase")) {
     return chrome(state === "memory-editor" ? "workspace" : "focused", "none", "reserved");

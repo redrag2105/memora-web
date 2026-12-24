@@ -2,7 +2,7 @@
 
 import { accountSignInHref } from "@/lib/account-destination";
 import { CustomerAccess } from "@/components/ui/customer-access";
-import { ChevronLeft, Gem, History, Plus, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Gem, Heart, History, Plus, RefreshCw, Ruler, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { ChatBubble, ChatComposer, ConversationList, type ReplyDetails } from "./consultation-controls";
@@ -18,6 +18,7 @@ import {
 } from "@/lib/account-consultation";
 import { cn } from "@/lib/utils";
 import { consultationQuickReplies } from "@/lib/consultation-presentation";
+import { ConciergeMascot } from "./concierge-mascot";
 import styles from "./consultation-chat.module.css";
 
 type Conversations = z.infer<typeof consultationConversations>;
@@ -27,8 +28,8 @@ type Reply = z.infer<typeof consultationAnswer>;
 type Selection = Pick<Thread, "id" | "title" | "status">;
 type AccessIssue = "sign-in" | "start" | "ended";
 type ConsultationMutation = { question: string; phase?: "create" | "send" };
-type OutgoingQuestion = { text: string; knownMessageIds: ReadonlySet<string> };
-type DisplayMessage = { id: string; user: boolean; text: string; clarification: string | null; details?: ReplyDetails };
+type OutgoingQuestion = { text: string; knownMessageIds: ReadonlySet<string>; productName?: string };
+type DisplayMessage = { id: string; user: boolean; text: string; clarification: string | null; details?: ReplyDetails; productName?: string };
 
 const button = buttonVariants({ variant: "customer-secondary", size: "customer-sm", className: "w-fit min-h-11 sm:min-h-9" });
 const refreshAction = buttonVariants({ variant: "customer-icon", size: "customer-icon" });
@@ -46,15 +47,19 @@ function mergePage<T extends { id: string }>(previous: T[], current: T[]) {
   return [...entries.values()];
 }
 
-export function AccountConsultation({ audience, canMoveGuest = false, templateId, visible, onReady, onNavigate }: {
+export function AccountConsultation({ audience, canMoveGuest = false, templateId, visible, onReady, onNavigate,
+  concierge = false, suggestions, productName }: {
   audience: Audience; canMoveGuest?: boolean; visible: boolean; onReady: (audience: Audience) => void;
   templateId?: string; onNavigate?: () => void;
+  concierge?: boolean; suggestions?: readonly (readonly [string, string])[];
+  productName?: string;
 }) {
   const [threads, setThreads] = useState<Conversations>();
   const [current, setCurrent] = useState<Selection>();
   const [history, setHistory] = useState<Messages>();
   const [reply, setReply] = useState<Reply>();
   const [replyDetails, setReplyDetails] = useState<ReadonlyMap<string, ReplyDetails>>(() => new Map());
+  const [productLabels, setProductLabels] = useState<ReadonlyMap<string, string>>(() => new Map());
   const [outgoing, setOutgoing] = useState<OutgoingQuestion>();
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(true);
@@ -62,6 +67,7 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
   const [feedback, setFeedback] = useState<string>();
   const [needsCheck, setNeedsCheck] = useState<"create" | "send">();
   const [showHistory, setShowHistory] = useState(false);
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
   const active = useRef<AbortController | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
@@ -79,10 +85,12 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
     setHistory(undefined);
     setReply(undefined);
     setReplyDetails(new Map());
+    setProductLabels(new Map());
     setOutgoing(undefined);
     setDraft("");
     setNeedsCheck(undefined);
     setShowHistory(false);
+    setAwayFromLatest(false);
   }, []);
 
   const run = useCallback(async (
@@ -112,7 +120,6 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
         reset();
         setFeedback("Your session was renewed. Refresh conversations before continuing.");
       } else if (writing && status >= 500) {
-        if (writing === "send") setDraft("");
         setNeedsCheck(writing);
         setFeedback(writing === "send"
           ? "The question may have been saved. Refresh the conversation before sending again."
@@ -167,20 +174,21 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
     function onPageShow(event: PageTransitionEvent) {
       if (event.persisted) sessionChange();
     }
-    const channel = audience === "account" ? getAccountSessionChannel() : getGuestSessionChannel();
+    const localAccount = audience === "account" && !concierge;
+    const channel = localAccount ? getAccountSessionChannel() : audience === "guest" ? getGuestSessionChannel() : undefined;
     channel?.addEventListener("message", onMessage);
-    if (audience === "account") window.addEventListener(accountSessionChanged, sessionChange);
-    else window.addEventListener(consultationOwnerChanged, sessionChange);
-    window.addEventListener("pageshow", onPageShow);
+    if (localAccount) window.addEventListener(accountSessionChanged, sessionChange);
+    if (audience === "guest") window.addEventListener(consultationOwnerChanged, sessionChange);
+    if (!concierge) window.addEventListener("pageshow", onPageShow);
     return () => {
       mounted = false;
       active.current?.abort();
       channel?.removeEventListener("message", onMessage);
-      if (audience === "account") window.removeEventListener(accountSessionChanged, sessionChange);
-      else window.removeEventListener(consultationOwnerChanged, sessionChange);
-      window.removeEventListener("pageshow", onPageShow);
+      if (localAccount) window.removeEventListener(accountSessionChanged, sessionChange);
+      if (audience === "guest") window.removeEventListener(consultationOwnerChanged, sessionChange);
+      if (!concierge) window.removeEventListener("pageshow", onPageShow);
     };
-  }, [audience, list, reset]);
+  }, [audience, concierge, list, reset]);
 
   useEffect(() => {
     if (!pending) onReady(audience);
@@ -245,6 +253,9 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
         setDraft("");
         setNeedsCheck(undefined);
       } else if (!page.nextCursor && (!reply || page.items.some(({ id }) => id === reply.messageId))) {
+        const accepted = outgoing && page.items.some(({ id, role, content }) =>
+          role === "USER" && content === outgoing.text && !outgoing.knownMessageIds.has(id));
+        if (accepted) setDraft((value) => value.trim() === outgoing.text ? "" : value);
         setReply(undefined);
         setOutgoing(undefined);
         setNeedsCheck(undefined);
@@ -279,10 +290,11 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
     const question = value.trim();
     if (!canWrite || active.current || !question || question.length > consultationQuestionMax) return;
     followLatest.current = true;
+    setAwayFromLatest(false);
     positionedReply.current = undefined;
     incomingReplyId.current = undefined;
-    setDraft("");
-    setOutgoing({ text: question, knownMessageIds: new Set(history?.items.map(({ id }) => id)) });
+    const contextName = aboutTemplate ? productName : undefined;
+    setOutgoing({ text: question, knownMessageIds: new Set(history?.items.map(({ id }) => id)), productName: contextName });
     setReply(undefined);
     const mutation: ConsultationMutation = { question };
     return run(async (signal) => {
@@ -311,9 +323,10 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
         action: "send", conversationId: thread.id, question, ...(aboutTemplate && { templateId: aboutTemplate }),
       });
       signal.throwIfAborted();
-      setDraft("");
+      setDraft((previous) => previous.trim() === question ? "" : previous);
       const { intent, actions, references, productCandidates } = answer;
       incomingReplyId.current = answer.messageId;
+      if (contextName) setProductLabels((previous) => new Map([...Array.from(previous).slice(-59), [answer.messageId, contextName]]));
       setReplyDetails((previous) => new Map([...Array.from(previous).slice(-59), [answer.messageId, {
         intent, actions, references, productCandidates,
       }]]));
@@ -338,7 +351,7 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
 
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void sendQuestion(draft);
+    void sendQuestion(draft, concierge ? templateId : undefined);
   }
 
   const moreThreads = threads?.nextCursor;
@@ -351,15 +364,17 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
     (Boolean(threads) || accessIssue === "start") && (!current || current.status === "ACTIVE");
   const messages: DisplayMessage[] = (history?.items ?? []).map(({ id, role, content, clarifyingQuestion, ...extra }) => ({
     id, user: role === "USER", text: content, clarification: clarifyingQuestion,
-    details: role === "ASSISTANT" ? replyDetails.get(id) ?? extra : undefined,
+    details: role === "ASSISTANT" ? replyDetails.get(id) ?? extra : undefined, productName: productLabels.get(id),
   }));
-  if (outgoing && displayOutgoing) messages.push({ id: "pending-question", user: true, text: outgoing.text, clarification: null });
+  if (outgoing && displayOutgoing) messages.push({
+    id: "pending-question", user: true, text: outgoing.text, clarification: null, productName: outgoing.productName,
+  });
   if (reply && !messages.some(({ id }) => id === reply.messageId)) messages.push({
     id: reply.messageId, user: false, text: reply.answer || (reply.clarifyingQuestion ? "" : "No answer was found."),
-    clarification: reply.clarifyingQuestion, details: reply,
+    clarification: reply.clarifyingQuestion, details: reply, productName: productLabels.get(reply.messageId),
   });
   const latest = messages.at(-1);
-  const questions = latest && !latest.user && canWrite ? consultationQuickReplies({
+  const questions = latest && !latest.user && canWrite && (!latest.productName || latest.productName === productName) ? consultationQuickReplies({
     clarification: latest.clarification, answer: latest.text, intent: latest.details?.intent,
     hasRings: Boolean(latest.details?.productCandidates?.length),
   }) : [];
@@ -367,8 +382,9 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col text-ring-primary">
       {!accessIssue && (threads || feedback) && (
-        <div className="flex shrink-0 flex-wrap justify-end gap-1.5 px-4 py-2 sm:px-5">
-          {threads && <button type="button" className={button} disabled={pending}
+        <div data-concierge-tools={concierge || undefined} className={cn("flex shrink-0 flex-wrap items-center justify-end gap-1.5 px-4 py-2 sm:px-5",
+          concierge && showHistory && styles.historyToolbar)}>
+          {threads && <button type="button" className={concierge && showHistory ? styles.historyBack : button} disabled={pending}
             onClick={() => { moveFocus.current = true; setShowHistory(!showHistory); }}>
             {showHistory ? <ChevronLeft size={14} aria-hidden /> : <History size={14} aria-hidden />}
             {showHistory ? "Back to chat" : "History"}
@@ -378,15 +394,17 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
               <Plus size={14} aria-hidden /> New chat
             </button>
           )}
-          <button type="button" className={refreshAction} aria-label="Refresh" title="Refresh"
+          {(!concierge || feedback || current || showHistory) && <button type="button" className={refreshAction} aria-label="Refresh" title="Refresh"
             disabled={pending} onClick={() => void (current && !showHistory ? open(current) : list())}>
             <RefreshCw size={14} aria-hidden />
-          </button>
+          </button>}
         </div>
       )}
-      <div ref={transcript} className={cn(styles.scrollArea, "flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain border-y border-ring-accent/20 px-4 py-3 sm:px-5")} data-lenis-prevent=""
+      <div ref={transcript} className={cn(styles.scrollArea, "flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5",
+        !concierge && "border-y border-ring-accent/20")} data-lenis-prevent=""
         onScroll={({ currentTarget: area }) => {
           followLatest.current = area.scrollHeight - area.clientHeight - area.scrollTop < 32;
+          if (concierge) setAwayFromLatest(!followLatest.current);
         }}>
         {loading ? <ConsultationLoading /> : accessIssue === "sign-in" ? (
           <div className="my-auto"><CustomerAccess title="Your consultations"
@@ -401,31 +419,43 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
             </button>
           </div>
         ) : showHistory && threads ? (
-          <div className="space-y-3">
-            <h2 ref={heading} tabIndex={-1} className="font-serif text-2xl">Your conversations</h2>
-            <ConversationList threads={threads.items} pending={pending} onOpen={(thread) => void open(thread)} />
+          <div className={concierge ? "space-y-5" : "space-y-3"}>
+            <div className="space-y-3">
+              <h2 ref={heading} tabIndex={-1} className={cn("font-serif", concierge ? "text-[1.875rem] font-semibold leading-tight" : "text-2xl")}>Your conversations</h2>
+              <ConversationList threads={threads.items} pending={pending} onOpen={(thread) => void open(thread)}
+                concierge={concierge} currentId={current?.id} />
+            </div>
             {moreThreads && <button type="button" className={button} disabled={pending} onClick={() => void list(moreThreads)}>More conversations</button>}
-            {canMoveGuest && <GuestConsultationTransfer refresh={list} className={panel} buttonClass={button} />}
+            {canMoveGuest && <GuestConsultationTransfer refresh={list} className={concierge ? styles.guestHistory : panel}
+              buttonClass={button} concierge={concierge} />}
           </div>
         ) : displayingMessages ? (
           <>
             <h2 ref={heading} tabIndex={-1} className={cn(current?.title ? "font-serif text-xl wrap-anywhere" : "sr-only")}>{current?.title || "Current conversation"}</h2>
             <ol role="log" aria-label="Conversation messages" className="mx-auto grid w-full max-w-[48rem] gap-4">
-              {messages.map(({ id, ...message }) => (
+              {messages.map(({ id, productName: messageProduct, ...message }, index) => (
                 <li key={id} data-message-id={id} className="min-w-0">
-                  <ChatBubble {...message} audience={audience} questions={id === latest?.id ? questions : undefined}
-                    onSelect={sendQuestion} onNavigate={onNavigate} />
+                  {messageProduct && <p className={cn("mb-1 text-xs text-customer-muted wrap-anywhere", message.user && "text-right")}>
+                    About {messageProduct}
+                  </p>}
+                  <ChatBubble {...message} audience={audience} grouped={concierge && index > 0 && messages[index - 1].user === message.user}
+                    concierge={concierge} questions={id === latest?.id ? questions : undefined}
+                    onSelect={(question) => void sendQuestion(question, messageProduct ? templateId : undefined)} onNavigate={onNavigate} />
                 </li>
               ))}
             </ol>
             {pending && outgoing && !reply && (
               <div className="mx-auto flex w-full max-w-[48rem] items-center gap-2 px-1 text-sm text-ring-primary/75" role="status">
-                <span className={styles.typing} aria-hidden><i /><i /><i /></span> Memora AI is replying…
+                {concierge && <ConciergeMascot expression="thinking" className="size-8" sizes="96px" />}
+                <span className={styles.typing} aria-hidden><i /><i /><i /></span> MEMORA AI is replying…
               </div>
             )}
             {current && newerMessages && <button type="button" className={button} disabled={pending} onClick={() => void open(current, newerMessages)}>Load newer messages</button>}
             {current?.status === "CLOSED" && <p className="mt-1 text-sm text-ring-primary/75">This conversation is closed. Start a new chat to keep asking questions.</p>}
           </>
+        ) : concierge ? (
+          <ConciergeWelcome heading={heading} topics={suggestions ?? starters.slice(0, 3)} productContext={Boolean(templateId)} canWrite={canWrite}
+            onSelect={(question) => void sendQuestion(question, templateId)} />
         ) : (
           <div className="mx-auto my-auto w-full max-w-md py-4">
             <h2 ref={heading} tabIndex={-1} className="font-serif text-3xl leading-tight">How can I help you find your ring?</h2>
@@ -442,7 +472,42 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
         )}
         {feedback && <p className={cn(panel, "text-sm wrap-anywhere")} role="alert">{feedback}</p>}
       </div>
-      {canCompose && <ChatComposer {...{ questionId, draft, setDraft, send, canWrite }} />}
+      {concierge && awayFromLatest && displayingMessages && !showHistory && <button type="button"
+        className="mx-auto min-h-9 shrink-0 px-3 text-xs font-semibold underline underline-offset-2"
+        onClick={() => {
+          const area = transcript.current;
+          if (area) area.scrollTop = area.scrollHeight;
+          followLatest.current = true;
+          setAwayFromLatest(false);
+        }}>Jump to latest</button>}
+      {canCompose && <ChatComposer {...{ questionId, draft, setDraft, send, canWrite, concierge }} />}
     </section>
   );
+}
+
+function ConciergeWelcome({ heading, topics, productContext, canWrite, onSelect }: {
+  heading: React.RefObject<HTMLHeadingElement | null>; topics: readonly (readonly [string, string])[];
+  productContext: boolean; canWrite: boolean; onSelect: (question: string) => void;
+}) {
+  const icons = productContext ? [Ruler, Gem, Heart] : [Gem, Heart, Sparkles];
+  return <div className={`${styles.welcome} mx-auto my-auto grid w-full max-w-md gap-4 py-2`}>
+    <div className="grid justify-items-center text-center">
+      <ConciergeMascot expression="welcome" className={styles.welcomeMascot} sizes="396px" />
+      <h2 ref={heading} tabIndex={-1} className="mt-2 font-serif text-[1.875rem] font-semibold leading-[1.13] text-balance sm:text-[2.125rem]">Hi, how can I help?</h2>
+      <p className={`${styles.welcomeCopy} mt-2 text-sm leading-relaxed`}>{productContext
+        ? "I can help you explore this ring and choose the right details."
+        : "Ask about rings, personalization or your next step."}</p>
+    </div>
+    <ul className="grid gap-2">
+      {topics.slice(0, 3).map(([label, question], index) => {
+        const Icon = icons[index];
+        return <li key={question}><button type="button" disabled={!canWrite}
+          className={cn(button, styles.starter, "h-auto min-h-12 w-full justify-start gap-3 rounded-xl px-3.5 text-left leading-snug whitespace-normal sm:min-h-12")}
+          onClick={() => onSelect(question)}>
+          <Icon size={18} className="shrink-0" aria-hidden />
+          <span className="flex-1">{label}</span><ChevronRight size={15} aria-hidden />
+        </button></li>;
+      })}
+    </ul>
+  </div>;
 }

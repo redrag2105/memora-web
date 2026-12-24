@@ -1,10 +1,104 @@
 # Memora web handoff
 
+## SP8 · Signature Atelier source consolidation
+
+Preset Studio keeps the independent Design Chapters. The unused Configure/Customize tab renderer and its dangling panel labels were removed. Each panel is now named by its own heading. The saved workspace mode and the separate cart-edit navigation are retained for draft compatibility. Chapter controls preserve desktop keyboard focus and support wrapping and 44px touch targets on mobile.
+
+The 3D stage keeps its existing canvas and temporarily suspends fitted photos while editing. Engraving focus is scoped to the editor so closing it no longer clears the previous supported On Hand or On Model choice. Studio Review uses the shared PriceAmount for the estimate, ring subtotals and price rows. The catalog configuration rules, local brief save, Signature Atelier, Digital Memory, the original-design workspace and existing provider authorization remain in place.
+
+Preset-origin generated artifacts and attachment revalidation, supplemental gemstone regions, production Text and combined engraving purchases, device Memory association and formal quotation remain contract-gated. On Hand and On Model depend on supported calibration for the ring and on model or image availability. The Design Chapters HTML was unavailable locally. SP8 follows the written brief and existing implementation. No runtime or visual verification was performed.
+
+## SP7 · Preset Design Review
+
+Review compares published catalog defaults with the working configuration independently of Product Detail handoff defaults. It groups catalog changes separately from applied atelier requests. The current preview retains the published shape. Pending ideas stay in the draft, and the existing catalog confirmation explains their exclusion from purchase.
+
+Catalog review uses the existing estimate and cart/checkout actions. Applied atelier requests keep the device brief and block catalog purchase. Official quotation submission, technical assessment and Manager quotation remain contract-blocked. The custom review displays no estimated payable price or deposit. The Lunar display preview is not pricing authority. The approved Deposit 1 target is 50% of eligible discounted merchandise excluding delivery, and the documented pre-release 30% runtime policy remains a contract discrepancy. No payment calculations changed in SP7.
+
+SP7 is source-reviewed only. Runtime and manual visual verification are pending.
+
+## SP6 · Memory Invitation and Design Overview
+
+Preset Studio reuses the shared Memory benefit and Keepsake editor. The invitation applies the published package eligibility and omits the no-extra-cost statement. Timing and letter status come from the existing owner-scoped device draft. The checkout inclusion flag is cleared when no eligible Fingerprint or SoundWave package is selected. Local content remains recoverable through the retained design ID.
+
+Design Overview and Review share configuration rows. Overview adds the original preset and current shape, live estimate or quotation state, applicable issues and shortcuts into Shape, Gemstones, Engraving, Memory and missing standard size. Material changes go through Product Detail with the current compatible selection and the existing Studio departure policy.
+
+Order Detail still authorizes editing after verified Deposit 1. Automatic device-draft transfer and official activation depend on the [Keepsake contracts](redesign/KEEPSAKE_ATELIER.md). Source review and Git whitespace inspection only.
+
+## SP5 · Signature Engraving
+
+Preset Studio reuses the catalog and demo swatches and the shared Signature Atelier. Catalog mode exposes the published package list. Selecting No engraving confirms removal when a prepared preview or Digital Memory is selected. Switching between eligible catalog services retains the Memory selection. Preview details are scoped to account, ring and variant for the life of the workspace. Audio remains temporary. Sample styles use the existing draft persistence.
+
+Studio applies validated previews from the existing editor and shows a toast. Fingerprint capture remains in store after the first deposit. SoundWave uses the customer's locally processed audio or deferral. The authorized demo opens on Engraving and retains Text, multi-service choices and sample placement constraints. The catalog editor uses the published area. Arbitrary engraving position, width, orientation, physical overlap and shape revision revalidation require verified geometry and backend support.
+
+Source review and Git whitespace inspection only.
+
+## SP4 · Preset gemstones
+
+Preset Studio lists occupied, required and empty published settings. Choosing Edit or Add opens the shared catalog options and stages one setting without changing the committed configuration or estimate. The existing GLB viewer shows the candidate in 3D and reports whether its published setting can render it. Apply checks the catalog combination and candidate preview. Cancel restores the committed preview and previous viewing mode. Required settings cannot be emptied.
+
+Placement uses published fixed settings. Arbitrary surface positioning, freeform moves, manufacturing collision and fit verification, and revalidation against a generated shape require verified supplemental-region and geometry contracts. The renderer's result describes its preview only. Checkout retains its existing pricing, certificate and inventory validation.
+
+Source review and Git whitespace inspection only. Manual verification remains pending.
+
+## PF1 · Signature Account foundation
+
+The signed-in Profile uses Cormorant Garamond headings, Memora Manrope for controls, a warm porcelain sidebar, and a 54 px navy monogram. The workspace shell shares identity spacing and navigation labels with the loading state. The horizontal gold indicator retains its left origin and scale animation, with room for the Lucide icons and the existing desktop label displacement. Mobile keeps the account overview navigation. Profile reuses the Folio input and button styles within its own workspace.
+
+PF1 follows the written brief. The referenced `MEMORA_Profile_Before_After.html` was unavailable for comparison. Source review and Git whitespace inspection only. Manual verification remains with the project owner.
+
+## PF2 · Signature Account content and controls
+
+Personal Details uses one Folio panel across read and edit modes. Name and optional phone remain editable in place. Email stays read-only and the verification label uses the existing verification timestamp. Profile keeps validation, normalized phone removal, confirmed-save updates, draft preservation on failure, and recovery from cross-tab conflicts. Eligible customers can still review and confirm the link for guest orders.
+
+Security groups the existing actions with icons and descriptions. Google-only accounts omit password changes and only HYBRID accounts can disconnect Google. Security and discard dialogs use the shared Private Salon appearance, with the existing write guards and focus rules. Privacy requests and session revocation retain their existing destinations and behavior. PF1 navigation and its horizontal gold indicator are preserved.
+
+PF2 uses the written brief. Focused ESLint and Git whitespace review passed. Repository TypeScript checking reported errors in concurrent work outside PF2 in `account-consultation.tsx` and `public-ring-estimate.tsx`. Visual comparison with the referenced HTML and runtime verification remain pending. The PF2 brief excludes tests, builds and screenshots.
+
+## PF3 · Signature Account final polish
+
+Profile keeps two desktop columns and the original horizontal gold selection line. The information rows adapt to the width of the content column. Mobile retains the overview, Back to account and focus and scroll restoration to the overview. Section changes animate the content for 220 ms with a 5 px translation and respect reduced motion. The initial Profile session check uses the workspace skeleton. Contextual sign-in retains Authentication, and a refresh of a signed-in session keeps the workspace mounted while it checks the current identity.
+
+Unsaved edits continue to use the shared navigation guard. A pending confirmation keeps its original target and is cleared on history navigation. Security errors are scoped to their action. Profile writes, verification, provider eligibility, guest-order linking, privacy, consultation and logout use their existing contracts.
+
+Signed-in Profile renders the shared Maison footer with the same silk curve as Collections. The footer sits outside the workspace and is shared across its sections. Authentication keeps its focused layout. Orders, Claims and Memories retain their utility footer.
+
+The After HTML was unavailable. Runtime verification remains with the project owner. Check the desktop and mobile views with Vietnamese names and long emails, direct section links and browser history, rapid leave attempts with a dirty draft, session recovery and provider-specific security dialogs. Same-document history interception depends on the existing browser Navigation API support. The PF3 brief excludes tests, builds, browser automation and screenshots.
+
+## SP3 · Preset Shape chapter
+
+The Shape chapter reuses the Atelier composer, owner-scoped brief, locked published references and removable inspiration uploads. Local guidance separates shape directions from gemstone and engraving requests, offers the corresponding chapters, and routes clearly unrelated requests to Original Design only on explicit user action. The published model stays mounted while customers review or save the direction.
+
+Preset generation, generated revision acceptance and original-versus-revision comparison remain gated by G07. The existing generation endpoint verifies ownership and shape-only text, but does not bind the job and returned artifact to an immutable preset source. Placement revalidation also needs verified geometry and protected zones. The Shape chapter displays the actual original GLB and explains that generation and comparison are unavailable. The saved brief does not submit a quotation.
+
+Source and Git whitespace review only. Manual verification remains pending.
+
+## SP2 · Signature Atelier workspace
+
+Preset Studio uses a numberless chapter ruler, a central GLB stage, inherited specifications and a compact estimate and review area. Design overview opens the existing operational dialog. The chapter layout reuses the Pavilion background, responsive panel, fitting controls and Signature Atelier editor. Short desktops scroll the workspace, tablets use a chapter row over two columns, and mobile places the chapter row, viewer and editor in one column.
+
+Implemented from the written SP2 requirements. The mandatory Design Chapters HTML was unavailable for visual comparison. Source review and Git whitespace inspection only.
+
+## SP1 · Preset Studio chapters
+
+Preset Studio uses Shape, Gemstones, Engraving and Review as independently accessible chapters. It reuses the saved workspace, inherited preset configuration, model preview, published gemstone settings, Signature Atelier, Keepsake and the existing catalog purchase gates. Material is read-only in Studio. Review offers published size shortcuts when an inherited valid size is absent. Material conflicts return to Product Detail. The cart-edit workspace retains its existing controls.
+
+Shape changes can be recorded in the existing review brief. Preset-origin generation and attachment revalidation still require a verified artifact and geometry contract. Supplemental surfaces, production Text and combined engraving purchases, and online quotation require their corresponding backend contracts. Catalog choices still run through the existing estimate and checkout validation.
+
+Source review and Git whitespace inspection only. Browser and owner verification are pending.
+
+## The Atelier Companion · MC1–MC6
+
+The mascot opens contextual Quick Help first. Customers can use it with AI disabled, choose to open the existing Consultation Workspace, or contact MEMORA through a configured channel. A silent launcher and a three-per-session greeting policy replace greetings on every navigation. [Architecture, capabilities and owner checks](redesign/ATELIER_COMPANION.md)
+
+## MEMORA Concierge
+
+One shared launcher and conversation shell support the customer storefront. Product Detail Get advice opens the same shell. Closing it or moving between customer pages retains the active conversation, unsent draft and pending request in memory. The shell uses the existing guest and account AI transport. Store contact uses configured phone and email channels. [C0–C4 implementation and owner checks](redesign/MEMORA_CONCIERGE.md)
+
 ## Product Detail · First-viewport purchase and consultation
 
 The finer details, Warranty & Care, Wear & Care Guide and Discover other pieces share the same editorial heading style and spacing. Detail groups use a shared label and value grid for product identity, configuration and personalization. [Product Detail editorial notes](redesign/PRODUCT_DETAIL_PD_R5.md)
 
-Buy Now and Add to bag stay in the Lunar ticket. A slightly shorter gallery and smaller ticket amount leave room for them. On narrow screens the ticket follows the product name and gallery, ahead of the benefits and configurator. Get advice and the MEMORA mascot open a local dialog. Product Detail includes the AI workspace in its client bundle. Staff consultation uses the configured store phone and email.
+Buy Now and Add to bag stay in the Lunar ticket. A slightly shorter gallery and smaller ticket amount leave room for them. On narrow screens the ticket follows the product name and gallery, ahead of the benefits and configurator.
 
 Published presets use the existing catalog quote and cart path. Make it truly yours opens Studio with compatible choices and same-tab drafts. Demo checkout controls can reopen an exact compatible choice on Product Detail at live pricing. Text engraving, unsupported placement, combined engravings and local SoundWave audio remain demo only under the current cart contract.
 

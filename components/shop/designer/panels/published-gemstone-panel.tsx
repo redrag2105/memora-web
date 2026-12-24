@@ -16,12 +16,13 @@ const optionsNotice = "rounded-xl border border-ring-accent/50 bg-ring-accent/12
 export type StudioGemstoneCategory = "standard" | "certified";
 
 export function PublishedGemstonePanel({ templateId, variantId, pending, unavailable, retry, positions, position, category, selected,
-  selectedAtPosition, needsReview, quotePrice, changeMaterial, onSlot, onCategory, onStandard, onCertified, onRemove, hasSettings }: {
+  selectedAtPosition, needsReview, quotePrice, changeMaterial, onSlot, onCategory, onStandard, onCertified, onRemove, hasSettings, singleSetting }: {
   templateId: string;
   variantId: string;
   pending: boolean;
   unavailable: boolean;
   hasSettings: boolean;
+  singleSetting?: boolean;
   retry: () => void;
   positions: StudioGemstonePosition[];
   position?: StudioGemstonePosition;
@@ -30,7 +31,7 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
   selectedAtPosition?: StudioDesignStone;
   needsReview: boolean;
   quotePrice?: number;
-  changeMaterial: () => void;
+  changeMaterial?: () => void;
   onSlot: (slot: number) => void;
   onCategory: (category: StudioGemstoneCategory) => void;
   onStandard: (option: StandardStoneOption) => void;
@@ -67,13 +68,13 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
 
   return <div className="space-y-3">
     {needsReview && <p role="status" className="text-sm text-red-800">Choose a compatible gemstone for this material. You can leave optional positions empty.</p>}
-    {position && multiple && <div role="group" aria-label="Gemstone position" className="flex flex-wrap gap-1.5">
+    {!singleSetting && position && multiple && <div role="group" aria-label="Gemstone position" className="flex flex-wrap gap-1.5">
         {positions.map(({ slotNumber, required }) => <button key={slotNumber} type="button" className={studioSelection}
           aria-pressed={slotNumber === position.slotNumber} onClick={() => onSlot(slotNumber)}>
           Position {slotNumber}{required && " · Required"}
         </button>)}
     </div>}
-    {selected.some(({ stone, valid }) => multiple || !valid || stone.kind === "certified") && <ul aria-label="Selected gemstones" className="divide-y divide-ring-primary/10 border-l border-ring-accent pl-3">
+    {!singleSetting && selected.some(({ stone, valid }) => multiple || !valid || stone.kind === "certified") && <ul aria-label="Selected gemstones" className="divide-y divide-ring-primary/10 border-l border-ring-accent pl-3">
       {selected.filter(({ stone, valid }) => multiple || !valid || stone.kind === "certified").map(({ stone, name, valid }) => <li key={stone.slotNumber} className="flex items-center justify-between gap-2 text-xs leading-relaxed text-shop-muted">
         <div className="min-w-0 wrap-anywhere"><strong className="font-semibold text-ring-primary">{name}</strong>{multiple && ` · Position ${stone.slotNumber}`}
           {stone.kind === "certified" && (stone.provider || stone.certificate) && <details>
@@ -95,7 +96,7 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
       <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })} onClick={retry}>Try again</button>
     </div>) : !position ? <div>
       <p role="status" className="text-sm text-shop-muted">{hasSettings ? "No compatible gemstones for this material." : "This preset has no gemstone settings."}</p>
-      {hasSettings && <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })} onClick={changeMaterial}>Change material</button>}
+      {hasSettings && changeMaterial && <button type="button" className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" })} onClick={changeMaterial}>Change material</button>}
     </div> : <>
       {position.required && !selectedAtPosition && <p role="status" className="text-sm text-shop-muted">{multiple
         ? "Choose a gemstone for this required position." : "Choose a gemstone to continue."}</p>}

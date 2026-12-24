@@ -15,7 +15,7 @@ function sampleArtwork(name: string, color?: string) {
   return artisanCapabilities.gems.find(({ id }) => id === sample)?.artwork;
 }
 
-function stoneLabel(name: string, shape?: string) {
+export function stoneLabel(name: string, shape?: string) {
   const weight = /\s+(\d+(?:[.,]\d+)?)\s*(?:ct\.?|carats?)$/i.exec(name.trim());
   const stem = (weight ? name.trim().slice(0, weight.index) : name.trim()).replace(/[·,–-]\s*$/, "").trimEnd();
   const shapeText = shape?.toLowerCase().replaceAll("_", " ").trim();
@@ -26,24 +26,27 @@ function stoneLabel(name: string, shape?: string) {
   return { title: title || name, detail: [cut, weight && `${weight[1]} ct`].filter(Boolean).join(" · ") };
 }
 
+export function StoneSwatchArtwork({ name, shape, color }: { name: string; shape?: string; color?: string }) {
+  const noStone = name === "No gemstone";
+  const artwork = !noStone && sampleArtwork(name, color);
+  return <span aria-hidden className={styles.gemWell}>
+    {noStone ? <CircleSlash2 size={16} strokeWidth={1.4} /> : artwork
+      ? <Image src={artwork} alt="" width={44} height={44} sizes="44px" className="size-full rounded-full object-cover" />
+      : <span className={styles.gemFacet} data-shape={shape} data-color={gemstoneSwatchColor(color)} />}
+  </span>;
+}
+
 export function StoneSwatch({ group, name, shape, color, selected, unavailable, unavailableLabel = "Out of stock", issueId, onSelect, onReselect }: {
   group: string; name: string; shape?: string; color?: string; selected: boolean; unavailable?: boolean; unavailableLabel?: string;
   issueId?: string; onSelect: () => void; onReselect?: () => void;
 }) {
-  const noStone = name === "No gemstone";
-  const swatch = gemstoneSwatchColor(color);
-  const artwork = !noStone && sampleArtwork(name, color);
   const { title, detail } = stoneLabel(name, shape);
   const subtitle = unavailable ? unavailableLabel : detail;
   return <label className={styles.gemSwatch}>
     <input type="radio" className="sr-only" name={group} checked={selected} disabled={unavailable}
       aria-label={[title, detail, unavailable && unavailableLabel].filter(Boolean).join(" · ")}
       data-pdp-validation-control="" aria-describedby={issueId} onChange={onSelect} onClick={selected ? onReselect : undefined} />
-    <span aria-hidden className={styles.gemWell}>
-      {noStone ? <CircleSlash2 size={16} strokeWidth={1.4} /> : artwork
-        ? <Image src={artwork} alt="" width={44} height={44} sizes="44px" className="size-full rounded-full object-cover" />
-        : <span className={styles.gemFacet} data-shape={shape} data-color={swatch} />}
-    </span>
+    <StoneSwatchArtwork name={name} shape={shape} color={color} />
     <span>{title}</span>
     {subtitle && <small>{subtitle}</small>}
   </label>;

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useId, useRef, type ReactNode, type Ref } from "react";
-import { ArrowLeft, CircleAlert, CircleCheck, Ellipsis, PencilLine, Plus, Save, ShoppingBag, SwatchBook } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck, Ellipsis, Plus, Save, ShoppingBag } from "lucide-react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
 import { ActionMedallion } from "@/components/ui/action-medallion";
@@ -115,29 +115,6 @@ export function AtelierContext({ name, collection, source, status, tools, rings 
   </div>;
 }
 
-export function AtelierWorkspaceTabs({ mode, onMode }: { mode: AtelierMode; onMode: (mode: AtelierMode) => void }) {
-  return <div role="tablist" aria-label="Design workspace" className="relative isolate grid max-w-full grid-cols-2 rounded-full bg-ring-primary/8 p-1">
-      <span aria-hidden className={cn("pointer-events-none absolute inset-y-1 left-1 -z-10 w-[calc(50%-0.25rem)] rounded-full bg-(--luminous-ocean) transition-transform duration-200 ease-(--luminous-ease) motion-reduce:transition-none",
-        mode === "customize" && "translate-x-full")} />
-      {(["configure", "customize"] as const).map((value) => {
-        const Icon = value === "customize" ? PencilLine : SwatchBook;
-        return <button key={value} type="button" role="tab" id={`atelier-mode-${value}`} aria-controls={`atelier-panel-${value}`}
-          aria-selected={mode === value} tabIndex={mode === value ? 0 : -1} onClick={() => onMode(value)}
-          onKeyDown={(event) => {
-            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-            event.preventDefault();
-            const target = event.key === "Home" ? "configure" : event.key === "End" ? "customize" : value === "configure" ? "customize" : "configure";
-            document.getElementById(`atelier-mode-${target}`)?.focus();
-            onMode(target);
-          }}
-          className="flex min-h-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold transition-colors hover:bg-ring-primary/7 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-primary aria-selected:text-white motion-reduce:transition-none sm:px-4">
-          <Icon size={16} className={mode === value && value === "customize" ? "text-(--luminous-solid-gold)" : undefined} aria-hidden />
-          {value === "configure" ? "Configure" : "Customize"}
-        </button>;
-      })}
-  </div>;
-}
-
 export function AtelierNewDesignDialog({ open, onClose, onContinue }: { open: boolean; onClose: () => void; onContinue: () => boolean }) {
   return <StandardConfirmation atelierMotion open={open} onOpenChange={(next) => { if (!next) onClose(); }}
     title="Start an original design?"
@@ -149,12 +126,10 @@ export function AtelierNewDesignDialog({ open, onClose, onContinue }: { open: bo
     }} />;
 }
 
-export function AtelierPanel({ title, headingId = "studio-step-title", children, actions, hidden, mode, editorial, quietHeading }: {
-  title: string; headingId?: string; children: ReactNode; actions?: ReactNode; hidden?: boolean; mode?: AtelierMode; editorial?: boolean; quietHeading?: boolean;
+export function AtelierPanel({ title, headingId = "studio-step-title", children, actions, hidden, editorial, quietHeading }: {
+  title: string; headingId?: string; children: ReactNode; actions?: ReactNode; hidden?: boolean; editorial?: boolean; quietHeading?: boolean;
 }) {
-  return <section id={mode ? `atelier-panel-${mode}` : undefined} role={mode ? "tabpanel" : undefined}
-    aria-labelledby={mode ? `atelier-mode-${mode}` : headingId} hidden={hidden}
-    className="min-w-0">
+  return <section aria-labelledby={headingId} hidden={hidden} className="min-w-0">
     <h2 id={headingId} tabIndex={-1} data-atelier-editorial={editorial || undefined}
       className={quietHeading ? "sr-only" : cn("px-[var(--studio-panel-inset,1.25rem)] pt-5 pb-4", editorial ? studioPanelTitle : "text-lg font-bold tracking-tight")}>
       {title}
@@ -164,15 +139,17 @@ export function AtelierPanel({ title, headingId = "studio-step-title", children,
   </section>;
 }
 
-export function AtelierShell({ back, cart, cartRef, count, header, context, stage, ruler, children, overlays, loading, origin }: {
+export function AtelierShell({ back, cart, cartRef, count, header, context, stage, ruler, children, overlays, loading, origin, designStep, chapters }: {
   back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; count?: number; header?: AtelierHeaderActions;
   context: ReactNode; stage: ReactNode; ruler: ReactNode; children: ReactNode; overlays?: ReactNode; loading?: boolean;
   origin?: "PRESET_REFINEMENT" | "CREATE_FROM_SCRATCH";
+  designStep?: string;
+  chapters?: boolean;
 }) {
-  return <main data-luminous-atelier="" data-design-origin={origin} data-catalog-loading={loading ? "studio" : undefined}
+  return <main data-luminous-atelier="" data-design-origin={origin} data-design-step={designStep} data-catalog-loading={loading ? "studio" : undefined}
     className={cn(shell, "flex flex-col [&>header]:shrink-0", workspace.viewport, workspace.scene)}>
     <AtelierHeader back={back} cart={cart} cartRef={cartRef} count={count} {...header} />
-    <div className={workspace.architecture}>
+    <div className={workspace.architecture} data-design-chapters={chapters || undefined}>
     <div className={workspace.frame} data-studio-layout="preset">
       {ruler}
       <div className={workspace.stageColumn}>{context}{stage}</div>

@@ -4,9 +4,6 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { getCollectionChapterById, type CollectionProduct } from "@/components/collection/collection-data";
 import { ProductDetailPage } from "@/components/collection/product/product-detail-page";
-import { isAccountConsultationEnabled } from "@/server/account/consultation-config";
-import { isGuestConsultationEnabled } from "@/server/guest/config";
-import { readStoreContact } from "@/server/catalog/store-contact";
 import type { PresetCatalog } from "@/lib/catalog/preset-configuration";
 import {
   publicCatalogMaterialCodeSchema,
@@ -147,11 +144,6 @@ export default async function CollectionProductDetailRoute({
   const products = collection.matches.map((piece) => collectionProduct(piece, collection.material.name, collection.material.materialCode));
   const product = collectionProduct(ring, collection.material.name, collection.material.materialCode);
   const indexable = isCleanProduct(query) && await publicStorefrontRequest();
-  const contact = {
-    ...readStoreContact(),
-    accountConsultation: isAccountConsultationEnabled(),
-    guestConsultation: isGuestConsultationEnabled(),
-  };
   return <>
     {indexable && <ProductStructuredData product={product} chapter={chapter} />}
     <ProductDetailPage
@@ -163,7 +155,6 @@ export default async function CollectionProductDetailRoute({
       catalog={catalog}
       signatureDemo={query[signatureDemoParam] === "1" && signatureDemoEnabled(query[signatureDemoParam])}
       offerSignatureDemo={process.env.NODE_ENV === "development"}
-      contact={contact}
       lifetimeCarePublished={process.env.MEMORA_RING_CARE_POLICY_VERSION === "lifetime-care-six-months-v1"}
       preferredMaterial={requested ?? collection.material.materialCode}
     />

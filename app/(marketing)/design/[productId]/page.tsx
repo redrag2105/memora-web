@@ -47,7 +47,7 @@ export default async function DesignProductPage({
   const destination = presetStudioHref(requested);
   const back = presetProductHref(requested);
   const requestedSize = Number(requested.size);
-  const initialRing: StudioRing = { ...studioRing, defaultVariantId: validated.variant ?? requested.variant ?? null,
+  const initialRing: StudioRing = { ...studioRing, defaultVariantId: validated.variant ?? null,
     defaultPackage: requested.review?.package ? null : requested.package ?? studioRing.defaultPackage,
     defaultSize: !requested.review?.size && Number.isFinite(requestedSize) && requestedSize > 0 ? requestedSize : null,
     defaultStones: requested.stones, defaultMemory: requested.memory,
@@ -60,7 +60,7 @@ export default async function DesignProductPage({
         (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />;
   }
   return <CustomDesignAccess key={destination} destination={destination} returnHref={chapter ? back : undefined}>
-    <PublishedRingDesigner initialRing={initialRing} collectionHref={back} backLabel={chapter ? "Back to product" : "Collection"} photos={photos}
+    <PublishedRingDesigner initialRing={initialRing} originalPreset={studioRing} collectionHref={back} backLabel={chapter ? "Back to product" : "Collection"} photos={photos}
       presetHandoff={{ scope, initialTool, intent: requested.intent, issues, carried: !issues.length &&
         (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />
   </CustomDesignAccess>;

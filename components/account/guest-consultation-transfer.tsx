@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ArrowRightLeft } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { z } from "zod";
 import { accountClient, getAccountSessionChannel, withAccountSessionLock } from "@/lib/account-client";
 import { getGuestSessionChannel } from "@/lib/guest-session-client";
@@ -18,9 +20,10 @@ const responseError = z.object({ error: z.string().max(250) });
 const unavailable = "Guest conversations could not be checked.";
 const uncertain = "The move could not be confirmed. Check your account and guest conversations before trying again.";
 
-export function GuestConsultationTransfer({ refresh, className, buttonClass }: {
-  refresh: () => Promise<void>; className: string; buttonClass: string;
+export function GuestConsultationTransfer({ refresh, className, buttonClass, concierge = false }: {
+  refresh: () => Promise<void>; className: string; buttonClass: string; concierge?: boolean;
 }) {
+  const title = useId();
   const [review, setReview] = useState<{ command: string; count: number }>();
   const [pending, setPending] = useState<"check" | "move">();
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean }>();
@@ -86,12 +89,14 @@ export function GuestConsultationTransfer({ refresh, className, buttonClass }: {
   }
 
   return (
-    <section className={className} aria-labelledby="guest-consultation-title" aria-busy={Boolean(pending)}>
-      <h2 id="guest-consultation-title" className="text-lg font-semibold">Guest conversations</h2>
-      <p className="mt-2 text-sm">Move conversations from this browser’s guest session to your signed-in account.</p>
+    <section className={className} aria-labelledby={title} aria-busy={Boolean(pending)}>
+      {concierge ? <h3 id={title} className="flex items-center gap-2 font-semibold">
+        <ArrowRightLeft size={16} className="shrink-0 text-customer-warning" aria-hidden /> Move guest conversations
+      </h3> : <h2 id={title} className="text-lg font-semibold">Guest conversations</h2>}
+      <p className={cn("mt-2 text-sm leading-relaxed", concierge && "text-customer-muted")}>Move conversations from this browser’s guest session to your signed-in account.</p>
       {feedback && <p className="mt-3 text-sm" role={feedback.error ? "alert" : "status"}>{feedback.message}</p>}
       {pending && <p className="mt-3 text-sm" role="status">{pending === "move" ? "Moving conversations…" : "Checking guest conversations…"}</p>}
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className={cn("flex flex-wrap gap-2", concierge ? "mt-3" : "mt-4")}>
         {review ? (
           <AlertDialog>
             <AlertDialogTrigger asChild><button type="button" className={buttonClass}>Move {review.count} {review.count === 1 ? "conversation" : "conversations"}</button></AlertDialogTrigger>

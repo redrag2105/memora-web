@@ -40,7 +40,7 @@ export function useSignatureAtelier(onDiscardNavigation?: (intent: LeaveIntent) 
   const [feedback, setFeedback] = useState<{ sessionId: number; dirty: boolean; preview?: StudioEngravingPreview; focus?: string }>();
   const serial = useRef(0);
   const trigger = useRef<HTMLElement>(null);
-  const [published, setPublished] = useState<{ scope: string; choices: Partial<Record<DemoChoice["service"], PublishedChoice>> }>();
+  const [published, setPublished] = useState<ReadonlyMap<string, Partial<Record<DemoChoice["service"], PublishedChoice>>>>(() => new Map());
   const heading = useRef<HTMLHeadingElement>(null);
   const exitTimer = useRef<number>(undefined);
   const returnFrame = useRef<number>(undefined);
@@ -115,27 +115,31 @@ export function useSignatureAtelier(onDiscardNavigation?: (intent: LeaveIntent) 
 
   function openPublished(scope: string, service: "FINGERPRINT" | "SOUNDWAVE", style: string | undefined,
     button: HTMLElement, onStyle: (style: string) => void, handoffScope?: string) {
-    const existing = published?.scope === scope ? published.choices[service] : undefined;
+    const remember = (preview: PublishedChoice) => setPublished((current) => {
+      const next = new Map(current);
+      next.set(scope, { ...current.get(scope), [service]: preview });
+      return next;
+    });
+    const existing = published.get(scope)?.[service];
     const transferred = existing ? undefined : takePreview(handoffScope, service);
-    if (transferred) setPublished((current) => ({ scope, choices: { ...(current?.scope === scope ? current.choices : {}), [service]: transferred } }));
+    if (transferred) remember(transferred);
     const preview = existing ?? transferred;
     open({
       choice: preview?.choice ?? newDemoChoice(service),
       style: preview?.style ?? style,
       commit: (choice, nextStyle) => {
-        setPublished((current) => ({ scope, choices: { ...(current?.scope === scope ? current.choices : {}),
-          [service]: { choice, style: nextStyle } } }));
+        remember({ choice, style: nextStyle });
         if (nextStyle) onStyle(nextStyle);
       },
     }, button);
   }
 
   function publishedChoice(scope: string, service: "FINGERPRINT" | "SOUNDWAVE") {
-    return published?.scope === scope ? published.choices[service]?.choice : undefined;
+    return published.get(scope)?.[service]?.choice;
   }
 
   function preparePublishedHandoff(scope: string, destination: string | undefined, service: "FINGERPRINT" | "SOUNDWAVE") {
-    const preview = published?.scope === scope ? published.choices[service] : undefined;
+    const preview = published.get(scope)?.[service];
     clearTimeout(pendingPreviewExpiry);
     pendingPreview = destination && preview ? { scope: destination, preview, expiresAt: Date.now() + 120_000 } : undefined;
     if (pendingPreview) pendingPreviewExpiry = setTimeout(() => { pendingPreview = undefined; }, 120_000);

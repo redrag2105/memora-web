@@ -112,17 +112,19 @@ export function EngravingSelection({ options, onSelect, single = false, label = 
 
 const engravingAction = "ms-auto min-h-11 rounded-md px-2 text-sm font-semibold text-ring-primary underline underline-offset-4 hover:bg-ring-primary/8 focus-visible:outline-2 focus-visible:outline-offset-1";
 
-export function EngravingPlacementChoices<Value extends string>({ label, options, value, onChange, issue }: {
+export function EngravingPlacementChoices<Value extends string>({ label, options, value, onChange, issue, compact }: {
   label: string; options: readonly { value: Value; label: string }[]; value: Value; onChange: (value: Value) => void; issue?: string;
+  compact?: boolean;
 }) {
   const id = useId();
   return <fieldset className="min-w-0" aria-describedby={issue ? id : undefined}>
     <legend className="mb-2 text-sm font-semibold">{label}</legend>
-    <div className="flex flex-wrap gap-2">
-      {options.map((option) => <label key={option.value} className="relative flex min-h-11 min-w-24 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-ring-primary/25 px-2 py-1 text-center text-sm transition-colors hover:border-ring-primary/65 has-[:checked]:border-(--luminous-ocean) has-[:checked]:bg-(--luminous-solid-gold)/15 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 motion-reduce:transition-none">
+    <div className={compact ? "grid auto-rows-fr grid-cols-2 gap-2" : "flex flex-wrap gap-2"}>
+      {options.map((option) => <label key={option.value} className={cn("relative flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-ring-primary/25 px-2 py-1 text-center text-sm transition-colors hover:border-ring-primary/65 has-[:checked]:border-(--luminous-ocean) has-[:checked]:bg-(--luminous-solid-gold)/15 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 motion-reduce:transition-none",
+        compact ? "min-w-0 font-medium" : "min-w-24 flex-1")}>
         <input type="radio" name={id} checked={value === option.value} className="sr-only"
           aria-invalid={value === option.value && Boolean(issue) || undefined} onChange={() => onChange(option.value)} />
-        <Check aria-hidden size={14} className={cn("shrink-0", value !== option.value && "invisible")} />
+        {!compact && <Check aria-hidden size={14} className={cn("shrink-0", value !== option.value && "invisible")} />}
         <span>{option.label}</span>
       </label>)}
     </div>

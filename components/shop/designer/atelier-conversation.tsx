@@ -10,6 +10,7 @@ import { atelierMessageLimit, changeAtelierTopic, creativeRequests, creativeTopi
 import { deleteAtelierReference, storeAtelierReference } from "@/lib/catalog/atelier-reference-storage";
 import { localAtelierInteraction } from "@/lib/catalog/atelier-conversation-qa";
 import { readAtelierGuidance } from "@/lib/catalog/atelier-guidance";
+import { reviewPresetShapeDirection } from "@/lib/catalog/shape-guide";
 import { isStudioSize, studioSizeNumber } from "@/lib/catalog/studio-size";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import { AtelierAttachmentPreview, AtelierInspirationPreview } from "./atelier-attachments";
@@ -39,11 +40,12 @@ const link = "min-h-11 rounded px-1.5 text-sm font-semibold underline decoration
 const field = "min-h-11 w-full rounded-lg border border-ring-primary/18 bg-white px-3 text-base";
 
 export function AtelierConversation({ owner, creative, onChange, onAccept, reference, disabled, hidden, onCatalogStones, onCatalogSize,
-  onNewDesign, known, introduction, cinematic }: {
+  onNewDesign, known, introduction, cinematic, lockPresetSpecifications, presetShape, onCatalogEngraving }: {
   owner: string; creative: AtelierCreativeState; onChange: (update: (state: AtelierCreativeState) => AtelierCreativeState) => void;
   onAccept: (state: AtelierCreativeState) => boolean; reference?: { name: string; photos?: readonly string[]; templateId?: string; revision?: string; sizeRange?: [number, number] };
   disabled?: boolean; hidden?: boolean; onCatalogStones?: () => void; onCatalogSize?: () => void; onNewDesign?: () => void;
-  known?: readonly AtelierPreferenceKey[]; introduction?: boolean;
+  known?: readonly AtelierPreferenceKey[]; introduction?: boolean; lockPresetSpecifications?: boolean;
+  presetShape?: boolean; onCatalogEngraving?: () => void;
   cinematic?: { label: string; secondary?: ReactNode; placeholder?: string; localGuide?: boolean; historyOnly?: boolean;
     onSaveBrief?: () => void; briefReferences?: ReactNode; referenceByteLimit?: number; referenceCount?: number;
     floating?: boolean; floatingAnswer?: boolean };
@@ -61,7 +63,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   const [exploring, setExploring] = useState(false);
   const [manual, setManual] = useState(false);
   const [revising, setRevising] = useState<AtelierPreferenceKey>();
-  const simulated = process.env.NODE_ENV === "development" && !manual && !cinematic?.localGuide;
+  const simulated = process.env.NODE_ENV === "development" && !presetShape && !manual && !cinematic?.localGuide;
   const latest = useRef({ creative, onAccept, disabled });
   useLayoutEffect(() => { latest.current = { creative, onAccept, disabled }; }, [creative, onAccept, disabled]);
   const gallery = useCatalogRequest(reference?.templateId && !reference.photos
@@ -80,6 +82,8 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   const imageLimit = cinematic?.referenceByteLimit ?? 5 * 1024 * 1024;
   const referenceCount = creative.attachments.length + (cinematic?.referenceCount ?? 0);
   const maxReached = creative.messages.length >= atelierMessageLimit;
+  const latestShapeNote = presetShape ? creative.messages.filter(({ topic }) => topic === "shape").at(-1) : undefined;
+  const shapeReview = latestShapeNote && reviewPresetShapeDirection(latestShapeNote.text);
   function updatePreferenceDraft(key: AtelierPreferenceKey, value: string) {
     onChange((state) => setAtelierPreferenceDraft(state, key, value));
   }
@@ -130,9 +134,12 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
       return;
     }
     if (disabled || request.current || fileBusy.current || !canSend || maxReached) return;
-    const next = recordAtelierMessage(catalogSize ? { ...creative, size: undefined } : creative, crypto.randomUUID(),
+    const lockedTopic = lockPresetSpecifications && (creative.topic === "material" || creative.topic === "size");
+    const recorded = recordAtelierMessage(lockedTopic || presetShape ? { ...changeAtelierTopic(creative, "shape"), size: undefined, placement: undefined }
+      : catalogSize ? { ...creative, size: undefined } : creative, crypto.randomUUID(),
       reference?.templateId ? { id: reference.templateId, photos, revision: reference.revision } : undefined);
-    if (next.messages.length === creative.messages.length) return;
+    if (recorded.messages.length === creative.messages.length) return;
+    const next = lockPresetSpecifications ? { ...recorded, topic: recorded.messages.at(-1)?.topic } : recorded;
     const controller = new AbortController();
     request.current = controller;
     setPhase("sending");
@@ -205,7 +212,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   const content =
     <div className="grid gap-4">
       {reference && <LockedPresetReference key={reference.templateId} name={reference.name} photos={photos} />}
-      {!cinematic && !introduction && <AtelierProgress step={guidance.step} />}
+      {!presetShape && !cinematic && !introduction && <AtelierProgress step={guidance.step} />}
       {!cinematic?.floating && creative.messages.length > 0 && <Notes aria-label="Design notes">
         {cinematic && <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Conversation history</summary>}
         <ol className="grid gap-3">{creative.messages.map((message) => {
@@ -222,20 +229,43 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
               {message.attachments?.map((item) => <AtelierAttachmentPreview key={item.id} item={item} owner={owner} />)}
               {message.inspiration?.map((id) => <AtelierInspirationPreview key={id} id={id} />)}
             </ul>}
-            {reference && (isApplied || isPending) && <button type="button" disabled={locked || (!isApplied && guidance.outsidePreset.includes(message))} className={link} onClick={() => onChange((state) => setAtelierRequestApplied(state, message.id, !isApplied))}>
+            {reference && (isApplied || !presetShape && isPending) && <button type="button" disabled={locked || (!isApplied && guidance.outsidePreset.includes(message))} className={link} onClick={() => onChange((state) => setAtelierRequestApplied(state, message.id, !isApplied))}>
               {isApplied ? "Remove from brief" : "Add as a custom request"}
             </button>}
           </li>;
         })}</ol>
       </Notes>}
       {!cinematic?.historyOnly && <>
-      {!cinematic && !locked && <AtelierNextStep guidance={guidance} demo={simulated} drafts={creative.preferenceDrafts} onDraft={updatePreferenceDraft}
+      {presetShape && <div className="grid gap-3 text-sm">
+        {shapeReview ? <>
+          {shapeReview.outsidePreset ? <p>A different design belongs in Original Design. Your preset stays here.</p>
+            : shapeReview.direction.length ? <div className="grid gap-1">
+              <p className="font-semibold">Shape direction</p>
+              <p>{shapeReview.direction.join(" · ")}</p>
+            </div> : <p>Which part of the ring should change, such as its outline or edges?</p>}
+          {(shapeReview.stone || shapeReview.engraving) && <div className="flex flex-wrap gap-2">
+            {shapeReview.stone && <Button type="button" size="customer" variant="customer-secondary" onClick={onCatalogStones}>Open Gemstones</Button>}
+            {shapeReview.engraving && <Button type="button" size="customer" variant="customer-secondary" onClick={onCatalogEngraving}>Open Engraving</Button>}
+          </div>}
+          {shapeReview.configuration && !shapeReview.outsidePreset && <p className="text-shop-muted">Your preset selections are preserved. Make configuration changes in the relevant chapter.</p>}
+          {shapeReview.configuration && shapeReview.direction.length > 0 && !creative.draft && <Button type="button" size="customer"
+            variant="customer-secondary" disabled={locked} className="justify-self-start"
+            onClick={() => { onChange((state) => ({ ...state, draft: shapeReview.direction.join(". ") })); prompt.current?.focus(); }}>
+            Review shape direction separately
+          </Button>}
+          {latestShapeNote && shapeReview.direction.length > 0 && !shapeReview.configuration && !creative.applied.includes(latestShapeNote.id) &&
+            <Button type="button" size="customer" variant="customer-secondary" disabled={locked} className="justify-self-start"
+              onClick={() => onChange((state) => setAtelierRequestApplied(state, latestShapeNote.id, true))}>Add direction to design brief</Button>}
+        </> : <p>What would you like to change about this shape?</p>}
+        <p className="text-shop-muted">Shape generation and comparison are unavailable for this preset. The viewer shows your original shape.</p>
+      </div>}
+      {!presetShape && !cinematic && !locked && <AtelierNextStep guidance={guidance} demo={simulated} drafts={creative.preferenceDrafts} onDraft={updatePreferenceDraft}
         onAnswer={(key, answer) => onChange((state) => setAtelierPreference(state, key, answer))}
         onRetain={() => {
           const requestId = guidance.outsidePreset.at(0)?.id;
           if (requestId) onChange((state) => ({ ...state, retainedPreset: [...new Set([...(state.retainedPreset ?? []), requestId])] }));
         }} onNewDesign={onNewDesign} />}
-      {reference && Object.keys(creative.preferences ?? {}).length > 0 && <details className="border-b border-ring-primary/12 pb-2">
+      {!presetShape && reference && Object.keys(creative.preferences ?? {}).length > 0 && <details className="border-b border-ring-primary/12 pb-2">
         <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Revise brief preferences</summary>
         <ul>{folioPreferences(creative).map(({ key, label, value }) => <li key={key}>
           <button type="button" className={styles.textAction} id={`preset-preference-${key}`} disabled={locked}
@@ -248,14 +278,19 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
           }} />}
         </li>)}</ul>
       </details>}
-      {!cinematic && <div>
+      {presetShape && !creative.draft && !locked && <div className="flex flex-wrap gap-2" aria-label="Shape suggestions" role="group">
+        {["Refine the silhouette", "Soften the edges", "Make the band slimmer"].map((direction) =>
+          <Button key={direction} type="button" size="customer-sm" variant="customer-secondary"
+            onClick={() => { onChange((state) => ({ ...state, draft: direction })); prompt.current?.focus(); }}>{direction}</Button>)}
+      </div>}
+      {!presetShape && !cinematic && <div>
       {creative.messages.length > 0 && <button type="button" className="flex min-h-11 items-center gap-2 text-sm font-semibold"
         disabled={locked} aria-expanded={exploring} aria-controls="atelier-starters" onClick={() => setExploring(!exploring)}>
         Explore another detail <ChevronDown size={15} className={`transition-transform duration-200 motion-reduce:transition-none ${exploring ? "rotate-180" : ""}`} aria-hidden />
       </button>}
       <div id="atelier-starters" hidden={creative.messages.length > 0 && !exploring}
         className={cn("flex flex-wrap gap-x-2 gap-y-0.5")} role="group" aria-label="Design suggestions">
-        {Object.entries(reference ? presetTools : originalTools).map(([key, label]) => {
+        {Object.entries(reference ? presetTools : originalTools).filter(([key]) => !lockPresetSpecifications || (key !== "material" && key !== "size")).map(([key, label]) => {
           const topic = key as AtelierTopic;
           const Icon = icons[topic];
           return <button key={key} type="button" disabled={locked} aria-pressed={creative.topic === topic}
@@ -280,16 +315,16 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
           disabled={cinematic?.floating ? disabled : locked} readOnly={Boolean(cinematic?.floating && phase === "sending")}
           aria-describedby="atelier-composer-status" value={creative.draft}
           className="block min-h-20 w-full field-sizing-content resize-y rounded-lg bg-transparent px-2 py-2 text-base leading-relaxed focus-visible:outline-ring-primary"
-          placeholder={cinematic?.placeholder ?? (creative.topic ? hints[creative.topic] : "Describe what you have in mind…")}
+          placeholder={presetShape ? "Describe a change to this ring’s shape…" : cinematic?.placeholder ?? (creative.topic ? hints[creative.topic] : "Describe what you have in mind…")}
           onChange={(event) => { const draft = event.target.value; onChange((state) => ({ ...state, draft })); }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
             event.preventDefault();
             event.currentTarget.form?.requestSubmit();
           }} />
-        {creative.topic === "engraving" && <AtelierChoices label="Placement preference" choices={placementOptions} value={creative.placement ?? ""} disabled={locked}
+        {!presetShape && creative.topic === "engraving" && <AtelierChoices label="Placement preference" choices={placementOptions} value={creative.placement ?? ""} disabled={locked}
           onChange={(placement) => onChange((state) => ({ ...state, placement: placement || undefined }))} />}
-        {creative.topic === "size" && <div><label className="grid gap-2 text-sm font-semibold">Requested MEMORA size
+        {!lockPresetSpecifications && creative.topic === "size" && <div><label className="grid gap-2 text-sm font-semibold">Requested MEMORA size
           <input className={field} inputMode="decimal" maxLength={32} value={creative.size ?? ""} disabled={locked}
             onChange={(event) => { const size = event.target.value; onChange((state) => ({ ...state, size: size || undefined })); }} />
         </label>
@@ -299,6 +334,8 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
         </div>}
         {creative.topic === "stone" && onCatalogStones && <div><p className="text-xs text-(--luminous-muted)">Use a note for new settings or changes to the number of stones.</p>
           <button type="button" className={link} onClick={onCatalogStones}>Browse catalog gemstones</button></div>}
+        {lockPresetSpecifications && creative.topic === "shape" &&
+          <p className="text-xs text-(--luminous-muted)">Describe changes to the ring shape. The atelier can save a brief for review while you keep the original preset.</p>}
         {Boolean(creative.attachments.length || creative.inspiration?.length) && <ul aria-label="References for this note" data-dialogue-attachments={cinematic?.floating ? "" : undefined}
           className="flex flex-wrap gap-2">{creative.attachments.map((item) =>
           <AtelierAttachmentPreview key={item.id} item={item} owner={owner} disabled={locked || savingFile} onRemove={() => {
@@ -324,7 +361,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
           <button type="button" data-atelier-reference-action={cinematic?.localGuide || undefined}
             disabled={locked || savingFile || referenceCount >= 3} onClick={() => file.current?.click()}
             className={buttonVariants({ variant: "sculptural-utility", size: "customer", className: "gap-1.5 px-1 pr-2 text-xs" })}>
-            {cinematic?.floating ? <Paperclip size={19} aria-hidden /> : <ActionMedallion icon={ImagePlus} tone="soft" className="size-7" />} Add reference
+            {cinematic?.floating || presetShape ? <Paperclip size={19} aria-hidden /> : <ActionMedallion icon={ImagePlus} tone="soft" className="size-7" />} {presetShape ? "Add inspiration" : "Add reference"}
             {cinematic?.floating && referenceCount > 0 && <span aria-label={`${referenceCount} of 3 references`}>{referenceCount}/3</span>}
           </button>
           {cinematic?.floating && <span data-dialogue-keyhint aria-hidden>Enter to send</span>}
@@ -334,7 +371,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
             disabled={phase !== "sending" && (locked || savingFile || (cinematic?.onSaveBrief ? !canSaveBrief : maxReached || !canSend))}
             onClick={phase === "sending" ? () => request.current?.abort() : undefined}>
             {cinematic?.floating ? phase === "sending" ? <X size={21} aria-hidden /> : <ArrowUp size={22} aria-hidden />
-              : phase === "sending" ? "Cancel" : phase === "failed" ? "Retry" : cinematic?.label ?? "Save idea"}
+              : phase === "sending" ? "Cancel" : phase === "failed" ? "Retry" : presetShape ? "Review direction" : cinematic?.label ?? "Save idea"}
           </Button>
         </div>
         <p id="atelier-composer-status" role="status" className="px-1 text-xs leading-relaxed text-(--luminous-muted)">
@@ -353,11 +390,12 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
         }}>Continue manually</button>}
       </form>
       {cinematic?.secondary}
-      {reference && creative.topic === "shape" && onNewDesign && <button type="button" className={`${link} justify-self-start`} onClick={onNewDesign}>Start an original design</button>}
+      {reference && (presetShape ? shapeReview?.outsidePreset : creative.topic === "shape") && onNewDesign &&
+        <button type="button" className={`${link} justify-self-start`} onClick={onNewDesign}>Start an original design</button>}
       </>}
     </div>;
 
-  return cinematic ? <div hidden={hidden}>{content}</div> : <AtelierPanel mode="customize"
-    title={reference ? "Refine your preset" : introduction ? "Start your design brief" : "Develop your design"}
+  return cinematic ? <div hidden={hidden}>{content}</div> : <AtelierPanel
+    title={presetShape ? "Refine this shape." : reference ? "Refine your preset" : introduction ? "Start your design brief" : "Develop your design"}
     headingId="atelier-creative-title" hidden={hidden} editorial>{content}</AtelierPanel>;
 }

@@ -20,7 +20,7 @@ export function DigitalMemoryBenefit({ selected, onChange, children, after, noEx
   return <section aria-labelledby={id}
     className="grid min-w-0 gap-2 rounded-xl border border-(--luminous-solid-gold)/45 bg-[color-mix(in_srgb,var(--luminous-porcelain)_89%,var(--luminous-solid-gold))] p-3.5 text-(--luminous-ocean)">
     <header>
-      <h3 id={id} className="font-serif text-2xl leading-tight">A memory to keep.</h3>
+      <h3 id={id} tabIndex={-1} className="font-serif text-2xl leading-tight">A memory to keep.</h3>
       <p className="mt-0.5 text-[.8125rem] leading-relaxed text-(--luminous-muted)">{previewOnly
         ? "Keep a private letter draft on this device and explore how WebAR works."
         : "Pair a photo letter with your ring’s signature. Reveal it through WebAR."}</p>

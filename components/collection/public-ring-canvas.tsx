@@ -206,11 +206,10 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
       installed.set(number, { identity, preview: showStudioGemstone(slots, stone, keepFootprint) });
       changed = true;
     }
-    if (!changed) return;
     onGemstoneStatus?.(Array.from(installed, ([slotNumber, { preview }]) => preview.status === "unavailable"
       ? { status: preview.status, slotNumber, reason: preview.reason }
       : { status: preview.status, slotNumber }));
-    invalidate();
+    if (changed) invalidate();
   }, [baseVisibility, slots, gemstones, onGemstoneStatus, invalidate]);
 
   const engraving = useMemo(() => studio && engravingRingId && templateCode && engravingKind && engravingAnchor !== null

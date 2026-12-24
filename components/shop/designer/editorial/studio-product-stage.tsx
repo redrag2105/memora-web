@@ -37,7 +37,7 @@ function PreviewMessage({ children, atelier }: { children: string; atelier?: boo
   return <p role="status" className={cn("absolute inset-0 grid place-items-center px-5 text-center text-sm", atelier ? "text-(--luminous-muted)" : "text-shop-muted")}>{children}</p>;
 }
 
-export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting, pauseRotation, engravingFocus, engravingEditing }: {
+export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting, pauseRotation, engravingFocus, engravingEditing, gemstoneEditing, onDraftGemstoneResults }: {
   ringId: string;
   ring?: StudioRing;
   saved: boolean;
@@ -56,6 +56,8 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   pauseRotation?: boolean;
   engravingFocus?: string;
   engravingEditing?: boolean;
+  gemstoneEditing?: boolean;
+  onDraftGemstoneResults?: (preview: readonly GemstonePreview[], results: readonly GemstonePreviewResult[]) => void;
 }) {
   const endpoint = ring ? `/api/catalog/studio?ring=${ring.templateId}&part=model` : undefined;
   const model = useCatalogRequest(ring && needsStudioAsset(ring, Boolean(atelier || engraving)) ? endpoint : undefined);
@@ -93,20 +95,9 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const fittedSource = useMemo(() => calibratedFittingSource(calibration, Boolean(fitting), modelUrl, metalColor, gemstones, gemstoneAnchorMetadata),
     [fitting, calibration, modelUrl, metalColor, gemstones, gemstoneAnchorMetadata]);
   const hasPortrait = Boolean(calibration && supportsOnModel(calibration));
-  const photoMode = !engravingEditing && fittedSource && fittedView?.ringId === ringId &&
+  const photoMode = !engravingEditing && !gemstoneEditing && fittedSource && fittedView?.ringId === ringId &&
     (fittedView.mode === "hand" || hasPortrait) ? fittedView.mode : null;
   const visiblePhoto = photoMode && displayedView?.ringId === ringId ? displayedView.mode : null;
-  const inspectionEntry = engravingFocus?.split(":")[0];
-  const lastInspection = useRef<string>(undefined);
-  useEffect(() => {
-    if (!inspectionEntry || engravingEditing) { lastInspection.current = undefined; return; }
-    if (!modelUrl || !engravingAnchor || lastInspection.current === inspectionEntry) return;
-    const frame = requestAnimationFrame(() => {
-      lastInspection.current = inspectionEntry;
-      setFittedView(undefined);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [inspectionEntry, modelUrl, engravingAnchor, engravingEditing]);
   const onReady = useCallback(() => setAsset({ url: modelUrl, attempt, status: "ready" }), [modelUrl, attempt]);
   const onUnavailable = useCallback(() => setAsset({ url: modelUrl, attempt, status: "failed" }), [modelUrl, attempt]);
   const gemstoneKey = useMemo(() => ({ ringId, gemstones, modelUrl, mappingVersion, gemstoneAnchorMetadata, attempt }),
@@ -120,6 +111,13 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const onEngravingStatus = useCallback((result: EngravingPreviewResult) => setEngravingResult({ key: engravingKey, result }), [engravingKey]);
   const engravingStatus = engravingResult?.key === engravingKey ? engravingResult.result : undefined;
   const results = ready && gemstoneResult?.key === gemstoneKey ? gemstoneResult.results : [];
+  useLayoutEffect(() => {
+    if (!gemstoneEditing || !gemstones) return;
+    if (modelFailed) onDraftGemstoneResults?.(gemstones, gemstones.map(({ slotNumber }) => ({
+      slotNumber, status: "unavailable", reason: "MODEL_LOAD_FAILED",
+    })));
+    else if (gemstoneResult?.key === gemstoneKey) onDraftGemstoneResults?.(gemstones, gemstoneResult.results);
+  }, [gemstoneEditing, gemstones, gemstoneResult, gemstoneKey, modelFailed, onDraftGemstoneResults]);
   const missing = results.some(({ status }) => status === "unavailable");
   const rotationHint = atelier && hasRotated ? "" : "Drag to rotate";
   const hint = !ready ? "" : engravingStatus?.status === "shown" ? [engravingLabel ?? "Illustrative engraving", rotationHint].filter(Boolean).join(" · ")
@@ -195,8 +193,8 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
     className={atelier ? cn(previewFrame, styles.lensExhibition, workspace.stageFigure, "flex flex-col fullscreen:h-dvh fullscreen:w-full fullscreen:rounded-none") : studioStage}>
       {atelier && <div className={cn(workspace.previewBar, "relative z-10 flex shrink-0 items-center justify-between gap-1 px-2 pt-2 sm:px-3 sm:pt-3")}>
         <PreviewModeSwitcher value={visiblePhoto ?? "3d"}
-          onWarm={fittedSource && !engravingEditing ? warmFittingPlate : undefined}
-          available={(mode) => Boolean(!engravingEditing && fittedSource && (mode === "hand" || hasPortrait))}
+          onWarm={fittedSource && !engravingEditing && !gemstoneEditing ? warmFittingPlate : undefined}
+          available={(mode) => Boolean(!engravingEditing && !gemstoneEditing && fittedSource && (mode === "hand" || hasPortrait))}
           onSelect={(mode) => setFittedView(mode === "3d" ? undefined : { ringId, mode })} />
         {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(previewToolAction, "shrink-0")}
           aria-label={full ? "Exit fullscreen" : "Fullscreen"} onClick={toggleFullscreen}>
@@ -231,7 +229,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
             <StudioRingCanvas modelUrl={modelUrl} metalColor={metalColor} command={command} preserveView={atelier} pageScroll={Boolean(atelier && !full)}
               autoRotate={autoRotate && !photoMode && !pauseRotation} atelierLighting={atelier ? "pavilion" : false}
               onInteraction={atelier ? acknowledgeRotation : undefined} onReady={onReady} onUnavailable={onUnavailable}
-              engravingFocus={!photoMode ? engravingFocus : undefined}
+              engravingFocus={engravingEditing ? engravingFocus : undefined}
               gemstoneAnchorMetadata={gemstoneAnchorMetadata} gemstones={gemstones} onGemstoneStatus={onGemstoneStatus}
               artwork={artwork} engravingAnchor={engravingAnchor} engravingKind={engraving?.kind} engravingRingId={ringId} clearMissingArtwork={clearMissingArtwork}
               templateCode={ring?.templateCode} onEngravingStatus={onEngravingStatus} />

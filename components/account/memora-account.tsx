@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
+import { SiteFooter } from "@/components/ui/site-footer";
 import { useStorefrontChromeScreen } from "@/components/ui/storefront-chrome-state";
 import {
   accountClient, accountSessionChanged, AccountRequestError, getAccountSessionChannel, type SettledAccountSession,
@@ -14,6 +15,7 @@ import { AuthenticationLayout, AuthenticationLoading, AuthenticationScreen } fro
 import { authenticationMode, rememberRecoveryEmail, setAuthenticationMode, takePasswordResetNotice } from "./authentication-navigation";
 import { AccountGoogleConnection } from "./account-google-connection";
 import { AccountWorkspace } from "./profile/account-workspace";
+import { AccountWorkspaceLoading } from "./profile/account-workspace-loading";
 import type { ProfileSecurityAction } from "./profile/account-security";
 
 type Action = Mode | "resend" | "logout" | "profile" | ProfileSecurityAction;
@@ -281,11 +283,18 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
 
   if (signedIn && linkGoogle) return <AccountGoogleConnection key={signedIn.id} account={signedIn} destination={destination} entry={entry} backLink={signInBack} />;
 
-  if (signedIn) return <AccountWorkspace key={signedIn.id} account={signedIn} consultationEnabled={consultationEnabled} initialView={initialView}
-    pending={pending} checkingIdentity={checkingIdentity} checkingSession={checking} sessionError={sessionError} feedback={feedback}
-    focusOnEntry={feedback?.kind === "status" && !feedback.action}
-    onClear={() => setFeedback(null)} onRetry={() => void checkSession()} onSave={updateProfile} onSecurity={securitySettings}
-    onLogout={() => void perform("logout", async () => { acceptSession(await accountClient.logout(), "You're signed out.", "logout"); })} />;
+  if (signedIn) return <>
+    <AccountWorkspace key={signedIn.id} account={signedIn} consultationEnabled={consultationEnabled} initialView={initialView}
+      pending={pending} checkingIdentity={checkingIdentity} checkingSession={checking} sessionError={sessionError} feedback={feedback}
+      focusOnEntry={feedback?.kind === "status" && !feedback.action}
+      onClear={() => setFeedback(null)} onRetry={() => void checkSession()} onSave={updateProfile} onSecurity={securitySettings}
+      onLogout={() => void perform("logout", async () => { acceptSession(await accountClient.logout(), "You're signed out.", "logout"); })} />
+    <SiteFooter edge="silk" animate={false} />
+  </>;
+
+  if (!session && checking && !sessionError && !destination && !entry && !linkGoogle && mode === "login") {
+    return <AccountWorkspaceLoading consultationEnabled={consultationEnabled} section={initialView} />;
+  }
 
   const notice = feedback && !feedback.field && <CustomerNotice appearance="panel" tone={feedback.kind === "error" ? "error" : "success"}>
     {feedback.message}

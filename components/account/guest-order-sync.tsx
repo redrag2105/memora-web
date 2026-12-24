@@ -7,12 +7,14 @@ import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { FolioPaper } from "@/components/ui/folio";
 import { StandardConfirmation } from "@/components/ui/folio-dialogs";
+import folio from "@/components/ui/folio-controls.module.css";
 import { PriceAmount } from "@/components/ui/price-amount";
 import { orderMoney } from "./orders/order-detail-layout";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { guestOrderSyncApi, guestOrderSyncHref, guestOrderSyncPage, guestOrderSyncResult, guestOrderSyncStatus,
   type GuestOrderSyncPage } from "@/lib/guest-order-sync";
+import { cn } from "@/lib/utils";
 
 async function read(path: string, signal: AbortSignal, body?: object) {
   const request = () => fetch(guestOrderSyncApi + path, {
@@ -49,12 +51,12 @@ export function GuestOrderSyncLink({ returnTo, notice = false }: { returnTo?: st
     return () => { request?.abort(); channel?.removeEventListener("message", receive); };
   }, [notice]);
   if (!pending) return null;
-  if (notice) return <section aria-label="Guest orders" className="mt-7 border-y border-customer-border/35 py-4">
-    <h2 className="font-serif text-2xl leading-tight">Bring your guest orders together</h2>
+  if (notice) return <section aria-label="Guest orders" className="mt-7 border-t border-customer-border/75 pt-5">
+    <h2 className="font-serif text-2xl leading-tight font-semibold">Link guest orders</h2>
     <p className="mt-1 text-sm leading-relaxed text-customer-muted">{pending.orderCount
       ? `${pending.orderCount} guest ${pending.orderCount === 1 ? "order is" : "orders are"} available to link to your account.`
       : "You have guest orders available to link to your account."}</p>
-    <Button asChild variant="editorial-ivory" size="customer" className="mt-3">
+    <Button asChild variant="customer-secondary" size="customer" className={cn(folio.action, "mt-3")}>
       <Link href={guestOrderSyncHref(returnTo)}>Review guest orders</Link>
     </Button>
   </section>;

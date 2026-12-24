@@ -2,9 +2,8 @@ import { ChevronDown } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { StudioKeepsakeReviewState, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import { Button } from "@/components/ui/button";
-import { LunarOfferNote } from "@/components/ui/lunar-campaign";
+import { PriceAmount } from "@/components/ui/price-amount";
 import type { PublicRingStudioStep, StudioRingProgress } from "@/components/collection/public-ring-estimate";
-import { formatVND } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type { PriceLine } from "@/lib/catalog/studio-pricing";
 import type { AtelierMessage } from "@/lib/catalog/atelier-creative-state";
@@ -17,7 +16,9 @@ export type StudioReviewRing = {
   gemstone?: string;
   size?: string;
   packageLabel?: string;
+  engravingSetup?: string;
   memory?: string;
+  memoryDraftStatus?: string;
   memoryScope?: Pick<StudioKeepsakeContext, "owner" | "design" | "source">;
   care?: string;
   estimate?: number;
@@ -31,7 +32,8 @@ export function StudioCustomReview({ rings, onEdit }: {
   rings: { id: string; name: string; applied: AtelierMessage[] }[]; onEdit: (id: string) => void;
 }) {
   return <section aria-label="Custom quotation review" className="grid gap-3">
-    <p className="text-sm text-(--luminous-muted)">Your requests are saved in this device brief. A separate atelier review and quotation are needed. The preview shows the configured catalog ring.</p>
+    <h3 className="font-serif text-xl text-ring-primary">Changes requested</h3>
+    <p className="text-sm text-shop-muted">The preview shows the catalog ring. A jeweler must assess these requests before a quotation can be issued.</p>
     {rings.filter(({ applied }) => applied.length).map(({ id, name, applied }) => <article key={id} className="border-t border-ring-primary/12 pt-3">
       <h3 className="text-base font-semibold">{name}</h3>
       <ul className="mt-2 grid list-disc gap-1 pl-5 text-sm">{applied.map((message) => <li key={message.id} className="wrap-anywhere whitespace-pre-wrap">
@@ -41,10 +43,6 @@ export function StudioCustomReview({ rings, onEdit }: {
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={() => onEdit(id)}>Edit this brief</button>
     </article>)}
   </section>;
-}
-
-function estimateLabel(amount?: number, updating?: boolean) {
-  return amount === undefined ? (updating ? "Updating estimate…" : "Price unavailable") : formatVND(amount);
 }
 
 function StudioPriceBreakdown({ lines, initiallyOpen }: { lines: PriceLine[]; initiallyOpen: boolean }) {
@@ -61,7 +59,7 @@ function StudioPriceBreakdown({ lines, initiallyOpen }: { lines: PriceLine[]; in
       {charges.map(({ label, amount, additional }) => <div key={label} className="flex items-baseline justify-between gap-3">
         <dt className="min-w-0 wrap-anywhere">{label}</dt>
         <dd className="shrink-0 max-w-[52%] text-right font-medium text-ring-primary tabular-nums wrap-anywhere">
-          {additional && amount !== undefined && "+"}{estimateLabel(amount)}
+          {additional && amount !== undefined && "+"}<PriceAmount amount={amount ?? null} fallback="Price unavailable" />
         </dd>
       </div>)}
       {included.length > 0 && <div className="flex items-baseline justify-between gap-3">
@@ -72,41 +70,57 @@ function StudioPriceBreakdown({ lines, initiallyOpen }: { lines: PriceLine[]; in
   </details>;
 }
 
-export function StudioReview({ rings, busy, onEdit }: {
+export function StudioReview({ rings, busy, onEdit, readOnlySpecifications, overview, changes }: {
   rings: StudioReviewRing[];
   busy: boolean;
+  readOnlySpecifications?: boolean;
+  changes?: ReadonlyMap<string, readonly string[]>;
+  overview?: { original: string; shape: string; onShape?: () => void; onMaterial?: () => void; onMemory?: () => void };
   onEdit: (id: string, step: PublicRingStudioStep) => void;
 }) {
   const paired = rings.length > 1;
   return <div className="divide-y divide-ring-primary/15">
     {rings.map((ring, index) => {
-      const rows: { label: string; value?: ReactNode; step: PublicRingStudioStep; optional?: boolean }[] = [
+      const rows: { label: string; value?: ReactNode; step: PublicRingStudioStep; optional?: boolean; shortcut?: () => void }[] = [
         { label: "Material", value: ring.material, step: "material" },
         { label: "Gemstone", value: ring.gemstone, step: "gemstone" },
         { label: "Ring size", value: ring.size, step: "size" },
-        { label: "Personalization", value: ring.packageLabel, step: "package" },
+        { label: "Engraving", value: ring.packageLabel && <>{ring.packageLabel}
+          {ring.engravingSetup && <span className="mt-0.5 block text-xs text-shop-muted">{ring.engravingSetup}</span>}</>, step: "package" },
         { label: "Digital Memory & WebAR", value: ring.memory === "Included"
-          ? <StudioKeepsakeReviewState context={ring.memoryScope} /> : ring.memory === "Declined" ? "Not selected" : ring.memory, step: "package", optional: true },
+          ? ring.memoryDraftStatus ?? <StudioKeepsakeReviewState context={ring.memoryScope} />
+          : ring.memory === "Declined" || overview && !ring.memory ? "Not included" : ring.memory,
+          step: "package", shortcut: overview?.onMemory, optional: !overview },
         { label: "Saved care benefit", value: ring.care === "None" ? undefined : ring.care, step: "package", optional: true },
       ];
       const number = `Ring 0${index + 1}`;
       return <article key={ring.id} aria-label={`${number}, ${ring.name}`} className="py-4 first:pt-0 last:pb-0">
         {paired && <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <p className="font-sans text-xs font-semibold tracking-wide text-shop-muted uppercase">{number}</p>
-          <p className="font-sans text-sm font-semibold tabular-nums text-ring-primary" aria-live="polite">
+          {ring.estimate !== undefined && <p className="font-sans text-sm font-semibold tabular-nums text-ring-primary" aria-live="polite">
             <span className="sr-only">{ring.locked ? "Saved estimate" : "Ring subtotal"} </span>
-            {estimateLabel(ring.estimate, ring.estimating)}
-          </p>
+            <PriceAmount amount={ring.estimate} />
+          </p>}
         </div>}
-        <h3 className="wrap-anywhere text-lg leading-tight font-bold tracking-tight">{ring.name}</h3>
+        {!overview && <h3 className="wrap-anywhere text-lg leading-tight font-bold tracking-tight">{ring.name}</h3>}
         {ring.locked && <p className="mt-1 text-sm text-shop-muted">Saved in cart</p>}
+        {changes?.has(ring.id) && !overview && <p className="mt-2 text-sm text-shop-muted">Original preset shape retained.</p>}
         <dl aria-label="Configuration summary" className="@container mt-2 mb-2">
+          {overview && <>
+            <StudioSummaryChoice label="Original preset">{overview.original}</StudioSummaryChoice>
+            <StudioSummaryChoice label="Current shape" disabled={busy} onEdit={ring.locked ? undefined : overview.onShape}>{overview.shape}</StudioSummaryChoice>
+          </>}
           {rows.filter(({ value, optional }) => value !== undefined || !optional)
-            .map(({ label, value, step }) => <StudioSummaryChoice key={label} label={label} disabled={busy}
-              editLabel={`Edit ${label.toLowerCase()} for ${number}`} onEdit={ring.locked ? undefined : () => onEdit(ring.id, step)}>
+            .map(({ label, value, step, shortcut }) => <StudioSummaryChoice key={label} label={label} disabled={busy}
+              editLabel={overview && step === "material" ? "Change material on Product Detail" : `Edit ${label.toLowerCase()} for ${number}`} onEdit={ring.locked ? undefined
+                : shortcut ?? (step === "material" && readOnlySpecifications ? overview?.onMaterial
+                  : step === "size" && readOnlySpecifications && (!overview || ring.size) ? undefined : () => onEdit(ring.id, step))}>
               {value || (ring.locked ? "Unavailable" : "Choose a selection")}
             </StudioSummaryChoice>)}
         </dl>
+        {changes?.has(ring.id) && <p className="mb-3 text-sm text-shop-muted">{changes.get(ring.id)?.length
+          ? <>Catalog options changed <span className="font-semibold text-ring-primary">{changes.get(ring.id)?.join(" · ")}</span></>
+          : "Catalog options match the preset."}</p>}
         {ring.breakdown && <StudioPriceBreakdown lines={ring.breakdown} initiallyOpen={false} />}
         {ring.issue && <p className="mt-2 text-sm text-red-800">{ring.issue}</p>}
       </article>;
@@ -115,11 +129,12 @@ export function StudioReview({ rings, busy, onEdit }: {
 }
 
 export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, edit, quietBlocker, customQuote,
-  pendingNotes, onContinue, onBack, continueLabel, navigationDisabled, onRepair, onPrimary, onAdd, onRefine, showEstimate = true, secondaryReview = false }: {
+  pendingNotes, onContinue, onBack, continueLabel, navigationDisabled, onRepair, repairLabel, onPrimary, onAdd, onSaveBrief, saveBriefDisabled, showEstimate = true, secondaryReview = false }: {
   step: PublicRingStudioStep; price?: number; total?: number; showTotal: boolean; updatingTotal?: boolean;
   progress?: StudioRingProgress; busy: boolean; blocker?: string; checkCart: boolean; actionLabel: string;
   edit: boolean; quietBlocker?: boolean; customQuote?: string; pendingNotes?: boolean; onContinue: () => void; onBack?: () => void;
-  continueLabel?: string; navigationDisabled?: boolean; onRepair?: () => void; onRefine?: () => void;
+  continueLabel?: string; navigationDisabled?: boolean; onRepair?: () => void; onSaveBrief?: () => void;
+  saveBriefDisabled?: boolean; repairLabel?: string;
   onPrimary: () => void; onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
   showEstimate?: boolean;
   secondaryReview?: boolean;
@@ -128,7 +143,6 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   const error = review ? blocker : progress?.estimateError;
   const canPurchase = !blocker && !checkCart;
   return <section aria-label="Pricing and review" className="bg-white/65 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
-    {review && !edit && !customQuote && <LunarOfferNote placement="studio" />}
     {showEstimate && <StudioEstimate price={price} total={total} showTotal={showTotal} updatingTotal={updatingTotal}
       progress={progress} customQuote={customQuote === error ? undefined : customQuote} />}
     {error && !checkCart && <p id="studio-action-reason" role="status" className={cn("mt-1.5 text-xs leading-relaxed text-(--luminous-muted)", quietBlocker && "sr-only")}>{error}</p>}
@@ -137,10 +151,10 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
     <div className="mt-2.5 flex flex-wrap gap-2">
       {!review && onBack && <Button type="button" variant="customer-secondary" size="customer" disabled={busy || navigationDisabled} onClick={onBack}>Back</Button>}
       {review && onAdd && canPurchase && <Button type="button" variant="customer-secondary" size="customer" disabled={busy} onClick={onAdd}>Add to bag</Button>}
-      {review && customQuote && onRefine ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1"
-        onClick={onRefine}>Return to design notes</Button>
+      {review && customQuote && onSaveBrief ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1"
+        disabled={busy || saveBriefDisabled || navigationDisabled} onClick={onSaveBrief}>Save design brief</Button>
         : review && !canPurchase && onRepair && !checkCart && !quietBlocker
-        ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1" disabled={busy} onClick={onRepair}>Review selection</Button>
+        ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1" disabled={busy} onClick={onRepair}>{repairLabel ?? "Review selection"}</Button>
         : <Button type="button" variant={secondaryReview && !review ? "customer-secondary" : "sculptural-studio"} size="customer" className="min-w-0 flex-1"
           disabled={busy || (review ? !canPurchase : navigationDisabled)} pending={busy && review} pendingLabel={edit ? "Saving changes…" : "Updating bag…"}
           aria-describedby={error && !checkCart ? "studio-action-reason" : undefined}
@@ -154,20 +168,25 @@ export function StudioEstimate({ price, total, showTotal, updatingTotal, progres
   price?: number; total?: number; showTotal?: boolean; updatingTotal?: boolean; progress?: StudioRingProgress;
   customQuote?: string; exhibition?: boolean;
 }) {
+  if (customQuote) return <div className="grid gap-1" role="status">
+    <strong className="font-serif text-xl font-medium text-ring-primary">Quotation required</strong>
+    <p className="text-xs leading-relaxed text-shop-muted">{customQuote}</p>
+  </div>;
   const estimating = showTotal ? updatingTotal : progress?.estimating;
   const previous = !showTotal && price === undefined ? progress?.previousEstimate : undefined;
   const value = showTotal ? total : price ?? previous?.amount;
-  const status = value !== undefined ? formatVND(value) : estimating ? "Updating estimate…"
+  const status = estimating ? "Updating estimate…"
     : progress?.estimateError ? "Price unavailable" : progress?.configurationIssue?.priceLabel ?? "Estimate pending";
   const label = previous ? previous.sameSelection ? "Previous estimate" : "Previous selection estimate"
-    : showTotal ? "Estimated total · both rings" : exhibition || customQuote ? "Catalog estimated price"
+    : showTotal ? "Estimated total · both rings" : exhibition ? "Catalog estimated price"
       : progress || value === undefined ? "Estimated price" : "Saved ring estimate";
   return <div className={exhibition ? "rounded-xl border border-ring-primary/12 bg-white/64 px-4 py-2.5" : undefined}>
     <div className="flex min-h-8 flex-wrap items-baseline justify-between gap-2">
       <span className="text-xs font-semibold text-(--luminous-muted)">{label}</span>
       <strong aria-live="polite" className={cn("text-right tabular-nums", value === undefined ? "text-sm font-semibold"
-        : "font-serif text-[1.75rem] leading-tight font-medium lining-nums")}>{status}</strong>
+        : "font-serif text-[1.75rem] leading-tight font-medium lining-nums")}>
+        {value === undefined ? status : <PriceAmount amount={value} variant="display" className="text-[inherit]" />}
+      </strong>
     </div>
-    {customQuote && <p className="mt-2 text-xs leading-relaxed text-(--luminous-muted)">{customQuote}</p>}
   </div>;
 }

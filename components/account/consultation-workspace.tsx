@@ -4,7 +4,8 @@ import { buttonVariants } from "@/components/ui/button";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccountConsultation } from "@/components/account/account-consultation";
-import { accountClient } from "@/lib/account-client";
+import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { consultationOwnerChanged } from "@/lib/consultation-claim";
 import { ConsultationLoading } from "@/components/account/consultation-loading";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 
@@ -13,7 +14,8 @@ type Audience = "account" | "guest";
 const accessLink = buttonVariants({ variant: "customer-tertiary", size: "customer", className:
   "px-3 no-underline aria-[current=page]:border-ring-accent/55 aria-[current=page]:bg-customer-elevated" });
 
-export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onViewChange, onReady, loadingInParent = false, templateId, onNavigate }: {
+export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onViewChange, onReady, loadingInParent = false,
+  templateId, productName, onNavigate, automatic = false, visible = true, suggestions }: {
   view?: Audience;
   accountEnabled: boolean;
   guestEnabled: boolean;
@@ -21,13 +23,18 @@ export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onVi
   onReady?: () => void;
   loadingInParent?: boolean;
   templateId?: string;
+  productName?: string;
   onNavigate?: () => void;
+  automatic?: boolean;
+  visible?: boolean;
+  suggestions?: readonly (readonly [string, string])[];
 }) {
   const bothEnabled = accountEnabled && guestEnabled;
   const [pageAudience, setPageAudience] = useState(view);
   const selected = onViewChange ? view : pageAudience;
   const resolveDefault = bothEnabled && !selected;
   const [sessionAudience, setSessionAudience] = useState<Audience | "unavailable">();
+  const [identity, setIdentity] = useState(0);
   const audience = selected ?? (bothEnabled ? sessionAudience : guestEnabled ? "guest" : "account");
   const [opened, setOpened] = useState<Audience[]>([]);
   const [ready, setReady] = useState<Audience[]>([]);
@@ -62,17 +69,44 @@ export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onVi
       );
     });
     return () => { active = false; };
-  }, [resolveDefault, sessionAudience]);
+  }, [resolveDefault, sessionAudience, identity]);
+
+  const resolveAgain = useCallback(() => {
+    setIdentity((version) => version + 1);
+    setSessionAudience(undefined);
+    setOpened([]);
+    setReady([]);
+    presented.current.clear();
+  }, []);
 
   useEffect(() => {
-    if (onViewChange) return;
+    if (!automatic) return;
+    const channel = getAccountSessionChannel();
+    function sessionChange(event: MessageEvent<unknown>) {
+      if (event.data === accountSessionChanged || event.data === consultationOwnerChanged) resolveAgain();
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) resolveAgain();
+    }
+    channel?.addEventListener("message", sessionChange);
+    window.addEventListener(accountSessionChanged, resolveAgain);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      channel?.removeEventListener("message", sessionChange);
+      window.removeEventListener(accountSessionChanged, resolveAgain);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [automatic, resolveAgain]);
+
+  useEffect(() => {
+    if (onViewChange || automatic) return;
     const restoreAudience = () => {
       const value = new URLSearchParams(window.location.search).get("view");
       setPageAudience(value === "account" || value === "guest" ? value : undefined);
     };
     window.addEventListener("popstate", restoreAudience);
     return () => window.removeEventListener("popstate", restoreAudience);
-  }, [onViewChange]);
+  }, [automatic, onViewChange]);
 
   function switchAudience(mode: Audience) {
     if (audience === mode) return;
@@ -86,7 +120,7 @@ export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onVi
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {bothEnabled && (
+      {bothEnabled && !automatic && (
         <nav aria-label="Consultation access" className="flex shrink-0 flex-wrap gap-0.5 px-4 pt-1 sm:px-5">
           {(["guest", "account"] as const).map((mode) => {
             const label = mode === "guest" ? "As a guest" : "With your account";
@@ -96,18 +130,25 @@ export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onVi
           })}
         </nav>
       )}
-      {audience === "unavailable" && <p className="mx-4 mt-4 text-sm" role="alert">We couldn’t check your account. Choose how to continue.</p>}
+      {audience === "unavailable" && (automatic
+        ? <div className="px-4 py-3 text-sm" role="alert">We couldn’t check your session.{" "}
+          <button type="button" className="min-h-11 underline" onClick={resolveAgain}>Try again</button>
+        </div>
+        : <p className="mx-4 mt-4 text-sm" role="alert">We couldn’t check your account. Choose how to continue.</p>)}
       {opened.map((mode) => {
-        const visible = audience === mode && ready.includes(mode);
+        const active = audience === mode && ready.includes(mode);
         return (
-          <div key={mode} ref={visible ? activePane : undefined} hidden={!visible}
-            className={visible ? "flex min-h-0 min-w-0 flex-1 flex-col" : undefined}>
-            <AccountConsultation audience={mode} visible={visible} onReady={markReady} templateId={templateId} onNavigate={onNavigate}
+          <div key={`${identity}:${mode}`} ref={active ? activePane : undefined} hidden={!active}
+            className={active ? "flex min-h-0 min-w-0 flex-1 flex-col" : undefined}>
+            <AccountConsultation audience={mode} visible={visible && active} onReady={markReady} templateId={templateId} onNavigate={onNavigate}
+              concierge={automatic} suggestions={suggestions} productName={productName}
               canMoveGuest={mode === "account" && guestEnabled} />
           </div>
         );
       })}
-      {loading && !loadingInParent && <ConsultationLoading />}
+      {loading && !loadingInParent && (automatic
+        ? <p role="status" className="px-4 py-3 text-sm text-customer-muted">Opening conversation…</p>
+        : <ConsultationLoading />)}
     </div>
   );
 }

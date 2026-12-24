@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { ArrowUp, BookOpen, ChevronDown, Gem } from "lucide-react";
+import { ArrowUp, BookOpen, ChevronDown, ChevronRight, Gem, MessageSquare } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { z } from "zod";
@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { useStorefrontSupport } from "@/components/ui/storefront-support";
 import { cn } from "@/lib/utils";
+import { ConciergeMascot } from "./concierge-mascot";
 import styles from "./consultation-chat.module.css";
 
 type Thread = z.infer<typeof consultationConversations>["items"][number];
@@ -20,18 +21,31 @@ const threadButton = buttonVariants({ variant: "customer-secondary", size: "cust
 const quickAction = buttonVariants({ variant: "customer-secondary", size: "customer-sm",
   className: "h-auto min-h-10 max-w-full rounded-lg border-ring-accent/40 px-3 py-1.5 text-left leading-snug whitespace-normal wrap-anywhere sm:min-h-9" });
 
-export function ConversationList({ threads, pending, onOpen }: {
+export function ConversationList({ threads, pending, onOpen, concierge = false, currentId }: {
   threads: Thread[]; pending: boolean; onOpen: (thread: Thread) => void;
+  concierge?: boolean; currentId?: string;
 }) {
+  if (!threads.length && concierge) return <div className={styles.historyEmpty}>
+    <MessageSquare size={22} strokeWidth={1.5} aria-hidden />
+    <p className="font-semibold text-ring-primary">No conversations yet</p>
+    <p className="text-sm leading-relaxed">Your chats will appear here once you start a conversation.</p>
+  </div>;
   return <>
   {threads.length > 0 ? (
     <ul className="grid gap-2">
       {threads.map((thread) => (
         <li key={thread.id} className="min-w-0">
-          <button type="button" className={threadButton}
+          <button type="button" className={concierge ? styles.historyRow : threadButton}
+            aria-current={concierge && thread.id === currentId ? true : undefined}
             disabled={pending} onClick={() => onOpen(thread)}>
-            <span className="block text-sm font-semibold wrap-anywhere">{thread.title || "Ring consultation"}</span>
-            <span className="mt-1 block text-xs text-ring-primary/75">{date.format(new Date(thread.lastMessageAt ?? thread.startedAt))}</span>
+            {concierge && <MessageSquare size={17} strokeWidth={1.6} className={styles.historyIcon} aria-hidden />}
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold leading-snug wrap-anywhere">{thread.title || "Ring consultation"}</span>
+              <time className="mt-1 block text-xs text-customer-muted" dateTime={thread.lastMessageAt ?? thread.startedAt}>
+                {date.format(new Date(thread.lastMessageAt ?? thread.startedAt))}
+              </time>
+            </span>
+            {concierge && <ChevronRight size={16} className={styles.historyIcon} aria-hidden />}
           </button>
         </li>
       ))}
@@ -40,26 +54,29 @@ export function ConversationList({ threads, pending, onOpen }: {
   </>;
 }
 
-export function ChatComposer({ questionId, draft, setDraft, send, canWrite }: {
+export function ChatComposer({ questionId, draft, setDraft, send, canWrite, concierge = false }: {
   questionId: string; draft: string; setDraft: (value: string) => void;
   send: (event: FormEvent<HTMLFormElement>) => void; canWrite: boolean;
+  concierge?: boolean;
 }) {
   return (
-  <form className="shrink-0 px-4 py-3 sm:px-5" onSubmit={send}>
+  <form className={cn("shrink-0 px-4 py-3 sm:px-5", concierge && `border-t ${styles.conciergeComposer}`)} onSubmit={send}>
     <label className="sr-only" htmlFor={questionId}>Your question</label>
-    <div className="flex min-w-0 items-end gap-2 rounded-[1.75rem] border border-ring-accent/40 bg-white/75 p-1.5 pl-4 focus-within:border-ring-primary/50">
+    <div className={cn("flex min-w-0 items-end gap-2 border border-ring-accent/40 bg-white/75 p-1.5 pl-4 focus-within:border-ring-primary/50",
+      concierge ? "rounded-xl" : "rounded-[1.75rem]")}>
       <textarea id={questionId} className="min-h-11 max-h-28 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 text-base leading-6 placeholder:text-ring-primary/60 focus:outline-none [field-sizing:content] sm:text-sm"
         rows={1} required maxLength={consultationQuestionMax} disabled={!canWrite}
         placeholder="Ask about your ring…"
         value={draft} onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 &&
+              (!concierge || window.matchMedia("(hover: hover) and (pointer: fine)").matches)) {
             event.preventDefault();
             event.currentTarget.form?.requestSubmit();
           }
         }} />
       <Button variant="customer-primary" size="customer-icon"
-        className="rounded-full disabled:bg-ring-background-warm disabled:text-customer-muted disabled:opacity-100"
+        className={cn("disabled:bg-ring-background-warm disabled:text-customer-muted disabled:opacity-100", concierge ? "rounded-lg" : "rounded-full")}
         type="submit" aria-label="Send question" disabled={!canWrite || !draft.trim()}><ArrowUp className="size-[18px]" strokeWidth={1.7} aria-hidden /></Button>
     </div>
     <p className="mt-1.5 px-1 text-[11px] text-ring-primary/70">Leave out contact details and verification codes.</p>
@@ -76,10 +93,12 @@ export function QuickReplies({ questions, onSelect }: { questions: readonly stri
   </div>;
 }
 
-export function ChatBubble({ user = false, text, clarification, details, audience, questions = [], onSelect, onNavigate }: {
+export function ChatBubble({ user = false, text, clarification, details, audience, questions = [], onSelect, onNavigate,
+  concierge = false, grouped = false }: {
   user?: boolean; text: string; clarification: string | null; details?: ReplyDetails;
   audience?: "guest" | "account"; questions?: readonly string[];
   onSelect?: (question: string) => void; onNavigate?: () => void;
+  concierge?: boolean; grouped?: boolean;
 }) {
   const contact = useStorefrontSupport();
   const rings = details?.productCandidates?.filter((ring, index, all) => all.findIndex(({ templateId }) => templateId === ring.templateId) === index) ?? [];
@@ -95,10 +114,14 @@ export function ChatBubble({ user = false, text, clarification, details, audienc
   }
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", user ? "items-end" : "items-start")}>
-      <span className="px-1 text-xs font-semibold text-ring-primary/80">{user ? "You" : "Memora AI"}</span>
+      {!grouped && <span className="flex items-center gap-1.5 px-1 text-xs font-semibold text-ring-primary/80">
+        {concierge && !user && <ConciergeMascot expression="listening" className="size-6" sizes="72px" />}
+        {user ? "You" : "MEMORA AI"}
+      </span>}
       <div className={cn("max-w-[min(94%,42rem)] min-w-0 rounded-[1.25rem] border px-3.5 py-2.5 text-sm leading-relaxed wrap-anywhere", user
         ? "rounded-br-md border-ring-primary bg-ring-primary text-txt-inverse"
-        : "max-w-[min(100%,42rem)] rounded-bl-md border-ring-accent/25 bg-white/80 text-ring-primary")}>
+        : "max-w-[min(100%,42rem)] rounded-bl-md border-ring-accent/25 bg-white/80 text-ring-primary",
+        concierge && !user && "bg-ring-background-warm")}>
         {user ? <p className="whitespace-pre-wrap">{text}</p> : text && (
           <div className={styles.answer}>
             <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={["a", "img"]} unwrapDisallowed>{text}</ReactMarkdown>

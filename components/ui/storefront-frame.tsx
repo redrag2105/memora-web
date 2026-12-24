@@ -70,6 +70,8 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
     {lunar && policy.campaign && visiblePolicy.render.header !== "none" &&
       <LunarMarquee mode={lunar} obscured={Boolean(skeleton)} home={pathname === "/"} />}
     <div id="storefront-content" tabIndex={-1} inert={Boolean(skeleton)}
+      data-concierge-block={screenState === "payment-processing" || screenState === "memory-showcase" || screenState === "gateway-passage"
+        || screenState === "authentication" || (pathname === "/profile" && screenState !== "account-ready") || undefined}
       data-header-variant={policy.header.variant} data-footer-variant={policy.footer.variant} className={cn(
       header === "reserved" && "scroll-mt-(--storefront-header-height) bg-customer-page pt-(--storefront-header-height)",
       header === "reserved" && !hasFrameFooter && "[--customer-page-min-height:calc(100dvh_-_var(--storefront-header-height))]",

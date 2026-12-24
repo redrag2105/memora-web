@@ -5,6 +5,7 @@ import { useStudioPanelScroll } from "@/components/shop/designer/editorial/use-s
 import { useStudioContentReveal } from "@/components/shop/designer/editorial/use-studio-content-reveal";
 import interaction from "@/components/ui/atelier-interaction.module.css";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useEngravingPreview } from "@/components/collection/use-engraving-preview";
 import {
@@ -40,8 +41,10 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
   const sample = useEngravingPreview(atelier.active ? kind : undefined, style ?? entry.style);
   const state = sample.preview?.status;
   const textState = draft.service === "TEXT" ? validateDemoText(draft).state : undefined;
+  const studio = Boolean(studioBody);
   const textError = textState === "too-long" ? `Use ${demoTextLimit} characters or fewer.`
-    : textState === "invalid-glyph" ? "Use Latin letters, numbers and simple punctuation." : "";
+    : textState === "invalid-glyph" ? "Use Latin letters, numbers and simple punctuation."
+      : studio && draft.service === "TEXT" && !draft.text.trim() ? "Enter the text you want to preview." : "";
   const conflict = demo ? signatureDemoIssues(replaceDemoChoice(demo, draft))[service] : undefined;
   const dirty = changedChoice(original, draft) || (style !== undefined && style !== (entry.style ?? sample.defaultCode)) || audioBusy;
   const needsAudio = draft.service === "SOUNDWAVE" && draft.method === "now";
@@ -61,6 +64,7 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
     if (!ready) return;
     entry.commit({ ...draft, prepared: true }, sample.code);
     atelier.close();
+    if (studio) toast.success("Engraving preview saved");
   }
   const styleOptions = draft.service !== "TEXT" ? sample.options?.map(({ code, name }) => ({
     value: code, name,
@@ -77,6 +81,7 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
           }}>{serviceNames[item]}</button>)}
       </div> : <h3 className={styles.serviceTitle}>{serviceNames[service]}</h3>}
       {service === "FINGERPRINT" && <p className={styles.note}>MEMORA captures your fingerprint in-store after the first deposit.</p>}
+      {studio && !demo && <p className={styles.note}>Preview uses the published engraving area. MEMORA confirms the final placement.</p>}
       {kind && styleOptions && sample.code && <EngravingSelect label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}
         value={sample.code} options={styleOptions} onChange={chooseStyle} />}
       {draft.service === "FINGERPRINT" && <FingerprintPreferenceFields value={draft.fingerprintPreference}
@@ -93,10 +98,13 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
         style={sample.code} onBusy={setAudioBusy}
         onMethod={(method) => { setAudioBusy(false); setDraft({ ...draft, method }); }}
         onRecording={(recording) => setDraft((current) => current.service === "SOUNDWAVE" ? { ...current, recording } : current)} />}
+      {studio && needsAudio && draft.service === "SOUNDWAVE" && !draft.recording && !audioBusy &&
+        <p role="status" className={styles.note}>Add audio for the waveform preview, or choose to record after the first deposit.</p>}
       {draft.service === "TEXT" && <TextEngravingFields value={draft.text} font={draft.font} count={demoTextCount(draft.text)}
         valid={textState === "valid"} issue={textError} onText={(text) => setDraft({ ...draft, text })}
         onFont={(font) => setDraft({ ...draft, font })} />}
       {demo && <EngravingPlacementChoices label="Sample placement" value={draft.zone} issue={conflict}
+        compact={studio}
         options={signatureDemoZones(service).map((value) => ({ value, label: zoneNames[value] }))}
         onChange={(zone) => setDraft({ ...draft, zone })} />}
     </div>
@@ -112,7 +120,7 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
         </div>
       </div> : <>
         <Button type="button" variant="customer-tertiary" size="customer" onClick={() => atelier.request({ type: "close" })}>Cancel</Button>
-        <Button type="button" variant="customer-primary" size="customer" disabled={!ready} onClick={save}>Keep preview</Button>
+        <Button type="button" variant="customer-primary" size="customer" disabled={!ready} onClick={save}>{studio ? "Apply preview" : "Keep preview"}</Button>
       </>}
     </footer>
   </>;

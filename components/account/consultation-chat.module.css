@@ -1,77 +1,203 @@
-.surface {
-  background:
-    radial-gradient(ellipse at top right, rgb(201 173 122 / 18%), transparent 60%),
-    #faf7f0;
-}
-
-.dock {
+.launcherGroup, .concierge {
+  --concierge-edge: max(1rem, env(safe-area-inset-right));
+  --concierge-rest: max(1rem, env(safe-area-inset-bottom), var(--cart-dock-reserve, 0px));
   position: fixed;
-  z-index: 50;
-  top: 50%;
-  right: 3.5rem;
-  width: min(40rem, calc(100% - 4.5rem));
-  height: min(80dvh, 40rem);
-  translate: 0 -50%;
-  transform-origin: right center;
+  inset-inline-end: var(--concierge-edge);
+  inset-block-end: var(--concierge-rest);
+  z-index: 40;
+  color: var(--color-ring-primary);
 }
 
-.dock[data-expanded="true"] {
-  left: 50%;
-  right: auto;
-  width: min(76vw, 92rem);
-  height: 80dvh;
-  translate: -50% -50%;
-}
-
-.dockLoading {
-  position: absolute;
-  display: flex;
-  inset: 0;
-  z-index: 1;
+.launcherGroup { --concierge-edge: max(1.5rem, env(safe-area-inset-right)); display: flex; align-items: center; gap: .625rem; }
+.launcherGroup[hidden] { display: none; }
+.launcher, .greeting, .concierge {
+  border: 1px solid color-mix(in srgb, var(--color-ring-accent) 40%, transparent);
   background: var(--color-ring-background);
+  box-shadow: 0 3px 10px #142b4010, 0 14px 34px #142b4022;
+}
+.launcher {
+  inline-size: 4.375rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+}
+.greeting {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: .875rem;
+  max-inline-size: min(17rem, calc(100vw - 7rem));
+  box-shadow: 0 4px 14px #142b4017;
+}
+.greeting[data-invitation] { width: min(17rem, calc(100vw - 7rem)); align-items: flex-start; }
+.greeting::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - .25rem) -.25rem auto auto;
+  width: .5rem;
+  height: .5rem;
+  background: inherit;
+  border: inherit;
+  border-block-end: 0;
+  border-inline-start: 0;
+  rotate: 45deg;
   pointer-events: none;
 }
-
-.dockLoading[data-ready="true"] {
-  visibility: hidden;
-  opacity: 0;
+:global(body):has([data-sonner-toast][data-visible="true"]) .greeting { display: none; }
+:global(body):has([id="storefront-content"] :is(textarea, input:not([type="checkbox"], [type="radio"], [type="button"])):focus) .greeting { display: none; }
+:is(.launcher, .greeting button, .concierge button, .concierge a):focus-visible {
+  outline: 2px solid var(--color-ring-primary);
+  outline-offset: 2px;
 }
 
-@media (max-width: 39.999rem), (max-height: 32rem) {
-  .dock {
-    right: 0.5rem;
-    width: calc(100% - 1rem);
-    height: min(40rem, calc(100dvh - 1rem));
-  }
+.mascot { display: block; position: relative; overflow: hidden; }
+.mascot img {
+  position: absolute;
+  inset: calc(-1 * var(--mascot-row, 0%)) auto auto calc(-2 * var(--mascot-column, 0%));
+  width: 300%;
+  max-width: none;
+  height: 200%;
+}
+.mascot:is([data-pose="top-center"], [data-pose="bottom-center"]) { --mascot-column: 50%; }
+.mascot:is([data-pose="top-right"], [data-pose="bottom-right"]) { --mascot-column: 100%; }
+.mascot[data-pose^="bottom"] { --mascot-row: 100%; }
+.concierge .mascot {
+  mask: url("/showcase/atelier/memora-ring-mascot-mask.webp")
+    var(--mascot-column, 0%) var(--mascot-row, 0%) / 300% 200% no-repeat alpha;
+}
 
-  .dock[data-expanded="true"] {
-    width: calc(100% - 1rem);
-    height: calc(100dvh - 1rem);
-  }
+.concierge {
+  --concierge-bottom: var(--concierge-rest);
+  --concierge-paper: color-mix(in srgb, white 48%, var(--color-ring-background));
+  --concierge-rule: color-mix(in srgb, var(--color-ring-accent) 48%, var(--concierge-paper));
+  --concierge-muted: color-mix(in srgb, var(--color-ring-primary) 79%, var(--concierge-paper));
+  inset-block-end: var(--concierge-bottom);
+  width: min(29rem, calc(100% - var(--concierge-edge) - max(.75rem, env(safe-area-inset-left))));
+  height: min(44rem, calc(100dvh - var(--concierge-bottom) - max(.75rem, env(safe-area-inset-top))));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  border-color: var(--concierge-rule);
+  background: var(--concierge-paper);
+  font-family: var(--luminous-sans);
+  transform-origin: bottom right;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(8px) scale(.97);
+  pointer-events: none;
+}
+.concierge[data-open="true"] { visibility: visible; opacity: 1; transform: none; pointer-events: auto; }
+.concierge:is([data-mode="help"], [data-mode="team"]) {
+  width: min(24rem, calc(100% - var(--concierge-edge) - max(.75rem, env(safe-area-inset-left))));
+  height: auto;
+  max-height: min(34rem, calc(100dvh - var(--concierge-bottom) - max(.75rem, env(safe-area-inset-top))));
+}
+.concierge[data-concierge-keyboard] :is([data-concierge-context], [data-concierge-tools]) { display: none; }
+.conciergeHeader {
+  background: color-mix(in srgb, var(--color-ring-background-warm) 82%, var(--concierge-paper));
+  border-block-end: 1px solid var(--concierge-rule);
+}
+.conciergeContext, .conciergeFooter, .conciergeComposer { border-color: var(--concierge-rule); }
+.conciergeContext, .conciergeFooter { color: var(--concierge-muted); }
+.conciergeComposer { background: var(--concierge-paper); }
+.conciergeComposer > div { border-color: var(--concierge-rule); background: #fff; }
+.conciergeComposer > div:focus-within { border-color: var(--color-ring-primary); }
+.conciergeComposer button[type="submit"]:enabled { background: var(--color-ring-primary); color: #fff; }
+.conciergeComposer button[type="submit"]:enabled:hover { background: var(--luminous-midnight); }
+.conciergeComposer button[type="submit"]:disabled { background: #dfe5e7; color: #40535e; }
+.welcomeMascot { width: clamp(4.75rem, 15dvh, 8.25rem); aspect-ratio: 1; }
+.welcomeCopy { max-width: 38ch; color: var(--concierge-muted); text-wrap: pretty; }
+.starter {
+  background: var(--concierge-paper);
+  border-color: var(--concierge-rule);
+  color: var(--color-ring-primary);
+}
+.starter:enabled:hover { background: var(--color-ring-background-warm); border-color: var(--color-ring-accent); }
+.starter svg { color: var(--color-customer-warning); }
+.historyToolbar { border-block-end: 1px solid var(--concierge-rule); }
+.historyBack {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  min-height: 2.75rem;
+  margin-inline-end: auto;
+  padding-inline: .25rem .5rem;
+  border-radius: .5rem;
+  font-size: .8125rem;
+  font-weight: 700;
+  text-align: start;
+}
+.historyBack:enabled:hover { text-decoration: underline; text-underline-offset: .2em; }
+.historyBack:disabled, .historyRow:disabled { opacity: .65; }
+.historyRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: .75rem;
+  border: 1px solid var(--concierge-rule);
+  border-radius: .75rem;
+  background: var(--concierge-paper);
+  text-align: start;
+}
+.historyRow[aria-current="true"], .historyRow:enabled:hover {
+  border-color: var(--color-ring-accent);
+  background: var(--color-ring-background-warm);
+}
+.historyIcon, .historyEmpty > svg { color: var(--color-customer-warning); }
+.historyEmpty {
+  display: grid;
+  justify-items: center;
+  gap: .5rem;
+  padding: 1.5rem .875rem;
+  border-block: 1px solid var(--concierge-rule);
+  color: var(--concierge-muted);
+  text-align: center;
+}
+.historyEmpty > p:last-child { max-width: 28ch; }
+.guestHistory {
+  padding: .875rem 1rem;
+  border: 1px solid var(--concierge-rule);
+  border-radius: .75rem;
+  background: color-mix(in srgb, var(--color-ring-background-warm) 45%, var(--concierge-paper));
+}
+
+:global(body[data-signature-atelier]) :is(.launcherGroup, .concierge),
+:global(body):has([data-concierge-block="true"], [role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"],
+  [data-slot="popover-content"][data-state="open"], [data-checkout-layout] input[autocomplete="one-time-code"]:focus,
+  dialog[open], [data-gateway-video][data-visible="true"], [data-gateway-handoff], [data-storefront-cover="enter"],
+  [data-checkout-stage="complete"], :fullscreen) :is(.launcherGroup, .concierge) {
+  visibility: hidden;
+  pointer-events: none;
+  transition: none;
+}
+
+@media (max-width: 639px) {
+  .launcherGroup, .concierge { --concierge-edge: max(.625rem, env(safe-area-inset-right)); }
+  .launcher { inline-size: 3.625rem; }
+  .launcherGroup:is([data-context="product"], [data-context="studio"], [data-context="purchase"]) { --concierge-rest: max(5.25rem, env(safe-area-inset-bottom), var(--cart-dock-reserve, 0px)); }
+  .concierge { --concierge-rest: max(.625rem, env(safe-area-inset-bottom)); }
+  .concierge[data-concierge-keyboard] { inset-block-start: max(.5rem, env(safe-area-inset-top)); inset-block-end: auto; height: min(27rem, 51dvh); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .dock[data-state="open"] {
-    animation: chat-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  .dock[data-state="closed"] {
-    animation: chat-exit 180ms var(--memora-ease-out) both;
-  }
-
-  .dockLoading {
-    transition: opacity 180ms var(--memora-ease-out), visibility 180ms;
+  .launcher { transition: transform 200ms var(--memora-ease-out); }
+  .mascot { transform-origin: center 76%; transition: transform 230ms var(--memora-ease-out); }
+  .concierge { transition: opacity 200ms, transform 220ms var(--memora-ease-out), visibility 0s 220ms; }
+  .concierge[data-open="true"] { transition: opacity 280ms, transform 300ms var(--memora-ease-out), visibility 0s; }
+  .greeting, .welcome, .concierge [data-message-id]:last-child { animation: concierge-content-in 200ms var(--memora-ease-out) both; }
+  @media (hover: hover) and (pointer: fine) {
+    .launcher:hover { transform: translateY(-2px); }
+    .launcher:hover .mascot, .concierge .mascot:hover { transform: translateY(-2px) rotate(-3deg) scale(1.035); }
   }
 }
-
-@keyframes chat-enter {
-  from { opacity: 0; transform: translateX(14px) scale(0.99); }
-  to { opacity: 1; transform: translateX(0) scale(1); }
-}
-
-@keyframes chat-exit {
-  from { opacity: 1; transform: translateX(0) scale(1); }
-  to { opacity: 0; transform: translateX(10px) scale(0.99); }
+@keyframes concierge-content-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
 }
 
 .scrollArea {

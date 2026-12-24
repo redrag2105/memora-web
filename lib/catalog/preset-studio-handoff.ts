@@ -175,7 +175,7 @@ export async function validatePresetStudioHandoff(
   const available = ring.variants.filter(({ inStock }) => inStock !== false);
   const requested = available.find(({ id }) => id === source.variant);
   const material = available.find(({ materialCode }) => source.material === materialCode && Boolean(source.material));
-  const defaults = available.find(({ id }) => id === ring.defaultVariantId) ?? available[0];
+  const defaults = available.find(({ id }) => id === ring.defaultVariantId);
   const variant = source.review?.variant || invalid.includes("variant") || invalid.includes("material") ? undefined
     : source.variant ? requested : source.material ? material : defaults;
   if (!variant || (source.material && source.material !== variant.materialCode)) {

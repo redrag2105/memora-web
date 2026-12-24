@@ -40,7 +40,7 @@ import { ProductDetailNotes, splitPresetName, type RelatedPreset } from "./produ
 import { PresetProductMedia, type PresetModel } from "./preset-product-media";
 import { PresetSizeWheel } from "./preset-size-wheel";
 import { MemoryDiscoveryDrawer } from "./memory-discovery-drawer";
-import { PresetConsultation, type PresetContactChannels } from "./preset-shopping-services";
+import { PresetConsultation } from "./preset-shopping-services";
 import { useLunarCampaign } from "@/components/ui/lunar-campaign";
 import { LunarPreviewFigures, LunarTicketHeader } from "@/components/ui/lunar-ticket";
 import { lunarPreviewPrice } from "@/lib/ui/lunar-campaign";
@@ -158,12 +158,11 @@ function StoneChoice({ position, variantId, templateId, stone, stones, slotType,
   </div>;
 }
 
-export function ProductDetailPage({ slide, product, siblings, model, catalog, preferredMaterial, lifetimeCarePublished, contact,
+export function ProductDetailPage({ slide, product, siblings, model, catalog, preferredMaterial, lifetimeCarePublished,
   signatureDemo, offerSignatureDemo }: {
   slide: CollectionSlide; product: CollectionProduct; siblings: RelatedPreset[]; model: Promise<PresetModel | undefined>;
   catalog: PresetCatalog; preferredMaterial?: PublicCatalogMaterial["materialCode"];
   lifetimeCarePublished: boolean;
-  contact?: PresetContactChannels;
   signatureDemo?: boolean;
   offerSignatureDemo?: boolean;
 }) {
@@ -290,7 +289,6 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const [pending, setPending] = useState<PurchaseMode>();
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [keepsakeOpen, setKeepsakeOpen] = useState(false);
-  const [consultationOpen, setConsultationOpen] = useState(false);
   const [editingSize, setEditingSize] = useState(false);
   const [validationRequest, setValidationRequest] = useState<{ target: string }>();
   const focusValidation = usePresetValidationFocus(validationRequest);
@@ -667,7 +665,8 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     }
   }
 
-  return <main className={styles.boutique} data-preset-product onFocusCapture={focusValidation}>
+  return <main className={styles.boutique} data-preset-product onFocusCapture={focusValidation}
+    data-concierge-product={product.name} data-concierge-template={product.id} data-concierge-block={atelier.active || editingSize || undefined}>
     <section className={`${styles.contentRail} ${styles.purchase}`} aria-labelledby={`${id}-title`}
       data-checkout-edit={editingCheckout || undefined}>
       <nav className={styles.breadcrumb} aria-label="Breadcrumb">
@@ -685,7 +684,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
       <div ref={purchaseRail} className={styles.purchaseRail}>
         <div className={styles.mediaColumn} data-pdp-media-column data-signature-ring>
           <PresetProductMedia name={product.name} images={images} catalogRenderOnly={!product.gallery.length && Boolean(product.image)}
-            model={model} pauseRotation={atelier.active || consultationOpen || keepsakeOpen || (memoryOpen && memoryEligible)}
+            model={model} pauseRotation={atelier.active || keepsakeOpen || (memoryOpen && memoryEligible)}
             engraving={atelier.active ? atelier.preview : signature.sample.preview} engravingFocus={atelier.active ? atelier.focus : undefined}
             engravingEditing={atelier.active}
             engravingContext={{ ringId: product.id, templateCode: catalog.templateCode }}
@@ -698,8 +697,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
             <Truck size={19} strokeWidth={1.6} aria-hidden />
             <span><strong>Home delivery</strong><small>Address checked at checkout</small></span>
           </li>
-          <li><PresetConsultation contact={contact} templateId={product.id} disabled={atelier.active || editingSize}
-            onOpenChange={setConsultationOpen} /></li>
+          <li><PresetConsultation disabled={atelier.active || editingSize} /></li>
           <li><a href="#warranty-aftercare">
             <ShieldCheck size={19} strokeWidth={1.6} aria-hidden />
             <span><strong>{lifetimeCarePublished ? "Free lifetime polishing" : "Polishing & care"}</strong><small>Warranty details</small></span>

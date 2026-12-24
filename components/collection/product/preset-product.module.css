@@ -262,44 +262,6 @@
 .design { border-color: var(--ticket-rule, var(--pdp-rule)); color: var(--pdp-ink); border-radius: 9px; }
 .design:is(:enabled, a):hover { background: #e9edf1; }
 .design:disabled { border-color: var(--pdp-rule); color: var(--pdp-muted); }
-.consultChannels { display: grid; gap: 5px; }
-.consultChannels > div { display: flex; align-items: center; justify-content: space-between; gap: 5px; border-top: 1px solid var(--color-customer-border); }
-.consultChannels :is(a,button) { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; overflow-wrap: anywhere; }
-.consultChannels button { min-width: 44px; justify-content: center; }
-.consultChannels a:hover { text-decoration: underline; }
-.mascotLauncher {
-  position: fixed; z-index: 32; inset: auto max(.875rem, env(safe-area-inset-right)) max(.875rem, env(safe-area-inset-bottom)) auto;
-  display: flex; align-items: center; justify-content: flex-end; gap: .5rem;
-  max-inline-size: calc(100vw - 1.75rem); border-radius: 1rem; color: var(--luminous-ocean, #142b40);
-  cursor: pointer; text-align: start;
-}
-.mascotLauncher[hidden], :global(body:has([role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], :fullscreen)) .mascotLauncher[data-open="false"] { display: none; }
-.mascotLauncher:focus-visible { outline: 2px solid var(--luminous-lapis, #2149b5); outline-offset: 4px; }
-.mascotGreeting {
-  max-inline-size: 16.5rem; padding: .5rem .75rem; border-radius: 1rem 1rem .3rem 1rem;
-  border: 1px solid #dfceb5; background: #fffaf2; box-shadow: 0 4px 15px #112a3e16; font-size: .79rem; line-height: 1.38;
-}
-.mascotPortrait {
-  position: relative; flex: none; display: block; width: clamp(3.75rem, 5.2vw, 5rem); aspect-ratio: 1;
-  overflow: hidden; border-radius: 50%; border: 1px solid #dfceb5; background: #f8efe7; box-shadow: 0 4px 15px #112a3e26;
-}
-.mascotPortrait img { position: absolute; inset: 0 auto auto 0; width: 300%; max-width: none; height: 200%; }
-.mascotLauncher[data-open="true"] .mascotPortrait img { left: -200%; }
-.mascotLauncher:hover .mascotPortrait { border-color: #a98550; }
-.consultBubble {
-  position: fixed; z-index: 51; inset: auto max(.875rem, env(safe-area-inset-right)) max(6.625rem, calc(6rem + env(safe-area-inset-bottom))) auto;
-  display: flex; flex-direction: column; gap: .625rem; width: min(31rem, calc(100% - 1.75rem));
-  height: min(34rem, calc(100dvh - 7.5rem)); padding: clamp(.75rem, 3vw, 1.25rem);
-  border: 1px solid #dfceb5; border-radius: 1.75rem; color: var(--pdp-ink); font-family: var(--luminous-sans);
-  background: radial-gradient(ellipse at top right, #e7d6b26b, transparent 60%), #fffaf2;
-  box-shadow: 0 18px 44px #112a3e26; outline: none;
-}
-.consultBubble::before, .consultBubble::after {
-  content: ""; position: absolute; border: 1px solid #dfceb5; border-radius: 50%;
-  background: #fffaf2; pointer-events: none;
-}
-.consultBubble::before { right: 2.25rem; bottom: -.9rem; width: .8rem; height: .8rem; }
-.consultBubble::after { right: 1.9rem; bottom: -1.4rem; width: .45rem; height: .45rem; }
 .shoppingBenefits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .5rem .25rem;
   border: 1px solid #273f52; border-radius: 12px; color: #fffaf1; background: linear-gradient(112deg, #122939, #233d50); }
 .shoppingBenefits li:not(:has(> :is(a, button))), .shoppingBenefits li > :is(a, button) { display: flex; align-items: center;
@@ -492,7 +454,6 @@
   .shoppingBenefits li:not(:has(> :is(a, button))), .shoppingBenefits li > :is(a, button) { flex-wrap: nowrap; min-height: 48px; text-align: start; }
   .shoppingBenefits span { flex-basis: auto; }
   .benefitChevron { order: 0; }
-  .mascotGreeting { max-inline-size: 13.5rem; }
 }
 @media (min-width: 960px) {
   .referenceGrid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: clamp(28px, 3.8vw, 64px); }
@@ -507,10 +468,6 @@
   .purchaseRail[data-sticky-fit] { position: sticky; }
   .mediaFrame:not(:fullscreen) { height: clamp(15.5rem, calc(100svh - 29rem), 28rem); }
 }
-@media (max-height: 32rem) {
-  .consultBubble { inset-block-end: max(.5rem, env(safe-area-inset-bottom)); height: calc(100dvh - 1rem); }
-  .consultBubble::before, .consultBubble::after { display: none; }
-}
 @media (prefers-reduced-motion: reduce) {
   .boutique *, .boutique *::before, .boutique *::after { animation: none !important; transition: none !important; }
   .related a:is(:hover, :focus-visible) img { transform: none; }
@@ -520,7 +477,5 @@
   .fieldError { animation: preset-field-in 175ms ease-out both; }
   :is(.actions button, .actions a, .swatches button, .wheelStep, .gemSwatch, .modelControls button) { transition: background-color 170ms, border-color 170ms, scale 130ms; }
   :is(.actions button:enabled, .actions a, .swatches button:enabled, .wheelStep:enabled, .gemSwatch:not(:has(input:disabled)), .modelControls button):active { scale: .98; }
-  .consultBubble { animation: consultation-in 190ms var(--pdp-ease) both; }
-  @keyframes consultation-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 }
 @keyframes preset-field-in { from { opacity: 0; } to { opacity: 1; } }
