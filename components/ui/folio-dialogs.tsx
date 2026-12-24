@@ -28,6 +28,7 @@ type OperationalProps = DialogState & {
   actions?: ReactNode;
   document?: boolean;
   branded?: boolean;
+  dismissible?: boolean;
   size?: ComponentProps<typeof DialogContent>["salonSize"];
   titleRef?: Ref<HTMLHeadingElement>;
 };
@@ -44,21 +45,21 @@ function useFolioDialogState(open: DialogState["open"], onOpenChange: DialogStat
   };
 }
 
-export function OperationalDialog({ trigger, open, onOpenChange, pending, title, description,
+export function OperationalDialog({ trigger, open, onOpenChange, pending, title, description, dismissible = true,
   children, actions, document, branded, size, titleRef, onCloseAutoFocus, onOpenAutoFocus, atelierMotion }: OperationalProps) {
   const state = useFolioDialogState(open, onOpenChange, pending);
   const opener = useRef<HTMLElement>(null);
   return <Dialog {...state}>
     {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
     <DialogContent appearance="private-salon" folioDocument={document} salonSize={size} atelierMotion={atelierMotion}
-      showCloseButton={!pending} aria-busy={pending || undefined}
+      showCloseButton={dismissible && !pending} aria-busy={pending || undefined}
       onOpenAutoFocus={(event) => {
         const active = window.document.activeElement;
         opener.current = active instanceof HTMLElement ? active : null;
         onOpenAutoFocus?.(event);
       }}
-      onEscapeKeyDown={(event) => { if (pending) event.preventDefault(); }}
-      onPointerDownOutside={(event) => { if (pending) event.preventDefault(); }}
+      onEscapeKeyDown={(event) => { if (pending || !dismissible) event.preventDefault(); }}
+      onPointerDownOutside={(event) => { if (pending || !dismissible) event.preventDefault(); }}
       onCloseAutoFocus={(event) => {
         onCloseAutoFocus?.(event);
         if (!trigger && !event.defaultPrevented && opener.current?.isConnected) {

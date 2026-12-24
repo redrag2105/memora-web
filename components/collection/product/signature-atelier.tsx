@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useEngravingPreview } from "@/components/collection/use-engraving-preview";
 import {
-  demoFrames, demoTextCount, demoTextLimit, engravingKind, replaceDemoChoice, serviceNames,
+  demoFrames, demoTextCount, demoTextLimit, engravingKind, inspectOriginalEngravingText, replaceDemoChoice, serviceNames,
   signatureDemoIssues, signatureDemoZones, validateDemoText, zoneNames, type DemoChoice,
 } from "@/lib/catalog/signature-demo";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
@@ -40,10 +40,14 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
   const kind = engravingKind(service);
   const sample = useEngravingPreview(atelier.active ? kind : undefined, style ?? entry.style);
   const state = sample.preview?.status;
-  const textState = draft.service === "TEXT" ? validateDemoText(draft).state : undefined;
+  const reviewText = entry.textForReview && draft.service === "TEXT"
+    ? inspectOriginalEngravingText(draft.text, draft.zone, draft.font) : undefined;
+  const textState = reviewText?.state ?? (draft.service === "TEXT" ? validateDemoText(draft).state : undefined);
   const studio = Boolean(studioBody);
   const textError = textState === "too-long" ? `Use ${demoTextLimit} characters or fewer.`
     : textState === "invalid-glyph" ? "Use Latin letters, numbers and simple punctuation."
+      : textState === "lines" ? "Use one or two nonempty lines."
+      : textState === "too-complex" ? "Simplify the text before saving."
       : studio && draft.service === "TEXT" && !draft.text.trim() ? "Enter the text you want to preview." : "";
   const conflict = demo ? signatureDemoIssues(replaceDemoChoice(demo, draft))[service] : undefined;
   const dirty = changedChoice(original, draft) || (style !== undefined && style !== (entry.style ?? sample.defaultCode)) || audioBusy;
@@ -64,7 +68,7 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
     if (!ready) return;
     entry.commit({ ...draft, prepared: true }, sample.code);
     atelier.close();
-    if (studio) toast.success("Engraving preview saved");
+    if (studio) toast.success(entry.textForReview ? "Text engraving saved for review" : "Engraving preview saved");
   }
   const styleOptions = draft.service !== "TEXT" ? sample.options?.map(({ code, name }) => ({
     value: code, name,
@@ -81,7 +85,9 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
           }}>{serviceNames[item]}</button>)}
       </div> : <h3 className={styles.serviceTitle}>{serviceNames[service]}</h3>}
       {service === "FINGERPRINT" && <p className={styles.note}>MEMORA captures your fingerprint in-store after the first deposit.</p>}
-      {studio && !demo && <p className={styles.note}>Preview uses the published engraving area. MEMORA confirms the final placement.</p>}
+      {studio && !demo && <p className={styles.note}>{entry.textForReview
+        ? "Save your text and font for atelier review. Placement is confirmed separately."
+        : "Preview uses the published engraving area. MEMORA confirms the final placement."}</p>}
       {kind && styleOptions && sample.code && <EngravingSelect label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}
         value={sample.code} options={styleOptions} onChange={chooseStyle} />}
       {draft.service === "FINGERPRINT" && <FingerprintPreferenceFields value={draft.fingerprintPreference}
@@ -100,7 +106,8 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
         onRecording={(recording) => setDraft((current) => current.service === "SOUNDWAVE" ? { ...current, recording } : current)} />}
       {studio && needsAudio && draft.service === "SOUNDWAVE" && !draft.recording && !audioBusy &&
         <p role="status" className={styles.note}>Add audio for the waveform preview, or choose to record after the first deposit.</p>}
-      {draft.service === "TEXT" && <TextEngravingFields value={draft.text} font={draft.font} count={demoTextCount(draft.text)}
+      {draft.service === "TEXT" && <TextEngravingFields multiline={entry.textForReview} value={draft.text} font={draft.font}
+        count={reviewText?.count ?? demoTextCount(draft.text)}
         valid={textState === "valid"} issue={textError} onText={(text) => setDraft({ ...draft, text })}
         onFont={(font) => setDraft({ ...draft, font })} />}
       {demo && <EngravingPlacementChoices label="Sample placement" value={draft.zone} issue={conflict}
@@ -120,7 +127,9 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
         </div>
       </div> : <>
         <Button type="button" variant="customer-tertiary" size="customer" onClick={() => atelier.request({ type: "close" })}>Cancel</Button>
-        <Button type="button" variant="customer-primary" size="customer" disabled={!ready} onClick={save}>{studio ? "Apply preview" : "Keep preview"}</Button>
+        <Button type="button" variant="customer-primary" size="customer" disabled={!ready} onClick={save}>
+          {entry.textForReview ? "Save engraving text" : studio ? "Apply preview" : "Keep preview"}
+        </Button>
       </>}
     </footer>
   </>;

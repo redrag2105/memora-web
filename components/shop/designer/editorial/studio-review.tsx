@@ -33,7 +33,7 @@ export function StudioCustomReview({ rings, onEdit }: {
 }) {
   return <section aria-label="Custom quotation review" className="grid gap-3">
     <h3 className="font-serif text-xl text-ring-primary">Changes requested</h3>
-    <p className="text-sm text-shop-muted">The preview shows the catalog ring. A jeweler must assess these requests before a quotation can be issued.</p>
+    <p className="text-sm text-shop-muted">A jeweler must assess the requested changes before a quotation can be issued. The preview shows the catalog ring.</p>
     {rings.filter(({ applied }) => applied.length).map(({ id, name, applied }) => <article key={id} className="border-t border-ring-primary/12 pt-3">
       <h3 className="text-base font-semibold">{name}</h3>
       <ul className="mt-2 grid list-disc gap-1 pl-5 text-sm">{applied.map((message) => <li key={message.id} className="wrap-anywhere whitespace-pre-wrap">
@@ -70,18 +70,17 @@ function StudioPriceBreakdown({ lines, initiallyOpen }: { lines: PriceLine[]; in
   </details>;
 }
 
-export function StudioReview({ rings, busy, onEdit, readOnlySpecifications, overview, changes }: {
+export function StudioReview({ rings, busy, onEdit, onShape, changes }: {
   rings: StudioReviewRing[];
   busy: boolean;
-  readOnlySpecifications?: boolean;
   changes?: ReadonlyMap<string, readonly string[]>;
-  overview?: { original: string; shape: string; onShape?: () => void; onMaterial?: () => void; onMemory?: () => void };
+  onShape?: (id: string) => void;
   onEdit: (id: string, step: PublicRingStudioStep) => void;
 }) {
   const paired = rings.length > 1;
   return <div className="divide-y divide-ring-primary/15">
     {rings.map((ring, index) => {
-      const rows: { label: string; value?: ReactNode; step: PublicRingStudioStep; optional?: boolean; shortcut?: () => void }[] = [
+      const rows: { label: string; value?: ReactNode; step: PublicRingStudioStep; optional?: boolean }[] = [
         { label: "Material", value: ring.material, step: "material" },
         { label: "Gemstone", value: ring.gemstone, step: "gemstone" },
         { label: "Ring size", value: ring.size, step: "size" },
@@ -89,8 +88,8 @@ export function StudioReview({ rings, busy, onEdit, readOnlySpecifications, over
           {ring.engravingSetup && <span className="mt-0.5 block text-xs text-shop-muted">{ring.engravingSetup}</span>}</>, step: "package" },
         { label: "Digital Memory & WebAR", value: ring.memory === "Included"
           ? ring.memoryDraftStatus ?? <StudioKeepsakeReviewState context={ring.memoryScope} />
-          : ring.memory === "Declined" || overview && !ring.memory ? "Not included" : ring.memory,
-          step: "package", shortcut: overview?.onMemory, optional: !overview },
+          : ring.memory === "Declined" ? undefined : ring.memory,
+          step: "package", optional: true },
         { label: "Saved care benefit", value: ring.care === "None" ? undefined : ring.care, step: "package", optional: true },
       ];
       const number = `Ring 0${index + 1}`;
@@ -102,19 +101,14 @@ export function StudioReview({ rings, busy, onEdit, readOnlySpecifications, over
             <PriceAmount amount={ring.estimate} />
           </p>}
         </div>}
-        {!overview && <h3 className="wrap-anywhere text-lg leading-tight font-bold tracking-tight">{ring.name}</h3>}
+        <h3 className="wrap-anywhere font-serif text-xl leading-tight font-medium">{ring.name}</h3>
         {ring.locked && <p className="mt-1 text-sm text-shop-muted">Saved in cart</p>}
-        {changes?.has(ring.id) && !overview && <p className="mt-2 text-sm text-shop-muted">Original preset shape retained.</p>}
         <dl aria-label="Configuration summary" className="@container mt-2 mb-2">
-          {overview && <>
-            <StudioSummaryChoice label="Original preset">{overview.original}</StudioSummaryChoice>
-            <StudioSummaryChoice label="Current shape" disabled={busy} onEdit={ring.locked ? undefined : overview.onShape}>{overview.shape}</StudioSummaryChoice>
-          </>}
+          {onShape && <StudioSummaryChoice label="Shape" disabled={busy}
+            onEdit={ring.locked ? undefined : () => onShape(ring.id)}>Original preset</StudioSummaryChoice>}
           {rows.filter(({ value, optional }) => value !== undefined || !optional)
-            .map(({ label, value, step, shortcut }) => <StudioSummaryChoice key={label} label={label} disabled={busy}
-              editLabel={overview && step === "material" ? "Change material on Product Detail" : `Edit ${label.toLowerCase()} for ${number}`} onEdit={ring.locked ? undefined
-                : shortcut ?? (step === "material" && readOnlySpecifications ? overview?.onMaterial
-                  : step === "size" && readOnlySpecifications && (!overview || ring.size) ? undefined : () => onEdit(ring.id, step))}>
+            .map(({ label, value, step }) => <StudioSummaryChoice key={label} label={label} disabled={busy}
+              editLabel={`Edit ${label.toLowerCase()} for ${number}`} onEdit={ring.locked ? undefined : () => onEdit(ring.id, step)}>
               {value || (ring.locked ? "Unavailable" : "Choose a selection")}
             </StudioSummaryChoice>)}
         </dl>
@@ -129,12 +123,12 @@ export function StudioReview({ rings, busy, onEdit, readOnlySpecifications, over
 }
 
 export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, edit, quietBlocker, customQuote,
-  pendingNotes, onContinue, onBack, continueLabel, navigationDisabled, onRepair, repairLabel, onPrimary, onAdd, onSaveBrief, saveBriefDisabled, showEstimate = true, secondaryReview = false }: {
+  pendingNotes, onContinue, onBack, continueLabel, navigationDisabled, onRepair, repairLabel, onPrimary, onAdd, onSaveBrief, saveBriefDisabled, addingToBag, showEstimate = true, secondaryReview = false }: {
   step: PublicRingStudioStep; price?: number; total?: number; showTotal: boolean; updatingTotal?: boolean;
   progress?: StudioRingProgress; busy: boolean; blocker?: string; checkCart: boolean; actionLabel: string;
   edit: boolean; quietBlocker?: boolean; customQuote?: string; pendingNotes?: boolean; onContinue: () => void; onBack?: () => void;
   continueLabel?: string; navigationDisabled?: boolean; onRepair?: () => void; onSaveBrief?: () => void;
-  saveBriefDisabled?: boolean; repairLabel?: string;
+  saveBriefDisabled?: boolean; repairLabel?: string; addingToBag?: boolean;
   onPrimary: () => void; onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
   showEstimate?: boolean;
   secondaryReview?: boolean;
@@ -144,20 +138,22 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   const canPurchase = !blocker && !checkCart;
   return <section aria-label="Pricing and review" className="bg-white/65 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
     {showEstimate && <StudioEstimate price={price} total={total} showTotal={showTotal} updatingTotal={updatingTotal}
-      progress={progress} customQuote={customQuote === error ? undefined : customQuote} />}
-    {error && !checkCart && <p id="studio-action-reason" role="status" className={cn("mt-1.5 text-xs leading-relaxed text-(--luminous-muted)", quietBlocker && "sr-only")}>{error}</p>}
+      progress={progress} customQuote={customQuote} />}
+    {error && error !== customQuote && !checkCart && <p id="studio-action-reason" role="status" className={cn("mt-1.5 text-sm leading-relaxed text-(--luminous-muted)", quietBlocker && "sr-only")}>{error}</p>}
     {progress?.estimateError && progress.retryEstimate && !review &&
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={progress.retryEstimate}>Retry estimate</button>}
     <div className="mt-2.5 flex flex-wrap gap-2">
       {!review && onBack && <Button type="button" variant="customer-secondary" size="customer" disabled={busy || navigationDisabled} onClick={onBack}>Back</Button>}
-      {review && onAdd && canPurchase && <Button type="button" variant="customer-secondary" size="customer" disabled={busy} onClick={onAdd}>Add to bag</Button>}
+      {review && onAdd && (canPurchase || addingToBag) && <Button type="button" variant="customer-secondary" size="customer"
+        disabled={busy} pending={addingToBag} pendingLabel="Adding to bag…" onClick={onAdd}>Add to bag</Button>}
       {review && customQuote && onSaveBrief ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1"
         disabled={busy || saveBriefDisabled || navigationDisabled} onClick={onSaveBrief}>Save design brief</Button>
         : review && !canPurchase && onRepair && !checkCart && !quietBlocker
         ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1" disabled={busy} onClick={onRepair}>{repairLabel ?? "Review selection"}</Button>
         : <Button type="button" variant={secondaryReview && !review ? "customer-secondary" : "sculptural-studio"} size="customer" className="min-w-0 flex-1"
-          disabled={busy || (review ? !canPurchase : navigationDisabled)} pending={busy && review} pendingLabel={edit ? "Saving changes…" : "Updating bag…"}
-          aria-describedby={error && !checkCart ? "studio-action-reason" : undefined}
+          disabled={busy || (review ? !canPurchase : navigationDisabled)} pending={busy && review && !addingToBag}
+          pendingLabel={edit ? "Saving changes…" : "Checking availability…"}
+          aria-describedby={error && error !== customQuote && !checkCart ? "studio-action-reason" : undefined}
           onClick={review ? onPrimary : onContinue}>
           {review ? actionLabel : continueLabel ?? (customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design")}</Button>}
     </div>
@@ -178,7 +174,7 @@ export function StudioEstimate({ price, total, showTotal, updatingTotal, progres
   const status = estimating ? "Updating estimate…"
     : progress?.estimateError ? "Price unavailable" : progress?.configurationIssue?.priceLabel ?? "Estimate pending";
   const label = previous ? previous.sameSelection ? "Previous estimate" : "Previous selection estimate"
-    : showTotal ? "Estimated total · both rings" : exhibition ? "Catalog estimated price"
+    : showTotal ? "Estimated total · all rings" : exhibition ? "Catalog estimated price"
       : progress || value === undefined ? "Estimated price" : "Saved ring estimate";
   return <div className={exhibition ? "rounded-xl border border-ring-primary/12 bg-white/64 px-4 py-2.5" : undefined}>
     <div className="flex min-h-8 flex-wrap items-baseline justify-between gap-2">

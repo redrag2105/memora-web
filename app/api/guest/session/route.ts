@@ -1,6 +1,6 @@
 import { fetchFromGateway } from "../../../../server/trusted-client-ip.ts";
 import { getAccountConfig } from "../../../../server/account/config.ts";
-import { guestSessionCookie, readGuestSession, readGuestSessionOffer } from "../../../../server/guest/session.ts";
+import { guestCartSessionKey, guestSessionCookie, readGuestSession, readGuestSessionOffer } from "../../../../server/guest/session.ts";
 
 const unavailable = "Guest sessions are temporarily unavailable. Try again.";
 
@@ -41,7 +41,8 @@ export async function POST(request: Request) {
   if (url.searchParams.size !== (restart ? 1 : 0) || await hasPayload(request)) {
     return json({ error: "Choose a valid guest session action." }, 400);
   }
-  if (!restart && readGuestSession(request.headers.get("Cookie"), config.secret)) return json({ ready: true });
+  const existing = !restart && readGuestSession(request.headers.get("Cookie"), config.secret);
+  if (existing) return json({ ready: true, cartSession: guestCartSessionKey(existing, config.secret) });
 
   try {
     const response = await fetchFromGateway(config.baseUrl + "/identities/guest/sessions", {
@@ -56,7 +57,8 @@ export async function POST(request: Request) {
         : json({ error: unavailable }, 502);
     }
     const session = readGuestSessionOffer(await response.json());
-    return json({ ready: true }, 200, guestSessionCookie(session, config.secret, origin.startsWith("https:")));
+    return json({ ready: true, cartSession: guestCartSessionKey(session, config.secret) },
+      200, guestSessionCookie(session, config.secret, origin.startsWith("https:")));
   } catch {
     return json({ error: unavailable }, 502);
   }

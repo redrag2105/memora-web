@@ -8,7 +8,7 @@ import { atelierBriefSchema } from "./atelier-brief.ts";
 import { atelierCreativeSchema, hasCreativeWork } from "./atelier-creative-state.ts";
 
 export const studioDraftLifetime = 7 * 24 * 60 * 60 * 1000;
-export const studioDraftStep = z.enum(["material", "gemstone", "size", "package", "ready"]);
+export const studioDraftStep = z.enum(["shape", "material", "gemstone", "size", "package", "ready"]);
 const styleCode = z.string().regex(/^[A-Z][A-Z0-9_-]{0,31}$/);
 const exactId = z.uuid();
 export const initialRingId = "initial-ring";
@@ -23,6 +23,7 @@ const configuration = z.strictObject({
   includeMemory: z.boolean(),
   includeCare: z.boolean(),
   styles: z.strictObject({ fingerprint: styleCode.optional(), soundwave: styleCode.optional() }),
+  textEngraving: z.strictObject({ text: z.string().trim().min(1).max(160), font: z.enum(["serif", "sans"]) }).optional(),
   review: z.strictObject({ version: z.literal(1), stonesUnverified: z.literal(true).optional(), sizeUnverified: z.literal(true).optional(),
     certificates: z.array(z.int().min(0).max(99_999_999)).max(gemstoneLimit).refine((slots) => new Set(slots).size === slots.length) }).optional(),
 }).refine(({ review, stones }) => !review || review.certificates.every((slot) =>
@@ -162,7 +163,7 @@ export function studioConfigurationKey(snapshot: StudioConfigurationSnapshot, co
   const memory = commerce && choices.package === "NONE" ? false : choices.includeMemory;
   const number = studioSizeNumber(size);
   return JSON.stringify([choices.variantId, commerce && Number.isFinite(number) ? number : size, choices.package, memory,
-    choices.includeCare, normalized, commerce ? undefined : [styles.fingerprint, styles.soundwave, choices.review]]);
+    choices.includeCare, normalized, commerce ? undefined : [styles.fingerprint, styles.soundwave, choices.review, choices.textEngraving]]);
 }
 
 export function studioWorkspaceKey(workspace: StudioDraftWorkspace) {

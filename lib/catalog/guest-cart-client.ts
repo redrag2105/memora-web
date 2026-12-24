@@ -1,12 +1,17 @@
 import { z } from "zod";
 import { guestCartClaimConflict } from "./cart-claim-conflict.ts";
-import { cartPickerInvalidated, requestAccountCartReload, withGuestCartLock } from "./guest-cart-concurrency.ts";
+import { requestAccountCartReload, withGuestCartLock } from "./guest-cart-concurrency.ts";
 import {
   guestCartAbandonReceiptSchema, guestCartDraftDetailSchema, guestCartSchema, guestCartReceiptSchema,
   guestCartReviewResultSchema, type GuestCart, type GuestCartAddSelection, type GuestCartItem,
 } from "./guest-cart.ts";
 
 const failure = z.object({ code: z.string(), error: z.string().min(1).max(250) });
+const guestCartSessions = new WeakMap<GuestCart, { owner: string; expiresAt: number }>();
+
+export function guestCartSession(cart: GuestCart | undefined) {
+  return cart && guestCartSessions.get(cart);
+}
 
 export class GuestCartRequestError extends Error {
   readonly code: string;
@@ -49,10 +54,16 @@ async function send<T>(
     }
     const result = schema.safeParse(payload);
     if (!result.success) throw fallback;
+    if (method === "GET" && !search) {
+      const owner = response.headers.get("X-Memora-Cart-Session");
+      const expiresAt = Number(response.headers.get("X-Memora-Cart-Session-Expires"));
+      if (owner && /^[a-f0-9]{64}$/.test(owner) && Number.isSafeInteger(expiresAt)) {
+        guestCartSessions.set(result.data as unknown as GuestCart, { owner, expiresAt });
+      }
+    }
     return result.data;
   }
   // GET lazily creates an active cart upstream; serialize normal cart access across tabs.
-  if (write && typeof window !== "undefined") window.dispatchEvent(new Event(cartPickerInvalidated));
   return serialize ? withGuestCartLock(signal, request) : request();
 }
 

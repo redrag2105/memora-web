@@ -16,7 +16,7 @@ import { issueCheckoutReview } from "../../../../server/cart/checkout-review.ts"
 import { multiRingCheckoutEnabled } from "../../../../server/cart/multi-ring-capability.ts";
 import { orderCheckoutCapabilityIssue } from "../../../../lib/catalog/order-selection.ts";
 import { isGuestCartEnabled, isGuestOrdersEnabled } from "../../../../server/guest/config.ts";
-import { readGuestSession } from "../../../../server/guest/session.ts";
+import { guestCartSessionKey, readGuestSession } from "../../../../server/guest/session.ts";
 
 // Review carries per-draft gemstone snapshots. Other mutations retain the smaller limit.
 const limit = 200_000;
@@ -165,7 +165,11 @@ async function handle(request: Request, method: "GET" | "POST" | "PATCH" | "DELE
   try {
     if (method === "GET") {
       const current = await cart();
-      if (!draftQuery) return respond(current);
+      if (!draftQuery) return Response.json(current, { headers: {
+        "Cache-Control": "private, no-store",
+        "X-Memora-Cart-Session": guestCartSessionKey(session, config.secret),
+        "X-Memora-Cart-Session-Expires": String(session.expiresAt),
+      } });
       const { cartId, draftId } = draftQuery.data;
       const member = current.items.find((item) => item.draftId === draftId);
       if (current.id !== cartId || !member || !canEditPlainGuestDraft(member)) return issue(409, "changed", conflict);

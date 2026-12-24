@@ -2,7 +2,9 @@ import { CertifiedStonePicker } from "@/components/collection/certified-stone-pi
 import { studioSelection } from "@/components/shop/designer/editorial/studio-controls";
 import { buttonVariants } from "@/components/ui/button";
 import { useId } from "react";
-import { StoneSwatch } from "@/components/collection/product/gemstone-swatch";
+import { StoneSwatch, StoneSwatchArtwork } from "@/components/collection/product/gemstone-swatch";
+import { GemstoneOptionCard } from "../artisan-options";
+import atelierStyles from "../ivory-creation.module.css";
 import productStyles from "@/components/collection/product/preset-product.module.css";
 import type { StandardStoneOption } from "@/lib/catalog/public-catalog";
 import type { StudioDesignStone } from "@/lib/catalog/studio-draft";
@@ -16,13 +18,14 @@ const optionsNotice = "rounded-xl border border-ring-accent/50 bg-ring-accent/12
 export type StudioGemstoneCategory = "standard" | "certified";
 
 export function PublishedGemstonePanel({ templateId, variantId, pending, unavailable, retry, positions, position, category, selected,
-  selectedAtPosition, needsReview, quotePrice, changeMaterial, onSlot, onCategory, onStandard, onCertified, onRemove, hasSettings, singleSetting }: {
+  selectedAtPosition, needsReview, quotePrice, changeMaterial, onSlot, onCategory, onStandard, onCertified, onRemove, hasSettings, singleSetting, atelier }: {
   templateId: string;
   variantId: string;
   pending: boolean;
   unavailable: boolean;
   hasSettings: boolean;
   singleSetting?: boolean;
+  atelier?: boolean;
   retry: () => void;
   positions: StudioGemstonePosition[];
   position?: StudioGemstonePosition;
@@ -54,6 +57,17 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
         : <p role="status" className="py-3 text-sm text-shop-muted">No certified gemstones for this position.</p>;
     }
     const certifiedChoice = certified && slot.certified.find(({ optionId }) => optionId === certified.optionId);
+    if (atelier) return <div className={atelierStyles.gemGrid} role="group" aria-label={`Gemstones for position ${slot.slotNumber}`}>
+      {!slot.required && <GemstoneOptionCard label="Without gemstones" artwork={<StoneSwatchArtwork name="No gemstone" />}
+        selected={!selectedAtPosition} onSelect={() => onRemove(slot.slotNumber)} />}
+      {slot.standard.map((option) => <GemstoneOptionCard key={option.optionId} label={option.name}
+        artwork={<StoneSwatchArtwork name={option.name} shape={option.shape} color={option.color} />}
+        selected={standard?.optionId === option.optionId} disabled={option.inStock === false}
+        onSelect={() => onStandard(option)} />)}
+      {certified && <GemstoneOptionCard label={certifiedChoice?.name ?? "Certified gemstone"}
+        artwork={<StoneSwatchArtwork name={certifiedChoice?.name ?? "Certified gemstone"} shape={certifiedChoice?.shape} color={certifiedChoice?.color} />}
+        selected onSelect={() => onCategory("certified")} />}
+    </div>;
     return <div className={productStyles.gemSwatches} role="radiogroup" aria-required={slot.required || undefined}
       aria-label={multiple ? `Gemstones for Position ${slot.slotNumber}` : "Gemstone options"}>
       {!slot.required && <StoneSwatch group={group} name="No gemstone" selected={!selectedAtPosition} onSelect={() => onRemove(slot.slotNumber)} />}

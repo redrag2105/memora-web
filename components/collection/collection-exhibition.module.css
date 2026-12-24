@@ -360,8 +360,9 @@
 .headingReserve { height: 58px; width: 72%; background: #142b4010; }
 .portrait { position: relative; min-width: 0; min-height: 100%; }
 .portrait :is(.stage, .blankStage) { height: 100%; max-width: 510px; margin-inline: auto; }
-.portrait .plinth { inset-inline: 13%; bottom: 24px; }
-.portrait [data-render] > .objectArrival { bottom: calc(24px + var(--plinth-height) - 21px); height: min(67%, 232px); }
+.portrait .stage[data-render] > .objectArrival { inset: 6% 5%; height: auto; }
+.portrait .stage[data-podium] > .objectArrival { inset: 0; }
+.portrait .stage > .objectArrival img { object-position: center; }
 
 .pieces { margin-top: 40px; scroll-margin-top: 88px; }
 .pieces:focus { outline: none; }
@@ -477,8 +478,6 @@
   .salonCopy p { margin-top: 7px; font-size: 15px; }
   .salonCopy .action { margin-top: 3px; }
   .portrait :is(.stage, .blankStage) { height: clamp(177px, 53vw, 256px); }
-  .portrait .plinth { --plinth-height: 62px; bottom: 13px; }
-  .portrait [data-render] > .objectArrival { bottom: 59px; height: min(70%, 162px); }
   .pieces { margin-top: 28px; }
   .designGrid,
   .designGrid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 13px; }

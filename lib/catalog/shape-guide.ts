@@ -56,11 +56,13 @@ export function reviewPresetShapeDirection(value: string) {
     /\b(?:turn|convert|transform)\b.{0,45}\b(?:into|to)\b/.test(text);
   const stone = /\b(?:diamonds?|gemstones?|stones?|rub(?:y|ies)|sapphires?|emeralds?|moissanites?|pearls?|kim cuong|da quy|gan da|kham da)\b/.test(text);
   const engraving = /\b(?:fingerprint|sound\s?wave|engrav\w*|inscri\w*|van tay|song am|khac chu)\b/.test(text);
-  const configuration = stone || engraving || !isSafeShapeDirection(value);
+  const material = /\b(?:gold|silver|platinum|alloy|material|vang|bac|bach kim|chat lieu)\b/.test(text);
+  const size = /\b(?:ring size|size\s*\d+|resize|diameter|circumference|kich co|co nhan|duong kinh|chu vi)\b/.test(text);
+  const configuration = stone || engraving || material || size || !isSafeShapeDirection(value);
   const direction = outsidePreset ? [] : value.split(/[,;.!?\n]|\s+(?:and|va|và)\s+/i).map((part) => part.trim())
     .filter((part) => isSafeShapeDirection(part) &&
       /\b(?:silhouette|outline|contour|edges?|slim(?:mer)?|wider|narrower|soften|rounded|taper\w*|profile|duong vien|bo tron|thon gon)\b/.test(fold(part)));
-  return { outsidePreset, stone, engraving, configuration, direction };
+  return { outsidePreset, stone, engraving, material, size, configuration, direction };
 }
 
 function explicitContours(notes: string) {

@@ -10,12 +10,13 @@ export function ExhibitImage({ portrait, sizes, priority, cabinet }: {
 }) {
   const [failed, setFailed] = useState<string[]>([]);
   const render = portrait.kind === "render";
-  const src = [cabinet ? portrait.cabinetSrc : undefined, portrait.src]
+  const podiumSrc = cabinet ? portrait.cabinetSrc : portrait.salonSrc;
+  const src = [podiumSrc, portrait.src]
     .find((candidate) => candidate && !failed.includes(candidate));
   if (!src) return <div className={styles.blankStage} aria-hidden="true" />;
-  const hasPodium = src === portrait.cabinetSrc;
+  const hasPodium = src === podiumSrc;
   return <div className={styles.stage} data-render={render ? "" : undefined} data-podium={hasPodium ? "" : undefined}>
-    {render && !hasPodium && <div className={styles.plinth} aria-hidden="true" />}
+    {cabinet && render && !hasPodium && <div className={styles.plinth} aria-hidden="true" />}
     <div className={styles.objectArrival} data-exhibit-arrival>
       <div className={styles.object}>
         <LocalImage src={src} alt={portrait.alt} fill sizes={sizes}

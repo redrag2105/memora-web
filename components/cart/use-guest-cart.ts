@@ -9,11 +9,11 @@ import { readStudioCheckout, studioCartSettled, waitForStudioCart } from "@/comp
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   abandonGuestCart, changeGuestCartItem, duplicateGuestCartItem, GuestCartRequestError,
-  loadGuestCart, loadGuestCartDraft, reviewGuestCart,
+  guestCartSession, loadGuestCart, loadGuestCartDraft, reviewGuestCart,
 } from "@/lib/catalog/guest-cart-client";
 import { canEditPlainGuestDraft, isSameGuestCartItem, type GuestCart as Cart, type GuestCartItem } from "@/lib/catalog/guest-cart";
-import { peekCartRead, rememberGuestCartRead, watchStudioCart } from "@/lib/catalog/studio-picker-cart";
-import { cartPickerInvalidated } from "@/lib/catalog/guest-cart-concurrency";
+import { cartMutationScope, confirmCartIds, notifyCartChanged, peekCartRead, readStudioCart, rememberGuestCartRead, watchStudioCart } from "@/lib/catalog/studio-picker-cart";
+import { useCartSnapshot } from "@/components/ui/use-cart-badge";
 import { customerToast as toast } from "@/lib/ui/customer-toast";
 import {
   ensureGuestSession, getGuestSessionChannel, GuestSessionError, guestSessionChanged, restartGuestSession,
@@ -66,6 +66,7 @@ function cartError(error: unknown): State {
 }
 
 export function useGuestCart(preserveOnRefresh = false) {
+  const sharedCart = useCartSnapshot();
   const active = useRef<AbortController | null>(null);
   const editorRequest = useRef<AbortController | null>(null);
   const [state, setState] = useState<State>(() => {
@@ -82,6 +83,15 @@ export function useGuestCart(preserveOnRefresh = false) {
   const [refreshing, setRefreshing] = useState(state.phase === "ready");
   const [refreshFailed, setRefreshFailed] = useState(false);
   useEffect(() => { lastCart.current = state.phase === "ready" ? state.cart : undefined; }, [state]);
+  useEffect(() => {
+    const value = sharedCart.value;
+    if (!preserveOnRefresh || sharedCart.status !== "ready" || !value || value.scope !== "guest" ||
+      active.current || editorRequest.current || sizeEditor || state.phase !== "ready" || state.cart === value.cart ||
+      value.owner !== guestCartSession(state.cart)?.owner) return;
+    setState({ phase: "ready", cart: value.cart });
+    setSelected((previous) => retainCartSelection(previous, value.cart.items));
+    setReview(null);
+  }, [preserveOnRefresh, sharedCart, state, pending, refreshing, sizeEditor]);
 
   const closeSize = useCallback(() => {
     editorRequest.current?.abort();
@@ -109,10 +119,13 @@ export function useGuestCart(preserveOnRefresh = false) {
     setRefreshFailed(false);
     try {
       await waitForStudioCart();
-      if (session === "ensure") await ensureGuestSession(controller.signal);
+      const owner = session === "ensure" ? await ensureGuestSession(controller.signal) : guestCartSession(prior)?.owner;
       if (session === "restart") await restartGuestSession(controller.signal);
       const cartRevision = watchStudioCart();
-      const cart = await loadGuestCart(controller.signal);
+      const cached = peekCartRead();
+      const shared = preserveOnRefresh && !savedDraftId && session !== "restart" &&
+        cached?.scope === "guest" && cached.owner === owner ? await readStudioCart(Boolean(prior)).catch(() => undefined) : undefined;
+      const cart = shared?.scope === "guest" && shared.owner === owner ? shared.cart : await loadGuestCart(controller.signal);
       if (active.current === controller) {
         rememberGuestCartRead(cart, cartRevision);
         setState({ phase: "ready", cart });
@@ -133,7 +146,6 @@ export function useGuestCart(preserveOnRefresh = false) {
         else setSelected([]);
         if (savedDraftId && cart.items.some(({ draftId }) => draftId === savedDraftId)) {
           toast.success("A copy of the shared design was added to your cart.", { id: `cart-import:${savedDraftId}` });
-          window.dispatchEvent(new Event(cartPickerInvalidated));
         }
       }
     } catch (error) {
@@ -183,25 +195,32 @@ export function useGuestCart(preserveOnRefresh = false) {
     setPending(action.kind);
     let confirmed = false;
     try {
+      const actor = cartMutationScope("guest", guestCartSession(state.cart)?.owner);
       if (action.kind === "abandon") await abandonGuestCart(action.cartId, controller.signal);
-      else if (action.kind === "duplicate") await duplicateGuestCartItem(state.cart.id, action.item, controller.signal);
+      else if (action.kind === "duplicate") {
+        const copy = await duplicateGuestCartItem(state.cart.id, action.item, controller.signal);
+        confirmCartIds(actor, { add: [copy.draftId] });
+      }
       else await changeGuestCartItem(action.item, controller.signal, action.size);
       confirmed = true;
+      if (action.kind !== "duplicate") confirmCartIds(actor, { remove: action.kind === "abandon" ? state.cart.items.map(({ draftId }) => draftId) : [] });
+      const revision = watchStudioCart();
       const cart = await loadGuestCart(controller.signal);
       if (active.current !== controller) return false;
       if (action.kind === "abandon" && cart.id === action.cartId) {
         throw new Error("The closed guest cart was returned as active.");
       }
       setState({ phase: "ready", cart });
+      rememberGuestCartRead(cart, revision);
       closeSize();
       setReview(null);
       setSelected((previous) => retainCartSelection(previous, cart.items));
       if (action.kind === "abandon") setFeedback({ text: changeSuccess.abandon, focus: true });
       else toast.success(changeSuccess[action.kind]);
-      window.dispatchEvent(new Event(cartPickerInvalidated));
       return true;
     } catch (error) {
       if (active.current !== controller || controller.signal.aborted) return false;
+      notifyCartChanged();
       if (!confirmed && error instanceof GuestCartRequestError && ["invalid-selection", "rate-limit"].includes(error.code)) {
         setFeedback({ error: true, text: error.message });
       } else {
@@ -233,6 +252,7 @@ export function useGuestCart(preserveOnRefresh = false) {
     setReview(null);
     let expiry: GuestCartRequestError | undefined;
     try {
+      const actor = cartMutationScope("guest", guestCartSession(initial)?.owner);
       const result = await removeCartSelection({
         ids, initial: state.cart, signal, view: (cart) => cart, canRemove: () => true,
         read: loadGuestCart,
@@ -253,13 +273,14 @@ export function useGuestCart(preserveOnRefresh = false) {
       });
       signal.throwIfAborted();
       setState({ phase: "ready", cart: result.cart });
-      window.dispatchEvent(new Event(cartPickerInvalidated));
+      confirmCartIds(actor, { remove: ids.filter((id) => !result.cart.items.some(({ draftId }) => draftId === id)) });
       setSelected((previous) => retainCartSelection(previous, result.cart.items));
       setFeedback({ text: cartRemovalMessage(result.removed, result.failed) + (result.refreshRequired ? " Refresh your cart before trying again." : ""),
         error: result.refreshRequired, focus: true });
       return !result.failed && !result.refreshRequired;
     } catch (error) {
       if (signal.aborted) return false;
+      notifyCartChanged();
       if (expiry) {
         setSelected([]);
         setState(cartError(expiry));

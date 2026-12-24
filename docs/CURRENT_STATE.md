@@ -1,5 +1,37 @@
 # Memora web handoff
 
+## Preset Studio · Shared atelier settings
+
+Preset Studio uses the same ruler and desktop grid widths as Design New, the same metal cards and size ruler, and the shared gemstone cards and Signature Atelier editors. The shared primitives retain their original defaults for Design New. Preset filters materials, sizes and gemstones to its published catalog and keeps its fixed gemstone settings. The only prompt entry is Shape, with the catalog block and references preserved.
+
+Text and font can be saved in the signed-in device draft as an atelier request. It requires quotation and never reaches catalog checkout as a purchased service. Preset-origin shape generation, arbitrary placements, combined production engraving and formal quotations remain capability-gated. Static source review only.
+
+## CB-R1 · Shared shopping bag state
+
+The existing Studio cart cache now provides the shared reactive snapshot for the storefront badge, Studio badge and bag counts on Cart. It keeps draft IDs and cart details in memory, coalesces reads, preserves confirmed counts during revalidation, and rejects reads invalidated by a newer write or session change. The browser verifies account identity through the existing account session client. The guest BFF returns an opaque scope derived from its verified HttpOnly session. Cart details and scope are never broadcast or persisted. A full reload re-reads the active identity and cart. A confirmed receipt received before the first full snapshot triggers reconciliation without presenting that one receipt as the entire bag.
+
+Add, duplicate, removal, editing, Design Code import, guest claim and order placement notify the shared cache. Confirmed IDs update a known bag immediately. A claim publishes the returned account cart, while remaining guest lines stay in the existing transfer surface. Checkout removes only the selected drafts bound to a verified order receipt and then re-reads the cart. The 24-draft request bound and the Gateway multi-ring capability switch remain.
+
+## SP-R2–SP-R8 · Signature Atelier workspace and capability boundaries
+
+Design Chapters V2 keeps the Pavilion, stage and shared ruler. The workbench owns the action footer and catalog estimate. The floating canvas price card and separate Design Overview were removed. Material and Size share the existing catalog swatches, size wheel, size guide and validators. Studio no longer fetches engraving fee previews on unrelated chapters.
+
+Shape opens with the original reference and an optional local refinement request. The shared composer keeps the preset references pinned and directs material, sizing, gemstone and engraving requests to their chapter. Shape editing and placement use only the 3D view and restore compatible fitting modes afterward. The fixed-setting gemstone editor keeps its staged changes until Apply or Cancel. Changing chapters with a pending placement requires an explicit discard decision. An incompatible gemstone whose setting no longer exists can be removed after confirmation.
+
+Personalization uses the existing Signature Atelier, demo Text tooling, verified FP/SW Memory eligibility and Keepsake editor. Eligible guests can sign in from the chapter while carrying their catalog selections. Review uses committed choices and the shared price display. It separates catalog checkout from quotation-required briefs and acknowledges successful bag adds with a toast. The original preset model and full review are available in the same workspace.
+
+Preset-origin generation, verified supplemental regions and arbitrary engraving surfaces are still gated. SoundWave may be previewed locally now or supplied through the existing post-deposit flow. Production text/multi-service engraving, authoritative pre-deposit source transfer and formal quote submission need backend contracts. No unsupported variation, geometry, upload or quotation is shown as successful. The approved Design Chapters HTML was unavailable for source comparison. Verification was limited to source inspection and Git whitespace checks at the owner's request.
+
+## SP-R1 · Design Chapters V2
+
+Preset Studio opens on Shape from the general Product Detail entry. Specific catalog and refinement links open the relevant chapter. Shape, Material, Gemstones, Ring Size, Personalization and Review are independently accessible. Material and size reuse the published catalog controls. The editor keeps existing selections when the variant changes and flags conflicts through the existing validators. Review links back to the affected chapter. A staged gemstone edit must be applied or canceled before changing chapters.
+
+Standard Preset Studio is available to guests. Private refinement and purchasing a ring with Fingerprint or SoundWave retain the account requirement. Valid catalog choices continue through the existing estimate, bag and checkout APIs. New workspaces start with one ring. Previously saved two-ring workspaces still recover, and existing Studio checkout handoff limits remain scoped to that legacy transport. Customers can configure rings separately and combine them in the bag.
+
+Equivalent drafts resume automatically. For conflicting drafts, the Concept C dialog compares the current selections with the saved design before Review becomes available. A draft from another selection is retained. If both versions use the same device slot, choosing the current selections explicitly replaces that unfinished draft after a successful local write. Existing bag items and unresolved write safeguards are retained.
+
+Live shape generation for a Preset remains gated by an immutable source/artifact contract. The Shape chapter keeps the approved blank and references and can save a direction locally. Supplemental geometry, advanced engraving placement and combined production services, device Memory transfer and formal quotation submission retain their existing capability gates. Only static source inspection was performed for SP-R1.
+
 ## SP8 · Signature Atelier source consolidation
 
 Preset Studio keeps the independent Design Chapters. The unused Configure/Customize tab renderer and its dangling panel labels were removed. Each panel is now named by its own heading. The saved workspace mode and the separate cart-edit navigation are retained for draft compatibility. Chapter controls preserve desktop keyboard focus and support wrapping and 44px touch targets on mobile.
@@ -662,6 +694,7 @@ The sibling `mainflows/LATEST` was unavailable in this checkout. The reconciliat
 
 - Aurelia, Nocturne and Roseraie use the supplied round ceramic podium in the Cabinet and their lead chapter images. The offline renderer seats each verified ring at the GLB's RingAnchor and outputs WebP artwork for the existing Collections layout.
 - The source is in `scripts/quality/assets/ring-podium.glb`. Regenerate the six Collections images with `node --experimental-strip-types scripts/quality/render-showroom-assets.mjs public/showcase/cabinet --collection-podium`.
+- The Collection Detail heroes use transparent renders of that same podium in warm cream for Aurelia, cool blue-gray for Nocturne and muted rose for Roseraie. Regenerate them with `node --experimental-strip-types scripts/quality/render-showroom-assets.mjs public/showcase/cabinet --collection-salon`. The hero selects the artwork only after the existing catalog checks. If the artwork fails to load, the ring image remains available without a CSS podium. Lavender remains an editorial chapter without a published hero ring.
 
 ## Memory Lens · One Continuous Story · 2026-12-16
 

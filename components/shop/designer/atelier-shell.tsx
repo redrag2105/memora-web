@@ -2,15 +2,16 @@
 
 import Image from "next/image";
 import { useId, useRef, type ReactNode, type Ref } from "react";
-import { ArrowLeft, CircleAlert, CircleCheck, Ellipsis, Plus, Save, ShoppingBag } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck, Ellipsis, Plus, Save } from "lucide-react";
+import { ShoppingBagBadge } from "@/components/ui/shopping-bag-badge";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
-import { ActionMedallion } from "@/components/ui/action-medallion";
 import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import ivory from "./ivory-atelier.module.css";
+import pavilion from "./ivory-creation.module.css";
 import { cn } from "@/lib/utils";
 import styles from "./atelier-context.module.css";
 import workspace from "./editorial/studio-workspace.module.css";
@@ -23,13 +24,13 @@ const control = "inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm
 export const previewFrame = `relative isolate min-w-0 overflow-hidden rounded-2xl ${ivory.exhibition}`;
 
 const draftLabels: Partial<Record<StudioDraftState, string>> = {
-  unsaved: "Unsaved changes", saving: "Saving…", failed: "Draft save failed",
+  saving: "Saving…", failed: "Draft save failed",
 };
 
 export type AtelierHeaderActions = { status?: string; draftState?: StudioDraftState; onSave?: () => void; onNew?: () => void; busy?: boolean; saveDisabled?: boolean };
 
-export function AtelierHeader({ back, cart, cartRef, count = 0, status, draftState, onSave, onNew, busy, saveDisabled }: {
-  back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; count?: number;
+export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave, onNew, busy, saveDisabled }: {
+  back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>;
 } & AtelierHeaderActions) {
   const statusId = useId();
   const statusText = status ?? (draftState && draftLabels[draftState]);
@@ -58,10 +59,8 @@ export function AtelierHeader({ back, cart, cartRef, count = 0, status, draftSta
         onClick={onSave} className="min-w-11 border-white/35 px-2.5 disabled:opacity-55">
         <SaveIcon size={15} className="md:hidden" aria-hidden /><span className="hidden whitespace-nowrap md:inline">Save draft</span>
       </Button>}
-      {cart && <Link href={cart} ref={cartRef} aria-label={count ? `Cart, ${count} selected rings` : "Open cart"}
-        className={cn(control, "justify-self-end")}>
-        <ShoppingBag size={18} aria-hidden />
-        {count > 0 && <span aria-hidden className="grid min-w-5 place-items-center rounded-full bg-(--luminous-solid-gold) px-1 text-xs font-bold text-(--luminous-ocean)">{count}</span>}
+      {cart && <Link href={cart} ref={cartRef} className={cn(control, "relative justify-self-end")}>
+        <ShoppingBagBadge />
       </Link>}
       {onNew && <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -79,10 +78,10 @@ export function AtelierHeader({ back, cart, cartRef, count = 0, status, draftSta
 type Ring = { id: string; name: string; status: string; saved: boolean };
 export type AtelierMode = "configure" | "customize";
 
-export function AtelierContext({ name, collection, source, status, tools, rings = [], activeId, disabled, onSwitch, onAdd, onRemove }: {
+export function AtelierContext({ name, collection, source, status, tools, rings = [], activeId, disabled, onSwitch, onRemove }: {
   name: string; collection?: string; source?: string; status?: string; rings?: Ring[]; activeId?: string;
   tools?: ReactNode;
-  disabled?: boolean; onSwitch?: (id: string) => void; onAdd?: () => void; onRemove?: (id: string) => void;
+  disabled?: boolean; onSwitch?: (id: string) => void; onRemove?: (id: string) => void;
 }) {
   const [title, ...edition] = name.split(/\s+[-–—]\s+/);
   const removing = useRef(false);
@@ -95,14 +94,11 @@ export function AtelierContext({ name, collection, source, status, tools, rings 
       {status && <p aria-hidden className="mt-1 text-xs text-(--luminous-muted) xl:hidden">{status}</p>}
     </div>
     {tools && <div className={cn(styles.tools, "w-fit min-w-0")}>{tools}</div>}
-    {(rings.length > 1 || onAdd) && <div role="group" aria-label="Rings in Studio" className={cn(styles.rings, "flex min-w-0 flex-wrap items-center gap-1")}>
+    {rings.length > 1 && <div role="group" aria-label="Rings in Studio" className={cn(styles.rings, "flex min-w-0 flex-wrap items-center gap-1")}>
       {rings.length > 1 && rings.map((ring, index) => <Button key={ring.id} type="button" variant="customer-secondary" size="customer"
         disabled={disabled} aria-pressed={ring.id === activeId} aria-label={`Ring ${index + 1}, ${ring.name}, ${ring.status}`}
         className="max-w-full gap-1.5 px-3 aria-pressed:border-(--luminous-ocean) aria-pressed:bg-(--luminous-glacier)"
         onClick={() => onSwitch?.(ring.id)}>{ring.saved && <CircleCheck size={14} aria-hidden />} Ring {index + 1}</Button>)}
-      {onAdd && <Button type="button" variant="sculptural-utility" size="customer" disabled={disabled} onClick={onAdd} className="gap-2 px-1 pr-3" data-atelier-add-ring="">
-        <ActionMedallion icon={Plus} tone="soft" className="size-8" /> Add second ring
-      </Button>}
       {onRemove && <DropdownMenu>
         <DropdownMenuTrigger asChild><Button type="button" variant="customer-icon" size="customer-icon" disabled={disabled}
           aria-label="Manage rings"><Ellipsis size={18} aria-hidden /></Button></DropdownMenuTrigger>
@@ -139,18 +135,18 @@ export function AtelierPanel({ title, headingId = "studio-step-title", children,
   </section>;
 }
 
-export function AtelierShell({ back, cart, cartRef, count, header, context, stage, ruler, children, overlays, loading, origin, designStep, chapters }: {
-  back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; count?: number; header?: AtelierHeaderActions;
+export function AtelierShell({ back, cart, cartRef, header, context, stage, ruler, children, overlays, loading, origin, designStep, chapters }: {
+  back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; header?: AtelierHeaderActions;
   context: ReactNode; stage: ReactNode; ruler: ReactNode; children: ReactNode; overlays?: ReactNode; loading?: boolean;
   origin?: "PRESET_REFINEMENT" | "CREATE_FROM_SCRATCH";
   designStep?: string;
   chapters?: boolean;
 }) {
   return <main data-luminous-atelier="" data-design-origin={origin} data-design-step={designStep} data-catalog-loading={loading ? "studio" : undefined}
-    className={cn(shell, "flex flex-col [&>header]:shrink-0", workspace.viewport, workspace.scene)}>
-    <AtelierHeader back={back} cart={cart} cartRef={cartRef} count={count} {...header} />
+    className={cn(shell, "flex flex-col [&>header]:shrink-0", workspace.viewport, workspace.scene, chapters && pavilion.root)}>
+    <AtelierHeader back={back} cart={cart} cartRef={cartRef} {...header} />
     <div className={workspace.architecture} data-design-chapters={chapters || undefined}>
-    <div className={workspace.frame} data-studio-layout="preset">
+    <div className={cn(workspace.frame, chapters && pavilion.journey)} data-studio-layout="preset">
       {ruler}
       <div className={workspace.stageColumn}>{context}{stage}</div>
       {children}

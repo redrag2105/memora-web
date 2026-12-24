@@ -15,9 +15,9 @@ type SizeVariant = Pick<PresetVariant, "minSize" | "maxSize" | "standardSize">;
 const cell = 54;
 const settleMs = 130;
 
-export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee, onChoose, onEdit = () => {}, onOutsideRange, studio, confirmSize }: {
+export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee, onChoose, onEdit = () => {}, studio, confirmSize }: {
   id: string; value: string; variants: SizeVariant[]; variant: SizeVariant; issue?: string;
-  resizeFee?: number; onChoose: (value: string) => void; onEdit?: (editing: boolean) => void; onOutsideRange?: (size: string) => void;
+  resizeFee?: number; onChoose: (value: string) => void; onEdit?: (editing: boolean) => void;
   studio?: { active: boolean; confirmSize: boolean };
   confirmSize?: boolean;
 }) {
@@ -209,11 +209,6 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
       <button type="button" className={styles.wheelStep} disabled={editing || next >= options.length}
         aria-label="Increase size" onClick={() => commit(next)}><Plus size={17} aria-hidden /></button>
     </div>
-    {invalid && draft !== undefined && onOutsideRange && studioSizeNumber(draft) > 0 && <button type="button"
-      className="min-h-11 text-xs font-semibold underline underline-offset-4" onPointerDown={(event) => event.preventDefault()} onClick={() => {
-        onOutsideRange(String(studioSizeNumber(draft)));
-        finishEditing(false);
-      }}>{studio ? `Use size ${draft} in a custom design` : "Discuss custom sizing in Studio"}</button>}
     {(message || valid) && <div className={styles.measurements}>
       {message ? <p className={styles.fieldError} role="status" id={issueId}><CircleAlert size={14} aria-hidden />{message}</p>
         : metrics ? <dl className={styles.wheelMetrics}>
@@ -226,7 +221,7 @@ export function PresetSizeWheel({ id, value, variants, variant, issue, resizeFee
         {variant.minSize === variant.maxSize ? `Standard size ${variant.standardSize}` : `Sizes ${variant.minSize}–${variant.maxSize} for this blank`}
         {valid && resizeFee !== undefined && <span>{resizeFee ? ` · Resize +${formatVND(resizeFee)}` : ""}</span>}
       </p>
-      {(onOutsideRange || variants.some(({ minSize, maxSize }) => minSize !== maxSize)) && (editing
+      {variants.some(({ minSize, maxSize }) => minSize !== maxSize) && (editing
         ? <button type="button" className={styles.sizeGuide} onPointerDown={(event) => event.preventDefault()}
           onClick={() => finishEditing(false, true)}>Cancel</button>
         : <button type="button" ref={editControl} className={styles.sizeGuide}

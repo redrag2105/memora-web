@@ -10,10 +10,11 @@ import { readPublishedCollectionPieceMaterial, readPublishedCollectionPieces } f
 
 const output = resolve(process.argv[2] ?? "public/showcase/gallery");
 const collectionPodium = process.argv.includes("--collection-podium");
-const podiumBytes = collectionPodium ? await readFile(new URL("./assets/ring-podium.glb", import.meta.url)) : undefined;
+const collectionSalon = process.argv.includes("--collection-salon");
+const podiumBytes = collectionPodium || collectionSalon ? await readFile(new URL("./assets/ring-podium.glb", import.meta.url)) : undefined;
 await mkdir(output, { recursive: true });
 const journeyOnly = process.argv.includes("--journey");
-const studies = !collectionPodium && process.argv[4] && process.argv[4] !== "--journey" && resolve(process.argv[4]);
+const studies = !podiumBytes && process.argv[4] && process.argv[4] !== "--journey" && resolve(process.argv[4]);
 if (studies) await mkdir(studies, { recursive: true });
 const pending = new Map();
 function read(path) {
@@ -67,7 +68,7 @@ try {
         const loader = new GLTFLoader();
         const [{ scene }, podium] = await Promise.all([
           loader.loadAsync("/ring.glb"),
-          ${collectionPodium ? 'loader.loadAsync("/podium.glb").then(({ scene }) => scene)' : 'null'},
+          ${podiumBytes ? 'loader.loadAsync("/podium.glb").then(({ scene }) => scene)' : 'null'},
         ]);
         const ring = new T.Group();
         ring.add(scene);
@@ -85,7 +86,8 @@ try {
     await page.waitForFunction(() => window.showroomStage);
     const journey = { name: "journey", width: 1440, height: 800 };
     const overview = { name: "overview", width: piece.slug === "aurelia" ? 1440 : 1350, height: piece.slug === "aurelia" ? 1134 : 600 };
-    const views = collectionPodium ? [{ name: "cabinet", width: 900, height: 870 }, overview] : journeyOnly ? [journey] : [
+    const views = collectionSalon ? [{ name: "salon", width: 1050, height: 840 }]
+      : collectionPodium ? [{ name: "cabinet", width: 900, height: 870 }, overview] : journeyOnly ? [journey] : [
       overview,
       { name: "mobile", width: 850, height: piece.slug === "aurelia" ? 1063 : 680 },
       { name: "detail", width: 1024, height: piece.slug === "aurelia" ? 960 : 670 },
@@ -94,11 +96,11 @@ try {
     const files = [];
     for (const view of views) {
       const result = await page.evaluate(async (view) => window.renderShowroom(window.showroomStage, view), view);
-      const suffix = collectionPodium
+      const suffix = collectionSalon ? "salon" : collectionPodium
         ? (view.name === "cabinet" ? "podium" : "podium-exhibition")
         : { overview: "exhibition", mobile: "exhibition-mobile", detail: "detail", journey: "view" }[view.name];
       const file = piece.slug + "-" + suffix + ".webp";
-      const image = await page.locator("canvas").screenshot({ omitBackground: view.name === "cabinet" });
+      const image = await page.locator("canvas").screenshot({ omitBackground: view.name === "cabinet" || view.name === "salon" });
       const info = await sharp(image).webp({ quality: view.name === "detail" ? 82 : 84, effort: 5 }).toFile(join(output, file));
       files.push({ file, width: info.width, height: info.height, bytes: info.size, ...result });
       console.log(file, info.width, info.height, info.size);
@@ -128,10 +130,12 @@ function render({ T, ring, scene, podium, RoomEnvironment, piece }, view) {
     roseraie: { wall: 0xd8b5a6, floor: 0xb68679, block: 0xdbb8a9, side: 0x98665d, key: 0xffe6d8, metal: 0xe5aa94, roughness: .19, angle: [.70, -.43, .23], camera: [2.74, 2.0, 6.9], target: [0, 1.50, 0], span: 3.18 },
   };
   const look = looks[piece.slug];
-  const cabinet = view.name === "cabinet";
+  const salonColors = { aurelia: 0xe0ccb2, nocturne: 0x9fb4c3, roseraie: 0xdcb5a7 };
+  const salon = view.name === "salon";
+  const cutout = view.name === "cabinet" || salon;
   const previous = document.querySelector("canvas");
   previous?.remove();
-  const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: cabinet });
+  const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: cutout });
   renderer.setSize(view.width, view.height);
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.00;
@@ -139,7 +143,7 @@ function render({ T, ring, scene, podium, RoomEnvironment, piece }, view) {
   renderer.shadowMap.type = T.PCFShadowMap;
   document.body.append(renderer.domElement);
   const stage = new T.Scene();
-  if (!cabinet) stage.background = new T.Color(look.wall);
+  if (!cutout) stage.background = new T.Color(look.wall);
   const pmrem = new T.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
   const soft = view.lighting === "soft";
@@ -190,6 +194,7 @@ function render({ T, ring, scene, podium, RoomEnvironment, piece }, view) {
     podium.traverse((node) => {
       if (!node.isMesh) return;
       node.castShadow = node.receiveShadow = true;
+      if (salon) for (const material of [node.material].flat()) material.color?.set(salonColors[piece.slug]);
     });
     stage.add(podium);
     const anchor = podium.getObjectByName("RingAnchor");
@@ -242,7 +247,7 @@ function render({ T, ring, scene, podium, RoomEnvironment, piece }, view) {
     stage.add(mesh);
     return mesh;
   };
-  if (cabinet) {
+  if (cutout) {
     const floor = new T.Mesh(new T.PlaneGeometry(4.3, 3.8), new T.MeshBasicMaterial({
       map: contactTexture, opacity: .85, transparent: true, depthWrite: false,
     }));
@@ -281,10 +286,11 @@ function render({ T, ring, scene, podium, RoomEnvironment, piece }, view) {
   stage.add(rim);
   const aspect = view.width / view.height;
   const framing = podium ? .24 : view.name === "journey" ? .26 : view.name === "mobile" ? .13 : 0;
-  const span = view.name === "detail" ? Math.max(1.92, 2.35 / aspect) : Math.max(look.span + framing, (cabinet ? 3.95 : 3.42) / aspect);
+  const span = salon ? 4.1 : view.name === "detail" ? Math.max(1.92, 2.35 / aspect)
+    : Math.max(look.span + framing, (cutout ? 3.95 : 3.42) / aspect);
   const camera = new T.OrthographicCamera(-span * aspect / 2, span * aspect / 2, span / 2, -span / 2, .1, 70);
   const target = new T.Vector3(...(view.name === "detail" ? [.27, 1.92, 0] : look.target));
-  if (cabinet) target.set(0, 1.43, 0);
+  if (cutout) target.set(0, 1.43, 0);
   else if (podium) target.y -= .14;
   if (view.name === "journey") target.y += .16;
   camera.position.set(...look.camera).add(target);

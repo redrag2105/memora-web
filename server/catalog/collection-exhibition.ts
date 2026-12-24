@@ -13,6 +13,7 @@ export type ExhibitionPortrait = {
   ringId: string;
   kind: "render" | "photo";
   cabinetSrc?: string;
+  salonSrc?: string;
 };
 
 async function readRender(id: string, ring: PublicRingTemplate, candidate: {
@@ -39,7 +40,11 @@ export const loadCollectionExhibition = cache(async (id: string) => {
     const portrait = await readRender(id, curated, campaign);
     if (portrait) return {
       collection,
-      portrait: { ...portrait, cabinetSrc: `/showcase/cabinet/${campaign.slug}-podium.webp` },
+      portrait: {
+        ...portrait,
+        cabinetSrc: `/showcase/cabinet/${campaign.slug}-podium.webp`,
+        salonSrc: `/showcase/cabinet/${campaign.slug}-salon.webp`,
+      },
     };
   }
 

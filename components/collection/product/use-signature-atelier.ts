@@ -9,6 +9,7 @@ export type SignatureAtelierEntry = {
   choice: DemoChoice;
   style?: string;
   demo?: SignatureDemo;
+  textForReview?: boolean;
   getEntry?: (service: DemoChoice["service"]) => SignatureAtelierEntry | undefined;
   commit: (choice: DemoChoice, style?: string) => void;
 };

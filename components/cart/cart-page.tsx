@@ -28,6 +28,7 @@ import { largeCartEditReturnHref, orderCheckoutCapabilityIssue, orderSelectionLi
 import { rememberLargeCartEditSelection } from "@/lib/catalog/cart-edit-selection";
 import { selectedCartBillItems } from "./cart-bill-items";
 import { GuestCartTransfer } from "./guest-cart-transfer";
+import { useCartSnapshot } from "@/components/ui/use-cart-badge";
 
 const cartButton = buttonVariants({ variant: "customer-secondary", size: "customer" });
 const editButton = buttonVariants({ variant: "customer-secondary", size: "customer", className: "rounded-lg bg-transparent px-3" });
@@ -41,11 +42,14 @@ function ringServices(personalization?: string, memory?: boolean, care?: string)
 }
 
 export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boolean; multiRingEnabled: boolean }) {
+  const bag = useCartSnapshot();
   // Studio can warm the client Cart cache before this route hydrates.
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected,
     toggleSelection, selectAll, clearSelection, removeRings, previewPrice } = useAccountCart();
   const items = state.phase === "ready" ? state.account.cart.items : [];
+  const bagCount = state.phase === "ready" && bag.value?.scope === "account" && bag.value.cart.cart.id === state.account.cart.id
+    ? bag.ids?.length : undefined;
   const { prices, pending: priceRequests } = useCartPrices(items.filter(({ reviewKey }) => reviewKey).map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -72,7 +76,7 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
   return (
     <CartLayout
       headingRef={headingRef}
-      count={state.phase === "ready" ? items.length : undefined}
+      count={bagCount}
       busy={cartLocked}
       toolbar={state.phase === "ready" && items.length > 0 &&
         <CartSelection scope="account" selected={selected} selectable={selectable.length > 0 || selected.length > 0} checked={checked}
@@ -145,7 +149,7 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
         </>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && <>
-        <CartSummary selected={selected} items={billItems} total={selectedTotal} preview={phonePreview} blocker={blocker} disabled={Boolean(estimateBlocked)} bagCount={items.length}
+        <CartSummary selected={selected} items={billItems} total={selectedTotal} preview={phonePreview} blocker={blocker} disabled={Boolean(estimateBlocked)} bagCount={bagCount}
           savedEstimate={selected.some((id) => prices[id]?.unavailable)}
           checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}
@@ -157,11 +161,14 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
 function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
   canSignIn?: boolean; phonePreview: boolean; multiRingEnabled: boolean;
 }) {
+  const bag = useCartSnapshot();
   const {
     state, pending, feedback, selected, sizeEditor, load, refreshing, refreshFailed, change, openSize, closeSize, saveSize,
     previewPrice, toggleSelection, selectAll, clearSelection, removeRings,
   } = useGuestCart(true);
   const items = state.phase === "ready" ? state.cart.items : [];
+  const bagCount = state.phase === "ready" && bag.value?.scope === "guest" && bag.value.cart.id === state.cart.id
+    ? bag.ids?.length : undefined;
   const expiresAt = state.phase === "ready" ? state.cart.expiresAt : undefined;
   const { prices, pending: priceRequests } = useCartPrices(items.map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
@@ -182,7 +189,7 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
 
   return (
     <CartLayout
-      count={state.phase === "ready" ? items.length : undefined}
+      count={bagCount}
       busy={cartLocked}
       notice={items.length > 0 && (canSignIn || expiresAt) && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-md border border-customer-border/25 bg-ring-background-warm/60 px-3 py-2 text-sm sm:px-4">
         <div className="flex min-w-0 items-start gap-3 py-1">
@@ -287,7 +294,7 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
         {!items.length && ticket && <div className="mx-auto max-w-96">{ticket}</div>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && (<>
-        <CartSummary selected={selected} items={billItems} total={total} preview={phonePreview} blocker={blocker} disabled={cartLocked || stale} bagCount={items.length}
+        <CartSummary selected={selected} items={billItems} total={total} preview={phonePreview} blocker={blocker} disabled={cartLocked || stale} bagCount={bagCount}
           savedEstimate={selected.some((id) => prices[id]?.unavailable)}
           checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}

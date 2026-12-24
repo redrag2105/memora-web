@@ -9,16 +9,25 @@ import type { CustomPlacement, StoneAppearance } from "@/lib/design-geometry/cus
 import { StudioOption } from "./editorial/studio-controls";
 import styles from "./ivory-creation.module.css";
 
+type MaterialChoice<Id extends string> = { id: Id; name: string; artwork?: string; disabled?: boolean; detail?: string };
+
 export function ArtisanMaterialLibrary({ material, trying, onMaterial }: {
-  material?: ArtisanMaterial; trying?: ArtisanMaterial;
+  material?: string; trying?: string;
   onMaterial: (id: ArtisanMaterial) => void;
 }) {
+  return <AtelierMaterialChoices material={material} trying={trying} onMaterial={onMaterial} choices={artisanCapabilities.materials} />;
+}
+
+export function AtelierMaterialChoices<Id extends string>({ material, trying, onMaterial, choices }: {
+  material?: string; trying?: string; onMaterial: (id: Id) => void; choices: readonly MaterialChoice<Id>[];
+}) {
   return <div className={styles.materialChoices} role="group" aria-label="Material samples">
-    {artisanCapabilities.materials.map(({ id, name, artwork }) =>
-      <StudioOption key={id} selected={material === id} onSelect={() => onMaterial(id)}>
-        <span className={styles.materialArtwork} data-metal={artwork}>
+    {choices.map(({ id, name, artwork, disabled, detail }) =>
+      <StudioOption key={id} selected={material === id} disabled={disabled} onSelect={() => onMaterial(id)}>
+        {artwork && <span className={styles.materialArtwork} data-metal={artwork}>
           <Image src={`/showcase/atelier/${artwork}-bypass.webp`} alt="" width={551} height={585} sizes="170px" />
-        </span><span>{name}{trying === id && <small className="block font-normal">Preview only</small>}</span>
+        </span>}<span>{name}{trying === id && <small className="block font-normal">Preview only</small>}
+          {detail && <small className="block font-normal">{detail}</small>}</span>
       </StudioOption>)}
   </div>;
 }
@@ -33,10 +42,10 @@ export function GemArtwork({ artwork }: { artwork: string }) {
 }
 
 export function GemstoneOptionCard({ label, artwork, selected, onSelect, disabled }: {
-  label: string; artwork: string; selected: boolean; onSelect: () => void; disabled?: boolean;
+  label: string; artwork: string | ReactNode; selected: boolean; onSelect: () => void; disabled?: boolean;
 }) {
   return <button type="button" className={styles.gemCard} onClick={onSelect} aria-pressed={selected} disabled={disabled}>
-    <span className={styles.gemArtwork}><GemArtwork key={artwork} artwork={artwork} /></span>
+    <span className={styles.gemArtwork}>{typeof artwork === "string" ? <GemArtwork key={artwork} artwork={artwork} /> : artwork}</span>
     <span>{label}</span>
     {selected && <Check size={13} className={styles.gemCheck} aria-hidden />}
   </button>;

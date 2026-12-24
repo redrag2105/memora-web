@@ -42,7 +42,11 @@ export default async function DesignProductPage({
   const studioRing = await loadStudioRing(ring, chapter, collection?.material.materialCode, { skipModel: true });
   const photos = publicRingGallery(ring);
   const requested = requestedPresetSelection(handoff);
-  const { validated, issues, initialTool, size, certificateReviews } = await resolvePresetStudio({ source: requested, invalid: handoff.invalid }, studioRing);
+  const { validated, issues, size, certificateReviews } = await resolvePresetStudio({ source: requested, invalid: handoff.invalid }, studioRing);
+  const intent = requested.intent;
+  const initialChapter = intent === "stone-placement" ? "gemstone" : intent === "text-engraving" ? "package"
+    : intent === "custom-size" ? "size"
+      : intent === "material" || intent === "gemstone" || intent === "size" || intent === "package" ? intent : "shape";
   const scope = createHash("sha256").update(presetStudioHref({ ...requested, intent: undefined })).digest("hex");
   const destination = presetStudioHref(requested);
   const back = presetProductHref(requested);
@@ -56,12 +60,14 @@ export default async function DesignProductPage({
   if (query.preset === "1" && chapter && query[signatureDemoParam] === "1" && signatureDemoEnabled(query[signatureDemoParam])) {
     return <PublishedRingDesigner initialRing={initialRing} collectionHref={signatureDemoHref(back)} backLabel="Back to product"
       photos={photos} signatureDemo demoExitHref={back}
-      presetHandoff={{ scope, initialTool, intent: requested.intent, issues, carried: !issues.length &&
+      presetHandoff={{ scope, initialChapter, issues, carried: !issues.length &&
         (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />;
   }
-  return <CustomDesignAccess key={destination} destination={destination} returnHref={chapter ? back : undefined}>
-    <PublishedRingDesigner initialRing={initialRing} originalPreset={studioRing} collectionHref={back} backLabel={chapter ? "Back to product" : "Collection"} photos={photos}
-      presetHandoff={{ scope, initialTool, intent: requested.intent, issues, carried: !issues.length &&
-        (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />
-  </CustomDesignAccess>;
+  const studio = <PublishedRingDesigner key={destination} initialRing={initialRing} originalPreset={studioRing}
+    collectionHref={back} backLabel={chapter ? "Back to product" : "Collection"} photos={photos}
+    presetHandoff={{ scope, initialChapter, openShapeDialogue: intent === "customize", issues, carried: !issues.length &&
+      (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />;
+  return intent === "customize"
+    ? <CustomDesignAccess key={destination} destination={destination} returnHref={chapter ? back : undefined}>{studio}</CustomDesignAccess>
+    : studio;
 }

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { accountClient, withCurrentAccountSession } from "@/lib/account-client";
 import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
 import { cartDesignEditor, confirmedCartDesignUpdate, type CartDesignSeed } from "@/lib/catalog/cart-design";
-import { cartPickerInvalidated } from "@/lib/catalog/guest-cart-concurrency";
+import { notifyCartChanged } from "@/lib/catalog/studio-picker-cart";
 import { presetCheckoutEditScope } from "@/lib/catalog/preset-checkout-return";
 
 type Scope = "guest" | "account";
@@ -65,7 +65,7 @@ export async function savePresetCheckoutEdit({ scope, seed }: PresetCheckoutEdit
       method: "PATCH", credentials: "same-origin", redirect: "error", cache: "no-store",
       signal: AbortSignal.timeout(25_000), headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ draftId: seed.draftId, revision: seed.revision, selection }),
-    }).catch(() => { throw uncertain; });
+    }).catch(() => { notifyCartChanged(); throw uncertain; });
     const body: unknown = await response.json().catch(() => undefined);
     if (!response.ok && response.status < 500) {
       const problem = failure.safeParse(body).data;
@@ -73,8 +73,8 @@ export async function savePresetCheckoutEdit({ scope, seed }: PresetCheckoutEdit
         problem?.code === "revision-conflict" || response.status === 401 || response.status === 404);
     }
     const receipt = response.ok && confirmedCartDesignUpdate(body, seed.draftId, seed.revision, selection.estimatedPrice);
-    if (!receipt) throw uncertain;
-    window.dispatchEvent(new Event(cartPickerInvalidated));
+    if (!receipt) { notifyCartChanged(); throw uncertain; }
+    notifyCartChanged();
     return receipt;
   });
 }

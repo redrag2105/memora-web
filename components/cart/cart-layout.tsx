@@ -113,7 +113,7 @@ export function CartError({ message, children }: { message?: string; children: R
 
 export function CartSummary({ selected, items, total, preview, disabled, checking, savedEstimate, blocker, bagCount }: {
   selected: string[]; items: readonly CartBillItem[]; total: number | null; preview: boolean; disabled: boolean; checking: boolean;
-  savedEstimate: boolean; blocker?: string; bagCount: number;
+  savedEstimate: boolean; blocker?: string; bagCount?: number;
 }) {
   const lunar = useLunarCampaign();
   const hintId = useId();

@@ -8,6 +8,7 @@ import { PriceAmount } from "@/components/ui/price-amount";
 import { accountClient } from "@/lib/account-client";
 import { designCodeInput, designPreviewSchema, savedDesignCode } from "@/lib/design-code-preview";
 import { ensureGuestSession } from "@/lib/guest-session-client";
+import { cartMutationScope, confirmCartIds, notifyCartChanged } from "@/lib/catalog/studio-picker-cart";
 import { ConfiguredDesignThumbnail } from "./configured-design-thumbnail";
 
 const errorSchema = z.object({ error: z.string().min(1).max(250) });
@@ -79,6 +80,7 @@ export function DesignCodePreview({ scope, disabled, code, onCodeChange, onPendi
     setSaving(true);
     const failure = "Saving could not be confirmed. Check your cart before trying again.";
     try {
+      const actor = cartMutationScope(scope);
       const response = await fetch(`/api/${scope}/cart/design-code`, {
         method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code.trim(), review: view.preview.review }),
         credentials: "same-origin", cache: "no-store", redirect: "error", signal,
@@ -86,14 +88,17 @@ export function DesignCodePreview({ scope, disabled, code, onCodeChange, onPendi
       const payload: unknown = await response.json();
       signal.throwIfAborted();
       if (!response.ok) {
+        if (response.status >= 500) notifyCartChanged();
         setView({ state: "error", message: errorSchema.safeParse(payload).data?.error ?? failure });
         return;
       }
       const { draftId } = savedDesignCode.parse(payload);
+      confirmCartIds(actor, { add: [draftId] });
       onCodeChange("");
       setView({ state: "idle" });
       onSaved(draftId);
     } catch {
+      notifyCartChanged();
       if (!signal.aborted) setView({ state: "error", message: failure });
     } finally {
       requestRef.current = null;

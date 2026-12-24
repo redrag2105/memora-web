@@ -6,10 +6,15 @@ import { StudioBenefitPreview } from "../studio-benefit-preview";
 import { benefitPreviewGrid, DigitalMemoryBenefit } from "@/components/collection/product/digital-memory-benefit";
 import { StudioKeepsake, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import { EngravingSelection, type EngravingOption } from "@/components/collection/product/engraving-controls";
+import { newDemoChoice } from "@/lib/catalog/signature-demo";
+import type { StudioConfigurationSnapshot } from "@/lib/catalog/studio-draft";
+import type { SignatureAtelierController } from "@/components/collection/product/use-signature-atelier";
+import { StandardConfirmation } from "@/components/ui/folio-dialogs";
+import { useState } from "react";
 
 const serviceByOption = { none: "NONE", fingerprint: "FINGERPRINT", soundwave: "SOUNDWAVE" } as const;
 
-export function PublishedPersonalizationPanel({ value, allowed, prices, onPackage, legacyCare, retryPrices, engraving, setupStatus }: {
+export function PublishedPersonalizationPanel({ value, allowed, prices, onPackage, legacyCare, retryPrices, engraving, setupStatus, atelierCards, textEngraving }: {
   value?: BioOption;
   allowed: BioOption[];
   prices: Partial<Record<BioOption, string>>;
@@ -18,17 +23,53 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
   retryPrices?: () => void;
   engraving?: EngravingOption["action"];
   setupStatus?: string;
+  atelierCards?: boolean;
+  textEngraving?: {
+    value: StudioConfigurationSnapshot["textEngraving"];
+    atelier: SignatureAtelierController;
+    onSave: (value?: StudioConfigurationSnapshot["textEngraving"]) => void;
+  };
 }) {
+  const [removeText, setRemoveText] = useState<{ after?: HTMLInputElement }>();
+  function editText(trigger: HTMLElement) {
+    const choice = newDemoChoice("TEXT");
+    if (!textEngraving || choice.service !== "TEXT") return;
+    textEngraving.atelier.open({ choice: { ...choice, ...textEngraving.value }, textForReview: true, commit: (draft) => {
+      if (draft.service === "TEXT") textEngraving.onSave({ text: draft.text.trim().normalize("NFC"), font: draft.font });
+    } }, trigger);
+  }
+  const options: EngravingOption[] = BIO_OPTIONS.filter(({ id }) => allowed.includes(id))
+    .map(({ id }) => ({
+      service: serviceByOption[id], selected: value === id && (id !== "none" || !textEngraving?.value),
+      description: prices[id] ?? "Price unavailable",
+      setupStatus: value === id && setupStatus ? setupStatus : id === "fingerprint" ? "In-store capture after the first deposit"
+        : id === "soundwave" ? "Prepare audio or record after the first deposit" : undefined,
+      action: value === id && id !== "none" ? engraving : undefined,
+    }));
+  if (textEngraving) options.push({
+    service: "TEXT", selected: Boolean(textEngraving.value), description: "Text and font for atelier review · Quotation required",
+    action: textEngraving.value ? { label: "Edit", run: editText } : undefined,
+  });
   return <div className="space-y-3">
-    <EngravingSelection single label="Personalization package" options={BIO_OPTIONS.filter(({ id }) => allowed.includes(id))
-      .map(({ id }) => ({ service: serviceByOption[id], selected: value === id, description: prices[id] ?? "Price unavailable",
-        setupStatus: value === id && setupStatus ? setupStatus
-          : id === "fingerprint" ? "In-store capture after the first deposit" : "Sample preview · Record after the first deposit",
-        action: value === id && id !== "none" ? engraving : undefined }))}
-      onSelect={(service, _, trigger) => {
+    <EngravingSelection single={!textEngraving} actionsInCards={atelierCards} label="Engraving services" options={options}
+      onSelect={(service, chosen, trigger) => {
+        if (service === "TEXT") {
+          if (chosen) editText(trigger);
+          else if (textEngraving?.value) setRemoveText({});
+          return;
+        }
+        if (service === "NONE" && textEngraving?.value) { setRemoveText({ after: trigger }); return; }
         const option = BIO_OPTIONS.find(({ id }) => serviceByOption[id] === service)?.id;
-        if (option) onPackage(option, trigger);
+        if (option && (chosen || !textEngraving)) onPackage(option, trigger);
+        else if (!chosen && value === option && allowed.includes("none")) onPackage("none", trigger);
       }} />
+    {textEngraving && <StandardConfirmation atelierMotion open={Boolean(removeText)}
+      onOpenChange={(open) => { if (!open) setRemoveText(undefined); }} destructive
+      title="Remove the saved text engraving?" description="The text and font will be removed from this design."
+      cancelLabel="Keep text" confirmLabel="Remove text" onConfirm={() => {
+        textEngraving.onSave(undefined);
+        if (removeText?.after) onPackage("none", removeText.after);
+      }} />}
     {retryPrices && <button type="button" onClick={retryPrices} className={buttonVariants({ variant: "customer-tertiary", size: "customer" })}>Retry package prices</button>}
     {legacyCare && <p className="text-sm text-shop-muted">Saved cart benefit · {legacyCare}</p>}
   </div>;

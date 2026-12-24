@@ -156,7 +156,9 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
         </span>}
         <StudioProgressRow aria-current={id === current ? "step" : undefined}
           aria-label={statuses ? [...new Set([label, id === current && "Current step",
-            id === current && status === "pending" ? "In progress" : visitedOnly ? "Visited" : statusLabels[status], values?.[id]].filter(Boolean))].join(", ") : undefined}
+            id === current && status === "pending" ? "In progress" : visitedOnly ? "Visited"
+              : chapters && status === "completed" ? "Ready"
+                : chapters && status === "pending" ? "Selection pending" : statusLabels[status], values?.[id]].filter(Boolean))].join(", ") : undefined}
           {...(onSelect && { type: "button", disabled: disabled?.(id), onClick: () => onSelect(id) })}
           className={`group/ruler relative grid size-full select-none grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5 border-b-2 border-transparent px-2 py-2 text-left text-shop-muted transition-colors duration-200 enabled:hover:text-ring-primary focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-ring-primary aria-[current=step]:border-ring-primary aria-[current=step]:text-ring-primary disabled:cursor-default disabled:[&:not([aria-current])]:text-shop-muted motion-reduce:transition-none min-[768px]:px-3 min-[1120px]:min-h-[inherit] min-[1120px]:border-0 min-[1120px]:py-2 min-[1120px]:pr-2 min-[1120px]:pl-10 min-[1120px]:focus-visible:outline-none ${onSelect ? "cursor-pointer min-[1120px]:block" : "cursor-default min-[1120px]:flex"}`}>
           {!variant && <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-0 hidden h-px w-9 -translate-y-1/2 bg-ring-primary/55 opacity-0 transition-opacity duration-150 group-hover/ruler:opacity-100 group-disabled/ruler:opacity-0 group-aria-[current=step]/ruler:opacity-0 motion-reduce:transition-none min-[1120px]:block xl:w-10" />}
@@ -179,10 +181,10 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
                 {statuses[id] === "attention" && <CircleAlert size={14} />}
               </span>}
             </span>
-            <span data-ruler-value title={values?.[id]} className="sr-only min-[1120px]:not-sr-only min-[1120px]:mt-1 min-[1120px]:block min-[1120px]:text-[.8125rem] min-[1120px]:leading-snug">
+            {(!chapters || values?.[id]) && <span data-ruler-value title={values?.[id]} className="sr-only min-[1120px]:not-sr-only min-[1120px]:mt-1 min-[1120px]:block min-[1120px]:text-[.8125rem] min-[1120px]:leading-snug">
               {values || id === "ready" ? <span className="min-[1120px]:line-clamp-2 min-[1120px]:wrap-anywhere">{values?.[id] ?? (!variant && id === "ready" ? "Check your design" : "")}</span>
                 : <Skeleton className="mt-1 h-2.5 w-20 rounded-full" />}
-            </span>
+            </span>}
           </span>
         </StudioProgressRow>
       </li>;

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { cartPickerInvalidated } from "./catalog/guest-cart-concurrency.ts";
 
-const ready = z.object({ ready: z.literal(true) });
+const ready = z.object({ ready: z.literal(true), cartSession: z.string().regex(/^[a-f0-9]{64}$/).optional() });
 let localQueue = Promise.resolve();
 let guestChannel: BroadcastChannel | null = null;
 export const guestSessionChanged = "session-changed";
@@ -21,7 +21,9 @@ async function setGuestSession(restart: boolean, signal?: AbortSignal) {
     });
     const payload: unknown = await response.json().catch(() => null);
     if (response.status === 429) throw new GuestSessionError("Please wait a moment before trying guest checkout again.");
-    if (!response.ok || !ready.safeParse(payload).success) throw new GuestSessionError();
+    const session = ready.safeParse(payload).data;
+    if (!response.ok || !session) throw new GuestSessionError();
+    return session.cartSession;
   }
   if (typeof navigator !== "undefined" && navigator.locks) {
     return navigator.locks.request("memora-guest-session", { signal }, request);

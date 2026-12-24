@@ -1,10 +1,15 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 export const GUEST_SESSION_COOKIE = "memora_guest_session";
 const consultationClaimCookieName = "memora_consultation_claim";
 const token = z.string().regex(/^gs_[A-Za-z0-9_-]{43}$/);
 const actor = z.object({ token, expiresAt: z.int().positive() });
+
+// An opaque browser cache scope. It cannot authorize a guest request.
+export function guestCartSessionKey(session: z.infer<typeof actor>, secret: Buffer) {
+  return createHmac("sha256", secret).update("memora:cart-cache:v1:").update(session.token).digest("hex");
+}
 const issued = z.object({
   statusCode: z.literal(201),
   data: z.object({ guestSessionToken: token, expiresAt: z.iso.datetime({ offset: true }) }),

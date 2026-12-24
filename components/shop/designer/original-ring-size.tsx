@@ -11,13 +11,18 @@ import styles from "./ivory-creation.module.css";
 
 const referenceIndex = memoraSizeOptions.indexOf("13");
 
-export function OriginalRingSize({ id, value, preference, onChoose, onContinue, onPendingEdit }: {
+export function OriginalRingSize({ id, value, preference, onChoose, onContinue, onPendingEdit, sizes = memoraSizeOptions,
+  validateSize, required = false, issue }: {
   id: string;
   value: string;
   preference?: string;
   onChoose: (size: string) => ConfigurationCommit;
   onContinue: () => void;
   onPendingEdit: (edit?: PendingSurfaceEdit) => void;
+  sizes?: readonly string[];
+  validateSize?: (value: string) => boolean;
+  required?: boolean;
+  issue?: string;
 }) {
   const rail = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -25,10 +30,10 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
   const [draft, setDraft] = useState<string>();
   const [invalid, setInvalid] = useState(false);
   const [rejected, setRejected] = useState(false);
-  const selected = memoraSizeOptions.indexOf(value);
-  const centered = selected < 0 ? referenceIndex : selected;
+  const selected = sizes.indexOf(value);
+  const centered = selected < 0 ? Math.min(sizes.length - 1, referenceIndex) : selected;
   const proposed = draft?.trim() ? String(studioSizeNumber(draft)) : "";
-  const valid = !proposed || memoraSizeOptions.includes(proposed);
+  const valid = !proposed ? !required : validateSize?.(proposed) ?? sizes.includes(proposed);
   const measurements = memoraSizeMeasurements[Number(value)];
   const preferredSize = String(studioSizeNumber(preference?.match(/\d+(?:[.,]\d+)?/)?.[0] ?? ""));
 
@@ -52,7 +57,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
     });
     resize.observe(strip);
     return () => resize.disconnect();
-  }, [centered]);
+  }, [centered, sizes]);
 
   function choose(size: string) {
     const result = size === value ? "unchanged" : onChoose(size);
@@ -83,11 +88,11 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
   });
   useLayoutEffect(() => () => onPendingEdit(), [onPendingEdit]);
 
-  const typedIndex = draft === undefined ? -1 : memoraSizeOptions.indexOf(proposed);
+  const typedIndex = draft === undefined ? -1 : sizes.indexOf(proposed);
   const stepIndex = typedIndex >= 0 ? typedIndex : selected;
   const previous = stepIndex < 0 ? centered : stepIndex - 1;
   const next = stepIndex < 0 ? centered : stepIndex + 1;
-  return <form id={id} className={styles.fitForm} onSubmit={(event) => {
+  return <form id={id} tabIndex={required ? -1 : undefined} className={styles.fitForm} onSubmit={(event) => {
     event.preventDefault();
     if (applyInput()) onContinue();
     else field.current?.focus();
@@ -115,7 +120,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
 
     <div className={styles.fitWheel}>
       <button className={styles.fitStep} type="button" aria-label="Decrease size" disabled={previous < 0}
-        onClick={() => choose(memoraSizeOptions[previous])}><Minus size={17} aria-hidden /></button>
+        onClick={() => choose(sizes[previous])}><Minus size={17} aria-hidden /></button>
       <div ref={rail} className={styles.sizeRuler} role="group" aria-label="Available MEMORA sizes" data-lenis-prevent-horizontal
         onKeyDown={(event) => {
           const options = Array.from(event.currentTarget.querySelectorAll("button"));
@@ -126,14 +131,14 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
           if (index === undefined) return;
           event.preventDefault();
           if (!options[index]) return;
-          choose(memoraSizeOptions[index]);
+          choose(sizes[index]);
           options[index].focus({ preventScroll: true });
         }}>
-        {memoraSizeOptions.map((size, index) => <button key={size} type="button" aria-label={`Size ${size}`}
+        {sizes.map((size, index) => <button key={size} type="button" aria-label={`Size ${size}`}
           aria-pressed={size === value} tabIndex={index === centered ? 0 : -1} onClick={() => choose(size)}>{size}</button>)}
       </div>
-      <button className={styles.fitStep} type="button" aria-label="Increase size" disabled={next >= memoraSizeOptions.length}
-        onClick={() => choose(memoraSizeOptions[next])}><Plus size={17} aria-hidden /></button>
+      <button className={styles.fitStep} type="button" aria-label="Increase size" disabled={next < 0 || next >= sizes.length}
+        onClick={() => choose(sizes[next])}><Plus size={17} aria-hidden /></button>
     </div>
 
     {measurements && <dl className={styles.fitMeasurements} aria-live="polite">
@@ -158,8 +163,8 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
             </table>
           </div>
       </OperationalDialog>
-      <button type="button" className={styles.quietLink} aria-pressed={!value && !draft}
-        onClick={() => choose("")}>I’m not sure yet</button>
+      {!required && <button type="button" className={styles.quietLink} aria-pressed={!value && !draft}
+        onClick={() => choose("")}>I’m not sure yet</button>}
     </div>
     {preference && <details className={styles.placementSettings}>
       <summary>From your design brief</summary>
@@ -167,7 +172,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
       {memoraSizeOptions.includes(preferredSize) && value !== preferredSize &&
         <button type="button" className={styles.link} onClick={() => choose(preferredSize)}>Use this size preference</button>}
     </details>}
-    <p className={styles.note}>{value ? "MEMORA Vietnam chart · Fit subject to confirmation."
-      : "Unsure? Confirm your size later with your jeweler."}</p>
+    <p className={styles.note}>{issue ?? (required ? "Choose a size supported by the selected metal." : value ? "MEMORA Vietnam chart · Fit subject to confirmation."
+      : "Unsure? Confirm your size later with your jeweler.")}</p>
   </form>;
 }

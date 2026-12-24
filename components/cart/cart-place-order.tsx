@@ -20,7 +20,7 @@ import { checkoutPreviewPricing, previewDeliveryForDistance, previewDeliveryLabe
 import { useLunarCampaign } from "@/components/ui/lunar-campaign";
 import { FolioBillDialog } from "@/components/ui/folio-dialogs";
 import { guestOrderSyncHref, guestOrderSyncRequired } from "@/lib/guest-order-sync";
-import { cartPickerInvalidated } from "@/lib/catalog/guest-cart-concurrency";
+import { cartMutationScope, confirmCartIds, notifyCartChanged } from "@/lib/catalog/studio-picker-cart";
 import { checkoutDeliveryExpiresAt, type checkoutDeliveryReview } from "@/lib/delivery-address-lookup";
 import type { PickupStore } from "@/lib/catalog/checkout-phone";
 import { cn } from "@/lib/utils";
@@ -332,6 +332,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
       return;
     }
     await run("place", async () => {
+      const actor = cartMutationScope(scope);
       markUnresolvedPlacement(draftKey, true);
       try {
         const { response, payload, error } = await post(guest ? "/api/guest/orders/checkout" : "/api/account/cart/checkout", command);
@@ -340,7 +341,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           success.current = true;
           markUnresolvedPlacement(draftKey, false);
           clearCheckoutDetails(draftKey);
-          window.dispatchEvent(new Event(cartPickerInvalidated));
+          confirmCartIds(actor, { remove: items.map(({ draftId }) => draftId) });
           const params = new URLSearchParams({ order: order.orderId, ...(guest && { view: "guest" }) });
           const href = order.status === "AWAITING_P1"
             ? `/checkout?${new URLSearchParams({ deposit: order.orderId, ...(!guest && { scope: "account" }) })}` : `/order-status?${params}`;
@@ -352,6 +353,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         const outcomeUnknown = error?.code === "uncertain" || (response.status >= 500 && error?.code !== "account-access-unavailable") ||
           response.status === 429 || response.ok || !error;
         if (outcomeUnknown) {
+          notifyCartChanged();
           setRetry(command);
           setError(error?.error ?? uncertain);
           return;
@@ -391,6 +393,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         }
         setError(error.error);
       } catch {
+        notifyCartChanged();
         setRetry(command);
         setError(uncertain);
       }

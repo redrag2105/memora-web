@@ -20,9 +20,11 @@ import {
 import { getGuestSessionChannel, guestSessionChanged } from "@/lib/guest-session-client";
 import { guestOrderSyncRequired } from "@/lib/guest-order-sync";
 import { guestCartClaimConflict } from "@/lib/catalog/cart-claim-conflict";
-import { peekCartRead, rememberAccountCartRead, watchStudioCart } from "@/lib/catalog/studio-picker-cart";
+import { cartMutationScope, confirmAccountCart, confirmCartIds, notifyCartChanged, peekCartRead, readStudioCart,
+  rememberAccountCartRead, watchStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { customerToast as toast } from "@/lib/ui/customer-toast";
-import { cartPickerInvalidated, guestCartClaimCompleted, guestCartReloadRequested, isCompletedGuestClaim, rememberCompletedGuestClaim, withGuestCartLock } from "@/lib/catalog/guest-cart-concurrency";
+import { useCartSnapshot } from "@/components/ui/use-cart-badge";
+import { guestCartClaimCompleted, guestCartReloadRequested, isCompletedGuestClaim, rememberCompletedGuestClaim, withGuestCartLock } from "@/lib/catalog/guest-cart-concurrency";
 
 const failureSchema = z.object({ error: z.string().min(1).max(250), code: z.string().optional() });
 const unavailable = "The account cart is temporarily unavailable.";
@@ -52,7 +54,6 @@ async function cartRequest<T>(
   const claim = command && "claim" in command;
   const method = !command ? "GET" : "removeKey" in command ? "DELETE" : "POST";
   signal.throwIfAborted();
-  if (command && (claim || path.startsWith(`${accountCartPath}/`))) window.dispatchEvent(new Event(cartPickerInvalidated));
   const response = await fetch(path, {
     signal, method, credentials: "same-origin", cache: "no-store", redirect: "error",
     headers: claim ? { "X-Cart-Claim-Review": command.claim } : command ? { "Content-Type": "application/json" } : undefined,
@@ -69,18 +70,20 @@ async function cartRequest<T>(
   return value.data;
 }
 
-async function claimReviewedGuestCart(claimKey: string, revision: string, signal: AbortSignal) {
+async function claimReviewedGuestCart(claimKey: string, revision: string, signal: AbortSignal, owner?: string) {
   const claim = `${claimKey}.${revision}`;
   return withGuestCartLock(signal, async () => {
     if (isCompletedGuestClaim(revision)) throw new CartRequestError("Your guest cart was already moved. Your account cart is up to date.", 409, "CART_ALREADY_CLAIMED");
+    const actor = cartMutationScope("account", owner);
     await cartRequest(guestClaimPath, signal, z.null(), claimUncertain, { claim });
     const result = await cartRequest("/api/account/cart/claim", signal, cartClaimResultSchema, claimUncertain, { claim });
+    confirmAccountCart(actor, result);
     rememberCompletedGuestClaim(revision, result.guest.revision);
     return { ...result, guest: { items: result.guest.items } };
   });
 }
 
-async function restoreGuestCheckout(account: AccountCartView, signal: AbortSignal, confirmed: boolean) {
+async function restoreGuestCheckout(account: AccountCartView, signal: AbortSignal, confirmed: boolean, owner: string) {
   const query = new URLSearchParams(window.location.search);
   const raw = query.getAll("ring");
   const ids = exactCheckoutDraftIds(raw);
@@ -96,7 +99,7 @@ async function restoreGuestCheckout(account: AccountCartView, signal: AbortSigna
     const guest = await loadGuestCart(signal);
     if (!missing.every((id) => guest.items.some(({ draftId }) => draftId === id))) return account;
     try {
-      const result = await claimReviewedGuestCart(claimKey, preview.revision, signal);
+      const result = await claimReviewedGuestCart(claimKey, preview.revision, signal, owner);
       if (ids.every((id) => result.cart.items.some(({ draftId }) => draftId === id))) clearGuestCheckout();
       return result;
     } catch (error) {
@@ -109,6 +112,7 @@ async function restoreGuestCheckout(account: AccountCartView, signal: AbortSigna
 }
 
 export function useAccountCart(checkoutOnly = false) {
+  const sharedCart = useCartSnapshot();
   const current = useRef<AbortController | null>(null);
   const [initial] = useState(() => checkoutOnly ? undefined : peekCartRead());
   const [state, setState] = useState<State>(initial?.scope === "account" ? { phase: "ready", account: initial.cart, guest: null }
@@ -125,6 +129,14 @@ export function useAccountCart(checkoutOnly = false) {
   const lastReady = useRef<Ready | undefined>(undefined);
   const [refreshing, setRefreshing] = useState(initial?.scope === "account");
   useEffect(() => { lastReady.current = state.phase === "ready" ? state : undefined; }, [state]);
+  useEffect(() => {
+    const value = sharedCart.value;
+    if (checkoutOnly || sharedCart.status !== "ready" || !value || value.scope !== "account" ||
+      value.owner !== owner.current || current.current || state.phase !== "ready" || state.account === value.cart) return;
+    setState({ ...state, account: value.cart });
+    setSelected((previous) => retainCartSelection(previous, value.cart.cart.items.filter(canSelectAccountRing)));
+    setReview(null);
+  }, [checkoutOnly, sharedCart, state, refreshing, claiming, changing]);
 
   const refresh = useCallback(async (savedDraftId?: string, confirmGuestCheckout = false, resetSession = false) => {
     if (!checkoutOnly && current.current && !resetSession) return;
@@ -169,14 +181,16 @@ export function useAccountCart(checkoutOnly = false) {
       await waitForStudioCart();
       const cartRevision = watchStudioCart();
       const loadCart = () => cartRequest(accountCartPath, signal, accountCartViewSchema, unavailable);
-      const loaded = await loadCart().catch(async (error: unknown) => {
+      const shared = await readStudioCart(Boolean(savedDraftId || confirmGuestCheckout || retain)).catch(() => undefined);
+      signal.throwIfAborted();
+      const loaded = shared?.scope === "account" && shared.owner === session.account.id ? shared.cart : await loadCart().catch(async (error: unknown) => {
         if (!(error instanceof CartRequestError) || error.status !== 401) throw error;
         const recovered = checkoutOnly ? await recoverCheckoutAccountSession() : await accountClient.recoverSession();
         signal.throwIfAborted();
         if (recovered.state !== "signed-in" || recovered.account.id !== session.account.id) throw error;
         return loadCart();
       });
-      const account = checkoutOnly ? await restoreGuestCheckout(loaded, signal, confirmGuestCheckout) : loaded;
+      const account = checkoutOnly ? await restoreGuestCheckout(loaded, signal, confirmGuestCheckout, session.account.id) : loaded;
       if (!signal.aborted) rememberAccountCartRead(session.account.id, account, cartRevision);
       const next: Ready = { phase: "ready", account, guest: null };
       if (!checkoutOnly && account.claimKey) {
@@ -210,7 +224,6 @@ export function useAccountCart(checkoutOnly = false) {
         }
         if (savedDraftId && account.cart.items.some(({ draftId }) => draftId === savedDraftId)) {
           toast.success("A copy of the shared design was added to your cart.", { id: `cart-import:${savedDraftId}` });
-          window.dispatchEvent(new Event(cartPickerInvalidated));
         }
       }
     } catch (error) {
@@ -234,7 +247,8 @@ export function useAccountCart(checkoutOnly = false) {
   useEffect(() => {
     const account = getAccountSessionChannel();
     const guest = getGuestSessionChannel();
-    const onAccount = ({ data }: MessageEvent<unknown>) => { if (data === accountSessionChanged) void refresh(undefined, false, true); };
+    const resetAccount = () => { void refresh(undefined, false, true); };
+    const onAccount = ({ data }: MessageEvent<unknown>) => { if (data === accountSessionChanged) resetAccount(); };
     const onGuest = ({ data }: MessageEvent<unknown>) => {
       if (data === guestSessionChanged) void refresh(undefined, false, true);
       if (data === guestCartClaimCompleted) reloadAccountCart();
@@ -249,6 +263,7 @@ export function useAccountCart(checkoutOnly = false) {
     const onStudioCart = () => { if (!current.current) void refresh(); };
     window.addEventListener(studioCartSettled, onStudioCart);
     window.addEventListener(guestCartReloadRequested, reloadAccountCart);
+    window.addEventListener(accountSessionChanged, resetAccount);
     account?.addEventListener("message", onAccount);
     guest?.addEventListener("message", onGuest);
     return () => {
@@ -256,6 +271,7 @@ export function useAccountCart(checkoutOnly = false) {
       current.current = null;
       window.removeEventListener(studioCartSettled, onStudioCart);
       window.removeEventListener(guestCartReloadRequested, reloadAccountCart);
+      window.removeEventListener(accountSessionChanged, resetAccount);
       account?.removeEventListener("message", onAccount);
       guest?.removeEventListener("message", onGuest);
     };
@@ -273,7 +289,7 @@ export function useAccountCart(checkoutOnly = false) {
     setReviewError(null);
     try {
       const [claimKey, revision] = claim.split(".");
-      const result = await withAccountSessionLock(() => claimReviewedGuestCart(claimKey, revision, signal));
+      const result = await withAccountSessionLock(() => claimReviewedGuestCart(claimKey, revision, signal, owner.current));
       if (signal.aborted) return false;
       setState({ ...state, account: result, guest: result.guest });
       setSelected((previous) => retainCartSelection(previous, result.cart.items.filter(canSelectAccountRing)));
@@ -285,6 +301,7 @@ export function useAccountCart(checkoutOnly = false) {
       return true;
     } catch (error) {
       if (signal.aborted) return false;
+      notifyCartChanged();
       if (error instanceof CartRequestError && (error.code === "changed" || guestCartClaimConflict(error.code ?? ""))) {
         current.current = null;
         await refresh();
@@ -314,6 +331,7 @@ export function useAccountCart(checkoutOnly = false) {
     setReview(null);
     setReviewError(null);
     try {
+      const actor = cartMutationScope("account", owner.current);
       const { account, copiedDraftId, repriced } = await withAccountSessionLock(async () => {
         const result = await cartRequest(`${accountCartPath}/duplicate`, signal, accountCartDuplicateResult, copyUncertain,
           { draftId, duplicateKey: copyKey, requestId: crypto.randomUUID() });
@@ -322,13 +340,16 @@ export function useAccountCart(checkoutOnly = false) {
         return { account: result, copiedDraftId: copied.draftId, repriced: copied.estimatedPrice !== item.estimatedPrice };
       });
       if (signal.aborted) return;
+      confirmCartIds(actor, { add: [copiedDraftId] });
       setState({ ...state, account });
       setSelected((previous) => retainCartSelection(previous, account.cart.items.filter(canSelectAccountRing)));
       if (repriced) setFeedback({ message: "Ring copied to your cart with an updated estimate." });
       else toast.success("Ring copied to your cart.", { id: `cart-copy:${copiedDraftId}` });
-      window.dispatchEvent(new Event(cartPickerInvalidated));
     } catch (error) {
-      if (!signal.aborted) setFeedback({ error: true, message: error instanceof Error ? error.message : copyUncertain });
+      if (!signal.aborted) {
+        notifyCartChanged();
+        setFeedback({ error: true, message: error instanceof Error ? error.message : copyUncertain });
+      }
     } finally {
       if (current.current === controller) {
         current.current = null;
@@ -350,6 +371,7 @@ export function useAccountCart(checkoutOnly = false) {
     try {
       const session = await accountClient.session();
       if (session.state !== "signed-in" || session.account.id !== owner.current) throw new CartRemovalScopeChanged();
+      const actor = cartMutationScope("account", session.account.id);
       const result = await withAccountSessionLock(() => removeCartSelection({
         ids, initial: state.account, signal, view: ({ cart }) => cart,
         canRemove: ({ cart }, id) => cart.items.some((item) => item.draftId === id && item.removeKey),
@@ -366,13 +388,14 @@ export function useAccountCart(checkoutOnly = false) {
       }));
       signal.throwIfAborted();
       setState({ ...state, account: result.cart });
-      window.dispatchEvent(new Event(cartPickerInvalidated));
+      confirmCartIds(actor, { remove: ids.filter((id) => !result.cart.cart.items.some(({ draftId }) => draftId === id)) });
       setSelected((previous) => retainCartSelection(previous, result.cart.cart.items.filter(canSelectAccountRing)));
       setFeedback({ message: cartRemovalMessage(result.removed, result.failed) + (result.refreshRequired ? ` ${removeUncertain}` : ""),
         error: result.refreshRequired, focus: true });
       return !result.failed && !result.refreshRequired;
     } catch (error) {
       if (signal.aborted) return false;
+      notifyCartChanged();
       if (error instanceof CartRemovalScopeChanged) void refresh(undefined, false, true);
       else setFeedback({ error: true, focus: true, message: removeUncertain });
       return false;

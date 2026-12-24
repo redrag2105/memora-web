@@ -6,7 +6,7 @@ The [MF01 business contract](mf01/BUSINESS_CONTRACT.md) records the target and p
 
 ## Existing runtime and legacy rules
 
-- Guests can browse published designs and manage eligible Cart items. All-NONE can check out as a guest after verifying email in the dedicated checkout page. Design Yours and saving or ordering Fingerprint or SoundWave configurations require an account. Older personalized guest drafts stay available for account recovery and review. [Contract and implementation audit](redesign/GUEST_CHECKOUT.md)
+- Guests can browse published designs, configure standard catalog options in Preset Studio and manage eligible Cart items. All-NONE can check out as a guest after verifying email in the dedicated checkout page. Private design refinement and saving to the bag or ordering Fingerprint or SoundWave configurations require an account. Older personalized guest drafts stay available for account recovery and review. [Contract and implementation audit](redesign/GUEST_CHECKOUT.md)
 - Checkout requires name, phone, and email. Contact details belong to the order. Browser-saved details only prefill future checkouts. They do not authenticate ownership.
 - Keep a valid guest cart selection through sign-in or email verification. Existing guest All-NONE orders remain separately owned. A matching account email cannot automatically link those orders. Live tracking and recovery require verified guest order access.
 - Studio supports 1–2 rings, including different collections. Each ring chooses No personalization (NONE), Fingerprint or SoundWave.

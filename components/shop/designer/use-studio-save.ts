@@ -1,5 +1,7 @@
 "use client";
 
+import { notifyCartChanged } from "@/lib/catalog/studio-picker-cart";
+
 import { useRef, useState } from "react";
 import { z } from "zod";
 import { withCurrentAccountSession } from "@/lib/account-client";
@@ -156,10 +158,11 @@ export function useStudioSave(onReceipt: (id: string, receipt: StudioCartReceipt
           throw new Error("The update could not be confirmed. Check the design in your cart.");
         }
         setStatus(undefined);
+        notifyCartChanged();
         return receipt;
       });
     } catch (cause) {
-      if (posted) setUncertain([ring.id]);
+      if (posted) { notifyCartChanged(); setUncertain([ring.id]); }
       setStatus({ text: posted ? "The update could not be confirmed. Check the design in your cart."
         : cause instanceof Error ? cause.message : "The design could not be updated.", error: true });
       return false;

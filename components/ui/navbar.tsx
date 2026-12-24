@@ -4,17 +4,15 @@ import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import { NotificationInbox } from "@/components/shared/notification-inbox";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
-import { preloadStudioCart } from "@/lib/catalog/studio-picker-cart";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
 import { isProductDetailPath, storefrontNavSection, type NavbarPresentation } from "@/lib/ui/storefront-navigation";
 import { menuNavigation, primaryNavigation, storefrontLinks } from "@/lib/ui/storefront-links";
 import { useStorefrontMenu } from "./use-storefront-menu";
-import { useCartBadge } from "./use-cart-badge";
-import { cartBadgeLabel } from "@/lib/ui/cart-badge";
+import { ShoppingBagBadge } from "./shopping-bag-badge";
 import styles from "./storefront-navbar.module.css";
-import { Menu, PackageSearch, PencilLine, ShoppingBag, UserRound, X } from "lucide-react";
+import { Menu, PackageSearch, PencilLine, UserRound, X } from "lucide-react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useState } from "react";
 
@@ -31,9 +29,8 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
     closeMenu, navigateFromMenu, toggleMenu } = useStorefrontMenu(pathname, morph, blocked);
   const section = storefrontNavSection(pathname);
   const current = (href: string) => section === href ? (pathname === href ? "page" : "location") : undefined;
-  const [profile, setProfile] = useState<{ initial: string | null; cartScope?: "guest" | "account" }>();
+  const [profile, setProfile] = useState<{ initial: string | null }>();
   const profileInitial = profile?.initial;
-  const badgeCount = useCartBadge(profile?.cartScope, pathname);
 
   useEffect(() => {
     let revision = 0;
@@ -42,9 +39,8 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
       void accountClient.session().then((session) => {
         if (requested !== revision) return;
         setProfile(session.state === "signed-in"
-          ? { initial: Array.from(session.account.fullName.trim())[0]?.toUpperCase() ?? "", cartScope: "account" }
-          : { initial: null, cartScope: session.state === "signed-out" ? "guest" : undefined });
-        if (session.state === "signed-in") void preloadStudioCart().catch(() => undefined);
+          ? { initial: Array.from(session.account.fullName.trim())[0]?.toUpperCase() ?? "" }
+          : { initial: null });
       }, () => {
         if (requested === revision) setProfile({ initial: null });
       });
@@ -123,16 +119,12 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
             </Link>
             <Link
               href={bag.href}
-              aria-label={bag.label}
-              aria-describedby="storefront-shopping-bag-count"
               aria-current={current(bag.href)}
               title={bag.label}
               className={cn(navAction, "relative")}
               onNavigate={navigateFromMenu}
             >
-              <ShoppingBag className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
-              {badgeCount > 0 && <span key={badgeCount} className={styles.cartBadge} aria-hidden>{cartBadgeLabel(badgeCount)}</span>}
-              <span id="storefront-shopping-bag-count" role="status" className="sr-only">{`${badgeCount} ${badgeCount === 1 ? "ring" : "rings"} in shopping bag`}</span>
+              <ShoppingBagBadge iconClassName={styles.utilityIcon} />
             </Link>
             {typeof profileInitial === "string" && <NotificationInbox onOpen={closeMenu} renew={renewInboxSession} className={navAction}
               iconClassName={styles.utilityIcon} />}

@@ -436,8 +436,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const preset = demo ? { ...catalogPreset, package: demoPublishedPackage,
     memory: isDigitalSignatureService(demoPublishedPackage) && memoryEnabled,
     review: { ...catalogPreset.review, package: undefined }, intent: "package" as const } : catalogPreset;
-  const studioPath = presetStudioHref(needsPresetReview
-    ? { ...preset, intent: outsideCatalogSize ? "custom-size" : "package" } : preset);
+  const studioPath = presetStudioHref(preset);
   const studioHref = demo ? signatureDemoHref(studioPath) : studioPath;
   const catalogOptionsHref = signatureDemoHref(presetProductHref(demoPublishedPackage ? preset : catalogPreset), false);
   const demoPurchaseBlocked = !demoPurchasablePackage || (!blockedField && unavailable);
@@ -527,14 +526,6 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
       atelier.preparePublishedHandoff(engravingScope, publishedPreviewScope(priceActor, product.id, variant?.id), pack);
     }
     cancelQuoteIntent();
-  }
-
-  function discussCustomSize() {
-    prepareStudioHandoff();
-    const href = presetStudioHref({ ...preset, intent: "custom-size" });
-    const destination = demo ? signatureDemoHref(href) : href;
-    if (navigate) navigate(destination);
-    else router.push(destination);
   }
 
   function chooseStone(slotNumber: number, stone?: GemstoneChoice) {
@@ -822,7 +813,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
             </fieldset>}
             {variant && <PresetSizeWheel id={`${id}-size`} variants={variants} variant={variant} value={configuration.size}
               issue={sizeIssue && attemptedField === `${id}-size` ? sizeIssue : undefined} resizeFee={confirmed?.breakdown.resizeFee}
-              confirmSize={configuration.sizeUnverified} onOutsideRange={editingCheckout ? undefined : discussCustomSize}
+              confirmSize={configuration.sizeUnverified}
               onChoose={chooseSize} onEdit={(editing) => { if (editing) cancelQuoteIntent(); setEditingSize(editing); }} />}
             {variant && <fieldset className={styles.field} id={`${id}-stones`} tabIndex={-1}
                 aria-describedby={attemptedField === `${id}-stones` && globalStoneIssue ? `${id}-stones-issue` : undefined}>

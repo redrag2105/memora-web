@@ -37,7 +37,7 @@ function PreviewMessage({ children, atelier }: { children: string; atelier?: boo
   return <p role="status" className={cn("absolute inset-0 grid place-items-center px-5 text-center text-sm", atelier ? "text-(--luminous-muted)" : "text-shop-muted")}>{children}</p>;
 }
 
-export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting, pauseRotation, engravingFocus, engravingEditing, gemstoneEditing, onDraftGemstoneResults }: {
+export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting, pauseRotation, engravingFocus, engravingEditing, gemstoneEditing, shapeEditing, onDraftGemstoneResults }: {
   ringId: string;
   ring?: StudioRing;
   saved: boolean;
@@ -57,6 +57,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   engravingFocus?: string;
   engravingEditing?: boolean;
   gemstoneEditing?: boolean;
+  shapeEditing?: boolean;
   onDraftGemstoneResults?: (preview: readonly GemstonePreview[], results: readonly GemstonePreviewResult[]) => void;
 }) {
   const endpoint = ring ? `/api/catalog/studio?ring=${ring.templateId}&part=model` : undefined;
@@ -95,7 +96,8 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const fittedSource = useMemo(() => calibratedFittingSource(calibration, Boolean(fitting), modelUrl, metalColor, gemstones, gemstoneAnchorMetadata),
     [fitting, calibration, modelUrl, metalColor, gemstones, gemstoneAnchorMetadata]);
   const hasPortrait = Boolean(calibration && supportsOnModel(calibration));
-  const photoMode = !engravingEditing && !gemstoneEditing && fittedSource && fittedView?.ringId === ringId &&
+  const canFit = !engravingEditing && !gemstoneEditing && !shapeEditing && Boolean(fittedSource);
+  const photoMode = canFit && fittedView?.ringId === ringId &&
     (fittedView.mode === "hand" || hasPortrait) ? fittedView.mode : null;
   const visiblePhoto = photoMode && displayedView?.ringId === ringId ? displayedView.mode : null;
   const onReady = useCallback(() => setAsset({ url: modelUrl, attempt, status: "ready" }), [modelUrl, attempt]);
@@ -193,8 +195,8 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
     className={atelier ? cn(previewFrame, styles.lensExhibition, workspace.stageFigure, "flex flex-col fullscreen:h-dvh fullscreen:w-full fullscreen:rounded-none") : studioStage}>
       {atelier && <div className={cn(workspace.previewBar, "relative z-10 flex shrink-0 items-center justify-between gap-1 px-2 pt-2 sm:px-3 sm:pt-3")}>
         <PreviewModeSwitcher value={visiblePhoto ?? "3d"}
-          onWarm={fittedSource && !engravingEditing && !gemstoneEditing ? warmFittingPlate : undefined}
-          available={(mode) => Boolean(!engravingEditing && !gemstoneEditing && fittedSource && (mode === "hand" || hasPortrait))}
+          onWarm={canFit ? warmFittingPlate : undefined}
+          available={(mode) => canFit && (mode === "hand" || hasPortrait)}
           onSelect={(mode) => setFittedView(mode === "3d" ? undefined : { ringId, mode })} />
         {canFullscreen && <button ref={fullscreenButton} type="button" className={cn(previewToolAction, "shrink-0")}
           aria-label={full ? "Exit fullscreen" : "Fullscreen"} onClick={toggleFullscreen}>

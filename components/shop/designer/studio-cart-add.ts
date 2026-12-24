@@ -4,7 +4,8 @@ import { AccountRequestError, withCurrentAccountSession } from "@/lib/account-cl
 import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
 import { AccountCartAddError, addAccountCartItem, previewAccountCheckout } from "@/lib/catalog/account-cart-client";
 import { GuestCartRequestError, addGuestCartItem, loadGuestCart, reviewGuestCart } from "@/lib/catalog/guest-cart-client";
-import { studioCartRingAdded, studioCartSettled, type StudioCartRingAdded } from "@/lib/catalog/guest-cart-concurrency";
+import { studioCartSettled } from "@/lib/catalog/guest-cart-concurrency";
+import { cartMutationScope, confirmCartIds, notifyCartChanged } from "@/lib/catalog/studio-picker-cart";
 import { studioReturnDestination } from "@/lib/catalog/studio-retail";
 import { ensureGuestSession, GuestSessionError } from "@/lib/guest-session-client";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
@@ -77,7 +78,8 @@ export function addStudioCartRings(items: { id: string; selection: AccountCartAd
       onFailure(lastError, false, "sign-in-required");
       return;
     }
-    if (guest) await ensureGuestSession(signal);
+    const guestOwner = guest ? await ensureGuestSession(signal) : undefined;
+    const actor = session.state === "signed-in" ? cartMutationScope("account", session.account.id) : cartMutationScope("guest", guestOwner);
     for (const { id, selection } of items) {
       signal.throwIfAborted();
       lifecycle?.beforeSend?.(id);
@@ -85,9 +87,7 @@ export function addStudioCartRings(items: { id: string; selection: AccountCartAd
       const receipt = guest ? await addGuestCartItem(selection, signal) : await addAccountCartItem(selection, signal);
       const confirmed = { draftId: receipt.draftId, price: receipt.estimatedPrice ?? selection.estimatedPrice };
       sent = undefined;
-      window.dispatchEvent(new CustomEvent<StudioCartRingAdded>(studioCartRingAdded, {
-        detail: { draftId: confirmed.draftId, scope: guest ? "guest" : "account" },
-      }));
+      confirmCartIds(actor, { add: [confirmed.draftId] });
       lifecycle?.saved?.(id, confirmed);
       onSaved(id, confirmed);
     }
@@ -96,6 +96,7 @@ export function addStudioCartRings(items: { id: string; selection: AccountCartAd
       (cause instanceof GuestCartRequestError && ["uncertain", "guest-expired", "cart-expired"].includes(cause.code)) ||
       !(cause instanceof AccountCartAddError || cause instanceof GuestCartRequestError));
     if (sent) lifecycle?.rejected?.(sent, uncertain);
+    if (uncertain) notifyCartChanged();
     const cartError = cause instanceof AccountCartAddError || cause instanceof GuestCartRequestError ? cause : undefined;
     const accountExpired = cause instanceof AccountRequestError && cause.status === 401;
     lastError = cartError?.message ?? (accountExpired ? "Your account session ended. Sign in again to use your account cart."
