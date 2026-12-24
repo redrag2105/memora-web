@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { lunarCampaign, type LunarPresentation, type lunarPreviewPrice } from "@/lib/ui/lunar-campaign";
-import { estimateFirstDeposit } from "@/lib/catalog/cart-checkout-quote";
+import { previewFirstDeposit } from "@/lib/catalog/checkout-preview-pricing";
 import { PriceAmount } from "./price-amount";
 import styles from "./lunar-ticket.module.css";
 
@@ -44,21 +44,21 @@ export function LunarPreviewFigures({ price, showDeposit, referenceSize, simulat
   simulated?: boolean;
   caption?: string;
 }) {
-  const deposit = showDeposit && price ? estimateFirstDeposit({ finalTotal: price.total }) : undefined;
+  const deposit = showDeposit && price ? previewFirstDeposit(price.total) : undefined;
   return <dl className={styles.figures} aria-label="Lunar promotion preview">
     <div className={styles.total}>
-      <dt>{caption ?? (simulated ? "Simulated Lunar estimate" : referenceSize === undefined ? "Lunar preview total" : `Lunar preview · Size ${referenceSize}`)}</dt>
+      <dt>{caption ?? (simulated ? "Simulated Lunar merchandise total" : referenceSize === undefined ? "Estimated merchandise total" : `Lunar preview · Size ${referenceSize}`)}</dt>
       <dd data-provisional={Boolean(caption) || undefined}>
         <PriceAmount amount={price?.total ?? null} fallback="—" variant="display" compactCurrency className={styles.amount} />
       </dd>
     </div>
     {price && <div className={styles.savings}>
-      <dt className="sr-only">Lunar savings preview</dt>
-      <dd><span><span className="sr-only">Original price </span><PriceAmount amount={price.original} variant="original" /></span>
-        <span>You save <PriceAmount amount={price.savings} /></span></dd>
+      <dt className="sr-only">Original merchandise subtotal and Lunar discount</dt>
+      <dd><span><span className="sr-only">Original merchandise subtotal </span><PriceAmount amount={price.original} variant="original" /></span>
+        <span>Lunar discount <PriceAmount amount={-price.savings} variant="discount" /></span></dd>
     </div>}
     {deposit !== undefined && <div className={styles.deposit}>
-      <dt>{simulated ? "Simulated first deposit" : "Preview first deposit"}</dt>
+      <dt>{simulated ? "Simulated Deposit 1" : "Preview Deposit 1"}</dt>
       <dd><PriceAmount amount={deposit} variant="deposit" /></dd>
     </div>}
   </dl>;

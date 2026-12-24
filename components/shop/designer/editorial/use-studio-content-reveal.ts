@@ -1,9 +1,9 @@
 "use client";
 
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { motionEasing, reducedMotionQuery } from "@/lib/motion";
+import { motionEasing, motionTiming, reducedMotionQuery } from "@/lib/motion";
 
-export function useStudioContentReveal(body: RefObject<HTMLDivElement | null>, step: string, active = true) {
+export function useStudioContentReveal(body: RefObject<HTMLElement | null>, step: string, active = true, duration: number = motionTiming.normal) {
   const visibleStep = useRef<string>(undefined);
   useLayoutEffect(() => {
     const previous = visibleStep.current;
@@ -11,13 +11,13 @@ export function useStudioContentReveal(body: RefObject<HTMLDivElement | null>, s
     const region = body.current;
     const preference = window.matchMedia(reducedMotionQuery);
     if (!region || !active || !previous || previous === step || preference.matches) return;
-    const motion = region.animate([{ opacity: .86, translate: "0 4px" }, { opacity: 1, translate: "0 0" }],
-      { duration: 240, easing: motionEasing.enter });
+    const motion = region.animate([{ opacity: .87 }, { opacity: 1 }],
+      { duration, easing: motionEasing.enter });
     const cancel = () => motion.cancel();
     preference.addEventListener("change", cancel);
     return () => {
       preference.removeEventListener("change", cancel);
       cancel();
     };
-  }, [active, body, step]);
+  }, [active, body, duration, step]);
 }

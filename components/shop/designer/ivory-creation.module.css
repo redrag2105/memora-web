@@ -8,6 +8,7 @@
   --pavilion-subtitle-size: clamp(1rem, calc(.55rem + .76vw), 1.375rem);
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
   min-height: 100dvh;
   color: var(--luminous-ocean);
   background: var(--luminous-porcelain);
@@ -59,7 +60,6 @@
 .journey {
   --pavilion-ruler-bronze: #9c7948;
   --pavilion-ruler-label: clamp(1.3125rem, 1.45vw, 1.5625rem);
-  --pavilion-ruler-active-label: clamp(1.375rem, 1.55vw, 1.625rem);
   --pavilion-ruler-index: clamp(.75rem, .74vw, .8125rem);
   --pavilion-inset: clamp(14px, 2vw, 34px);
   --pavilion-ruler-width: clamp(12.5rem, 16vw, 15rem);
@@ -218,33 +218,92 @@
 .modelIdentity {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: min-content;
   gap: 5px;
   padding: var(--stage-clearance, .5rem) 10px 0;
   text-align: center;
 }
-.modelIdentity[data-configuring] { grid-template-rows: 44px minmax(1.5rem, auto) minmax(4rem, auto); }
-.modelIdentity[data-configuring] .viewSelector { grid-row: 3; }
 .designTitle {
-  width: min(100%, 31rem);
+  width: min(100%, 37rem);
   min-width: 0;
   justify-self: center;
   color: var(--pavilion-ink);
-}
-.designTitle > button {
+  font-family: var(--luminous-emphasis);
+  font-size: clamp(1.5rem, 2.2vw, 2.25rem);
   font-style: italic;
   font-weight: 500;
   font-synthesis: none;
+  line-height: 1.12;
 }
-.designTitle > button, .designTitle form { display: flex; align-items: center; justify-content: center; gap: .4rem; width: 100%; height: 44px; min-width: 0; }
-.designTitle > button span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.designTitle svg { flex: none; }
-.designTitle form input { min-width: 0; flex: 1; border: 1px solid var(--color-customer-border); border-radius: .5rem; padding: .25rem .55rem; background: var(--luminous-porcelain); }
-.designTitle form button { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: .5rem; background: var(--luminous-porcelain); }
-.designTitle :is(input, button):focus-visible { outline: 2px solid var(--pavilion-ink); outline-offset: -2px; border-radius: .5rem; }
-.revisionContext:empty, .revisionCaption:empty, .viewSelector:empty, .stageContext:empty { display: none; }
-.revisionContext { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem .75rem; }
-.revisionCaption { font-size: .875rem; color: var(--pavilion-secondary); font-weight: 550; }
-.revisionContext button { text-underline-offset: 3px; }
+.designTitle > button, .titleEditor {
+  --title-action-width: clamp(4rem, 8vw, 5.5rem);
+  display: grid;
+  grid-template-columns: var(--title-action-width) minmax(0, 1fr) var(--title-action-width);
+  align-items: center;
+  width: 100%;
+  height: 3rem;
+  border-radius: .5rem;
+}
+.titleEditor { animation: studio-detail-in var(--motion-fast) var(--motion-enter) both; }
+.designTitle > button span, .titleField {
+  grid-column: 2;
+  min-width: 0;
+  text-align: center;
+}
+.designTitle > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.designTitle > button svg { grid-column: 3; margin-inline-start: .5rem; }
+.titleField {
+  display: grid;
+  justify-self: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 2.55rem;
+  align-items: center;
+  border-bottom: 1px solid var(--pavilion-secondary);
+  border-radius: .5rem .5rem 0 0;
+  background: linear-gradient(0deg, color-mix(in srgb, var(--luminous-porcelain) 42%, transparent), transparent);
+  transition: border-color var(--motion-fast) var(--motion-enter);
+}
+.titleField:focus-within { border-color: var(--pavilion-ink); box-shadow: 0 1px var(--pavilion-ink); }
+.titleMeasure, .titleField input {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: .15rem .45rem;
+  font: inherit;
+}
+.titleMeasure { visibility: hidden; overflow: hidden; white-space: pre; }
+.titleField input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: center;
+  caret-color: var(--pavilion-ink);
+}
+.titleField input:focus-visible { outline: none; }
+.titleField input::placeholder { color: var(--pavilion-secondary); }
+.titleField input::selection { background: color-mix(in srgb, var(--luminous-porcelain) 84%, var(--pavilion-ink)); color: var(--pavilion-ink); }
+.titleActions { grid-column: 3; display: flex; justify-content: flex-end; align-items: center; }
+.titleActions button {
+  display: grid;
+  width: 50%;
+  min-height: 2.75rem;
+  place-items: center;
+  border-radius: 999px;
+  transition: background-color var(--motion-fast) var(--motion-enter);
+}
+.titleActions button:hover { background: color-mix(in srgb, var(--luminous-porcelain) 55%, transparent); }
+.designTitle button:focus-visible {
+  outline: 2px solid var(--pavilion-ink);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .titleField input:focus-visible { outline: 2px solid Highlight; }
+}
+.shapeActionsRow:empty, .viewSelector:empty, .stageContext:empty { display: none; }
+.shapeActionsRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem .75rem; }
+.shapeActionsRow small { font-size: var(--pavilion-note-size); color: var(--pavilion-secondary); font-weight: 600; }
+.shapeActionsRow button { text-underline-offset: 3px; }
 .viewSelector { justify-self: stretch; min-width: 0; text-align: center; margin-block: 3px 8px; }
 .stage { position: relative; width: 100%; min-width: 0; height: clamp(14rem, 51dvh, 38rem); overflow: clip; scroll-margin-top: 3.5rem; }
 .fittingLayer {
@@ -258,7 +317,19 @@
   pointer-events: none;
 }
 .fitStatus { padding: 0 12px 8px; color: var(--pavilion-ink); font-size: var(--pavilion-feedback-size); text-align: center; }
-.placementDock { display: grid; justify-items: center; padding-inline: 6px; color: var(--pavilion-ink); text-align: center; }
+.placementDock {
+  position: absolute;
+  inset: auto 0 .375rem;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: .375rem;
+  padding-inline: 6px;
+  color: var(--pavilion-ink);
+  text-align: center;
+  pointer-events: none;
+}
+.placementDock button { pointer-events: auto; }
 .placementDock .quietLink { font-weight: 650; }
 .placementFeedback {
   max-width: 40ch;
@@ -300,8 +371,6 @@
 .intent { border-inline-start: 2px solid var(--luminous-solid-gold); padding-inline-start: 10px; }
 .stoneSwatch { flex: none; border: 1px solid rgb(21 40 52 / .15); border-radius: 50%; }
 .materialChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.75rem), 1fr)); gap: .75rem; }
-.artisanChoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-.artisanChoices button { overflow-wrap: anywhere; }
 .gemScene, .gemField { display: grid; gap: 10px; min-width: 0; }
 .gemScene { gap: 1.25rem; }
 .gemField legend, .sizeCaption label, .gemScene h3 { color: var(--pavilion-ink); font-weight: 650; }
@@ -310,17 +379,34 @@
 .cutGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .gemCard { position: relative; display: grid; gap: 4px; text-align: center; min-width: 0; padding: 4px 4px 8px;
   border: 1px solid rgb(20 43 59 / .15); border-radius: var(--radius-action); background: #f6f2eb; color: var(--pavilion-ink);
-  font-size: var(--pavilion-note-size); line-height: 1.35; cursor: pointer; transition: border-color 170ms, background-color 170ms; }
-.gemCard[aria-pressed="true"] { border-color: var(--pavilion-ink); background: var(--luminous-porcelain); font-weight: 650; }
+  font-size: var(--pavilion-note-size); line-height: 1.35; cursor: pointer;
+  transition: border-color var(--motion-micro) var(--motion-precise), background-color var(--motion-micro) var(--motion-precise); }
+.gemCard[aria-pressed="true"] {
+  border-color: var(--pavilion-ink);
+  background: var(--luminous-porcelain);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--luminous-solid-gold) 55%, transparent);
+  font-weight: 650;
+}
 .gemCard:focus-visible { outline: 2px solid var(--luminous-ocean); outline-offset: 2px; }
+.gemCard:disabled { cursor: default; }
 .gemArtwork { display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; height: clamp(66px, 6vw, 96px); overflow: hidden; border-radius: 6px; }
-.gemArtwork img { width: 100%; height: 100%; min-height: 0; object-fit: contain; transition: transform 210ms ease-out; }
+.gemArtwork img { width: 100%; height: 100%; min-height: 0; object-fit: contain; transition: transform var(--motion-fast) var(--motion-enter); }
 .cutGrid .gemArtwork { height: 56px; }
-.gemCard:hover .gemArtwork img { transform: scale(1.05); }
+.gemCard:enabled:hover .gemArtwork img { transform: scale(1.05); }
 .gemCheck { position: absolute; top: 6px; right: 6px; color: var(--pavilion-ink); background: #f6f2eb; border-radius: 50%; }
 .gemThumb { display: grid; place-items: center; width: 44px; aspect-ratio: 1; flex: none; border-radius: 6px; overflow: hidden; background: #f6f2eb; }
 .gemThumb img { width: 100%; height: 100%; object-fit: contain; }
 .gemLine, .sizeCaption { display: flex; align-items: center; gap: 10px; }
+.gemListHeading, .gemRecordIntro { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
+.gemListHeading { align-items: baseline; }
+.gemListHeading > span { color: var(--pavilion-secondary); font-size: var(--pavilion-note-size); font-weight: 600; }
+.gemRecords { display: grid; gap: .5rem; }
+.gemRecord { display: grid; gap: .5rem; padding: .75rem; border: 1px solid rgb(20 43 59 / .15); border-radius: var(--radius-action); }
+.gemRecordIntro > button { margin: -.35rem -.35rem 0 0; }
+.gemPair { display: grid; min-width: 0; gap: .5rem; }
+.gemActions, .gemNotice { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .625rem; }
+.gemNotice { justify-content: space-between; }
+.gemNotice > p { flex: 1 1 12ch; }
 .sizeCaption { justify-content: space-between; }
 .signatureOptions { display: grid; }
 .signatureCard, .signatureMark { display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto;
@@ -363,6 +449,9 @@
 .signatureHeading { font-family: var(--font-serif); font-size: clamp(1.65rem, 2.2vw, 1.875rem); line-height: 1.15; }
 .signatureArtwork { display: grid; justify-items: center; gap: .35rem; padding: .6rem; border-radius: 12px; background: #ece5d8; font-size: .8125rem; }
 .signatureArtwork :is(.signatureThumb, img) { width: min(10rem, 55%); max-height: 64px; object-fit: contain; }
+.signatureArtSlot { display: grid; place-items: center; width: 100%; min-height: 64px; }
+.signatureArtReveal { animation: studio-detail-in var(--motion-fast) var(--motion-enter) both; }
+@keyframes studio-detail-in { from { opacity: .72; } to { opacity: 1; } }
 .signatureSpecimens, .signatureAreas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .signatureAreas { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.75rem), 1fr)); }
 .signatureAreas .signatureOption { display: flex; gap: .375rem; align-items: center; justify-content: center; padding: .375rem; }
@@ -379,12 +468,11 @@
 @media (prefers-reduced-motion: reduce) {
   .gemCard, .gemArtwork img, .signatureCard, .signatureMark { transition: none; }
   .signatureOption { transition: none; }
-  .gemCard:hover .gemArtwork img { transform: none; }
+  .gemCard:enabled:hover .gemArtwork img { transform: none; }
+  .titleEditor, .signatureArtReveal { animation: none; }
+  .titleField, .titleActions button { transition: none; }
 }
-.finishSample, .settingSample { display: grid; place-items: center; width: 2rem; aspect-ratio: 1; flex: none; border-radius: .5rem; }
-.finishSample { background: linear-gradient(122deg, #a79a85, #fff6e6 45%, #cbb48a 68%, #f2e7d1); border: 1px solid rgb(97 74 47 / .2); }
-.finishSample[data-finish="brushed"] { background: repeating-linear-gradient(128deg, #d6c2a4 0 2px, #eee0c7 2px 4px); }
-.finishSample[data-finish="hammered"] { background: radial-gradient(ellipse at 65% 18%, #ebdcc5 16%, transparent 37%), radial-gradient(ellipse at 40% 70%, #a68e69, #e9d9be 68%); }
+.settingSample { display: grid; place-items: center; width: 2rem; aspect-ratio: 1; flex: none; border-radius: .5rem; }
 .settingSample { color: var(--luminous-ocean); border: 1px solid rgb(99 76 49 / .32); background: var(--luminous-porcelain); }
 .settingSample[data-setting="rim"] { border-radius: 50%; box-shadow: inset 0 0 0 2px #d2ba93; }
 .settingSample[data-setting="prongs"] { border-style: dashed; border-width: 2px; }
@@ -499,7 +587,11 @@
   .workspace { gap: 12px; }
 }
 @media (min-width: 1120px) {
-  .journey { --pavilion-ruler-bronze: #795e38; }
+  .journey {
+    --pavilion-ruler-bronze: #9c7948;
+    --pavilion-ruler-row: clamp(4.45rem, calc((100dvh - 10rem) / 6), 6.7rem);
+  }
+  .journey:not([data-studio-layout]) { min-height: calc(6 * var(--pavilion-ruler-row) + 2 * var(--pavilion-inset) + 3rem); }
   .workspace[data-workbench="true"] { grid-column: 2; }
   .journey > .workspace[data-immersive="true"] {
     width: min(56rem, calc(100% - 2 * (var(--pavilion-ruler-width) + var(--pavilion-inset))));
@@ -519,21 +611,20 @@
     isolation: isolate;
     width: var(--pavilion-ruler-width);
     margin: 0;
-    max-height: calc(100dvh - 7rem);
-    overflow: auto;
     background: transparent;
   }
-  .journey[data-studio-layout] > nav { isolation: isolate; background: transparent; }
-  .journey > nav [data-ruler-step] { min-height: clamp(3.85rem, 11.4svh, 6.7rem); }
+  .journey > nav { isolation: isolate; background: transparent; overflow: visible; }
+  .journey > nav [data-ruler-step] { min-height: var(--pavilion-ruler-row); }
   .journey > nav [data-ruler-step] button { padding: 0 .625rem 0 clamp(2.6rem, 3.4vw, 3.1rem); }
-  .journey > nav [data-ruler-label] { font-family: var(--font-serif); font-size: var(--pavilion-ruler-label); line-height: 1.08; min-height: calc(1.08 * var(--pavilion-ruler-active-label)); overflow-wrap: anywhere; }
-  .journey > nav [aria-current="step"] [data-ruler-label] { font-size: var(--pavilion-ruler-active-label); font-weight: 600; }
+  .journey > nav [data-ruler-label] { font-family: var(--font-serif); font-size: var(--pavilion-ruler-label); line-height: 1.08; overflow-wrap: anywhere; }
+  .journey > nav [aria-current="step"] [data-ruler-label] { font-weight: 600; }
   .journey[data-studio-layout] > nav [data-ruler-step="package"] [data-ruler-label] { font-size: clamp(1.25rem, 1.6vw, 1.5rem); }
   .journey > nav [data-ruler-visited] [data-ruler-index] { font-weight: 700; }
   .journey > nav [data-ruler-tick] { width: 29px; height: 1.5px; transform: translateY(-50%); }
   .journey > nav [data-ruler-tick] > span { height: 100%; background: #706252; }
+  .journey > nav [aria-current="step"] [data-ruler-tick] { visibility: hidden; }
   .journey > nav [data-ruler-subticks] > span { background: #827466; }
-  .journey > nav [data-ruler-value] { height: auto; color: var(--pavilion-ink); font-size: var(--pavilion-note-size); line-height: 1.25; }
+  .journey > nav [data-ruler-value] { height: auto; color: var(--pavilion-ink); font-size: var(--pavilion-note-size); font-weight: 500; line-height: 1.25; }
   .journey[data-studio-layout] > nav [data-ruler-value] { min-height: 2lh; }
   .journey > nav [data-journey-marker] {
     top: 0;
@@ -547,17 +638,13 @@
     pointer-events: none;
     content: "";
     /* Fade inside the scroll bounds so the curtain never meets a clipped veil. */
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--luminous-porcelain) 62%, transparent) 30% 62%, transparent);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--luminous-porcelain) 72%, transparent) 26% 50%, transparent);
     mask-image: linear-gradient(transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
   }
 }
-@media (1120px <= width < 1280px) {
-  .journey { --pavilion-ruler-label: 1.5rem; --pavilion-ruler-active-label: 1.625rem; }
-}
-@media (min-width: 1120px) and (max-height: 660px) {
-  .journey > nav [data-ruler-index] { margin-block-end: 2px; }
-  .journey > nav [data-ruler-value] { margin-block-start: 3px; min-height: 1lh; }
-  .journey > nav [data-ruler-value] > span { -webkit-line-clamp: 1; }
+@media (min-width: 768px) and (min-height: 640px) {
+  .toolPanel { max-height: calc(100dvh - 6rem); }
+  .panelBody { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 }
 @media (min-width: 768px) {
   .journey[data-studio-layout="original"] .bench { grid-template-columns: minmax(0, 1fr) minmax(0, var(--studio-panel-width)); }
@@ -578,8 +665,7 @@
     .modelStage > :not(.stage) { flex: none; }
     .modelStage .stageContext { display: block; min-height: 3rem; }
     .stage { flex: 1 1 0; min-height: 10rem; height: auto; }
-    .toolPanel { max-height: 100%; }
-    .panelBody { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+    .toolPanel { max-height: min(100%, calc(100dvh - 3.75rem - 2 * var(--studio-top))); }
   }
 }
 @media (min-width: 1120px) and (max-height: 810px) {
@@ -624,4 +710,6 @@
   .artifact, .question > section, .toolBody, .brief, .stage[data-shape-reveal="true"] canvas,
   .generationStatus strong, .generationSeal::before, .generationSeal::after { animation: none; }
   .journey > nav button, .revisions button, .prompt { transition: none; }
+  .gemCard, .gemArtwork img { transition: none; }
+  .gemCard:enabled:hover .gemArtwork img { transform: none; }
 }

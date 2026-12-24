@@ -1,0 +1,10 @@
+# Product Detail PD-R1 · Compact Signature Swatches
+
+- Product Detail, Preset Studio and Original Studio use one width-aware swatch grid. It uses the existing engraving art and an unlettered illustration for No engraving. The selected swatch has a navy border, champagne tint and one indicator. Setup, Edit and Manage actions sit below the grid.
+- Published PDP and Preset still list only the backend's permitted single packages. Demo can show combinations and restores No engraving when the last service is deselected. Inactive demo drafts stay in the tab. Original still confirms removal of active layouts and uses the existing Undo history. Digital Memory keeps its current eligibility and controls.
+- Product Detail and Studio still share the fingerprint preferences, text validation and font controls, and the SoundWave decoder, waveform, replacement, removal and deferral. Audio prepared before deposit stays in tab memory. Fingerprints are captured in-store after the first deposit.
+- Opening setup leaves the gallery in 3D and suspends the try-on choice until setup closes. Sample placement and Original's geometry-backed placement use one compact radio control. Original renders only enabled Outer band, Inner band and Side edge options and keeps placement feedback beside its controls. Collisions and unsupported surfaces still block placement.
+
+Catalog orders currently support one published package. Production Text, combined engraving and automatic transfer of preview audio need additional backend contracts. Preset and PDP use their existing published sample anchors. The demo's placement swatches describe sample zones. Original width and placement remain subject to geometry and jeweler validation.
+
+Source review only. Check one and two columns, keyboard selection and focus return, removal and Undo, recording replacement and deferral, and return to the previous try-on view. Check supported surface choices and collision feedback in Original. Automated tests, builds, browsers, screenshots and recordings were not run.

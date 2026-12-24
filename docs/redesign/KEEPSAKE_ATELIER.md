@@ -1,5 +1,14 @@
 # Keepsake Atelier
 
+## S3 · Studio interaction recovery
+
+- **Design now** opens the shared device editor directly from the Memory benefit. Select **Design after first deposit** to save timing without overwriting the letter, envelope or visibility preferences. The post-deposit help is a keyboard- and touch-accessible disclosure. Saved letters reopen via **Continue designing**.
+- Original Studio resolves only real pending ring edits before starting Memory access. Opening and saving still check the account, selected revision and eligible services. Preset and Product Detail retain their own exact ring and account checks. Confirmed Memory writes use the existing IndexedDB revision. **Save draft** stays in place and explicit exit restores focus and the captured scroll position. The 3D view stays mounted.
+- Fingerprint and SoundWave can contribute to one device letter. The preview shows illustrative symbols for the selected visible services. Text remains a physical engraving only. SoundWave audio prepared before deposit stays in the local tab. The authorized post-deposit workflow owns consent, processing and confirmation.
+- **Open backend contracts** include a verified device-draft-to-order transfer receipt bound to one physical ring/card, processed multi-signature rendering and independent persisted visibility, envelope publication, early SoundWave source handoff and recipient/WebAR activation. The existing Order Detail permissions and verified-deposit checks remain in force.
+
+Source inspection and diff review only. Owner checks are pending for first-time open, apply/discard/keep editing, deferral and resume, independent visibility, expired and conflicting drafts, and return focus/scroll with 3D camera continuity.
+
 ## DM0 · Source audit
 
 Local `dev` and fetched `origin/dev` initially matched `a50e74c1456e32a9fe098c0bea8b045c54f33e3c`. The active branch advanced to `6cab1b42e50d82a4ef1a6cf94c4d6502142b34cf` during implementation. Concurrent storefront changes remain in the worktree. The workspace copy of `mainflows/LATEST` is absent. The audit uses the checked-in MF01 business contract, flow matrix, guardrails, API gaps, runtime decisions and `TEMPLATE.md`. HTML V2 supplies the album composition. The written brief governs the Studio invitation and one-letter envelope selection.

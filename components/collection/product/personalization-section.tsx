@@ -1,17 +1,19 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { ShoppingBag } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { StudioKeepsake } from "@/components/account/studio-keepsake";
 import { useStudioOwner, verifyStudioAccount } from "@/components/shop/designer/use-studio-owner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { formatVND } from "@/lib/formatters";
+import { accountSignInHref } from "@/lib/account-destination";
+import { signatureDemoParam } from "@/lib/catalog/signature-demo-route";
 import { isDigitalSignatureService } from "@/lib/catalog/mf01-configuration";
 import {
   demoFonts, demoMemoryEligible, demoProfiles, demoServices, demoSignatureStatus, engravingKind, newDemoChoice,
-  replaceDemoChoice, replaceDemoChoices, serviceNames, signatureDemoEstimate, signatureDemoIssues, zoneNames,
+  replaceDemoChoice, replaceDemoChoices, serviceNames, signatureDemoIssues, zoneNames,
   type DemoChoice, type SignatureDemo,
 } from "@/lib/catalog/signature-demo";
 import { DigitalMemoryBenefit } from "./digital-memory-benefit";
@@ -64,11 +66,9 @@ function SignatureDialog({ onClose, title, description, returnFocus, children }:
   </Dialog>;
 }
 
-export function PersonalizationSection({ ringId, exitHref, heading = true, supported, fee, onOptionsChange, onMemoryOpen, onKeepsakeOpen, onMemoryDraftStatus, initial, atelier }: {
+export function PersonalizationSection({ ringId, exitHref, heading = true, supported, onMemoryOpen, onKeepsakeOpen, onMemoryDraftStatus, initial, atelier }: {
   ringId: string; exitHref?: string; heading?: boolean;
   supported: readonly PublicRingPackage[];
-  fee?: (service: PublicRingPackage) => number | undefined;
-  onOptionsChange?: (previous: SignatureDemo, next: SignatureDemo) => void;
   onMemoryOpen?: (open: boolean) => void;
   onKeepsakeOpen?: (open: boolean) => void;
   onMemoryDraftStatus?: (label?: string) => void;
@@ -76,16 +76,19 @@ export function PersonalizationSection({ ringId, exitHref, heading = true, suppo
   atelier: SignatureAtelierController;
 }) {
   const state = useSignatureDemo(ringId, initial);
+  const router = useRouter();
   const { owner, checking, failed, retry } = useStudioOwner(true);
   const [dialog, setDialog] = useState<"review" | "clear">();
   const [trigger, setTrigger] = useState<HTMLElement>();
   const issues = signatureDemoIssues(state);
   const choices = demoServices.flatMap((service) => state.choices.find((choice) => choice.service === service) ?? []);
+  function signInForPreview() {
+    const target = new URL(exitHref ?? location.href, location.origin);
+    target.searchParams.delete(signatureDemoParam);
+    router.push(accountSignInHref(target.pathname + target.search));
+  }
   function update(edit: (current: SignatureDemo) => SignatureDemo) {
-    const current = signatureDemoSnapshot(ringId, initial);
-    const next = edit(current);
-    onOptionsChange?.(current, next);
-    updateSignatureDemo(ringId, () => next);
+    updateSignatureDemo(ringId, edit, initial);
   }
   const close = () => setDialog(undefined);
   function open(value: typeof dialog, element: HTMLElement) { setTrigger(element); setDialog(value); }
@@ -115,14 +118,14 @@ export function PersonalizationSection({ ringId, exitHref, heading = true, suppo
       {heading && <h2 className={styles.groupTitle}>Make it personal.</h2>}
       <p className="text-xs text-shop-muted">Text and combinations · Demo</p>
     </div>
-    <EngravingSelection compact={heading} options={[{ service: "NONE", selected: !choices.length && Boolean(state.noEngravingSelected), description: "Keep the ring unengraved" },
+    <EngravingSelection options={[{ service: "NONE", selected: !choices.length && Boolean(state.noEngravingSelected), description: "No engraving fee" },
       ...demoServices.map((service) => {
         const choice = choices.find((option) => option.service === service);
         const published = service !== "TEXT" && supported.includes(service);
-        const price = published ? fee?.(service) : undefined;
         return { service, selected: Boolean(choice), invalid: Boolean(issues[service]),
-          description: issues[service] ?? (choice ? demoSignatureStatus(choice)
-            : published && price !== undefined ? `Catalog option · ${formatVND(price)}` : "Design preview"),
+          description: issues[service] ? "Review placement" : choice?.prepared ? "Preview configured"
+            : choice ? "Setup available" : published ? "Catalog sample" : "Design preview",
+          setupStatus: choice ? issues[service] ?? demoSignatureStatus(choice) : undefined,
           action: choice ? { label: choice.prepared ? "Edit" : "Set up",
             run: (trigger: HTMLButtonElement) => openEditor(service, trigger) } : undefined };
       })]} onSelect={(service, selected, control) => {
@@ -133,15 +136,22 @@ export function PersonalizationSection({ ringId, exitHref, heading = true, suppo
           } else chooseNoEngraving();
           return;
         }
-        update((current) => replaceDemoChoices(current, selected
-          ? [...current.choices, current.retainedChoices?.[service] ?? newDemoChoice(service)] : current.choices.filter((choice) => choice.service !== service)));
+        update((current) => {
+          const next = replaceDemoChoices(current, selected
+            ? [...current.choices, current.retainedChoices?.[service] ?? newDemoChoice(service)]
+            : current.choices.filter((choice) => choice.service !== service));
+          const kind = engravingKind(service);
+          return selected && kind ? { ...next, focus: kind } : next;
+        });
       }} />
-    {demoMemoryEligible(choices) && <DigitalMemoryBenefit variant="compact" editorial selected={state.memory}
+    {demoMemoryEligible(choices) && <DigitalMemoryBenefit previewOnly selected={state.memory}
       onChange={(memory) => update((current) => ({ ...current, memory }))}
-      after={<StudioKeepsake previewOnly compact selected={state.memory}
+      after={<StudioKeepsake previewOnly selected={state.memory}
         onOpenChange={onKeepsakeOpen} onDraftStatus={onMemoryDraftStatus}
-        access={checking ? { message: "Checking your account…" } : failed ? { message: "Verify your account to save a device draft.", request: retry }
-          : !owner?.accountId ? { message: "Sign in to save a device draft." } : undefined}
+        access={checking ? { label: "Checking account…", message: "Checking access to your device drafts." }
+          : failed ? { label: "Retry account check", message: "Verify your account to save a device draft.", request: retry }
+            : !owner?.accountId ? { label: "Sign in to design", message: "Sign in, then reopen the demo to design your Memory.",
+              request: signInForPreview } : undefined}
         context={{ owner: owner?.key ?? "pending", design: ringId, source: "product",
           verify: owner?.accountId ? (signal) => verifyStudioAccount(owner, signal) : undefined,
           ensureDesign: async (signal) => {
@@ -196,46 +206,10 @@ export function PersonalizationSection({ ringId, exitHref, heading = true, suppo
   </div>;
 }
 
-export function SignatureDemoPurchase({ ringId, actionClassName, buyClassName, bagClassName, configurationReady = true, onReview, figures, beforePurchase }: {
-  ringId: string; actionClassName?: string; buyClassName?: string; bagClassName?: string; configurationReady?: boolean; onReview?: () => void;
-  figures?: ReactNode;
-  beforePurchase?: () => boolean;
-}) {
-  const state = useSignatureDemo(ringId);
-  const { total, ready } = signatureDemoEstimate(state);
-  const [result, setResult] = useState<{ mode: "buy" | "bag"; trigger: HTMLElement }>();
-  const [prompt, setPrompt] = useState("");
-  function proceed(mode: "buy" | "bag", element: HTMLElement) {
-    if (beforePurchase && !beforePurchase()) return;
-    if (!configurationReady || !ready) {
-      setPrompt(!configurationReady ? "Review the ring configuration to continue." : !state.choices.length
-        ? "Choose an engraving or select No engraving." : "Finish the engraving setup to continue.");
-      onReview?.();
-      if (configurationReady) requestAnimationFrame(() => document.getElementById(sectionId(ringId))?.focus());
-      return;
-    }
-    setPrompt("");
-    setResult({ mode, trigger: element });
-  }
-  return <>
-    {figures ?? <div className="grid gap-1 px-4 py-2 sm:px-5">
-      <span className="text-xs text-shop-muted">Simulated estimate</span>
-      <strong className="font-serif text-3xl font-medium" aria-live="polite">{formatVND(total)}</strong>
-      <p className="text-xs text-shop-muted">Sample ring and engraving fees</p>
-    </div>}
-    {prompt && (!ready || !configurationReady) && <p role="status" className="mt-2 text-xs text-shop-muted">{prompt}</p>}
-    <div className={actionClassName ?? "grid grid-cols-1 gap-2 px-4 pb-4 min-[375px]:grid-cols-2"}>
-      <Button type="button" variant="customer-primary" size="customer" className={buyClassName} onClick={(event) => proceed("buy", event.currentTarget)}>
-        Buy Now
-      </Button>
-      <Button type="button" variant="customer-secondary" size="customer" className={bagClassName} onClick={(event) => proceed("bag", event.currentTarget)}>
-        <ShoppingBag size={16} aria-hidden /> Add to bag
-      </Button>
-    </div>
-    {result && <SignatureDialog title={result.mode === "buy" ? "Simulated checkout" : "Simulated bag"} returnFocus={result.trigger}
-      description="This is the end of the demo. Your ring configuration stays in this tab." onClose={() => setResult(undefined)}>
-      <p className="text-sm text-shop-muted">A live purchase requires the published catalog, pricing and checkout.</p>
-      <DialogClose asChild><Button type="button" variant="customer-secondary" size="customer" className="justify-self-end">Back to ring</Button></DialogClose>
-    </SignatureDialog>}
-  </>;
+export function SignatureDemoEstimate({ total }: { total: number }) {
+  return <div className="grid gap-1">
+    <span className="text-xs text-shop-muted">Simulated estimate</span>
+    <strong className="font-serif text-3xl font-medium" aria-live="polite">{formatVND(total)}</strong>
+    <p className="text-xs text-shop-muted">Sample ring and engraving fees</p>
+  </div>;
 }

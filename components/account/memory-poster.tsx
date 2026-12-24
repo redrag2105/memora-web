@@ -2,10 +2,11 @@
 
 /* eslint-disable @next/next/no-img-element -- The kit has pre-sized layers and masks. Private photos use short-lived browser blob URLs. */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { ImagePlus } from "lucide-react";
+import { AudioLines, Fingerprint, ImagePlus } from "lucide-react";
 import { defaultMemoryCrop, photoTransform, type MemoryCrop, type MemoryLayout, type MemoryPosterData } from "@/lib/memory-kit";
 import { maxMemoryPhotoBytes } from "@/lib/memory-photo";
 import type { MemorySignatureView } from "@/lib/memory-templates";
+import type { DigitalSignatureService } from "@/lib/catalog/mf01-configuration";
 import { MemoryPosterSignature } from "./memory-poster-signature";
 import "./memory-poster-fonts.css";
 
@@ -168,10 +169,11 @@ export function MemoryPhotoCrop({ layout, id, photo, access, onReframe }: {
   </div>;
 }
 
-export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPhotoLabels, signature, signatureAccess, onSignatureReady, hideSignatureFallback, onSelect }: {
+export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPhotoLabels, signature, signatureAccess, onSignatureReady, hideSignatureFallback, previewSignatures, onSelect }: {
   layout: MemoryLayout; data: MemoryPosterData; access?: MemoryPosterAccess; localPhotos?: Record<string, Photo | null>; onFit?: (id: string, fits: boolean) => void;
   emptyPhotoLabels?: boolean;
   signature?: MemorySignatureView; signatureAccess?: MemoryPosterAccess; hideSignatureFallback?: boolean;
+  previewSignatures?: readonly DigitalSignatureService[];
   onSignatureReady?: (ready: boolean | undefined) => void;
   onSelect?: (kind: "photo" | "text", id: string) => void;
 }) {
@@ -193,6 +195,14 @@ export function MemoryPoster({ layout, data, access, localPhotos, onFit, emptyPh
     {(signature || !hideSignatureFallback) && <MemoryPosterSignature key={signature ? `${(signatureAccess ?? access)?.view}:${signature.kind}:${signature.expiresAt}` : "fallback"}
       signature={signature} access={signatureAccess ?? access} fallback={hideSignatureFallback ? undefined : `${path}/${layout.signature.asset}`}
       style={position(layout.signature.box)} onReady={onSignatureReady} />}
+    {!signature && !!previewSignatures?.length && <div role="img"
+      aria-label={`Illustrative engraving symbols: ${previewSignatures.map((service) => service === "FINGERPRINT" ? "Fingerprint" : "SoundWave").join(", ")}`}
+      className="pointer-events-none absolute flex items-center justify-center text-current opacity-65" style={position(layout.signature.box)}>
+      {previewSignatures.map((service) => {
+        const Icon = service === "FINGERPRINT" ? Fingerprint : AudioLines;
+        return <Icon key={service} aria-hidden className="h-full w-2/5 max-w-12" strokeWidth={1.25} />;
+      })}
+    </div>}
     {onSelect && [...layout.layers.flatMap((layer) => layer.type === "photo" ? [{ kind: "photo" as const, id: layer.id, box: layer.box }] : []),
       ...layout.fields.map((field) => ({ kind: "text" as const, id: field.id, box: field.box }))].map(({ kind, id, box }) => <button
         key={id} type="button" className="absolute z-10 hover:outline-1 hover:outline-ring-primary focus-visible:outline-2 focus-visible:outline-ring-primary"

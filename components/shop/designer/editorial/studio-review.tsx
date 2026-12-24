@@ -114,14 +114,14 @@ export function StudioReview({ rings, busy, onEdit }: {
   </div>;
 }
 
-export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, edit, quietBlocker, customQuote, memoryFooter,
-  pendingNotes, onReview, onRepair, onPrimary, onAdd, onRefine, showEstimate = true, secondaryReview = false }: {
+export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, edit, quietBlocker, customQuote,
+  pendingNotes, onContinue, onBack, continueLabel, navigationDisabled, onRepair, onPrimary, onAdd, onRefine, showEstimate = true, secondaryReview = false }: {
   step: PublicRingStudioStep; price?: number; total?: number; showTotal: boolean; updatingTotal?: boolean;
   progress?: StudioRingProgress; busy: boolean; blocker?: string; checkCart: boolean; actionLabel: string;
-  edit: boolean; quietBlocker?: boolean; customQuote?: string; pendingNotes?: boolean; onReview: () => void; onRepair?: () => void; onRefine?: () => void;
+  edit: boolean; quietBlocker?: boolean; customQuote?: string; pendingNotes?: boolean; onContinue: () => void; onBack?: () => void;
+  continueLabel?: string; navigationDisabled?: boolean; onRepair?: () => void; onRefine?: () => void;
   onPrimary: () => void; onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
   showEstimate?: boolean;
-  memoryFooter?: import("@/components/account/studio-keepsake").StudioKeepsakeContext["footer"];
   secondaryReview?: boolean;
 }) {
   const review = step === "ready";
@@ -135,17 +135,17 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
     {progress?.estimateError && progress.retryEstimate && !review &&
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={progress.retryEstimate}>Retry estimate</button>}
     <div className="mt-2.5 flex flex-wrap gap-2">
+      {!review && onBack && <Button type="button" variant="customer-secondary" size="customer" disabled={busy || navigationDisabled} onClick={onBack}>Back</Button>}
       {review && onAdd && canPurchase && <Button type="button" variant="customer-secondary" size="customer" disabled={busy} onClick={onAdd}>Add to bag</Button>}
       {review && customQuote && onRefine ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1"
         onClick={onRefine}>Return to design notes</Button>
         : review && !canPurchase && onRepair && !checkCart && !quietBlocker
         ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1" disabled={busy} onClick={onRepair}>Review selection</Button>
         : <Button type="button" variant={secondaryReview && !review ? "customer-secondary" : "sculptural-studio"} size="customer" className="min-w-0 flex-1"
-          disabled={busy || memoryFooter?.action === "busy" || (review && !canPurchase)} pending={busy && review} pendingLabel={edit ? "Saving changes…" : "Updating bag…"}
+          disabled={busy || (review ? !canPurchase : navigationDisabled)} pending={busy && review} pendingLabel={edit ? "Saving changes…" : "Updating bag…"}
           aria-describedby={error && !checkCart ? "studio-action-reason" : undefined}
-          onClick={review ? onPrimary : memoryFooter?.action === "design" ? (event) => memoryFooter.open.current?.(event.currentTarget) : onReview}>
-          {review ? actionLabel : memoryFooter?.action === "design" ? "Design your memory" : memoryFooter?.action === "busy" ? "Please wait…"
-            : customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design"}</Button>}
+          onClick={review ? onPrimary : onContinue}>
+          {review ? actionLabel : continueLabel ?? (customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design")}</Button>}
     </div>
   </section>;
 }

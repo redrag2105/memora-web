@@ -1,6 +1,9 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { useStudioPanelScroll } from "@/components/shop/designer/editorial/use-studio-panel-scroll";
+import { useStudioContentReveal } from "@/components/shop/designer/editorial/use-studio-content-reveal";
+import interaction from "@/components/ui/atelier-interaction.module.css";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useEngravingPreview } from "@/components/collection/use-engraving-preview";
@@ -10,30 +13,10 @@ import {
 } from "@/lib/catalog/signature-demo";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { SignatureSampleArtwork } from "./published-engraving-slot";
-import { FingerprintPreferenceFields, SoundwaveEngravingFields, TextEngravingFields } from "./engraving-controls";
+import { EngravingPlacementChoices, FingerprintPreferenceFields, SoundwaveEngravingFields, TextEngravingFields } from "./engraving-controls";
 import { EngravingSelect } from "./engraving-select";
 import type { SignatureAtelierController } from "./use-signature-atelier";
 import styles from "./signature-atelier.module.css";
-
-function Options<Value extends string>({ label, value, options, onChange, error }: {
-  label: string; value: Value; options: readonly { value: Value; label: string; image: ReactNode }[];
-  onChange: (value: Value) => void; error?: string;
-}) {
-  const id = useId();
-  const errorId = error ? `${id}-issue` : undefined;
-  return <fieldset className={styles.options} aria-describedby={errorId}>
-    <legend>{label}</legend>
-    <div className={styles.cards}>
-      {options.map((option) => <label key={option.value} className={styles.card}>
-        <input type="radio" name={id} checked={value === option.value} aria-invalid={Boolean(error) && value === option.value || undefined}
-          onChange={() => onChange(option.value)} />
-        <span className={styles.cardImage} aria-hidden>{option.image}</span>
-        <span>{option.label}</span>
-      </label>)}
-    </div>
-    {error && <p className={styles.error} id={errorId} role="status">{error}</p>}
-  </fieldset>;
-}
 
 function changedChoice(original: DemoChoice, draft: DemoChoice) {
   if (original.zone !== draft.zone) return true;
@@ -43,8 +26,9 @@ function changedChoice(original: DemoChoice, draft: DemoChoice) {
   return original.service === "TEXT" && draft.service === "TEXT" && (original.font !== draft.font || original.text !== draft.text);
 }
 
-function SignatureEditor({ atelier, session, bodyId }: {
+function SignatureEditor({ atelier, session, bodyId, studioBody }: {
   atelier: SignatureAtelierController; session: NonNullable<SignatureAtelierController["session"]>; bodyId: string;
+  studioBody?: Ref<HTMLDivElement>;
 }) {
   const { entry, id } = session;
   const { choice: original, demo } = entry;
@@ -83,7 +67,7 @@ function SignatureEditor({ atelier, session, bodyId }: {
   })) : undefined;
 
   return <>
-    <div className={styles.body} id={bodyId} data-lenis-prevent>
+    <div ref={studioBody} className={studioBody ? `${styles.body} ${interaction.scrollArea}` : styles.body} id={bodyId} data-lenis-prevent>
       {demo && demo.choices.length > 1 ? <div role="group" aria-label="Selected engraving services" className={styles.services}>
         {demo.choices.map(({ service: item }) => <button key={item} type="button" aria-pressed={item === service}
           onClick={() => {
@@ -112,8 +96,8 @@ function SignatureEditor({ atelier, session, bodyId }: {
       {draft.service === "TEXT" && <TextEngravingFields value={draft.text} font={draft.font} count={demoTextCount(draft.text)}
         valid={textState === "valid"} issue={textError} onText={(text) => setDraft({ ...draft, text })}
         onFont={(font) => setDraft({ ...draft, font })} />}
-      {demo && <Options label="Preview placement" value={draft.zone} error={conflict}
-        options={signatureDemoZones(service).map((value) => ({ value, label: zoneNames[value], image: <i className={styles.zone} data-zone={value} /> }))}
+      {demo && <EngravingPlacementChoices label="Sample placement" value={draft.zone} issue={conflict}
+        options={signatureDemoZones(service).map((value) => ({ value, label: zoneNames[value] }))}
         onChange={(zone) => setDraft({ ...draft, zone })} />}
     </div>
     <footer className={styles.actions}>
@@ -134,17 +118,25 @@ function SignatureEditor({ atelier, session, bodyId }: {
   </>;
 }
 
-export function SignatureAtelier({ atelier }: { atelier: SignatureAtelierController }) {
+export function SignatureAtelier({ atelier, studioScroll }: {
+  atelier: SignatureAtelierController;
+  studioScroll?: { scope?: string; ring: string; revision?: string };
+}) {
   const titleId = useId();
   const bodyId = useId();
   const [expandedSession, setExpandedSession] = useState<number>();
   const [keyboardSession, setKeyboardSession] = useState<number>();
   const dock = useRef<HTMLElement>(null);
+  const studioBody = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; moved: boolean }>(undefined);
   const positioned = useRef(false);
   const open = atelier.active;
   const { heading } = atelier;
   const sessionId = atelier.session?.id;
+  const studio = Boolean(studioScroll);
+  const view = JSON.stringify([studioScroll?.ring, studioScroll?.revision, atelier.session?.entry.choice.service]);
+  useStudioPanelScroll(studioBody, studioScroll?.scope, view, studio && open);
+  useStudioContentReveal(studioBody, view, studio && open);
   const expanded = sessionId !== undefined && expandedSession === sessionId;
   const keyboard = sessionId !== undefined && keyboardSession === sessionId;
 
@@ -167,7 +159,7 @@ export function SignatureAtelier({ atelier }: { atelier: SignatureAtelierControl
         const ring = scope.querySelector("[data-signature-ring]");
         const top = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 76;
         if (ring) window.scrollTo({ top: Math.max(0, window.scrollY + ring.getBoundingClientRect().top - top), behavior: "instant" });
-      } else if (!positioned.current) {
+      } else if (!positioned.current && !studio) {
         const bounds = dock.current?.getBoundingClientRect();
         if (bounds && (bounds.top < 72 || bounds.top > window.innerHeight * .6)) {
           dock.current?.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "instant" : "smooth" });
@@ -186,11 +178,11 @@ export function SignatureAtelier({ atelier }: { atelier: SignatureAtelierControl
       document.removeEventListener("focusout", updateKeyboard);
       delete document.body.dataset.signatureAtelier;
     };
-  }, [heading, open, sessionId]);
+  }, [heading, open, sessionId, studio]);
 
   if (!atelier.session) return null;
   return <div className={styles.slot} data-exiting={atelier.leaving || undefined}>
-    <section ref={dock} aria-labelledby={titleId} inert={!open} className={styles.drawer} data-state={open ? "open" : "closed"}
+    <section ref={dock} aria-labelledby={titleId} inert={!open} className={styles.drawer} data-state={open ? "open" : "closed"} data-studio-editor={studio || undefined}
       data-expanded={expanded || undefined} data-keyboard={keyboard || undefined}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); atelier.request({ type: "close" }); }
@@ -223,7 +215,7 @@ export function SignatureAtelier({ atelier }: { atelier: SignatureAtelierControl
           <X size={18} strokeWidth={1.6} aria-hidden />
         </button>
       </header>
-      <SignatureEditor key={sessionId} atelier={atelier} session={atelier.session} bodyId={bodyId} />
+      <SignatureEditor key={sessionId} atelier={atelier} session={atelier.session} bodyId={bodyId} studioBody={studio ? studioBody : undefined} />
     </section>
   </div>;
 }

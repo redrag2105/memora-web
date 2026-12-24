@@ -10,16 +10,16 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Dialog, DialogClose, DialogDescription, DialogPortal, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { ConsultationLoading } from "./consultation-loading";
-import { consultationId } from "@/lib/account-consultation";
+import { isProductDetailPath } from "@/lib/ui/storefront-navigation";
 import styles from "./consultation-chat.module.css";
 
 const ConsultationWorkspace = dynamic(() => import("./consultation-workspace").then((module) => module.ConsultationWorkspace));
 const consultationDialogId = "memora-consultation-dialog";
 
-function DockWorkspace({ accountEnabled, guestEnabled, view, onViewChange, templateId, onNavigate }: {
+function DockWorkspace({ accountEnabled, guestEnabled, view, onViewChange, onNavigate }: {
   accountEnabled: boolean; guestEnabled: boolean; view?: "account" | "guest";
   onViewChange: (view: "account" | "guest") => void;
-  templateId?: string; onNavigate: () => void;
+  onNavigate: () => void;
 }) {
   const [ready, setReady] = useState(false);
   const finishLoading = useCallback(() => setReady(true), []);
@@ -29,7 +29,7 @@ function DockWorkspace({ accountEnabled, guestEnabled, view, onViewChange, templ
         <ConsultationLoading />
       </div>
       <ConsultationWorkspace view={view} accountEnabled={accountEnabled} guestEnabled={guestEnabled}
-        onViewChange={onViewChange} onReady={finishLoading} loadingInParent={!ready} templateId={templateId} onNavigate={onNavigate} />
+        onViewChange={onViewChange} onReady={finishLoading} loadingInParent={!ready} onNavigate={onNavigate} />
     </div>
   );
 }
@@ -38,21 +38,19 @@ export function ConsultationLauncher({ accountEnabled, guestEnabled }: { account
   const pathname = usePathname();
   const [view, setView] = useState<"account" | "guest">();
   const browsingCollections = pathname === "/collection" || pathname.startsWith("/collection/");
-  if (pathname !== "/" && !browsingCollections) return null;
-  const product = /^\/collection\/[^/]+\/([^/]+)$/.exec(pathname)?.[1];
-  const templateId = consultationId.safeParse(product).data;
-  return <ConsultationDock key={pathname} accountEnabled={accountEnabled} guestEnabled={guestEnabled} view={view} setView={setView} templateId={templateId} />;
+  if (isProductDetailPath(pathname) || (pathname !== "/" && !browsingCollections)) return null;
+  return <ConsultationDock key={pathname} accountEnabled={accountEnabled} guestEnabled={guestEnabled} view={view} setView={setView} />;
 }
 
-function ConsultationDock({ accountEnabled, guestEnabled, view, setView, templateId }: {
+function ConsultationDock({ accountEnabled, guestEnabled, view, setView }: {
   accountEnabled: boolean; guestEnabled: boolean; view?: "account" | "guest"; setView: (view: "account" | "guest") => void;
-  templateId?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const previous = useRef<DOMRect>(undefined);
   const resize = useRef<Animation>(undefined);
+  useLayoutEffect(() => () => resize.current?.cancel(), []);
   useLayoutEffect(() => {
     const element = panel.current;
     const before = previous.current;
@@ -80,7 +78,8 @@ function ConsultationDock({ accountEnabled, guestEnabled, view, setView, templat
       <DialogPortal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ring-secondary/22 data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 duration-200 motion-reduce:animate-none" />
         <DialogPrimitive.Content id={consultationDialogId} ref={panel} data-ai-chat-root="" data-lenis-prevent="" data-expanded={expanded} className={cn(
-          styles.dock, styles.surface, "flex min-h-0 flex-col overflow-hidden rounded-[1.75rem] border border-ring-accent/30 text-ring-primary shadow-[0_24px_60px_rgb(10_21_25/0.18)] outline-none",
+          styles.dock, styles.surface,
+          "flex min-h-0 flex-col overflow-hidden rounded-[1.75rem] border border-ring-accent/30 text-ring-primary shadow-[0_24px_60px_rgb(10_21_25/0.18)] outline-none",
         )}>
           <header className="flex shrink-0 items-start justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">
             <div className="min-w-0">
@@ -105,7 +104,7 @@ function ConsultationDock({ accountEnabled, guestEnabled, view, setView, templat
             </div>
           </header>
           <DockWorkspace view={view} accountEnabled={accountEnabled} guestEnabled={guestEnabled} onViewChange={setView}
-            templateId={templateId} onNavigate={() => setOpen(false)} />
+            onNavigate={() => setOpen(false)} />
         </DialogPrimitive.Content>
       </DialogPortal>
     </Dialog>

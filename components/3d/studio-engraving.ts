@@ -31,7 +31,8 @@ export function engravingNodeMatches(node: Object3D, nodeName: string) {
   return (typeof node.userData.name === "string" ? node.userData.name : node.name) === nodeName;
 }
 
-export function inspectStudioEngraving(scene: Object3D, templateCode: string, kind: EngravingExampleKind, anchor?: EngravingAnchor):
+export function inspectStudioEngraving(scene: Object3D, templateCode: string, kind: EngravingExampleKind, anchor?: EngravingAnchor,
+  isVisible = (node: Object3D) => node.visible):
   { surface: Surface; reason?: never } | { surface?: never; reason: EngravingPreviewFailure } {
   if (!anchor) return { reason: "MISSING_ENGRAVING_ANCHOR" };
   const candidates: Object3D[] = [];
@@ -41,7 +42,7 @@ export function inspectStudioEngraving(scene: Object3D, templateCode: string, ki
   if (candidates.length !== 1) return { reason: "AMBIGUOUS_SURFACE" };
   if (!(mesh instanceof Mesh) || !(mesh.material instanceof MeshStandardMaterial)) return { reason: "UNSUPPORTED_MATERIAL" };
   if (!mesh.material.visible) return { reason: "HIDDEN_SURFACE" };
-  for (let parent: Object3D | null = mesh; parent; parent = parent.parent) if (!parent.visible) return { reason: "HIDDEN_SURFACE" };
+  for (let parent: Object3D | null = mesh; parent; parent = parent.parent) if (!isVisible(parent)) return { reason: "HIDDEN_SURFACE" };
   const raw: unknown = mesh.userData.memora_engrave_json;
   let asset: z.infer<typeof placement> | undefined;
   try {

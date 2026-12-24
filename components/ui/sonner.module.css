@@ -14,6 +14,8 @@
   --toast-header-offset: var(--storefront-header-height);
 }
 
+:global(body[data-signature-atelier]:has([data-preset-product])) .toaster { visibility: hidden; }
+
 /* Modal and cinematic surfaces own the interaction layer. */
 :global(body:has([aria-modal="true"], [data-slot="dialog-content"][data-state="open"],
   [data-slot="alert-dialog-content"][data-state="open"], [data-gateway-video][data-visible="true"],

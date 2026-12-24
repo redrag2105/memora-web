@@ -14,7 +14,7 @@ import { supportsDigitalSignature } from "@/lib/catalog/mf01-configuration";
 import { isSafeShapeDirection } from "@/lib/catalog/shape-guide";
 import { originalShapeGuidance } from "@/lib/catalog/original-shape-guidance";
 import { checkGenerationReferences, checkShapeAvailability, fixtureGenerationProvider, meshyGenerationProvider, ShapeReferenceError } from "@/lib/catalog/shape-generation-client";
-import { meshyPromptLimit, originalShapeModelPath, originalShapeProvenance, referenceByteLimit, type GenerationResponse, type ShapeGenerationMode } from "@/lib/catalog/shape-generation";
+import { meshyPromptLimit, originalShapeModelPath, referenceByteLimit, type GenerationResponse, type ShapeGenerationMode } from "@/lib/catalog/shape-generation";
 import { motionEasing, motionTiming } from "@/lib/motion";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { AtelierHeader, AtelierNewDesignDialog } from "./atelier-shell";
@@ -31,7 +31,9 @@ import workspaceLayout from "./editorial/studio-workspace.module.css";
 
 const initial: OriginalDesignDraft = { title: "", profile: "", material: "", gemstone: "", brief: emptyAtelierBrief };
 const newDesign = () => `/design/new/${crypto.randomUUID()}`;
-type AfterSurfaceEdit = { kind: "continue"; run: () => void } | { kind: "save" } | { kind: "leave"; intent: LeaveIntent };
+type AfterSurfaceEdit = { kind: "continue"; run: () => void } |
+  { kind: "memory"; timing: "design" | "deferred"; run: () => void } |
+  { kind: "save" } | { kind: "leave"; intent: LeaveIntent };
 const shapeRulerLabels = { shape: "Shape", material: "Metal", gemstone: "Stones", size: "Size", package: "Engrave", ready: "Review" };
 type CreativeScreen = { kind: "guide"; parentId?: string; from?: number; direction?: string } | { kind: "prompt" | "review" | "recovery" } |
   { kind: "shape"; revisionId: string } | { kind: "compare"; revisionId: string; pair: readonly [string, string] };
@@ -63,6 +65,13 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   const [placementProgress, setPlacementProgress] = useState<OriginalPlacementProgress>();
   const [error, setError] = useState("");
   const [forceFailure, setForceFailure] = useState(false);
+  const [showDemoControls, setShowDemoControls] = useState(false);
+  useEffect(() => {
+    if (process.env.NODE_ENV === "development" && new URLSearchParams(window.location.search).get("studioQA") === "1") {
+      const frame = requestAnimationFrame(() => setShowDemoControls(true));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, []);
   const [generationPhase, setGenerationPhase] = useState<GenerationResponse["phase"]>();
   const [waitingPaused, setWaitingPaused] = useState(false);
   const [viewingSavedWhilePending, setViewingSavedWhilePending] = useState(false);
@@ -87,6 +96,8 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   const [checkVersion, setCheckVersion] = useState(0);
   const [availability, setAvailability] = useState<{ key: string; available: boolean; message?: string }>();
   const pauseSave = useRef(false);
+  const screenFocusFrame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(screenFocusFrame.current), []);
   const lastFocus = useRef<HTMLElement | null>(null);
   const jobRef = useRef<Job>(undefined);
   const promptSheet = useRef<HTMLDivElement>(null);
@@ -193,7 +204,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   }
 
   function runSurfaceAction(action: AfterSurfaceEdit) {
-    if (action.kind === "continue") action.run();
+    if (action.kind === "continue" || action.kind === "memory") action.run();
     else if (action.kind === "save") {
       const snapshot = currentDraft.current;
       if (hasOriginalDesignWork(snapshot) && save(snapshot)) acknowledgeStudioDraft(draftToastId);
@@ -202,6 +213,23 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
       pauseSave.current = true;
       lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setLeave(action.intent);
+    }
+  }
+
+  function allowsKeepsake(session: OriginalDesignDraft["shapeSession"], entry: ShapeAttempt) {
+    if (session?.selectedId !== entry.id) return false;
+    const active = session.attempts.find(({ id }) => id === entry.id);
+    const configuration = session.configurations[entry.id];
+    return Boolean(active && shapeGeometry(active).assetId === shapeGeometry(entry).assetId && configuration?.memoryPreview &&
+      supportsDigitalSignature(selectedOriginalEngravings(configuration) ?? []));
+  }
+
+  async function verifyKeepsakeRevision(entry: ShapeAttempt, signal: AbortSignal, persisted = false) {
+    await verifyStudioAccount(account, signal);
+    signal.throwIfAborted();
+    if (pendingOnStage || pendingSurfaceRef.current || !allowsKeepsake(currentDraft.current.shapeSession, entry) ||
+      persisted && !allowsKeepsake(readOriginalDesign(localStorage, owner, id)?.draft.shapeSession, entry)) {
+      throw new Error("Open the selected design to continue with your Memory.");
     }
   }
 
@@ -249,7 +277,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
       return true;
     } catch {
       setSaveFailed(true);
-      setError("The draft could not be saved. Keep Studio open to retain your work.");
+      setError("The draft could not be saved. Keep Studio open, free up device storage and try Save draft again.");
       return false;
     }
   }
@@ -272,7 +300,8 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   function open(next?: Screen, focus = "creation-title", revealFocus = false) {
     setRevealingRevision(undefined);
     setScreen(next);
-    requestAnimationFrame(() => {
+    cancelAnimationFrame(screenFocusFrame.current);
+    screenFocusFrame.current = requestAnimationFrame(() => {
       const target = document.getElementById(focus);
       target?.focus({ preventScroll: true });
       if (revealFocus && window.matchMedia("(max-width: 767px), (max-height: 639px)").matches) {
@@ -428,6 +457,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
 
   function goToJourneyStep(step: OriginalStudioStep) {
     if (!selected) return;
+    cancelAnimationFrame(screenFocusFrame.current);
     setVisitedSteps((previous) => ({ ...previous, [selected.id]: [...new Set([...(previous[selected.id] ?? []), activeStep, step])] }));
     const study = step === "shape";
     setDraft((current) => {
@@ -525,8 +555,8 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
       setError("The preview could not be reopened. Try again when your connection is available.");
     }
   }
-  const revisionName = (entry: ShapeAttempt) => `Revision ${attempts.indexOf(entry) + 1}`;
-  const attemptText = `${remaining} of ${shapeAttemptLimit} ${fixturesEnabled ? "fixture " : ""}attempts remaining`;
+  const studyName = (entry: ShapeAttempt) => `Study ${attempts.indexOf(entry) + 1}`;
+  const generationCount = remaining ? `${remaining} ${remaining === 1 ? "generation" : "generations"} left` : "Generation limit reached.";
   const promptTooLong = generationMode === "meshy" && (session.review?.text.length ?? 0) > meshyPromptLimit;
   const reconstructingReferences = generationMode === "meshy" && referenceIds.length > 0;
   const manual = phase === "MANUAL_BRIEF";
@@ -669,8 +699,9 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
               <p role="status">{availabilityResult?.available ? "Generation is available." : availabilityResult?.message ?? "Checking generation availability…"}</p>
               {availabilityResult?.available === false && <button type="button" className={styles.quietLink} onClick={() => setCheckVersion((version) => version + 1)}>Check again</button>}
             </div>}
-            <p aria-live="polite" className={styles.note}>{attemptText}</p>
-            {process.env.NODE_ENV === "development" && fixturesEnabled && <details><summary>Development fixture controls</summary>
+            <p aria-live="polite" className={styles.note}>{generationCount}{!remaining && selected && " You can continue with your selected shape."}</p>
+            {fixturesEnabled && <p className={styles.note}>Demo preview uses a sample shape.</p>}
+            {showDemoControls && fixturesEnabled && <details><summary>Demo controls</summary>
               <label className="flex min-h-11 items-center gap-2">
                 <input type="checkbox" checked={forceFailure} onChange={(event) => setForceFailure(event.target.checked)} /> Simulate a failed attempt
               </label>
@@ -685,23 +716,24 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
             }}>← Refine direction</button>
             {generationMode !== "disabled" && <Button type="button" variant="sculptural-studio" size="customer"
               disabled={!confirmation || !remaining || promptTooLong || !canGenerate}
-              onClick={() => void generate()}>{reconstructingReferences ? "Approve images & reconstruct 3D shape" : "Confirm & generate 3D shape"}</Button>}
+              onClick={() => void generate()}>{fixturesEnabled ? "Confirm & preview sample shape"
+                : reconstructingReferences ? "Approve images & reconstruct 3D shape" : "Confirm & generate 3D shape"}</Button>}
             {generationUnavailable && <button type="button" className={styles.quietLink} onClick={openManual}>Save an idea instead</button>}
           </footer>
-          {selected && <button type="button" className={`${styles.quietLink} justify-self-start`} onClick={returnToSelected}>Return to selected shape</button>}
+          {selected && <button type="button" className={`${styles.quietLink} justify-self-start`} onClick={returnToSelected}>Return to your design</button>}
         </section></div>;
   const waiting = phase === "GENERATING" || preparingPreview;
-  const generationStatus = preparingPreview ? "Loading the validated model"
-    : !pending?.engine ? "Preparing a development fixture"
-    : !canCheckPending ? "Open this draft in its generation environment to check the attempt"
+  const generationStatus = preparingPreview ? "Loading your preview"
+    : !pending?.engine ? "Preparing your demo preview"
+    : !canCheckPending ? "Reopen this draft where you started the study"
       : waitingPaused ? "Waiting paused" : generationPhase === "submitting" ? "Submitting confirmed study"
-        : generationPhase === "generating" ? "Creating the ring body" : generationPhase === "retrieving" ? "Validating the model file" : "Checking the provider queue";
+        : generationPhase === "generating" ? "Creating the ring shape" : generationPhase === "retrieving" ? "Preparing your 3D preview" : "Checking your study";
   const generationPanel = (waiting || pendingOnStage && phase === "GENERATION_RECOVERY") && <section className={styles.generation} aria-label="Generation status">
     {waiting && <div className={styles.generationSeal} aria-hidden><span /></div>}
     <div className={styles.generationStatus} role="status">
       <strong key={generationStatus}>{generationStatus}</strong>
-      <p>{pending?.engine && waitingPaused && "The provider may continue working. Check this attempt when you’re ready. "}
-        {selected && "Your previous revision remains selected. "} {attemptText}.</p>
+      <p>{pending?.engine && waitingPaused && "Your study may still be running. Check again when you’re ready. "}
+        {generationCount}</p>
     </div>
     {pending && canCheckPending && (waitingPaused ? <Button type="button" variant="customer-secondary" size="customer"
       onClick={() => setWaitingPaused(false)}>Check existing attempt</Button> :
@@ -713,22 +745,22 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   </section>;
   const recovery = phase === "GENERATION_RECOVERY" && !pendingOnStage && <section className={`${styles.brief} ${styles.recovery}`} aria-label="Shape recovery">
     <p role="status">{failedPreview ? "This model couldn’t be displayed." : issue ?? "The study couldn’t be completed."}</p>
-    <p className={styles.note}>{attemptText}. {selected && `${revisionName(selected)} remains selected.`}</p>
+    <p className={styles.note}>{generationCount} {selected && "You can continue with your selected shape."}</p>
     <footer className={styles.promptActions}>
       {session.review && <button type="button" className={styles.quietLink} onClick={() => open({ kind: "prompt" })}>Review shape direction</button>}
       {failedPreview && <Button type="button" variant="sculptural-studio" size="customer" onClick={() => void reloadPreview()}>Load this model again</Button>}
-      {selected && selected.id !== workbenchEntry?.id && <button type="button" className={styles.quietLink} onClick={returnToSelected}>Return to selected shape</button>}
+      {selected && selected.id !== workbenchEntry?.id && <button type="button" className={styles.quietLink} onClick={returnToSelected}>Return to your design</button>}
       {!remaining && <button type="button" className={styles.quietLink} onClick={openManual}>Save an idea instead</button>}
     </footer>
   </section>;
-  const lead = phase === "REFINING" ? "Describe a new contour or motif. Your selected study stays in place."
+  const lead = phase === "REFINING" ? `Describe a new contour or motif. ${generationCount}`
     : manual ? generationUnavailable ? remaining === 0 ? "This design has used its three shape studies. Keep your idea in a private brief."
       : "Shape generation is unavailable right now. You can still save your idea privately." : "Capture a shape or inspiration to revisit later."
     : phase === "MANUAL_SAVED" ? "Your brief is saved on this device. It stays private until you choose to share it." : undefined;
   const shapeNeedsAttention = phase === "GENERATION_RECOVERY";
-  const shapeSummary = shapeNeedsAttention ? remaining ? "Study failed · retry available" : "No attempts remaining"
-    : selected ? `${revisionName(selected)} selected`
-    : waiting ? "Preparing your study" : viewed ? "Choose a revision" : undefined;
+  const shapeSummary = shapeNeedsAttention ? remaining ? "Study needs attention" : "Generation limit reached"
+    : selected ? "Shape selected"
+    : waiting ? "Preparing your study" : viewed ? "Choose a shape" : undefined;
 
   return <main data-luminous-atelier="" data-design-origin="CREATE_FROM_SCRATCH" data-creation-state={phase}
     data-atelier-scene={layout} className={styles.root}>
@@ -739,7 +771,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
       onNew={phase === "ENTRY" || pending || manual ? undefined : () => requestSurfaceAction({
         kind: "continue", run: () => hasOriginalDesignWork(draft) ? setNewWorkspace(true) : startAnother(),
       })} />
-    <div className={workspaceLayout.architecture}>
+    <div className={workspaceLayout.architecture} data-original-pavilion>
     <div className={showWorkbench ? `${styles.journey} ${workspaceLayout.frame}` : styles.journey}
       data-studio-layout={showWorkbench ? "original" : undefined}>
     <StudioProgress current={activeStep} steps={originalStudioSteps}
@@ -766,15 +798,12 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
           </div>}
         </>}
         {workbenchEntry && !failedPreview && <SculpturalWorkbench key={previewRetry} entry={workbenchEntry} ownerScope={owner} mode={mode}
-          keepsake={selected === workbenchEntry ? { owner, design: id,
-            verify: (signal) => verifyStudioAccount(account, signal),
+          keepsake={selected === workbenchEntry ? { owner, design: id, revision: `${workbenchEntry.id}:${assetId}`,
+            guardAction: (timing, run) => requestSurfaceAction({ kind: "memory", timing, run }),
+            verify: (signal) => verifyKeepsakeRevision(workbenchEntry, signal, true),
             ensureDesign: async (signal) => {
-              await verifyStudioAccount(account, signal);
-              signal.throwIfAborted();
-              const current = currentDraft.current.shapeSession;
-              const configuration = current?.configurations[workbenchEntry.id];
-              return !pendingOnStage && current?.selectedId === workbenchEntry.id && configuration?.memoryPreview &&
-                supportsDigitalSignature(selectedOriginalEngravings(configuration) ?? []) && !pendingSurfaceRef.current && save() ? id : undefined;
+              await verifyKeepsakeRevision(workbenchEntry, signal);
+              return save() ? id : undefined;
             },
           } : undefined}
           title={draft.title}
@@ -783,7 +812,6 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
             if (jobRef.current) save();
           }}
           workspaceError={error || undefined}
-          revisionCaption={`${revisionName(workbenchEntry)} · ${workbenchEntry === selected ? "Selected shape" : "Shape study"} · ${originalShapeProvenance(workbenchEntry)}`}
           configuration={session.configurations[workbenchEntry.id] ?? emptyShapeConfiguration}
           intentions={session.intentions?.[workbenchEntry.id]}
           update={changeConfiguration}
@@ -801,45 +829,42 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
             const snapshot = { ...latest, shapeSession: { ...current, reviewedId: workbenchEntry.id } };
             if (commit(snapshot)) acknowledgeStudioDraft(draftToastId);
           }}
-          reviewSaved={session.reviewedId === workbenchEntry.id}
           reveal={mode === "choose" && revealingRevision === workbenchEntry.id}
           revisions={mode === "compare" && screen?.kind === "compare" ? <div className={styles.comparison}>
             <p className={styles.note}>Rotate or zoom either study. The other opens at the same angle and relative zoom.</p>
             {pair[0] && pair[1] && shapeGeometry(pair[0]).assetId === shapeGeometry(pair[1]).assetId &&
-              <p className={styles.note}>These revisions use the same preview model.</p>}
-            <div role="group" aria-label="Compare revisions A and B" className={styles.revisions}>
+              <p className={styles.note}>These studies use the same preview model.</p>}
+            <div role="group" aria-label="Compare shape studies A and B" className={styles.revisions}>
               {pair.map((item, index) => item && <button key={item.id} type="button" aria-pressed={workbenchEntry.id === item.id}
                 onClick={() => setScreen({ ...screen, revisionId: item.id })}>
-                <b>{index === 0 ? "A" : "B"}</b> {revisionName(item)}{item === selected ? " · Selected" : ""}
+                <b>{index === 0 ? "A" : "B"}</b> {studyName(item)}{item === selected ? " · Selected" : ""}
               </button>)}
             </div>
-          </div> : mode === "choose" && shapes.length > 1 && <div role="group" aria-label="Shape revisions" className={styles.revisions}>
+          </div> : mode === "choose" && shapes.length > 1 && <div role="group" aria-label="Previous shape studies" className={styles.revisions}>
               {shapes.map((item) => <button key={item.id} type="button" aria-pressed={workbenchEntry.id === item.id}
                 onClick={() => {
                   setRevealingRevision(undefined);
                   setScreen({ kind: "shape", revisionId: item.id });
                 }}>
-                {revisionName(item)}{item === selected ? " · Selected" : ""}
+                {studyName(item)}{item === selected ? " · Selected" : ""}
               </button>)}
             </div>}
-          stageActions={(mode === "choose" || workbenchEntry === selected && (mode === "configure" || mode === "review")) && <div className={styles.quietActions}>
+          stageActions={(mode === "choose" || mode === "compare" || viewingSavedWhilePending) && <>
             {viewingSavedWhilePending && <button type="button" className={styles.quietLink} onClick={() => requestSurfaceAction({ kind: "continue", run: () => {
               if (dirty && !save()) return;
               setViewingSavedWhilePending(false);
               setWaitingPaused(!canCheckPending);
               open();
             } })}>Check pending study</button>}
-            {mode === "choose" && !pending && remaining > 0 && <button type="button" className={styles.quietLink} onClick={() => requestSurfaceAction({ kind: "continue", run: () => {
+            {mode === "choose" && generationMode !== "disabled" && !pending && remaining > 0 && <button type="button" className={styles.quietLink} onClick={() => requestSurfaceAction({ kind: "continue", run: () => {
               setPreview(undefined);
               open({ kind: "guide", parentId: workbenchEntry.id, from: creative.messages.length }, "atelier-prompt");
             } })}>Refine shape</button>}
-            {comparisonPeer && mode !== "choose" && <button type="button" className={styles.quietLink}
-              onClick={() => openComparison(workbenchEntry)}>Compare revisions</button>}
-            {mode === "choose" && <p className={styles.note}>{attemptText}</p>}
-          </div>}
+            {generationMode !== "disabled" && (mode === "choose" || mode === "compare") && <p className={styles.note}>{generationCount}</p>}
+          </>}
           footer={(mode === "choose" || mode === "compare") ? (previewReady) => <div className={styles.shapeActions}>
             {hasSelectedPlacements && workbenchEntry !== selected && <p className={styles.statusNote}>
-              Gemstone placements stay with the revision where you saved them. Review placement separately for {revisionName(workbenchEntry)}.
+              Gemstones stay with the shape you placed them on. Review their positions if you choose this shape.
             </p>}
             <div className={styles.actions}>
               {workbenchEntry === selected ? <Button type="button" size="customer" variant="sculptural-studio"
@@ -851,7 +876,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
                   }
                 }}>Use this shape</Button>}
               {comparisonPeer && mode !== "compare" && <button type="button" className={styles.link}
-                onClick={() => openComparison(workbenchEntry)}>Compare revisions</button>}
+                onClick={() => openComparison(workbenchEntry)}>Compare shapes</button>}
               {mode === "compare" && <button type="button" className={styles.link} onClick={() => open({ kind: "shape", revisionId: workbenchEntry.id })}>Close comparison</button>}
               {selected && selected !== workbenchEntry && <button type="button" className={styles.quietLink}
                 onClick={() => open({ kind: "shape", revisionId: selected.id }, "atelier-step-heading", true)}>Return to selected shape</button>}
@@ -861,7 +886,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
       {showWorkbench && draft.previews?.revisions.length && !pending ? <details className={styles.history}>
         <summary>Earlier illustrative studies</summary>
         <div className={styles.artifacts}><AtelierArtifactImage artifact={{ kind: "concept-image", id: "legacy", src: "/showcase/atelier/original-sketch.webp" }}
-          label={`${draft.previews.revisions.length} archived revisions share this sample sketch`} /></div>
+          label={`${draft.previews.revisions.length} earlier studies share this sample sketch`} /></div>
       </details> : null}
     </div>
     </div>
@@ -880,9 +905,11 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
       </label>
     </OperationalDialog>
     <OperationalDialog atelierMotion open={Boolean(surfaceDecision)} onOpenChange={(shown) => { if (!shown) setSurfaceDecision(undefined); }}
-      title="Keep your changes?"
-      description={surfaceDecision?.canApply
-        ? "Apply the current edit to this revision, discard it, or keep editing."
+      title={surfaceDecision?.action.kind === "memory" ? "Finish your ring edit first" : "Keep your changes?"}
+      description={surfaceDecision?.action.kind === "memory"
+        ? `Your ring has an unapplied edit. ${surfaceDecision.canApply ? "Apply or discard it" : "Keep editing or discard it"} before ${surfaceDecision.action.timing === "design" ? "opening your letter" : "saving your Memory timing preference"}.`
+        : surfaceDecision?.canApply
+        ? "Apply your changes, discard them, or keep editing."
         : surfaceDecision?.reason ?? "Finish the edit here to apply it, or discard it and continue."}
       onOpenAutoFocus={(event) => { event.preventDefault(); keepSurfaceEditing.current?.focus({ preventScroll: true }); }}
       onCloseAutoFocus={(event) => {

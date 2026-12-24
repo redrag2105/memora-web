@@ -63,6 +63,12 @@ export function artisanCut(stone: StoneAppearance, cut: StoneAppearance["cut"]):
   return { ...stone, cut, dimensions: { ...dimensions, length: cut === "oval" ? dimensions.width * 1.3 : dimensions.width } };
 }
 
+export function sameStoneSpecification(left: StoneAppearance, right: StoneAppearance) {
+  const a = stoneAppearanceSchema.safeParse(left);
+  const b = stoneAppearanceSchema.safeParse(right);
+  return a.success && b.success && JSON.stringify(a.data) === JSON.stringify(b.data);
+}
+
 export function artisanMaterialLook(id: ArtisanMaterial | undefined) {
   return id ? materialColors[id] : undefined;
 }
@@ -72,4 +78,14 @@ export function artisanGemDimensions(unit: StoneAppearance["dimensions"]["unit"]
   const { min, max } = artisanCapabilities.dimensions;
   if (!dimensions || unit !== "normalized" || [width, length, depth].some((value) => value < min || value > max)) return;
   return dimensions;
+}
+
+/** Keep every axis within the fixture bounds as the preview is resized proportionally. */
+export function artisanVisualSizeBounds({ width, length, depth }: StoneAppearance["dimensions"]) {
+  const { min, max } = artisanCapabilities.dimensions;
+  const ratios = [1, length / width, depth / width];
+  return {
+    minimum: Math.ceil(min * 1000 / Math.min(...ratios)) / 10,
+    maximum: Math.floor(max * 1000 / Math.max(...ratios)) / 10,
+  };
 }

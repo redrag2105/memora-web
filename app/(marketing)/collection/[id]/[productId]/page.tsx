@@ -60,6 +60,8 @@ const publicStorefrontRequest = cache(async () => {
 const isCleanProduct = (query: Awaited<PageProps["searchParams"]>) => Object.keys(query).length === 0;
 const publicUrl = (path: string) => new URL(path, storefront).href;
 const productUrl = (chapter: string, id: string) => publicUrl(`/collection/${chapter}/${id}`);
+const productDescription = (product: { name: string; description: string }, collection: string) =>
+  product.description.trim() || `Explore ${product.name} in Memora’s ${collection} collection.`;
 
 function publicProductImage(product: CollectionProduct & { catalogRender?: string }) {
   const source = product.gallery.find((url) => {
@@ -78,7 +80,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   const { ring, chapter, collection } = published;
   const product = collectionProduct(ring, collection.material.name, collection.material.materialCode);
   const title = `${product.name} — ${chapter.title} | Memora`;
-  const description = product.description.trim() || `Explore ${product.name} in Memora’s ${chapter.title} collection.`;
+  const description = productDescription(product, chapter.title);
   const canonical = productUrl(chapter.id, ring.id);
   const imageUrl = publicProductImage(product);
   const image = imageUrl ? { url: imageUrl, alt: product.name } : undefined;
@@ -103,7 +105,7 @@ function ProductStructuredData({ product, chapter }: { product: ReturnType<typeo
     "@context": "https://schema.org",
     "@graph": [
       { "@type": "Product", "@id": `${canonical}#product`, url: canonical, name: product.name,
-        description: product.description || undefined, image: image ? [image] : undefined },
+        mainEntityOfPage: canonical, description: productDescription(product, chapter.title), image: image ? [image] : undefined },
       { "@type": "BreadcrumbList", itemListElement: items.map((item, index) => ({
         "@type": "ListItem", position: index + 1, ...item,
       })) },
@@ -147,7 +149,8 @@ export default async function CollectionProductDetailRoute({
   const indexable = isCleanProduct(query) && await publicStorefrontRequest();
   const contact = {
     ...readStoreContact(),
-    onlineConsultation: isAccountConsultationEnabled() || isGuestConsultationEnabled(),
+    accountConsultation: isAccountConsultationEnabled(),
+    guestConsultation: isGuestConsultationEnabled(),
   };
   return <>
     {indexable && <ProductStructuredData product={product} chapter={chapter} />}

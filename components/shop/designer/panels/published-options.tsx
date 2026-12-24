@@ -19,8 +19,9 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
   engraving?: EngravingOption["action"];
 }) {
   return <div className="space-y-3">
-    <EngravingSelection studio single label="Personalization package" options={BIO_OPTIONS.filter(({ id }) => allowed.includes(id))
+    <EngravingSelection single label="Personalization package" options={BIO_OPTIONS.filter(({ id }) => allowed.includes(id))
       .map(({ id }) => ({ service: serviceByOption[id], selected: value === id, description: prices[id] ?? "Price unavailable",
+        setupStatus: id === "fingerprint" ? "In-store capture after the first deposit" : "Sample preview · Record after the first deposit",
         action: value === id && id !== "none" ? engraving : undefined }))}
       onSelect={(service) => {
         const option = BIO_OPTIONS.find(({ id }) => serviceByOption[id] === service)?.id;
@@ -34,7 +35,7 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
 export function PublishedMemoryPanel({ value, onChange, keepsake, service }: {
   value: boolean; onChange: (value: boolean) => void; keepsake?: StudioKeepsakeContext; service: "FINGERPRINT" | "SOUNDWAVE";
 }) {
-  return <div className="pt-4"><DigitalMemoryBenefit selected={value} onChange={onChange} variant="studio" included
+  return <div className="pt-3"><DigitalMemoryBenefit selected={value} onChange={onChange} noExtraCost
     after={keepsake && <StudioKeepsake selected={value} context={keepsake} services={[{ id: service, service }]} />}>
     <div className={benefitPreviewGrid}><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
   </DigitalMemoryBenefit></div>;

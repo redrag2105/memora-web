@@ -98,7 +98,7 @@ function Model({ asset, color, gemstones, onUnavailable, fullscreen, onFullscree
       {!ready && <ModelPreviewSkeleton />}
     </div>
     {!ready && <span role="status" className="sr-only">Loading interactive ring preview.</span>}
-    {ready && <div className={styles.modelControls} role="group" aria-label="3D view controls">
+    {ready && <div className={styles.modelControls} role="group" aria-label="3D view controls" data-lenis-prevent-horizontal>
       <button type="button" aria-label="Auto-rotate ring" title={rotating ? "Pause rotation" : "Start rotation"} aria-pressed={rotating} disabled={!allowsMotion}
         onClick={() => setAutoRotate(!rotating)}>{rotating ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}</button>
       {controls.map(({ action, text, icon: Icon }) => <button key={action} type="button" aria-label={text} title={text}
@@ -345,12 +345,13 @@ function Gallery({ name, images, catalogRenderOnly, model, color, gemstones, pau
         source={fittedSource} fullscreen={full} onFullscreen={fullAvailable ? toggleFullscreen : undefined}
         onDisplayed={setDisplayedPhoto}
         fitNote={engraving ? "Visual preview. Actual appearance and fit may vary. Sample engraving is shown in 3D View." : undefined} />}
-      {engravingCaption && !showFittedPhoto && <p className={`${styles.modelCaption} ${styles.engravingStatus}`} role="status"
+      {engravingCaption && !engravingEditing && !showFittedPhoto && <p className={`${styles.modelCaption} ${styles.engravingStatus}`} role="status"
         data-image-caption={!isModel || undefined}
         data-engraving-diagnostic={process.env.NODE_ENV === "development" && currentSample?.status === "unavailable" ? currentSample.reason : undefined}>
         {engravingCaption}
       </p>}
     </div>
+    {engravingEditing && engravingCaption && <p className={styles.mediaStatus} role="status">{engravingCaption}</p>}
     {!modelUrl && Boolean(photo) && <span className={styles.mediaStatus} role="status">3D unavailable. Showing the {label.toLowerCase()}.</span>}
   </>;
 }

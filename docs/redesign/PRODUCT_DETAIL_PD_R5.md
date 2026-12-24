@@ -1,0 +1,9 @@
+# PD-R5 · Editorial product details and collection showcase
+
+- The lower PDP follows the PD-R4 content rail. Native anchors use the storefront header offset, support focus and indicate the selected anchor. The existing footer remains in place.
+- The finer details pairs a static ring preview with description lists for identity, current physical configuration and personalization. The shared thumbnail queue renders the selected material and supported gemstones where possible. Previous and catalog images are labelled. Unresolved materials or gemstones use the catalog fallback. Engraving and eligible Memory are described from the current state.
+- The four editorial sections share a fluid serif heading. Group headings and product facts use the existing sans-serif face. A consistent label and value grid and tighter group spacing make the details easier to scan, including at narrow widths.
+- Warranty keeps the published policy switch and semantic comparison with 44%, 31% and 25% desktop columns. Narrow screens still group complimentary and paid coverage below each service. The wear guide reuses the three existing 256 px illustrations and retains the engraving care warning.
+- Related cards keep published product links and prefer the real catalog gallery. If the available photos fail, the verified product render is a fallback. Existing order-ring thumbnails render at no more than 192 CSS px. A piece with only a thumbnail needs a larger approved asset to fill the same gallery frame. CDN availability and image quality were not verified at runtime.
+
+Source review only. Manually inspect deep links and focus, unavailable and changing preview states, mobile warranty associations, the related media fallback and footer spacing. No tests, builds, browser automation, screenshots or recordings were performed.

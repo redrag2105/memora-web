@@ -65,6 +65,14 @@ export function demoLivePackage(state: SignatureDemo, supported: readonly Public
   return choice.service;
 }
 
+export function demoCatalogReturnPackage(state: SignatureDemo, supported: readonly PublicRingPackage[]) {
+  const direct = demoLivePackage(state, supported);
+  if (direct) return direct;
+  // The catalog can carry a single package. Leave ambiguous combinations for explicit review.
+  const compatible = state.choices.flatMap((choice) => demoLivePackage({ ...state, choices: [choice] }, supported) ?? []);
+  return compatible.length === 1 ? compatible[0] : undefined;
+}
+
 export function signatureDemoZones(service: EngravingService) {
   return zones.filter((zone) => zone.services.some((supported) => supported === service)).map(({ id }) => id);
 }
@@ -87,7 +95,7 @@ export function replaceDemoChoices(state: SignatureDemo, choices: SignatureDemo[
     if (!choices.some(({ service }) => service === choice.service)) retainedChoices[choice.service] = choice;
   }
   for (const { service } of choices) delete retainedChoices[service];
-  return { ...state, choices, retainedChoices, noEngravingSelected: !choices.length && state.noEngravingSelected,
+  return { ...state, choices, retainedChoices, noEngravingSelected: !choices.length && (state.choices.length > 0 || state.noEngravingSelected),
     memory: state.memory && demoMemoryEligible(choices) };
 }
 

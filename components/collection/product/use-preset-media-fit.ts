@@ -14,9 +14,10 @@ export function usePresetMediaFit(railRef: RefObject<HTMLDivElement | null>) {
       const dock = Number.parseFloat(getComputedStyle(rail).top) || 0;
       const top = Math.max(dock, navbar?.getBoundingClientRect().bottom ?? 0);
       const available = (viewport?.height ?? document.documentElement.clientHeight) - top - 12;
-      // Sticky and normal flow use the same intrinsic rail dimensions.
+      // Keep the complete rail in document flow whenever the viewport cannot contain it.
       rail.toggleAttribute("data-sticky-fit",
-        desktop.matches && !document.fullscreenElement && rail.offsetHeight <= available);
+        desktop.matches && !document.fullscreenElement && (viewport?.scale ?? 1) <= 1 &&
+        rail.getBoundingClientRect().height <= available);
     };
 
     function schedule() {

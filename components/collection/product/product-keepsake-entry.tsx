@@ -66,11 +66,11 @@ export default function ProductKeepsakeEntry({ template, selected, service, chec
   }, [template]);
   const draftId = checkoutEdit?.seed.draftId;
   const canEditCart = checkoutEdit?.scope === "account";
-  const access = editingCheckout && (!canEditCart || !owner?.accountId || failed)
-    ? { message: "Return to checkout to verify access to this ring.", request: onCheckout }
-    : checking ? { message: "Checking your account…" }
-      : failed ? { message: "Account unavailable. Choose Design now to retry.", request: retry }
-        : !owner?.accountId ? { message: "Sign in to keep your draft tied to your account on this device.", request: onSignIn } : undefined;
+  const access = checking ? { label: "Checking account…", message: "Checking access to your device drafts." }
+    : editingCheckout && (!canEditCart || !owner?.accountId || failed)
+      ? { label: "Return to checkout", message: "Verify access to this ring at checkout.", request: onCheckout }
+      : failed ? { label: "Retry account check", message: "Your account could not be verified.", request: retry }
+        : !owner?.accountId ? { label: "Sign in to design", message: "Sign in to save a draft tied to your account on this device.", request: onSignIn } : undefined;
 
   async function verify(signal: AbortSignal) {
     if (!owner) throw new Error("Account unavailable");
@@ -82,7 +82,7 @@ export default function ProductKeepsakeEntry({ template, selected, service, chec
     }
   }
 
-  return <StudioKeepsake key={draftId ?? productDesign ?? template} compact selected={selected} services={[{ id: service, service }]}
+  return <StudioKeepsake key={draftId ?? productDesign ?? template} selected={selected} services={[{ id: service, service }]}
     access={access} onOpenChange={onOpenChange} onDraftStatus={onDraftStatus} context={{
       owner: owner?.key ?? "pending",
       design: editingCheckout ? draftId : productDesign,

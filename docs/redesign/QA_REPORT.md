@@ -1,5 +1,14 @@
 # Renaissance milestone QA
 
+## S4 Studio owner checks
+
+Pending manual verification. No automated tests, build, browser automation or captures were performed in S4.
+
+- Orbit and zoom an Original ring and a catalog preset. Change material, stones, engraving options and steps. Confirm the same view, attachments and toolbar position. Switch between 3D, On Hand and On Model while image assets are loading.
+- Scroll separate steps and editing screens, including gemstone configuration and placement and each engraving service. Change options, cancel an editor and revisit a step. Confirm the appropriate starting or previous position, then open and close Keepsake and check its opener and exact panel scroll.
+- Try a tablet, a narrow viewport, a short desktop and reduced motion. Verify that each ruler step and panel footer is reachable, disabled actions are inert, and rapid step changes do not leave overlapping motion or stale focus.
+- Confirm that ordinary saves are quiet and Save draft acknowledges a successful write in place. Check a failed storage write and a stale draft in two tabs. Compare a clean placement tool with an actual uncommitted position on departure. Review a Custom draft and a Preset without submitting either.
+
 ## Living Pavilion backdrop restoration
 
 Source review confirmed the existing landscape and portrait files show the curtain and stone plinth. Desktop placement uses the source focal point and the current preview column. Browser review is pending for the title, ring and toolbar at desktop, tablet and phone sizes.

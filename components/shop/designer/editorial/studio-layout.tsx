@@ -40,7 +40,7 @@ export function StudioPanelRegion({ scrollScope, stepKey, scrollRevision, restor
   useStudioPanelScroll(body, scrollScope, `${stepKey}:${scrollRevision ?? ""}`, !editing && !restoring);
 
   return <div className={cn(workspace.panel, workspace.ivoryPanel)} data-editing={editing || undefined}>
-    <div ref={body} className={workspace.panelBody} inert={editing} data-lenis-prevent tabIndex={0}
+    <div ref={body} className={workspace.panelBody} inert={editing} data-atelier-panel-body data-lenis-prevent tabIndex={0}
       role="region" aria-label="Studio settings"><div ref={content} className={workspace.panelContent}>{children}</div></div>
     <div className={workspace.editor}>{editor}</div>
     <div className={workspace.panelActions} inert={editing}>{actions}</div>
@@ -56,18 +56,21 @@ const viewControls = [
 ] as const;
 const viewControlClass = buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "border-customer-border/45 bg-customer-surface/65" });
 
-export function StudioPreviewToolbar({ photo, photoToolbar, photoStatus, ready, onZoom, orbiting, onOrbit, hint, controls, children }: {
+export function StudioPreviewToolbar({ photo, photoToolbar, photoStatus, ready, onZoom, orbiting, orbitDisabled, onOrbit, hint, modeControl, controls, children }: {
   photo: boolean; photoToolbar: Ref<HTMLDivElement>; photoStatus?: Ref<HTMLDivElement>; ready: boolean; onZoom: (action: ZoomAction) => void;
-  orbiting?: boolean; onOrbit?: () => void; hint?: string; controls?: ReactNode; children?: ReactNode;
+  orbiting?: boolean; orbitDisabled?: boolean; onOrbit?: () => void; hint?: string; modeControl?: ReactNode; controls?: ReactNode; children?: ReactNode;
 }) {
   return <div data-studio-preview-toolbar role="group" aria-label="Viewer controls"
     className="grid min-h-[5.5rem] min-w-0 shrink-0 content-start justify-items-center gap-1 px-2 py-2 text-(--luminous-ocean)">
     <div ref={photoToolbar} hidden={!photo} className="w-full" />
     {!photo && <>
-      <div className={workspace.viewerTools}>
-        <PreviewZoomControls onAction={onZoom} disabled={!ready} label="3D view controls" />
-        {onOrbit && <PreviewOrbitButton active={Boolean(orbiting)} disabled={!ready} onClick={onOrbit} />}
-        {controls}
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
+        {modeControl}
+        <div className={workspace.viewerTools}>
+          <PreviewZoomControls onAction={onZoom} disabled={!ready} label="3D view controls" />
+          {onOrbit && <PreviewOrbitButton active={Boolean(orbiting)} disabled={!ready || Boolean(orbitDisabled)} onClick={onOrbit} />}
+          {controls}
+        </div>
       </div>
       {hint && <p role="status" className="max-w-full text-center text-xs">{hint}</p>}
     </>}

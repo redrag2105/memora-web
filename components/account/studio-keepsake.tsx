@@ -1,13 +1,14 @@
 "use client";
 
-import { Clock3, Feather } from "lucide-react";
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
+import { Info, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-navigation";
 import { memoryKitNames, memoryLayout } from "@/lib/memory-kit";
 import { transferPosterDraft } from "@/lib/memory-poster-draft";
+import { isDigitalSignatureService } from "@/lib/catalog/mf01-configuration";
 import { readStudioMemory, saveStudioMemory, StudioMemoryAccessError, studioMemorySaveMessage, type StudioMemoryDraft, type StudioMemoryRecord, type StudioMemoryScope } from "@/lib/studio-memory-draft";
 import { ConfirmLetterChange, KeepsakeGallery, KeepsakeProgress, type KeepsakeGalleryFilter, type KeepsakeLetter } from "./keepsake-atelier";
 import { MemoryPosterEditor, type KeepsakeEngraving, type MemoryPosterEditorHandle } from "./memory-poster-editor";
@@ -17,48 +18,44 @@ import folio from "@/components/ui/folio.module.css";
 
 const ignoreRestore = () => undefined;
 
-// Only the mounted Studio editor owns the timing choice and draft. The footer
-// delegates to its existing account and storage gates.
-export function useStudioMemoryFooter() {
-  const open = useRef<((trigger: HTMLButtonElement) => void) | null>(null);
-  const [action, setAction] = useState<"design" | "busy">();
-  return { open, action, setAction };
-}
+type MemoryTiming = StudioMemoryDraft["timing"];
+const deferredLabel = "Design after first deposit";
 
 export type StudioKeepsakeContext = {
-  footer?: ReturnType<typeof useStudioMemoryFooter>;
   owner: string;
   design?: string;
+  revision?: string;
   source?: StudioMemoryScope["source"];
+  guardAction?: (timing: MemoryTiming, run: () => void) => void;
+  onOpenChange?: (open: boolean) => void;
   ensureDesign: (signal: AbortSignal) => string | undefined | Promise<string | undefined>;
   verify?: (signal: AbortSignal) => Promise<void>;
 };
 
-function keepsakeDraftLabel(value: StudioMemoryDraft | undefined, previewOnly: boolean) {
-  const later = previewOnly ? "Design later" : "Design after first deposit";
-  if (value?.timing === "deferred") return value.letter ? `Letter draft saved · ${later}` : later;
+function keepsakeDraftLabel(value: StudioMemoryDraft | undefined) {
+  if (value?.timing === "deferred") return value.letter ? `Letter draft saved · ${deferredLabel}` : deferredLabel;
   if (value?.letter) return value.resume?.step === 3 ? "Letter draft saved · Opening preview reached" : "Letter draft saved on this device";
 }
 
-export function StudioKeepsakeReviewState({ context, previewOnly = false }: {
-  context?: Pick<StudioKeepsakeContext, "owner" | "design" | "source">; previewOnly?: boolean;
+export function StudioKeepsakeReviewState({ context }: {
+  context?: Pick<StudioKeepsakeContext, "owner" | "design" | "source">;
 }) {
   const owner = context?.owner;
   const design = context?.design;
   const source = context?.source;
-  const key = owner && design ? JSON.stringify([owner, design, source, previewOnly]) : undefined;
+  const key = owner && design ? JSON.stringify([owner, design, source]) : undefined;
   const [result, setResult] = useState<{ key: string; label: string }>();
 
   useEffect(() => {
     if (!key || !owner || !design) return;
     let active = true;
     void readStudioMemory({ owner, design, source }).then((record) => {
-      if (active) setResult({ key, label: keepsakeDraftLabel(record?.value, previewOnly) ?? "Selected · Ready to design" });
+      if (active) setResult({ key, label: keepsakeDraftLabel(record?.value) ?? "Selected · Ready to design" });
     }).catch(() => {
       if (active) setResult({ key, label: "Selected · Draft status unavailable" });
     });
     return () => { active = false; };
-  }, [key, owner, design, source, previewOnly]);
+  }, [key, owner, design, source]);
 
   return <span role="status">{!key ? "Selected · Ready to design"
     : result?.key === key ? result.label : "Selected · Checking device draft…"}</span>;
@@ -69,57 +66,49 @@ type EntryProps = {
   context: StudioKeepsakeContext;
   services: readonly KeepsakeEngraving[];
   previewOnly?: boolean;
-  compact?: boolean;
-  access?: { message: string; request?: () => void };
+  access?: { message: string; label?: string; request?: () => void };
   onOpenChange?: (open: boolean) => void;
   onDraftStatus?: (label?: string) => void;
 };
 
 export function StudioKeepsake(props: EntryProps) {
-  if (!props.services.length) return null;
-  const signatures = props.services.map(({ id, service }) => `${service}:${id}`).sort();
-  return <KeepsakeEntry key={JSON.stringify([props.context.owner, props.context.source, signatures])} {...props} />;
+  const services = props.services.filter(({ service }) => isDigitalSignatureService(service));
+  if (!services.length) return null;
+  return <KeepsakeEntry key={JSON.stringify([props.context.owner, props.context.source, props.context.revision])} {...props} services={services} />;
 }
 
-function KeepsakeEntry({ selected, context, services, previewOnly = false, compact = false, access, onOpenChange, onDraftStatus }: EntryProps) {
+function KeepsakeEntry({ selected, context, services, previewOnly = false, access, onOpenChange = context.onOpenChange, onDraftStatus }: EntryProps) {
   const { owner, design, ensureDesign, source, verify } = context;
   const [entry, setEntry] = useState<{ design: string; record?: StudioMemoryRecord }>();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState<"design" | "deferred">();
   const [deferredLocally, setDeferredLocally] = useState(false);
-  const [designNow, setDesignNow] = useState(false);
   const designButton = useRef<HTMLButtonElement>(null);
-  const action = useRef<{ element: HTMLElement | null; pathname: string; x: number; y: number }>(null);
+  const action = useRef<{ element: HTMLElement; pathname: string; x: number; y: number; panel: HTMLElement | null; panelTop: number }>(null);
   const gate = useRef<AbortController>(null);
+  const restoreFrame = useRef(0);
   const changeCount = useRef(0);
   const current = !design || entry?.design === design ? entry?.record : undefined;
   const blocked = Boolean(access);
   const dialogOpen = selected && !blocked && open && Boolean(entry && (!design || entry.design === design));
-  const footer = context.footer;
-  const setAction = footer?.setAction;
-  useImperativeHandle(footer?.open, () => (trigger: HTMLButtonElement) => { void begin("design", trigger); });
-  useEffect(() => {
-    if (!selected || blocked) setDesignNow(false);
-  }, [selected, blocked]);
-  useEffect(() => {
-    if (!setAction || !selected || blocked) return;
-    setAction(busy ? "busy" : designNow ? "design" : undefined);
-    return () => setAction(undefined);
-  }, [setAction, selected, blocked, busy, designNow]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!dialogOpen) return;
     onOpenChange?.(true);
     return () => onOpenChange?.(false);
   }, [dialogOpen, onOpenChange]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (selected && !blocked) return;
     gate.current?.abort();
     gate.current = null;
-    setBusy(false);
+    setPendingAction(undefined);
     setOpen(false);
   }, [selected, blocked]);
-  useEffect(() => () => { gate.current?.abort(); gate.current = null; }, []);
+  useLayoutEffect(() => () => {
+    gate.current?.abort();
+    gate.current = null;
+    cancelAnimationFrame(restoreFrame.current);
+  }, []);
   useEffect(() => {
     if (!design || !selected || blocked) return;
     let active = true;
@@ -130,8 +119,22 @@ function KeepsakeEntry({ selected, context, services, previewOnly = false, compa
     return () => { active = false; };
   }, [owner, design, selected, source, blocked]);
 
-  async function begin(timing: "design" | "deferred", trigger: HTMLButtonElement) {
-    if (gate.current) return;
+  function chooseTiming(timing: MemoryTiming, trigger: HTMLButtonElement) {
+    if (gate.current || !selected) return;
+    cancelAnimationFrame(restoreFrame.current);
+    const panel = trigger.closest<HTMLElement>("[data-atelier-panel-body]");
+    const origin = { element: trigger, pathname: location.pathname, x: window.scrollX, y: window.scrollY, panel, panelTop: panel?.scrollTop ?? 0 };
+    const run = () => {
+      if (!trigger.isConnected) return;
+      if (timing === "design") action.current = origin;
+      void begin(timing);
+    };
+    if (context.guardAction) context.guardAction(timing, run);
+    else run();
+  }
+
+  async function begin(timing: MemoryTiming) {
+    if (gate.current || !selected) return;
     if (blocked) {
       if (timing === "deferred") setDeferredLocally(true);
       else access?.request?.();
@@ -140,9 +143,8 @@ function KeepsakeEntry({ selected, context, services, previewOnly = false, compa
     const operation = new AbortController();
     gate.current = operation;
     changeCount.current += 1;
-    setBusy(true);
+    setPendingAction(timing);
     setError(undefined);
-    action.current = { element: trigger, pathname: location.pathname, x: window.scrollX, y: window.scrollY };
     try {
       const designId = await ensureDesign(operation.signal);
       operation.signal.throwIfAborted();
@@ -156,7 +158,6 @@ function KeepsakeEntry({ selected, context, services, previewOnly = false, compa
       operation.signal.throwIfAborted();
       setEntry({ design: designId, record });
       setDeferredLocally(false);
-      if (timing === "deferred") setDesignNow(false);
       if (timing === "design") setOpen(true);
     } catch (cause) {
       if (!operation.signal.aborted) {
@@ -166,81 +167,59 @@ function KeepsakeEntry({ selected, context, services, previewOnly = false, compa
     } finally {
       if (gate.current === operation) {
         gate.current = null;
-        setBusy(false);
+        setPendingAction(undefined);
       }
     }
   }
   const designed = !blocked && current?.value.letter;
   const savedDeferred = !blocked && current?.value.timing === "deferred";
   const deferred = deferredLocally || savedDeferred;
-  const draftStatus = blocked ? deferredLocally ? "Design later · Preference selected for this visit" : undefined
-    : keepsakeDraftLabel(current?.value, previewOnly);
+  const draftStatus = blocked ? deferredLocally ? `${deferredLabel} · Selected for this visit` : undefined
+    : keepsakeDraftLabel(current?.value);
   useEffect(() => {
     onDraftStatus?.(selected ? draftStatus : undefined);
   }, [draftStatus, onDraftStatus, selected]);
   const unavailable = blocked && !access?.request;
   return <div className={styles.section}>
     <div className={styles.invitation} data-visible={selected} aria-hidden={!selected || undefined} inert={!selected}>
-      <div>
-        {footer ? <div className="grid gap-2 text-sm">
-          <div role="group" aria-label="When to design your memory" className="grid grid-cols-2 gap-2">
-            <button ref={designButton} type="button" aria-pressed={designNow || Boolean(designed && !deferred)}
-              className={timingChoice} disabled={busy || unavailable} onClick={(event) => {
-                if (designed) void begin("design", event.currentTarget);
-                else setDesignNow(true);
-              }}>{designed ? "Continue designing" : "Design now"}</button>
-            <button type="button" aria-pressed={deferred && !designNow} className={timingChoice} disabled={busy}
-              onClick={(event) => {
-                if (deferred) setDesignNow(false);
-                else void begin("deferred", event.currentTarget);
-              }}>{previewOnly ? "Design later" : "After first deposit"}</button>
-          </div>
-          {designed && <p role="status">Letter draft saved on this device.</p>}
-        </div> : compact ? <div className="grid gap-2 text-sm">
-          <div role="group" aria-label="When to design your memory" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
-            <button ref={designButton} type="button" aria-pressed={Boolean(designed && !deferred)}
-              className={timingChoice} disabled={busy || unavailable}
-              onClick={(event) => { void begin("design", event.currentTarget); }}>{designed ? "Continue designing" : "Design now"}</button>
-            <button type="button" aria-pressed={Boolean(deferred)} className={timingChoice} disabled={busy}
-              onClick={(event) => { if (!deferred) void begin("deferred", event.currentTarget); }}>Design after first deposit</button>
-          </div>
-          {draftStatus && <p role="status" className="text-xs text-customer-muted">{draftStatus}</p>}
-        </div> : deferred || designed ? <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1 text-sm">
-          {draftStatus && <p role="status">{draftStatus}</p>}
-          <button ref={designButton} type="button" className="min-h-11 font-semibold underline underline-offset-4" disabled={busy || unavailable}
-            onClick={(event) => { void begin("design", event.currentTarget); }}>{designed ? "Continue designing" : "Design now"}</button>
-        </div> : <div className="grid gap-1 pt-3">
-          <button ref={designButton} type="button" className={styles.timingRow} data-primary disabled={busy || unavailable} onClick={(event) => { void begin("design", event.currentTarget); }}>
-            <Feather size={18} aria-hidden /><span><strong>Design now</strong><small>Choose a letter, add photos and write your message.</small></span>
-          </button>
-          <button type="button" className={styles.timingRow} disabled={busy} onClick={(event) => { void begin("deferred", event.currentTarget); }}>
-            <Clock3 size={18} aria-hidden /><span><strong>Design after first deposit</strong>
-              <small>{previewOnly ? "Keep this for later in Studio." : "Design from Order Detail once your deposit is confirmed."}</small></span>
-          </button>
-        </div>}
-        {access && <p className="mt-2 text-sm text-customer-muted">{access.message}</p>}
-        {error && <p role="alert" className="mt-2 text-sm text-customer-error">{error}</p>}
+      <div className="grid gap-1.5 px-0.5">
+        <div role="group" aria-label="When to design your memory" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.75rem),1fr))] gap-1.5">
+          <Button ref={designButton} type="button" variant="customer-primary" size="customer" className="min-w-0 whitespace-normal"
+            aria-description={access?.message} aria-haspopup={blocked ? undefined : "dialog"}
+            pending={pendingAction === "design"} pendingLabel="Opening…" disabled={Boolean(pendingAction) || unavailable}
+            onClick={(event) => { chooseTiming("design", event.currentTarget); }}>{access?.label ?? (designed ? "Continue designing" : "Design now")}</Button>
+          <Button type="button" variant="customer-tertiary" size="customer" className="min-w-0 whitespace-normal" aria-pressed={Boolean(deferred)}
+            pending={pendingAction === "deferred"} pendingLabel="Saving…" disabled={Boolean(pendingAction)}
+            onClick={(event) => { if (!deferred) chooseTiming("deferred", event.currentTarget); }}>{deferredLabel}</Button>
+        </div>
+        <details className="text-xs leading-relaxed text-customer-muted">
+          <summary className="min-h-11 w-fit cursor-pointer content-center rounded font-semibold focus-visible:outline-2 focus-visible:outline-offset-2">
+            <Info size={15} className="me-1.5 inline-block align-text-bottom" aria-hidden />About designing after deposit
+          </summary>
+          <p>You can design your letter from Order Detail once your first deposit is confirmed.</p>
+          {previewOnly && <p className="mt-1">Your preview draft stays on this device.</p>}
+        </details>
+        <p role="status" className={draftStatus ? "text-xs font-semibold text-customer-muted" : "sr-only"}>{draftStatus}</p>
+        {error && <p role="alert" className="text-sm text-customer-error">{error}</p>}
       </div>
     </div>
     {dialogOpen && entry && <StudioMemoryDialog key={entry.design} scope={{ owner, design: entry.design, source }} initial={entry.record} verify={verify}
       services={services} onClose={() => setOpen(false)} returnFocus={() => {
         const previous = action.current;
-        requestAnimationFrame(() => {
+        restoreFrame.current = requestAnimationFrame(() => {
           if (!previous || location.pathname !== previous.pathname) return;
           (previous.element?.isConnected ? previous.element : designButton.current)?.focus({ preventScroll: true });
+          if (previous.panel?.isConnected) previous.panel.scrollTop = previous.panelTop;
           if (window.scrollX !== previous.x || window.scrollY !== previous.y) {
             window.scrollTo({ left: previous.x, top: previous.y, behavior: "instant" });
           }
         });
       }} onSaved={(record) => {
-        setDesignNow(false);
         changeCount.current += 1;
         setEntry({ design: entry.design, record });
       }} />}
   </div>;
 }
-
-const timingChoice = "min-h-11 rounded-xl border border-ring-primary/25 px-2 font-semibold aria-pressed:border-ring-primary aria-pressed:bg-ring-primary/5 aria-pressed:underline underline-offset-4 focus-visible:outline-2";
 
 function StudioMemoryDialog({ scope, initial, services, returnFocus, onSaved, onClose, verify }: {
   scope: StudioMemoryScope; initial?: StudioMemoryRecord; services: readonly KeepsakeEngraving[]; returnFocus: () => void;
@@ -260,6 +239,8 @@ function StudioMemoryDialog({ scope, initial, services, returnFocus, onSaved, on
   const closingDialog = useRef(false);
   const departure = useRef<LeaveIntent>(undefined);
   const editor = useRef<MemoryPosterEditorHandle>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const departing = useRef(false);
   const confirmationOpener = useRef<HTMLElement | null>(null);
   const revision = useRef(initial?.revision);
@@ -268,6 +249,19 @@ function StudioMemoryDialog({ scope, initial, services, returnFocus, onSaved, on
   const [galleryFilter, setGalleryFilter] = useState<KeepsakeGalleryFilter>("all");
   const galleryScroll = useRef(0);
   const uncommitted = dirty || letter?.id !== initial?.value.letter?.id || letter?.version !== initial?.value.letter?.version;
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const keepFieldVisible = () => {
+      const field = document.activeElement;
+      if (!(field instanceof HTMLElement) || !dialog.current?.contains(field) || !field.matches("textarea, input:not([type=file])")) return;
+      if (field.getBoundingClientRect().bottom > viewport.offsetTop + viewport.height) {
+        field.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }
+    };
+    viewport.addEventListener("resize", keepFieldVisible);
+    return () => viewport.removeEventListener("resize", keepFieldVisible);
+  }, []);
   function finishClose(intent?: LeaveIntent) {
     if (closingDialog.current) return;
     closingDialog.current = true;
@@ -333,7 +327,11 @@ function StudioMemoryDialog({ scope, initial, services, returnFocus, onSaved, on
   return <Dialog open={!closing} onOpenChange={(shown) => {
     if (!shown) void closeEditor();
   }}>
-    <DialogContent appearance="luminous" atelierMotion className={styles.keepsakeDialog} data-lenis-prevent
+    <DialogContent ref={dialog} appearance="luminous" atelierMotion showCloseButton={false} className={styles.keepsakeDialog} data-lenis-prevent
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        title.current?.focus({ preventScroll: true });
+      }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         if (!closingDialog.current) return;
@@ -343,8 +341,13 @@ function StudioMemoryDialog({ scope, initial, services, returnFocus, onSaved, on
         else returnFocus();
       }}>
       <header className={styles.dialogHeader}>
-        <DialogTitle className="font-serif text-2xl">The Keepsake Atelier</DialogTitle>
-        <DialogDescription className={styles.dialogNote}>Drafts stay on this device.</DialogDescription>
+        <div className="min-w-0">
+          <DialogTitle ref={title} tabIndex={-1} className="font-serif text-2xl">The Keepsake Atelier</DialogTitle>
+          <DialogDescription className={styles.dialogNote}>Drafts stay on this device.</DialogDescription>
+        </div>
+        <DialogClose asChild><Button type="button" variant="customer-icon" size="customer-icon" aria-label="Close Keepsake Atelier">
+          <X size={19} aria-hidden />
+        </Button></DialogClose>
       </header>
       {layout && letter ? <MemoryPosterEditor key={`${letter.id}:${letter.version}`} layout={layout} onReturn={() => finishClose()}
         templateName={memoryKitNames[layout.id] ?? layout.id} templates={gallery} startEditing

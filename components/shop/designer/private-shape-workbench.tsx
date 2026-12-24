@@ -4,20 +4,21 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ray, Vector3 } from "three";
-import { Check, Pencil, X } from "lucide-react";
-import { StudioKeepsake, StudioKeepsakeReviewState, useStudioMemoryFooter, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
+import { ArrowLeft, Check, Ellipsis, Pencil, Plus, X } from "lucide-react";
+import { StudioKeepsake, StudioKeepsakeReviewState, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import type { KeepsakeEngraving } from "@/components/account/memory-poster-editor";
 import { benefitPreviewGrid, DigitalMemoryBenefit } from "@/components/collection/product/digital-memory-benefit";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { StandardConfirmation } from "@/components/ui/folio-dialogs";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useEngravingPreview } from "@/components/collection/use-engraving-preview";
 import type { PreviewRecording } from "@/components/collection/product/signature-demo-audio";
-import { PreviewModeSwitcher, type PreviewMode } from "@/components/ui/preview-tools";
+import { PlacementModeSwitcher, PreviewModeSwitcher, type PreviewMode } from "@/components/ui/preview-tools";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
 import { CustomGemstoneLayer } from "@/components/3d/custom-gemstone-layer";
 import type { StudioLightPreset, StudioViewCommand } from "@/components/collection/public-ring-canvas";
-import { calibratedFittingSource, getFixtureFittingCalibration } from "@/components/collection/product/on-hand-calibration";
+import { calibratedFittingSource, getFixtureFittingCalibration, supportsOnModel } from "@/components/collection/product/on-hand-calibration";
 import { warmFittingPlate } from "@/components/collection/product/on-hand-skin";
 import type { FittedPhotoMode } from "@/components/collection/product/on-hand-stage";
 import { useStudioPanelScroll } from "./editorial/use-studio-panel-scroll";
@@ -35,16 +36,17 @@ import { reanchorPlacement, revisionPlacementSurface, surfaceOrientation, type R
 import { planEngraving, type EngravingPlan, type EngravingTool } from "@/lib/design-geometry/engraving-operations";
 import { resolveDesignPreview } from "@/lib/design-geometry/resolved-design-preview";
 import { isDigitalSignatureService, supportsDigitalSignature, type EngravingService } from "@/lib/catalog/mf01-configuration";
-import { customPlacementSchema, placementLimit, type CustomPlacement, type StoneAppearance } from "@/lib/design-geometry/custom-placement";
+import { placementLimit, type CustomPlacement, type PlacementBlock, type StoneAppearance } from "@/lib/design-geometry/custom-placement";
 import { cn } from "@/lib/utils";
+import { motionTiming } from "@/lib/motion";
 import { StudioPreviewToolbar } from "./editorial/studio-layout";
 import type { StudioStepStatus } from "./editorial/studio-navigation";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { originalShapeModelPath } from "@/lib/catalog/shape-generation";
-import { artisanCapabilities, artisanGem, artisanGemDimensions, artisanMaterialLook, defaultArtisanGem, type ArtisanMaterial } from "@/lib/catalog/artisan-options";
+import { artisanCapabilities, artisanGem, artisanGemDimensions, artisanMaterialLook, defaultArtisanGem, sameStoneSpecification, type ArtisanMaterial } from "@/lib/catalog/artisan-options";
 import { surfaceChoices, undoSurfaceEdit, type SurfaceEdit, type SurfaceEngraving, type SurfacePlacementSnapshot } from "@/lib/design-geometry/surface-placements";
 import { newSignatureEditor, OriginalSignatureAtelier, signatureSpecification, type SignatureEditor } from "./original-signature-atelier";
-import { ArtisanGemSpecification, ArtisanMaterialLibrary, artisanSettingLabels, GemArtwork, stoneSampleArtwork, stoneSizeLabel } from "./artisan-options";
+import { ArtisanGemSpecification, ArtisanMaterialLibrary, artisanCutLabels, artisanSettingLabels, GemArtwork, stoneSampleArtwork, stoneSizeLabel } from "./artisan-options";
 import { effectiveStoneDimensions } from "@/lib/design-geometry/placement-scale";
 import { StudioOption, StudioSummaryChoice as SummaryChoice, studioPanelTitle } from "./editorial/studio-controls";
 import { StudioBenefitPreview } from "./studio-benefit-preview";
@@ -86,8 +88,32 @@ function summarizeStones(placements: readonly CustomPlacement[], validated: read
   }
   return [...groups.values()];
 }
-function needsSignatureSetup({ selected, service, timingPending, layouts }: ReturnType<typeof originalPersonalization>["services"][number]) {
-  return selected && (timingPending || (service === "TEXT" && !layouts.length));
+
+function stonePlacementGroups(placements: readonly CustomPlacement[], validated: readonly CustomPlacement[]) {
+  const byId = new Map(placements.map((item) => [item.id, item]));
+  const visible = new Set(validated.map(({ id }) => id));
+  const grouped = new Set<string>();
+  return placements.flatMap((stone) => {
+    if (grouped.has(stone.id)) return [];
+    const mate = stone.pairedWith ? byId.get(stone.pairedWith) : undefined;
+    const pair = mate?.pairedWith === stone.id ? mate : undefined;
+    if (pair) grouped.add(pair.id);
+    return [{ stone, pair, needsReview: !visible.has(stone.id) || Boolean(pair && !visible.has(pair.id)) }];
+  });
+}
+
+function StoneSummary({ stone, setting, pair }: { stone: StoneAppearance; setting: CustomPlacement["setting"]; pair?: boolean }) {
+  const artwork = stoneSampleArtwork(stone);
+  return <div className={styles.gemLine}>
+    <span className={styles.gemThumb}><GemArtwork key={artwork} artwork={artwork} /></span>
+    <div className="min-w-0">
+      <strong>{stone.label}{pair && " × 2"}</strong>
+      <p>{artisanCutLabels[stone.cut]} · {artisanSettingLabels[setting]} · {stoneSizeLabel(stone)}</p>
+    </div>
+  </div>;
+}
+function needsSignatureSetup({ selected, service, timingPending, layouts, needsReview }: ReturnType<typeof originalPersonalization>["services"][number]) {
+  return selected && (needsReview || timingPending || (service === "TEXT" && !layouts.length));
 }
 
 export function originalConfigurationProgress(configuration: ShapeConfiguration, reviewed: boolean, placement?: OriginalPlacementProgress) {
@@ -126,15 +152,16 @@ const stepTitles: Record<Step, string> = {
 const nextLabels = { material: "Continue to gemstones", gemstone: "Continue to ring size",
   size: "Continue to personalization", package: "Review design", ready: "Save concept" } satisfies Record<Step, string>;
 const placementMessages = {
-  RAY_MISS: "Tap a visible part of the ring.", OVERLAP: "The stones would overlap. Try another position.",
-  SYMMETRY_UNAVAILABLE: "The opposite surface could not be verified.",
-  PROTECTED_ENGRAVING: "This area is reserved for engraving.", PROHIBITED_SURFACE: "This surface cannot hold the selected stone.",
-  SCALE_UNAVAILABLE: "This option needs a verified physical scale.",
-  BODY_UNAVAILABLE: "The model surface is unavailable.", INVALID_INPUT: "Choose a supported preview stone.",
-  REVISION_MISMATCH: "The saved anchor belongs to a different model. Choose a new surface.",
-  PLACEMENT_LIMIT: `This revision can hold up to ${placementLimit} stones. Remove one before adding another.`,
-  SETTING_UNAVAILABLE: "This setting is unavailable for preview.",
-};
+  RAY_MISS: "Click a visible part of the ring.", OVERLAP: "Choose a spot further from existing stones.",
+  SYMMETRY_UNAVAILABLE: "Try another spot or turn off Symmetric pair.",
+  PROTECTED_ENGRAVING: "This area is reserved for engraving.", PROHIBITED_SURFACE: "This spot cannot fit the selected stone.",
+  SCALE_UNAVAILABLE: "This ring has no preview scale for the requested size.",
+  BODY_UNAVAILABLE: "The ring preview is unavailable. Reopen the shape and try again.", INVALID_INPUT: "Choose a supported stone and size.",
+  REVISION_MISMATCH: "The ring shape changed. Choose a new position.",
+  PLACEMENT_LIMIT: `The preview can hold up to ${placementLimit} stones. Remove one before adding another.`,
+  SETTING_UNAVAILABLE: "Choose another spot for this Flush setting.",
+  NO_CLEAR_POINT: "No clear spot was found. Try another position on the ring.",
+} satisfies Record<PlacementBlock | "NO_CLEAR_POINT", string>;
 const signatureMessages = { ...placementMessages,
   OVERLAP: "This mark would overlap a stone or another engraving.",
   PROTECTED_ENGRAVING: "A saved mark needs review before placing here.",
@@ -142,6 +169,13 @@ const signatureMessages = { ...placementMessages,
   INVALID_INPUT: "Choose a supported engraving sample.",
 };
 type SurfaceChange = { edit: SurfaceEdit; kind: "stone" | "engraving" };
+type StoneEditor = {
+  phase: "configure" | "place";
+  id: string;
+  stone: StoneAppearance;
+  setting: CustomPlacement["setting"];
+  targetId?: string;
+};
 export type ConfigurationCommit = "committed" | "unchanged" | "rejected";
 export type PendingSurfaceEdit = { apply?: () => ConfigurationCommit; discard: () => void; reason?: string };
 
@@ -153,11 +187,11 @@ export function AtelierArtifactImage({ artifact, label }: { artifact: ShapeArtif
   </figure>;
 }
 
-export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, update, title, onRename, revisionCaption, revisions, footer, stageActions, workspaceError, onPendingEdit, guardSurfaceChange, keepsake,
-  intentions, step, onStep, onPlacementProgress, onSaveReview, onPreviewState, preparing, reviewSaved, reveal }: {
+export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, update, title, onRename, revisions, footer, stageActions, workspaceError, onPendingEdit, guardSurfaceChange, keepsake,
+  intentions, step, onStep, onPlacementProgress, onSaveReview, onPreviewState, preparing, reveal }: {
   entry: ShapeAttempt; ownerScope: string; mode: "choose" | "configure" | "review" | "compare";
   configuration: ShapeConfiguration; update: (edit: ShapeConfigurationEdit, expected?: ShapeConfiguration) => ConfigurationCommit;
-  title: string; onRename: (value: string) => void; revisionCaption: string; revisions?: React.ReactNode; footer?: (previewReady: boolean) => React.ReactNode;
+  title: string; onRename: (value: string) => void; revisions?: React.ReactNode; footer?: (previewReady: boolean) => React.ReactNode;
   stageActions?: React.ReactNode;
   workspaceError?: string;
   keepsake?: StudioKeepsakeContext;
@@ -167,31 +201,27 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   onPlacementProgress: (progress: OriginalPlacementProgress) => void;
   onPreviewState: (preview: { id: string; assetId: string; state: "ready" | "failed" }) => void;
   preparing: boolean;
-  reviewSaved?: boolean;
   reveal?: boolean;
 }) {
   const name = title.trim() || untitledOriginalDesign;
   const panelRef = useRef<HTMLElement>(null);
   const panelBodyRef = useRef<HTMLDivElement>(null);
   const panelContentRef = useRef<HTMLDivElement>(null);
+  const gemListRef = useRef<HTMLUListElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const signatureOpener = useRef<HTMLElement | null>(null);
   const signatureFocusFrame = useRef(0);
   const committedSignatureTool = useRef<string>(undefined);
-  const capabilityId = useId();
+  const placementInstructionId = useId();
   const sizeFormId = useId();
   const [interactionContext, setInteractionContext] = useState({ id: entry.id, mode, step });
-  const [placement, setPlacement] = useState<{ moving?: string }>();
+  const [stoneEditor, setStoneEditor] = useState<StoneEditor>();
   const [repositioningCamera, setRepositioningCamera] = useState(false);
-  const [stone, setStone] = useState<StoneAppearance>(configuration.gemstonePreference?.stone ?? defaultArtisanGem);
-  const [selectedStone, setSelectedStone] = useState<string>();
   const [snap, setSnap] = useState(true);
   const [symmetry, setSymmetry] = useState(false);
-  const [setting, setSetting] = useState<CustomPlacement["setting"]>(configuration.gemstonePreference?.setting ?? configuration.settingPreference ?? "prongs");
   const [history, setHistory] = useState<SurfaceChange[]>([]);
-  const [clearOpen, setClearOpen] = useState(false);
+  const [removeConfirmation, setRemoveConfirmation] = useState<"all" | "stone" | "pair">();
   const [stoneCandidate, setStoneCandidate] = useState<CustomPlacement>();
-  const [addingStone, setAddingStone] = useState(false);
   const [signature, setSignature] = useState<SignatureEditor>();
   const [signatureStart, setSignatureStart] = useState<SignatureEditor>();
   const [signatureManaging, setSignatureManaging] = useState<EngravingService>();
@@ -204,15 +234,14 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const [signatureFeedback, setSignatureFeedback] = useState("");
   const [signaturePlacementError, setSignaturePlacementError] = useState(false);
   const [signatureHover, setSignatureHover] = useState<{ message: string; invalid: boolean }>();
-  const [hoverFeedback, setHoverFeedback] = useState("");
-  const [stoneHoverError, setStoneHoverError] = useState(false);
+  const [hoverBlock, setHoverBlock] = useState<PlacementBlock>();
+  const [settingsOffscreen, setSettingsOffscreen] = useState(false);
   const [surface, setSurface] = useState<RingSurface>();
   const [auditedFor, setAuditedFor] = useState<string>();
   const [failedFor, setFailedFor] = useState<string>();
   const [loadedFor, setLoadedFor] = useState<string>();
-  const [notice, setNotice] = useState("");
-  const [placementError, setPlacementError] = useState(false);
-  const [placementReceipt, setPlacementReceipt] = useState<readonly CustomPlacement[]>();
+  const [notice, setNotice] = useState<{ message: string; error?: true }>();
+  const [placementBlock, setPlacementBlock] = useState<PlacementBlock | "NO_CLEAR_POINT">();
   const [orbit, setOrbit] = useState(false);
   const [appearance, setAppearance] = useState<{ revisionId: string; sample: ArtisanMaterial }>();
   const [fittedView, setFittedView] = useState<{ revisionId: string; mode: FittedPhotoMode }>();
@@ -244,20 +273,24 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const services = selectedOriginalEngravings(configuration);
   const currentStep = mode === "review" ? "ready" : step;
   const stepIndex = originalStudioSteps.findIndex(({ id }) => id === currentStep);
+  const previousStep = originalStudioSteps[stepIndex - 1];
   const materialColor = artisanMaterialLook(previewAppearance ?? configuration.catalogMaterial?.materialCode ?? configuration.materialSample)?.[1];
   const metalColor = materialColor ?? metals[metal ?? "white"].color;
   const previewRoughness = artisanCapabilities.finishes.find(({ id }) => id === configuration.finishPreference)?.roughness ?? undefined;
-  const activePlacement = mode === "configure" && step === "gemstone" && Boolean(placement);
+  const gemstoneStep = mode === "configure" && step === "gemstone";
+  const activePlacement = gemstoneStep && stoneEditor?.phase === "place";
+  const selectedStone = stoneEditor?.targetId;
   const signatureStep = mode === "configure" && step === "package";
-  const memoryFooter = useStudioMemoryFooter();
+  const [keepsakeOpen, setKeepsakeOpen] = useState(false);
   const activeSignature = signatureStep && placingSignature && Boolean(signature);
   const surfaceEditing = activePlacement || activeSignature;
+  const canOrbit = !surfaceEditing || activePlacement && repositioningCamera;
   const lensSuspended = surfaceEditing || mode === "configure" && (step === "gemstone" && selectedStone || signatureStep && signature);
   const lensLook = lensSuspended || mode === "review" ? "design" : lensAppearance;
   const renderMode = lensLook === "original" || lensLook === "clay" ? lensLook : undefined;
   const displayMetal = lensLook !== "design" && lensLook !== "original" && lensLook !== "clay"
     ? artisanMaterialLook(lensLook)?.[1] ?? metalColor : metalColor;
-  const moving = placement?.moving;
+  const moving = activePlacement ? selectedStone : undefined;
   const movingPlacement = configuration.placements.find(({ id }) => id === moving);
   const inspected = configuration.placements.find(({ id }) => id === selectedStone);
   const placementSurface = failedFor === previewKey ? undefined : revisionPlacementSurface(surface, revision);
@@ -277,30 +310,25 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const markSpec = useMemo(() => signature && !audioBusy
     ? signatureSpecification(signature, verifiedMm ?? estimatedMm, style, hasRecording) : undefined,
     [signature, verifiedMm, estimatedMm, style, hasRecording, audioBusy]);
-  const hasSignatureEdit = signatureStep && Boolean(signature) && (activeSignature || audioBusy ||
+  const hasSignatureEdit = signatureStep && Boolean(signature) && (audioBusy ||
+    Boolean(activeSignature && signatureCandidate && JSON.stringify(signatureCandidate.anchor) !== JSON.stringify(editedMark?.anchor)) ||
     recording !== (editedMark && localRecordings[editedMark.layoutRevision]) ||
     JSON.stringify(signature) !== JSON.stringify(signatureStart));
   const markTool: EngravingTool | undefined = markSpec && !protectedMark && engravingAreas.includes(markSpec.side)
     ? { mode: "engraving", revision, moving: signature?.moving, snap: activeSignature && snap, engraving: markSpec } : undefined;
-  const gemstoneStep = mode === "configure" && step === "gemstone";
-  const gemMode = activePlacement ? "place" : inspected ? "edit" : configuration.placements.length && !addingStone ? "manage"
-    : configuration.gemstoneChoice === "none" && !addingStone ? "none" : "select";
-  const workingStone = useMemo(() => !inspected && stone.requestedSizeMm === undefined && stoneScale !== "unavailable"
-    ? { ...stone, requestedSizeMm: artisanCapabilities.sizeSample.initial } : stone, [inspected, stone, stoneScale]);
-  const placementStored = placementReceipt?.every((receipt) => {
-    const stored = configuration.placements.find(({ id }) => id === receipt.id);
-    return stored && JSON.stringify(customPlacementSchema.parse(stored)) === JSON.stringify(customPlacementSchema.parse(receipt));
-  });
-  const activePlacementError = placementError || placementStored === false;
-  const placementFeedback = notice || (placementStored === false ? "Your design changed. Place the stone again."
-    : hoverFeedback || (placementStored ? placementReceipt?.length === 2 ? "Pair saved for this revision." : "Placement saved for this revision."
-      : "Select a point on the outer band."));
+  const gemMode = stoneEditor?.phase ?? (configuration.placements.length ? "manage" : "overview");
+  const initialStone = configuration.gemstonePreference?.stone ?? defaultArtisanGem;
+  const newStone = initialStone === defaultArtisanGem && stoneScale !== "unavailable"
+    ? { ...initialStone, requestedSizeMm: artisanCapabilities.sizeSample.initial } : initialStone;
+  const initialSetting = configuration.gemstonePreference?.setting ?? configuration.settingPreference ?? "prongs";
+  const workingStone = stoneEditor?.stone ?? initialStone;
+  const setting = stoneEditor?.setting ?? initialSetting;
   // Keep raw placements. A failed revalidation changes the visible set only.
   const resolvedPreview = useMemo(() => resolveDesignPreview(placementSurface, configuration.placements, activeEngravings),
     [activeEngravings, configuration.placements, placementSurface]);
   const { stones: validated, marks: validatedMarks, portable } = resolvedPreview;
-  const personalization = useMemo(() => originalPersonalization(configuration, auditedFor === previewKey ? validatedMarks : undefined),
-    [configuration, auditedFor, previewKey, validatedMarks]);
+  const personalization = useMemo(() => originalPersonalization(configuration, auditedFor === previewKey ? validatedMarks : undefined, localRecordings),
+    [configuration, auditedFor, previewKey, validatedMarks, localRecordings]);
   const usable = Boolean(placementSurface);
   const previewReady = (fixture ? usable : loadedFor === previewKey) && failedFor !== previewKey;
   const previewFailed = !modelUrl || failedFor === previewKey || Boolean(fixture && auditedFor === previewKey && !usable);
@@ -311,38 +339,84 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const fittingSource = useMemo(() => calibratedFittingSource(calibration, previewReady, modelUrl, metalColor, undefined, undefined,
     portable.stones.length ? portable.stones : undefined), [calibration, previewReady, modelUrl, metalColor, portable.stones]);
   const engravingEditorOpen = signatureStep && Boolean(signature);
-  const setup = signatureStep && !signature ? personalization.services.find(needsSignatureSetup) : undefined;
-  const memoryAction = signatureStep && configuration.memoryPreview && keepsake && supportsDigitalSignature(services ?? [])
-    ? memoryFooter.action : undefined;
-  const showViewSelector = !engravingEditorOpen && (mode === "choose" || mode === "configure" || mode === "review");
-  const photoMode = showViewSelector && !surfaceEditing && fittingSource && fittedView?.revisionId === entry.id ? fittedView.mode : null;
+  const showViewSelector = mode === "choose" || mode === "configure" || mode === "review";
+  const canTryOn = Boolean(showViewSelector && !engravingEditorOpen && !surfaceEditing && fittingSource);
+  const hasPortrait = Boolean(calibration && supportsOnModel(calibration));
+  const photoMode = canTryOn && fittedView?.revisionId === entry.id &&
+    (fittedView.mode === "hand" || hasPortrait) ? fittedView.mode : null;
   const visiblePhoto = photoMode && displayedView?.revisionId === entry.id ? displayedView.mode : null;
   const capability = placementSurface?.capability ?? "VIEW_ONLY";
   const pairsAvailable = Boolean(placementSurface?.symmetric);
   const unresolved = auditedFor === previewKey || failedFor === previewKey ? resolvedPreview.unresolvedStones : 0;
   const unresolvedMarks = auditedFor === previewKey || failedFor === previewKey ? resolvedPreview.unresolvedMarks : 0;
   useEffect(() => {
-    onPlacementProgress({ revisionId: entry.id, unresolved, unresolvedMarks, placementError: activePlacement && activePlacementError });
-  }, [entry.id, unresolved, unresolvedMarks, activePlacement, activePlacementError, onPlacementProgress]);
+    onPlacementProgress({ revisionId: entry.id, unresolved, unresolvedMarks, placementError: activePlacement && Boolean(placementBlock) });
+  }, [entry.id, unresolved, unresolvedMarks, activePlacement, placementBlock, onPlacementProgress]);
 
-  const panelViewKey = `${entry.id}:${mode}:${currentStep}`;
+  const panelDetail = gemstoneStep ? [gemMode, stoneEditor?.id] : signatureStep
+    ? signature ? [signature.service, signature.layout, activeSignature ? "placement" : "editor"]
+      : ["overview", signatureManaging] : [];
+  const panelViewKey = JSON.stringify([previewKey, mode, currentStep, ...panelDetail]);
   useStudioPanelScroll(panelBodyRef, `${ownerScope}:${entry.designId}`, panelViewKey, !preparing);
-  const panelDetail = gemstoneStep ? gemMode : signatureStep ? signature?.service ?? "overview" : "";
-  useStudioContentReveal(panelContentRef, `${panelViewKey}:${panelDetail}`, !preparing);
+  useStudioContentReveal(panelContentRef, panelViewKey, !preparing);
+  useStudioContentReveal(gemListRef, JSON.stringify(configuration.placements.map(({ id }) => id)),
+    gemstoneStep && gemMode === "manage" && !preparing, motionTiming.fast);
+  useLayoutEffect(() => {
+    if (gemstoneStep && !preparing && document.activeElement === document.body) {
+      panelRef.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    }
+  }, [gemstoneStep, gemMode, preparing]);
   useLayoutEffect(() => () => cancelAnimationFrame(signatureFocusFrame.current), []);
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timeout = window.setTimeout(() => setNotice(undefined), 4500);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!activePlacement || !panel) return;
+    const observer = new IntersectionObserver(([entry]) => setSettingsOffscreen(!entry.isIntersecting));
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [activePlacement]);
 
   function resetPlacementFeedback() {
-    setStoneHoverError(false);
-    setSample(undefined); setNotice(""); setHoverFeedback(""); setPlacementError(false); setPlacementReceipt(undefined);
+    setSample(undefined); setNotice(undefined); setHoverBlock(undefined); setPlacementBlock(undefined);
     setSignaturePlacementError(false); setSignatureFeedback("");
     setSignatureHover(undefined);
   }
 
   function clearPlacement() {
     setRepositioningCamera(false);
-    setPlacement(undefined);
     setStoneCandidate(undefined);
     resetPlacementFeedback();
+  }
+
+  function toggleStoneCamera(rotating: boolean) {
+    if (rotating === repositioningCamera) return;
+    setOrbit(false);
+    setHoverBlock(undefined);
+    setSample(undefined);
+    setRepositioningCamera(rotating);
+  }
+
+  function focusGemstoneSettings(scroll = false) {
+    const heading = panelRef.current?.querySelector<HTMLElement>("h2");
+    heading?.focus({ preventScroll: true });
+    if (scroll) heading?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "instant" : "smooth" });
+  }
+
+  function closeStoneEditor() {
+    clearPlacement();
+    setStoneEditor(undefined);
+    setSymmetry(false);
+  }
+
+  function returnToStoneOptions() {
+    setRepositioningCamera(false);
+    setOrbit(false);
+    resetPlacementFeedback();
+    setStoneEditor((editor) => editor && { ...editor, phase: "configure" });
   }
 
   if (interactionContext.id !== entry.id || interactionContext.mode !== mode || interactionContext.step !== step) {
@@ -351,8 +425,6 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
       setFittedView(undefined); setHistory([]);
     }
     if (mode === "review") { setLensAppearance("design"); setAppearance(undefined); setFittedView(undefined); }
-    setSelectedStone(undefined);
-    setAddingStone(false);
     setSignature(undefined);
     setSignatureStart(undefined);
     setSignatureManaging(undefined);
@@ -362,9 +434,8 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     setPlacingSignature(false);
     setSignatureFeedback("");
     setSignaturePlacementError(false);
-    setStone(configuration.gemstonePreference?.stone ?? defaultArtisanGem);
-    setSetting(configuration.gemstonePreference?.setting ?? configuration.settingPreference ?? "prongs");
-    clearPlacement();
+    setRemoveConfirmation(undefined);
+    closeStoneEditor();
   }
 
   function chooseStep(next: OriginalStudioStep) {
@@ -372,20 +443,27 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     onStep(next);
   }
 
-  function enterPlacement(placementId?: string) {
-    if (!canPlace) return;
-    clearPlacement();
+  function enterPlacement(editor = stoneEditor, resume = false) {
+    if (!editor || !canPlaceStone(editor.stone, editor.setting)) return;
+    const target = configuration.placements.find(({ id }) => id === editor.targetId);
+    if (editor.targetId ? !target || Boolean(target.pairedWith && !pairsAvailable) : atStoneLimit) return;
+    if (resume) {
+      setRepositioningCamera(false);
+      resetPlacementFeedback();
+    } else clearPlacement();
     setOrbit(false);
-    setPlacement({ moving: placementId });
+    setFittedView(undefined);
+    if (editor.targetId) setSymmetry(false);
+    setStoneEditor({ ...editor, phase: "place" });
     if (window.matchMedia("(max-width: 767px), (max-height: 639px)").matches) {
       stageRef.current?.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "instant" : "smooth" });
     }
   }
 
   function chooseView(next: PreviewMode) {
-    if (surfaceEditing) return;
+    if (surfaceEditing || engravingEditorOpen) return;
     if (next === "3d") { setFittedView(undefined); return; }
-    if (!fittingSource) return;
+    if (!canTryOn || next === "model" && !hasPortrait) return;
     setFittedView({ revisionId: entry.id, mode: next });
   }
 
@@ -413,135 +491,133 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     const restored = undoSurfaceEdit(snapshot(configuration), last.edit);
     if (!restored) {
       setHistory([]);
-      setNotice("The saved design changed. This edit can no longer be undone."); return;
+      const message = "The saved design changed. Undo is unavailable for this change.";
+      if (signatureStep) setSignatureFeedback(message);
+      else setNotice({ message, error: true });
+      return;
     }
     const outcome = update((current) => ({ ...current, ...surfaceChoices(restored.choices ?? {}),
       placements: restored.stones, engravingPlacements: restored.engravings }), configuration);
     if (outcome === "rejected") return;
-    clearPlacement();
-    setSelectedStone(undefined);
-    setStone(restored.choices?.gemstonePreference?.stone ?? defaultArtisanGem);
-    setSetting(restored.choices?.gemstonePreference?.setting ?? restored.choices?.settingPreference ?? "prongs");
+    closeStoneEditor();
     setHistory((items) => items.slice(0, -1));
-    if (signatureStep) { setSignature(undefined); setSignatureFeedback("Last surface edit undone."); }
-    else setNotice("Last surface edit undone.");
+    if (signatureStep) { setSignature(undefined); setSignatureFeedback("Previous engraving change restored."); }
+    else setNotice({ message: "Previous gemstone change restored." });
   }
 
   function inspectStone(id: string) {
-    if (id === selectedStone) return;
-    guardSurfaceChange(() => setInspectedStone(id));
+    if (id === selectedStone || id === inspected?.pairedWith) return;
+    guardSurfaceChange(() => {
+      const editor = savedStoneEditor(id);
+      if (!editor) return;
+      clearPlacement();
+      setOrbit(false);
+      setStoneEditor(editor);
+    });
   }
 
-  function setInspectedStone(id: string) {
+  function savedStoneEditor(id: string): StoneEditor | undefined {
     const record = configuration.placements.find((item) => item.id === id);
-    if (!record) return;
-    clearPlacement();
-    setOrbit(false);
-    setAddingStone(false);
-    setSelectedStone(id);
-    setStone(record.stone);
-    setSetting(record.setting);
+    if (record) return { phase: "configure", id, targetId: id, stone: record.stone, setting: record.setting };
   }
 
-  function openGemstones(add: boolean) {
+  function openGemstones() {
     clearPlacement();
-    setSelectedStone(undefined);
-    setAddingStone(add);
-    setStone(configuration.gemstonePreference?.stone ?? defaultArtisanGem);
-    setSetting(configuration.gemstonePreference?.setting ?? configuration.settingPreference ?? "prongs");
+    setStoneEditor({ phase: "configure", id: crypto.randomUUID(), stone: newStone, setting: initialSetting });
   }
 
-  function setStoneSetting(next: CustomPlacement["setting"]) {
-    setSetting(next);
+  function updateStoneEditor(specification: Partial<Pick<StoneEditor, "stone" | "setting">>) {
     clearPlacement();
+    setStoneEditor((editor) => editor?.phase === "configure" ? { ...editor, ...specification } : editor);
+  }
+
+  function switchToProng() {
+    clearPlacement();
+    setStoneEditor((editor) => editor && { ...editor, setting: "prongs" });
   }
 
   function saveStonePreference() {
+    if (!stoneEditor || !canKeepStonePreference) return "rejected";
     const outcome = saveSurface({ ...configuration, gemstoneChoice: undefined, settingPreference: setting === "flush" ? "flush" : undefined,
       gemstonePreference: { setting, stone: workingStone } }, "stone");
-    if (outcome === "rejected") return outcome;
-    setNotice("Gemstone preference saved for review.");
-    setStone(workingStone);
-    if (inspected || activePlacement) {
-      clearPlacement();
-      setSelectedStone(undefined);
-      setAddingStone(false);
-      setNotice("Gemstone preference saved for review.");
+    if (outcome === "rejected") {
+      setNotice({ message: "The gemstone preference couldn’t be saved. Try again.", error: true });
+      return outcome;
     }
+    closeStoneEditor();
     return outcome;
   }
 
-  const dimensionsReady = workingStone.requestedSizeMm !== undefined || workingStone.dimensions.unit === "mm"
-    ? Boolean(effectiveStoneDimensions(workingStone, verifiedMm, estimatedMm))
-    : Boolean(artisanGemDimensions("normalized", workingStone.dimensions.width, workingStone.dimensions.length, workingStone.dimensions.depth));
-  const canPlace = usable && dimensionsReady && (setting !== "flush" || flush);
+  function canPlaceStone(stone: StoneAppearance, style: CustomPlacement["setting"]) {
+    if (!usable || style === "flush" && !flush) return false;
+    if (stone.requestedSizeMm !== undefined || stone.dimensions.unit === "mm") {
+      return Boolean(effectiveStoneDimensions(stone, verifiedMm, estimatedMm));
+    }
+    const { width, length, depth } = stone.dimensions;
+    return Boolean(artisanGemDimensions("normalized", width, length, depth));
+  }
+  const atStoneLimit = configuration.placements.length >= placementLimit;
+  const canPlace = canPlaceStone(workingStone, setting);
+  const surfaceUnavailable = !usable && (auditedFor === previewKey || failedFor === previewKey);
   const canAutoPlaceStone = canPlace && Boolean(fixture || placementSurface?.hole);
+  const pairWithinLimit = configuration.placements.length + 2 <= placementLimit;
+  const changedStone = Boolean(inspected && (inspected.setting !== setting || !sameStoneSpecification(inspected.stone, workingStone)));
   const editPlan = useMemo(() => {
-    if (!gemstoneStep || activePlacement || !canPlace || !placementSurface || !inspected ||
-        (inspected.stone === stone && inspected.setting === setting)) return;
-    return planPlacementEdit(placementSurface, { revision, stone, setting, moving: inspected.id, snap, symmetric: false },
+    if (!gemstoneStep || activePlacement || !canPlace || !placementSurface || !inspected || !changedStone) return;
+    return planPlacementEdit(placementSurface, { revision, stone: workingStone, setting, moving: inspected.id, snap, symmetric: false },
       validated, configuration.placements, activeEngravings);
-  }, [gemstoneStep, activePlacement, canPlace, placementSurface, inspected, stone, setting, revision, snap, validated, configuration.placements, activeEngravings]);
-  const visibleStones = editPlan?.status === "preview"
-    ? [...validated.filter(({ id }) => !editPlan.replaced.includes(id)), ...editPlan.additions] : validated;
-  const stoneIntent = { revision, stone: workingStone, setting, moving, snap, symmetric: !moving && pairsAvailable && symmetry };
-  const stonePlan = activePlacement && stoneCandidate && canPlace && placementSurface
+  }, [gemstoneStep, activePlacement, canPlace, placementSurface, inspected, changedStone, workingStone, setting, revision, snap, validated, configuration.placements, activeEngravings]);
+  const stoneIntent = useMemo(() => ({ revision, stone: workingStone, setting, moving, snap, symmetric: !moving && pairsAvailable && symmetry }),
+    [revision, workingStone, setting, moving, snap, pairsAvailable, symmetry]);
+  const stonePlan = useMemo(() => activePlacement && stoneCandidate && canPlace && placementSurface
     ? planPlacement(placementSurface, reanchorPlacement(placementSurface, stoneCandidate), { ...stoneIntent, snap: false },
       validated, false, configuration.placements, activeEngravings)
-    : undefined;
+    : undefined, [activePlacement, stoneCandidate, canPlace, placementSurface, stoneIntent, validated, configuration.placements, activeEngravings]);
+  const stoneIssue = stonePlan?.status === "blocked" ? stonePlan.reason : placementBlock;
+  const unsupportedFlush = usable && setting === "flush" && !flush;
+  const flushLocationBlocked = flush && setting === "flush" &&
+    (stoneIssue === "SETTING_UNAVAILABLE" || editPlan?.status === "blocked" && editPlan.reason === "SETTING_UNAVAILABLE");
+  const placementBlocked = stoneIssue === "SETTING_UNAVAILABLE" || stoneIssue === "PROHIBITED_SURFACE" ||
+    stoneIssue === "SYMMETRY_UNAVAILABLE" || stoneIssue === "NO_CLEAR_POINT";
+  const canKeepStonePreference = surfaceUnavailable || usable && !canPlace || placementBlocked || flushLocationBlocked;
   const candidatePlan = activeSignature && signatureCandidate && placementSurface && markTool
     ? planEngraving(placementSurface, reanchorPlacement(placementSurface, signatureCandidate),
       { ...markTool, snap: false }, validated, activeEngravings) : undefined;
   const visibleMarks = activeSignature && candidatePlan?.status === "preview"
     ? validatedMarks.filter(({ id }) => !candidatePlan.replaced.includes(id)) : validatedMarks;
-  const specificationPreview = useMemo(() => {
-    if (!gemstoneStep || gemMode !== "select" || !canPlace || !placementSurface || photoMode) return;
-    const hole = placementSurface.hole;
-    if (!fixture && !hole) return;
-    const direction = hole ? new Vector3(1.45, 1, 1.8).projectOnPlane(hole.axis).normalize() : undefined;
-    const ray = !fixture && hole && direction ? new Ray(hole.center.clone().addScaledVector(direction, 1.6), direction.negate())
-      : new Ray(new Vector3(0, 1, .025), new Vector3(0, -1, 0));
-    const candidate = placementSurface.cast(ray);
-    const plan = planPlacement(placementSurface, candidate, { revision, stone: workingStone, setting, snap: false, symmetric: false },
-      validated, false, configuration.placements, activeEngravings);
-    return plan.status === "preview" ? plan.additions : undefined;
-  }, [fixture, gemstoneStep, gemMode, canPlace, placementSurface, photoMode, revision, workingStone, setting, validated, configuration.placements, activeEngravings]);
-
-  function commit(plan: PlacementPlan): ConfigurationCommit {
-    if (repositioningCamera) return "rejected";
-    setSample(undefined);
+  function commitStone(plan: PlacementPlan, message: string): ConfigurationCommit {
     if (plan.status === "blocked") {
-      setPlacementReceipt(undefined);
-      setPlacementError(true);
-      setNotice(placementMessages[plan.reason]);
+      setPlacementBlock(plan.reason);
       return "rejected";
     }
-    const outcome = saveStones([...configuration.placements.filter(({ id }) => !plan.replaced.includes(id)), ...plan.additions], undefined, true);
-    if (outcome === "rejected") return outcome;
-    if (inspected) { setPlacement(undefined); setSelectedStone(undefined); }
-    else { setPlacement({}); setAddingStone(false); }
-    resetPlacementFeedback();
-    setNotice(inspected ? "Stone changes saved." : "");
-    setPlacementReceipt(plan.additions);
+    const preference = configuration.gemstonePreference;
+    const resolvesPreference = preference ? preference.setting === setting && sameStoneSpecification(preference.stone, workingStone)
+      : configuration.settingPreference === setting;
+    const outcome = saveStones([...configuration.placements.filter(({ id }) => !plan.replaced.includes(id)), ...plan.additions], undefined, resolvesPreference);
+    if (outcome === "rejected") {
+      setNotice({ message: "The change couldn’t be saved. Review your design and try again.", error: true });
+      return outcome;
+    }
+    closeStoneEditor();
+    setNotice({ message });
     return outcome;
   }
 
   function applyStoneChanges() {
-    return editPlan ? commit(editPlan) : "rejected";
+    return editPlan?.status === "preview" ? commitStone(editPlan, "Stone changes saved.") : "rejected";
   }
 
   function selectStonePosition(plan: PlacementPlan) {
-    if (repositioningCamera) return;
+    if (repositioningCamera || !stoneEditor || !activePlacement && !inspected) return;
     setSample(undefined);
+    setNotice(undefined);
     if (plan.status === "blocked") {
       setStoneCandidate(undefined);
-      setPlacementError(true);
-      setNotice(placementMessages[plan.reason]);
+      setPlacementBlock(plan.reason);
       return;
     }
-    if (!activePlacement && !inspected) return;
-    if (!activePlacement) setPlacement({ moving: inspected?.id });
-    resetPlacementFeedback();
+    if (!activePlacement) enterPlacement();
+    else resetPlacementFeedback();
     setStoneCandidate(plan.additions[0]);
   }
 
@@ -549,20 +625,26 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     if (!stoneCandidate || !placementSurface || !canPlace || repositioningCamera) return "rejected";
     const plan = planPlacement(placementSurface, reanchorPlacement(placementSurface, stoneCandidate), { ...stoneIntent, snap: false },
       validated, true, configuration.placements, activeEngravings);
-    const result = commit(plan);
-    if (result !== "rejected") {
-      openGemstones(false);
-      setNotice(moving ? "Stone position updated." : "Stone placed.");
-    }
-    return result;
+    return commitStone(plan, moving ? "Stone position updated." : plan.status === "preview" && plan.additions.length === 2 ? "Pair placed." : "Stone placed.");
   }
 
   function selectPlainBand() {
     if (configuration.placements.length) return;
     if (saveStones([], "none") === "rejected") return;
-    openGemstones(false);
+    closeStoneEditor();
     onPendingEdit();
     requestAnimationFrame(() => document.getElementById("atelier-step-heading")?.focus({ preventScroll: true }));
+  }
+
+  function removeStone(id: string) {
+    const remaining = removePlacement(configuration.placements, id);
+    if (remaining.length === configuration.placements.length) return;
+    const removingPair = configuration.placements.length - remaining.length === 2;
+    if (!remaining.length) { setRemoveConfirmation(removingPair ? "pair" : "stone"); return; }
+    if (saveStones(remaining) !== "rejected") {
+      closeStoneEditor();
+      setNotice({ message: removingPair ? "Stone pair removed." : "Stone removed." });
+    } else setNotice({ message: "The gemstone couldn’t be removed. Try again.", error: true });
   }
 
   function selectSignatures(next: readonly EngravingService[]) {
@@ -619,7 +701,8 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
       const target = opener?.isConnected ? opener : matchingMark || matchingService || matchingChoice;
       if (target) {
         target.focus({ preventScroll: true });
-        target.scrollIntoView({ block: "nearest", behavior: "instant" });
+        const panel = panelBodyRef.current;
+        if (!panel || panel.scrollHeight <= panel.clientHeight) target.scrollIntoView({ block: "nearest", behavior: "instant" });
       }
     });
   }
@@ -761,15 +844,14 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     const hole = placementSurface.hole;
     if (!hole) return;
     const { tangent, bitangent } = surfaceOrientation(hole.axis);
-    const intent = { revision, stone: workingStone, setting, moving, snap, symmetric: !moving && pairsAvailable && symmetry };
     for (let i = 0; i < 12; i++) {
       const angle = i * Math.PI / 6;
       const direction = tangent.clone().multiplyScalar(Math.cos(angle)).addScaledVector(bitangent, Math.sin(angle));
       const ray = new Ray(hole.center.clone().addScaledVector(direction, 1.6), direction.negate());
-      const plan = planPlacement(placementSurface, placementSurface.cast(ray), intent, validated, false,
+      const plan = planPlacement(placementSurface, placementSurface.cast(ray), stoneIntent, validated, false,
         configuration.placements, activeEngravings);
       if (plan.status === "blocked" && plan.reason === "PLACEMENT_LIMIT") {
-        commit(plan);
+        setPlacementBlock(plan.reason);
         return;
       }
       if (plan.status === "preview") {
@@ -777,15 +859,10 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
         return;
       }
     }
-    setPlacementError(true);
-    setNotice("No clear point was found on the outer band. Try another position on the model or remove a placement.");
+    setPlacementBlock("NO_CLEAR_POINT");
   }
-  const savedStone = inspected?.stone ?? configuration.gemstonePreference?.stone ?? defaultArtisanGem;
-  const savedSetting = inspected?.setting ?? configuration.gemstonePreference?.setting ?? configuration.settingPreference ?? "prongs";
-  const hasStoneEdit = gemstoneStep && ["select", "edit", "place"].includes(gemMode) && !placementStored &&
-    (activePlacement || editPlan?.status === "preview" || setting !== savedSetting || JSON.stringify(savedStone) !== JSON.stringify(stone));
-  const canKeepStonePreference = !inspected && (configuration.gemstonePreference !== undefined || hasStoneEdit) ||
-    !canPlace && (setting === "flush" || workingStone.requestedSizeMm !== undefined);
+  const hasStoneEdit = gemstoneStep && Boolean(stoneEditor && (stoneCandidate || (inspected ? changedStone
+    : setting !== initialSetting || !sameStoneSpecification(workingStone, newStone))));
   const canKeepSignaturePreference = Boolean(signature && signature.service !== "TEXT" && !signature.moving &&
     (!services?.includes(signature.service) || signature.service === "SOUNDWAVE" && configuration.soundwaveSourcePlan !== "after-deposit") &&
     (signature.service !== "SOUNDWAVE" || signature.timing === "later"));
@@ -793,10 +870,12 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     if (mode === "configure" && step === "size") return;
     if (hasStoneEdit) {
       onPendingEdit({
-        apply: stonePlan?.status === "preview" ? confirmStonePosition
-          : editPlan?.status === "preview" ? applyStoneChanges : !activePlacement && canKeepStonePreference ? saveStonePreference : undefined,
-        reason: activePlacement && stonePlan?.status !== "preview" ? "Choose a valid position or cancel placement." : undefined,
-        discard: () => openGemstones(false),
+        apply: stonePlan?.status === "preview" && !repositioningCamera ? confirmStonePosition
+          : !stoneCandidate && editPlan?.status === "preview" ? applyStoneChanges : undefined,
+        reason: stoneCandidate && (!activePlacement || repositioningCamera) ? "Return to placement to confirm your stone."
+          : activePlacement && stonePlan?.status !== "preview" ? "Choose a valid position or cancel placement."
+          : editPlan?.status === "blocked" ? placementMessages[editPlan.reason] : undefined,
+        discard: closeStoneEditor,
       });
     } else if (hasSignatureEdit) {
       onPendingEdit({
@@ -817,7 +896,9 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
       !(signatureStep && event.key === "Escape")) return;
     if (event.key === "Escape" && (surfaceEditing || signatureStep && (signature || signatureManaging))) {
       event.preventDefault();
-      if (activeSignature && repositioningCamera) {
+      if (activePlacement && repositioningCamera) {
+        toggleStoneCamera(false);
+      } else if (activeSignature && repositioningCamera) {
         setRepositioningCamera(false);
         resetPlacementFeedback();
       } else if (signature) exitSignature();
@@ -825,8 +906,8 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
         setSignatureManaging(undefined);
         restoreSignatureFocus(signatureManaging);
       } else {
-        clearPlacement();
-        document.getElementById("atelier-step-heading")?.focus({ preventScroll: true });
+        returnToStoneOptions();
+        focusGemstoneSettings();
       }
     } else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" &&
       mode === "configure" && !hasStoneEdit && !hasSignatureEdit && history.length) {
@@ -845,16 +926,30 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const dossier = mode === "review" ? customDossierReadiness(configuration, previewReady) : undefined;
   const panelTitle = mode === "review" ? "Your Design Dossier." : configuring ? stepTitles[currentStep]
     : mode === "compare" ? "Compare shapes." : "Choose your shape.";
-  const fittingAvailability = !calibration ? "Try-on needs fitting calibration for this shape."
-    : previewFailed ? "The 3D preview is unavailable for try-on."
-        : !fittingSource ? "Preparing the 3D model for try-on…" : undefined;
-  const placementMessage = repositioningCamera ? "Rotate or zoom, then resume placement."
-    : activeSignature ? signatureFeedback || signatureHover?.message || (candidatePlan?.status === "preview"
-      ? "Position selected. Apply when ready." : "Select a position on the ring.")
-      : stonePlan?.status === "blocked" ? placementMessages[stonePlan.reason]
-        : stonePlan?.status === "preview" && !activePlacementError ? "Position selected. Confirm to place the stone." : placementFeedback;
-  const placementInvalid = !repositioningCamera &&
-    (activeSignature ? signaturePlacementError || signatureHover?.invalid : activePlacementError || stoneHoverError || stonePlan?.status === "blocked");
+  const signatureIssue = signaturePlacementError && signatureFeedback ? signatureFeedback
+    : candidatePlan?.status === "blocked" ? signatureMessages[candidatePlan.reason]
+      : activeSignature && signatureHover?.invalid ? signatureHover.message : undefined;
+  const stoneGuidance = repositioningCamera ? "Drag to rotate the ring."
+    : stoneIssue ? placementMessages[stoneIssue]
+      : stonePlan?.status === "preview" ? moving ? "Confirm this new position."
+        : stonePlan.additions.length > 1 ? "Confirm to add this pair." : "Confirm to add this stone."
+        : moving ? "Choose a new position for this stone." : "Click the ring to position your stone.";
+  const pointerIssue = !repositioningCamera && !stoneIssue && stonePlan?.status !== "preview" ? hoverBlock : undefined;
+  const engravingGuidance = repositioningCamera ? "Rotate or zoom, then resume placement."
+    : candidatePlan?.status === "preview" && !signatureIssue ? "Position selected. Apply when ready." : "Select a position on the ring.";
+  const canConfirmStone = stonePlan?.status === "preview" && !repositioningCamera;
+  const parkedStone = !activePlacement && Boolean(stoneCandidate);
+  const canApplyStoneEdit = !parkedStone && editPlan?.status === "preview";
+  const showFlushActions = unsupportedFlush || flushLocationBlocked;
+  const savesStonePreference = Boolean(stoneEditor && canKeepStonePreference && !showFlushActions && !canConfirmStone && !repositioningCamera);
+  const canUndoGemstone = !stoneEditor && history.at(-1)?.kind === "stone";
+  const flushActions = showFlushActions && <div className={styles.gemActions}>
+    <Button type="button" size="customer" variant="customer-secondary" onClick={switchToProng}>Switch to Prong</Button>
+    <Button type="button" size="customer" variant="customer-secondary" onClick={saveStonePreference}>Keep Flush as a preference</Button>
+  </div>;
+  const stoneActionLabel = savesStonePreference ? "Save gemstone preference" : activePlacement ? "Confirm placement"
+    : parkedStone ? inspected ? "Resume move" : "Resume placement"
+    : canApplyStoneEdit ? "Apply stone changes" : inspected ? inspected.pairedWith ? "Move pair" : "Move stone" : "Place stone on ring";
   const signatureSurfaceStatus = engravingAreas.length ? "ready"
     : previewFailed || auditedFor === previewKey ? "unsupported" : loadedFor === previewKey ? "analyzing" : "model";
   const preferenceOnly = signatureSurfaceStatus === "unsupported" && canKeepSignaturePreference;
@@ -862,23 +957,24 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     data-preparing-preview={preparing || undefined} aria-hidden={preparing || undefined} inert={preparing || undefined}
     aria-label="Original design workbench">
     <figure className={styles.modelStage}>
-      <div className={styles.modelIdentity} data-configuring={configuring || undefined}>
+      <div className={styles.modelIdentity}>
         <InlineDesignTitle title={title} onRename={onRename} />
-        <div className={styles.revisionContext}>
-          <span className={styles.revisionCaption}>{(!configuring || mode === "review") && revisionCaption}</span>
+        {(stageActions || (!configuring && fixture)) && <div className={styles.shapeActionsRow}>
+          {!configuring && fixture && <small>Demo preview</small>}
           {stageActions}
-        </div>
-        <div className={styles.viewSelector}>
-          {showViewSelector && <PreviewModeSwitcher value={visiblePhoto ?? "3d"} onSelect={chooseView} disabled={(view) => view !== "3d" && (surfaceEditing || !fittingSource)}
-            onWarm={fittingSource && !surfaceEditing ? warmFittingPlate : undefined}
-            description={!surfaceEditing && fittingAvailability ? capabilityId : undefined} />}
-        </div>
+        </div>}
+        {canTryOn && <div className={styles.viewSelector}>
+          <PreviewModeSwitcher value={visiblePhoto ?? "3d"} onSelect={chooseView}
+            available={(view) => view === "hand" || hasPortrait} onWarm={warmFittingPlate} />
+        </div>}
       </div>
       <div ref={stageRef} className={styles.stage} data-private-atelier-canvas data-shape-reveal={reveal && previewReady && !preparing || undefined}
         data-fitting={visiblePhoto || undefined}>
         <div className={cn("absolute inset-0 focus-visible:outline-offset-[-4px]",
+          visiblePhoto && "invisible",
           previewReady && (surfaceEditing && !repositioningCamera ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"))} inert={Boolean(visiblePhoto)}
-          role="group" aria-label={surfaceEditing && !repositioningCamera ? "Ring placement surface" : "Ring preview. Use arrow keys to rotate."}
+          role="group" aria-label={surfaceEditing && !repositioningCamera ? "Choose a position on the ring" : "Ring preview. Use arrow keys to rotate."}
+          aria-describedby={activePlacement ? placementInstructionId : undefined}
           tabIndex={previewReady && !visiblePhoto && (!surfaceEditing || repositioningCamera) ? 0 : undefined}
           onKeyDown={(event) => {
             const action = keyboardOrbit[event.key as keyof typeof keyboardOrbit];
@@ -889,16 +985,16 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
           <RingCanvasErrorBoundary resetKey={previewKey} onError={() => setFailedFor(previewKey)} fallback={<p className="grid h-full place-items-center">This shape could not be displayed.</p>}>
             <StudioRingCanvas modelUrl={modelUrl} metalColor={displayMetal} previewRoughness={previewRoughness} command={command} preserveView lockOrbit={surfaceEditing && !repositioningCamera}
               onInteraction={leaveCameraPreset} displayMode={renderMode} lightPreset={lensLight === "studio" ? undefined : lensLight}
-              autoRotate={orbit && !surfaceEditing && !photoMode && mode !== "compare"} onReady={onReady} onUnavailable={() => setFailedFor(previewKey)} pageScroll atelierLighting="pavilion"
+              autoRotate={orbit && !keepsakeOpen && canOrbit && !photoMode && mode !== "compare"} onReady={onReady} onUnavailable={() => setFailedFor(previewKey)} pageScroll atelierLighting="pavilion"
               renderSurfaceLayer={(model) => <CustomGemstoneLayer key={entry.id} model={model} intent={{
                 revision, stone: workingStone, setting, moving, snap, symmetric: !moving && pairsAvailable && symmetry,
               }} bodyNodes={fixture ? bodyNodes : undefined} generatedPreview={isGenerated} sampleFlush={Boolean(fixture)} referenceDiameterMm={referenceDiameterMm}
                 estimatedMm={estimatedMm} enabled={!repositioningCamera && (activePlacement && canPlace || activeSignature && Boolean(markTool))} metalColor={displayMetal} sample={sample}
                 showDetails={!renderMode} showPlacementIssue
-                placements={visibleStones} specificationPreview={stonePlan?.status === "preview" ? stonePlan.additions : specificationPreview}
+                placements={validated} placementCandidate={stonePlan?.status === "preview" ? stonePlan : undefined}
                 placementRecords={configuration.placements} engravingPlacements={activeEngravings}
                 renderSurface={placementSurface} visibleEngravings={visibleMarks} engravingTool={activeSignature ? markTool : undefined}
-                dragPlacement={visiblePhoto || surfaceEditing ? undefined : gemMode === "edit" && gemstoneStep && inspected && canPlace
+                dragPlacement={photoMode || surfaceEditing ? undefined : gemMode === "configure" && gemstoneStep && inspected && canPlace && (!inspected.pairedWith || pairsAvailable)
                   ? { id: inspected.id } : undefined}
                 engravingText={(layout) => signature?.layout === layout ? signature.text : originalEngravingText(configuration, layout)}
                 engravingRecording={(layout) => (signature?.layout === layout ? recording : localRecordings[layout])?.envelope}
@@ -919,30 +1015,42 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                   setSignatureHover((previous) => previous?.message === message && previous.invalid === invalid ? previous :
                     message ? { message, invalid } : undefined);
                 }}
-                selectedId={selectedStone} onSelect={mode === "configure" && step === "gemstone" && !visiblePhoto && !surfaceEditing ? inspectStone : undefined}
+                selectedId={selectedStone} onSelect={gemstoneStep && !visiblePhoto && !surfaceEditing ? inspectStone : undefined}
                 onHover={(plan) => {
-                  setStoneHoverError(plan?.status === "blocked" && plan.reason !== "RAY_MISS");
-                  if (plan?.status === "preview") {
-                    if (placementError) { setPlacementError(false); setNotice(""); }
-                    setHoverFeedback(plan.additions.some(({ warnings }) => warnings.length)
-                      ? "Preview fits here. A jeweler will verify it." : "Select this point to place the stone.");
-                  }
-                  else setHoverFeedback(plan?.reason && plan.reason !== "RAY_MISS" ? placementMessages[plan.reason] : "");
+                  if (activePlacement && !repositioningCamera)
+                    setHoverBlock(plan?.status === "blocked" && plan.reason !== "RAY_MISS" ? plan.reason : undefined);
                 }}
                 onSurface={publishSurface} onCommit={selectStonePosition} />} />
           </RingCanvasErrorBoundary>
         </div>
         {calibration && <div className={styles.fittingLayer}>
           <OnHandStage key={entry.id} name={name} calibration={calibration} mode={photoMode} source={fittingSource} fullscreen={false}
-            onDisplayed={onFittingDisplayed} studioToolbar={photoToolbar} studioStatus={photoStatus} fitNote="Visual fit preview" />
+            onDisplayed={onFittingDisplayed} studioToolbar={photoToolbar} studioStatus={photoStatus} />
+        </div>}
+        {activePlacement && <div className={styles.placementDock}>
+          <p className={styles.placementFeedback} aria-hidden="true" data-placement-error={!repositioningCamera && Boolean(pointerIssue || stoneIssue) || undefined}>
+            {pointerIssue ? placementMessages[pointerIssue] : stoneGuidance}
+          </p>
+          <span id={placementInstructionId} role="status" className="sr-only">{stoneGuidance}</span>
+        </div>}
+        {activeSignature && <div className={styles.placementDock} role="group" aria-label="Engraving placement controls">
+          <p className={styles.placementFeedback} role="status">{engravingGuidance}</p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button type="button" variant="customer-secondary" size="customer" onClick={() => {
+              resetPlacementFeedback();
+              setRepositioningCamera(!repositioningCamera);
+            }}>{repositioningCamera ? "Resume placement" : "Adjust viewing angle"}</Button>
+          </div>
         </div>}
       </div>
-      <StudioPreviewToolbar photo={Boolean(visiblePhoto)} photoToolbar={setPhotoToolbar} photoStatus={setPhotoStatus} ready={previewReady && (!surfaceEditing || repositioningCamera)} orbiting={orbit && !surfaceEditing}
+      <StudioPreviewToolbar photo={Boolean(visiblePhoto)} photoToolbar={setPhotoToolbar} photoStatus={setPhotoStatus} ready={previewReady && (!surfaceEditing || repositioningCamera)}
+        orbiting={orbit && canOrbit} orbitDisabled={mode === "compare" || !canOrbit}
+        modeControl={activePlacement && <PlacementModeSwitcher rotating={repositioningCamera} moving={Boolean(moving)} onChange={toggleStoneCamera} />}
         hint={previewReady && !surfaceEditing && !freeCamera && !orbit ? "Drag to rotate" : undefined}
         onZoom={(action) => {
           if (action === "reset") { setLensCamera("perspective"); setFreeCamera(false); setOrbit(false); }
           setCommand({ action });
-        }} onOrbit={mode === "compare" || surfaceEditing ? undefined : () => { if (!orbit) setFreeCamera(true); setOrbit(!orbit); }}
+        }} onOrbit={() => { if (!orbit) setFreeCamera(true); setOrbit(!orbit); }}
         controls={<OriginalPreviewSettings ready={previewReady && !lensSuspended} appearance={lensAppearance} light={lensLight}
           camera={freeCamera ? undefined : lensCamera} setAppearance={setLensAppearance} setLight={setLensLight} setCamera={(action) => {
             setOrbit(false); setLensCamera(action); setFreeCamera(false); setCommand({ action });
@@ -950,39 +1058,12 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
             setLensAppearance("design"); setLensLight("studio"); setLensCamera("perspective"); setFreeCamera(false);
             setOrbit(false); setCommand({ action: "reset" });
           }} />}>
+        {activePlacement && settingsOffscreen && <Button type="button" variant="customer-secondary" size="customer" className="md:hidden"
+          onClick={() => focusGemstoneSettings(true)}>Back to settings</Button>}
         {!photoMode && lensLook !== "design" && <small className={styles.fitStatus}>Preview appearance only</small>}
       </StudioPreviewToolbar>
       <div className={styles.stageContext}>
-      {surfaceEditing && <div className={styles.placementDock} role="group" aria-label="Placement controls">
-        <p className={styles.placementFeedback} data-placement-error={placementInvalid || undefined}>{placementMessage}</p>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-        <Button type="button" variant="customer-secondary" size="customer" onClick={() => {
-          resetPlacementFeedback();
-          setRepositioningCamera(!repositioningCamera);
-        }}>{repositioningCamera ? "Resume placement" : "Adjust viewing angle"}</Button>
-        <span role="status" className="sr-only">
-          {repositioningCamera || (activeSignature ? signaturePlacementError : stonePlan?.status === "preview" || placementInvalid || activePlacement && placementStored && !hoverFeedback)
-            ? placementMessage : ""}
-        </span>
-        {activePlacement && <>
-        <button type="button" className={styles.quietLink} onClick={() => {
-          const heading = document.getElementById("atelier-step-heading");
-          heading?.focus({ preventScroll: true });
-          heading?.scrollIntoView({ block: "nearest", behavior: "instant" });
-        }}>Focus gemstone controls</button>
-        {isGenerated && canAutoPlaceStone && !repositioningCamera && <button type="button" className={styles.quietLink} onClick={placeFromKeyboard}>
-          {moving ? "Move to outer band" : "Place on outer band"}
-        </button>}
-        </>}
-        </div>
-      </div>}
-      {visiblePhoto && (portable.engravings || portable.recessed || portable.unresolved) && <p className={styles.fitStatus}>
-        {portable.engravings && portable.recessed ? "Try-on omits engravings and Flush settings. Check both in 3D View."
-          : portable.engravings ? "Try-on omits engravings. Check your layout in 3D View."
-            : portable.recessed ? "Flush settings are visible in 3D View." : "Unresolved placements are listed in Review."}
-      </p>}
       {failedFor === previewKey && <p role="status" className={styles.fitStatus}>The 3D preview is unavailable on this device.</p>}
-      {!surfaceEditing && showViewSelector && fittingAvailability && <p id={capabilityId} className={styles.fitStatus}>{fittingAvailability}</p>}
       </div>
     </figure>
     <aside ref={panelRef} className={cn(styles.toolPanel, workspaceLayout.ivoryPanel)} aria-labelledby="atelier-step-heading" data-atelier-panel>
@@ -994,49 +1075,51 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
         role="region" aria-label="Step options" tabIndex={0}>
       <div ref={panelContentRef}>
       {mode === "configure" && <>
-        <section key={step} aria-label={originalStudioSteps[stepIndex].label} className={styles.toolBody}>
+        <section aria-label={originalStudioSteps[stepIndex].label} className={styles.toolBody}>
           {step === "material" && <>
             {configuration.catalogMaterial && <p className={styles.note}>{materialName(configuration)} · Catalog selection</p>}
-            <ArtisanMaterialLibrary material={configuration.catalogMaterial?.materialCode ?? configuration.materialSample} trying={previewAppearance} finish={configuration.finishPreference}
+            <ArtisanMaterialLibrary material={configuration.catalogMaterial?.materialCode ?? configuration.materialSample} trying={previewAppearance}
               onMaterial={(id) => {
                 if (configuration.catalogMaterial) setAppearance(id === configuration.catalogMaterial.materialCode ? undefined : { revisionId: entry.id, sample: id });
                 else update((current) => ({ ...current, metal: artisanMaterialLook(id)?.[0], materialSample: id, materialCompatibility: "pending" }));
-              }}
-              onFinish={(value) => update((current) => ({ ...current, finishPreference: current.finishPreference === value ? undefined : value }))} />
+              }} />
             {previewAppearance && <button type="button" className={styles.link} onClick={() => setAppearance(undefined)}>Return to selected material</button>}
             {(!configuration.catalogMaterial || configuration.materialCompatibility) &&
-              <p className={styles.note}>Your jeweler confirms material and finish compatibility for this shape.</p>}
+              <p className={styles.note}>Your jeweler will confirm which metals suit this shape.</p>}
             {intentions?.Material && <details className={styles.placementSettings}><summary>From your design brief</summary><p>{intentions.Material}</p></details>}
           </>}
-          {step === "gemstone" && <div className={styles.gemScene} key={gemMode} data-gem-mode={gemMode}>
-            {!usable && <p role="status" className={styles.note}>{auditedFor !== previewKey && failedFor !== previewKey
-              ? "Checking the shape for preview placement…" : "This shape does not support surface placement."}</p>}
-            {gemMode === "select" && intentions?.Gemstones && <div className={styles.intent}><p>Mentioned in your idea · {intentions.Gemstones}</p></div>}
-            {configuration.placements.length === 0 && (gemMode === "select" || gemMode === "none") &&
-              <StudioOption selected={configuration.gemstoneChoice === "none"} onSelect={selectPlainBand}>Without gemstones</StudioOption>}
-            {gemMode === "edit" && <p className={styles.note}>Editing {inspected?.stone.label}{inspected?.pairedWith ? " pair" : ""}</p>}
-            {(gemMode === "select" || gemMode === "edit") && <>
-              <ArtisanGemSpecification stone={workingStone} setting={setting} scale={stoneScale} flush={flush}
+          {gemstoneStep && <div className={styles.gemScene} data-gem-mode={gemMode}>
+            {!usable && <p role="status" className={styles.note}>{!surfaceUnavailable
+              ? "Checking where stones can be placed…" : previewFailed ? "The ring preview could not load."
+                : "This shape cannot show gemstone placement. You can save your gemstone choices for jeweler review."}</p>}
+            {gemMode === "overview" && <>
+              {intentions?.Gemstones && <div className={styles.intent}><p>Mentioned in your idea · {intentions.Gemstones}</p></div>}
+              <StudioOption selected={configuration.gemstoneChoice === "none"} onSelect={selectPlainBand}>Without gemstones</StudioOption>
+              <Button type="button" size="customer" variant="customer-secondary" className="justify-self-start" onClick={openGemstones}>
+                <Plus size={16} aria-hidden /> Add a gemstone
+              </Button>
+            </>}
+            {gemMode === "configure" && <>
+              {inspected && <p className={styles.note}>Editing {inspected.stone.label}{inspected.pairedWith ? " pair" : ""}</p>}
+              <ArtisanGemSpecification stone={workingStone} setting={setting} scale={stoneScale}
+                settingNote={unsupportedFlush ? "This shape does not support a Flush preview." : flushLocationBlocked ? "The current position cannot show this Flush setting." : undefined}
+                settingActions={flushActions}
                 onGem={(id) => {
-                  if (stone.provenance.kind === "fixture" && stone.provenance.id === id) return;
-                  guardSurfaceChange(() => { setStone(artisanGem(id, savedStone)); setNotice(""); });
+                  if (workingStone.provenance.kind === "fixture" && workingStone.provenance.id === id) return;
+                  updateStoneEditor({ stone: artisanGem(id, workingStone) });
                 }}
-                onStone={setStone} onSetting={setStoneSetting} />
-              {!dimensionsReady && <p role="status" className={styles.note}>The requested size can be saved for review. Its physical preview needs a supported scale.</p>}
-              {canKeepStonePreference && <button type="button" className={styles.link} onClick={saveStonePreference}>Save gemstone preference</button>}
-              {gemMode === "edit" && <div className={styles.quietActions}>
-                <button type="button" className={styles.link} disabled={!canPlace} onClick={() => enterPlacement(inspected?.id)}>Move stone</button>
-                {inspected && <button type="button" className={styles.link} onClick={() => {
-                  if (saveStones(removePlacement(configuration.placements, inspected.id)) !== "rejected") openGemstones(false);
-                }}>{inspected.pairedWith ? "Remove pair" : "Remove stone"}</button>}
-              </div>}
+                onStone={(stone) => updateStoneEditor({ stone })} onSetting={(setting) => updateStoneEditor({ setting })} />
+              {editPlan?.status === "blocked" && !flushLocationBlocked && <p role="status" className={styles.errorText}>{placementMessages[editPlan.reason]}</p>}
+              {savesStonePreference && usable && <p className={styles.note}>Save these choices for jeweler review.</p>}
+              {inspected && canApplyStoneEdit && <button type="button" className={cn(styles.link, "justify-self-start")}
+                onClick={() => enterPlacement()}>{inspected.pairedWith ? "Move pair instead" : "Move stone instead"}</button>}
             </>}
             {gemMode === "place" && <>
-              <div className={styles.gemLine}>
-                <span className={styles.gemThumb}><GemArtwork artwork={stoneSampleArtwork(workingStone)} /></span>
-                <div><strong>{workingStone.label}</strong><p>{workingStone.cut} · {stoneSizeLabel(workingStone)} · {artisanSettingLabels[setting]}</p></div>
-              </div>
-              <p className={styles.note}>Choose a spot on the outer band, then confirm the placement.</p>
+              <Button type="button" size="customer" variant="sculptural-utility" className="justify-self-start" onClick={returnToStoneOptions}>
+                <ArrowLeft size={16} aria-hidden /> Back to options
+              </Button>
+              <StoneSummary stone={workingStone} setting={setting} />
+              {showFlushActions && !repositioningCamera && flushActions}
               <details className={styles.placementSettings}>
                 <summary>Placement options{symmetry && pairsAvailable && !moving ? " · Symmetric pair" : ""}</summary>
                 <label className="flex min-h-11 items-center gap-2"><Checkbox appearance="atelier" aria-label="Snap to surface" disabled={repositioningCamera} checked={snap} onCheckedChange={(checked) => {
@@ -1044,43 +1127,83 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                   setStoneCandidate(undefined);
                   setSnap(checked === true);
                 }} /> Snap to surface</label>
-                {pairsAvailable && !moving && <label className="flex min-h-11 items-center gap-2"><Checkbox appearance="atelier" aria-label="Symmetric pair" disabled={repositioningCamera} checked={symmetry} onCheckedChange={(checked) => {
+                {pairsAvailable && !moving && <label className="flex min-h-11 items-center gap-2"><Checkbox appearance="atelier" aria-label="Symmetric pair" disabled={repositioningCamera || !pairWithinLimit} checked={symmetry} onCheckedChange={(checked) => {
                   resetPlacementFeedback();
                   setStoneCandidate(undefined);
                   setSymmetry(checked === true);
                 }} /> Symmetric pair</label>}
               </details>
-              {fixture && <Button type="button" variant="customer-secondary" size="customer" disabled={!canAutoPlaceStone || repositioningCamera} onClick={placeFromKeyboard}>Preview on crown</Button>}
-              {activePlacementError && !moving && <button type="button" className={styles.link} onClick={saveStonePreference}>Save gemstone preference</button>}
+              {canAutoPlaceStone && <button type="button" className={cn(styles.link, "justify-self-start")} disabled={repositioningCamera}
+                onClick={placeFromKeyboard}>{fixture ? "Preview on crown" : "Preview on outer band"}</button>}
             </>}
             {gemMode === "manage" && <>
-              <h3>{configuration.placements.length} placed {configuration.placements.length === 1 ? "stone" : "stones"}</h3>
-              <ul className="grid gap-1">{configuration.placements.map((item, index) => <li key={item.id}>
-                <StudioOption selected={false} onSelect={() => inspectStone(item.id)}>
-                  <span className={styles.gemThumb}><GemArtwork artwork={stoneSampleArtwork(item.stone)} /></span>
-                  <span>{item.stone.label} {index + 1}
-                    <small className="block font-normal">{item.stone.cut} · {stoneSizeLabel(item.stone)} · {artisanSettingLabels[item.setting]}
-                      {item.pairedWith && " · Pair"}{!validated.some(({ id }) => id === item.id) && " · Needs review"}</small>
-                  </span>
-                </StudioOption>
-              </li>)}</ul>
-              <div className={styles.quietActions}>
-                <button type="button" className={styles.link} disabled={configuration.placements.length >= placementLimit} onClick={() => openGemstones(true)}>Add another stone</button>
-                <button type="button" className={cn(styles.link, styles.destructiveLink)} onClick={() => setClearOpen(true)}>Remove all stones</button>
+              <div className={styles.gemListHeading}>
+                <h3>Your gemstones</h3>
+                <span>{configuration.placements.length} placed</span>
               </div>
+              <ul ref={gemListRef} className={styles.gemRecords}>{stonePlacementGroups(configuration.placements, validated).map(({ stone: item, pair, needsReview }) => {
+                const matchingPair = Boolean(pair && sameStoneSpecification(pair.stone, item.stone) && pair.setting === item.setting);
+                const canReposition = canPlaceStone(item.stone, item.setting) && (!pair || pairsAvailable);
+                return <li key={item.id} className={styles.gemRecord} data-gem-record={item.id}>
+                  <div className={styles.gemRecordIntro}>
+                    <div className={styles.gemPair}>
+                      <StoneSummary stone={item.stone} setting={item.setting} pair={matchingPair} />
+                      {pair && !matchingPair && <StoneSummary stone={pair.stone} setting={pair.setting} />}
+                      {needsReview && (auditedFor === previewKey || failedFor === previewKey) &&
+                        <small className={styles.errorText}>Placement needs review</small>}
+                    </div>
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger asChild>
+                        <Button type="button" variant="customer-icon" size="customer-icon" aria-label={`More options for ${item.stone.label}`}><Ellipsis size={17} aria-hidden /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="motion-reduce:animate-none" onCloseAutoFocus={(event) => {
+                        if (gemListRef.current?.querySelector(`[data-gem-record="${item.id}"]`)) return;
+                        event.preventDefault();
+                        focusGemstoneSettings();
+                      }}>
+                        <DropdownMenuItem variant="destructive" onSelect={() => removeStone(item.id)}>{pair ? "Remove pair" : "Remove stone"}</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                  <div className={styles.gemActions}>
+                    <Button type="button" size="customer" variant="customer-secondary" onClick={() => inspectStone(item.id)}>Edit stone</Button>
+                    {canReposition && <Button type="button" size="customer" variant="customer-secondary"
+                      onClick={() => enterPlacement(savedStoneEditor(item.id))}>Reposition</Button>}
+                  </div>
+                </li>;
+              })}</ul>
+              <div className={styles.gemActions}>
+                <Button type="button" size="customer" variant="customer-secondary" disabled={atStoneLimit} onClick={openGemstones}>
+                  <Plus size={16} aria-hidden /> Add a gemstone
+                </Button>
+                {configuration.placements.length > 1 && <Button type="button" size="customer" variant="sculptural-utility"
+                  onClick={() => setRemoveConfirmation("all")}>Remove all gemstones</Button>}
+              </div>
+              {atStoneLimit && <p className={styles.note}>{placementMessages.PLACEMENT_LIMIT}</p>}
             </>}
-            {gemMode === "none" && <button type="button" className={styles.link} onClick={() => openGemstones(true)}>Choose a gemstone</button>}
-            {gemMode !== "place" && history.at(-1)?.kind === "stone" && <button type="button" className={styles.link} onClick={undoStoneChange}>Undo gemstone change</button>}
-            {gemMode === "edit" && activePlacementError && <p role="status" className={styles.errorText}>{placementFeedback}</p>}
-            {gemMode === "edit" && !activePlacementError && editPlan?.status === "blocked" && <p role="status" className={styles.errorText}>{placementMessages[editPlan.reason]}</p>}
-            {gemMode !== "place" && notice && !activePlacementError && <p role="status">{notice}</p>}
-            <StandardConfirmation atelierMotion open={clearOpen} onOpenChange={setClearOpen}
-              title="Remove all gemstones?" description="This clears the gemstones on this revision. You can undo it from the gemstone panel."
-              destructive cancelLabel="Keep gemstones" confirmLabel="Remove all gemstones"
-              failureMessage="The gemstone edit couldn’t be applied. Review the current revision before trying again."
+            {!stoneEditor && configuration.gemstonePreference && <div className={styles.intent}>
+              <p>{configuration.gemstonePreference.stone.label} · {configuration.gemstonePreference.stone.cut} · {artisanSettingLabels[configuration.gemstonePreference.setting]} · {stoneSizeLabel(configuration.gemstonePreference.stone)}</p>
+              <p role="status" className={styles.note}>Preference saved for jeweler review · Placement pending</p>
+            </div>}
+            <div className={cn(styles.gemNotice, !notice && !canUndoGemstone && "sr-only")}>
+              <p role={notice?.error ? "alert" : "status"} className={notice ? notice.error ? styles.errorText : styles.note : "sr-only"}>{notice?.message}</p>
+              {canUndoGemstone && <Button type="button" size="customer" variant="sculptural-utility"
+                onClick={undoStoneChange} aria-label="Undo gemstone change">Undo</Button>}
+            </div>
+            <StandardConfirmation atelierMotion open={Boolean(removeConfirmation)} onOpenChange={(open) => { if (!open) setRemoveConfirmation(undefined); }}
+              title={removeConfirmation === "all" ? "Remove all gemstones?" : removeConfirmation === "pair" ? "Remove this pair?" : "Remove this stone?"}
+              description="You can undo this change from the gemstone panel."
+              destructive cancelLabel="Cancel" confirmLabel={removeConfirmation === "all" ? "Remove all gemstones" : removeConfirmation === "pair" ? "Remove pair" : "Remove stone"}
+              failureMessage="Your gemstones couldn’t be removed. Try again."
+              onCloseAutoFocus={(event) => {
+                if (configuration.placements.length) return;
+                event.preventDefault();
+                focusGemstoneSettings();
+              }}
               onConfirm={() => {
-                if (!clearOpen || saveStones([], "none") === "rejected") return false;
-                openGemstones(false);
+                if (!removeConfirmation || saveStones([], "none") === "rejected") return false;
+                closeStoneEditor();
+                setNotice({ message: removeConfirmation === "all" ? "Gemstones removed." : removeConfirmation === "pair" ? "Stone pair removed." : "Stone removed." });
                 return true;
               }} />
           </div>}
@@ -1090,6 +1213,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
             {!signature && intentions?.Engraving && <div className={styles.intent}><p>Mentioned in your idea · {intentions.Engraving}</p></div>}
             <OriginalSignatureAtelier presentation={personalization} editor={signature} protectedMark={protectedMark}
               managing={signatureManaging} setManaging={setSignatureManaging} surfaceStatus={signatureSurfaceStatus}
+              placementIssue={repositioningCamera || signatureSurfaceStatus !== "ready" ? undefined : signatureIssue}
               recording={recording} onRecording={setRecording} onAudioBusy={setAudioBusy}
               catalog={{ ...styleCatalog, status: styleCatalog.preview?.status,
                 svg: styleCatalog.preview?.status === "ready" ? styleCatalog.preview.artwork.sampleSvg : undefined }}
@@ -1111,7 +1235,9 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                 }
                 setSignature(edit);
               }}
-              onRemoveService={removeSignatureService} onRemoveMark={removeSignatureMark} />
+              onRemoveService={removeSignatureService} onRemoveMark={removeSignatureMark}
+              onSaveAudioTiming={signature?.service === "SOUNDWAVE" && signature.timing === "later" && canKeepSignaturePreference &&
+                signatureSurfaceStatus === "ready" ? saveSignaturePreference : undefined} />
             {activeSignature && !repositioningCamera && <details className={styles.placementSettings}>
               <summary>Placement tools</summary>
               <Button type="button" variant="customer-secondary" size="customer" disabled={!markTool}
@@ -1124,7 +1250,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                   }} /> Align with nearby marks
                 </label>}
             </details>}
-            {(signatureFeedback || candidatePlan?.status === "blocked") &&
+            {signatureFeedback && (!signatureIssue || signatureSurfaceStatus !== "ready") &&
               <div className="flex flex-wrap items-center gap-x-2">
                 <p role="status" className={signaturePlacementError || candidatePlan?.status === "blocked" ? styles.errorText : styles.note}>
                   {signatureFeedback || (candidatePlan?.status === "blocked" && signatureMessages[candidatePlan.reason])}
@@ -1132,33 +1258,32 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                 {!signature && signatureFeedback && !signaturePlacementError && history.at(-1)?.kind === "engraving" &&
                   <button type="button" className={styles.link} onClick={undoStoneChange}>Undo engraving change</button>}
               </div>}
-            {supportsDigitalSignature(services ?? []) && <div hidden={Boolean(signature)}><DigitalMemoryBenefit variant="studio"
+            {supportsDigitalSignature(services ?? []) && <DigitalMemoryBenefit previewOnly
               selected={Boolean(configuration.memoryPreview)} onChange={(memoryPreview) => {
                 if (update((current) => ({ ...current, memoryPreview }), configuration) === "rejected") reportRejectedSignature();
               }}
-              after={keepsake && <StudioKeepsake context={{ ...keepsake, footer: memoryFooter }} selected={Boolean(configuration.memoryPreview)} previewOnly services={(services ?? []).filter(isDigitalSignatureService).flatMap<KeepsakeEngraving>((service) => {
+              after={keepsake && <StudioKeepsake context={keepsake} selected={Boolean(configuration.memoryPreview)} previewOnly
+                onOpenChange={setKeepsakeOpen} services={(services ?? []).filter(isDigitalSignatureService).flatMap<KeepsakeEngraving>((service) => {
                 const marks = activeEngravings.filter((mark) => mark.service === service);
                 return marks.length ? marks.map((mark) => ({ id: mark.id, service, caption: signatureSides[mark.side] }))
                   : [{ id: service, service }];
               })} />}>
               <div className={benefitPreviewGrid}><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
-            </DigitalMemoryBenefit></div>}
-            {!signature && activeEngravings.some(({ artwork, layoutRevision }) =>
-              artwork.ref === localWaveformArtwork && !localRecordings[layoutRevision]) &&
-              <p className={styles.note}>Audio from a previous session has expired. Edit SoundWave to add it again. Your layout is saved.</p>}
+            </DigitalMemoryBenefit>}
           </>}
-          {unresolved > 0 && <p role="status">{unresolved} saved {unresolved === 1 ? "placement needs" : "placements need"} review. The records are kept for this revision.</p>}
+          {unresolved > 0 && <p role="status">{unresolved} saved {unresolved === 1 ? "gemstone needs" : "gemstones need"} placement review.</p>}
         </section>
       </>}
       {mode === "review" && <section aria-label={`Design summary for ${name}`} className={styles.toolBody}>
         <p className={styles.note}>Concept draft · Jeweler assessment required before quotation.</p>
         <dl className="@container">
-          <SummaryChoice label="Shape" onEdit={() => chooseStep("shape")}>{revisionCaption}</SummaryChoice>
+          <SummaryChoice label="Shape" onEdit={() => chooseStep("shape")}>Selected shape</SummaryChoice>
           <SummaryChoice label="Material" onEdit={() => chooseStep("material")}>
             {materialName(configuration) ?? (intentions?.Material ? `${intentions.Material} · Preference` : "Open decision")}
             {configuration.materialCompatibility && " · Needs compatibility review"}
-            <small className="block">{artisanCapabilities.finishes.find(({ id }) => id === configuration.finishPreference)?.label ??
-              (configuration.catalogMaterial?.finishId ? "Catalog finish · Needs verification" : "Finish open")}</small>
+            {(configuration.finishPreference || configuration.catalogMaterial?.finishId) &&
+              <small className="block">{artisanCapabilities.finishes.find(({ id }) => id === configuration.finishPreference)?.label ??
+                "Catalog finish · Needs verification"}</small>}
           </SummaryChoice>
           <SummaryChoice label="Gemstones" onEdit={() => chooseStep("gemstone")}>
             {configuration.placements.length ? <ul className="grid gap-1">{summarizeStones(configuration.placements, validated).map(({ label, quantity, needsReview }) =>
@@ -1195,7 +1320,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
               </li>)}</ul> : services ? "No engraving" : "Optional"}
           </SummaryChoice>
           {supportsDigitalSignature(services ?? []) && <SummaryChoice label="Digital Memory & WebAR" onEdit={() => chooseStep("package")}>
-            {configuration.memoryPreview ? <StudioKeepsakeReviewState context={keepsake} previewOnly /> : "Not selected"}
+            {configuration.memoryPreview ? <StudioKeepsakeReviewState context={keepsake} /> : "Not selected"}
           </SummaryChoice>}
         </dl>
         {unresolved > 0 && <p role="status">{unresolved} existing {unresolved === 1 ? "placement needs" : "placements need"} review before manufacture.</p>}
@@ -1222,50 +1347,47 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
       <footer className={styles.settingsFooter}>
       {footer && <div className={styles.panelFooter}>{footer(previewReady)}</div>}
       {signatureStep && signature ? <div className={styles.stepFooter}>
-        <Button type="button" size="customer" variant="customer-secondary" onClick={exitSignature}>
-          {protectedMark ? "Close details" : activeSignature ? "Cancel placement" : "Cancel edits"}
+        <Button type="button" size="customer" variant="customer-secondary"
+          onClick={() => { if (!activeSignature && hasSignatureEdit) guardSurfaceChange(exitSignature); else exitSignature(); }}>
+          {activeSignature ? editedMark ? "Cancel move" : "Cancel placement" : hasSignatureEdit ? "Cancel edits" : "Close editor"}
         </Button>
         {preferenceOnly ? <Button type="button" size="customer" variant="sculptural-studio" onClick={saveSignaturePreference}>Save capture preference</Button>
           : signature && !protectedMark && signatureSurfaceStatus === "ready" && <Button type="button" size="customer" variant="sculptural-studio"
           disabled={activeSignature ? candidatePlan?.status !== "preview" || repositioningCamera : !placementSurface || !markTool}
-          onClick={activeSignature ? applySignaturePosition : enterSignature}>{activeSignature ? "Apply engraving" : "Position on ring"}</Button>}
-      </div> : gemstoneStep && (gemMode === "place" || gemMode === "edit" || gemMode === "select") ?
+          onClick={activeSignature ? applySignaturePosition : enterSignature}>{activeSignature
+            ? signature.service === "SOUNDWAVE" && signature.timing === "now" ? "Confirm waveform layout" : "Apply engraving"
+            : "Position on ring"}</Button>}
+      </div> : gemstoneStep && stoneEditor ?
         <div className={styles.stepFooter}>
-          <Button type="button" size="customer" variant="customer-secondary" onClick={() => {
-            if (gemMode === "place") clearPlacement();
-            else if (gemMode === "edit" || addingStone) openGemstones(false);
-            else chooseStep("material");
-          }}>{gemMode === "place" ? "Cancel placement" : gemMode === "edit" || addingStone ? "Cancel edits" : "Back"}</Button>
+          <Button type="button" size="customer" variant="customer-secondary"
+            onClick={() => { if (hasStoneEdit) guardSurfaceChange(closeStoneEditor); else closeStoneEditor(); }}>{activePlacement ? moving ? "Cancel move" : "Cancel placement"
+              : hasStoneEdit ? "Cancel edits" : "Close editor"}</Button>
           <Button type="button" size="customer" variant="sculptural-studio"
-            disabled={gemMode === "place" ? stonePlan?.status !== "preview" || repositioningCamera
-              : gemMode === "edit" ? editPlan?.status !== "preview" : !canPlace}
+            disabled={!savesStonePreference && (activePlacement ? !canConfirmStone
+              : !canApplyStoneEdit && (!canPlace || (!inspected && atStoneLimit) || Boolean(inspected?.pairedWith && !pairsAvailable)))}
             onClick={() => {
-              if (gemMode === "place") confirmStonePosition();
-              else if (gemMode === "edit") applyStoneChanges();
-              else enterPlacement();
-            }}>{gemMode === "place" ? "Confirm placement" : gemMode === "edit" ? "Apply stone changes" : "Place stone on ring"}</Button>
-          {gemMode === "select" && configuration.placements.length === 0 && configuration.gemstonePreference &&
-            <button type="button" className={styles.link} onClick={() => chooseStep("size")}>Continue with preference</button>}
+              if (savesStonePreference) saveStonePreference();
+              else if (activePlacement) confirmStonePosition();
+              else if (canApplyStoneEdit) applyStoneChanges();
+              else enterPlacement(stoneEditor, parkedStone);
+            }}>{stoneActionLabel}</Button>
         </div> : configuring && <div className={styles.stepFooter}>
-        <Button type="button" size="customer" variant="customer-secondary" onClick={() => chooseStep(originalStudioSteps[stepIndex - 1].id)}>
-          {mode === "review" ? "Edit design" : "Back"}
+        <Button type="button" size="customer" variant="sculptural-utility" onClick={() => chooseStep(previousStep.id)}
+          aria-label={mode === "review" ? `Edit design, return to ${previousStep.label}` : undefined}>
+          <ArrowLeft size={16} aria-hidden />
+          {mode === "review" ? "Edit design" : previousStep.label}
         </Button>
         <Button type={sizing ? "submit" : "button"} form={sizing ? sizeFormId : undefined}
           size="customer" variant="sculptural-studio"
-          disabled={mode === "review" && reviewSaved || activeSignature || memoryAction === "busy"}
+          disabled={activeSignature}
           onClick={sizing ? undefined : (event) => {
             // This button becomes a submit control as soon as Ring Size is shown.
             event.preventDefault();
             if (mode === "review") onSaveReview();
-            else if (setup) openSignature(setup.service, setup.layouts[0]?.mark);
-            else if (memoryAction === "design") memoryFooter.open.current?.(event.currentTarget);
             else chooseStep(originalStudioSteps[stepIndex + 1].id);
           }}>
-          {mode === "review" ? reviewSaved ? "Draft saved" : "Save design draft"
-            : setup ? `Set up ${setup.name}` : memoryAction === "design" ? "Design your memory"
-              : memoryAction === "busy" ? "Please wait…" : nextLabels[currentStep]}
+          {mode === "review" ? "Save design draft" : nextLabels[currentStep]}
         </Button>
-        {setup && !memoryAction && <button type="button" className={styles.link} onClick={() => chooseStep("ready")}>Review draft with open details</button>}
       </div>}
       </footer>
     </aside>
@@ -1282,8 +1404,9 @@ function InlineDesignTitle({ title, onRename }: { title: string; onRename: (valu
 
   useLayoutEffect(() => {
     if (isEditing) {
-      input.current?.focus({ preventScroll: true });
-      input.current?.select();
+      const field = input.current;
+      field?.focus({ preventScroll: true });
+      if (field) field.setSelectionRange(field.value.length, field.value.length);
     } else if (restore.current) {
       restore.current = false;
       trigger.current?.focus({ preventScroll: true });
@@ -1295,24 +1418,37 @@ function InlineDesignTitle({ title, onRename }: { title: string; onRename: (valu
     setEditing(undefined);
   }
 
+  function confirm() {
+    if (editing === undefined) return;
+    const next = editing.trim();
+    if (next !== title) onRename(next);
+    close();
+  }
+
   return <div className={styles.designTitle}>
-    {isEditing ? <form aria-label="Rename design" onSubmit={(event) => {
-      event.preventDefault();
-      const next = editing?.trim() ?? "";
-      if (next !== title) onRename(next);
-      close();
-    }} onKeyDown={(event) => {
-      if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
-      event.preventDefault();
-      event.stopPropagation();
-      close();
+    {isEditing ? <div role="group" aria-label="Rename design" className={styles.titleEditor} onKeyDown={(event) => {
+      // Some browsers report the Enter that ends composition with key code 229.
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      } else if (event.key === "Enter" && event.target === input.current) {
+        event.preventDefault();
+        confirm();
+      }
     }}>
-      <input ref={input} aria-label="Design name" type="text" value={editing} maxLength={originalDesignTitleLimit}
-        placeholder={untitledOriginalDesign} onChange={(event) => setEditing(event.target.value)} />
-      <button type="submit" aria-label="Save name"><Check size={17} aria-hidden /></button>
-      <button type="button" aria-label="Cancel rename" onClick={close}><X size={17} aria-hidden /></button>
-    </form> : <button ref={trigger} type="button" aria-label={`Rename ${name}`} title={name} onClick={() => setEditing(title)}>
-      <span className={workspaceLayout.sceneTitle}>{name}</span><Pencil size={16} aria-hidden />
+      <span className={styles.titleField}>
+        <span className={styles.titleMeasure} aria-hidden>{editing || untitledOriginalDesign}</span>
+        <input ref={input} aria-label="Design name" type="text" value={editing} maxLength={originalDesignTitleLimit}
+          placeholder={untitledOriginalDesign} onChange={(event) => setEditing(event.target.value)} />
+      </span>
+      <span className={styles.titleActions}>
+        <button type="button" aria-label="Save name" title="Save name" onClick={confirm}><Check size={16} strokeWidth={1.7} aria-hidden /></button>
+        <button type="button" aria-label="Cancel rename" title="Cancel rename" onClick={close}><X size={15} strokeWidth={1.6} aria-hidden /></button>
+      </span>
+    </div> : <button ref={trigger} type="button" aria-label={`Rename ${name}`} title={name} onClick={() => setEditing(title)}>
+      <span>{name}</span><Pencil size={16} aria-hidden />
     </button>}
   </div>;
 }

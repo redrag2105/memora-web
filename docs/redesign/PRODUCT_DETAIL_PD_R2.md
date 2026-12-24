@@ -1,0 +1,9 @@
+# PD-R2 · The Memory Invitation
+
+- Product Detail, the personalization demo, Preset Studio and Original Studio use one invitation with the existing letter and WebAR images. Inclusion is separate from design timing. The published offer shows its existing no-extra-cost term. The demo and Original preview avoid making a commercial price claim.
+- The existing catalog package gate and shared digital-signature predicate own eligibility. Published Fingerprint or SoundWave can include the benefit. Preview combinations are eligible if they include either service. Text-only and No engraving stay ineligible. Removing the last eligible engraving clears the effective purchase selection and leaves device drafts in storage.
+- Design now opens the shared Keepsake workspace. Design later identifies after the first deposit and preserves saved contents. Choosing inclusion does not open the editor. Studio’s main footer continues to control the ring workflow.
+- Keepsake Atelier keeps Choose a letter, Personalize, Envelope and Preview. A bounded desktop dialog and full-screen mobile layout place close and action controls outside the scrollable editing area. The timing disclosure expands to its content. Keyboard field scrolling, focus restoration and the existing save-or-leave flow remain part of the dialog.
+- Device drafts remain scoped to the existing account and design. The sign-in path from the demo returns through the public catalog. The owner can then reopen the demo. Authoritative draft-to-order association, order-level envelope persistence and independent visibility for multiple order signatures still require backend support.
+
+Source review only. Owner checks should cover short mobile viewport, keyboard and safe areas, desktop gallery and footer, switching FP/SW to NONE or Text, restoring a device draft, and failure or cancellation during save. No tests, build, browser automation, screenshots or video were performed.

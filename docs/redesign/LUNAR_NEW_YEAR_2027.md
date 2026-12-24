@@ -4,7 +4,7 @@ The branch implements the seasonal presentation. The proposed 5% discount is vis
 
 ## Preview and lifecycle
 
-Open [Home](http://localhost:5176/), [Collections](http://localhost:5176/collection) or the [Bar Ring](http://localhost:5176/collection/aurelia/044cd74f-3d57-46d6-8d6e-08ab9d674b0e?package=NONE) in `next dev`. Product Detail, Edit ring and Checkout share the labelled Lunar preview. It uses the matching estimate as the original price, rounds the proposed 5% savings to whole VND and uses the existing deposit estimate helper. It never enters cart, order or payment payloads.
+Open [Home](http://localhost:5176/), [Collections](http://localhost:5176/collection) or the [Bar Ring](http://localhost:5176/collection/aurelia/044cd74f-3d57-46d6-8d6e-08ab9d674b0e?package=NONE) in `next dev`. Product Detail, Edit ring and Checkout share the labelled Lunar preview. It rounds the proposed 5% savings to whole VND. PD-R3 uses the same preview Deposit 1 calculation on all three surfaces, 50% of net merchandise before delivery. Preview values stay outside Cart, order and payment payloads.
 
 The optional production editorial layer uses `MEMORA_LUNAR_EDITORIAL=true` and an approved `MEMORA_LUNAR_START` and `MEMORA_LUNAR_END`. Both timestamps must include seconds and the Ho Chi Minh City `+07:00` offset. It uses the interval `[start, end)`. Invalid or missing dates disable the layer. The request clock provides the initial state. One timer tracks the next boundary, and the storefront also checks the time when a tab becomes visible or is restored. Production copy celebrates Tết and omits all discount claims until an authoritative campaign contract exists.
 

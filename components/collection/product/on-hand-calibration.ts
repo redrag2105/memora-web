@@ -4,12 +4,13 @@ import type { DesignThumbnailScene } from "@/lib/catalog/design-thumbnail-scene"
 import type { GeometryFixture } from "@/lib/design-geometry/fixture-models";
 
 export type PhotoPlate = {
-  source: string; skinMask: string; width: number; height: number;
+  source: string; skinMask: string; studioMatte: string; width: number; height: number;
 };
 
 const onHandPhoto = {
   source: "/image/on-hand/hand-master.webp",
   skinMask: "/image/on-hand/hand-skin-regions.png",
+  studioMatte: "/image/on-hand/hand-studio-matte.png",
   width: 1536,
   height: 1024,
 };
@@ -24,7 +25,8 @@ const portraitPlacement = {
 
 export function photoPlate(view: FittedPhotoView): PhotoPlate {
   if (view === "hand") return onHandPhoto;
-  return { width: 1536, height: 1024, source: `/image/on-model/${view}-master.webp`, skinMask: `/image/on-model/${view}-skin-regions.png` };
+  return { width: 1536, height: 1024, source: `/image/on-model/${view}-master.webp`,
+    skinMask: `/image/on-model/${view}-skin-regions.png`, studioMatte: `/image/on-model/${view}-studio-matte.png` };
 }
 
 // Landmarks on the proximal phalanx of the photographed ring finger, in master-image pixels.

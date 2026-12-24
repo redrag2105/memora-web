@@ -12,14 +12,15 @@
 .layer[data-shown="true"] { opacity: 1; visibility: visible; transition-delay: 0ms; }
 .layer[data-studio-fitting] {
   background: transparent;
-  transition: opacity var(--motion-normal) var(--motion-enter), visibility 0ms var(--motion-normal);
+  transition: none;
 }
-.layer[data-studio-fitting][data-shown="true"] { transition-delay: 0ms; }
+.layer[data-studio-fitting][data-shown="true"] { animation: fitting-reveal var(--motion-normal) var(--motion-enter) both; }
 .photoRoom { position: absolute; z-index: 0; inset: 0; container-type: size; overflow: hidden; }
 .photoScene { position: absolute; inset: 0; opacity: 0; transition: opacity 240ms var(--pdp-ease); }
 .photoScene[data-outgoing="true"] { z-index: 1; opacity: 1; }
 .photoScene[data-current="true"] { z-index: 2; opacity: 1; }
-.layer[data-studio-fitting] .photoScene { transition-duration: var(--motion-normal); }
+.layer[data-studio-fitting] .photoScene { transition: none; }
+@keyframes fitting-reveal { from { opacity: 0; } to { opacity: 1; } }
 .plate {
   position: absolute;
   top: 50%;
@@ -141,11 +142,33 @@
   .note { inset-inline: 4px; bottom: 47px; max-width: none; padding: 3px; text-align: center; font-size: .6rem; }
 }
 .layer[data-studio-fitting] .photoRoom {
-  inset: 0 min(3%, 16px);
-  mask-image: linear-gradient(90deg, transparent, black 3%, black 97%, transparent),
-    linear-gradient(0deg, transparent, black 5%, black 97%, transparent);
-  mask-composite: intersect;
+  inset: 0;
 }
+/* Fit the alpha silhouette within the stage while photo and ring retain the same source coordinates. */
+.layer[data-studio-fitting] .photoScene {
+  --subject-width: 1;
+  --subject-center: 50%;
+  --fit-gutter: clamp(.5rem, 2cqh, .875rem);
+}
+.layer[data-studio-fitting] .photoScene[data-photo-view="hand"] {
+  --subject-width: .81;
+  --subject-center: 40.45%;
+}
+.layer[data-studio-fitting] .photoScene[data-photo-view="female"] {
+  --subject-width: .977;
+  --subject-center: 48.8%;
+}
+.layer[data-studio-fitting] .photoScene[data-photo-view="male"] {
+  --subject-width: .993;
+  --subject-center: 49.6%;
+}
+.layer[data-studio-fitting] .photoScene .plate {
+  top: 50%;
+  left: 50%;
+  width: min(calc((100cqw - 2 * var(--fit-gutter)) / var(--subject-width)), calc((100cqh - 2 * var(--fit-gutter)) * 1.5));
+  translate: calc(0% - var(--subject-center)) -50%;
+}
+.layer[data-studio-fitting] .plate canvas { mask-image: linear-gradient(#000 96%, transparent); }
 .studioTools {
   display: flex;
   width: 100%;
@@ -216,6 +239,7 @@
 @keyframes tone-reveal { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .layer, .plate, .photoScene, .modelSwitch::before { transition: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .layer[data-studio-fitting], .studioModel button { transition: none; }
+  .layer[data-studio-fitting][data-shown="true"] { animation: none; }
+  .studioModel button { transition: none; }
   .tonePopover { animation: none; }
 }

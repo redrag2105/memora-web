@@ -31,9 +31,9 @@ export function checkoutRingAmount(ring: CartCheckoutQuote["rings"][number]) {
   return ring.lines.reduce((total, { amount }) => total + amount, 0);
 }
 
-// Ordering rounds 30% of the Provisional or accepted Final Quote to whole VND for P1.
-export function estimateFirstDeposit({ finalTotal }: Pick<CartCheckoutQuote, "finalTotal">) {
-  return Math.round(finalTotal * 0.3);
+// Current Ordering P1 uses the merchandise portion of the issued quote.
+export function estimateFirstDeposit({ finalTotal, deliveryAmount = 0 }: Pick<CartCheckoutQuote, "finalTotal"> & { deliveryAmount?: number }) {
+  return Math.round((finalTotal - deliveryAmount) * 0.3);
 }
 
 export function checkoutDepositEstimate(quote: CartCheckoutQuote | undefined) {

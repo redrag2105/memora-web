@@ -8,13 +8,13 @@ export function PresetStudioEntry({ id, href, artwork, pending, onNavigate }: {
   return <section className={styles.customPanel} aria-labelledby={id}>
     <div className={styles.customCopy}>
       <h2 id={id}>Make it truly yours.</h2>
-      <p>Refine this preset beyond the available options in Design Studio.</p>
+      <p>Explore bespoke sizing, placement or engraving in Design Studio.</p>
       <StorefrontLink prefetch={false} className={`${styles.customLink} ${styles.customAction}`} aria-disabled={pending || undefined} tabIndex={pending ? -1 : undefined}
         href={href} onClick={(event) => { if (pending) event.preventDefault(); else onNavigate(); }}>
         Customize this design
       </StorefrontLink>
     </div>
-    {artwork && <div className={styles.customArt} data-tone={artwork.endsWith("-rg18k.webp") ? "rose-gold" : undefined}>
+    {artwork && <div className={styles.customArt}>
       <Image src={artwork} alt="" fill sizes="(min-width: 960px) 145px, 100px" />
     </div>}
   </section>;

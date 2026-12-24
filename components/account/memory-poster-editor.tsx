@@ -523,11 +523,14 @@ export function MemoryPosterEditor({ cardId = "", orderId, orderHref, layout, te
   const media = useMemoryExperience(cardId, orderId, orderView?.view);
   const signature = orderView?.signature;
   const signatureVisible = orderView?.template.signatureVisible !== false;
+  const previewSignatures = studio && Array.from(new Set(studio.services
+    .filter(({ id }) => visibility[id] !== false).map(({ service }) => service)));
   const EngravingIcon = signature?.kind === "SOUNDWAVE" ? AudioLines : Fingerprint;
   const access = orderView && { endpoint, query: { card: cardId, ...(orderId && { order: orderId }) }, header,
     view: orderView.view, expiresAt: orderView.expiresAt };
   const art = ready && <MemoryPoster layout={layout} data={{ ...view.poster, text }} onFit={step === 1 ? setFit : undefined} emptyPhotoLabels
     onSignatureReady={setSignatureReady} signature={signatureVisible ? signature : undefined} hideSignatureFallback access={access}
+    previewSignatures={previewSignatures}
     onSelect={step === 1 && !zoomed ? (kind, id) => {
       setMobileView("editor");
       setTab(kind === "photo" ? "photos" : "words");
@@ -618,9 +621,10 @@ export function MemoryPosterEditor({ cardId = "", orderId, orderHref, layout, te
                 {studio.services.map(({ id, service, caption }) => <EngravingVisibilityRow key={id}
                   icon={service === "FINGERPRINT" ? Fingerprint : AudioLines}
                   name={service === "FINGERPRINT" ? "Fingerprint" : "SoundWave"}
-                  detail={[caption, "Awaiting approved artwork"].filter(Boolean).join(" · ")}
+                  detail={[caption, "Approved artwork pending"].filter(Boolean).join(" · ")}
                   checked={visibility[id] !== false} disabled={controlsLocked}
                   onChange={(checked) => setVisibility((current) => ({ ...current, [id]: checked }))} />)}
+                {studio.services.length > 0 && <p className="text-xs text-customer-muted">The letter shows illustrative symbols for visible services. Approved artwork is handled separately.</p>}
               </div> : <div className="grid gap-2">
                 <EngravingVisibilityRow icon={EngravingIcon} name={signature ? signature.kind === "SOUNDWAVE" ? "SoundWave" : "Fingerprint" : "Ring engraving"}
                   label="Show engraving on letter" checked={signatureVisible} disabled={controlsLocked || renewingAccess || checkingPhoto}

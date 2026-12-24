@@ -7,6 +7,8 @@
 .architecture {
   --pavilion-photo: url("/showcase/atelier/living-pavilion-wide.webp");
   --pavilion-backdrop-height: 100dvh;
+  --studio-inset: clamp(1.75rem, 2vw, 2.25rem);
+  --studio-tablet-panel-width: clamp(19rem, 42vw, 26rem);
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -27,6 +29,10 @@
   mask-image: linear-gradient(black calc(100% - 3rem), transparent);
 }
 
+.architecture[data-original-pavilion] {
+  --pavilion-position: center top;
+}
+
 @media (768px <= width <= 1370px) and (resolution <= 1.5dppx) {
   .architecture { --pavilion-photo: url("/showcase/atelier/living-pavilion-medium.webp"); }
 }
@@ -36,6 +42,10 @@
     --pavilion-photo: url("/showcase/atelier/living-pavilion-portrait.webp");
     --pavilion-backdrop-height: max(46rem, calc(100dvh + 2rem));
     --pavilion-position: center top;
+  }
+  .architecture[data-original-pavilion] {
+    /* Retain the full width of the plinth in the portrait photograph. */
+    --pavilion-backdrop-height: 145cqw;
   }
 }
 
@@ -60,7 +70,6 @@
 
 .frame {
   --studio-gap: clamp(1.5rem, 1.8vw, 2rem);
-  --studio-inset: clamp(1.75rem, 2vw, 2.25rem);
   --studio-top: var(--studio-inset);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -154,7 +163,7 @@
 
 @media (min-width: 768px) {
   .frame {
-    --studio-panel-width: clamp(19rem, 42vw, 26rem);
+    --studio-panel-width: var(--studio-tablet-panel-width);
     gap: var(--studio-gap);
     padding: var(--studio-top) max(var(--studio-inset), env(safe-area-inset-right))
       max(var(--studio-inset), env(safe-area-inset-bottom)) max(var(--studio-inset), env(safe-area-inset-left));
@@ -162,6 +171,26 @@
   .frame[data-studio-layout="preset"] { grid-template-columns: minmax(0, 1fr) minmax(0, var(--studio-panel-width)); }
   .frame[data-studio-layout="preset"] > :is(nav, [data-studio-ruler-placeholder]) { grid-column: 1 / -1; }
   .stageCanvas { height: clamp(16rem, 49dvh, 36rem); }
+}
+
+@media (min-width: 1120px), (min-width: 768px) and (min-height: 640px) {
+  .architecture[data-original-pavilion]:has(> .frame) {
+    --stage-center: calc((100cqw + var(--studio-ruler-width, 0px) - var(--studio-panel-width, var(--studio-tablet-panel-width))) / 2
+      + (max(var(--studio-inset), env(safe-area-inset-left)) - max(var(--studio-inset), env(safe-area-inset-right))) / 2);
+    --pavilion-cover-width: calc((100dvh - 3.75rem) * 1672 / 941);
+    /* At tablet widths, limit the crop to keep the plinth's left edge in frame. */
+    --photo-width: max(calc(var(--stage-center) / .447), calc((100cqw - var(--stage-center)) / .553),
+      min(var(--pavilion-cover-width), calc(var(--stage-center) / .201)));
+    --photo-height: calc(var(--photo-width) * 941 / 1672);
+    --pavilion-floor: calc(var(--photo-height) * .855 + 2.5rem);
+    --pavilion-backdrop-height: min(var(--photo-height), max(calc(100dvh - 3.75rem), var(--pavilion-floor)));
+    --pavilion-size: var(--photo-width) auto;
+    --pavilion-position: calc(var(--stage-center) - var(--photo-width) * .447) top;
+    min-height: var(--pavilion-floor);
+  }
+  .architecture[data-original-pavilion]::before {
+    mask-image: linear-gradient(black calc(100% - 2.5rem), transparent);
+  }
 }
 
 @media (min-width: 1120px) {
@@ -183,9 +212,7 @@
     --plinth-inset: clamp(8rem, 17dvh, 11rem);
   }
   .architecture:has(> [data-studio-layout="original"]) {
-    --studio-panel-width: clamp(24rem, 33vw, 35rem);
-    /* Cover both sides of the stage axis with the plinth at 44.7% of the photo. */
-    --photo-width: max(calc(var(--stage-center) / .447), calc((100vw - var(--stage-center)) / .553), calc(100dvh * 1672 / 941));
+    --studio-panel-width: clamp(23rem, 31vw, 35rem);
   }
   .frame { --stage-clearance: clamp(2.25rem, 6dvh, 4.25rem); }
   .stageColumn { padding-top: var(--stage-clearance); }
@@ -243,6 +270,11 @@
 
 @media (768px <= width < 1120px) and (height < 640px) {
   .frame[data-studio-layout="preset"] { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (768px <= width < 1120px) and (min-height: 640px) {
+  .frame[data-studio-layout="preset"] > .panel:not([data-editing]) { max-height: calc(100dvh - 10rem); }
+  .frame[data-studio-layout="preset"] .panelBody { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 }
 
 @media (min-width: 1120px) and (max-height: 810px) {

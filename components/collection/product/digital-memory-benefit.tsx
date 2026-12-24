@@ -1,59 +1,38 @@
 "use client";
 
 import Image from "next/image";
-import { Check } from "lucide-react";
 import { useId, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { memoryKitThumbnail } from "@/lib/memory-kit";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 
-export const benefitPreviewGrid = "grid grid-cols-1 gap-2 min-[400px]:grid-cols-2";
+export const benefitPreviewGrid = "grid grid-cols-2 gap-x-2";
 const subscribeToHydration = () => () => undefined;
 
-export function DigitalMemoryBenefit({ selected, onChange, children, variant = "expanded", editorial, after, included = false, headingId }: {
-  selected: boolean; onChange: (value: boolean) => void; children: ReactNode; variant?: "compact" | "expanded" | "studio";
-  editorial?: boolean; after?: ReactNode; included?: boolean; headingId?: string;
+export function DigitalMemoryBenefit({ selected, onChange, children, after, noExtraCost = false, previewOnly = false, headingId }: {
+  selected: boolean; onChange: (value: boolean) => void; children: ReactNode;
+  after?: ReactNode; noExtraCost?: boolean; previewOnly?: boolean; headingId?: string;
 }) {
   const fallbackId = useId();
   const id = headingId ?? fallbackId;
+  const includeId = `${id}-include`;
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
-  const studio = variant === "studio";
-  return <section aria-labelledby={id} className={cn("grid gap-3 rounded-2xl border border-(--luminous-solid-gold)/45 bg-(--luminous-porcelain) text-(--luminous-ocean)",
-    variant === "expanded" ? "p-4 sm:p-5" : "p-3")}>
-    {studio ? <>
-      <div className="flex items-center gap-3">
-        <Image src={preview.memory.image} width={42} height={56} unoptimized alt="" className="rounded-md" />
-        <div className="grow">
-          <h3 id={id} className="text-base font-semibold">Digital Memory &amp; WebAR</h3>
-          <p className="text-sm text-customer-muted">Pair a photo letter with your signature.{included && " Included at no extra cost."}</p>
-        </div>
-        <button type="button" role="switch" aria-labelledby={id} aria-checked={selected} disabled={!hydrated}
-          onClick={() => onChange(!selected)} className="group grid size-11 shrink-0 place-items-center rounded-lg focus-visible:outline-2">
-          <span className="w-11 rounded-full bg-ring-primary/30 p-1 group-aria-checked:bg-ring-primary">
-            <span className="block size-4 rounded-full bg-white transition-transform duration-200 group-aria-checked:translate-x-5 motion-reduce:transition-none" />
-          </span>
-        </button>
-      </div>
-      <details>
-        <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold text-ring-primary focus-visible:outline-2 focus-visible:outline-offset-2">See examples</summary>
-        {children}
-      </details>
-    </> : <>
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <h3 id={id} className={editorial ? "font-serif text-2xl" : "text-base font-semibold [font-family:var(--luminous-sans)]"}>
-        {editorial ? "A memory to keep." : "Digital Memory & WebAR"}</h3>
-      <span aria-live="polite" className="text-xs font-semibold text-(--luminous-muted)">{selected ? "Selected" : "Optional"}{included && " · No extra cost"}</span>
-    </div>
-    {editorial && <p className="text-[.8125rem] text-customer-muted">Give your ring a story of its own.</p>}
-    <button type="button" role="checkbox" aria-checked={selected} disabled={!hydrated} onClick={() => onChange(!selected)}
-      className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border-t border-ring-primary/12 px-1 pt-1 text-start text-sm font-semibold disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-2">
-      <span aria-hidden className={cn("grid size-5 shrink-0 place-items-center rounded-sm border border-ring-primary/38",
-        selected && "border-(--luminous-midnight) bg-(--luminous-midnight) text-white")}>
-        {selected && <Check size={14} />}
-      </span>
-      Add Digital Memory &amp; WebAR
-    </button>
+  return <section aria-labelledby={id}
+    className="grid min-w-0 gap-2 rounded-xl border border-(--luminous-solid-gold)/45 bg-[color-mix(in_srgb,var(--luminous-porcelain)_89%,var(--luminous-solid-gold))] p-3.5 text-(--luminous-ocean)">
+    <header>
+      <h3 id={id} className="font-serif text-2xl leading-tight">A memory to keep.</h3>
+      <p className="mt-0.5 text-[.8125rem] leading-relaxed text-(--luminous-muted)">{previewOnly
+        ? "Keep a private letter draft on this device and explore how WebAR works."
+        : "Pair a photo letter with your ring’s signature. Reveal it through WebAR."}</p>
+    </header>
     {children}
-    </>}
+    <label htmlFor={includeId} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border-t border-ring-primary/15 pt-1 text-sm font-semibold">
+      <span>{previewOnly ? "Include Digital Memory in this preview" : "Include Digital Memory & WebAR"}
+        {noExtraCost && <small className="block text-xs font-normal text-(--luminous-muted)">No extra cost</small>}
+      </span>
+      <Checkbox id={includeId} appearance="atelier" checked={selected} disabled={!hydrated}
+        onCheckedChange={(checked) => onChange(checked === true)} />
+    </label>
     {after}
   </section>;
 }
@@ -68,8 +47,10 @@ export function BenefitPreviewButton({ kind, action, className, ...props }: Comp
 }) {
   const { title, image } = preview[kind];
   return <button type="button" aria-haspopup="dialog" {...props}
-    className={cn("flex min-h-14 w-full min-w-0 items-center gap-2 rounded-lg border border-ring-primary/12 bg-white/65 p-2 text-left transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none", className)}>
-    <Image src={image} width={35} height={42} unoptimized alt="" className="h-10 w-8 shrink-0 rounded object-cover" />
-    <span className="min-w-0 grow text-sm font-semibold">{title}<span className="block text-xs font-medium leading-snug text-(--luminous-muted)">{action}</span></span>
+    className={cn("flex min-h-12 w-full min-w-0 flex-wrap items-center gap-2 rounded-md px-1 py-1.5 text-left transition-colors hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none", className)}>
+    <Image src={image} width={36} height={46} unoptimized alt="" className="h-11 w-9 shrink-0 rounded-md object-cover" />
+    <span className="min-w-0 text-xs font-semibold leading-snug">{title}
+      <span className="mt-0.5 block font-normal text-(--luminous-muted)">{action}</span>
+    </span>
   </button>;
 }

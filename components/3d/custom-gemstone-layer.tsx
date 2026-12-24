@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { DoubleSide, Ray, Raycaster, Vector2, type Box3, type Group } from "three";
 import { sameGeometry, type CustomPlacement } from "@/lib/design-geometry/custom-placement";
@@ -18,7 +18,7 @@ type Props = {
   intent: PlacementIntent;
   placements: readonly CustomPlacement[];
   placementRecords?: readonly CustomPlacement[];
-  specificationPreview?: readonly CustomPlacement[];
+  placementCandidate?: Extract<PlacementPlan, { status: "preview" }>;
   engravingPlacements?: readonly SurfaceEngraving[];
   visibleEngravings?: readonly SurfaceEngraving[];
   engravingText?: (layout: string) => string | undefined;
@@ -52,7 +52,7 @@ type Props = {
   onSelect?: (id: string) => void;
 };
 
-export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, generatedPreview, scale, sampleFlush, referenceDiameterMm, estimatedMm, protectedZones, prohibitedZones, sample, specificationPreview,
+export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, generatedPreview, scale, sampleFlush, referenceDiameterMm, estimatedMm, protectedZones, prohibitedZones, sample, placementCandidate,
   placementRecords = placements, engravingPlacements, visibleEngravings, engravingText, engravingRecording, engravingCandidate, findVisibleEngraving, renderSurface, engravingTool, dragPlacement, selectedEngravingId, onEngravingSelect, onEngravingCommit, onEngravingHover,
   onSurface, onCommit, onHover, selectedId, onSelect, showDetails = true, showPlacementIssue, enabled = true, metalColor = "#c9a878" }: Props) {
   const { camera, gl, invalidate } = useThree();
@@ -67,7 +67,10 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
   const revision = intent.revision;
   const ghostKey = JSON.stringify([enabled, revision, intent.stone, intent.setting, intent.moving, intent.snap, intent.symmetric,
     placements, placementRecords, engravingPlacements, engravingTool]);
-  const visibleGhost = (enabled || dragPlacement) && ghost?.key === ghostKey ? ghost.items : specificationPreview;
+  const visibleGhost = placementCandidate?.additions ?? ((enabled || dragPlacement) && ghost?.key === ghostKey ? ghost.items : undefined);
+  const placedForDisplay = useMemo(() => placements.filter(({ id, revision: placedRevision }) =>
+    sameGeometry(placedRevision, revision) && !placementCandidate?.replaced.includes(id)),
+    [placements, placementCandidate, revision]);
   const markPreview = (engravingTool || dragPlacement?.engraving) && markGhost?.key === ghostKey ? markGhost.mark : engravingCandidate;
 
   useImperativeHandle(findVisibleEngraving, () => () => {
@@ -103,10 +106,10 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
   }, [model, revision, bodyNodes, generatedPreview, scale, sampleFlush, referenceDiameterMm, protectedZones, prohibitedZones, seats]);
 
   useLayoutEffect(() => {
-    const visible = showDetails ? [...placements, ...(visibleGhost ?? [])].filter((stone) => sameGeometry(revision, stone.revision)) : [];
+    const visible = showDetails ? [...placedForDisplay, ...(visibleGhost ?? []).filter((stone) => sameGeometry(revision, stone.revision))] : [];
     seats.update(model, surface.current, visible);
     invalidate();
-  }, [seats, model, placements, visibleGhost, revision, referenceDiameterMm, invalidate, showDetails]);
+  }, [seats, model, placedForDisplay, visibleGhost, revision, referenceDiameterMm, invalidate, showDetails]);
 
   const interact = useEffectEvent((ray: Ray, commit: boolean, canonical = false, dragging = false) => {
     if (!(enabled || dragging && dragPlacement)) return;
@@ -276,13 +279,13 @@ export function CustomGemstoneLayer({ model, intent, placements, bodyNodes, gene
 
   const mm = generatedPreview ? undefined : scaleForRevision(scale, revision)?.mmPerModelUnit;
   return <group ref={layer} visible={showDetails}>
-    {enabled && placementIssue?.key === ghostKey && <group position={placementIssue.anchor.point} quaternion={placementIssue.anchor.orientation}>
+    {enabled && !placementCandidate && placementIssue?.key === ghostKey && <group position={placementIssue.anchor.point} quaternion={placementIssue.anchor.orientation}>
       <mesh rotation-x={-Math.PI / 2} position-y={.004} raycast={() => null}>
         <ringGeometry args={[.020, .026, 24]} />
         <meshBasicMaterial color="#873438" side={DoubleSide} />
       </mesh>
     </group>}
-    <PlacedGemstones placements={placements.filter((placement) => sameGeometry(placement.revision, revision))} mm={mm} estimatedMm={estimatedMm} showFlush={sampleFlush}
+    <PlacedGemstones placements={placedForDisplay} mm={mm} estimatedMm={estimatedMm} showFlush={sampleFlush}
       metalColor={metalColor} selectedId={selectedId} onSelect={enabled ? undefined : onSelect} />
     {visibleGhost?.map((placement) => <GemPreview key={`preview-${placement.id}`} placement={placement} mm={mm} estimatedMm={estimatedMm} showFlush={sampleFlush} metalColor={metalColor} ghost
       hoverTone={enabled ? placement.warnings.length ? "#e3a850" : "#4fbf8a" : undefined} />)}

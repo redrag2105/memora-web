@@ -3,7 +3,7 @@
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
-import { Box3, Color, Group, Mesh, MeshStandardMaterial, OrthographicCamera, Quaternion, Sphere, Vector3, type Material, type PerspectiveCamera } from "three";
+import { Box3, Color, Group, Mesh, MeshStandardMaterial, OrthographicCamera, Quaternion, Sphere, Vector3, type Material, type Object3D, type PerspectiveCamera } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { normalizeRingObject } from "@/components/3d/prepare-ring-model";
 import { bindStudioGemstoneSlots, isGemstoneSetting, showStudioGemstone } from "@/components/3d/studio-gemstone-model";
@@ -115,19 +115,25 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
   const aspect = useThree(({ size }) => size.width / Math.max(size.height, 1));
   const invalidate = useThree(({ invalidate }) => invalidate);
   const engravingNodeName = engravingAnchor?.nodeName;
-  const { group, materials, radius } = useMemo(() => {
+  const initialGemstones = pavilion ? false : showGemstones;
+  const initialEngravingNode = pavilion ? undefined : engravingNodeName;
+  const { group, materials, radius, switchableNodes } = useMemo(() => {
     const group = new Group();
     const materials = new Map<MeshStandardMaterial, MeshStandardMaterial>();
+    const switchableNodes = new Map<Mesh, { authoredVisible: boolean; surface: boolean }>();
     group.add(scene.clone(true));
     group.traverse((node) => {
       if (!(node instanceof Mesh)) return;
-      const isEngravingNode = Boolean(engravingNodeName && engravingNodeMatches(node, engravingNodeName));
-      if (studio && !isEngravingNode && classifySurfaceMesh(node.name)) {
+      const isEngravingNode = Boolean(initialEngravingNode && engravingNodeMatches(node, initialEngravingNode));
+      const surface = Boolean(studio && classifySurfaceMesh(node.name));
+      const gem = node.name.toLowerCase().includes("gem");
+      if (pavilion && (surface || gem)) switchableNodes.set(node, { authoredVisible: node.visible, surface });
+      if (!isEngravingNode && surface) {
         node.visible = false;
-        return;
+        if (!pavilion) return;
       }
-      if (!isEngravingNode && node.name.toLowerCase().includes("gem")) {
-        if (!showGemstones) node.visible = false;
+      if (!isEngravingNode && gem) {
+        if (!initialGemstones) node.visible = false;
         if (!studio || !isGemstoneSetting(node.name)) return;
       }
       const withMetalColor = (source: Material) => {
@@ -147,8 +153,17 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
     });
     normalizeRingObject(group);
     const radius = new Box3().setFromObject(group).getBoundingSphere(new Sphere()).radius;
-    return { group, materials, radius: pavilion ? studioRadius(group, radius) : radius };
-  }, [scene, showGemstones, studio, pavilion, engravingNodeName]);
+    return { group, materials, radius: pavilion ? studioRadius(group, radius) : radius, switchableNodes };
+  }, [scene, initialGemstones, studio, pavilion, initialEngravingNode]);
+
+  const baseVisibility = useMemo(() => {
+    const visibility = new Map<Object3D, boolean>();
+    for (const [node, { authoredVisible, surface }] of switchableNodes) {
+      const engraving = engravingNodeName && engravingNodeMatches(node, engravingNodeName);
+      visibility.set(node, authoredVisible && Boolean(engraving || !surface && showGemstones));
+    }
+    return visibility;
+  }, [switchableNodes, engravingNodeName, showGemstones]);
 
   const slots = useMemo(() => studio ? bindStudioGemstoneSlots(group, gemstoneAnchorMetadata) : undefined, [group, gemstoneAnchorMetadata, studio]);
   const displayedStones = useRef(new Map<number, { identity: string; preview: ReturnType<typeof showStudioGemstone> }>());
@@ -169,6 +184,22 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
       installed.delete(number);
       changed = true;
     }
+    // Slot previews own the visibility of their mounted stones and settings.
+    const mounted = new Set<Mesh>();
+    if (baseVisibility.size) {
+      for (const [number, { preview }] of installed) {
+        const slot = slots.slots.get(number);
+        if (preview.status !== "unavailable" && slot) {
+          mounted.add(slot.stone);
+          slot.settings.forEach((mesh) => mounted.add(mesh));
+        }
+      }
+      for (const [node, visible] of baseVisibility) {
+        if (!(node instanceof Mesh) || mounted.has(node) || node.visible === visible) continue;
+        node.visible = visible;
+        invalidate();
+      }
+    }
     // Keep each stone within the original seated footprint when neighboring stones are also visible.
     for (const [number, { stone, identity }] of requested) {
       if (installed.has(number)) continue;
@@ -180,11 +211,11 @@ function BaseRing({ modelUrl, metalColor, showGemstones, rotation, onReady, stud
       ? { status: preview.status, slotNumber, reason: preview.reason }
       : { status: preview.status, slotNumber }));
     invalidate();
-  }, [slots, gemstones, onGemstoneStatus, invalidate]);
+  }, [baseVisibility, slots, gemstones, onGemstoneStatus, invalidate]);
 
   const engraving = useMemo(() => studio && engravingRingId && templateCode && engravingKind && engravingAnchor !== null
-    ? inspectStudioEngraving(group, templateCode, engravingKind, engravingAnchor) : undefined,
-  [group, studio, engravingRingId, templateCode, engravingKind, engravingAnchor]);
+    ? inspectStudioEngraving(group, templateCode, engravingKind, engravingAnchor, (node) => baseVisibility.get(node) ?? node.visible) : undefined,
+  [group, studio, engravingRingId, templateCode, engravingKind, engravingAnchor, baseVisibility]);
   const engravingPreview = useMemo(() => engraving?.surface && createStudioEngravingPreview(engraving.surface.mesh, invalidate),
     [engraving, invalidate]);
   useLayoutEffect(() => {
@@ -403,7 +434,7 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
 
   return <>
     {!lockOrbit && <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={!pageScroll} pageScroll={pageScroll} onInteraction={handleInteraction} />}
-    <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} metalTransitionSeconds={.24} rotation={0} studio pavilion={pavilion} onBounds={fitRing} onReady={onReady}
+    <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} metalTransitionSeconds={pavilion ? motionTiming.fast / 1000 : .24} rotation={0} studio pavilion={pavilion} onBounds={fitRing} onReady={onReady}
       {...look} onEngravingNormal={receiveNormal} />
   </>;
 }

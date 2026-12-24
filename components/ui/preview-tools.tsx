@@ -18,25 +18,42 @@ const zoomActions = [
   { id: "reset", label: "Reset view", Icon: RotateCcw },
 ] as const;
 
-export function PreviewModeSwitcher({ value, onSelect, onWarm, disabled, description }: {
-  value: PreviewMode; onSelect: (mode: PreviewMode) => void;
-  onWarm?: (mode: PreviewMode) => void;
-  disabled?: (mode: PreviewMode) => boolean; description?: string;
+function PreviewSegments<T extends string>({ options, value, label, previewMode, compact, onSelect, onWarm }: {
+  options: readonly { id: T; label: string; Icon?: typeof Box }[]; value: T; label: string;
+  previewMode?: PreviewMode; compact?: boolean; onSelect: (mode: T) => void; onWarm?: (mode: T) => void;
 }) {
-  return <div className={styles.modes} data-preview-mode={value} role="group" aria-label="Preview modes" aria-describedby={description}
+  return <div className={styles.modes} data-preview-mode={previewMode} data-two-options={options.length === 2 || undefined}
+    data-active-index={Math.max(0, options.findIndex(({ id }) => id === value))} data-compact={compact || undefined} role="group" aria-label={label}
     onKeyDown={(event) => {
       const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
       if (!direction) return;
-      const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+      const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
       const current = buttons.indexOf(event.target as HTMLButtonElement);
       if (current < 0) return;
       event.preventDefault();
       buttons[(current + direction + buttons.length) % buttons.length]?.focus();
     }}>
-    {modes.map(({ id, label, Icon }) => <button key={id} type="button" aria-pressed={id === value}
-      disabled={disabled?.(id)} onClick={() => onSelect(id)} onPointerEnter={() => onWarm?.(id)}
-      onFocus={() => onWarm?.(id)}><Icon aria-hidden size={15} strokeWidth={1.6} />{label}</button>)}
+    {options.map(({ id, label, Icon }) => <button key={id} type="button" aria-pressed={id === value}
+      onClick={() => onSelect(id)} onPointerEnter={() => onWarm?.(id)}
+      onFocus={() => onWarm?.(id)}>{Icon && <Icon aria-hidden size={15} strokeWidth={1.6} />}{label}</button>)}
   </div>;
+}
+
+export function PreviewModeSwitcher({ value, onSelect, onWarm, available }: {
+  value: PreviewMode; onSelect: (mode: PreviewMode) => void;
+  onWarm?: (mode: PreviewMode) => void; available: (mode: Exclude<PreviewMode, "3d">) => boolean;
+}) {
+  const options = modes.filter(({ id }) => id === "3d" || available(id));
+  if (options.length === 1) return null;
+  const selected = options.some(({ id }) => id === value) ? value : "3d";
+  return <PreviewSegments options={options} value={selected} previewMode={selected} label="Preview modes" onSelect={onSelect} onWarm={onWarm} />;
+}
+
+export function PlacementModeSwitcher({ rotating, moving, onChange }: {
+  rotating: boolean; moving: boolean; onChange: (rotating: boolean) => void;
+}) {
+  return <PreviewSegments options={[{ id: "rotate", label: "Rotate" }, { id: "place", label: moving ? "Move stone" : "Place stone" }]}
+    compact value={rotating ? "rotate" : "place"} label="Gemstone placement mode" onSelect={(mode) => onChange(mode === "rotate")} />;
 }
 
 export function PreviewZoomControls({ onAction, label = "Zoom controls", suffix, disabled, canZoomIn = true, canZoomOut = true }: {

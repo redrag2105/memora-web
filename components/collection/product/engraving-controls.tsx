@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Check, CircleSlash } from "lucide-react";
+import { Check } from "lucide-react";
 import { useId, useSyncExternalStore, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { demoFonts, demoTextLimit, serviceNames } from "@/lib/catalog/signature-demo";
@@ -41,61 +41,92 @@ export type EngravingOption = {
   service: EngravingService | "NONE";
   selected: boolean;
   description?: ReactNode;
+  setupStatus?: string;
   disabled?: boolean;
   invalid?: boolean;
   action?: { label: string; expanded?: boolean; run: (trigger: HTMLButtonElement) => void };
 };
 
-export function EngravingSelection({ options, onSelect, single = false, label = "Engraving services", issue, studio = false, compact = false }: {
-  studio?: boolean;
-  compact?: boolean;
+export function EngravingSelection({ options, onSelect, single = false, label = "Engraving services", issue, actionsInCards = false }: {
   options: readonly EngravingOption[];
   onSelect: (service: EngravingOption["service"], chosen: boolean, trigger: HTMLInputElement) => void;
   single?: boolean;
   label?: string;
   issue?: string;
+  actionsInCards?: boolean;
 }) {
   const name = useId();
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
-  return <fieldset className={cn("grid min-w-0", studio ? "gap-3" : "gap-2")} aria-describedby={issue}>
+  const setup = options.filter(({ selected, disabled, action }) => selected && !disabled && action);
+  return <fieldset className="grid min-w-0 gap-2.5 @container" aria-describedby={issue}>
     <legend className="sr-only">{label}</legend>
-    {!studio && !compact && <p className="mb-1 text-sm text-shop-muted">{single ? "Choose an engraving for your ring." : "Choose one or more engravings for your ring."}</p>}
+    <div className="grid auto-rows-fr gap-2.5 @min-[18rem]:grid-cols-2">
     {options.map(({ service, selected, description, disabled, invalid, action }) => {
       const title = service === "NONE" ? "No engraving" : serviceNames[service];
       const descriptionId = description ? name + service : undefined;
-      return <div key={service} className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)_auto] rounded-xl border transition-colors motion-reduce:transition-none",
-        selected ? studio ? "border-ring-primary bg-ring-primary/5" : "border-ring-primary bg-(--luminous-solid-gold)/15" : "border-ring-primary/20 hover:border-ring-primary/50",
-        (studio || compact) && "@container",
-        compact && "rounded-lg")}>
-        <label className={cn("relative flex min-w-0 items-center gap-2 px-2 py-2 sm:gap-3 sm:px-3", compact ? "min-h-14 py-1.5" : "min-h-16",
-          disabled ? "opacity-60" : "cursor-pointer")}>
+      const card = cn("rounded-xl border transition-colors motion-reduce:transition-none",
+        selected ? "border-(--luminous-ocean) bg-(--luminous-solid-gold)/15" : "border-ring-primary/20 bg-(--luminous-porcelain)");
+      const choice = <label key={service} className={cn(
+        "relative flex min-h-[4.625rem] min-w-0 items-center gap-2.5 px-2.5 py-2.5 has-[:focus-visible]:rounded-xl has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-(--luminous-lapis)",
+        !actionsInCards && card,
+        disabled ? "opacity-60" : "cursor-pointer hover:border-ring-primary/60")}>
           <input type={single ? "radio" : "checkbox"} name={single ? name : undefined} className="peer sr-only"
             checked={selected} disabled={disabled || !hydrated} value={service} aria-label={title} data-pdp-validation-control="" data-signature-choice={service}
             aria-describedby={[descriptionId, invalid && issue].filter(Boolean).join(" ") || undefined} aria-invalid={invalid || undefined}
             onChange={(event) => onSelect(service, event.currentTarget.checked, event.currentTarget)} />
-          <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center border peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2",
-            single || studio ? "rounded-full" : "rounded-[4px]", selected ? "border-ring-primary bg-ring-primary text-white" : "border-ring-primary/50",
-            studio && "absolute top-1.5 left-1.5 z-1 size-5 shadow-sm",
-            studio && !selected && "bg-(--luminous-porcelain)")}>
-            {selected && (single ? <span className="size-1.5 rounded-full bg-white" /> : <Check size={12} strokeWidth={3} />)}
+          <span className="relative grid size-11 shrink-0 place-items-center rounded-md bg-(--luminous-solid-gold)/15 @min-[27rem]:size-14" aria-hidden>
+            <Image src={artwork[service === "NONE" ? "TEXT" : service]} alt="" width={72} height={54}
+              sizes="(min-width: 960px) 56px, 44px" className="size-full rounded-md object-contain" />
+            {service === "TEXT" && <span className="absolute font-serif text-sm italic">Aa</span>}
+            {selected && <span className="absolute -end-1 -bottom-1 grid size-4 place-items-center rounded-full bg-(--luminous-ocean) text-white">
+              <Check size={11} strokeWidth={2.5} />
+            </span>}
           </span>
-          <span className={cn("relative grid shrink-0 place-items-center overflow-hidden rounded-md bg-(--luminous-solid-gold)/20",
-            studio ? "h-12 w-14 @[22rem]:h-14 @[22rem]:w-18" : compact ? "h-9 w-11" : "size-9 sm:size-11")} aria-hidden>
-            {service === "NONE" ? <CircleSlash size={17} strokeWidth={1.5} />
-              : <><Image src={artwork[service]} alt="" width={72} height={54} unoptimized className="size-full object-cover" />
-                {service === "TEXT" && <span className={cn("absolute font-serif", studio ? "text-lg italic" : "text-xs")}>Aa</span>}</>}
-          </span>
-          <span className={cn("min-w-0 break-words", studio ? "text-base" : "text-sm")}><strong className="block font-semibold">{title}</strong>
-            {description && <small id={descriptionId} className={cn("block leading-snug text-shop-muted", studio ? "mt-0.5 text-[.8125rem]" : "text-xs")}>{description}</small>}</span>
-        </label>
-        {action && <button type="button" disabled={!hydrated} aria-label={`${action.label} ${title}`} aria-expanded={action.expanded}
-          data-signature-service={service}
-          className={cn("me-1 min-h-11 self-center rounded-md px-2 font-semibold text-ring-primary hover:bg-ring-primary/8 focus-visible:outline-2 focus-visible:outline-offset-1 sm:me-2",
-            studio ? "text-sm underline underline-offset-4 @max-[21rem]:col-span-full @max-[21rem]:justify-self-end"
-              : compact ? "bg-ring-primary/5 text-xs underline underline-offset-4 @max-[16rem]:col-span-full @max-[16rem]:justify-self-end" : "text-xs")}
-          onClick={(event) => action.run(event.currentTarget)}>{action.label}</button>}
-      </div>;
+          <span className="min-w-0 text-sm leading-tight [overflow-wrap:anywhere]"><strong className="block font-semibold">{title}</strong>
+            {description && <small id={descriptionId} className="mt-1 block text-[.8125rem] leading-snug text-shop-muted">{description}</small>}</span>
+        </label>;
+      return actionsInCards ? <div key={service} className={cn("flex min-w-0 flex-col justify-between", card)}>
+        {choice}
+        {selected && !disabled && action && <button type="button" disabled={!hydrated} aria-expanded={action.expanded}
+          aria-label={`${action.label} ${title}`} data-signature-service={service}
+          className={cn(engravingAction, "me-1 self-end")} onClick={(event) => action.run(event.currentTarget)}>{action.label}</button>}
+      </div> : choice;
     })}
+    </div>
+    {!actionsInCards && setup.length > 0 && <ul aria-label="Engraving setup" className="grid divide-y divide-ring-primary/10 border-t border-ring-primary/15">
+      {setup.map(({ service, setupStatus, action }) => {
+        if (service === "NONE" || !action) return null;
+        const title = serviceNames[service];
+        return <li key={service} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 py-1">
+          {setupStatus && <span className="min-w-0 text-[.8125rem] leading-snug text-shop-muted">
+            {setup.length > 1 && <strong className="block text-ring-primary">{title}</strong>}{setupStatus}
+          </span>}
+          <button type="button" disabled={!hydrated} aria-expanded={action.expanded} data-signature-service={service}
+            className={engravingAction}
+            onClick={(event) => action.run(event.currentTarget)}>{action.label} {title}</button>
+        </li>;
+      })}
+    </ul>}
+  </fieldset>;
+}
+
+const engravingAction = "ms-auto min-h-11 rounded-md px-2 text-sm font-semibold text-ring-primary underline underline-offset-4 hover:bg-ring-primary/8 focus-visible:outline-2 focus-visible:outline-offset-1";
+
+export function EngravingPlacementChoices<Value extends string>({ label, options, value, onChange, issue }: {
+  label: string; options: readonly { value: Value; label: string }[]; value: Value; onChange: (value: Value) => void; issue?: string;
+}) {
+  const id = useId();
+  return <fieldset className="min-w-0" aria-describedby={issue ? id : undefined}>
+    <legend className="mb-2 text-sm font-semibold">{label}</legend>
+    <div className="flex flex-wrap gap-2">
+      {options.map((option) => <label key={option.value} className="relative flex min-h-11 min-w-24 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-ring-primary/25 px-2 py-1 text-center text-sm transition-colors hover:border-ring-primary/65 has-[:checked]:border-(--luminous-ocean) has-[:checked]:bg-(--luminous-solid-gold)/15 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 motion-reduce:transition-none">
+        <input type="radio" name={id} checked={value === option.value} className="sr-only"
+          aria-invalid={value === option.value && Boolean(issue) || undefined} onChange={() => onChange(option.value)} />
+        <Check aria-hidden size={14} className={cn("shrink-0", value !== option.value && "invisible")} />
+        <span>{option.label}</span>
+      </label>)}
+    </div>
+    {issue && <p id={id} className="mt-2 text-xs text-customer-error" role="status">{issue}</p>}
   </fieldset>;
 }
 

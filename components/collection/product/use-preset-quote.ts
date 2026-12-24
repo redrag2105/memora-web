@@ -63,10 +63,9 @@ export function usePresetQuote(selection: PresetQuoteInput | undefined, packages
     return known && known.expires > now ? known.amount : undefined;
   }
   return {
-    key, basis, expiry, trace: request.trace, requestAttempt: request.attempt,
+    key, expiry, trace: request.trace, requestAttempt: request.attempt,
     // Keep the matched estimate readable. The purchase handler checks cache freshness before using it.
     verified, fresh, engravingFee,
-    isFresh: (expires: number) => expires > now,
     loading: request.loading, refresh: request.refresh,
     error: request.error || (request.data !== undefined && !verified ? "The estimate could not be verified." : ""),
     async revalidate(signal: AbortSignal) {

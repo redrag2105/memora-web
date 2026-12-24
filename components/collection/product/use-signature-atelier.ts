@@ -79,6 +79,8 @@ export function useSignatureAtelier(onDiscardNavigation?: (intent: LeaveIntent) 
       const button = trigger.current;
       if (!button?.isConnected) return;
       button.focus({ preventScroll: true });
+      const panel = button.closest("[data-atelier-panel-body]");
+      if (panel && panel.scrollHeight > panel.clientHeight && ["auto", "scroll"].includes(getComputedStyle(panel).overflowY)) return;
       const bounds = button.getBoundingClientRect();
       if (bounds.top < 82 || bounds.bottom > window.innerHeight - 48) button.scrollIntoView({ block: "center", behavior: "instant" });
     });

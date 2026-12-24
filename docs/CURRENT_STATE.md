@@ -1,5 +1,65 @@
 # Memora web handoff
 
+## Product Detail · First-viewport purchase and consultation
+
+The finer details, Warranty & Care, Wear & Care Guide and Discover other pieces share the same editorial heading style and spacing. Detail groups use a shared label and value grid for product identity, configuration and personalization. [Product Detail editorial notes](redesign/PRODUCT_DETAIL_PD_R5.md)
+
+Buy Now and Add to bag stay in the Lunar ticket. A slightly shorter gallery and smaller ticket amount leave room for them. On narrow screens the ticket follows the product name and gallery, ahead of the benefits and configurator. Get advice and the MEMORA mascot open a local dialog. Product Detail includes the AI workspace in its client bundle. Staff consultation uses the configured store phone and email.
+
+Published presets use the existing catalog quote and cart path. Make it truly yours opens Studio with compatible choices and same-tab drafts. Demo checkout controls can reopen an exact compatible choice on Product Detail at live pricing. Text engraving, unsupported placement, combined engravings and local SoundWave audio remain demo only under the current cart contract.
+
+See [purchase and consultation owner checks](redesign/PRODUCT_DETAIL_PURCHASE_HELP.md).
+
+## S2.2 · Original Studio navigation and copy
+
+Configuration footers use the preceding step’s name from the shared journey. Edit design returns from Review to Personalization. Back to options keeps the gemstone specification and its unconfirmed position available to resume. Cancel move retains the saved position. Clean editors close directly and steps with pending edits use the existing apply/discard guard.
+
+Normal configuration omits the technical shape subtitle and generation count. Selection and comparison use study names, with a Demo preview label for sample shapes. The three-generation cap and the artifact and revision metadata remain part of the existing session. Development simulation controls are available with `?studioQA=1` in local development.
+
+Source review only. Interactive verification is pending.
+
+## S2.1 · Studio gemstone placement
+
+Rotate and Place stone or Move stone share a segmented control in the Original Studio toolbar. The same canvas keeps the camera and the candidate. Pointer guidance is localized to the preview, and the settings shortcut appears on narrow screens when the panel is outside the viewport.
+
+The gemstone list counts committed stones, groups canonical pairs, and exposes edit, reposition, removal and undo. An unsupported Flush preview offers an explicit switch to Prong or a review preference. Geometry checks, revision binding, and assessment gates remain in the existing flow. Original and Preset Studio omit unavailable fitting modes and show a fitting status only when the requested photo fails.
+
+Source inspection and `git diff --check` only. Runtime and owner verification are pending. Official stone inventory, exact physical geometry, supported settings and technical feasibility remain subject to the existing [integration contract](mf01/MNK_STUDIO_INTEGRATION_CONTRACT.md).
+
+## Studio · Fitting previews and design title
+
+Original Studio offers metal selection without a Finish picker. Saved finish preferences still render on resumed drafts. Both Studio fitting views apply subject mattes to the original calibrated photos, using the same finger anchors and skin-tone regions. Original Studio edits the serif design name in place with a text-width underline, Enter and Escape, and focus return to the title.
+
+Studio hides the mounted 3D canvas as soon as a fitted photo is ready. Returning to 3D reveals the same canvas. At default zoom, each transparent subject fits inside the preview using its silhouette bounds. The photo and ring use the same transform to preserve their alignment.
+
+The three matte images match the master dimensions and cover the finger anchors. In an isolated Original Studio fixture, Edge confirmed exclusive views, centered subjects with room around their contours, and the same canvas on return at 1920×1080, 1366×768, 768×560, 390×844 and 320×568. Both portrait options were exercised.
+
+## S4 · Studio interaction and motion consistency
+
+Original and Preset Studio retain their preview canvas and source model through configuration changes. Studio updates mesh visibility and attachment previews in place and keeps the same metadata request when opening Personalization. Panel scroll is remembered per ring, revision, step and editor, including gemstone placement and individual engraving sessions. Keepsake returns to its captured panel position. Step and editor transitions reveal panel content, and placement guidance stays in the existing viewer stage.
+
+Preset configuration follows sequential Continue and Back actions and retains its separate Review and purchase actions. Original Save design draft remains an explicit action on the same screen, with feedback after persistence succeeds. Opening an empty placement tool does not by itself block departure. Saved configuration, active uncommitted edits and outstanding commerce mutations retain their separate guards.
+
+Source review only. See [S4 owner checks](redesign/QA_REPORT.md#s4-studio-owner-checks). Existing quotation, authorized personalization and Memory transfer contracts remain unchanged.
+
+## S3 · Personalization and Digital Memory
+
+Original and Preset Studio use the same direct Keepsake entry as Product Detail. Memory timing stays in the benefit card and Original Studio sends real unapplied edits through the existing revision-scoped dialog before opening it. The editor retains the device letter, envelope and visibility settings and returns focus and scroll to the opener. Engraving service cards contain their own setup actions. Local previews illustrate selected FP/SW visibility and preserve the separate source and confirmation states.
+
+Source review only. See [Keepsake contract limits](redesign/KEEPSAKE_ATELIER.md#s3--studio-interaction-recovery) for the remaining backend work and owner checks.
+
+## S2 · Original Studio gemstone interaction
+
+Gemstones move from overview to specification, explicit 3D placement and management. Configuration changes stay local to the editor. The canvas shows a temporary stone only during placement and keeps the selected candidate visible until reselected, cancelled or confirmed. The shared revision-bound planner, surface collision validation and exact-head Undo still govern writes. Saved preferences remain separate from placed-stone counts. MNK remains a capability reference. Catalog availability, verified dimensions and manufacturing approval are open backend concerns.
+
+Source review only. Owner verification is pending for rapid edits, photo-to-3D placement, cancellation, pair edit/move/removal, Undo, unsupported Flush and unscaled shapes. No tests, build, browser automation or screenshots were run in S2.
+
+## S1 · Studio Visual Recovery
+
+Original Studio uses the Living Pavilion assets introduced at `55d89e4` and the six-step editorial ruler carried through `0a031f0`. The desktop image starts below the in-flow header and shares the actual preview column's horizontal axis. The scene can extend on short, wide screens to keep the plinth in the photograph. The ruler uses an edge-faded ivory veil, a champagne tick and a steady type size. The name editor shares the title slot and existing draft autosave. The settings track stays fixed between steps with the action footer outside the independently scrolling body.
+
+Source and asset inspection only. Owner verification remains pending for crop and contrast at desktop, tablet and mobile widths, short viewport reachability, and Vietnamese name composition, confirmation and cancellation.
+
 ## Studio · Living Pavilion backdrop
 
 Restored the existing curtain and stone plinth photographs in the current Studio shell. Desktop crops use the center of the preview column and the plinth in the source image. Phones use the portrait photograph. Visual alignment is pending browser review.
@@ -31,6 +91,34 @@ Original, loading and preset shells now anchor the existing photograph below the
 ## F0 · Studio ruler
 
 The historical reference is `0a031f0`, the last committed workspace before the local R0–R5 edits. Its shared ruler also appears at `7c1cbfe`. Git does not record explicit owner approval. The Original ruler uses the historical 48 px marker, serif labels, tick rhythm and completion check within the current 200–240 px desktop track. Scrolling remains local and accessible without a visible ruler scrollbar. Owner review of short screens, keyboard focus and localized labels is pending.
+
+## Product Detail PD-R6 · Design-system consolidation
+
+The Product Detail benefits strip owns one contextual assistance entry. Memory uses the shared Atelier checkbox, the engraving grid owns its validation styling, and public SEO shares one catalog description across metadata and Product structured data. [Source handoff and remaining limits](redesign/PRODUCT_DETAIL_PD_R6.md)
+
+## Product Detail PD-R5 · Editorial details and collection showcase
+
+The PDP groups current specifications into identity, configuration and personalization. It labels catalog and previous previews, keeps the responsive warranty comparison and original care illustrations, and shows catalog photography first in related pieces. [Source handoff and asset limits](redesign/PRODUCT_DETAIL_PD_R5.md)
+
+## Product Detail PD-R4 · Balanced viewport and configurator
+
+Product Detail uses a wider shared rail, a viewport-aware gallery and a mobile estimate ahead of configuration. The single purchase ticket still handles the current quote and checkout actions. [Source review and owner checks](redesign/PRODUCT_DETAIL_PD_R4.md)
+
+## Product Detail PD-R2 · The Memory Invitation
+
+Product Detail, the demo and Studio share the compact Digital Memory & WebAR invitation. Eligible selections can open Keepsake Atelier directly or defer until After Deposit 1. The workspace keeps its close and save controls outside the scrollable editing area. [Source changes and remaining contract limits](redesign/PRODUCT_DETAIL_PD_R2.md)
+
+## Product Detail PD-R1 · Compact Signature Swatches
+
+Product Detail, demo, Preset and Original Studio share a responsive engraving grid with setup below the selections. Original placement and sample placement reuse the same control with their existing capability and validation rules. [Source handoff and verification limits](redesign/PRODUCT_DETAIL_PD_R1.md)
+
+## Product Detail PD-R3 · Pricing, capability and purchase
+
+Lunar Ticket and Checkout preview share the 50% net-merchandise deposit calculation. Published PDP prices come from matched catalog estimates and purchase still revalidates before writing. PDP and Preset Studio demos show sample figures and route back through explicit catalog selection. [Review and Commerce contract boundary](redesign/PRODUCT_DETAIL_PD_R3.md)
+
+## Product Detail D5 · Final source polish
+
+Purchase actions accommodate wrapped labels, the mobile ticket shortcut uses the visual viewport, and the warranty benefit uses its existing image and link without an extra arrow. [Manual handoff and contract limits](redesign/PRODUCT_DETAIL_D5.md)
 
 ## Product Detail D4 · SEO, performance and interaction
 

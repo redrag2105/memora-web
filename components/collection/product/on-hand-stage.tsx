@@ -9,7 +9,6 @@ import { Slider } from "@/components/ui/slider";
 import { PreviewZoomControls, previewToolAction, type ZoomAction } from "@/components/ui/preview-tools";
 import type { DesignThumbnailScene } from "@/lib/catalog/design-thumbnail-scene";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
-import { motionTiming } from "@/lib/motion";
 import { photoCalibration, photoPlate, type FittedPhotoView, type OnHandCalibration, type PortraitModel } from "./on-hand-calibration";
 import { loadOnHandPlate, paintSkinTone } from "./on-hand-skin";
 import styles from "./on-hand-stage.module.css";
@@ -22,9 +21,9 @@ type Paint = (value: number) => void;
 const zoomStops = [1, 1.28, 1.6, 2];
 const models = ["female", "male"] as const;
 
-function PhotoScene({ name, view, calibration, source, requestKey, shown, outgoing, zoom, fullscreen, tone, register, report }: {
+function PhotoScene({ name, view, calibration, source, requestKey, shown, outgoing, zoom, fullscreen, studio, tone, register, report }: {
   name: string; view: FittedPhotoView; calibration: OnHandCalibration; source?: Source; requestKey: string;
-  shown: boolean; outgoing: boolean; zoom: number; fullscreen: boolean; tone: RefObject<number>;
+  shown: boolean; outgoing: boolean; zoom: number; fullscreen: boolean; studio: boolean; tone: RefObject<number>;
   register: (key: string, paint?: Paint) => void;
   report: (key: string, phase?: Phase) => void;
 }) {
@@ -42,7 +41,7 @@ function PhotoScene({ name, view, calibration, source, requestKey, shown, outgoi
   const highQuality = fullscreen || zoom > 0;
   useEffect(() => {
     const controller = new AbortController();
-    void loadOnHandPlate(view, highQuality, controller.signal).then((data) => {
+    void loadOnHandPlate(view, highQuality, controller.signal, studio).then((data) => {
       const target = canvas.current;
       if (controller.signal.aborted || !target) return;
       const context = target.getContext("2d");
@@ -64,7 +63,7 @@ function PhotoScene({ name, view, calibration, source, requestKey, shown, outgoi
       setPlate("ready");
     }).catch(() => { if (!controller.signal.aborted && !painted.current) setPlate("failed"); });
     return () => controller.abort();
-  }, [highQuality, register, requestKey, tone, view]);
+  }, [highQuality, register, requestKey, studio, tone, view]);
   useEffect(() => () => register(requestKey), [register, requestKey]);
   useEffect(() => report(requestKey, phase), [phase, report, requestKey]);
   useEffect(() => () => report(requestKey), [report, requestKey]);
@@ -114,8 +113,9 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
     [view, source, attempt]);
   const requestedPhase = requested && statuses[requested.key];
   const shown = Boolean(mode && current && source);
+  const displayedMode = shown ? current?.view === "hand" ? "hand" : "model" : null;
   const label = mode === "model" ? "On Model" : "On Hand";
-  const visibleLabel = current?.view === "hand" ? "On Hand" : "On Model";
+  const visibleLabel = displayedMode === "hand" ? "On Hand" : "On Model";
   const toneLabel = toneValue === 0 ? "Lightest" : toneValue < 35 ? "Light" : toneValue < 65 ? "Medium" : toneValue < 100 ? "Deep" : "Deepest";
 
   const register = useCallback((key: string, paint?: Paint) => {
@@ -133,17 +133,21 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
   }, []);
 
   useLayoutEffect(() => {
-    if (!requested || requestedPhase !== "ready") return;
-    const next = requestAnimationFrame(() => setFrame((old) => old.current?.key === requested.key ? old : { current: requested, outgoing: old.current }));
+    if (!requested || requestedPhase !== "ready" || current?.key === requested.key) return;
+    const next = requestAnimationFrame(() => {
+      if (studio && current?.view !== requested.view) setZoom(0);
+      setFrame((old) => ({ current: requested, outgoing: studio ? undefined : old.current }));
+    });
     return () => cancelAnimationFrame(next);
-  }, [requested, requestedPhase]);
+  }, [current, requested, requestedPhase, studio]);
   useLayoutEffect(() => {
     if (mode && !outgoing) return;
     const end = window.setTimeout(() => setFrame((old) => mode ? { current: old.current } : {}),
-      prefersReducedMotion() ? 0 : studio ? motionTiming.normal : mode ? 260 : 340);
+      studio || prefersReducedMotion() ? 0 : mode ? 260 : 340);
     return () => window.clearTimeout(end);
   }, [outgoing, mode, studio]);
-  useEffect(() => onDisplayed?.(shown ? current?.view === "hand" ? "hand" : "model" : null), [current, onDisplayed, shown]);
+  // Notify Studio before paint so the transparent photo and the live model switch together.
+  useLayoutEffect(() => onDisplayed?.(displayedMode), [displayedMode, onDisplayed]);
   useEffect(() => () => { if (paintFrame.current !== null) cancelAnimationFrame(paintFrame.current); }, []);
 
   function changeTone(value: number) {
@@ -161,8 +165,7 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
     if (scene) scenes.set(scene.key, scene);
   }
   const failed = requestedPhase === "failed" || !source;
-  const status = failed ? shown ? `${label} could not load. Showing the previous preview.` : `${label} could not load. Showing 3D View.`
-    : current?.key !== requested?.key ? `Preparing ${label} preview…` : fitNote ?? "Visual fit preview";
+  const failure = shown ? `${label} could not load. Showing the previous preview.` : `${label} could not load. Showing 3D View.`;
   const retry = () => {
     if (view) setAttempts((old) => ({ ...old, [view]: (old[view] ?? 0) + 1 }));
   };
@@ -186,7 +189,7 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
       <div className={styles.photoRoom}>
         {Array.from(scenes.values()).map((scene) => <PhotoScene key={scene.key} name={name} view={scene.view} source={scene.source} requestKey={scene.key}
           shown={scene.key === current?.key} outgoing={scene.key === outgoing?.key} calibration={photoCalibration(calibration, scene.view)}
-          zoom={zoom} fullscreen={fullscreen} tone={tone} register={register} report={report} />)}
+          zoom={zoom} fullscreen={fullscreen} studio={studio} tone={tone} register={register} report={report} />)}
       </div>
       {!studio && <>{portraitControls}
       <label className={styles.skinControl}>
@@ -206,7 +209,7 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
         {requestedPhase === "failed" && source && <button type="button" onClick={retry}>Retry</button>}
       </p></>}
     </div>
-    {!studio && mode && !shown && <div className={styles.fallback} role="status">{status}
+    {!studio && mode && !shown && <div className={styles.fallback} role="status">{failed ? failure : `Preparing ${label} preview…`}
       {requestedPhase === "failed" && source && <button type="button" onClick={retry}>Retry</button>}
     </div>}
     {shown && studioToolbar && createPortal(<div className={styles.studioTools} data-fitting-toolbar>
@@ -228,7 +231,7 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
         onAction={changeZoom} disabled={!shown} canZoomIn={zoom < zoomStops.length - 1} canZoomOut={zoom > 0} />
       {fullscreenControl}
     </div>, studioToolbar)}
-    {mode && studioStatus && createPortal(<p className={styles.studioFitNote} role="status">{status}
-      {requestedPhase === "failed" && <button type="button" onClick={retry}>Retry</button>}</p>, studioStatus)}
+    {mode && studioStatus && requestedPhase === "failed" && createPortal(
+      <p className={styles.studioFitNote} role="status">{failure}<button type="button" onClick={retry}>Retry</button></p>, studioStatus)}
   </>;
 }
