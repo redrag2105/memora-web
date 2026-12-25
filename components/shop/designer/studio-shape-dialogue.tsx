@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useLayoutEffect, useRef, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { createContext, useLayoutEffect, useRef, type ComponentPropsWithRef, type ReactNode } from "react";
+import { Check, ChevronRight } from "lucide-react";
+import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import type { AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
 import { originalShapeGuidance } from "@/lib/catalog/original-shape-guidance";
 import { studioDialogueMotion } from "@/lib/motion";
@@ -13,9 +14,8 @@ type Guide = ReturnType<typeof originalShapeGuidance.guide>;
 type Question = {
   id: NonNullable<Guide["question"]>;
   kind: "motif" | "direction";
-  label: string;
+  topic: string;
   text: string;
-  hint: string;
   options: readonly { id: string; value: string; label: string }[];
   acceptsCustom: boolean;
 };
@@ -26,34 +26,33 @@ export function shapeDialogueQuestion(guide: Guide): Question | undefined {
   const motif = question.attribute === "variation" || question.attribute === "motif";
   return {
     id: question.id, kind: motif ? "motif" : "direction",
-    label: motif ? "Motif" : question.attribute === "reference" ? "Reference" : "Silhouette",
-    hint: question.attribute === "variation" ? "Choose a fish or describe it in your own words."
-      : motif ? "Choose a motif or describe what inspires you."
-        : "Choose a direction or describe the outline in your own words.",
+    topic: motif ? "Motif" : question.attribute === "reference" ? "Reference" : "Silhouette",
     text: question.text, options: question.suggested, acceptsCustom: question.acceptsCustom,
   };
 }
 
-export function DesignGuideMessage({ question, ready, note, value, onAnswer, onReview }: {
-  question?: Question; ready: boolean; note?: string; value: string;
+export function DesignGuideMessage({ question, ready, value, onAnswer, onReview }: {
+  question?: Question; ready: boolean; value: string;
   onAnswer: (value?: string) => void; onReview: () => void;
 }) {
   if (!question && !ready) return null;
-  const heading = question?.text ?? "Your shape is ready to review.";
+  const heading = question?.text ?? "Review your shape direction.";
   return <section className={styles.guide} aria-label="Design guide">
-    <span role="status" className="sr-only">{heading}{note ? ` ${note}` : ""}</span>
-    <p className={styles.speaker}>Studio guide</p>
-    <div className={styles.guideCard}>
-      <span className={styles.eyebrow}>{question?.label ?? "Shape direction"}</span>
-      <h2>{heading}</h2>
-      {question && <p>{question.hint}</p>}
-      {note && <p>{note}</p>}
-      {question ? <div className={styles.options} role="group" aria-label="Shape suggestions">
-        {question.options.map((option) => <button key={option.id} type="button" aria-pressed={value === option.value} className={option.id === "unsure" ? styles.other : undefined}
-          onClick={() => onAnswer(option.value)}>{value === option.value && <Check size={14} aria-hidden />}{option.label}</button>)}
-        {question.acceptsCustom &&
-          <button type="button" className={styles.other} onClick={() => onAnswer()}>Other idea</button>}
-      </div> : <button type="button" className={styles.review} onClick={onReview}>Review shape prompt</button>}
+    <span role="status" className="sr-only">{heading}</span>
+    <div className={styles.avatar}><MemoraBrandLogo variant="ocean" layout="symbol" decorative /></div>
+    <div className={styles.guideBody}>
+      <p className={styles.guideIdentity}>MEMORA</p>
+      <div className={styles.guideCard}>
+        <p className={styles.topic}>{question?.topic ?? "Shape direction"}</p>
+        <h2>{heading}</h2>
+        {question ? <div className={styles.options} role="group" aria-label="Shape suggestions">
+          {question.options.map((option) => <button key={option.id} type="button" aria-pressed={value === option.value}
+            className={option.id === "unsure" ? styles.other : undefined} onClick={() => onAnswer(option.value)}>
+            <span>{option.label}</span>{value === option.value ? <Check size={15} aria-hidden /> : <ChevronRight size={15} aria-hidden />}
+          </button>)}
+        </div> : <button type="button" className={styles.review} onClick={onReview}>Review shape prompt</button>}
+        {question?.acceptsCustom && <button type="button" className={styles.customReply} onClick={() => onAnswer()}>I have another idea</button>}
+      </div>
     </div>
   </section>;
 }
@@ -73,22 +72,31 @@ function DialogueMessage({ message, owner, current, onEdit }: { message: Message
   </article>;
 }
 
-export function ShapeBriefSummary({ idea, motifs, form, hasReference, onEdit }: {
-  idea?: string; motifs: readonly string[]; form: readonly string[]; hasReference?: boolean; onEdit?: () => void;
+export function ShapeBriefSummary({ idea, motifs, form, referenceCount = 0, onEdit }: {
+  idea?: string; motifs: readonly string[]; form: readonly string[]; referenceCount?: number; onEdit?: () => void;
 }) {
+  const fields = [
+    ["Inspiration", idea], ["Motif", motifs.join(", ")], ["Silhouette", form.join(", ")],
+    ["References", referenceCount ? `${referenceCount} ${referenceCount === 1 ? "image" : "images"}` : undefined],
+  ] as const;
+  const visibleFields = fields.filter(([, value]) => Boolean(value));
+  if (!visibleFields.length) return null;
   return <dl className={styles.summary}>
-    <div><dt>Original idea</dt><dd dir="auto">{idea || (hasReference ? "Shape inspired by your reference." : "No idea entered yet.")}</dd>
-      {onEdit && <button type="button" className={styles.textAction} onClick={onEdit}>Edit idea</button>}</div>
-    {motifs.length > 0 && <div><dt>Motif</dt><dd>{motifs.join(", ")}</dd></div>}
-    {form.length > 0 && <div><dt>Silhouette</dt><dd>{form.join(", ")}</dd></div>}
+    {visibleFields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd key={value} dir="auto">{value}</dd>
+      {label === "Inspiration" && onEdit && <button type="button" className={styles.textAction} onClick={onEdit}>Edit idea</button>}</div>)}
   </dl>;
+}
+
+export function LivingBriefButton(props: ComponentPropsWithRef<"button">) {
+  return <button {...props} type="button" className={styles.briefAction}>View full brief <ChevronRight size={15} aria-hidden /></button>;
 }
 
 export const DialogueSendContext = createContext<(() => (() => void) | undefined) | undefined>(undefined);
 
-export function FloatingDialogue({ owner, messages, active, compact, introduction, guide, brief, onEdit, children }: {
+export function FloatingDialogue({ owner, messages, active, compact, introduction, guide, brief, briefPreview, onEdit, children }: {
   owner: string; messages: readonly Message[]; active: boolean; compact: boolean;
-  introduction?: ReactNode; guide?: ReactNode; brief?: ReactNode; onEdit?: (message: Message) => void; children: ReactNode;
+  introduction?: ReactNode; guide?: ReactNode; brief?: ReactNode; briefPreview?: ReactNode;
+  onEdit?: (message: Message) => void; children: ReactNode;
 }) {
   const reading = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -103,7 +111,7 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
     if (!form) return;
     const scroll = reading.current;
     const snapshot = { bounds: form.getBoundingClientRect(), id: newestId, viewport: window.innerWidth,
-      follow: !scroll || scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 56 };
+      follow: !scroll || (!scroll.querySelector("details[open]") && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 56) };
     previous.current = snapshot;
     return () => { if (previous.current === snapshot) previous.current = undefined; };
   }
@@ -115,23 +123,22 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
     animations.current.forEach((animation) => animation.cancel());
     animations.current = [];
     const scroll = reading.current;
-    if (first.follow && scroll) scroll.scrollTop = scroll.scrollHeight;
+    const following = first.follow && !scroll?.querySelector("details[open]");
+    if (following && scroll) scroll.scrollTop = scroll.scrollHeight;
     if (prefersReducedMotion() || window.innerWidth !== first.viewport) return;
     const form = dock.current?.querySelector("form");
     const message = scene.current?.querySelector<HTMLElement>("[data-current-message]");
     if (!form || !message) return;
     const last = form.getBoundingClientRect();
     const target = message.getBoundingClientRect();
-    const liftX = first.bounds.x + first.bounds.width / 2 - target.x - target.width / 2;
-    const liftY = first.bounds.y - target.y;
+    const liftY = Math.max(-18, Math.min(18, first.bounds.y - target.y));
     animations.current = [
       form.animate([
-        { transform: `translate(${first.bounds.x - last.x}px, ${first.bounds.y - last.y}px) scale(${first.bounds.width / last.width}, ${Math.min(1.25, first.bounds.height / last.height)})`, transformOrigin: "top left" },
-        { transform: "none", transformOrigin: "top left" },
+        { transform: `translateY(${Math.max(-16, Math.min(16, first.bounds.y - last.y))}px)` },
+        { transform: "none" },
       ], { duration: studioDialogueMotion.composer, easing: studioDialogueMotion.easing }),
-      ...(first.follow ? [message.animate([
-        { transform: `translate(${liftX}px, ${liftY}px) scale(.97)`, opacity: 0 },
-        { opacity: 1, offset: .4 },
+      ...(following ? [message.animate([
+        { transform: `translateY(${liftY}px)`, opacity: .45 },
         { transform: "none", opacity: 1 },
       ], { duration: studioDialogueMotion.message, easing: studioDialogueMotion.easing })] : []),
     ];
@@ -147,13 +154,17 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
 
   return <div className={styles.scene} ref={scene} data-dialogue-active={active || undefined} data-dialogue-compact={compact || undefined}>
     {!active && introduction}
-    {active && <header className={styles.dialogueHeader}><h2>Shape dialogue.</h2>{brief}</header>}
+    {active && !compact && <header className={styles.chapterHeader}><h2>Shape dialogue.</h2></header>}
+    {active && brief && <aside className={styles.livingBrief} aria-label="Design brief">
+      <div className={styles.briefPreview}><h2>Design brief</h2>{briefPreview}</div>
+      {brief}
+    </aside>}
     <div className={styles.reading} ref={reading} data-lenis-prevent role="region" aria-label="Shape dialogue" tabIndex={active ? 0 : undefined}
       onScroll={(event) => {
         const pending = previous.current;
         if (!pending || pending.id !== newestId) return;
         const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
-        pending.follow = scrollHeight - scrollTop - clientHeight < 56;
+        pending.follow = !event.currentTarget.querySelector("details[open]") && scrollHeight - scrollTop - clientHeight < 56;
       }}>
       {messages.length > 1 && <details className={styles.history}>
         <summary>Earlier ideas <span>{messages.length - 1}</span></summary>

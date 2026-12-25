@@ -1,5 +1,13 @@
 # Memora web handoff
 
+## Shape Dialogue · Living Brief
+
+Original Design carries the navy Studio header, Living Pavilion backdrop and warm paper surfaces through the opening, Shape Dialogue and prompt review. The dialogue reuses the editorial ruler’s original alignment, ticks and active mark. MEMORA replies use a smaller serif heading and a narrower card. The desktop Living Brief is a wider paper note with a folded corner and a summary of recorded inspiration, motif, silhouette and references. Smaller viewports open the existing full brief dialog.
+
+Suggestions prefill the composer until the customer sends them. Message and composer motion still respects reduced motion, and the shared prompt review retains its existing confirmation and generation behavior. This refinement was reviewed in source only.
+
+Shape design and configuration share the ruler’s desktop row sizing and typography. In Shape Study, Refine this shape opens the shared dialogue in the existing settings panel and keeps the displayed revision on stage through prompt review and generation. The displayed study supplies the parent revision and shape direction. The existing generator produces a separate candidate for explicit selection. The Meshy adapter accepts text or approved images and does not edit the parent GLB directly.
+
 ## Preset Studio · Shared atelier settings
 
 Preset Studio uses the same ruler and desktop grid widths as Design New, the same metal cards and size ruler, and the shared gemstone cards and Signature Atelier editors. The shared primitives retain their original defaults for Design New. Preset filters materials, sizes and gemstones to its published catalog and keeps its fixed gemstone settings. The only prompt entry is Shape, with the catalog block and references preserved.

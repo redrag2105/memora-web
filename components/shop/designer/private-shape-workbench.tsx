@@ -187,11 +187,12 @@ export function AtelierArtifactImage({ artifact, label }: { artifact: ShapeArtif
   </figure>;
 }
 
-export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, update, title, onRename, revisions, footer, stageActions, workspaceError, onPendingEdit, guardSurfaceChange, keepsake,
+export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, update, title, onRename, revisions, shapePanel, footer, stageActions, workspaceError, onPendingEdit, guardSurfaceChange, keepsake,
   intentions, step, onStep, onPlacementProgress, onSaveReview, onPreviewState, preparing, reveal }: {
   entry: ShapeAttempt; ownerScope: string; mode: "choose" | "configure" | "review" | "compare";
   configuration: ShapeConfiguration; update: (edit: ShapeConfigurationEdit, expected?: ShapeConfiguration) => ConfigurationCommit;
   title: string; onRename: (value: string) => void; revisions?: React.ReactNode; footer?: (previewReady: boolean) => React.ReactNode;
+  shapePanel?: { view: string; title: string; content: React.ReactNode };
   stageActions?: React.ReactNode;
   workspaceError?: string;
   keepsake?: StudioKeepsakeContext;
@@ -356,7 +357,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const panelDetail = gemstoneStep ? [gemMode, stoneEditor?.id] : signatureStep
     ? signature ? [signature.service, signature.layout, activeSignature ? "placement" : "editor"]
       : ["overview", signatureManaging] : [];
-  const panelViewKey = JSON.stringify([previewKey, mode, currentStep, ...panelDetail]);
+  const panelViewKey = JSON.stringify([previewKey, mode, currentStep, shapePanel?.view, ...panelDetail]);
   useStudioPanelScroll(panelBodyRef, `${ownerScope}:${entry.designId}`, panelViewKey, !preparing);
   useStudioContentReveal(panelContentRef, panelViewKey, !preparing);
   useStudioContentReveal(gemListRef, JSON.stringify(configuration.placements.map(({ id }) => id)),
@@ -924,8 +925,8 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const configuring = mode === "configure" || mode === "review";
   const sizing = mode === "configure" && step === "size";
   const dossier = mode === "review" ? customDossierReadiness(configuration, previewReady) : undefined;
-  const panelTitle = mode === "review" ? "Your Design Dossier." : configuring ? stepTitles[currentStep]
-    : mode === "compare" ? "Compare shapes." : "Choose your shape.";
+  const panelTitle = shapePanel?.title ?? (mode === "review" ? "Your Design Dossier." : configuring ? stepTitles[currentStep]
+    : mode === "compare" ? "Compare shapes." : "Choose your shape.");
   const signatureIssue = signaturePlacementError && signatureFeedback ? signatureFeedback
     : candidatePlan?.status === "blocked" ? signatureMessages[candidatePlan.reason]
       : activeSignature && signatureHover?.invalid ? signatureHover.message : undefined;
@@ -1073,7 +1074,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
         {workspaceError && <p role="alert" className={cn("mt-2", styles.errorText)}>{workspaceError}</p>}
       </header>
       <div ref={panelBodyRef} className={styles.panelBody} data-atelier-panel-body data-lenis-prevent
-        role="region" aria-label="Step options" tabIndex={0}>
+        role="region" aria-labelledby="atelier-step-heading" tabIndex={0}>
       <div ref={panelContentRef}>
       {mode === "configure" && <>
         <section aria-label={originalStudioSteps[stepIndex].label} className={styles.toolBody}>
@@ -1339,10 +1340,10 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
           <p>Online quotation is unavailable. Save the concept to continue later.</p>
         </section>}
       </section>}
-      {(mode === "choose" || mode === "compare") && <section className={styles.toolBody}>
+      {(mode === "choose" || mode === "compare") && (shapePanel ? shapePanel.content : <section className={styles.toolBody}>
         {mode === "choose" && <p>Inspect the silhouette and band. Choose a shape when you’re ready to configure it.</p>}
         {revisions}
-      </section>}
+      </section>)}
       </div>
       </div>
       <footer className={styles.settingsFooter}>

@@ -48,7 +48,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
   presetShape?: boolean; onCatalogEngraving?: () => void; onCatalogMaterial?: () => void;
   cinematic?: { label: string; secondary?: ReactNode; placeholder?: string; localGuide?: boolean; historyOnly?: boolean;
     onSaveBrief?: () => void; briefReferences?: ReactNode; referenceByteLimit?: number; referenceCount?: number;
-    floating?: boolean; floatingAnswer?: boolean };
+    floating?: boolean };
 }) {
   const prompt = useRef<HTMLTextAreaElement>(null);
   const beforeDialogueSend = useContext(DialogueSendContext);
@@ -313,7 +313,6 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
         void addReference(event.dataTransfer.files[0]);
       }}>
         <label htmlFor="atelier-prompt" className="sr-only">Design prompt</label>
-        {cinematic?.floatingAnswer && <span data-dialogue-label>Write or choose your answer</span>}
         <textarea ref={prompt} id="atelier-prompt" rows={2} maxLength={1200} spellCheck
           disabled={cinematic?.floating ? disabled : locked} readOnly={Boolean(cinematic?.floating && phase === "sending")}
           aria-describedby="atelier-composer-status" value={creative.draft}
@@ -373,7 +372,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
             data-dialogue-send={cinematic?.floating ? "" : undefined}
             disabled={phase !== "sending" && (locked || savingFile || (cinematic?.onSaveBrief ? !canSaveBrief : maxReached || !canSend))}
             onClick={phase === "sending" ? () => request.current?.abort() : undefined}>
-            {cinematic?.floating ? phase === "sending" ? <X size={21} aria-hidden /> : <ArrowUp size={22} aria-hidden />
+            {cinematic?.floating ? phase === "sending" ? <X key="cancel" size={21} aria-hidden /> : <><span data-dialogue-send-label>{phase === "failed" ? "Retry" : "Send"}</span><ArrowUp key="send" size={18} aria-hidden /></>
               : phase === "sending" ? "Cancel" : phase === "failed" ? "Retry" : presetShape ? "Review refinement request" : cinematic?.label ?? "Save idea"}
           </Button>
         </div>
