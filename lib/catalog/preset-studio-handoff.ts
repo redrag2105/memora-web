@@ -176,6 +176,13 @@ export function safePresetStudioDestination(input: string, options: { reference?
     const design = designs.length === 1 && savedPresetDesignId(designs[0]);
     if (!design) return;
     canonical += `&design=${design}`;
+    if (params.has("fresh")) {
+      const fresh = params.getAll("fresh");
+      if (fresh.length !== 1 || fresh[0] !== "1" || !publicRingTemplateIdSchema.safeParse(design).success) return;
+      canonical += "&fresh=1";
+    }
+  } else if (options.saved && params.has("fresh")) {
+    return;
   }
   return options.resume && params.get("resume") === "cart-edit" ? `${canonical}&resume=cart-edit` : canonical;
 }

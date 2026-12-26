@@ -14,7 +14,7 @@ import { CustomerNotice } from "@/components/ui/customer-feedback";
 import folio from "@/components/ui/folio-controls.module.css";
 import { PriceAmount } from "@/components/ui/price-amount";
 import { cartCheckoutCommand, cartOrderReceipt, checkoutEmail, checkoutPriceReview, checkoutRecipient, type CheckoutNotice, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
-import { checkoutDepositEstimate, checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import { checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import { cartSelectionHref } from "@/lib/catalog/studio-retail";
 import { checkoutPreviewPricing, previewDeliveryForDistance, previewDeliveryLabel, type CheckoutPreviewPricing, type PreviewDelivery } from "@/lib/catalog/checkout-preview-pricing";
 import { useLunarCampaign } from "@/components/ui/lunar-campaign";
@@ -414,8 +414,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     ? checkoutPreviewPricing(quote.rings.map((ring) => ({ amount: checkoutRingAmount(ring), campaignEligible: true })), lunarMode, previewDelivery)
     : undefined;
   const previewReady = Boolean(quote?.autoFinalQuoteEligible && previewPricing?.remainingBalance != null);
-  const schedule = previewPricing ? { amount: previewPricing.firstDeposit, remaining: previewPricing.remainingBalance }
-    : !phonePreviewEnabled && !blocked ? checkoutDepositEstimate(quote) : undefined;
+  const schedule = previewPricing ? { amount: previewPricing.firstDeposit, remaining: previewPricing.remainingBalance } : undefined;
   async function simulatePayment() {
     if (!reviewMode || !previewReady || !previewPricing || previewPricing.remainingBalance === null || blocked || phonePreview.action || demo) return;
     if (fulfillmentMode === "DELIVERY" && (!delivery || checkoutDeliveryExpiresAt(delivery) <= Date.now())) {

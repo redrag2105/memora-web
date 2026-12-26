@@ -40,9 +40,10 @@ const link = "min-h-11 rounded px-1.5 text-sm font-semibold underline decoration
 const field = "min-h-11 w-full rounded-lg border border-ring-primary/18 bg-white px-3 text-base";
 
 export function AtelierConversation({ owner, creative, onChange, onAccept, reference, disabled, hidden, onCatalogStones, onCatalogSize,
-  onNewDesign, known, introduction, cinematic, lockPresetSpecifications, presetShape, onCatalogEngraving, onCatalogMaterial }: {
+  onNewDesign, known, introduction, cinematic, lockPresetSpecifications, presetShape, onCatalogEngraving, onCatalogMaterial, onConfirmCustomDirection }: {
   owner: string; creative: AtelierCreativeState; onChange: (update: (state: AtelierCreativeState) => AtelierCreativeState) => void;
   onAccept: (state: AtelierCreativeState) => boolean; reference?: { name: string; photos?: readonly string[]; templateId?: string; revision?: string; sizeRange?: [number, number] };
+  onConfirmCustomDirection?: (noteId: string, apply: () => void) => void;
   disabled?: boolean; hidden?: boolean; onCatalogStones?: () => void; onCatalogSize?: () => void; onNewDesign?: () => void;
   known?: readonly AtelierPreferenceKey[]; introduction?: boolean; lockPresetSpecifications?: boolean;
   presetShape?: boolean; onCatalogEngraving?: () => void; onCatalogMaterial?: () => void;
@@ -257,7 +258,11 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
           </Button>}
           {latestShapeNote && shapeReview.direction.length > 0 && !shapeReview.configuration && !creative.applied.includes(latestShapeNote.id) &&
             <Button type="button" size="customer" variant="customer-secondary" disabled={locked} className="justify-self-start"
-              onClick={() => onChange((state) => setAtelierRequestApplied(state, latestShapeNote.id, true))}>Add direction to design brief</Button>}
+              onClick={() => {
+                const apply = () => onChange((state) => setAtelierRequestApplied(state, latestShapeNote.id, true));
+                if (onConfirmCustomDirection) onConfirmCustomDirection(latestShapeNote.id, apply);
+                else apply();
+              }}>Add direction to design brief</Button>}
         </> : <p>What would you like to change about this shape?</p>}
         <p className="text-shop-muted">Shape generation and comparison are unavailable for this preset. The viewer shows your original shape.</p>
       </div>}

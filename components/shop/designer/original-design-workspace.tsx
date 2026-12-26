@@ -207,7 +207,9 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     if (action.kind === "continue" || action.kind === "memory") action.run();
     else if (action.kind === "save") {
       const snapshot = currentDraft.current;
-      if (hasOriginalDesignWork(snapshot) && save(snapshot)) acknowledgeStudioDraft(draftToastId);
+      if (!hasOriginalDesignWork(snapshot)) {
+        setError("Add a shape idea before saving your design.");
+      } else if (save(snapshot, true)) acknowledgeStudioDraft(draftToastId, viewDesigns);
     } else if (originalDesignWorkKey(currentDraft.current) === originalDesignWorkKey(lastSaved.current ?? initial) || save()) depart(action.intent);
     else {
       pauseSave.current = true;
@@ -258,18 +260,20 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     };
   }, [id, owner, setDraft]);
 
-  function save(snapshot = currentDraft.current) {
+  function save(snapshot = currentDraft.current, explicitlySaved = false) {
     try {
-      const persisted = readOriginalDesign(localStorage, owner, id)?.draft;
+      const persisted = readOriginalDesign(localStorage, owner, id);
       // Detect a stale full snapshot, including ordinary choices. Storage is not a distributed lock.
-      const storedKey = originalDraftSnapshotKey(persisted);
+      const storedKey = originalDraftSnapshotKey(persisted?.draft);
       if (storedKey !== originalDraftSnapshotKey(lastSaved.current)) {
         setSaveFailed(true);
         setError("This design changed in another Studio view. Reload the draft before continuing.");
         return false;
       }
-      const next = hasOriginalDesignWork(snapshot) ? snapshot : undefined;
-      if (storedKey !== originalDraftSnapshotKey(next)) saveOriginalDesign(localStorage, owner, id, snapshot);
+      const next = explicitlySaved || persisted?.savedAt || hasOriginalDesignWork(snapshot) ? snapshot : undefined;
+      if (explicitlySaved || storedKey !== originalDraftSnapshotKey(next)) {
+        saveOriginalDesign(localStorage, owner, id, snapshot, Date.now(), explicitlySaved);
+      }
       lastSaved.current = next;
       setSaved(next);
       setSaveFailed(false);
@@ -310,8 +314,8 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     });
   }
 
-  function commit(snapshot: OriginalDesignDraft) {
-    if (!save(snapshot)) return false;
+  function commit(snapshot: OriginalDesignDraft, explicitlySaved = false) {
+    if (!save(snapshot, explicitlySaved)) return false;
     setDraft(snapshot);
     return true;
   }
@@ -437,6 +441,10 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   function depart(intent: LeaveIntent) {
     setLeave(undefined);
     allowNavigation(() => { void intent.proceed(); });
+  }
+
+  function viewDesigns() {
+    requestSurfaceAction({ kind: "leave", intent: { href: "/account/designs", proceed: () => router.push("/account/designs") } });
   }
 
   function startAnother() {
@@ -868,13 +876,13 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
           onPlacementProgress={setPlacementProgress}
           onPreviewState={setPreview}
           preparing={preparingPreview}
-          onSaveReview={() => {
+          onSaveReview={() => requestSurfaceAction({ kind: "continue", run: () => {
             const latest = currentDraft.current;
             const current = latest.shapeSession;
             if (current?.selectedId !== workbenchEntry.id) return;
             const snapshot = { ...latest, shapeSession: { ...current, reviewedId: workbenchEntry.id } };
-            if (commit(snapshot)) acknowledgeStudioDraft(draftToastId);
-          }}
+            if (commit(snapshot, true)) acknowledgeStudioDraft(draftToastId, viewDesigns);
+          } })}
           reveal={mode === "choose" && revealingRevision === workbenchEntry.id}
           shapePanel={refinementPanel}
           generationsLeft={generationMode === "disabled" ? undefined : remaining}

@@ -27,7 +27,7 @@ const originalDraft = z.strictObject({
 });
 const originalRecord = z.strictObject({
   version: z.literal(1), origin: z.literal("CREATE_FROM_SCRATCH"), id: originalDesignId,
-  owner: ownerId, updatedAt: z.int().positive(), draft: originalDraft,
+  owner: ownerId, updatedAt: z.int().positive(), createdAt: z.int().positive().optional(), savedAt: z.int().positive().optional(), draft: originalDraft,
 }).refine(({ id, owner, draft }) => (!draft.previews || draft.previews.revisions.every(({ designId }) => designId === id)) &&
   (!draft.refinement || draft.refinement.parentId === draft.previews?.selectedId) &&
   (!draft.shapeSession || draft.shapeSession.attempts.every(({ designId }) => designId === id) &&
@@ -69,14 +69,18 @@ export function readOriginalDesign(storage: Storage, owner: string, id: string, 
   let data: unknown;
   try { data = JSON.parse(raw); } catch { return; }
   const result = originalRecord.safeParse(data).data;
-  if (result?.owner !== owner || result.id !== id || result.updatedAt > now || now - result.updatedAt >= studioDraftLifetime) return;
+  if (result?.owner !== owner || result.id !== id || result.updatedAt > now ||
+      (result.savedAt === undefined && now - result.updatedAt >= studioDraftLifetime)) return;
   return { ...result, draft: recoverPrivateContent(result.draft) };
 }
 
-export function saveOriginalDesign(storage: Storage, owner: string, id: string, draft: OriginalDesignDraft, now = Date.now()) {
-  const record = originalRecord.parse({ version: 1, origin: "CREATE_FROM_SCRATCH", id, owner, updatedAt: now, draft: recoverPrivateContent(draft) });
+export function saveOriginalDesign(storage: Storage, owner: string, id: string, draft: OriginalDesignDraft, now = Date.now(), explicitlySaved = false) {
+  const previous = readOriginalDesign(storage, owner, id, now);
+  const record = originalRecord.parse({ version: 1, origin: "CREATE_FROM_SCRATCH", id, owner, updatedAt: now,
+    createdAt: previous?.createdAt ?? previous?.updatedAt ?? now, savedAt: explicitlySaved ? now : previous?.savedAt,
+    draft: recoverPrivateContent(draft) });
   const key = prefix(owner) + id;
-  if (hasOriginalDesignWork(draft)) storage.setItem(key, JSON.stringify(record));
+  if (record.savedAt || hasOriginalDesignWork(draft)) storage.setItem(key, JSON.stringify(record));
   else storage.removeItem(key);
 }
 
@@ -87,7 +91,7 @@ export function listOriginalDesigns(storage: Storage, owner: string) {
     const key = storage.key(index);
     if (!key?.startsWith(ownerPrefix)) continue;
     const record = readOriginalDesign(storage, owner, key.slice(ownerPrefix.length));
-    if (record && hasOriginalDesignWork(record.draft)) result.push(record);
+    if (record && (record.savedAt || hasOriginalDesignWork(record.draft))) result.push(record);
   }
   return result.sort((a, b) => b.updatedAt - a.updatedAt);
 }

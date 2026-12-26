@@ -5,7 +5,7 @@ import { readPreviousStudioDraft, readStudioDraft, savedPresetScope, studioDraft
 import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import type { StudioOwner } from "./use-studio-owner";
 
-type Recovery = { state: "reading" | "ready" | "unavailable"; record?: StudioDraftRecord; previous?: boolean; unusable?: boolean };
+type Recovery = { state: "reading" | "ready" | "unavailable"; record?: StudioDraftRecord; previous?: string; unusable?: boolean };
 
 export function useStudioRecovery({ owner, workspace, dirty, writing, handoff, savedDesign }: {
   owner: StudioOwner | null; workspace: StudioDraftWorkspace; dirty: boolean; writing: boolean; handoff?: string; savedDesign?: string;
@@ -37,7 +37,7 @@ export function useStudioRecovery({ owner, workspace, dirty, writing, handoff, s
         const result = scope ? readStudioDraft(window.localStorage, scope) : { state: "unavailable" as const };
         const previous = result.state === "ready" && !("record" in result) && scope && !savedDesign
           ? readPreviousStudioDraft(window.localStorage, scope) : undefined;
-        setRecovery(previous ? { state: "ready", record: previous, previous: true }
+        setRecovery(previous ? { state: "ready", record: previous.record, previous: previous.design }
           : { ...result, unusable: raw !== null && result.state === "ready" && !("record" in result) });
         setHasLocal(Boolean("record" in result && result.record));
         setPreserved(undefined);
@@ -46,7 +46,7 @@ export function useStudioRecovery({ owner, workspace, dirty, writing, handoff, s
     return () => { cancelled = true; };
   }, [scope, savedDesign]);
 
-  const persist = useCallback((snapshot?: StudioDraftWorkspace, keepSavedRings = false) => {
+  const persist = useCallback((snapshot?: StudioDraftWorkspace, keepSavedRings = false, explicitlySaved = false) => {
     let success = false;
     try {
       if (scope) {
@@ -56,8 +56,8 @@ export function useStudioRecovery({ owner, workspace, dirty, writing, handoff, s
           return false;
         }
         const savedKey = snapshot && studioWorkspaceKey(snapshot);
-        if (savedKey && savedKey === observed.current.savedKey) return true;
-        success = writeStudioDraft(localStorage, scope, snapshot, Date.now(), keepSavedRings);
+        if (!explicitlySaved && savedKey && savedKey === observed.current.savedKey) return true;
+        success = writeStudioDraft(localStorage, scope, snapshot, Date.now(), keepSavedRings, explicitlySaved);
         if (success) {
           const raw = localStorage.getItem(storageKey);
           observed.current = { key: storageKey, raw, savedKey: raw === null ? undefined : savedKey };

@@ -4,7 +4,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { StudioKeepsakeReviewState, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import { PriceAmount } from "@/components/ui/price-amount";
 import { FolioPaper } from "@/components/ui/folio";
-import { useContext } from "react";
+import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { StudioTheme } from "@/lib/ui/studio-theme";
 import type { PublicRingStudioStep, StudioRingProgress } from "@/components/collection/public-ring-estimate";
 import { cn } from "@/lib/utils";
@@ -160,8 +160,8 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
             disabled={busy || navigationDisabled} onClick={onRepair}>{repairLabel ?? "Continue editing"}</StudioActionButton>}
           {onSaveBrief && <StudioActionButton intent={onRepair ? "secondary" : "primary"} disabled={busy || saveBriefDisabled || navigationDisabled} onClick={onSaveBrief}>Save draft</StudioActionButton>}
         </> : <>
-          {review && onAdd && (canPurchase || addingToBag) && <StudioActionButton disabled={busy} pending={addingToBag} pendingLabel="Adding to bag…" onClick={onAdd}>Add to bag</StudioActionButton>}
-          <StudioActionButton intent={review && onAdd || secondaryReview && !review ? "secondary" : "primary"}
+          {review && onAdd && (canPurchase || addingToBag) && <StudioActionButton intent="secondary" disabled={busy} pending={addingToBag} pendingLabel="Adding to bag…" onClick={onAdd}>Add to bag</StudioActionButton>}
+          <StudioActionButton intent={secondaryReview && !review ? "secondary" : "primary"}
             disabled={busy || (review ? !canPurchase : navigationDisabled)} pending={busy && review && !addingToBag}
             pendingLabel={edit ? "Saving changes…" : "Checking availability…"}
             aria-describedby={error && error !== customQuote && !checkCart ? "studio-action-reason" : undefined}
@@ -173,10 +173,48 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   </section>;
 }
 
-export function StudioQuoteActions({ onSave, disabled }: { onSave?: () => void; disabled?: boolean }) {
+type QuoteOutcome = { status: "submitted" | "validation" | "recoverable" | "unknown"; message: string };
+type StudioQuoteRequest =
+  | { available: false; reason: string }
+  | { available: true; ready: false; reason: string }
+  | { available: true; ready: true; resolveEdits: (continueRequest: () => void) => void; submit: () => Promise<QuoteOutcome> };
+
+const unavailableQuote = { available: false, reason: "Online quotation requests are unavailable. You can save this design on this device." } as const;
+
+export function StudioQuoteActions({ onSave, disabled, request = unavailableQuote }: {
+  onSave?: () => void; disabled?: boolean; request?: StudioQuoteRequest;
+}) {
+  const reasonId = useId();
+  const [pending, setPending] = useState(false);
+  const [outcome, setOutcome] = useState<QuoteOutcome>();
+  const state = useRef({ request, disabled });
+  const submitting = useRef(false);
+  useLayoutEffect(() => { state.current = { request, disabled }; }, [request, disabled]);
+  const locked = outcome?.status === "submitted" || outcome?.status === "unknown";
+  async function submit() {
+    const current = state.current;
+    if (submitting.current || current.disabled || !current.request.available || !current.request.ready || locked) return;
+    submitting.current = true;
+    setPending(true);
+    setOutcome(undefined);
+    try {
+      setOutcome(await current.request.submit());
+    } catch {
+      setOutcome({ status: "unknown", message: "We couldn’t confirm whether your request was received. Check its status before submitting again." });
+    } finally {
+      submitting.current = false;
+      setPending(false);
+    }
+  }
   return <>
-    <StudioActionButton disabled>Request a quote</StudioActionButton>
-    {onSave && <StudioActionButton intent="secondary" disabled={disabled} onClick={onSave}>Save design</StudioActionButton>}
+    {(!request.available || !request.ready) && <p id={reasonId} className="basis-full text-sm text-customer-muted">{request.reason}</p>}
+    {outcome && <p className="basis-full text-sm" role={outcome.status === "submitted" ? "status" : "alert"}>{outcome.message}</p>}
+    {onSave && <StudioActionButton intent="secondary" disabled={disabled || pending} onClick={onSave}>Save design</StudioActionButton>}
+    <StudioActionButton disabled={disabled || pending || locked || !request.available || !request.ready}
+      aria-describedby={!request.available || !request.ready ? reasonId : undefined}
+      pending={pending} pendingLabel="Sending request…" onClick={() => {
+        if (request.available && request.ready) request.resolveEdits(() => void submit());
+      }}>Request a quote</StudioActionButton>
   </>;
 }
 

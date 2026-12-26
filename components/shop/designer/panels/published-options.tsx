@@ -47,7 +47,7 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
       action: value === id && id !== "none" ? engraving : undefined,
     }));
   if (textEngraving) options.push({
-    service: "TEXT", selected: Boolean(textEngraving.value), description: "Text and font for atelier review · Quotation required",
+    service: "TEXT", selected: Boolean(textEngraving.value), description: "Save your text and font on this device. Online checkout for this preset does not yet support text engraving.",
     action: textEngraving.value ? { label: "Edit", run: editText } : undefined,
   });
   return <div className="space-y-3">

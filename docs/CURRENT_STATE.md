@@ -2,7 +2,7 @@
 
 ## MF01 · Studio pending edits and My Designs
 
-Original and Preset share pending-edit resolution for guarded Studio actions. My Designs at `/account/designs` opens and manages exact account-scoped device drafts. Review keeps eligible catalog checkout distinct from unavailable Custom quotation. See the [completion audit](mf01/CUSTOMER_WEB_COMPLETION_AUDIT.md) for the recovery rules, owner checks and production dependencies.
+Original and Preset share pending-edit resolution for guarded Studio actions. My Designs at `/account/designs` opens account-scoped device drafts, and explicitly saved designs outlive crash recovery. Eligible Presets use Checkout as the primary action. Custom quotation availability and live deposit amounts depend on the server contracts. See the [customer journey handoff](mf01/CUSTOMER_JOURNEY_COMPLETION.md) for the exact routing, recovery and owner checks.
 
 ## Studio · B + A architectural reference
 

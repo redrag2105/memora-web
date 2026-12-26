@@ -76,7 +76,7 @@ function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendi
   function save() {
     if (apply() === "rejected") return;
     atelier.close();
-    if (studio) toast.success(entry.textForReview ? "Text engraving saved for review"
+    if (studio) toast.success(entry.textForReview ? "Text saved in this design"
       : preferenceOnly ? "Service preference saved" : "Engraving preview saved");
   }
 
@@ -108,7 +108,7 @@ function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendi
       </div> : <h3 className={styles.serviceTitle}>{serviceNames[service]}</h3>}
       {service === "FINGERPRINT" && <p className={styles.note}>MEMORA captures your fingerprint in-store after the first deposit.</p>}
       {studio && !demo && <p className={styles.note}>{entry.textForReview
-        ? "Save your text and font for atelier review. Placement is confirmed separately."
+        ? "Save your text and font in this design. Ask your jeweler about available placements."
         : "Preview uses the published engraving area. MEMORA confirms the final placement."}</p>}
       {kind && styleOptions && sample.code && (studio
         ? <EngravingPlacementChoices label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"} value={sample.code}

@@ -73,8 +73,7 @@ export default async function DesignProductPage({
     savedDesign={savedDesign} startFresh={startFresh} photos={photos}
     presetHandoff={{ scope, initialChapter, openShapeDialogue: intent === "customize", issues, carried: !issues.length &&
       (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />;
-  if (savedDesign && !startFresh) return <CustomDesignAccess destination={`${destination}&design=${savedDesign}`} returnHref="/account/designs">{studio}</CustomDesignAccess>;
-  return intent === "customize"
-    ? <CustomDesignAccess key={destination} destination={destination} returnHref={chapter ? back : undefined}>{studio}</CustomDesignAccess>
-    : studio;
+  const studioDestination = savedDesign ? `${destination}&design=${savedDesign}${startFresh ? "&fresh=1" : ""}` : destination;
+  return <CustomDesignAccess key={studioDestination} destination={studioDestination}
+    returnHref={savedDesign && !startFresh ? "/account/designs" : chapter ? back : undefined}>{studio}</CustomDesignAccess>;
 }

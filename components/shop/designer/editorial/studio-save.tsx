@@ -16,8 +16,9 @@ const saveClass = "min-w-11 gap-1.5 px-2.5 shadow-none";
 
 export type StudioDraftState = "unsaved" | "saving" | "saved" | "failed";
 
-export function acknowledgeStudioDraft(toastId: string) {
-  customerToast.success("Draft saved on this device.", { id: toastId });
+export function acknowledgeStudioDraft(toastId: string, onViewDesigns?: () => void) {
+  customerToast.success("Design saved on this device.", { id: toastId,
+    action: onViewDesigns && { label: "View My Designs", onClick: onViewDesigns } });
 }
 
 export function StudioMutationNotice({ text, checkCart, needsGuestSync, reviewCartHref }: {

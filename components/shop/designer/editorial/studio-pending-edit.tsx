@@ -30,10 +30,8 @@ export function useStudioPendingEdit() {
   const accepted = useRef(false);
   const resolving = useRef(false);
 
-  const register = useCallback((next?: PendingSurfaceEdit, source = "workspace") => {
-    if (next) edits.current.set(source, next);
-    else edits.current.delete(source);
-    const edit = Array.from(edits.current.values()).at(-1);
+  const reflectPending = useCallback(() => {
+    const edit = edits.current.values().next().value;
     editRef.current = edit;
     setStatus((previous) => {
       if (!edit) return undefined;
@@ -43,6 +41,12 @@ export function useStudioPendingEdit() {
         previous.applyLabel === applyLabel ? previous : { kind, canApply, reason, applyLabel };
     });
   }, []);
+
+  const register = useCallback((next?: PendingSurfaceEdit, source = "workspace") => {
+    if (next) edits.current.set(source, next);
+    else edits.current.delete(source);
+    reflectPending();
+  }, [reflectPending]);
 
   function request(proceed: () => void, next = "continuing") {
     if (intent.current) return;
@@ -56,12 +60,19 @@ export function useStudioPendingEdit() {
   function resolve(apply: boolean) {
     if (!intent.current || resolving.current || accepted.current) return;
     resolving.current = true;
-    const edit = editRef.current;
+    const entry = edits.current.entries().next().value;
     try {
-      if (apply) {
-        const outcome = edit?.apply?.();
-        if (!outcome || outcome === "rejected") { setRejected(true); return; }
-      } else edit?.discard();
+      if (entry) {
+        const [source, edit] = entry;
+        if (apply) {
+          const outcome = edit.apply?.();
+          if (!outcome || outcome === "rejected") { setRejected(true); return; }
+        } else edit.discard();
+        if (edits.current.get(source) === edit) edits.current.delete(source);
+        reflectPending();
+      }
+      setRejected(false);
+      if (edits.current.size) return;
       accepted.current = true;
       setDestination(undefined);
     } catch {
@@ -87,14 +98,14 @@ export function useStudioPendingEdit() {
       else if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true });
     }}
     actions={<>
-      {status?.canApply && <Button type="button" variant="customer-primary" size="customer" onClick={() => resolve(true)}>
-        {status.applyLabel ?? "Apply changes"}
-      </Button>}
+      <Button type="button" variant="customer-primary" size="customer" disabled={!status?.canApply} onClick={() => resolve(true)}>
+        {status?.applyLabel ?? "Apply changes"}
+      </Button>
       <div className="flex flex-wrap justify-center gap-x-2">
         <Button ref={keepEditing} type="button" variant={status?.canApply ? "customer-secondary" : "customer-primary"}
           size="customer" onClick={() => setDestination(undefined)}>Keep editing</Button>
         <Button type="button" variant="customer-danger-link" size="customer" onClick={() => resolve(false)}>
-          {status?.canApply ? "Discard changes" : "Discard changes and continue"}
+          Discard changes
         </Button>
       </div>
     </>}>

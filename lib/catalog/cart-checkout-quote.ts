@@ -31,17 +31,6 @@ export function checkoutRingAmount(ring: CartCheckoutQuote["rings"][number]) {
   return ring.lines.reduce((total, { amount }) => total + amount, 0);
 }
 
-// Current Ordering P1 uses the merchandise portion of the issued quote.
-export function estimateFirstDeposit({ finalTotal, deliveryAmount = 0 }: Pick<CartCheckoutQuote, "finalTotal"> & { deliveryAmount?: number }) {
-  return Math.round((finalTotal - deliveryAmount) * 0.3);
-}
-
-export function checkoutDepositEstimate(quote: CartCheckoutQuote | undefined) {
-  if (!quote?.autoFinalQuoteEligible) return;
-  const amount = estimateFirstDeposit(quote);
-  return { amount, remaining: quote.finalTotal - amount };
-}
-
 type Selection = { draftId: string; estimatedPrice: number; maintenancePlan?: string };
 
 export function readCartCheckoutQuote(input: unknown, selected: Selection[], allNone: boolean,

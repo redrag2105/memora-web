@@ -19,7 +19,6 @@ import type { AccountCartAddSelection } from "@/lib/catalog/account-cart";
 import type { GemstonePreview } from "@/lib/catalog/gemstone-preview";
 import { StoneSwatch } from "./gemstone-swatch";
 import { DigitalMemoryBenefit } from "./digital-memory-benefit";
-import { estimateFirstDeposit } from "@/lib/catalog/cart-checkout-quote";
 import { distinctGemstoneChoices, type GemstoneChoice } from "@/lib/catalog/gemstone-selection";
 import { publicRingTemplateIdSchema, type PublicCatalogMaterial, type PublicRingPackage } from "@/lib/catalog/public-catalog";
 import { presetMetalPreviewColor } from "@/lib/catalog/ring-model-options";
@@ -364,8 +363,6 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   }
   const visiblePrice = confirmed?.estimatedTotal ?? lastQuote?.total;
   const depositEligible = sizeValid && pack === "NONE";
-  const deposit = confirmed && depositEligible && lunarTicket !== "preview"
-    ? estimateFirstDeposit({ finalTotal: confirmed.estimatedTotal }) : undefined;
   const lunarPrice = lunarPreviewPrice(lunarTicket, visiblePrice);
   const demoEstimate = demo ? signatureDemoEstimate(demoState).total : undefined;
   const demoLunarPrice = lunarPreviewPrice(lunarTicket, demoEstimate);
@@ -708,8 +705,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
           {lunarTicket === "preview" ? <LunarPreviewFigures price={lunarPrice} showDeposit={Boolean(confirmed && depositEligible)}
             caption={updatingEstimate ? (visiblePrice === undefined ? "Updating Lunar estimate…" : "Lunar preview · Updating previous estimate…")
               : !confirmed || !pack ? `Lunar preview · ${priceCaption}` : undefined}
-            referenceSize={!sizeValid && quoteSize ? quoteSize : undefined} /> : <div className={styles.purchaseFigures}
-            data-deposit-eligible={depositEligible || undefined}>
+            referenceSize={!sizeValid && quoteSize ? quoteSize : undefined} /> : <div className={styles.purchaseFigures}>
             <div className={styles.price}>
               <span>{updatingEstimate && <LoaderCircle size={13} className="motion-safe:animate-spin shrink-0" aria-hidden />}
                 {updatingEstimate ? (visiblePrice === undefined ? "Updating estimate…" : "Updating previous estimate…") : priceCaption}</span>
@@ -717,9 +713,6 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                 <PriceAmount amount={visiblePrice ?? null} fallback="—" variant="display" compactCurrency={Boolean(lunarTicket)} className={styles.ticketAmount} />
               </strong>
             </div>
-            {deposit !== undefined && <div className={styles.deposit}>
-              <span>Estimated first deposit</span><strong><PriceAmount amount={deposit} variant="deposit" /></strong>
-            </div>}
           </div>}
           {purchaseSelection && <p className={styles.purchaseSelection}>{purchaseSelection}</p>}
           </>}

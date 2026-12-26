@@ -22,7 +22,7 @@ function pendingHandoffs(storage: HandoffStorage, now: number): PendingHandoff[]
 
 export function storePresetStudioSignIn(storage: HandoffStorage, destination: string, reference: string, now = Date.now()) {
   const studio = presetStudioPath.test(destination.split("?", 1)[0]);
-  const canonical = studio ? safePresetStudioDestination(destination) : safePresetProductDestination(destination);
+  const canonical = studio ? safePresetStudioDestination(destination, { saved: true }) : safePresetProductDestination(destination);
   if (!canonical) return;
   if (canonical.length <= presetStudioSignInLimit) return canonical;
   const path = canonical.split("?", 1)[0];
@@ -40,7 +40,7 @@ export function readPresetStudioSignIn(storage: HandoffStorage, templateId: stri
   try {
     const record = pendingHandoffs(storage, now).find((handoff) => handoff.reference === reference);
     if (!record) return;
-    const canonical = productPath ? safePresetProductDestination(record.canonical) : safePresetStudioDestination(record.canonical);
+    const canonical = productPath ? safePresetProductDestination(record.canonical) : safePresetStudioDestination(record.canonical, { saved: true });
     const path = canonical?.split("?", 1)[0] ?? "";
     if (productPath ? path === productPath : presetStudioPath.exec(path)?.[1].toLowerCase() === templateId.toLowerCase()) return canonical;
   } catch { return; }

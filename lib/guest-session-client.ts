@@ -29,7 +29,7 @@ async function setGuestSession(restart: boolean, signal?: AbortSignal) {
     return navigator.locks.request("memora-guest-session", { signal }, request);
   }
   const result = localQueue.then(request);
-  localQueue = result.catch(() => undefined);
+  localQueue = result.then(() => undefined, () => undefined);
   return result;
 }
 

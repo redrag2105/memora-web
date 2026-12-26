@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
+import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
 import { OperationalDialog, StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { useStudioOwner, verifyStudioAccount } from "@/components/shop/designer/use-studio-owner";
@@ -9,10 +11,11 @@ import { accountSignInHref } from "@/lib/account-destination";
 import { deleteOriginalDesign, listOriginalDesigns, originalDesignDisplayTitle } from "@/lib/catalog/original-design-draft";
 import { originalMaterialLabel, selectedOriginalEngravings } from "@/lib/catalog/original-shape-session";
 import { publicRingPackageNames } from "@/lib/catalog/public-catalog";
+import { describeCartDesign, type DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
+import { publishedRingRenderPath } from "@/lib/catalog/order-ring-thumbnail";
 import { deleteSavedPresetDesign, initialRingId, listSavedPresetDesigns } from "@/lib/catalog/studio-draft";
 import { MyDesignsSkeleton } from "./my-designs-loading";
 
-const filters = ["All designs", "Drafts", "Quotation requests", "Quoted"] as const;
 const date = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 const href = "/account/designs";
 
@@ -21,18 +24,22 @@ type Draft = {
   title: string;
   origin: "Original" | "Preset";
   updatedAt: number;
+  saved: boolean;
+  preview?: DesignPreviewDescriptor;
+  image?: string;
   href: string;
   details: { label: string; value: string }[];
   remove: () => boolean;
 };
 
 function readDesigns(storage: Storage, owner: string): Draft[] {
-  const original = listOriginalDesigns(storage, owner).map(({ id, draft, updatedAt }): Draft => {
+  const original = listOriginalDesigns(storage, owner).map(({ id, draft, updatedAt, savedAt }): Draft => {
     const session = draft.shapeSession;
     const configuration = session?.selectedId ? session.configurations[session.selectedId] : undefined;
     const services = configuration && selectedOriginalEngravings(configuration);
     return {
       id: `original:${id}`, title: originalDesignDisplayTitle(draft), origin: "Original", updatedAt, href: `/design/new/${id}`,
+      saved: Boolean(savedAt), image: "/showcase/atelier/original-sketch.webp",
       details: [
         { label: "Shape", value: session?.selectedId ? "Selected" : "In progress" },
         { label: "Material", value: (configuration && originalMaterialLabel(configuration)) || draft.material || "Open decision" },
@@ -46,20 +53,25 @@ function readDesigns(storage: Storage, owner: string): Draft[] {
     };
   });
   const preset = listSavedPresetDesigns(storage, owner).map(({ design, scope, record }): Draft => {
-    const { updatedAt, workspace } = record;
+    const { updatedAt, workspace, savedAt } = record;
     const reference = workspace.rings.find(({ id }) => id === initialRingId);
+    const active = workspace.rings.find(({ id }) => id === workspace.active) ?? reference;
     const query = new URLSearchParams({ preset: "1", design, ...(reference?.chapter && { collection: reference.chapter }) });
     return {
       id: `preset:${scope.templateId}:${design}`, title: workspace.title ?? "Preset ring design", origin: "Preset", updatedAt,
       href: `/design/${scope.templateId}?${query}`,
+      saved: Boolean(savedAt),
+      image: publishedRingRenderPath(active?.templateCode),
+      preview: active?.templateId && active.configuration ? describeCartDesign({ templateId: active.templateId }, active.configuration.variantId,
+        active.configuration.stones.map(({ optionId, ...stone }) => ({ ...stone, gemstoneOptionId: optionId }))) : undefined,
       details: workspace.rings.flatMap((ring, index) => {
         const label = workspace.rings.length > 1 ? `Ring ${index + 1} · ` : "";
-        if (ring.kind === "cart") return [{ label: label + "Shopping bag", value: "Bag reference saved" }];
+        if (!ring.configuration) return [{ label: label + "Shopping bag", value: "Bag reference saved" }];
         const { size, package: engraving, stones, includeMemory, textEngraving } = ring.configuration;
         return [
           { label: label + "Ring size", value: size || "Open decision" },
           { label: label + "Gemstones", value: stones.length ? `${stones.length} selected` : "None selected" },
-          { label: label + "Personalization", value: [engraving && publicRingPackageNames[engraving], textEngraving && "Text for review", includeMemory && "Digital Memory preview"]
+          { label: label + "Personalization", value: [engraving && (engraving !== "NONE" || !textEngraving) && publicRingPackageNames[engraving], textEngraving && "Text engraving", includeMemory && "Digital Memory preview"]
             .filter(Boolean).join(" · ") || "Open decision" },
         ];
       }),
@@ -71,7 +83,6 @@ function readDesigns(storage: Storage, owner: string): Draft[] {
 
 export function MyDesigns() {
   const { owner, checking, failed, retry } = useStudioOwner(true);
-  const [filter, setFilter] = useState<typeof filters[number]>("All designs");
   const [view, setView] = useState<string>();
   const [deleting, setDeleting] = useState<Draft>();
   const [data, setData] = useState<{ owner: string; drafts: Draft[] | null }>();
@@ -113,31 +124,32 @@ export function MyDesigns() {
   const drafts = data.drafts;
   const selected = drafts.find(({ id }) => id === view);
   const removal = deleting && drafts.find(({ id, updatedAt }) => id === deleting.id && updatedAt === deleting.updatedAt);
-  const quotations = filter === "Quotation requests" || filter === "Quoted";
   return <>
     <p className="mb-5 max-w-xl text-customer-muted">Drafts are saved on this device for your account.</p>
-    <div role="group" aria-label="Filter designs" className="flex flex-wrap gap-2 border-b border-customer-border pb-4">
-      {filters.map((label) => <Button key={label} type="button" size="customer"
-        variant={filter === label ? "customer-primary" : "customer-secondary"} aria-pressed={filter === label}
-        onClick={() => setFilter(label)}>{label}</Button>)}
+    <div className="flex items-center justify-between gap-3 border-b border-customer-border pb-4">
+      <h2 className="font-serif text-xl">Drafts</h2>
+      <Button asChild variant="customer-secondary" size="customer"><StorefrontLink href="/design">Start a design</StorefrontLink></Button>
     </div>
-    {quotations ? <p role="status" className="py-8 text-customer-muted">Online design quotations are currently unavailable.</p>
-      : !drafts.length ? <p className="py-8 text-customer-muted">You don’t have any drafts saved on this device yet.</p>
+    {!drafts.length ? <p className="py-8 text-customer-muted">You don’t have any drafts on this device yet.</p>
         : <ul className="divide-y divide-customer-border">{drafts.map((draft) => <li key={draft.id}
           className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-5">
-          <div className="min-w-0">
-            <h2 className="font-serif text-2xl wrap-anywhere">{draft.title}</h2>
-            <p className="mt-1 text-sm text-customer-muted">{draft.origin} draft ·{" "}
-              <time dateTime={new Date(draft.updatedAt).toISOString()}>{date.format(draft.updatedAt)}</time>
-            </p>
+          <div className="flex min-w-0 items-center gap-4">
+            {draft.origin === "Original" && draft.image
+              ? <Image src={draft.image} alt="" width={112} height={112} className="aspect-square w-20 shrink-0 rounded-md object-cover sm:w-28" />
+              : <ConfiguredDesignThumbnail design={draft.preview} fallbackImage={draft.image} className="w-20 rounded-md sm:w-28" />}
+            <div className="min-w-0">
+              <h3 className="font-serif text-2xl wrap-anywhere">{draft.title}</h3>
+              <p className="mt-1 text-sm text-customer-muted">{draft.origin} · {draft.saved ? "Saved draft" : "Recovery draft"} ·{" "}
+                <time dateTime={new Date(draft.updatedAt).toISOString()}>{date.format(draft.updatedAt)}</time>
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button asChild variant="customer-primary" size="customer"><StorefrontLink href={draft.href}>Continue editing</StorefrontLink></Button>
+            <Button asChild variant="customer-primary" size="customer"><StorefrontLink href={draft.href}>Continue designing</StorefrontLink></Button>
             <Button type="button" variant="customer-secondary" size="customer" onClick={() => setView(draft.id)}>View design</Button>
             <Button type="button" variant="customer-danger-link" size="customer" onClick={() => setDeleting(draft)}>Delete draft</Button>
           </div>
         </li>)}</ul>}
-    <Button asChild variant="customer-secondary" size="customer" className="mt-5"><StorefrontLink href="/design">Go to Studio</StorefrontLink></Button>
     <OperationalDialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setView(undefined); }}
       title={selected?.title ?? "Saved design"} description="Read-only summary of the draft saved on this device."
       actions={selected && <Button asChild variant="customer-primary" size="customer"><StorefrontLink href={selected.href}>Continue editing</StorefrontLink></Button>}>
