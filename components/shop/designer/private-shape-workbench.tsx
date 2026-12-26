@@ -1,6 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { StudioQuoteActions } from "./editorial/studio-review";
+import type { ConfigurationCommit, PendingSurfaceEdit } from "./editorial/studio-pending-edit";
 import Image from "next/image";
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ray, Vector3 } from "three";
@@ -25,9 +27,8 @@ import type { FittedPhotoMode } from "@/components/collection/product/on-hand-st
 import { useStudioPanelScroll } from "./editorial/use-studio-panel-scroll";
 import { useStudioContentReveal } from "./editorial/use-studio-content-reveal";
 import { memoraSizeMeasurements, memoraSizeOptions } from "@/lib/catalog/memora-size-measurements";
-import { publicCatalogMaterialNames } from "@/lib/catalog/public-catalog";
 import { untitledOriginalDesign } from "@/lib/catalog/original-design-draft";
-import { activeOriginalEngravingPlacements, chooseOriginalEngravings, originalEngravingText, originalMaterialAppearance, originalStudioSteps, selectedOriginalEngravings, shapeGeometry, type OriginalConfigurationStep, type OriginalStudioStep, type ShapeArtifact, type ShapeAttempt, type ShapeConfiguration, type ShapeConfigurationEdit } from "@/lib/catalog/original-shape-session";
+import { activeOriginalEngravingPlacements, chooseOriginalEngravings, originalEngravingText, originalMaterialAppearance, originalMaterialLabel as materialName, originalStudioSteps, selectedOriginalEngravings, shapeGeometry, type OriginalConfigurationStep, type OriginalStudioStep, type ShapeArtifact, type ShapeAttempt, type ShapeConfiguration, type ShapeConfigurationEdit } from "@/lib/catalog/original-shape-session";
 import { originalPersonalization, signatureSides } from "@/lib/catalog/original-personalization";
 import { demoFonts } from "@/lib/catalog/signature-demo";
 import { localWaveformArtwork } from "@/lib/soundwave-audio";
@@ -62,21 +63,15 @@ const OnHandStage = dynamic(() => import("@/components/collection/product/on-han
 const keyboardOrbit = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" } as const;
 const bodyNodes = [fixtureBodyName];
 const metals = {
-  yellow: { name: "Yellow gold", color: "#d9ae5e" },
-  rose: { name: "Rose gold", color: "#e0a18c" },
-  white: { name: "White gold", color: "#e3dfd7" },
+  yellow: "#d9ae5e",
+  rose: "#e0a18c",
+  white: "#e3dfd7",
 } as const;
 const noEngravingAreas: readonly SurfaceEngraving["side"][] = [];
 const outerEngravingArea = ["outer"] as const satisfies readonly SurfaceEngraving["side"][];
 const allEngravingAreas = ["outer", "inner", "side"] as const satisfies readonly SurfaceEngraving["side"][];
 type Step = OriginalConfigurationStep;
 export type OriginalPlacementProgress = { revisionId: string; unresolved: number; placementError: boolean; unresolvedMarks?: number };
-function materialName(configuration: ShapeConfiguration) {
-  if (configuration.catalogMaterial) return publicCatalogMaterialNames[configuration.catalogMaterial.materialCode];
-  if (configuration.materialSample) return artisanCapabilities.materials.find(({ id }) => id === configuration.materialSample)?.name;
-  return configuration.metal && metals[configuration.metal].name;
-}
-
 function summarizeStones(placements: readonly CustomPlacement[], validated: readonly CustomPlacement[]) {
   const rendered = new Set(validated.map(({ id }) => id));
   const groups = new Map<string, { label: string; quantity: number; needsReview: number }>();
@@ -177,8 +172,6 @@ type StoneEditor = {
   setting: CustomPlacement["setting"];
   targetId?: string;
 };
-export type ConfigurationCommit = "committed" | "unchanged" | "rejected";
-export type PendingSurfaceEdit = { kind: "engraving" | "gemstone" | "size"; apply?: () => ConfigurationCommit; discard: () => void; reason?: string };
 
 export function AtelierArtifactImage({ artifact, label }: { artifact: ShapeArtifact; label: string }) {
   if (artifact.kind !== "reference-image" && artifact.kind !== "concept-image") return null;
@@ -277,7 +270,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const stepIndex = originalStudioSteps.findIndex(({ id }) => id === currentStep);
   const previousStep = originalStudioSteps[stepIndex - 1];
   const materialColor = artisanMaterialLook(previewAppearance ?? configuration.catalogMaterial?.materialCode ?? configuration.materialSample)?.[1];
-  const metalColor = materialColor ?? metals[metal ?? "white"].color;
+  const metalColor = materialColor ?? metals[metal ?? "white"];
   const previewRoughness = artisanCapabilities.finishes.find(({ id }) => id === configuration.finishPreference)?.roughness ?? undefined;
   const gemstoneStep = mode === "configure" && step === "gemstone";
   const activePlacement = gemstoneStep && stoneEditor?.phase === "place";
@@ -889,9 +882,13 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     } else if (hasSignatureEdit) {
       onPendingEdit({
         kind: "engraving",
+        applyLabel: canApplySignaturePreference ? "Save service preference" : undefined,
         apply: canApplySignaturePlacement ? applySignaturePosition
           : canApplySignaturePreference ? saveSignaturePreference : undefined,
-        reason: audioBusy ? "Your audio is still being processed."
+        reason: canApplySignaturePlacement || canApplySignaturePreference ? undefined
+          : audioBusy ? "Your audio is still being processed."
+          : protectedMark ? "This engraving is protected and cannot be changed here."
+          : signatureSurfaceStatus === "unsupported" ? "This shape does not support the selected engraving placement."
           : repositioningCamera ? "Resume placement after adjusting the viewing angle."
           : signatureSurfaceStatus === "model" || signatureSurfaceStatus === "analyzing" ? "Wait for the ring and engraving areas to load."
           : candidatePlan?.status === "blocked" ? signatureMessages[candidatePlan.reason]
@@ -1365,7 +1362,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
           onClick={() => { if (!activeSignature && hasSignatureEdit) guardSurfaceChange(exitSignature); else exitSignature(); }}>
           {activeSignature ? editedMark ? "Cancel move" : "Cancel placement" : hasSignatureEdit ? "Cancel edits" : "Close editor"}
         </Button>
-        {preferenceOnly ? <Button type="button" size="customer" variant="sculptural-studio" disabled={!canApplySignaturePreference} onClick={saveSignaturePreference}>Save capture preference</Button>
+        {preferenceOnly ? <Button type="button" size="customer" variant="sculptural-studio" disabled={!canApplySignaturePreference} onClick={saveSignaturePreference}>Save service preference</Button>
           : signature && !protectedMark && signatureSurfaceStatus === "ready" && <Button type="button" size="customer" variant="sculptural-studio"
           disabled={activeSignature ? !canApplySignaturePlacement : !placementSurface || !markTool || signatureBlocked}
           onClick={activeSignature ? applySignaturePosition : enterSignature}>{activeSignature
@@ -1386,22 +1383,24 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
               else enterPlacement(stoneEditor, parkedStone);
             }}>{stoneActionLabel}</Button>
         </div> : configuring && <div className={styles.stepFooter}>
-        <Button type="button" size="customer" variant="sculptural-utility" onClick={() => chooseStep(previousStep.id)}
-          aria-label={mode === "review" ? `Edit design, return to ${previousStep.label}` : undefined}>
-          <ArrowLeft size={16} aria-hidden />
-          {mode === "review" ? "Edit design" : previousStep.label}
-        </Button>
-        <Button type={sizing ? "submit" : "button"} form={sizing ? sizeFormId : undefined}
-          size="customer" variant="sculptural-studio"
-          disabled={activeSignature}
-          onClick={sizing ? undefined : (event) => {
-            // This button becomes a submit control as soon as Ring Size is shown.
-            event.preventDefault();
-            if (mode === "review") onSaveReview();
-            else chooseStep(originalStudioSteps[stepIndex + 1].id);
-          }}>
-          {mode === "review" ? "Save design draft" : nextLabels[currentStep]}
-        </Button>
+        {mode === "review" ? dossier?.eligibleForAssessment ? <StudioQuoteActions onSave={onSaveReview} />
+          : <>
+            <Button type="button" size="customer" variant="sculptural-utility" onClick={onSaveReview}>Save draft</Button>
+            <Button type="button" size="customer" variant="sculptural-studio" onClick={() =>
+              chooseStep(dossier?.missing[0] ?? previousStep.id)}>Continue editing</Button>
+          </> : <>
+          <Button type="button" size="customer" variant="sculptural-utility" onClick={() => chooseStep(previousStep.id)}>
+            <ArrowLeft size={16} aria-hidden />{previousStep.label}
+          </Button>
+          <Button type={sizing ? "submit" : "button"} form={sizing ? sizeFormId : undefined}
+            size="customer" variant="sculptural-studio" disabled={activeSignature}
+            onClick={sizing ? undefined : (event) => {
+              event.preventDefault();
+              chooseStep(originalStudioSteps[stepIndex + 1].id);
+            }}>
+            {nextLabels[currentStep]}
+          </Button>
+        </>}
       </div>}
       </footer>
     </SettingPanel>

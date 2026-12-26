@@ -91,3 +91,16 @@ export function listOriginalDesigns(storage: Storage, owner: string) {
   }
   return result.sort((a, b) => b.updatedAt - a.updatedAt);
 }
+
+export function deleteOriginalDesign(storage: Storage, owner: string, id: string, updatedAt: number) {
+  if (readOriginalDesign(storage, owner, id)?.updatedAt !== updatedAt) return false;
+  storage.removeItem(prefix(owner) + id);
+  return true;
+}
+
+export function originalDesignDisplayTitle(draft: OriginalDesignDraft) {
+  if (draft.title.trim()) return draft.title.trim();
+  const note = draft.creative?.draft.trim() || draft.creative?.messages.find(({ text }) => text.trim())?.text || draft.brief.prompt;
+  const excerpt = Array.from(note.trim().replace(/\s+/g, " "));
+  return excerpt.length > 64 ? `${excerpt.slice(0, 64).join("").trimEnd()}…` : excerpt.join("") || untitledOriginalDesign;
+}

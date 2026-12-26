@@ -16,6 +16,7 @@ import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { SignatureSampleArtwork } from "./published-engraving-slot";
 import { EngravingPlacementChoices, FingerprintPreferenceFields, SoundwaveEngravingFields, TextEngravingFields } from "./engraving-controls";
 import { EngravingSelect } from "./engraving-select";
+import type { ConfigurationCommit, PendingSurfaceEdit } from "@/components/shop/designer/editorial/studio-pending-edit";
 import type { SignatureAtelierController } from "./use-signature-atelier";
 import styles from "./signature-atelier.module.css";
 
@@ -27,9 +28,9 @@ function changedChoice(original: DemoChoice, draft: DemoChoice) {
   return original.service === "TEXT" && draft.service === "TEXT" && (original.font !== draft.font || original.text !== draft.text);
 }
 
-function SignatureEditor({ atelier, session, bodyId, studioBody }: {
+function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendingEdit, closeEditor }: {
   atelier: SignatureAtelierController; session: NonNullable<SignatureAtelierController["session"]>; bodyId: string;
-  studioBody?: Ref<HTMLDivElement>;
+  studio: boolean; studioBody?: Ref<HTMLDivElement>; onPendingEdit?: (edit?: PendingSurfaceEdit) => void; closeEditor: () => void;
 }) {
   const { entry, id } = session;
   const { choice: original, demo } = entry;
@@ -43,7 +44,6 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
   const reviewText = entry.textForReview && draft.service === "TEXT"
     ? inspectOriginalEngravingText(draft.text, draft.zone, draft.font) : undefined;
   const textState = reviewText?.state ?? (draft.service === "TEXT" ? validateDemoText(draft).state : undefined);
-  const studio = Boolean(studioBody);
   const textError = textState === "too-long" ? `Use ${demoTextLimit} characters or fewer.`
     : textState === "invalid-glyph" ? "Use Latin letters, numbers and simple punctuation."
       : textState === "lines" ? "Use one or two nonempty lines."
@@ -64,18 +64,38 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
     setStyle(code);
     if (draft.service === "FINGERPRINT" && Object.hasOwn(demoFrames, code)) setDraft({ ...draft, frame: code as typeof draft.frame });
   }
-  function save() {
-    if (!ready) return;
+  const preferenceOnly = draft.service === "FINGERPRINT" || draft.service === "SOUNDWAVE" && draft.method === "later";
+  function apply(): ConfigurationCommit {
+    if (!ready) return "rejected";
     entry.commit({ ...draft, prepared: true }, sample.code);
-    atelier.close();
-    if (studio) toast.success(entry.textForReview ? "Text engraving saved for review" : "Engraving preview saved");
+    onPendingEdit?.();
+    return "committed";
   }
+
+  function save() {
+    if (apply() === "rejected") return;
+    atelier.close();
+    if (studio) toast.success(entry.textForReview ? "Text engraving saved for review"
+      : preferenceOnly ? "Service preference saved" : "Engraving preview saved");
+  }
+
+  useLayoutEffect(() => {
+    if (!onPendingEdit || !atelier.active) return;
+    onPendingEdit(dirty ? { kind: "engraving", apply: ready ? apply : undefined,
+      applyLabel: entry.textForReview ? "Save engraving text" : preferenceOnly ? "Save service preference" : "Apply preview",
+      reason: ready ? undefined : conflict || textError || (audioBusy ? "Your audio preview is still being processed."
+        : needsAudio && !draft.recording ? "Prepare an audio preview or choose to provide audio after the first deposit."
+          : state === "loading" ? "Wait for the sample to load." : "The engraving sample is unavailable. Try again."),
+      discard: () => { setDraft(original); setStyle(undefined); setAudioBusy(false); },
+    } : undefined);
+  });
+  useLayoutEffect(() => () => onPendingEdit?.(), [onPendingEdit]);
   const styleOptions = draft.service !== "TEXT" ? sample.options?.map(({ code, name }) => ({
     value: code, name,
   })) : undefined;
 
   return <>
-    <div ref={studioBody} className={studioBody ? `${styles.body} ${interaction.scrollArea}` : styles.body} id={bodyId} data-lenis-prevent>
+    <div ref={studioBody} className={studio ? `${styles.body} ${interaction.scrollArea}` : styles.body} id={bodyId} data-lenis-prevent>
       {demo && demo.choices.length > 1 ? <div role="group" aria-label="Selected engraving services" className={styles.services}>
         {demo.choices.map(({ service: item }) => <button key={item} type="button" aria-pressed={item === service}
           onClick={() => {
@@ -126,7 +146,7 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
           </Button>
         </div>
       </div> : <>
-        <Button type="button" variant="customer-tertiary" size="customer" onClick={() => atelier.request({ type: "close" })}>Cancel</Button>
+        <Button type="button" variant="customer-tertiary" size="customer" onClick={closeEditor}>Cancel</Button>
         <Button type="button" variant="customer-primary" size="customer" disabled={!ready} onClick={save}>
           {entry.textForReview ? "Save engraving text" : studio ? "Apply preview" : "Keep preview"}
         </Button>
@@ -135,9 +155,10 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
   </>;
 }
 
-export function SignatureAtelier({ atelier, studioScroll }: {
+export function SignatureAtelier({ atelier, studioScroll, onPendingEdit, onRequestClose }: {
   atelier: SignatureAtelierController;
   studioScroll?: { scope?: string; ring: string; revision?: string };
+  onPendingEdit?: (edit?: PendingSurfaceEdit) => void; onRequestClose?: () => void;
 }) {
   const titleId = useId();
   const bodyId = useId();
@@ -197,12 +218,17 @@ export function SignatureAtelier({ atelier, studioScroll }: {
     };
   }, [heading, open, sessionId, studio]);
 
+  function closeEditor() {
+    if (onRequestClose) onRequestClose();
+    else atelier.request({ type: "close" });
+  }
+
   if (!atelier.session) return null;
   return <div className={styles.slot} data-exiting={atelier.leaving || undefined}>
     <section ref={dock} aria-labelledby={titleId} inert={!open} className={styles.drawer} data-state={open ? "open" : "closed"} data-studio-editor={studio || undefined}
       data-expanded={expanded || undefined} data-keyboard={keyboard || undefined}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); atelier.request({ type: "close" }); }
+        if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeEditor(); }
       }}>
       <header className={styles.header}>
         <button type="button" className={styles.mobileExpand} aria-controls={bodyId} aria-expanded={expanded}
@@ -228,11 +254,12 @@ export function SignatureAtelier({ atelier, studioScroll }: {
           {expanded ? <ChevronDown size={18} aria-hidden /> : <ChevronUp size={18} aria-hidden />}
         </button>
         <h2 ref={heading} tabIndex={-1} id={titleId}>The Signature Atelier</h2>
-        <button type="button" className={styles.close} aria-label="Close engraving editor" onClick={() => atelier.request({ type: "close" })}>
+        <button type="button" className={styles.close} aria-label="Close engraving editor" onClick={closeEditor}>
           <X size={18} strokeWidth={1.6} aria-hidden />
         </button>
       </header>
-      <SignatureEditor key={sessionId} atelier={atelier} session={atelier.session} bodyId={bodyId} studioBody={studio ? studioBody : undefined} />
+      <SignatureEditor key={sessionId} atelier={atelier} session={atelier.session} bodyId={bodyId} studio={studio}
+        onPendingEdit={onPendingEdit} closeEditor={closeEditor} studioBody={studio ? studioBody : undefined} />
     </section>
   </div>;
 }

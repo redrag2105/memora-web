@@ -5,7 +5,7 @@ import { PresetSizeWheel } from "./product/preset-size-wheel";
 import { PresetMaterialSwatch } from "./product/preset-material-swatch";
 import { AtelierMaterialChoices } from "@/components/shop/designer/artisan-options";
 import { OriginalRingSize } from "@/components/shop/designer/original-ring-size";
-import type { PendingSurfaceEdit } from "@/components/shop/designer/private-shape-workbench";
+import type { ConfigurationCommit, PendingSurfaceEdit } from "@/components/shop/designer/editorial/studio-pending-edit";
 import { artisanMaterialLook } from "@/lib/catalog/artisan-options";
 import { StoneSwatchArtwork, stoneLabel } from "./product/gemstone-swatch";
 import productStyles from "./product/preset-product.module.css";
@@ -15,7 +15,7 @@ import { isDigitalSignatureService } from "@/lib/catalog/mf01-configuration";
 import type { StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import { PersonalizationSection } from "./product/personalization-section";
 import { useRingEngravingPreview } from "./product/use-signature-demo";
-import { engravingKind as publicEngravingKind } from "@/lib/catalog/signature-demo";
+import { engravingKind as publicEngravingKind, newDemoChoice, type DemoChoice } from "@/lib/catalog/signature-demo";
 import { publishedPreviewScope, type SignatureAtelierController } from "./product/use-signature-atelier";
 
 import { isStudioSize, studioSizeNumber, studioSizeShortcuts } from "@/lib/catalog/studio-size";
@@ -81,8 +81,9 @@ export type StudioRingProgress = {
 
 export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, freshness, onConfiguration, onChangeMaterial, onReviewGemstone,
   signatureDemo, demoExitHref, shareSignaturePreview, atelier, keepsake, previewAccountId, lockedPreset,
-  onGemstoneDraft, gemstoneDraftResults, onSizePending, onSizeContinue }: {
-  onGemstoneDraft?: (id: string, preview?: readonly GemstonePreview[], cancel?: () => void) => void;
+  onGemstoneDraft, gemstoneDraftResults, onGemstonePending, onSizePending, onSizeContinue }: {
+  onGemstoneDraft?: (id: string, preview?: readonly GemstonePreview[]) => void;
+  onGemstonePending?: (edit?: PendingSurfaceEdit) => void;
   gemstoneDraftResults?: { preview: readonly GemstonePreview[]; results: readonly GemstonePreviewResult[] };
   lockedPreset?: boolean;
   signatureDemo?: boolean;
@@ -110,6 +111,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const [variantId, setVariantId] = useState(initial.variantId);
   const [targetSize, setTargetSize] = useState(initial.size);
   const [textEngraving, setTextEngraving] = useState(initial.textEngraving);
+  const [signaturePreferences, setSignaturePreferences] = useState(initial.signaturePreferences);
   const [personalizationPackage, setPackage] = useState(initial.package);
   const [stones, setStones] = useState<StudioDesignStone[]>(() => restored ? restoredStudioStones(restored.stones) : initialStudioStones(ring, seed));
   const [removeEngraving, setRemoveEngraving] = useState<PublicRingPackage>();
@@ -164,10 +166,12 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const previewScope = lockedPreset ? JSON.stringify([previewAccountId, ringId, templateId, variantId]) : ringId;
   const currentPreview = isDigitalSignatureService(availablePackage) && previewAccountId
     ? atelier.publishedChoice(previewScope, availablePackage) : undefined;
+  const hasServicePreference = availablePackage === "FINGERPRINT" ? Boolean(signaturePreferences?.fingerprint)
+    : availablePackage === "SOUNDWAVE" && signaturePreferences?.soundwave === "after-deposit";
   const engravingSetup = isDigitalSignatureService(availablePackage)
-    ? availablePackage === "FINGERPRINT" ? currentPreview?.prepared ? "Sample saved · In-store capture after first deposit" : "In-store capture after first deposit"
+    ? availablePackage === "FINGERPRINT" ? hasServicePreference ? "Preference saved · In-store capture after first deposit" : "In-store capture after first deposit"
       : currentPreview?.service === "SOUNDWAVE" && currentPreview.method === "now" && currentPreview.recording
-        ? "Audio preview saved in this tab" : "Audio after first deposit"
+        ? "Audio preview saved in this tab" : hasServicePreference ? "Preference saved · Audio after first deposit" : "Audio after first deposit"
     : undefined;
   const packageLabel = personalizationPackage ? `${publicRingPackageNames[personalizationPackage]}${availablePackage ? "" : " · Needs review"}` : "Choose a package";
   const gemstoneSummary = selected.length > 1 ? `${selected.length} gemstones` : selected[0]?.name ?? "No gemstone";
@@ -189,23 +193,24 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const editingPreview = useMemo(() => activeDraft ? [
     ...gemstonePreviews.filter(({ slotNumber }) => slotNumber !== editedSlot),
     ...(draftAppearance && editedSlot !== undefined ? [{
-      slotNumber: editedSlot, name: draftAppearance.name, shape: draftAppearance.shape, color: draftAppearance.color,
+      slotNumber: editedSlot, name: draftAppearance.name ?? "Selected gemstone", shape: draftAppearance.shape, color: draftAppearance.color,
       dimensionLengthMm: draftAppearance.dimensionLengthMm, dimensionWidthMm: draftAppearance.dimensionWidthMm,
     }] : []),
   ] : undefined, [activeDraft, draftAppearance, editedSlot, gemstonePreviews]);
   useLayoutEffect(() => {
     if (step === undefined) return;
-    onGemstoneDraft?.(ringId, editingPreview, editingPreview ? () => setStoneEdit(undefined) : undefined);
+    onGemstoneDraft?.(ringId, editingPreview);
     return () => onGemstoneDraft?.(ringId);
   }, [editingPreview, onGemstoneDraft, ringId, step]);
   const modelPreviewResult = gemstoneDraftResults?.preview === editingPreview
     ? gemstoneDraftResults?.results.find(({ slotNumber }) => slotNumber === editedSlot) : undefined;
   const configuration = useMemo(() => ({
     variantId, size: targetSize, package: personalizationPackage, stones: choices,
-    includeMemory: memoryIncluded, includeCare: includeCarePlan, styles: engravingCodes, textEngraving,
+    includeMemory: memoryIncluded, includeCare: includeCarePlan, styles: engravingCodes, textEngraving, signaturePreferences,
     ...((certificateReviews.length || stonesUnverified || sizeUnverified) && { review: { version: 1 as const, certificates: certificateReviews,
       stonesUnverified: stonesUnverified ? true as const : undefined, sizeUnverified: sizeUnverified ? true as const : undefined } }),
-  }), [variantId, targetSize, personalizationPackage, choices, memoryIncluded, includeCarePlan, engravingCodes, certificateReviews, stonesUnverified, sizeUnverified, textEngraving]);
+  }), [variantId, targetSize, personalizationPackage, choices, memoryIncluded, includeCarePlan, engravingCodes,
+    certificateReviews, stonesUnverified, sizeUnverified, textEngraving, signaturePreferences]);
   const request = useMemo(() => personalizationPackage && canonicalCatalogEstimate({
     templateCode, templateId, variantId, targetSize: size, personalizationPackage,
     ...(choices.length && { gemstones: choices }),
@@ -299,6 +304,22 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
     setCertificateReviews(stones.filter(({ kind }) => kind === "certified").map(({ slotNumber }) => slotNumber));
   }
 
+  function savedSignatureChoice(service: "FINGERPRINT" | "SOUNDWAVE"): DemoChoice | undefined {
+    const choice = newDemoChoice(service);
+    if (choice.service === "FINGERPRINT" && signaturePreferences?.fingerprint) {
+      return { ...choice, prepared: true, fingerprintPreference: signaturePreferences.fingerprint };
+    }
+    if (choice.service === "SOUNDWAVE" && signaturePreferences?.soundwave) return { ...choice, prepared: true };
+  }
+
+  function keepSignaturePreference(choice: DemoChoice) {
+    if (choice.service === "FINGERPRINT") {
+      setSignaturePreferences((previous) => ({ ...previous, fingerprint: choice.fingerprintPreference ?? {} }));
+    } else if (choice.service === "SOUNDWAVE") {
+      setSignaturePreferences((previous) => ({ ...previous, soundwave: choice.method === "later" ? "after-deposit" : undefined }));
+    }
+  }
+
   function chooseStone(choice: DesignStone) {
     if (choice.kind === "certified" && stones.some((stone) =>
       stone.slotNumber !== choice.slotNumber && stone.kind === "certified" && stone.id.toLowerCase() === choice.id.toLowerCase())) return;
@@ -323,6 +344,37 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const draftValid = Boolean(stoneEdit && editingPosition && materialStatus === "ready" && gemstoneCatalog === "ready" &&
     draftReview && !draftReview.issues.some(({ slotNumber }) => slotNumber === undefined || slotNumber === editedSlot) &&
     (stoneEdit.choice ? draftAppearance && modelPreviewResult && modelPreviewResult.status !== "unavailable" : !editingPosition.required));
+  const gemstoneReason = !editingPosition ? "This setting is no longer available."
+    : !stoneEdit?.choice ? "Choose a gemstone for this required setting."
+      : !draftAppearance ? "This gemstone is incompatible or unavailable for this setting."
+        : !modelPreviewResult ? "Wait for the selected gemstone to finish loading in 3D."
+          : "The gemstone couldn’t be verified in the 3D setting. Choose another stone.";
+
+  function applyStoneEdit(): ConfigurationCommit {
+    if (!stoneEdit || !draftValid) return "rejected";
+    commitStone(stoneEdit.slot, stoneEdit.choice);
+    setStoneEdit(undefined);
+    onGemstonePending?.();
+    return "committed";
+  }
+
+  useLayoutEffect(() => {
+    if (!activeDraft || !stoneEdit || saved) return;
+    const confirmed = choices.find(({ slotNumber }) => slotNumber === stoneEdit.slot);
+    const proposed = draftChoices && draftChoices.find(({ slotNumber }) => slotNumber === stoneEdit.slot);
+    if (JSON.stringify(confirmed) !== JSON.stringify(proposed) || stoneEdit.refreshedCertificate) {
+      onGemstonePending?.({ kind: "gemstone", apply: draftValid ? applyStoneEdit : undefined,
+        reason: draftValid ? undefined : gemstoneReason, discard: () => setStoneEdit(undefined) });
+    } else onGemstonePending?.();
+  });
+  useLayoutEffect(() => {
+    if (step !== "gemstone") return;
+    return () => {
+      onGemstonePending?.();
+      setStoneEdit(undefined);
+    };
+  }, [onGemstonePending, step]);
+
   const beginStoneEdit = (slot: number, choice?: StudioDesignStone) => {
     setBrowsingCategory(choice?.kind === "certified" ? "certified" : "standard");
     setStoneEdit({ slot, choice });
@@ -443,18 +495,15 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
         onStandard={(option) => chooseStone({ kind: "standard", optionId: option.optionId, slotNumber: option.slotNumber })}
         onCertified={(stone) => chooseStone({ kind: "certified", ...stone })} />
         {lockedPreset && stoneEdit && <div className="mt-4 grid gap-2">
-          <p role="status" className="text-sm text-shop-muted">{!editingPosition ? "This setting is no longer available."
-            : !stoneEdit.choice ? editingPosition.required ? "Choose a gemstone for this required setting." : "This setting will be left empty."
-              : !draftAppearance ? "This gemstone is incompatible or unavailable for this setting."
-                : !modelPreviewResult ? "Checking the selected setting in 3D…"
-                  : modelPreviewResult.status === "unavailable" ? "This gemstone could not be verified in the 3D setting." : "Preview ready. Apply to keep this gemstone."}</p>
+          <p role="status" className="text-sm text-shop-muted">{draftValid
+            ? stoneEdit.choice ? "Preview ready. Apply to keep this gemstone." : "This setting will be left empty."
+            : gemstoneReason}</p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="customer" variant="customer-secondary" onClick={() => setStoneEdit(undefined)}>Cancel placement</Button>
-            <Button type="button" size="customer" variant="sculptural-studio" disabled={!draftValid} onClick={() => {
-              if (!draftValid) return;
-              commitStone(stoneEdit.slot, stoneEdit.choice);
+            <Button type="button" size="customer" variant="customer-secondary" onClick={() => {
+              onGemstonePending?.();
               setStoneEdit(undefined);
-            }}>Apply gemstone changes</Button>
+            }}>Cancel placement</Button>
+            <Button type="button" size="customer" variant="sculptural-studio" disabled={!draftValid} onClick={applyStoneEdit}>Apply gemstone changes</Button>
           </div>
         </div>}
       </>;
@@ -472,12 +521,15 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
           soundWavePrice.retry?.();
         } : undefined}
         engraving={previewAccountId && engravingKind && availablePackage && availablePackage !== "NONE" ? {
-          label: currentPreview?.prepared ? "Edit" : "Set up",
+          label: currentPreview?.prepared || hasServicePreference ? "Edit" : "Set up",
           run: (trigger) => atelier.openPublished(previewScope, availablePackage, signature.sample.code, trigger,
             (code) => {
               signature.select(code);
               setEngravingCodes((current) => ({ ...current, [engravingKind]: code }));
-            }, shareSignaturePreview ? publishedPreviewScope(previewAccountId, templateId, variantId) : undefined),
+            }, {
+              handoffScope: shareSignaturePreview ? publishedPreviewScope(previewAccountId, templateId, variantId) : undefined,
+              savedChoice: savedSignatureChoice(availablePackage), onPreference: keepSignaturePreference,
+            }),
         } : undefined}
         onPackage={(bio, trigger) => {
           const selected = packages.find((item) => bioByPackage[item] === bio);

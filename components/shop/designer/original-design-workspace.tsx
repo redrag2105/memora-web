@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { OperationalDialog } from "@/components/ui/folio-dialogs";
@@ -22,7 +22,7 @@ import { OriginalDesignLoading } from "./atelier-creative";
 import { AtelierConversation } from "./atelier-conversation";
 import { AtelierAttachmentPreview } from "./atelier-attachments";
 import { DesignGuideMessage, FloatingDialogue, LivingBriefButton, ShapeBriefSummary, shapeDialogueQuestion } from "./studio-shape-dialogue";
-import { AtelierArtifactImage, originalConfigurationProgress, SculpturalWorkbench, type ConfigurationCommit, type OriginalPlacementProgress, type PendingSurfaceEdit } from "./private-shape-workbench";
+import { AtelierArtifactImage, originalConfigurationProgress, SculpturalWorkbench, type OriginalPlacementProgress } from "./private-shape-workbench";
 import { StudioProgress } from "./editorial/studio-navigation";
 import { StudioOwnerContext, verifyStudioAccount, type StudioOwner } from "./use-studio-owner";
 import { StudioLeaveDialog, acknowledgeStudioDraft } from "./editorial/studio-save";
@@ -30,6 +30,8 @@ import styles from "./ivory-creation.module.css";
 import { IdeationLayout, StudioPanelHeading, StudioScene, StudioShell } from "./studio/studio-shell";
 import type { StudioSceneName } from "./studio/studio-backgrounds";
 import { InlineDesignTitle } from "./studio/inline-design-title";
+
+import { useStudioPendingEdit, type ConfigurationCommit } from "./editorial/studio-pending-edit";
 
 const initial: OriginalDesignDraft = { title: "", profile: "", material: "", gemstone: "", brief: emptyAtelierBrief };
 const newDesign = () => `/design/new/${crypto.randomUUID()}`;
@@ -79,24 +81,8 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   const [viewingSavedWhilePending, setViewingSavedWhilePending] = useState(false);
   const fixturesEnabled = generationMode === "fixture";
   const [leave, setLeave] = useState<LeaveIntent>();
-  const [surfacePending, setSurfacePending] = useState(false);
-  const [surfaceDecision, setSurfaceDecision] = useState<{ action: AfterSurfaceEdit; rejected?: boolean }>();
-  const surfaceIntent = useRef<AfterSurfaceEdit>(undefined);
-  const [surfaceStatus, setSurfaceStatus] = useState<{ kind: PendingSurfaceEdit["kind"]; canApply: boolean; reason?: string }>();
-  const surfaceContinuation = useRef<AfterSurfaceEdit>(undefined);
-  const surfaceActionRunning = useRef(false);
-  const keepSurfaceEditing = useRef<HTMLButtonElement>(null);
-  const pendingSurfaceRef = useRef<PendingSurfaceEdit>(undefined);
-  const registerPendingSurface = useCallback((edit?: PendingSurfaceEdit) => {
-    pendingSurfaceRef.current = edit;
-    setSurfacePending(Boolean(edit));
-    setSurfaceStatus((previous) => {
-      if (!edit) return undefined;
-      const canApply = Boolean(edit.apply);
-      return previous?.kind === edit.kind && previous.canApply === canApply && previous.reason === edit.reason
-        ? previous : { kind: edit.kind, canApply, reason: edit.reason };
-    });
-  }, []);
+  const { pending: surfacePending, register: registerPendingSurface, request: requestPendingEdit,
+    editRef: pendingSurfaceRef, dialog: pendingEditDialog } = useStudioPendingEdit();
   const [newWorkspace, setNewWorkspace] = useState(false);
   const [briefOpen, setBriefOpen] = useState(false);
   const [editingIdea, setEditingIdea] = useState<{ id: string; text: string }>();
@@ -210,14 +196,10 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   });
 
   function requestSurfaceAction(action: AfterSurfaceEdit) {
-    if (surfaceIntent.current || surfaceActionRunning.current || leave) return;
-    if (pendingSurfaceRef.current) {
-      lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      surfaceIntent.current = action;
-      setSurfaceDecision({ action });
-      return;
-    }
-    runSurfaceAction(action);
+    if (leave) return;
+    requestPendingEdit(() => runSurfaceAction(action), action.kind === "memory"
+      ? action.timing === "design" ? "opening your letter" : "saving your Memory timing preference"
+      : action.kind === "save" ? "saving your draft" : "continuing");
   }
 
   function runSurfaceAction(action: AfterSurfaceEdit) {
@@ -225,7 +207,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     else if (action.kind === "save") {
       const snapshot = currentDraft.current;
       if (hasOriginalDesignWork(snapshot) && save(snapshot)) acknowledgeStudioDraft(draftToastId);
-    } else if (!dirty || save()) depart(action.intent);
+    } else if (originalDesignWorkKey(currentDraft.current) === originalDesignWorkKey(lastSaved.current ?? initial) || save()) depart(action.intent);
     else {
       pauseSave.current = true;
       lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -522,6 +504,15 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     }
   }
 
+  useLayoutEffect(() => {
+    const original = editingIdea && creative.messages.find(({ id }) => id === editingIdea.id);
+    const text = editingIdea?.text.trim();
+    const changed = original && text !== original.text.trim();
+    registerPendingSurface(changed ? { kind: "shape", apply: text && !pending ? saveIdeaEdit : undefined,
+      reason: !text ? "Enter your idea before saving." : pending ? "Wait for the active shape study to finish." : undefined,
+      discard: () => setEditingIdea(undefined) } : undefined, "idea");
+  });
+
   if (!ready) return <OriginalDesignLoading />;
 
   const issue = previousAttempt?.status === "failed" ? previousAttempt.failureNote ?? "The shape study couldn’t be created." :
@@ -585,12 +576,13 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     setBriefOpen(false);
     setEditingIdea({ id: message.id, text: message.text });
   }
-  function saveIdeaEdit() {
+  function saveIdeaEdit(): ConfigurationCommit {
     const text = editingIdea?.text.trim();
-    if (!editingIdea || !text || pending) return;
+    if (!editingIdea || !text || pending) return "rejected";
     const index = creative.messages.findIndex(({ id }) => id === editingIdea.id);
     const original = creative.messages[index];
-    if (!original) return;
+    if (!original) return "rejected";
+    if (text === original.text.trim()) { setEditingIdea(undefined); return "unchanged"; }
     const messages = [...creative.messages.slice(0, index), { ...original, text }];
     const ids = new Set(messages.map(({ id }) => id));
     const committedReferences = new Set(messages.flatMap(({ attachments }) => attachments?.map(({ id }) => id) ?? []));
@@ -602,7 +594,9 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     const next = { ...creative, preferences, confirmedRevision: undefined,
       messages, attachments, proposals: creative.proposals?.filter(({ messageId }) => ids.has(messageId)),
       applied: creative.applied.filter((id) => ids.has(id)), retainedPreset: creative.retainedPreset?.filter((id) => ids.has(id)) };
-    if (reviewIdea(next, draft.exploratory, false)) setEditingIdea(undefined);
+    if (!reviewIdea(next, draft.exploratory, false)) return "rejected";
+    setEditingIdea(undefined);
+    return "committed";
   }
   function briefSummary(editable = true) {
     return <ShapeBriefSummary idea={firstIdea?.text} referenceCount={guide.references.length}
@@ -819,17 +813,12 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     open({ kind: "shape", revisionId: inStageRefinement.id }, phase === "REFINING" ? "refine-visible-shape" : "atelier-step-heading", true);
   }
 
-  const editName = surfaceStatus?.kind === "size" ? "ring size" : surfaceStatus?.kind === "gemstone" ? "gemstone" : "engraving";
-  const editDestination = surfaceDecision?.action.kind === "memory"
-    ? surfaceDecision.action.timing === "design" ? "opening your letter" : "saving your Memory timing preference"
-    : "continuing";
   return <StudioShell data-luminous-atelier="" data-design-origin="CREATE_FROM_SCRATCH" data-creation-state={phase}
     data-design-step={activeStep} data-shape-station="" data-atelier-scene={layout} className={styles.root}
     header={<AtelierHeader back={{ href: "/design", label: "Studio entry" }}
       designTitle={<InlineDesignTitle key={pending ? "generating" : "editing"} title={draft.title} onRename={pending ? undefined : (title) => {
         setDraft((current) => ({ ...current, title }));
       }} />}
-      status={!saveFailed && surfacePending ? "Unapplied placement" : undefined}
       draftState={saveFailed ? "failed" : dirty || surfacePending ? "unsaved" : saved ? "saved" : undefined}
       onSave={phase === "ENTRY" || pendingOnStage || manual || phase === "MANUAL_SAVED" ? undefined : () => requestSurfaceAction({ kind: "save" })}
       onNew={phase === "ENTRY" || pending || manual ? undefined : () => requestSurfaceAction({
@@ -959,36 +948,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
           onChange={(event) => setEditingIdea((current) => current && { ...current, text: event.target.value })} />
       </label>
     </OperationalDialog>
-    <OperationalDialog atelierMotion open={Boolean(surfaceDecision)} onOpenChange={(shown) => { if (!shown) setSurfaceDecision(undefined); }}
-      title={surfaceStatus?.canApply ? "Keep your changes?" : `Finish your ${editName}?`}
-      description={surfaceStatus?.canApply
-        ? `Your ${editName} is ready to apply. Save your changes before ${editDestination}?`
-        : surfaceStatus?.reason ?? `Finish the current edit before ${editDestination}.`}
-      onOpenAutoFocus={(event) => { event.preventDefault(); keepSurfaceEditing.current?.focus({ preventScroll: true }); }}
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        const action = surfaceContinuation.current;
-        surfaceContinuation.current = undefined;
-        surfaceIntent.current = undefined;
-        surfaceActionRunning.current = false;
-        if (action) runSurfaceAction(action);
-        else lastFocus.current?.focus({ preventScroll: true });
-      }}
-      actions={<>
-        {surfaceStatus?.canApply && <Button type="button" variant="customer-primary" size="customer"
-          onClick={() => finishSurfaceDecision(true)}>Apply changes</Button>}
-        <div className="flex flex-wrap justify-center gap-x-2">
-          <Button ref={keepSurfaceEditing} type="button" variant={surfaceStatus?.canApply ? "customer-secondary" : "customer-primary"} size="customer"
-            onClick={() => setSurfaceDecision(undefined)}>Keep editing</Button>
-          <Button type="button" variant="customer-danger-link" size="customer" onClick={() => finishSurfaceDecision(false)}>
-            {surfaceStatus?.canApply ? "Discard changes" : "Discard changes and continue"}
-          </Button>
-        </div>
-      </>}>
-      {surfaceDecision?.rejected && <p role="alert" className="text-customer-error">
-        This edit could not be saved. Review the current placement and draft.
-      </p>}
-    </OperationalDialog>
+    {pendingEditDialog}
     <StudioLeaveDialog open={Boolean(leave)} mode="unfinished" busy={false} canSave={false} canKeepDraft error={error || undefined}
       onClose={() => { pauseSave.current = false; setLeave(undefined); }} onCart={() => {}} onCheckCart={() => {}}
       onDraft={() => { if (leave && save()) depart(leave); }} onDiscard={() => {
@@ -1017,19 +977,4 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     return "committed";
   }
 
-  function finishSurfaceDecision(apply: boolean) {
-    const edit = pendingSurfaceRef.current;
-    if (!surfaceDecision || surfaceActionRunning.current) return;
-    surfaceActionRunning.current = true;
-    if (apply) {
-      const outcome = edit?.apply?.();
-      if (!outcome || outcome === "rejected") {
-        surfaceActionRunning.current = false;
-        setSurfaceDecision({ ...surfaceDecision, rejected: true });
-        return;
-      }
-    } else edit?.discard();
-    surfaceContinuation.current = surfaceDecision.action;
-    setSurfaceDecision(undefined);
-  }
 }

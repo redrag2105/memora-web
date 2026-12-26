@@ -14,7 +14,7 @@ import { demoFonts, demoTextLimit, inspectOriginalEngravingText, serviceNames } 
 import { signatureSides, type OriginalPersonalization } from "@/lib/catalog/original-personalization";
 import type { EngravingService } from "@/lib/catalog/mf01-configuration";
 import type { EngravingTool } from "@/lib/design-geometry/engraving-operations";
-import type { ConfigurationCommit } from "./private-shape-workbench";
+import type { ConfigurationCommit } from "./editorial/studio-pending-edit";
 import { measureEngravingArtwork } from "@/lib/design-geometry/engraving-artwork";
 import type { SurfaceEngraving } from "@/lib/design-geometry/surface-placements";
 import styles from "./ivory-creation.module.css";

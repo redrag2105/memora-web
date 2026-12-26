@@ -132,10 +132,10 @@ export function StudioReview({ rings, busy, onEdit, onShape, changes }: {
 }
 
 export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, edit, quietBlocker, customQuote,
-  pendingNotes, onContinue, onBack, continueLabel, navigationDisabled, onRepair, repairLabel, onPrimary, onAdd, onSaveBrief, saveBriefDisabled, addingToBag, showEstimate = true, secondaryReview = false }: {
+  pendingNotes, incompleteQuote, onContinue, onBack, continueLabel, navigationDisabled, onRepair, repairLabel, onPrimary, onAdd, onSaveBrief, saveBriefDisabled, addingToBag, showEstimate = true, secondaryReview = false }: {
   step: PublicRingStudioStep; price?: number; total?: number; showTotal: boolean; updatingTotal?: boolean;
   progress?: StudioRingProgress; busy: boolean; blocker?: string; checkCart: boolean; actionLabel: string;
-  edit: boolean; quietBlocker?: boolean; customQuote?: string; pendingNotes?: boolean; onContinue: () => void; onBack?: () => void;
+  edit: boolean; quietBlocker?: boolean; customQuote?: string; incompleteQuote?: boolean; pendingNotes?: boolean; onContinue: () => void; onBack?: () => void;
   continueLabel?: string; navigationDisabled?: boolean; onRepair?: () => void; onSaveBrief?: () => void;
   saveBriefDisabled?: boolean; repairLabel?: string; addingToBag?: boolean;
   onPrimary: () => void; onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -153,20 +153,34 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={progress.retryEstimate}>Retry estimate</button>}
     <div className="mt-2.5 flex flex-wrap gap-2">
       {!review && onBack && <Button type="button" variant="customer-secondary" size="customer" disabled={busy || navigationDisabled} onClick={onBack}>Back</Button>}
-      {review && onAdd && (canPurchase || addingToBag) && <Button type="button" variant="customer-secondary" size="customer"
-        disabled={busy} pending={addingToBag} pendingLabel="Adding to bag…" onClick={onAdd}>Add to bag</Button>}
-      {review && customQuote && onSaveBrief ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1"
-        disabled={busy || saveBriefDisabled || navigationDisabled} onClick={onSaveBrief}>Save design brief</Button>
-        : review && !canPurchase && onRepair && !checkCart && !quietBlocker
-        ? <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1" disabled={busy} onClick={onRepair}>{repairLabel ?? "Review selection"}</Button>
-        : <Button type="button" variant={secondaryReview && !review ? "customer-secondary" : "sculptural-studio"} size="customer" className="min-w-0 flex-1"
-          disabled={busy || (review ? !canPurchase : navigationDisabled)} pending={busy && review && !addingToBag}
-          pendingLabel={edit ? "Saving changes…" : "Checking availability…"}
-          aria-describedby={error && error !== customQuote && !checkCart ? "studio-action-reason" : undefined}
-          onClick={review ? onPrimary : onContinue}>
-          {review ? actionLabel : continueLabel ?? (customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design")}</Button>}
+      {review && customQuote && !incompleteQuote ? <StudioQuoteActions disabled={busy || saveBriefDisabled || navigationDisabled}
+        onSave={onSaveBrief} />
+        : review && !canPurchase && !checkCart && !quietBlocker ? <>
+          {onRepair && <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1"
+            disabled={busy || navigationDisabled} onClick={onRepair}>{repairLabel ?? "Continue editing"}</Button>}
+          {onSaveBrief && <Button type="button" variant={onRepair ? "customer-secondary" : "sculptural-studio"}
+            size="customer" disabled={busy || saveBriefDisabled || navigationDisabled} onClick={onSaveBrief}>Save draft</Button>}
+        </> : <>
+          {review && onAdd && (canPurchase || addingToBag) && <Button type="button" variant="sculptural-studio" size="customer"
+            className="min-w-0 flex-1" disabled={busy} pending={addingToBag} pendingLabel="Adding to bag…" onClick={onAdd}>Add to bag</Button>}
+          <Button type="button" variant={review && onAdd || secondaryReview && !review ? "customer-secondary" : "sculptural-studio"}
+            size="customer" className={cn((!onAdd || !review) && "min-w-0 flex-1")}
+            disabled={busy || (review ? !canPurchase : navigationDisabled)} pending={busy && review && !addingToBag}
+            pendingLabel={edit ? "Saving changes…" : "Checking availability…"}
+            aria-describedby={error && error !== customQuote && !checkCart ? "studio-action-reason" : undefined}
+            onClick={review ? onPrimary : onContinue}>
+            {review ? actionLabel : continueLabel ?? (customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design")}
+          </Button>
+        </>}
     </div>
   </section>;
+}
+
+export function StudioQuoteActions({ onSave, disabled }: { onSave?: () => void; disabled?: boolean }) {
+  return <>
+    <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1" disabled>Request a quote</Button>
+    {onSave && <Button type="button" variant="customer-secondary" size="customer" disabled={disabled} onClick={onSave}>Save design</Button>}
+  </>;
 }
 
 export function StudioEstimate({ price, total, showTotal, updatingTotal, progress, customQuote, exhibition }: {

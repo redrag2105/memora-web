@@ -6,7 +6,7 @@ import { OperationalDialog } from "@/components/ui/folio-dialogs";
 import { memoraSizeMeasurements, memoraSizeOptions } from "@/lib/catalog/memora-size-measurements";
 import { studioSizeNumber } from "@/lib/catalog/studio-size";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
-import type { ConfigurationCommit, PendingSurfaceEdit } from "./private-shape-workbench";
+import type { ConfigurationCommit, PendingSurfaceEdit } from "./editorial/studio-pending-edit";
 import styles from "./ivory-creation.module.css";
 
 const referenceIndex = memoraSizeOptions.indexOf("13");
@@ -115,7 +115,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
       {rejected ? "This size could not be saved. Your saved size is unchanged." : "Enter a size shown on the MEMORA ruler."}
     </p>}
     {!invalid && !rejected && draft !== undefined && proposed !== value && <p className={styles.note}>
-      Typed size is unsaved. Press Enter or Continue to confirm it.
+      Press Enter or Continue to confirm this size.
     </p>}
 
     <div className={styles.fitWheel}>

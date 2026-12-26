@@ -6,7 +6,7 @@ import { CustomDesignAccess, PresetStudioResume } from "@/components/collection/
 import { publicRingGallery, publicRingTemplateIdSchema } from "@/lib/catalog/public-catalog";
 import { studioChapterSchema, type StudioRing } from "@/lib/catalog/studio-retail";
 import { loadPublishedCollectionPieceMaterial, loadPublishedRing, loadStudioRing } from "@/server/catalog/published-ring";
-import { presetProductHref, presetStudioHref, presetStudioReference, readPresetStudioHandoff, requestedPresetSelection } from "@/lib/catalog/preset-studio-handoff";
+import { presetProductHref, presetStudioHref, presetStudioReference, readPresetStudioHandoff, requestedPresetSelection, savedPresetDesignId } from "@/lib/catalog/preset-studio-handoff";
 import { resolvePresetStudio } from "@/server/catalog/preset-studio";
 import { signatureDemoEnabled, signatureDemoHref, signatureDemoParam } from "@/lib/catalog/signature-demo-route";
 
@@ -27,7 +27,11 @@ export default async function DesignProductPage({
   if (!publicRingTemplateIdSchema.safeParse(productId).success) notFound();
   const query = await searchParams;
   if (Array.isArray(query.preset) || (query.handoff !== undefined && !presetStudioReference(query))) notFound();
+  const savedDesign = savedPresetDesignId(query.design);
+  const startFresh = query.fresh === "1" && Boolean(savedDesign?.includes("-"));
+  if (query.design !== undefined && !savedDesign || query.fresh !== undefined && !startFresh) notFound();
   const reference = presetStudioReference(query);
+  if (reference && savedDesign) notFound();
   if (reference) return <CustomDesignAccess destination={`/design/${productId}?preset=1&handoff=${reference}`}>
     <PresetStudioResume templateId={productId} reference={reference} />
   </CustomDesignAccess>;
@@ -63,10 +67,13 @@ export default async function DesignProductPage({
       presetHandoff={{ scope, initialChapter, issues, carried: !issues.length &&
         (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />;
   }
-  const studio = <PublishedRingDesigner key={destination} initialRing={initialRing} originalPreset={studioRing}
-    collectionHref={back} backLabel={chapter ? "Back to product" : "Collection"} photos={photos}
+  const studio = <PublishedRingDesigner key={savedDesign ? `${destination}:${savedDesign}` : destination} initialRing={initialRing} originalPreset={studioRing}
+    collectionHref={savedDesign && !startFresh ? "/account/designs" : back}
+    backLabel={savedDesign && !startFresh ? "My Designs" : chapter ? "Back to product" : "Collection"}
+    savedDesign={savedDesign} startFresh={startFresh} photos={photos}
     presetHandoff={{ scope, initialChapter, openShapeDialogue: intent === "customize", issues, carried: !issues.length &&
       (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />;
+  if (savedDesign && !startFresh) return <CustomDesignAccess destination={`${destination}&design=${savedDesign}`} returnHref="/account/designs">{studio}</CustomDesignAccess>;
   return intent === "customize"
     ? <CustomDesignAccess key={destination} destination={destination} returnHref={chapter ? back : undefined}>{studio}</CustomDesignAccess>
     : studio;
