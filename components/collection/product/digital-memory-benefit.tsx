@@ -21,16 +21,17 @@ export function DigitalMemoryBenefit({ selected, onChange, children, after, noEx
     className="grid min-w-0 gap-2 rounded-xl border border-(--luminous-solid-gold)/45 bg-[color-mix(in_srgb,var(--luminous-porcelain)_89%,var(--luminous-solid-gold))] p-3.5 text-(--luminous-ocean)">
     <header>
       <h3 id={id} tabIndex={-1} className="font-serif text-2xl leading-tight">A memory to keep.</h3>
-      <p className="mt-0.5 text-[.8125rem] leading-relaxed text-(--luminous-muted)">{previewOnly
-        ? "Keep a private letter draft on this device and explore how WebAR works."
-        : "Pair a photo letter with your ring’s signature. Reveal it through WebAR."}</p>
+      {noExtraCost && <p className="mt-1 text-sm font-semibold leading-relaxed">
+        Digital Memory and WebAR are included at no extra cost with Fingerprint or SoundWave engraving.
+      </p>}
+      {!previewOnly && <p className="mt-1 text-[.8125rem] leading-relaxed text-(--luminous-muted)">
+        Pair a photo letter with your ring’s signature. Reveal it through WebAR.
+      </p>}
     </header>
     {children}
     <label htmlFor={includeId} className="flex min-h-11 cursor-pointer items-center justify-between gap-3 border-t border-ring-primary/15 pt-1 text-sm font-semibold">
-      <span>{previewOnly ? "Include Digital Memory in this preview" : "Include Digital Memory & WebAR"}
-        {noExtraCost && <small className="block text-xs font-normal text-(--luminous-muted)">No extra cost</small>}
-      </span>
-      <Checkbox id={includeId} appearance="atelier" checked={selected} disabled={!hydrated}
+      <span className="min-w-0 wrap-anywhere">Include Digital Memory & WebAR</span>
+      <Checkbox id={includeId} appearance="atelier" className="shrink-0" checked={selected} disabled={!hydrated}
         onCheckedChange={(checked) => onChange(checked === true)} />
     </label>
     {after}

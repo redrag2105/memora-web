@@ -6,7 +6,6 @@ import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { Slider } from "@/components/ui/slider";
 import { DemoWaveform, type PreviewRecording } from "@/components/collection/product/signature-demo-audio";
 import { EngravingPlacementChoices, EngravingSelection, FingerprintPreferenceFields, SoundwaveEngravingFields, TextEngravingFields, type EngravingOption } from "@/components/collection/product/engraving-controls";
-import { EngravingSelect } from "@/components/collection/product/engraving-select";
 import { SignatureSampleArtwork } from "@/components/collection/product/published-engraving-slot";
 import type { StudioEngravingStyle } from "@/lib/catalog/studio-engraving";
 import { localWaveformArtwork, soundwavePreviewStyle } from "@/lib/soundwave-audio";
@@ -131,7 +130,7 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
 
   if (!editor) return <div className={styles.gemScene} data-signature-mode={managed ? "manage" : "select"}>
     <div ref={servicesGroup} tabIndex={-1}>
-      <EngravingSelection actionsInCards options={[
+      <EngravingSelection studioList options={[
         { service: "NONE", selected: selected?.length === 0, description: "Keep the band unengraved" },
         ...presentation.services.map<EngravingOption>(({ service, layouts, selected: chosen, protectedSource, layout, source, needsReview }) => ({
             service, selected: chosen,
@@ -192,7 +191,7 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
       : textState === "too-long" ? `Use at most ${demoTextLimit} characters.`
         : textState === "too-complex" ? "Use fewer combined marks on each letter." : undefined;
   const change = (next: Partial<SignatureEditor>) => onEditor({ ...editor, ...next });
-  return <div className={styles.gemScene} data-signature-mode={protectedMark ? "protected" : placing ? "place" : editor.moving ? "edit" : "create"}>
+  return <div className={styles.gemScene} data-signature-editor={service} data-signature-mode={protectedMark ? "protected" : placing ? "place" : editor.moving ? "edit" : "create"}>
     <h3 ref={heading} tabIndex={-1} className={styles.signatureHeading}>{serviceNames[service]}</h3>
     {protectedMark ? <section className={styles.intent} aria-label="Protected engraving details">
       <p>{signatureSides[protectedMark.side]} · Protected source</p>
@@ -214,8 +213,8 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
             : "Sample artwork · Surface visualization"}</figcaption>
       </figure>}
       {!placing && service !== "TEXT" && <>
-        {catalog.options && catalog.code && <EngravingSelect label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}
-          value={catalog.code} options={catalog.options.map(({ code, name }) => ({ value: code, name }))}
+        {catalog.options && catalog.code && <EngravingPlacementChoices label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}
+          value={catalog.code} showCheck={false} options={catalog.options.map(({ code, name }) => ({ value: code, label: name }))}
           onChange={(style) => change({ style })} />}
         {catalog.status === "unavailable" && <p className={styles.note}>The official sample is unavailable.{" "}
           <button type="button" className={styles.link} onClick={catalog.retry}>Retry styles</button></p>}
@@ -223,7 +222,7 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
       {service === "FINGERPRINT" && <p className={styles.note}>Real fingerprints are captured at a MEMORA store after your first deposit is confirmed.</p>}
       {!placing && service === "FINGERPRINT" && <FingerprintPreferenceFields value={editor.fingerprintPreference}
         onChange={(fingerprintPreference) => change({ fingerprintPreference })} />}
-      {!placing && service === "SOUNDWAVE" && <SoundwaveEngravingFields
+      {!placing && service === "SOUNDWAVE" && <SoundwaveEngravingFields studio
         method={editor.timing ?? "later"} recording={recording} style={catalog.code ?? editor.style}
         onMethod={(timing) => { onAudioBusy(false); change({ timing }); }} onRecording={onRecording} onBusy={onAudioBusy} />}
       {!placing && onSaveAudioTiming && <button type="button" className={`${styles.link} justify-self-start`}
@@ -232,7 +231,7 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
         count={textResult?.count ?? 0} issue={textIssue} valid={textState === "valid"}
         onText={(text) => change({ text })} onFont={(font) => change({ font })} />}
       {surfaceStatus === "ready" && <>
-        <EngravingPlacementChoices label="Placement area" value={editor.side}
+        <EngravingPlacementChoices label="Placement area" value={editor.side} showCheck={false}
           issue={placementIssue ?? (editor.moving && !areas.includes(editor.side)
             ? `The saved ${signatureSides[editor.side].toLowerCase()} needs review. Choose an available area, then move the engraving.` : undefined)}
           options={areas.map((side) => ({ value: side, label: signatureSides[side] }))}

@@ -11,6 +11,7 @@ import { AuthenticationLoading } from "@/components/account/authentication-layou
 import { accountDestination, accountEntry } from "@/lib/account-destination";
 import { CustomerRouteLoading } from "./customer-route-loading";
 import { ClaimsRouteLoading, MemoryRouteLoading } from "@/components/account/account-list-loading";
+import { MyDesignsLoading } from "@/components/account/my-designs-loading";
 import { StorefrontLink } from "./storefront-link";
 import { ArrowLeft } from "lucide-react";
 import { BlogHeader } from "@/components/blog/blog-header";
@@ -114,6 +115,7 @@ export function StorefrontRouteLoading({ pathname, search }: { pathname: string;
   if (pathname === "/account/memory") return <MemoryRouteLoading detail={Boolean(search?.get("card"))}
     showcase={!search?.get("mode") && !search?.get("tab")} />;
   if (pathname === "/account/claims") return <ClaimsRouteLoading detail={Boolean(search?.get("claim"))} guest={search?.get("view") === "guest"} />;
+  if (pathname === "/account/designs") return <MyDesignsLoading />;
   const authLoading = authLoadingMessages.get(pathname);
   if (authLoading) {
     return <AuthenticationLoading destination={accountDestination(search?.get("next"))} entry={accountEntry(search?.get("from"))} message={authLoading} />;

@@ -1,12 +1,13 @@
 "use client";
 
+import { StudioActionButton, StudioActionRow } from "./editorial/studio-action-row";
 import dynamic from "next/dynamic";
 import { StudioQuoteActions } from "./editorial/studio-review";
 import type { ConfigurationCommit, PendingSurfaceEdit } from "./editorial/studio-pending-edit";
 import Image from "next/image";
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Ray, Vector3 } from "three";
-import { ArrowLeft, Ellipsis, Plus } from "lucide-react";
+import { ArrowLeft, Check, Circle, Ellipsis, Gem, Plus } from "lucide-react";
 import { StudioKeepsake, StudioKeepsakeReviewState, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import type { KeepsakeEngraving } from "@/components/account/memory-poster-editor";
 import { benefitPreviewGrid, DigitalMemoryBenefit } from "@/components/collection/product/digital-memory-benefit";
@@ -50,7 +51,7 @@ import { surfaceChoices, undoSurfaceEdit, type SurfaceEdit, type SurfaceEngravin
 import { newSignatureEditor, OriginalSignatureAtelier, signatureSpecification, type SignatureEditor } from "./original-signature-atelier";
 import { ArtisanGemSpecification, ArtisanMaterialLibrary, artisanCutLabels, artisanSettingLabels, GemArtwork, stoneSampleArtwork, stoneSizeLabel } from "./artisan-options";
 import { effectiveStoneDimensions } from "@/lib/design-geometry/placement-scale";
-import { StudioOption, StudioSummaryChoice as SummaryChoice } from "./editorial/studio-controls";
+import { StudioSummaryChoice as SummaryChoice } from "./editorial/studio-controls";
 import { StudioBenefitPreview } from "./studio-benefit-preview";
 import { OriginalRingSize } from "./original-ring-size";
 import { OriginalPreviewSettings, type OriginalCameraPreset, type OriginalPreviewAppearance } from "./original-preview-settings";
@@ -136,7 +137,7 @@ export function originalConfigurationProgress(configuration: ShapeConfiguration,
     material: configuration.materialCompatibility || configuration.materialSample && !configuration.catalogMaterial ? "assessment" : metal ? "completed" : "pending",
     gemstone: unresolved || placement?.placementError ? "attention" : hasGemPreference ? "assessment" : placements.length ? "completed" : gemstoneChoice === "none" ? "skipped" : "optional",
     size: !size ? "pending" : sizeValid ? "completed" : "attention",
-    package: services ? services.length ? placement?.unresolvedMarks || signatureIncomplete ? "attention" : "assessment" : "skipped" : "optional",
+    package: services ? services.length ? placement?.unresolvedMarks ? "attention" : signatureIncomplete ? "setup" : "completed" : "skipped" : "optional",
     ready: reviewed ? readyForReview ? "completed" : "attention" : "pending",
   };
   return { values, statuses };
@@ -181,12 +182,13 @@ export function AtelierArtifactImage({ artifact, label }: { artifact: ShapeArtif
   </figure>;
 }
 
-export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, update, title, revisions, shapePanel, footer, stageActions, workspaceError, onPendingEdit, guardSurfaceChange, keepsake,
+export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, update, title, revisions, shapePanel, generationsLeft, footer, stageActions, workspaceError, onPendingEdit, guardSurfaceChange, keepsake,
   intentions, step, onStep, onPlacementProgress, onSaveReview, onPreviewState, preparing, reveal }: {
   entry: ShapeAttempt; ownerScope: string; mode: "choose" | "configure" | "review" | "compare";
   configuration: ShapeConfiguration; update: (edit: ShapeConfigurationEdit, expected?: ShapeConfiguration) => ConfigurationCommit;
   title: string; revisions?: React.ReactNode; footer?: (previewReady: boolean) => React.ReactNode;
   shapePanel?: { view: string; title: string; content: React.ReactNode };
+  generationsLeft?: number;
   stageActions?: React.ReactNode;
   workspaceError?: string;
   keepsake?: StudioKeepsakeContext;
@@ -496,7 +498,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     if (outcome === "rejected") return;
     closeStoneEditor();
     setHistory((items) => items.slice(0, -1));
-    if (signatureStep) { setSignature(undefined); setSignatureFeedback("Previous engraving change restored."); }
+    if (signatureStep) { setSignature(undefined); resetPlacementFeedback(); }
     else setNotice({ message: "Previous gemstone change restored." });
   }
 
@@ -714,7 +716,6 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
       ? { ...chosen, soundwaveSourcePlan: "after-deposit" } : chosen, "engraving");
     if (outcome === "rejected") { reportRejectedSignature(); return outcome; }
     exitSignature();
-    setSignatureFeedback(outcome === "committed" ? "Service preference saved." : "Service preference retained.");
     return outcome;
   }
 
@@ -724,7 +725,6 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     exitSignature();
     setSignatureManaging(undefined);
     restoreSignatureFocus(service);
-    setSignatureFeedback("Service removed. Undo can restore the previous selection.");
     return outcome;
   }
 
@@ -734,7 +734,6 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
       engravingPlacements: configuration.engravingPlacements?.filter(({ id }) => id !== editedMark.id) }, "engraving");
     if (outcome === "rejected") { reportRejectedSignature(); return; }
     exitSignature();
-    setSignatureFeedback("Layout removed. The service is still selected.");
   }
 
   function enterSignature() {
@@ -779,7 +778,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     setSignatureStart(undefined);
     setSignatureCandidate(undefined);
     setRecording(undefined);
-    setSignatureFeedback("Engraving study saved.");
+    resetPlacementFeedback();
     setRepositioningCamera(false);
     restoreSignatureFocus();
     return outcome;
@@ -939,6 +938,9 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const panelTitle = shapePanel?.title ?? (mode === "review" ? "Your Design Dossier." : configuring ? stepTitles[currentStep]
     : mode === "compare" ? "Compare shapes." : "Choose your shape.");
   const panelEyebrow = configuring ? originalStudioSteps.find(({ id }) => id === currentStep)?.label : "Shape design";
+  const shapeStudy = mode === "choose" && !shapePanel;
+  const editorialSequence = shapeStudy || mode === "configure" && step === "material";
+  const sequence = editorialSequence ? `${String(originalStudioSteps.findIndex(({ id }) => id === (shapeStudy ? "shape" : "material")) + 1).padStart(2, "0")} / ${String(originalStudioSteps.length).padStart(2, "0")}` : undefined;
   const signatureIssue = signaturePlacementError && signatureFeedback ? signatureFeedback
     : candidatePlan?.status === "blocked" ? signatureMessages[candidatePlan.reason]
       : activeSignature && signatureHover?.invalid ? signatureHover.message : undefined;
@@ -1070,9 +1072,10 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
       </StudioPreviewToolbar>
       {failedFor === previewKey && <p data-studio-preview-status="" role="status" className={styles.fitStatus}>The 3D preview is unavailable on this device.</p>}
     </RingStage>
-    <SettingPanel ref={panelRef} className={styles.toolPanel} aria-labelledby="atelier-step-heading" data-atelier-panel>
+    <SettingPanel ref={panelRef} className={styles.toolPanel} aria-labelledby="atelier-step-heading" data-atelier-panel
+      contentFit={shapeStudy || mode === "configure" && (step === "material" || step === "size" || gemstoneStep && gemMode === "overview")}>
       <header className={styles.panelHeading}>
-        <StudioPanelHeading compact accentLastWord id="atelier-step-heading" eyebrow={panelEyebrow}>{panelTitle}</StudioPanelHeading>
+        <StudioPanelHeading compact accentLastWord id="atelier-step-heading" eyebrow={panelEyebrow} sequence={sequence}>{panelTitle}</StudioPanelHeading>
         {workspaceError && <p role="alert" className={cn("mt-2", styles.errorText)}>{workspaceError}</p>}
       </header>
       <div ref={panelBodyRef} className={styles.panelBody} data-atelier-panel-body data-lenis-prevent
@@ -1098,10 +1101,19 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                 : "This shape cannot show gemstone placement. You can save your gemstone choices for jeweler review."}</p>}
             {gemMode === "overview" && <>
               {intentions?.Gemstones && <div className={styles.intent}><p>Mentioned in your idea · {intentions.Gemstones}</p></div>}
-              <StudioOption selected={configuration.gemstoneChoice === "none"} onSelect={selectPlainBand}>Without gemstones</StudioOption>
-              <Button type="button" size="customer" variant="customer-secondary" className="justify-self-start" onClick={openGemstones}>
-                <Plus size={16} aria-hidden /> Add a gemstone
-              </Button>
+              <div className={styles.gemDirections}>
+                <button type="button" aria-pressed={configuration.gemstoneChoice === "none"} onClick={selectPlainBand}>
+                  <span className={styles.gemDirectionIcon}><Circle size={24} aria-hidden /></span>
+                  <strong>Pure band</strong>
+                  <span>Keep the focus on the ring’s silhouette.</span>
+                  {configuration.gemstoneChoice === "none" && <Check className={styles.gemDirectionCheck} size={17} aria-hidden />}
+                </button>
+                <button type="button" onClick={openGemstones}>
+                  <span className={styles.gemDirectionIcon}><Gem size={24} aria-hidden /></span>
+                  <strong>Add a gemstone</strong>
+                  <span>Choose a stone, then explore its cut and setting.</span>
+                </button>
+              </div>
             </>}
             {gemMode === "configure" && <>
               {inspected && <p className={styles.note}>Editing {inspected.stone.label}{inspected.pairedWith ? " pair" : ""}</p>}
@@ -1229,7 +1241,8 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                 if (selectSignatures([...(services ?? []), service]) === "rejected") reportRejectedSignature();
               }} onNone={() => {
                 const outcome = selectSignatures([]);
-                if (outcome === "committed") setSignatureFeedback("Engraving layouts cleared.");
+                if (outcome === "rejected") reportRejectedSignature();
+                else resetPlacementFeedback();
                 return outcome;
               }} onEditor={(edit) => {
                 resetPlacementFeedback();
@@ -1255,14 +1268,12 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                 </label>}
             </details>}
             {signatureFeedback && (!signatureIssue || signatureSurfaceStatus !== "ready") &&
-              <div className="flex flex-wrap items-center gap-x-2">
-                <p role="status" className={signaturePlacementError || candidatePlan?.status === "blocked" ? styles.errorText : styles.note}>
-                  {signatureFeedback || (candidatePlan?.status === "blocked" && signatureMessages[candidatePlan.reason])}
-                </p>
-                {!signature && signatureFeedback && !signaturePlacementError && history.at(-1)?.kind === "engraving" &&
-                  <button type="button" className={styles.link} onClick={undoStoneChange}>Undo engraving change</button>}
-              </div>}
-            {supportsDigitalSignature(services ?? []) && <DigitalMemoryBenefit previewOnly
+              <p role="status" className={signaturePlacementError || candidatePlan?.status === "blocked" ? styles.errorText : styles.note}>
+                {signatureFeedback}
+              </p>}
+            {!signature && history.at(-1)?.kind === "engraving" &&
+              <button type="button" className={cn(styles.link, "justify-self-start")} onClick={undoStoneChange}>Undo engraving change</button>}
+            {supportsDigitalSignature(services ?? []) && <DigitalMemoryBenefit previewOnly noExtraCost
               selected={Boolean(configuration.memoryPreview)} onChange={(memoryPreview) => {
                 if (update((current) => ({ ...current, memoryPreview }), configuration) === "rejected") reportRejectedSignature();
               }}
@@ -1348,32 +1359,40 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
           <p>Online quotation is unavailable. Save the concept to continue later.</p>
         </section>}
       </section>}
-      {(mode === "choose" || mode === "compare") && (shapePanel ? shapePanel.content : <section className={styles.toolBody}>
-        {mode === "choose" && <p>Inspect the silhouette and band. Choose a shape when you’re ready to configure it.</p>}
-        {mode === "choose" && <SpecLedger><SummaryChoice label="Study">{fixture ? "Sample ring body" : "Generated ring body"}</SummaryChoice></SpecLedger>}
+      {(mode === "choose" || mode === "compare") && (shapePanel ? shapePanel.content : <section className={shapeStudy ? styles.shapeStudy : styles.toolBody}>
+        {shapeStudy && <>
+          <p>Inspect the silhouette, proportions and curve of the band in 3D before choosing your metal.</p>
+          <SpecLedger>
+            {entry.prompt.trim() && <SummaryChoice label="Direction"><span className={styles.direction}>{entry.prompt}</span></SummaryChoice>}
+            <SummaryChoice label="Geometry">{fixture ? "Sample 3D ring body" : "Generated 3D ring body"}</SummaryChoice>
+            {generationsLeft !== undefined && <SummaryChoice label="Shape refinements">
+              {generationsLeft} {generationsLeft === 1 ? "generation" : "generations"} left
+            </SummaryChoice>}
+          </SpecLedger>
+        </>}
         {revisions}
       </section>)}
       </div>
       </div>
       <footer className={styles.settingsFooter} data-studio-panel-footer="">
       {footer && <div className={styles.panelFooter}>{footer(previewReady)}</div>}
-      {signatureStep && signature ? <div className={styles.stepFooter}>
-        <Button type="button" size="customer" variant="customer-secondary"
+      {signatureStep && signature ? <StudioActionRow>
+        <StudioActionButton intent="secondary"
           onClick={() => { if (!activeSignature && hasSignatureEdit) guardSurfaceChange(exitSignature); else exitSignature(); }}>
           {activeSignature ? editedMark ? "Cancel move" : "Cancel placement" : hasSignatureEdit ? "Cancel edits" : "Close editor"}
-        </Button>
-        {preferenceOnly ? <Button type="button" size="customer" variant="sculptural-studio" disabled={!canApplySignaturePreference} onClick={saveSignaturePreference}>Save service preference</Button>
-          : signature && !protectedMark && signatureSurfaceStatus === "ready" && <Button type="button" size="customer" variant="sculptural-studio"
+        </StudioActionButton>
+        {preferenceOnly ? <StudioActionButton disabled={!canApplySignaturePreference} onClick={saveSignaturePreference}>Save service preference</StudioActionButton>
+          : signature && !protectedMark && signatureSurfaceStatus === "ready" && <StudioActionButton
           disabled={activeSignature ? !canApplySignaturePlacement : !placementSurface || !markTool || signatureBlocked}
           onClick={activeSignature ? applySignaturePosition : enterSignature}>{activeSignature
             ? signature.service === "SOUNDWAVE" && signature.timing === "now" ? "Confirm waveform layout" : "Apply engraving"
-            : "Position on ring"}</Button>}
-      </div> : gemstoneStep && stoneEditor ?
-        <div className={styles.stepFooter}>
-          <Button type="button" size="customer" variant="customer-secondary"
+            : "Position on ring"}</StudioActionButton>}
+      </StudioActionRow> : gemstoneStep && stoneEditor ?
+        <StudioActionRow>
+          <StudioActionButton intent="secondary"
             onClick={() => { if (hasStoneEdit) guardSurfaceChange(closeStoneEditor); else closeStoneEditor(); }}>{activePlacement ? moving ? "Cancel move" : "Cancel placement"
-              : hasStoneEdit ? "Cancel edits" : "Close editor"}</Button>
-          <Button type="button" size="customer" variant="sculptural-studio"
+              : hasStoneEdit ? "Cancel edits" : "Close editor"}</StudioActionButton>
+          <StudioActionButton
             disabled={!savesStonePreference && (activePlacement ? !canConfirmStone
               : !canApplyStoneEdit && (!canPlace || (!inspected && atStoneLimit) || Boolean(inspected?.pairedWith && !pairsAvailable)))}
             onClick={() => {
@@ -1381,27 +1400,26 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
               else if (activePlacement) confirmStonePosition();
               else if (canApplyStoneEdit) applyStoneChanges();
               else enterPlacement(stoneEditor, parkedStone);
-            }}>{stoneActionLabel}</Button>
-        </div> : configuring && <div className={styles.stepFooter}>
+            }}>{stoneActionLabel}</StudioActionButton>
+        </StudioActionRow> : configuring && <StudioActionRow>
         {mode === "review" ? dossier?.eligibleForAssessment ? <StudioQuoteActions onSave={onSaveReview} />
           : <>
-            <Button type="button" size="customer" variant="sculptural-utility" onClick={onSaveReview}>Save draft</Button>
-            <Button type="button" size="customer" variant="sculptural-studio" onClick={() =>
-              chooseStep(dossier?.missing[0] ?? previousStep.id)}>Continue editing</Button>
+            <StudioActionButton intent="secondary" onClick={onSaveReview}>Save draft</StudioActionButton>
+            <StudioActionButton onClick={() =>
+              chooseStep(dossier?.missing[0] ?? previousStep.id)}>Continue editing</StudioActionButton>
           </> : <>
-          <Button type="button" size="customer" variant="sculptural-utility" onClick={() => chooseStep(previousStep.id)}>
-            <ArrowLeft size={16} aria-hidden />{previousStep.label}
-          </Button>
-          <Button type={sizing ? "submit" : "button"} form={sizing ? sizeFormId : undefined}
-            size="customer" variant="sculptural-studio" disabled={activeSignature}
+          <StudioActionButton intent="secondary" back onClick={() => chooseStep(previousStep.id)}>
+            {previousStep.label}
+          </StudioActionButton>
+          <StudioActionButton type={sizing ? "submit" : "button"} form={sizing ? sizeFormId : undefined} disabled={activeSignature}
             onClick={sizing ? undefined : (event) => {
               event.preventDefault();
               chooseStep(originalStudioSteps[stepIndex + 1].id);
             }}>
             {nextLabels[currentStep]}
-          </Button>
+          </StudioActionButton>
         </>}
-      </div>}
+      </StudioActionRow>}
       </footer>
     </SettingPanel>
   </RingWorkbenchLayout>;

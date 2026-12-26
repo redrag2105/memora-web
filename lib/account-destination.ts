@@ -6,6 +6,7 @@ const routes = new Map<string, readonly string[]>([
   ["/checkout", ["ring", "purchase", "resume", "from"]],
   ["/order-status", ["order", "view", "page", "status", "ring", "claim", "transaction", "payment", "notice"]],
   ["/account/claims", ["claim", "view", "page", "status"]],
+  ["/account/designs", []],
   ["/account/memory", ["card", "page", "order"]],
   ["/consultation", ["view"]],
   ["/privacy/requests", []],
@@ -41,7 +42,7 @@ export function accountDestination(value: unknown): string | undefined {
   }
   const studio = presetStudioPath.test(pathname);
   if (studio) {
-    const destination = safePresetStudioDestination(value, { reference: true });
+    const destination = safePresetStudioDestination(value, { reference: true, saved: true });
     return destination && destination.length <= presetStudioSignInLimit ? destination : undefined;
   }
   if (pathname.startsWith("/collection/")) return safePresetProductDestination(value, true);

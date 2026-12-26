@@ -106,7 +106,7 @@ export function studioReturnDestination(input: string | null | undefined) {
   if (!input || input.length > presetStudioUrlLimit) return;
   const split = input.indexOf("?");
   if (split !== -1 && presetStudioPath.test(input.slice(0, split)) && new URLSearchParams(input.slice(split + 1)).has("preset")) {
-    return safePresetStudioDestination(input);
+    return safePresetStudioDestination(input, { saved: true });
   }
   if (!input || input.length > 256 || !/^\/design\/(?:edit\/)?[\da-f-]{36}(?:\?|$)/i.test(input)) return;
   const url = new URL(input, "https://memora.invalid");

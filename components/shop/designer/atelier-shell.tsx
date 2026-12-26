@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useContext, useId, useRef, useSyncExternalStore, type ReactNode, type Ref } from "react";
-import { ArrowLeft, CircleAlert, CircleCheck, Ellipsis, Plus, Save } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck, Ellipsis, FolderOpen, Plus, Save } from "lucide-react";
 import { ShoppingBagBadge } from "@/components/ui/shopping-bag-badge";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,8 @@ const draftLabels: Partial<Record<StudioDraftState, string>> = {
   saving: "Saving…", failed: "Draft save failed",
 };
 
-export type AtelierHeaderActions = { status?: string; draftState?: StudioDraftState; onSave?: () => void; onNew?: () => void; busy?: boolean; saveDisabled?: boolean };
+export type AtelierHeaderActions = { status?: string; draftState?: StudioDraftState; onSave?: () => void; onNew?: () => void;
+  onNewPreset?: () => void; busy?: boolean; saveDisabled?: boolean };
 
 function subscribePreviousPage(update: () => void) {
   const navigation = browserNavigation();
@@ -48,7 +49,7 @@ function getPreviousPage() {
   return previous.pathname + previous.search + previous.hash;
 }
 
-export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave, onNew, busy, saveDisabled, designTitle }: {
+export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave, onNew, onNewPreset, busy, saveDisabled, designTitle }: {
   back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; designTitle?: ReactNode;
 } & AtelierHeaderActions) {
   const statusId = useId();
@@ -91,14 +92,22 @@ export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave,
       {cart && <Link href={cart} ref={cartRef} className={cn(control, "relative justify-self-end")}>
         <ShoppingBagBadge />
       </Link>}
-      {onNew && <DropdownMenu>
+      <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button type="button" data-atelier-design-actions aria-label="Design actions" disabled={busy} className={control}><Ellipsis size={19} aria-hidden /></button>
+          <button type="button" data-atelier-design-actions aria-label="Design actions" className={control}><Ellipsis size={19} aria-hidden /></button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end"><DropdownMenuItem className="min-h-11" onSelect={onNew}>
-          <Plus size={15} aria-hidden /> Start an original design
-        </DropdownMenuItem></DropdownMenuContent>
-      </DropdownMenu>}
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem asChild className="min-h-11">
+            <Link href="/account/designs"><FolderOpen size={15} aria-hidden /> My Designs</Link>
+          </DropdownMenuItem>
+          {onNew && <DropdownMenuItem className="min-h-11" disabled={busy} onSelect={onNew}>
+            <Plus size={15} aria-hidden /> Start an original design
+          </DropdownMenuItem>}
+          {onNewPreset && <DropdownMenuItem className="min-h-11" disabled={busy} onSelect={onNewPreset}>
+            <Plus size={15} aria-hidden /> Start a separate preset design
+          </DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <StudioThemeToggle />
       </div>
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { StudioActionButton, StudioActionRow } from "./editorial/studio-action-row";
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -876,6 +877,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
           }}
           reveal={mode === "choose" && revealingRevision === workbenchEntry.id}
           shapePanel={refinementPanel}
+          generationsLeft={generationMode === "disabled" ? undefined : remaining}
           revisions={mode === "compare" && screen?.kind === "compare" ? <div className={styles.comparison}>
             <p className={styles.note}>Rotate or zoom either study. The other opens at the same angle and relative zoom.</p>
             {pair[0] && pair[1] && shapeGeometry(pair[0]).assetId === shapeGeometry(pair[1]).assetId &&
@@ -901,32 +903,32 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
               setWaitingPaused(!canCheckPending);
               open();
             } })}>Check pending study</button>}
-          footer={refinementPanel ? (!pendingOnStage ? () => <Button type="button" size="customer" variant="customer-secondary"
-            onClick={closeRefinement}>Back to shape study</Button> : undefined)
+          footer={refinementPanel ? (!pendingOnStage ? () => <StudioActionRow><StudioActionButton intent="secondary" back
+            onClick={closeRefinement}>Back to shape study</StudioActionButton></StudioActionRow> : undefined)
             : (mode === "choose" || mode === "compare") ? (previewReady) => <div className={styles.shapeActions}>
             {hasSelectedPlacements && workbenchEntry !== selected && <p className={styles.statusNote}>
               Gemstones stay with the shape you placed them on. Review their positions if you choose this shape.
             </p>}
-            <div className={styles.actions}>
-              {workbenchEntry === selected ? <Button type="button" size="customer" variant="sculptural-studio"
-                onClick={() => selectJourneyStep(configurationStep)}>Continue configuration</Button>
-                : <Button type="button" size="customer" variant="sculptural-studio" disabled={!previewReady} onClick={() => {
+            <StudioActionRow className={styles.shapeStudyActions}>
+              {mode === "choose" && generationMode !== "disabled" && !pending && remaining > 0 &&
+                <StudioActionButton id="refine-visible-shape" intent="secondary" back disabled={!previewReady}
+                  onClick={() => requestSurfaceAction({ kind: "continue", run: () => {
+                    open({ kind: "guide", parentId: workbenchEntry.id, from: creative.messages.length }, "atelier-prompt", true);
+                  } })}>Refine shape</StudioActionButton>}
+              {workbenchEntry === selected ? <StudioActionButton
+                onClick={() => selectJourneyStep(configurationStep)}>Continue configuration</StudioActionButton>
+                : <StudioActionButton disabled={!previewReady} onClick={() => {
                   const next = selectOriginalShape(session, workbenchEntry.id);
                   if (next !== session && commit({ ...draft, shapeSession: next })) {
                     open(undefined, "atelier-step-heading", true);
                   }
-                }}>Use this shape</Button>}
-              {mode === "choose" && generationMode !== "disabled" && !pending && remaining > 0 &&
-                <Button id="refine-visible-shape" type="button" size="customer" variant="customer-secondary" disabled={!previewReady}
-                  onClick={() => requestSurfaceAction({ kind: "continue", run: () => {
-                    open({ kind: "guide", parentId: workbenchEntry.id, from: creative.messages.length }, "atelier-prompt", true);
-                  } })}>Refine this shape</Button>}
+                }}>Use this shape</StudioActionButton>}
               {comparisonPeer && mode !== "compare" && <button type="button" className={styles.link}
                 onClick={() => openComparison(workbenchEntry)}>Compare shapes</button>}
               {mode === "compare" && <button type="button" className={styles.link} onClick={() => open({ kind: "shape", revisionId: workbenchEntry.id })}>Close comparison</button>}
               {selected && selected !== workbenchEntry && <button type="button" className={styles.quietLink}
                 onClick={() => open({ kind: "shape", revisionId: selected.id }, "atelier-step-heading", true)}>Return to selected shape</button>}
-            </div>
+            </StudioActionRow>
           </div> : undefined} />}
       {visibleWorkbench && draft.previews?.revisions.length && !pending ? <details className={styles.history}>
         <summary>Earlier illustrative studies</summary>

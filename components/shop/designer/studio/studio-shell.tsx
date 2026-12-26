@@ -88,24 +88,27 @@ export function IdeationLayout({ children }: { children: ReactNode }) {
 }
 
 export function RingWorkbenchLayout({ children, className, ...props }: ComponentPropsWithoutRef<"section">) {
-  return <section {...props} className={cn(className, styles.workbench)}>{children}</section>;
+  return <section {...props} className={cn(className, styles.workbench)}>
+    <StudioArtwork scene="workbench" />
+    {children}
+  </section>;
 }
 
 export function RingStage({ as: Element = "figure", className, children, ...props }: ComponentPropsWithoutRef<"div"> & {
   as?: "div" | "figure";
 }) {
   return <Element {...props} data-studio-ring-stage="" className={cn("m-0 min-h-0 min-w-0", className)}>
-    <StudioArtwork scene="workbench" />
     {children}
   </Element>;
 }
 
-export function SettingPanel(props: ComponentPropsWithRef<"aside">) {
-  return <aside {...props} data-studio-setting-panel="" />;
+export function SettingPanel({ contentFit, ...props }: ComponentPropsWithRef<"aside"> & { contentFit?: boolean }) {
+  return <aside {...props} data-studio-setting-panel="" data-studio-content-fit={contentFit || undefined} />;
 }
 
-export function StudioPanelHeading({ eyebrow, children, accent, accentLastWord, id, compact, as }: {
+export function StudioPanelHeading({ eyebrow, sequence, children, accent, accentLastWord, id, compact, as }: {
   eyebrow?: string;
+  sequence?: string;
   children: ReactNode;
   accent?: string;
   accentLastWord?: boolean;
@@ -118,8 +121,11 @@ export function StudioPanelHeading({ eyebrow, children, accent, accentLastWord, 
   const lastWord = splitAt > 0 && typeof children === "string" ? children.slice(splitAt + 1) : accent;
   const title = splitAt > 0 && typeof children === "string" ? children.slice(0, splitAt) : children;
   return <>
-    {eyebrow && <p className="mb-2 text-xs font-bold tracking-[.14em] text-(--studio-accent) uppercase">{eyebrow}</p>}
-    <Element id={id} tabIndex={-1} data-studio-editorial={compact ? "panel" : "display"}>{title}
+    {eyebrow && (sequence ? <div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
+      <p className="font-semibold tracking-[.14em] text-(--studio-accent) uppercase">{eyebrow}</p>
+      <span aria-hidden="true" className="text-(--studio-muted) tabular-nums">{sequence}</span>
+    </div> : <p data-studio-panel-eyebrow="" className="mb-2 text-xs font-bold tracking-[.14em] text-(--studio-accent) uppercase">{eyebrow}</p>)}
+    <Element id={id} tabIndex={-1} data-studio-editorial={compact ? "panel" : "display"} data-studio-numbered={Boolean(sequence) || undefined}>{title}
       {lastWord && <> <em className="font-medium text-(--studio-accent) [font-family:var(--luminous-emphasis)]">{lastWord}</em></>}
     </Element>
   </>;

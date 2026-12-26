@@ -26,7 +26,7 @@ export function StudioNavigation({ current, values, statuses, locked, busy, onSe
 }
 
 const statusLabels = { completed: "Completed", pending: "Not started", optional: "Optional", skipped: "Skipped", attention: "Needs attention",
-  assessment: "Technical assessment pending" } as const;
+  assessment: "Technical assessment pending", setup: "Setup incomplete" } as const;
 export type StudioStepStatus = keyof typeof statusLabels;
 
 export function StudioProgress<Step extends string>({ current, steps, values, statuses, visited, variant, mobileLabels, onSelect, disabled, chapters, architectural }: {
@@ -84,7 +84,8 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
   useLayoutEffect(() => {
     const rail = nav.current;
     const indicator = marker.current;
-    const row = rail?.querySelector('[aria-current="step"]')?.closest("li");
+    const activeControl = rail?.querySelector<HTMLElement>('[aria-current="step"]');
+    const row = activeControl?.closest("li");
     if (!variant || !rail || !indicator || !row) return;
     const vertical = window.matchMedia("(min-width: 1120px)");
     const reduced = window.matchMedia(reducedMotionQuery);
@@ -94,11 +95,14 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
     function positionMarker(animate: boolean) {
       if (!indicator || !row) return;
       const isVertical = !architectural && vertical.matches;
+      const target = architectural && activeControl ? activeControl : row;
+      const offset = architectural && row.parentElement
+        ? target.getBoundingClientRect().left - row.parentElement.getBoundingClientRect().left : row.offsetLeft;
       const next = {
         transform: isVertical
           ? `translateY(${row.offsetTop + (row.offsetHeight - indicator.offsetHeight) / 2}px)`
-          : `translateX(${row.offsetLeft}px)`,
-        width: isVertical ? "48px" : `${row.offsetWidth}px`,
+          : `translateX(${offset}px)`,
+        width: isVertical ? "48px" : `${target.getBoundingClientRect().width}px`,
       };
       if (next.transform === destination?.transform && next.width === destination.width && !reduced.matches) return;
       const style = getComputedStyle(indicator);
@@ -111,18 +115,26 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
       }
     }
 
-    const containActive = () => {
+    const containActive = (animate: boolean) => {
       if ((architectural || !vertical.matches) && rail.scrollWidth > rail.clientWidth) {
         rail.scrollTo({ left: row.offsetLeft - (rail.clientWidth - row.offsetWidth) / 2,
-          behavior: reduced.matches ? "instant" : "smooth" });
+          behavior: animate && !reduced.matches ? "smooth" : "instant" });
       }
     };
     positionMarker(true);
-    containActive();
+    containActive(true);
     const realign = () => positionMarker(false);
-    const resize = new ResizeObserver(realign);
+    let railWidth = rail.clientWidth;
+    const resize = new ResizeObserver(() => {
+      realign();
+      if (railWidth !== rail.clientWidth) {
+        railWidth = rail.clientWidth;
+        containActive(false);
+      }
+    });
     resize.observe(rail);
     resize.observe(row);
+    if (architectural && activeControl) resize.observe(activeControl);
     if (row.parentElement) resize.observe(row.parentElement);
     reduced.addEventListener("change", realign);
     vertical.addEventListener("change", realign);
@@ -149,6 +161,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
         const status = statuses?.[id] ?? "pending";
         const visitedOnly = id !== current && visited?.includes(id) && (status === "pending" || status === "optional");
         return <li key={id} data-ruler-step={id} data-ruler-status={statuses && status} data-ruler-visited={visitedOnly || undefined}
+        data-ruler-divider={architectural && id === "ready" && steps.length === 6 || undefined}
         className="relative min-w-max flex-[1_0_auto] min-[1120px]:min-h-[clamp(4.15rem,10dvh,6.4rem)] min-[1120px]:min-w-0 min-[1120px]:flex-none">
         {index < steps.length - 1 && <span data-ruler-subticks aria-hidden="true" className="pointer-events-none hidden min-[1120px]:block">
           <span className="absolute top-3/4 left-0 h-px w-2 bg-ring-primary/25" />
@@ -156,6 +169,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
           <span className="absolute top-[125%] left-0 h-px w-2 bg-ring-primary/25" />
         </span>}
         <StudioProgressRow aria-current={id === current ? "step" : undefined}
+          data-ruler-control="" title={status === "setup" ? statusLabels.setup : undefined}
           aria-label={statuses ? [...new Set([label, id === current && "Current step",
             id === current && status === "pending" ? "In progress" : visitedOnly ? "Visited"
               : chapters && status === "completed" ? "Ready"
@@ -177,9 +191,10 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
               {mobileLabels?.[id] ? <><span className="hidden min-[768px]:inline">{label}</span>
                 <span aria-hidden className="min-[768px]:hidden">{mobileLabels[id]}</span></> : label}
               {statuses && status !== "assessment" && !visitedOnly && <span aria-hidden data-ruler-mark className="shrink-0">
-                {statuses[id] === "completed" && <Check size={14} />}
+                {statuses[id] === "completed" && <Check size={14} strokeWidth={1.65} />}
                 {statuses[id] === "skipped" && <Minus size={14} />}
                 {statuses[id] === "attention" && <CircleAlert size={14} />}
+                {statuses[id] === "setup" && <span data-ruler-setup="" />}
               </span>}
             </span>
             {(!chapters || values?.[id]) && <span data-ruler-value title={values?.[id]} className="sr-only min-[1120px]:not-sr-only min-[1120px]:mt-1 min-[1120px]:block min-[1120px]:text-[.8125rem] min-[1120px]:leading-snug">

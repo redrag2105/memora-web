@@ -31,16 +31,16 @@ export const studioViewport = "min-h-dvh min-[768px]:[@media(min-height:560px)]:
 export const studioStage = "m-0 flex min-h-0 min-w-0 scroll-mt-3 flex-col";
 export const studioCanvas = "relative h-[clamp(10.5rem,27dvh,23rem)] min-h-0 min-w-0 min-[768px]:[@media(min-height:560px)]:h-auto min-[768px]:[@media(min-height:560px)]:flex-1";
 
-export function StudioPanelRegion({ scrollScope, stepKey, scrollRevision, restoring, children, editor, editing, actions }: {
+export function StudioPanelRegion({ scrollScope, stepKey, scrollRevision, restoring, children, editor, editing, actions, contentFit }: {
   scrollScope?: string; stepKey: string; scrollRevision?: string; restoring: boolean; children: ReactNode;
-  editor: ReactNode; editing: boolean; actions: ReactNode;
+  editor: ReactNode; editing: boolean; actions: ReactNode; contentFit?: boolean;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useStudioContentReveal(content, stepKey, !restoring && !editing);
   useStudioPanelScroll(body, scrollScope, `${stepKey}:${scrollRevision ?? ""}`, !editing && !restoring);
 
-  return <SettingPanel aria-label="Ring settings" className={cn(workspace.panel, workspace.ivoryPanel)} data-editing={editing || undefined}>
+  return <SettingPanel contentFit={contentFit && !editing} aria-label="Ring settings" className={cn(workspace.panel, workspace.ivoryPanel)} data-editing={editing || undefined}>
     <div ref={body} className={workspace.panelBody} inert={editing} data-atelier-panel-body data-lenis-prevent tabIndex={0}
       role="region" aria-label="Studio settings"><div ref={content} className={workspace.panelContent}>{children}</div></div>
     <div className={workspace.editor} data-studio-panel-editor="">{editor}</div>

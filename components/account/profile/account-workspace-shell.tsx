@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react";
-import { ChevronRight, ClipboardList, Gem, MessageCircle, Package, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
+import { ChevronRight, ClipboardList, Gem, MessageCircle, Package, PencilLine, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import folio from "@/components/ui/folio-controls.module.css";
 import { customerUi } from "@/lib/ui/memora-tw";
@@ -47,6 +47,7 @@ type ProfileNavLabel = ReturnType<typeof accountDestinations>[number]["title"] |
 const profileNavIcons = {
   "Personal details": UserRound,
   "Orders": Package,
+  "My Designs": PencilLine,
   "My Memories": Gem,
   "Claims": ClipboardList,
   "Consultation": MessageCircle,

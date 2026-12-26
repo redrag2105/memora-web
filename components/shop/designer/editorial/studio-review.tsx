@@ -1,7 +1,7 @@
+import { StudioActionButton, StudioActionRow } from "./studio-action-row";
 import { ChevronDown } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { StudioKeepsakeReviewState, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
-import { Button } from "@/components/ui/button";
 import { PriceAmount } from "@/components/ui/price-amount";
 import { FolioPaper } from "@/components/ui/folio";
 import { useContext } from "react";
@@ -151,35 +151,32 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
     {error && error !== customQuote && !checkCart && <p id="studio-action-reason" role="status" className={cn("mt-1.5 text-sm leading-relaxed text-(--luminous-muted)", quietBlocker && "sr-only")}>{error}</p>}
     {progress?.estimateError && progress.retryEstimate && !review &&
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={progress.retryEstimate}>Retry estimate</button>}
-    <div className="mt-2.5 flex flex-wrap gap-2">
-      {!review && onBack && <Button type="button" variant="customer-secondary" size="customer" disabled={busy || navigationDisabled} onClick={onBack}>Back</Button>}
+    <StudioActionRow className="mt-2.5">
+      {!review && onBack && <StudioActionButton intent="secondary" back disabled={busy || navigationDisabled} onClick={onBack}>Back</StudioActionButton>}
       {review && customQuote && !incompleteQuote ? <StudioQuoteActions disabled={busy || saveBriefDisabled || navigationDisabled}
         onSave={onSaveBrief} />
         : review && !canPurchase && !checkCart && !quietBlocker ? <>
-          {onRepair && <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1"
-            disabled={busy || navigationDisabled} onClick={onRepair}>{repairLabel ?? "Continue editing"}</Button>}
-          {onSaveBrief && <Button type="button" variant={onRepair ? "customer-secondary" : "sculptural-studio"}
-            size="customer" disabled={busy || saveBriefDisabled || navigationDisabled} onClick={onSaveBrief}>Save draft</Button>}
+          {onRepair && <StudioActionButton
+            disabled={busy || navigationDisabled} onClick={onRepair}>{repairLabel ?? "Continue editing"}</StudioActionButton>}
+          {onSaveBrief && <StudioActionButton intent={onRepair ? "secondary" : "primary"} disabled={busy || saveBriefDisabled || navigationDisabled} onClick={onSaveBrief}>Save draft</StudioActionButton>}
         </> : <>
-          {review && onAdd && (canPurchase || addingToBag) && <Button type="button" variant="sculptural-studio" size="customer"
-            className="min-w-0 flex-1" disabled={busy} pending={addingToBag} pendingLabel="Adding to bag…" onClick={onAdd}>Add to bag</Button>}
-          <Button type="button" variant={review && onAdd || secondaryReview && !review ? "customer-secondary" : "sculptural-studio"}
-            size="customer" className={cn((!onAdd || !review) && "min-w-0 flex-1")}
+          {review && onAdd && (canPurchase || addingToBag) && <StudioActionButton disabled={busy} pending={addingToBag} pendingLabel="Adding to bag…" onClick={onAdd}>Add to bag</StudioActionButton>}
+          <StudioActionButton intent={review && onAdd || secondaryReview && !review ? "secondary" : "primary"}
             disabled={busy || (review ? !canPurchase : navigationDisabled)} pending={busy && review && !addingToBag}
             pendingLabel={edit ? "Saving changes…" : "Checking availability…"}
             aria-describedby={error && error !== customQuote && !checkCart ? "studio-action-reason" : undefined}
             onClick={review ? onPrimary : onContinue}>
             {review ? actionLabel : continueLabel ?? (customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design")}
-          </Button>
+          </StudioActionButton>
         </>}
-    </div>
+    </StudioActionRow>
   </section>;
 }
 
 export function StudioQuoteActions({ onSave, disabled }: { onSave?: () => void; disabled?: boolean }) {
   return <>
-    <Button type="button" variant="sculptural-studio" size="customer" className="min-w-0 flex-1" disabled>Request a quote</Button>
-    {onSave && <Button type="button" variant="customer-secondary" size="customer" disabled={disabled} onClick={onSave}>Save design</Button>}
+    <StudioActionButton disabled>Request a quote</StudioActionButton>
+    {onSave && <StudioActionButton intent="secondary" disabled={disabled} onClick={onSave}>Save design</StudioActionButton>}
   </>;
 }
 

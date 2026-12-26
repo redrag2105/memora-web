@@ -1,12 +1,24 @@
 # Memora web handoff
 
+## MF01 · Studio pending edits and My Designs
+
+Original and Preset share pending-edit resolution for guarded Studio actions. My Designs at `/account/designs` opens and manages exact account-scoped device drafts. Review keeps eligible catalog checkout distinct from unavailable Custom quotation. See the [completion audit](mf01/CUSTOMER_WEB_COMPLETION_AUDIT.md) for the recovery rules, owner checks and production dependencies.
+
 ## Studio · B + A architectural reference
 
 Original Design uses the original B artwork from `MEMORA_Studio_BA_Reference.html` for entry, guiding, direction ready, private notebook, prompt review, generation and recovery. Original and Preset share the A workbench artwork, horizontal progress, Studio appearance toggle, safe-zone proportions and panel styles. The ten photos are checked-in WebP files behind the shared scene map. The implementation uses the web project’s Tailwind v4 and scoped CSS modules. The reference inspector and scripted fixture controls were excluded.
 
 The stage is shared across Shape Preview, Material, Gemstones, Ring Size, Personalization and Review. The existing configuration controls, scroll restoration, viewer commands, draft ownership and eligibility continue to drive those screens. In Original Design, Refine this shape opens the existing dialogue beside the selected preview. Exact prompt confirmation and generation use B with the parent canvas kept mounted but hidden. The displayed study supplies the parent revision and shape direction. Meshy produces a separate candidate from the confirmed text or permitted reference images. Preset’s shape-generation capability remains gated. Source changes have not been visually verified in a browser.
 
-The A photograph ends at the stage edge beside the settings surface. B keeps a readable wall behind the composer and dialogue. The shared preview grid places available fitting modes in a slim keyboard-accessible rail to the left and centers the zoom tools under the ring. The header holds the current design name and back arrow. Original Design keeps inline rename and its existing draft save behavior there.
+On desktop, one A photograph spans the model stage and settings. The original wall and arch provide the transition. Narrow screens keep the photo with the model and use the theme’s paper surface for the stacked settings. B keeps a readable wall behind the composer and dialogue. The shared preview grid places available fitting modes in a slim keyboard-accessible rail to the left and centers the zoom tools under the ring. The header holds the current design name and back arrow. Original Design keeps inline rename and its existing draft save behavior there.
+
+Material, Shape Study, Ring Size and the Gemstones overview keep shorter content and actions together on desktop. Material shares a responsive swatch rail and a visual profile, and Original Shape Study uses the selected revision’s prompt and preview data. Original Gemstones presents Pure band and Add a gemstone as distinct options. Longer editors retain the dedicated panel scroll area.
+
+Studio footers share the Ring Size button proportions, with an outlined secondary action and a flexible primary CTA. The same action primitives serve Original and Preset chapters and their placement editors.
+
+Ring Size shares a circular editable readout across the Original and Preset workbenches. Its graphic responds to the selected size while the measurements come from the MEMORA chart. Continue validates and confirms a supported size before advancing.
+
+The Studio Personalization overview lists engraving services with visible selection controls and an individual setup action. Original supports multiple selected services. Preset retains its published catalog package constraints.
 
 The desktop workbench uses the available viewport below the header and progress. Long setting editors scroll inside the panel body. In a 1440×900 browser session with an isolated Original fixture, opening Add a gemstone and scrolling through its options preserved the same canvas element and the same stage and header bounds. Returning to Material kept that canvas mounted. At 1366×768, placing and confirming a sample stone kept that canvas mounted without increasing page height.
 

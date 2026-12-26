@@ -1,5 +1,6 @@
 "use client";
 
+import { StudioActionButton, StudioActionRow } from "./editorial/studio-action-row";
 import { distinctCertifiedUnits, presetStoneOption } from "@/lib/catalog/configuration-validation";
 
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
@@ -785,14 +786,18 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const nextChapter = presetChapters[presetChapters.findIndex(({ id }) => id === chapter) + 1];
   const chapterActions = nextChapter && !stonePreview && !atelier.active && !editingShape && <div className="grid gap-2 px-[var(--studio-panel-inset)] py-3">
     <StudioEstimate price={activeReview.estimate} progress={activeProgress} customQuote={customQuote} />
-    <div className="flex flex-wrap justify-end gap-2">
-      {nextChapter.id !== "ready" && <Button type="button" variant="customer-tertiary" size="customer"
-        disabled={saving || unknownMutationOutcome || revisionConflict} onClick={() => goTo("ready", active.id, true)}>Review design</Button>}
-      <Button type="button" variant="sculptural-studio" size="customer" className="min-h-12"
-        disabled={saving || unknownMutationOutcome || revisionConflict} onClick={() => goTo(nextChapter.id, active.id, true)}>
+    <StudioActionRow>
+      {nextChapter.id !== "ready" && <StudioActionButton intent="secondary" back={chapter === "size"}
+        disabled={saving || unknownMutationOutcome || revisionConflict}
+        onClick={() => goTo(chapter === "size" ? "gemstone" : "ready", active.id, true)}>
+        {chapter === "size" ? "Gemstones" : "Review design"}
+      </StudioActionButton>}
+      <StudioActionButton type={chapter === "size" ? "submit" : "button"} form={chapter === "size" ? "studio-field-size" : undefined}
+        disabled={saving || unknownMutationOutcome || revisionConflict || chapter === "size" && !activeProgress?.materialValid}
+        onClick={chapter === "size" ? undefined : () => goTo(nextChapter.id, active.id, true)}>
         {chapter === "shape" ? "Keep original shape" : nextChapter.id === "ready" ? "Review design" : `Continue to ${nextChapter.label.toLowerCase()}`}
-      </Button>
-    </div>
+      </StudioActionButton>
+    </StudioActionRow>
   </div>;
   const panelScrollScope = owner ? JSON.stringify([owner.key, initialRing.templateId, workspace.editing?.draftId ?? savedDesign ?? presetHandoff?.scope]) : undefined;
   if (missingSavedDesign) return <main className="grid min-h-dvh place-content-center justify-items-center gap-4 bg-customer-page px-5 text-center text-customer-ink">
@@ -923,6 +928,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     </>}>
     <StudioPanelRegion scrollScope={panelScrollScope}
       stepKey={`${active.id}:${chapter}${editingShape ? ":dialogue" : ""}`} scrollRevision={workspace.editing?.revision} restoring={waitingForDraft}
+      contentFit={showConfigure && !waitingForDraft && (chapter === "material" || chapter === "size" || chapter === "gemstone" && !stonePreview)}
       actions={waitingForDraft ? null : edit || showConfigure && chapter === "ready" ? actions : signatureDemo ? <>{chapterActions}{actions}</> : chapterActions}
       editor={<SignatureAtelier atelier={atelier} onPendingEdit={signatureDemo ? undefined : onSignaturePending}
         onRequestClose={signatureDemo ? undefined : () => guardEdit(() => atelier.close(), "closing the engraving editor")} studioScroll={{ scope: panelScrollScope && `${panelScrollScope}:signature`,

@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useStudioPanelScroll } from "@/components/shop/designer/editorial/use-studio-panel-scroll";
+import { StudioActionButton, StudioActionRow } from "@/components/shop/designer/editorial/studio-action-row";
 import { useStudioContentReveal } from "@/components/shop/designer/editorial/use-studio-content-reveal";
 import interaction from "@/components/ui/atelier-interaction.module.css";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
@@ -95,7 +96,8 @@ function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendi
   })) : undefined;
 
   return <>
-    <div ref={studioBody} className={studio ? `${styles.body} ${interaction.scrollArea}` : styles.body} id={bodyId} data-lenis-prevent>
+    <div ref={studioBody} className={studio ? `${styles.body} ${interaction.scrollArea}` : styles.body} id={bodyId}
+      data-signature-editor={studio ? service : undefined} data-lenis-prevent>
       {demo && demo.choices.length > 1 ? <div role="group" aria-label="Selected engraving services" className={styles.services}>
         {demo.choices.map(({ service: item }) => <button key={item} type="button" aria-pressed={item === service}
           onClick={() => {
@@ -108,8 +110,11 @@ function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendi
       {studio && !demo && <p className={styles.note}>{entry.textForReview
         ? "Save your text and font for atelier review. Placement is confirmed separately."
         : "Preview uses the published engraving area. MEMORA confirms the final placement."}</p>}
-      {kind && styleOptions && sample.code && <EngravingSelect label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}
-        value={sample.code} options={styleOptions} onChange={chooseStyle} />}
+      {kind && styleOptions && sample.code && (studio
+        ? <EngravingPlacementChoices label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"} value={sample.code}
+          showCheck={false} options={styleOptions.map(({ value, name }) => ({ value, label: name }))} onChange={chooseStyle} />
+        : <EngravingSelect label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}
+          value={sample.code} options={styleOptions} onChange={chooseStyle} />)}
       {draft.service === "FINGERPRINT" && <FingerprintPreferenceFields value={draft.fingerprintPreference}
         onChange={(fingerprintPreference) => setDraft({ ...draft, fingerprintPreference })} />}
       {draft.service !== "TEXT" && !needsAudio && sample.preview?.status === "ready" && <figure className={styles.samplePreview}>
@@ -120,7 +125,7 @@ function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendi
       {kind && state === "unavailable" && <p role="status" className={styles.note}>Sample artwork is unavailable.{" "}
         <button type="button" className={styles.retry} onClick={sample.retry}>Try again</button>
       </p>}
-      {draft.service === "SOUNDWAVE" && <SoundwaveEngravingFields method={draft.method} recording={draft.recording}
+      {draft.service === "SOUNDWAVE" && <SoundwaveEngravingFields studio={studio} method={draft.method} recording={draft.recording}
         style={sample.code} onBusy={setAudioBusy}
         onMethod={(method) => { setAudioBusy(false); setDraft({ ...draft, method }); }}
         onRecording={(recording) => setDraft((current) => current.service === "SOUNDWAVE" ? { ...current, recording } : current)} />}
@@ -145,10 +150,13 @@ function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendi
             {atelier.intent.type === "purchase" ? "Keep preview" : "Keep editing"}
           </Button>
         </div>
-      </div> : <>
+      </div> : studio ? <StudioActionRow className="w-full">
+        <StudioActionButton intent="secondary" onClick={closeEditor}>Cancel</StudioActionButton>
+        <StudioActionButton disabled={!ready} onClick={save}>{entry.textForReview ? "Save engraving text" : "Apply preview"}</StudioActionButton>
+      </StudioActionRow> : <>
         <Button type="button" variant="customer-tertiary" size="customer" onClick={closeEditor}>Cancel</Button>
         <Button type="button" variant="customer-primary" size="customer" disabled={!ready} onClick={save}>
-          {entry.textForReview ? "Save engraving text" : studio ? "Apply preview" : "Keep preview"}
+          {entry.textForReview ? "Save engraving text" : "Keep preview"}
         </Button>
       </>}
     </footer>

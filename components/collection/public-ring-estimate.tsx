@@ -6,7 +6,7 @@ import { PresetMaterialSwatch } from "./product/preset-material-swatch";
 import { AtelierMaterialChoices } from "@/components/shop/designer/artisan-options";
 import { OriginalRingSize } from "@/components/shop/designer/original-ring-size";
 import type { ConfigurationCommit, PendingSurfaceEdit } from "@/components/shop/designer/editorial/studio-pending-edit";
-import { artisanMaterialLook } from "@/lib/catalog/artisan-options";
+import { StudioActionButton, StudioActionRow } from "@/components/shop/designer/editorial/studio-action-row";
 import { StoneSwatchArtwork, stoneLabel } from "./product/gemstone-swatch";
 import productStyles from "./product/preset-product.module.css";
 import { PublishedGemstonePanel, type StudioGemstoneCategory } from "@/components/shop/designer/panels/published-gemstone-panel";
@@ -392,7 +392,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
       return <div>
         {lockedPreset ? <AtelierMaterialChoices material={variantId} onMaterial={chooseVariant}
           choices={variants.map((option) => ({
-            id: option.id, name: option.materialName, artwork: artisanMaterialLook(option.materialCode)?.[0],
+            id: option.id, name: option.materialName, code: option.materialCode,
             disabled: option.inStock === false,
             detail: option.inStock === false ? "Out of stock" : variants.some((other) => other.id !== option.id && other.materialName === option.materialName)
               ? `Sizes ${option.minSize}–${option.maxSize} · Standard ${option.standardSize}` : undefined,
@@ -418,7 +418,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
       </div>;
     case "size":
       if (lockedPreset && variant && onSizePending && onSizeContinue) return step === "size" ? <OriginalRingSize
-        id="studio-field-size" sizes={catalogSizes} value={sizeValid ? targetSize : ""} required
+        id="studio-field-size" sizes={catalogSizes} value={sizeValid ? targetSize : ""}
         validateSize={(value) => isStudioSize(value, variant)}
         issue={sizeUnverified ? "Select your ring size again to confirm it." : adjustmentNote || undefined}
         onPendingEdit={onSizePending} onContinue={onSizeContinue}
@@ -498,13 +498,13 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
           <p role="status" className="text-sm text-shop-muted">{draftValid
             ? stoneEdit.choice ? "Preview ready. Apply to keep this gemstone." : "This setting will be left empty."
             : gemstoneReason}</p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="customer" variant="customer-secondary" onClick={() => {
+          <StudioActionRow>
+            <StudioActionButton intent="secondary" onClick={() => {
               onGemstonePending?.();
               setStoneEdit(undefined);
-            }}>Cancel placement</Button>
-            <Button type="button" size="customer" variant="sculptural-studio" disabled={!draftValid} onClick={applyStoneEdit}>Apply gemstone changes</Button>
-          </div>
+            }}>Cancel placement</StudioActionButton>
+            <StudioActionButton disabled={!draftValid} onClick={applyStoneEdit}>Apply gemstone changes</StudioActionButton>
+          </StudioActionRow>
         </div>}
       </>;
     case "package": {

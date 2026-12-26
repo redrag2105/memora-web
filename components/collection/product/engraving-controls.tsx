@@ -10,6 +10,7 @@ import type { SurfaceEngraving } from "@/lib/design-geometry/surface-placements"
 import { EngravingSelect } from "./engraving-select";
 import { SignatureDemoAudio, DemoWaveform, type PreviewRecording } from "./signature-demo-audio";
 import { soundwavePreviewStyle } from "@/lib/soundwave-audio";
+import { StudioEngravingServices } from "@/components/shop/designer/editorial/studio-engraving-services";
 
 const artwork = {
   TEXT: "/showcase/atelier/mark-blank.webp",
@@ -29,7 +30,7 @@ type FingerprintPreference = SurfaceEngraving["fingerprintPreference"];
 export function FingerprintPreferenceFields({ value, onChange }: {
   value: FingerprintPreference; onChange: (preference: FingerprintPreference) => void;
 }) {
-  return <div className="grid gap-2 min-[420px]:grid-cols-2">
+  return <div data-engraving-preferences="" className="grid gap-2 min-[420px]:grid-cols-2">
     <EngravingSelect label="Hand preference" value={value?.hand ?? "capture"} options={hands}
       onChange={(hand) => onChange({ ...value, hand: hand === "capture" ? undefined : hand })} />
     <EngravingSelect label="Finger preference" value={value?.finger ?? "capture"} options={fingers}
@@ -47,28 +48,30 @@ export type EngravingOption = {
   action?: { label: string; expanded?: boolean; run: (trigger: HTMLButtonElement) => void };
 };
 
-export function EngravingSelection({ options, onSelect, single = false, label = "Engraving services", issue, actionsInCards = false }: {
+export function EngravingSelection({ options, onSelect, single = false, label = "Engraving services", issue, studioList = false, studioNote }: {
   options: readonly EngravingOption[];
   onSelect: (service: EngravingOption["service"], chosen: boolean, trigger: HTMLInputElement) => void;
   single?: boolean;
   label?: string;
   issue?: string;
-  actionsInCards?: boolean;
+  studioList?: boolean;
+  studioNote?: string;
 }) {
   const name = useId();
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+  if (studioList) return <StudioEngravingServices {...{ options, onSelect, single, label, issue, hydrated, studioNote }} />;
   const setup = options.filter(({ selected, disabled, action }) => selected && !disabled && action);
   return <fieldset data-engraving-selection="" className="grid min-w-0 gap-2.5 @container" aria-describedby={issue}>
     <legend className="sr-only">{label}</legend>
     <div className="grid auto-rows-fr gap-2.5 @min-[18rem]:grid-cols-2">
-    {options.map(({ service, selected, description, disabled, invalid, action }) => {
+    {options.map(({ service, selected, description, disabled, invalid }) => {
       const title = service === "NONE" ? "No engraving" : serviceNames[service];
       const descriptionId = description ? name + service : undefined;
       const card = cn("rounded-xl border transition-colors motion-reduce:transition-none",
         selected ? "border-(--luminous-ocean) bg-(--luminous-solid-gold)/15" : "border-ring-primary/20 bg-(--luminous-porcelain)");
       const choice = <label key={service} className={cn(
         "relative flex min-h-[4.625rem] min-w-0 items-center gap-2.5 px-2.5 py-2.5 has-[:focus-visible]:rounded-xl has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-(--luminous-lapis)",
-        !actionsInCards && card,
+        card,
         disabled ? "opacity-60" : "cursor-pointer hover:border-ring-primary/60")}>
           <input type={single ? "radio" : "checkbox"} name={single ? name : undefined} className="peer sr-only"
             checked={selected} disabled={disabled || !hydrated} value={service} aria-label={title} data-pdp-validation-control="" data-signature-choice={service}
@@ -85,15 +88,10 @@ export function EngravingSelection({ options, onSelect, single = false, label = 
           <span className="min-w-0 text-sm leading-tight [overflow-wrap:anywhere]"><strong className="block font-semibold">{title}</strong>
             {description && <small id={descriptionId} className="mt-1 block text-[.8125rem] leading-snug text-shop-muted">{description}</small>}</span>
         </label>;
-      return actionsInCards ? <div key={service} className={cn("flex min-w-0 flex-col justify-between", card)}>
-        {choice}
-        {selected && !disabled && action && <button type="button" disabled={!hydrated} aria-expanded={action.expanded}
-          aria-label={`${action.label} ${title}`} data-signature-service={service}
-          className={cn(engravingAction, "me-1 self-end")} onClick={(event) => action.run(event.currentTarget)}>{action.label}</button>}
-      </div> : choice;
+      return choice;
     })}
     </div>
-    {!actionsInCards && setup.length > 0 && <ul aria-label="Engraving setup" className="grid divide-y divide-ring-primary/10 border-t border-ring-primary/15">
+    {setup.length > 0 && <ul aria-label="Engraving setup" className="grid divide-y divide-ring-primary/10 border-t border-ring-primary/15">
       {setup.map(({ service, setupStatus, action }) => {
         if (service === "NONE" || !action) return null;
         const title = serviceNames[service];
@@ -112,9 +110,10 @@ export function EngravingSelection({ options, onSelect, single = false, label = 
 
 const engravingAction = "ms-auto min-h-11 rounded-md px-2 text-sm font-semibold text-ring-primary underline underline-offset-4 hover:bg-ring-primary/8 focus-visible:outline-2 focus-visible:outline-offset-1";
 
-export function EngravingPlacementChoices<Value extends string>({ label, options, value, onChange, issue, compact }: {
+export function EngravingPlacementChoices<Value extends string>({ label, options, value, onChange, issue, compact, showCheck = !compact }: {
   label: string; options: readonly { value: Value; label: string }[]; value: Value; onChange: (value: Value) => void; issue?: string;
   compact?: boolean;
+  showCheck?: boolean;
 }) {
   const id = useId();
   return <fieldset data-engraving-placement="" className="min-w-0" aria-describedby={issue ? id : undefined}>
@@ -124,7 +123,7 @@ export function EngravingPlacementChoices<Value extends string>({ label, options
         compact ? "min-w-0 font-medium" : "min-w-24 flex-1")}>
         <input type="radio" name={id} checked={value === option.value} className="sr-only"
           aria-invalid={value === option.value && Boolean(issue) || undefined} onChange={() => onChange(option.value)} />
-        {!compact && <Check aria-hidden size={14} className={cn("shrink-0", value !== option.value && "invisible")} />}
+        {showCheck && <Check aria-hidden size={14} className={cn("shrink-0", value !== option.value && "invisible")} />}
         <span>{option.label}</span>
       </label>)}
     </div>
@@ -164,12 +163,17 @@ export function TextEngravingFields({ value, font, count, issue, valid, multilin
   </>;
 }
 
-export function SoundwaveEngravingFields({ method, recording, style, onMethod, onRecording, onBusy }: {
+export function SoundwaveEngravingFields({ method, recording, style, onMethod, onRecording, onBusy, studio = false }: {
   method: "now" | "later"; recording?: PreviewRecording; style?: string;
   onMethod: (method: "now" | "later") => void; onRecording: (value?: PreviewRecording) => void; onBusy: (value: boolean) => void;
+  studio?: boolean;
 }) {
   const name = useId();
   return <>
+    {studio ? <EngravingPlacementChoices label="Audio source" value={method} showCheck={false}
+      options={[{ value: "now", label: "Prepare audio now" }, { value: "later", label: "Record after first deposit" }]}
+      onChange={onMethod} />
+    :
     <fieldset>
       <legend className="mb-2 text-sm font-semibold">Audio source</legend>
       <div className="grid gap-2">{(["now", "later"] as const).map((value) => <label key={value}
@@ -180,14 +184,14 @@ export function SoundwaveEngravingFields({ method, recording, style, onMethod, o
         </span>
         {value === "now" ? "Prepare audio now" : "Record after first deposit"}
       </label>)}</div>
-    </fieldset>
+    </fieldset>}
     {method === "now" && <>
       {recording && <figure className="grid justify-items-center rounded-lg bg-(--luminous-solid-gold)/20 p-3">
         <DemoWaveform envelope={recording.envelope} style={soundwavePreviewStyle(style)} />
-        <figcaption className="text-center text-xs text-shop-muted">Waveform from your audio · Temporary preview</figcaption>
+        {!studio && <figcaption className="text-center text-xs text-shop-muted">Waveform from your audio · Temporary preview</figcaption>}
       </figure>}
-      <SignatureDemoAudio recording={recording} onRecording={onRecording} onBusy={onBusy} />
-      <p className="text-xs text-shop-muted">Audio stays in this tab. Add your authorized recording separately after the first deposit.</p>
+      <SignatureDemoAudio studio={studio} recording={recording} onRecording={onRecording} onBusy={onBusy} />
+      {!studio && <p className="text-xs text-shop-muted">Audio stays in this tab. Add your authorized recording separately after the first deposit.</p>}
     </>}
   </>;
 }

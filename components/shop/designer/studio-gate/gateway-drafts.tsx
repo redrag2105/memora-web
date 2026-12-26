@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { accountSignInHref } from "@/lib/account-destination";
-import { listOriginalDesigns, untitledOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
+import { listOriginalDesigns, originalDesignDisplayTitle } from "@/lib/catalog/original-design-draft";
 import { useStudioOwner } from "../use-studio-owner";
 import styles from "./studio-gate.module.css";
 
@@ -21,14 +21,6 @@ function subscribeViewport(listener: () => void) {
   return () => query.removeEventListener("change", listener);
 }
 
-function titleFor(draft: OriginalDesignDraft) {
-  if (draft.title.trim()) return draft.title.trim();
-  const note = draft.creative?.draft.trim() || draft.creative?.messages.find(({ text }) => text.trim())?.text || draft.brief.prompt;
-  const excerpt = note.trim().replace(/\s+/g, " ");
-  const letters = Array.from(excerpt);
-  return letters.length > 64 ? `${letters.slice(0, 64).join("").trimEnd()}…` : excerpt || untitledOriginalDesign;
-}
-
 export function GatewayDrafts({ disabled }: { disabled: boolean }) {
   const { owner, checking, failed, retry } = useStudioOwner();
   const mobile = useSyncExternalStore(subscribeViewport, () => matchMedia(mobileQuery).matches, () => false);
@@ -38,7 +30,7 @@ export function GatewayDrafts({ disabled }: { disabled: boolean }) {
     if (!owner?.accountId) return;
     const read = () => {
       try {
-        const designs = listOriginalDesigns(localStorage, owner.key).map(({ id, draft, updatedAt }) => ({ id, title: titleFor(draft), updatedAt }));
+        const designs = listOriginalDesigns(localStorage, owner.key).map(({ id, draft, updatedAt }) => ({ id, title: originalDesignDisplayTitle(draft), updatedAt }));
         setSaved({ owner: owner.key, designs });
       } catch { setSaved({ owner: owner.key, designs: null }); }
     };
@@ -61,6 +53,7 @@ export function GatewayDrafts({ disabled }: { disabled: boolean }) {
     <SheetContent side={mobile ? "bottom" : "right"} className={styles.draftSheet}>
       <SheetTitle className={styles.draftTitle}>Saved designs</SheetTitle>
       <SheetDescription>Original designs saved to this device.</SheetDescription>
+      <StorefrontLink className={styles.resume} href="/account/designs">My Designs</StorefrontLink>
       {checking ? <p role="status">Reading your saved designs…</p>
         : failed ? <div><p role="status">Your account could not be checked.</p>
           <Button type="button" variant="customer-secondary" onClick={retry}>Try again</Button></div>
