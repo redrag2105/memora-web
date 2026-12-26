@@ -44,7 +44,8 @@
   --storefront-header-height: 4rem;
   --storefront-content-width: 90rem;
   --storefront-content-gutter: clamp(20px, 4.15vw, 60px);
-  --luminous-ocean: #142b40;
+  --memora-navy: #142b40;
+  --luminous-ocean: var(--memora-navy);
   --luminous-lapis: #2149b5;
   --luminous-porcelain: #f8f6f1;
   --luminous-glacier: #dce5ed;

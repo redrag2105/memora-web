@@ -69,7 +69,7 @@ body[data-signature-atelier] :is([data-ai-chat-root], [data-memora-advice]) { vi
   --radius-action: 6px;
 
   /* Memora brand tokens (Tailwind utilities) */
-  --color-ring-primary: #1a3340;
+  --color-ring-primary: var(--memora-navy);
   --color-ring-secondary: #0a1519;
   --color-ring-accent: #c9ad7a;
   --color-ring-accent-soft: #dcc9a0;

@@ -304,7 +304,7 @@ export function AtelierConversation({ owner, creative, onChange, onAccept, refer
         })}
       </div>
       </div>}
-      <form onSubmit={(event) => void send(event)} className={cn(styles.composer, "grid gap-2",
+      <form data-studio-composer="" onSubmit={(event) => void send(event)} className={cn(styles.composer, "grid gap-2",
         presetShape && "rounded-xl border border-ring-primary/12 bg-(--luminous-porcelain) p-3")} onDragOver={(event) => {
         if (event.dataTransfer.types.includes("Files")) event.preventDefault();
       }} onDrop={(event) => {

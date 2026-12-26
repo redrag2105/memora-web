@@ -17,7 +17,7 @@ export function DigitalMemoryBenefit({ selected, onChange, children, after, noEx
   const id = headingId ?? fallbackId;
   const includeId = `${id}-include`;
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
-  return <section aria-labelledby={id}
+  return <section aria-labelledby={id} data-studio-memory-benefit=""
     className="grid min-w-0 gap-2 rounded-xl border border-(--luminous-solid-gold)/45 bg-[color-mix(in_srgb,var(--luminous-porcelain)_89%,var(--luminous-solid-gold))] p-3.5 text-(--luminous-ocean)">
     <header>
       <h3 id={id} tabIndex={-1} className="font-serif text-2xl leading-tight">A memory to keep.</h3>
@@ -46,7 +46,7 @@ export function BenefitPreviewButton({ kind, action, className, ...props }: Comp
   kind: keyof typeof preview; action: string;
 }) {
   const { title, image } = preview[kind];
-  return <button type="button" aria-haspopup="dialog" {...props}
+  return <button type="button" aria-haspopup="dialog" data-studio-memory-preview="" {...props}
     className={cn("flex min-h-12 w-full min-w-0 flex-wrap items-center gap-2 rounded-md px-1 py-1.5 text-left transition-colors hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none", className)}>
     <Image src={image} width={36} height={46} unoptimized alt="" className="h-11 w-9 shrink-0 rounded-md object-cover" />
     <span className="min-w-0 text-xs font-semibold leading-snug">{title}

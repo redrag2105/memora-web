@@ -83,7 +83,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
 
   useLayoutEffect(() => {
     if (draft === undefined || valid && proposed === value) onPendingEdit();
-    else onPendingEdit({ apply: valid ? () => choose(proposed) : undefined,
+    else onPendingEdit({ kind: "size", apply: valid ? () => choose(proposed) : undefined, reason: "Enter a supported ring size before continuing.",
       discard: () => { setDraft(undefined); setInvalid(false); setRejected(false); } });
   });
   useLayoutEffect(() => () => onPendingEdit(), [onPendingEdit]);

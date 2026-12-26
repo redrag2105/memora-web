@@ -8,6 +8,7 @@ import { originalShapeGuidance } from "@/lib/catalog/original-shape-guidance";
 import { studioDialogueMotion } from "@/lib/motion";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { AtelierAttachmentPreview, AtelierInspirationPreview } from "./atelier-attachments";
+import { StudioPanelHeading } from "./studio/studio-shell";
 import styles from "./studio-shape-dialogue.module.css";
 
 type Guide = ReturnType<typeof originalShapeGuidance.guide>;
@@ -154,7 +155,9 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
 
   return <div className={styles.scene} ref={scene} data-dialogue-active={active || undefined} data-dialogue-compact={compact || undefined}>
     {!active && introduction}
-    {active && !compact && <header className={styles.chapterHeader}><h2>Shape dialogue.</h2></header>}
+    {active && !compact && <header className={styles.chapterHeader}>
+      <StudioPanelHeading id="creation-title" as="h1" compact eyebrow="Shape design" accent="dialogue.">Shape</StudioPanelHeading>
+    </header>}
     {active && brief && <aside className={styles.livingBrief} aria-label="Design brief">
       <div className={styles.briefPreview}><h2>Design brief</h2>{briefPreview}</div>
       {brief}

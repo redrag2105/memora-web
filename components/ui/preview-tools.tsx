@@ -18,14 +18,16 @@ const zoomActions = [
   { id: "reset", label: "Reset view", Icon: RotateCcw },
 ] as const;
 
-function PreviewSegments<T extends string>({ options, value, label, previewMode, compact, onSelect, onWarm }: {
+function PreviewSegments<T extends string>({ options, value, label, previewMode, compact, vertical, onSelect, onWarm }: {
   options: readonly { id: T; label: string; Icon?: typeof Box }[]; value: T; label: string;
-  previewMode?: PreviewMode; compact?: boolean; onSelect: (mode: T) => void; onWarm?: (mode: T) => void;
+  previewMode?: PreviewMode; compact?: boolean; vertical?: boolean; onSelect: (mode: T) => void; onWarm?: (mode: T) => void;
 }) {
   return <div className={styles.modes} data-preview-mode={previewMode} data-two-options={options.length === 2 || undefined}
-    data-active-index={Math.max(0, options.findIndex(({ id }) => id === value))} data-compact={compact || undefined} role="group" aria-label={label}
+    data-active-index={Math.max(0, options.findIndex(({ id }) => id === value))} data-compact={compact || undefined}
+    data-vertical={vertical || undefined} role="group" aria-label={label}
     onKeyDown={(event) => {
-      const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      const direction = event.key === (vertical ? "ArrowDown" : "ArrowRight") ? 1
+        : event.key === (vertical ? "ArrowUp" : "ArrowLeft") ? -1 : 0;
       if (!direction) return;
       const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
       const current = buttons.indexOf(event.target as HTMLButtonElement);
@@ -39,14 +41,15 @@ function PreviewSegments<T extends string>({ options, value, label, previewMode,
   </div>;
 }
 
-export function PreviewModeSwitcher({ value, onSelect, onWarm, available }: {
+export function PreviewModeSwitcher({ value, onSelect, onWarm, available, vertical }: {
   value: PreviewMode; onSelect: (mode: PreviewMode) => void;
-  onWarm?: (mode: PreviewMode) => void; available: (mode: Exclude<PreviewMode, "3d">) => boolean;
+  onWarm?: (mode: PreviewMode) => void; available: (mode: Exclude<PreviewMode, "3d">) => boolean; vertical?: boolean;
 }) {
   const options = modes.filter(({ id }) => id === "3d" || available(id));
   if (options.length === 1) return null;
   const selected = options.some(({ id }) => id === value) ? value : "3d";
-  return <PreviewSegments options={options} value={selected} previewMode={selected} label="Preview modes" onSelect={onSelect} onWarm={onWarm} />;
+  return <PreviewSegments options={options} value={selected} previewMode={selected} vertical={vertical}
+    label="Preview modes" onSelect={onSelect} onWarm={onWarm} />;
 }
 
 export function PlacementModeSwitcher({ rotating, moving, onChange }: {

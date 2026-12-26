@@ -58,7 +58,7 @@ export function EngravingSelection({ options, onSelect, single = false, label = 
   const name = useId();
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const setup = options.filter(({ selected, disabled, action }) => selected && !disabled && action);
-  return <fieldset className="grid min-w-0 gap-2.5 @container" aria-describedby={issue}>
+  return <fieldset data-engraving-selection="" className="grid min-w-0 gap-2.5 @container" aria-describedby={issue}>
     <legend className="sr-only">{label}</legend>
     <div className="grid auto-rows-fr gap-2.5 @min-[18rem]:grid-cols-2">
     {options.map(({ service, selected, description, disabled, invalid, action }) => {
@@ -117,7 +117,7 @@ export function EngravingPlacementChoices<Value extends string>({ label, options
   compact?: boolean;
 }) {
   const id = useId();
-  return <fieldset className="min-w-0" aria-describedby={issue ? id : undefined}>
+  return <fieldset data-engraving-placement="" className="min-w-0" aria-describedby={issue ? id : undefined}>
     <legend className="mb-2 text-sm font-semibold">{label}</legend>
     <div className={compact ? "grid auto-rows-fr grid-cols-2 gap-2" : "flex flex-wrap gap-2"}>
       {options.map((option) => <label key={option.value} className={cn("relative flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-ring-primary/25 px-2 py-1 text-center text-sm transition-colors hover:border-ring-primary/65 has-[:checked]:border-(--luminous-ocean) has-[:checked]:bg-(--luminous-solid-gold)/15 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 motion-reduce:transition-none",
@@ -140,7 +140,7 @@ export function TextEngravingFields({ value, font, count, issue, valid, multilin
   const field = { id, className: engravingField, value, "aria-label": "Engraving text", "aria-describedby": `${id}-count`,
     "aria-invalid": Boolean(issue), autoComplete: "off", spellCheck: false };
   return <>
-    <div className="grid gap-1.5">
+    <div data-engraving-text-field="" className="grid min-w-0 gap-1.5">
       <label htmlFor={id} className="text-sm font-semibold">Your engraving</label>
       {multiline ? <textarea {...field} rows={2} onChange={(event) => onText(event.currentTarget.value)} />
         : <input {...field} type="text" onChange={(event) => onText(event.currentTarget.value)} />}
@@ -149,7 +149,7 @@ export function TextEngravingFields({ value, font, count, issue, valid, multilin
         <span className="ms-auto tabular-nums">{count} / {demoTextLimit} characters</span>
       </div>
     </div>
-    <fieldset className="grid grid-cols-2 gap-2">
+    <fieldset data-engraving-typeface="" className="grid min-w-0 grid-cols-2 gap-2">
       <legend className="mb-2 text-sm font-semibold">Typography</legend>
       {(Object.entries(demoFonts) as [keyof typeof demoFonts, string][]).map(([type, label]) => <button
         key={type} type="button" aria-pressed={font === type} aria-label={label} onClick={() => onFont(type)}

@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, Pencil } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +12,7 @@ export function StudioOption({ selected, disabled, onSelect, children, className
   children: ReactNode;
   className?: string;
 }) {
-  return <button type="button" aria-pressed={selected} disabled={disabled} onClick={onSelect}
+  return <button type="button" data-studio-option="" aria-pressed={selected} disabled={disabled} onClick={onSelect}
     className={cn("flex min-h-13 w-full items-center gap-3 rounded-(--radius-action) border-b border-ring-primary/15 px-2 py-2.5 text-left text-sm transition-colors duration-150 enabled:hover:bg-ring-primary/5 enabled:active:bg-ring-primary/10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring-primary aria-pressed:bg-ring-primary/5 aria-pressed:font-semibold disabled:opacity-60 motion-reduce:transition-none", className)}>
     <span className="flex min-w-0 flex-1 items-center gap-3">{children}</span>
     <span aria-hidden className="size-4 shrink-0">{selected && <Check size={16} />}</span>
@@ -26,8 +26,8 @@ export function StudioSummaryChoice({ label, children, onEdit, editLabel, disabl
     <dt className="col-start-1 wrap-anywhere text-shop-muted">{label}</dt>
     <dd className="col-start-1 min-w-0 wrap-anywhere font-medium text-ring-primary @min-[21rem]:col-start-2">{children}</dd>
     {onEdit && <dd className="col-start-2 row-span-2 row-start-1 self-center @min-[21rem]:col-start-3 @min-[21rem]:row-span-1 @min-[21rem]:self-auto">
-      <button type="button" disabled={disabled} onClick={onEdit} aria-label={editLabel ?? `Edit ${label.toLowerCase()}`}
-        className="min-h-11 rounded px-1.5 text-xs font-semibold text-ring-primary underline underline-offset-4 hover:text-ring-secondary focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-55">Edit</button>
+      <button type="button" data-studio-ledger-edit="" disabled={disabled} onClick={onEdit} aria-label={editLabel ?? `Edit ${label.toLowerCase()}`}
+        className="inline-flex min-h-11 items-center gap-1.5 rounded px-1.5 text-xs font-semibold text-ring-primary underline underline-offset-4 hover:text-ring-secondary focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-55"><Pencil size={12} aria-hidden />Edit</button>
     </dd>}
   </div>;
 }

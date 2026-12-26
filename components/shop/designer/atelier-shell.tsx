@@ -1,21 +1,23 @@
 "use client";
 
 import Image from "next/image";
-import { useId, useRef, type ReactNode, type Ref } from "react";
+import { useContext, useId, useRef, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { ArrowLeft, CircleAlert, CircleCheck, Ellipsis, Plus, Save } from "lucide-react";
 import { ShoppingBagBadge } from "@/components/ui/shopping-bag-badge";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
+import { browserNavigation } from "@/components/ui/use-dirty-navigation";
 import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import ivory from "./ivory-atelier.module.css";
-import pavilion from "./ivory-creation.module.css";
 import { cn } from "@/lib/utils";
+import { StudioTheme } from "@/lib/ui/studio-theme";
 import styles from "./atelier-context.module.css";
 import workspace from "./editorial/studio-workspace.module.css";
 import { studioPanelTitle } from "./editorial/studio-controls";
+import { RingStage, RingWorkbenchLayout, StudioPanelHeading, StudioScene, StudioShell, StudioThemeToggle } from "./studio/studio-shell";
 import type { StudioDraftState } from "./editorial/studio-save";
 
 const shell = "min-h-dvh bg-(--luminous-porcelain) text-(--luminous-ocean) [font-family:var(--luminous-sans)] [&_button]:font-inherit [&_:is(h1,h2,h3):not([data-atelier-editorial])]:[font-family:var(--luminous-sans)] [&_[data-atelier-editorial]]:[font-family:var(--luminous-emphasis)]";
@@ -29,18 +31,45 @@ const draftLabels: Partial<Record<StudioDraftState, string>> = {
 
 export type AtelierHeaderActions = { status?: string; draftState?: StudioDraftState; onSave?: () => void; onNew?: () => void; busy?: boolean; saveDisabled?: boolean };
 
-export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave, onNew, busy, saveDisabled }: {
-  back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>;
+function subscribePreviousPage(update: () => void) {
+  const navigation = browserNavigation();
+  navigation?.addEventListener("currententrychange", update);
+  return () => navigation?.removeEventListener("currententrychange", update);
+}
+
+function getPreviousPage() {
+  const navigation = browserNavigation();
+  const index = navigation?.currentEntry?.index;
+  if (index === undefined || index <= 0) return undefined;
+  const href = navigation?.entries().find((entry) => entry.index === index - 1)?.url;
+  if (!href) return undefined;
+  const previous = new URL(href);
+  if (previous.origin !== location.origin || previous.pathname === location.pathname) return undefined;
+  return previous.pathname + previous.search + previous.hash;
+}
+
+export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave, onNew, busy, saveDisabled, designTitle }: {
+  back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; designTitle?: ReactNode;
 } & AtelierHeaderActions) {
   const statusId = useId();
+  const studio = useContext(StudioTheme);
+  const previousPage = useSyncExternalStore(subscribePreviousPage, getPreviousPage, () => undefined);
+  const iconBack = Boolean(studio || designTitle);
   const statusText = status ?? (draftState && draftLabels[draftState]);
   const SaveIcon = draftState === "failed" ? CircleAlert : Save;
+  const backLink = <Link href={iconBack && previousPage ? previousPage : back.href} aria-label={iconBack && previousPage ? "Back to previous page" : back.label}
+    onNavigate={iconBack && previousPage ? (event) => { event.preventDefault(); window.history.back(); } : undefined}
+    className={cn(control, "shrink-0 justify-self-start", iconBack && "min-w-11 justify-center")}>
+    <ArrowLeft size={18} aria-hidden />{!iconBack && <span className="hidden sm:inline">{back.label}</span>}
+  </Link>;
   return <header data-studio-header className="bg-(image:--luminous-header) text-(--luminous-porcelain)">
-    <div className={cn(inset, "grid min-h-15 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]")}>
-      <Link href={back.href} aria-label={back.label} className={cn(control, "justify-self-start")}>
-        <ArrowLeft size={17} aria-hidden /><span className="hidden sm:inline">{back.label}</span>
-      </Link>
+    <div data-studio-header-inner data-design-titled={Boolean(designTitle) || undefined} className={cn(inset, "grid min-h-15 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]")}>
+      <div data-studio-header-navigation className="flex min-w-0 items-center gap-1">
+        {!studio && backLink}
+        {designTitle}
+      </div>
       <div className={cn(styles.brand, "flex min-w-0 items-center justify-center gap-2 md:gap-4")}>
+        {studio && backLink}
         <span className="flex min-w-0 items-center gap-1 md:gap-2">
           <Image src="/brand/memora-symbol.webp" alt="" width={44} height={32} unoptimized
             className="h-auto w-7 min-w-0 brightness-0 invert md:w-11" priority />
@@ -70,6 +99,7 @@ export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave,
           <Plus size={15} aria-hidden /> Start an original design
         </DropdownMenuItem></DropdownMenuContent>
       </DropdownMenu>}
+      <StudioThemeToggle />
       </div>
     </div>
   </header>;
@@ -85,12 +115,14 @@ export function AtelierContext({ name, collection, source, status, tools, rings 
 }) {
   const [title, ...edition] = name.split(/\s+[-–—]\s+/);
   const removing = useRef(false);
+  const architectural = useContext(StudioTheme);
+  if (architectural && !status && !tools && rings.length <= 1) return null;
   return <div data-atelier-context className={cn(styles.context, "border-b border-(--luminous-ocean)/13 py-3 sm:py-4")}>
     <div className="min-w-0">
-      {(collection || source) && <p className="mb-1 text-xs font-semibold text-(--luminous-muted)">{[collection, source].filter(Boolean).join(" · ")}</p>}
-      <h1 title={name} data-atelier-editorial className={cn(workspace.sceneTitle, "font-medium italic")}>{title}
+      {!architectural && (collection || source) && <p className="mb-1 text-xs font-semibold text-(--luminous-muted)">{[collection, source].filter(Boolean).join(" · ")}</p>}
+      {!architectural && <h1 title={name} data-atelier-editorial className={cn(workspace.sceneTitle, "font-medium italic")}>{title}
         {!!edition.length && <span className="mt-0.5 block text-[.72em] leading-tight font-medium italic tracking-normal [font-family:var(--luminous-emphasis)] sm:ml-3 sm:inline">{edition.join(" – ")}</span>}
-      </h1>
+      </h1>}
       {status && <p aria-hidden className="mt-1 text-xs text-(--luminous-muted) xl:hidden">{status}</p>}
     </div>
     {tools && <div className={cn(styles.tools, "w-fit min-w-0")}>{tools}</div>}
@@ -122,31 +154,49 @@ export function AtelierNewDesignDialog({ open, onClose, onContinue }: { open: bo
     }} />;
 }
 
-export function AtelierPanel({ title, headingId = "studio-step-title", children, actions, hidden, editorial, quietHeading }: {
+export function AtelierPanel({ title, headingId = "studio-step-title", children, actions, hidden, editorial, quietHeading, eyebrow }: {
   title: string; headingId?: string; children: ReactNode; actions?: ReactNode; hidden?: boolean; editorial?: boolean; quietHeading?: boolean;
+  eyebrow?: string;
 }) {
+  const architectural = useContext(StudioTheme);
   return <section aria-labelledby={headingId} hidden={hidden} className="min-w-0">
-    <h2 id={headingId} tabIndex={-1} data-atelier-editorial={editorial || undefined}
+    {architectural && editorial && !quietHeading
+      ? <div className="pb-4"><StudioPanelHeading compact accentLastWord id={headingId} eyebrow={eyebrow}>{title}</StudioPanelHeading></div>
+      : <h2 id={headingId} tabIndex={-1} data-atelier-editorial={editorial || undefined}
       className={quietHeading ? "sr-only" : cn("px-[var(--studio-panel-inset,1.25rem)] pt-5 pb-4", editorial ? studioPanelTitle : "text-lg font-bold tracking-tight")}>
       {title}
-    </h2>
+    </h2>}
     <div className={cn("min-w-0 px-[var(--studio-panel-inset,1.25rem)] pb-5", quietHeading && "pt-5")}>{children}</div>
     {actions}
   </section>;
 }
 
-export function AtelierShell({ back, cart, cartRef, header, context, stage, ruler, children, overlays, loading, origin, designStep, chapters }: {
+export function AtelierShell({ back, cart, cartRef, header, context, stage, ruler, children, overlays, loading, origin, designStep, chapters, designTitle }: {
   back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; header?: AtelierHeaderActions;
   context: ReactNode; stage: ReactNode; ruler: ReactNode; children: ReactNode; overlays?: ReactNode; loading?: boolean;
   origin?: "PRESET_REFINEMENT" | "CREATE_FROM_SCRATCH";
   designStep?: string;
   chapters?: boolean;
+  designTitle?: string;
 }) {
+  const headerContent = <AtelierHeader back={back} cart={cart} cartRef={cartRef} {...header}
+    designTitle={designTitle && <h1 data-studio-design-name title={designTitle}>{designTitle}</h1>} />;
+  if (chapters) return <StudioShell data-luminous-atelier="" data-design-origin={origin} data-design-step={designStep}
+    header={headerContent} progress={ruler}>
+    <StudioScene scene="workbench">
+      <RingWorkbenchLayout aria-label="Preset design workbench">
+        <RingStage as="div" className={workspace.stageColumn}>{context}{stage}</RingStage>
+        {children}
+      </RingWorkbenchLayout>
+    </StudioScene>
+    {overlays}
+  </StudioShell>;
+
   return <main data-luminous-atelier="" data-design-origin={origin} data-design-step={designStep} data-catalog-loading={loading ? "studio" : undefined}
-    className={cn(shell, "flex flex-col [&>header]:shrink-0", workspace.viewport, workspace.scene, chapters && pavilion.root)}>
-    <AtelierHeader back={back} cart={cart} cartRef={cartRef} {...header} />
-    <div className={workspace.architecture} data-design-chapters={chapters || undefined}>
-    <div className={cn(workspace.frame, chapters && pavilion.journey)} data-studio-layout="preset">
+    className={cn(shell, "flex flex-col [&>header]:shrink-0", workspace.viewport, workspace.scene)}>
+    {headerContent}
+    <div className={workspace.architecture}>
+    <div className={workspace.frame} data-studio-layout="preset">
       {ruler}
       <div className={workspace.stageColumn}>{context}{stage}</div>
       {children}

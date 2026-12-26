@@ -29,12 +29,13 @@ const statusLabels = { completed: "Completed", pending: "Not started", optional:
   assessment: "Technical assessment pending" } as const;
 export type StudioStepStatus = keyof typeof statusLabels;
 
-export function StudioProgress<Step extends string>({ current, steps, values, statuses, visited, variant, mobileLabels, onSelect, disabled, chapters }: {
+export function StudioProgress<Step extends string>({ current, steps, values, statuses, visited, variant, mobileLabels, onSelect, disabled, chapters, architectural }: {
   current?: Step; steps: readonly { id: Step; label: string }[]; values?: Partial<Record<Step, string>>;
   statuses?: Partial<Record<Step, StudioStepStatus>>;
   visited?: readonly Step[];
   variant?: "immersive" | "workbench";
   chapters?: boolean;
+  architectural?: boolean;
   mobileLabels?: Partial<Record<Step, string>>;
   onSelect?: (id: Step) => void; disabled?: (id: Step) => boolean;
 }) {
@@ -92,7 +93,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
 
     function positionMarker(animate: boolean) {
       if (!indicator || !row) return;
-      const isVertical = vertical.matches;
+      const isVertical = !architectural && vertical.matches;
       const next = {
         transform: isVertical
           ? `translateY(${row.offsetTop + (row.offsetHeight - indicator.offsetHeight) / 2}px)`
@@ -111,7 +112,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
     }
 
     const containActive = () => {
-      if (!vertical.matches && rail.scrollWidth > rail.clientWidth) {
+      if ((architectural || !vertical.matches) && rail.scrollWidth > rail.clientWidth) {
         rail.scrollTo({ left: row.offsetLeft - (rail.clientWidth - row.offsetWidth) / 2,
           behavior: reduced.matches ? "instant" : "smooth" });
       }
@@ -135,11 +136,11 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
       }
       movement?.cancel();
     };
-  }, [current, variant]);
+  }, [current, variant, architectural]);
 
   const StudioProgressRow = onSelect ? "button" : "div";
   return <nav ref={nav} aria-label={chapters ? "Design chapters" : variant ? "Original design journey" : "Configuration steps"} data-lenis-prevent data-progress-variant={variant}
-    data-chapter-ruler={chapters || undefined}
+    data-chapter-ruler={chapters || undefined} data-studio-progress={architectural || undefined}
     data-compact-labels={mobileLabels ? "" : undefined}
     className="relative col-span-full min-w-0 overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-ring-primary/12 min-[1120px]:col-span-1 min-[1120px]:border-0 min-[1120px]:pt-[clamp(1rem,3.3dvh,3rem)]">
     <ol className={variant ? "relative flex w-max min-w-full min-[1120px]:w-full min-[1120px]:flex-col" : "flex w-max min-w-full min-[1120px]:w-full min-[1120px]:flex-col"}>

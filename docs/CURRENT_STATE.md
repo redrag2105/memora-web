@@ -1,12 +1,14 @@
 # Memora web handoff
 
-## Shape Dialogue · Living Brief
+## Studio · B + A architectural reference
 
-Original Design carries the navy Studio header, Living Pavilion backdrop and warm paper surfaces through the opening, Shape Dialogue and prompt review. The dialogue reuses the editorial ruler’s original alignment, ticks and active mark. MEMORA replies use a smaller serif heading and a narrower card. The desktop Living Brief is a wider paper note with a folded corner and a summary of recorded inspiration, motif, silhouette and references. Smaller viewports open the existing full brief dialog.
+Original Design uses the original B artwork from `MEMORA_Studio_BA_Reference.html` for entry, guiding, direction ready, private notebook, prompt review, generation and recovery. Original and Preset share the A workbench artwork, horizontal progress, Studio appearance toggle, safe-zone proportions and panel styles. The ten photos are checked-in WebP files behind the shared scene map. The implementation uses the web project’s Tailwind v4 and scoped CSS modules. The reference inspector and scripted fixture controls were excluded.
 
-Suggestions prefill the composer until the customer sends them. Message and composer motion still respects reduced motion, and the shared prompt review retains its existing confirmation and generation behavior. This refinement was reviewed in source only.
+The stage is shared across Shape Preview, Material, Gemstones, Ring Size, Personalization and Review. The existing configuration controls, scroll restoration, viewer commands, draft ownership and eligibility continue to drive those screens. In Original Design, Refine this shape opens the existing dialogue beside the selected preview. Exact prompt confirmation and generation use B with the parent canvas kept mounted but hidden. The displayed study supplies the parent revision and shape direction. Meshy produces a separate candidate from the confirmed text or permitted reference images. Preset’s shape-generation capability remains gated. Source changes have not been visually verified in a browser.
 
-Shape design and configuration share the ruler’s desktop row sizing and typography. In Shape Study, Refine this shape opens the shared dialogue in the existing settings panel and keeps the displayed revision on stage through prompt review and generation. The displayed study supplies the parent revision and shape direction. The existing generator produces a separate candidate for explicit selection. The Meshy adapter accepts text or approved images and does not edit the parent GLB directly.
+The A photograph ends at the stage edge beside the settings surface. B keeps a readable wall behind the composer and dialogue. The shared preview grid places available fitting modes in a slim keyboard-accessible rail to the left and centers the zoom tools under the ring. The header holds the current design name and back arrow. Original Design keeps inline rename and its existing draft save behavior there.
+
+The desktop workbench uses the available viewport below the header and progress. Long setting editors scroll inside the panel body. In a 1440×900 browser session with an isolated Original fixture, opening Add a gemstone and scrolling through its options preserved the same canvas element and the same stage and header bounds. Returning to Material kept that canvas mounted. At 1366×768, placing and confirming a sample stone kept that canvas mounted without increasing page height.
 
 ## Preset Studio · Shared atelier settings
 

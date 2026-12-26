@@ -9,10 +9,10 @@
   }
 
   .editorial-action-midnight {
-    --editorial-top: #41565f;
-    --editorial-middle: #344a54;
-    --editorial-bottom: #263d47;
-    --editorial-border: #54666e;
+    --editorial-top: var(--memora-navy);
+    --editorial-middle: var(--memora-navy);
+    --editorial-bottom: var(--memora-navy);
+    --editorial-border: var(--memora-navy);
     --editorial-shadow: 27 46 55;
     --editorial-highlight: 0.2;
   }

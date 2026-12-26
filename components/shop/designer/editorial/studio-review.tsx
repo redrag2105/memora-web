@@ -3,11 +3,15 @@ import type { MouseEvent, ReactNode } from "react";
 import { StudioKeepsakeReviewState, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import { Button } from "@/components/ui/button";
 import { PriceAmount } from "@/components/ui/price-amount";
+import { FolioPaper } from "@/components/ui/folio";
+import { useContext } from "react";
+import { StudioTheme } from "@/lib/ui/studio-theme";
 import type { PublicRingStudioStep, StudioRingProgress } from "@/components/collection/public-ring-estimate";
 import { cn } from "@/lib/utils";
 import type { PriceLine } from "@/lib/catalog/studio-pricing";
 import type { AtelierMessage } from "@/lib/catalog/atelier-creative-state";
 import { StudioSummaryChoice } from "./studio-controls";
+import { SpecLedger } from "../studio/studio-shell";
 
 export type StudioReviewRing = {
   id: string;
@@ -78,6 +82,7 @@ export function StudioReview({ rings, busy, onEdit, onShape, changes }: {
   onEdit: (id: string, step: PublicRingStudioStep) => void;
 }) {
   const paired = rings.length > 1;
+  const studio = useContext(StudioTheme);
   return <div className="divide-y divide-ring-primary/15">
     {rings.map((ring, index) => {
       const rows: { label: string; value?: ReactNode; step: PublicRingStudioStep; optional?: boolean }[] = [
@@ -93,7 +98,8 @@ export function StudioReview({ rings, busy, onEdit, onShape, changes }: {
         { label: "Saved care benefit", value: ring.care === "None" ? undefined : ring.care, step: "package", optional: true },
       ];
       const number = `Ring 0${index + 1}`;
-      return <article key={ring.id} aria-label={`${number}, ${ring.name}`} className="py-4 first:pt-0 last:pb-0">
+      const summary = <>
+        <span data-studio-bill-caption="" className="hidden">MEMORA · Configuration summary</span>
         {paired && <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <p className="font-sans text-xs font-semibold tracking-wide text-shop-muted uppercase">{number}</p>
           {ring.estimate !== undefined && <p className="font-sans text-sm font-semibold tabular-nums text-ring-primary" aria-live="polite">
@@ -101,9 +107,9 @@ export function StudioReview({ rings, busy, onEdit, onShape, changes }: {
             <PriceAmount amount={ring.estimate} />
           </p>}
         </div>}
-        <h3 className="wrap-anywhere font-serif text-xl leading-tight font-medium">{ring.name}</h3>
+        <h3 data-studio-bill-title="" className="wrap-anywhere font-serif text-xl leading-tight font-medium">{ring.name}</h3>
         {ring.locked && <p className="mt-1 text-sm text-shop-muted">Saved in cart</p>}
-        <dl aria-label="Configuration summary" className="@container mt-2 mb-2">
+        <SpecLedger aria-label="Configuration summary" className="mt-2 mb-2">
           {onShape && <StudioSummaryChoice label="Shape" disabled={busy}
             onEdit={ring.locked ? undefined : () => onShape(ring.id)}>Original preset</StudioSummaryChoice>}
           {rows.filter(({ value, optional }) => value !== undefined || !optional)
@@ -111,12 +117,15 @@ export function StudioReview({ rings, busy, onEdit, onShape, changes }: {
               editLabel={`Edit ${label.toLowerCase()} for ${number}`} onEdit={ring.locked ? undefined : () => onEdit(ring.id, step)}>
               {value || (ring.locked ? "Unavailable" : "Choose a selection")}
             </StudioSummaryChoice>)}
-        </dl>
+        </SpecLedger>
         {changes?.has(ring.id) && <p className="mb-3 text-sm text-shop-muted">{changes.get(ring.id)?.length
           ? <>Catalog options changed <span className="font-semibold text-ring-primary">{changes.get(ring.id)?.join(" · ")}</span></>
           : "Catalog options match the preset."}</p>}
         {ring.breakdown && <StudioPriceBreakdown lines={ring.breakdown} initiallyOpen={false} />}
-        {ring.issue && <p className="mt-2 text-sm text-red-800">{ring.issue}</p>}
+        {ring.issue && <p className="mt-2 text-sm text-customer-error">{ring.issue}</p>}
+      </>;
+      return <article key={ring.id} aria-label={`${number}, ${ring.name}`} className="py-4 first:pt-0 last:pb-0">
+        {studio ? <FolioPaper compact studioReview>{summary}</FolioPaper> : summary}
       </article>;
     })}
   </div>;
@@ -136,7 +145,7 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   const review = step === "ready";
   const error = review ? blocker : progress?.estimateError;
   const canPurchase = !blocker && !checkCart;
-  return <section aria-label="Pricing and review" className="bg-white/65 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
+  return <section aria-label="Pricing and review" data-studio-review-actions="" className="bg-white/65 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
     {showEstimate && <StudioEstimate price={price} total={total} showTotal={showTotal} updatingTotal={updatingTotal}
       progress={progress} customQuote={customQuote} />}
     {error && error !== customQuote && !checkCart && <p id="studio-action-reason" role="status" className={cn("mt-1.5 text-sm leading-relaxed text-(--luminous-muted)", quietBlocker && "sr-only")}>{error}</p>}

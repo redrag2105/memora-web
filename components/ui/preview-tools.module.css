@@ -48,6 +48,25 @@
 .modes button, .action { padding-inline: 10px; }
 .modes[data-compact] { width: max-content; }
 .modes[data-compact] button { min-height: 40px; padding-inline: 12px; }
+.modes[data-vertical] {
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  padding: .25rem;
+  gap: .25rem;
+  border-radius: .85rem;
+}
+.modes[data-vertical]::before { content: none; }
+.modes[data-vertical] button {
+  min-width: 0;
+  min-height: 3.1rem;
+  flex-direction: column;
+  gap: .25rem;
+  padding: .4rem .2rem;
+  border-radius: .6rem;
+  font-size: clamp(.625rem, .52rem + .25vw, .75rem);
+  line-height: 1.15;
+}
+.modes[data-vertical] button[aria-pressed="true"] { background: var(--luminous-ocean); }
 .zoom button, .orbit { padding-inline: 0; }
 .action { border: 1px solid rgb(21 45 63 / .15); background: var(--luminous-porcelain); }
 :is(.modes, .zoom) button:enabled:hover, .action:enabled:hover { background: var(--luminous-glacier); }

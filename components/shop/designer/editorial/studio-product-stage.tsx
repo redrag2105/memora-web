@@ -37,7 +37,7 @@ function PreviewMessage({ children, atelier }: { children: string; atelier?: boo
   return <p role="status" className={cn("absolute inset-0 grid place-items-center px-5 text-center text-sm", atelier ? "text-(--luminous-muted)" : "text-shop-muted")}>{children}</p>;
 }
 
-export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, productHref, fitting, pauseRotation, engravingFocus, engravingEditing, gemstoneEditing, shapeEditing, onDraftGemstoneResults }: {
+export const StudioProductStage = memo(function StudioProductStage({ ringId, ring, saved, savedPreview, name, material, gemstones, engraving, loading, engravingLabel, clearMissingArtwork, sectionHeading, atelier, architectural, productHref, fitting, pauseRotation, engravingFocus, engravingEditing, gemstoneEditing, shapeEditing, onDraftGemstoneResults }: {
   ringId: string;
   ring?: StudioRing;
   saved: boolean;
@@ -51,6 +51,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   clearMissingArtwork?: boolean;
   sectionHeading?: boolean;
   atelier?: boolean;
+  architectural?: boolean;
   productHref?: string;
   fitting?: boolean;
   pauseRotation?: boolean;
@@ -190,11 +191,14 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
 
   return <figure ref={frame} id="studio-3d-preview" aria-label={`${atelier ? "Design Canvas" : "3D product stage"} for ${name}`} data-preview-diagnostics={debug}
     data-signature-ring={atelier || undefined}
+    data-studio-preview-grid={architectural || undefined}
+    data-studio-reserve-rail={architectural && Boolean(fittedSource || canFullscreen) || undefined}
     data-preview-ready={atelier ? Boolean(ready) : undefined}
     data-engraving-diagnostic={process.env.NODE_ENV === "development" && engravingStatus?.status === "unavailable" ? engravingStatus.reason : undefined}
     className={atelier ? cn(previewFrame, styles.lensExhibition, workspace.stageFigure, "flex flex-col fullscreen:h-dvh fullscreen:w-full fullscreen:rounded-none") : studioStage}>
-      {atelier && <div className={cn(workspace.previewBar, "relative z-10 flex shrink-0 items-center justify-between gap-1 px-2 pt-2 sm:px-3 sm:pt-3")}>
-        <PreviewModeSwitcher value={visiblePhoto ?? "3d"}
+      {atelier && (!architectural || canFit || canFullscreen) && <div data-studio-preview-rail={architectural || undefined}
+        className={architectural ? undefined : cn(workspace.previewBar, "relative z-10 flex shrink-0 items-center justify-between gap-1 px-2 pt-2 sm:px-3 sm:pt-3")}>
+        <PreviewModeSwitcher vertical={architectural} value={visiblePhoto ?? "3d"}
           onWarm={canFit ? warmFittingPlate : undefined}
           available={(mode) => canFit && (mode === "hand" || hasPortrait)}
           onSelect={(mode) => setFittedView(mode === "3d" ? undefined : { ringId, mode })} />
@@ -203,7 +207,8 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
           {full ? <Minimize2 size={16} aria-hidden /> : <Maximize2 size={16} aria-hidden />}
         </button>}
       </div>}
-    <div className={atelier ? cn("relative min-w-0", full ? "min-h-0 flex-1" : workspace.stageCanvas, styles.exhibitionStage) : studioCanvas}
+    <div data-studio-preview-canvas={architectural || undefined}
+      className={atelier ? cn("relative min-w-0", full ? "min-h-0 flex-1" : workspace.stageCanvas, styles.exhibitionStage) : studioCanvas}
       data-signature-model-frame={atelier && !full || undefined}>
       <div className={cn("absolute inset-0", visiblePhoto && "invisible")} inert={Boolean(visiblePhoto)}>
       {loading || retrying || (!modelUrl && model.loading) ? <ModelPreviewSkeleton /> : modelFailed ?
