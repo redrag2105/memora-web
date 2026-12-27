@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Ellipsis } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
@@ -11,10 +12,16 @@ import { useStudioOwner, verifyStudioAccount } from "@/components/shop/designer/
 import { accountSignInHref } from "@/lib/account-destination";
 import { deleteOriginalDesign, listOriginalDesigns, originalDesignDisplayTitle } from "@/lib/catalog/original-design-draft";
 import { originalMaterialLabel, selectedOriginalEngravings } from "@/lib/catalog/original-shape-session";
+import { originalShapeModelPath } from "@/lib/catalog/shape-generation";
+import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
 import { publicRingPackageNames } from "@/lib/catalog/public-catalog";
-import { describeCartDesign, type DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
-import { emptyCreative, presetDesignRequests } from "@/lib/catalog/atelier-creative-state";
+import { describeCartDesign, designCatalogUrl, type DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
+import { creativeTopics, emptyCreative, presetDesignRequests } from "@/lib/catalog/atelier-creative-state";
 import { deleteSavedPresetDesign, initialRingId, listSavedPresetDesigns } from "@/lib/catalog/studio-draft";
+import { useCatalogRequest } from "@/components/collection/use-catalog-request";
+import { studioRingSchema } from "@/lib/catalog/studio-retail";
+import { useCollectionEntry } from "@/components/page-transition-layer";
+import { restorePageScroll } from "@/components/landing/lenis-scroll-bridge";
 import { MyDesignsSkeleton } from "./my-designs-loading";
 
 const date = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
@@ -48,6 +55,9 @@ type Draft = {
   updatedAt: number;
   saved: boolean;
   preview?: DesignPreviewDescriptor;
+  privateShape?: { key: string; modelUrl: string; metalColor: string };
+  referencePreview?: boolean;
+  references?: { label: string; design: DesignPreviewDescriptor }[];
   href: string;
   details: { label: string; value: string }[];
   remove: () => boolean;
@@ -56,16 +66,25 @@ type Draft = {
 function readDesigns(storage: Storage, owner: string): Draft[] {
   const original = listOriginalDesigns(storage, owner).map(({ id, draft, updatedAt, savedAt }): Draft => {
     const session = draft.shapeSession;
+    const revisionIndex = session?.attempts.findIndex((attempt) => attempt.id === session.selectedId) ?? -1;
+    const selected = session?.attempts[revisionIndex];
     const configuration = session?.selectedId ? session.configurations[session.selectedId] : undefined;
+    const material = (configuration && originalMaterialLabel(configuration)) || draft.material;
+    const stones = configuration?.placements.map(({ stone }) => stone.label) ?? [];
+    const requestedStone = configuration?.gemstonePreference?.stone.label;
+    const modelUrl = selected?.designId === id && selected.artifact?.kind === "generated-glb" ? originalShapeModelPath(selected) : undefined;
     const services = configuration && selectedOriginalEngravings(configuration);
     return {
       id: `original:${id}`, title: originalDesignDisplayTitle(draft), origin: "From idea", designType: "Custom", lifecycle: "draft",
       updatedAt, href: `/design/new/${id}?entry=designs`, saved: Boolean(savedAt),
+      privateShape: modelUrl && selected ? { key: JSON.stringify([owner, id, selected.artifact, material]), modelUrl,
+        metalColor: metalPreviewColor(material ?? "White Gold") } : undefined,
       details: [
-        { label: "Shape", value: session?.selectedId ? "Selected" : "In progress" },
-        { label: "Material", value: (configuration && originalMaterialLabel(configuration)) || draft.material || "Open decision" },
-        { label: "Gemstones", value: configuration?.placements.length ? `${configuration.placements.length} placed in preview`
-          : configuration?.gemstonePreference ? "Preference for jeweler review" : configuration?.gemstoneChoice === "none" ? "None" : "Open decision" },
+        { label: "Shape", value: selected ? `Revision ${revisionIndex + 1} · ${selected.artifact?.kind === "fixture-glb" ? "Sample shape" : "Selected shape"}` : "No shape selected" },
+        { label: "Material", value: material || "Open decision" },
+        { label: "Gemstones", value: [stones.length > 0 && `${stones.join(", ")} · Placed in preview`,
+          requestedStone && `${requestedStone} · Requested for jeweler review`].filter(Boolean).join("\n") ||
+          (configuration?.gemstoneChoice === "none" ? "None" : "Open decision") },
         { label: "Ring size", value: configuration?.size || draft.size || "Open decision" },
         { label: "Personalization", value: services?.map((service) => ({ FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave", TEXT: "Text" })[service]).join(", ") ||
           (services ? "None" : "Open decision") },
@@ -77,24 +96,32 @@ function readDesigns(storage: Storage, owner: string): Draft[] {
     const { updatedAt, workspace, savedAt } = record;
     const reference = workspace.rings.find(({ id }) => id === initialRingId);
     const active = workspace.rings.find(({ id }) => id === workspace.active) ?? reference;
-    const query = new URLSearchParams({ preset: "1", design, ...(reference?.chapter && { collection: reference.chapter }) });
+    const query = new URLSearchParams({ preset: "1", design, entry: "designs", ...(reference?.chapter && { collection: reference.chapter }) });
+    const requests = (id: string) => presetDesignRequests(workspace.creativeByRing?.[id] ?? emptyCreative).applied;
+    const custom = workspace.rings.some((ring) => ring.kind === "design" && requests(ring.id).length > 0);
+    const descriptors = workspace.rings.flatMap((ring, index) => {
+      const design = ring.templateId && ring.configuration && describeCartDesign({ templateId: ring.templateId }, ring.configuration.variantId,
+        ring.configuration.stones.map(({ optionId, ...stone }) => ({ ...stone, gemstoneOptionId: optionId })));
+      return design ? [{ id: ring.id, label: workspace.rings.length > 1 ? `Ring ${index + 1} · ` : "", design }] : [];
+    });
     return {
       id: `preset:${scope.templateId}:${design}`, title: workspace.title ?? "Preset ring design", origin: "From preset", updatedAt, lifecycle: "draft",
-      designType: workspace.rings.some((ring) => ring.kind === "design" &&
-        presetDesignRequests(workspace.creativeByRing?.[ring.id] ?? emptyCreative).applied.length > 0) ? "Custom" : "Preset",
+      designType: custom ? "Custom" : "Preset",
       href: `/design/${scope.templateId}?${query}`,
       saved: Boolean(savedAt),
-      preview: active?.templateId && active.configuration ? describeCartDesign({ templateId: active.templateId }, active.configuration.variantId,
-        active.configuration.stones.map(({ optionId, ...stone }) => ({ ...stone, gemstoneOptionId: optionId }))) : undefined,
+      preview: descriptors.find(({ id }) => id === active?.id)?.design,
+      referencePreview: custom,
+      references: descriptors,
       details: workspace.rings.flatMap((ring, index) => {
         const label = workspace.rings.length > 1 ? `Ring ${index + 1} · ` : "";
         if (!ring.configuration) return [{ label: label + "Shopping bag", value: "Bag reference saved" }];
-        const { size, package: engraving, stones, includeMemory, textEngraving } = ring.configuration;
+        const { size, package: engraving, includeMemory, textEngraving } = ring.configuration;
         return [
-          { label: label + "Ring size", value: size || "Open decision" },
-          { label: label + "Gemstones", value: stones.length ? `${stones.length} selected` : "None selected" },
+          { label: label + (custom ? "Reference ring size" : "Ring size"), value: size || "Open decision" },
           { label: label + "Personalization", value: [engraving && (engraving !== "NONE" || !textEngraving) && publicRingPackageNames[engraving], textEngraving && "Text engraving", includeMemory && "Digital Memory preview"]
             .filter(Boolean).join(" · ") || "Open decision" },
+          ...requests(ring.id).map((note, index) => ({ label: `${label}Request ${index + 1} · ${note.topic ? creativeTopics[note.topic] : "Custom"}`,
+            value: [note.text, note.size && note.text !== `Requested size: ${note.size}` && `Requested size ${note.size}`, note.placement].filter(Boolean).join(" · ") })),
         ];
       }),
       remove: () => deleteSavedPresetDesign(storage, scope, updatedAt),
@@ -104,13 +131,15 @@ function readDesigns(storage: Storage, owner: string): Draft[] {
 }
 
 export function MyDesigns() {
+  const entry = useCollectionEntry();
+  const returning = useSearchParams().get("resume") === "1" || entry === "restore";
   const { owner, checking, failed, retry } = useStudioOwner(true);
-  const [view, setView] = useState<string>();
-  const [deleting, setDeleting] = useState<Draft>();
+  const [view, setView] = useState<{ owner: string; id: string }>();
+  const [deleting, setDeleting] = useState<{ owner: string; id: string; updatedAt: number }>();
   const [data, setData] = useState<{ owner: string; drafts: Draft[] | null }>();
   const [refresh, setRefresh] = useState(0);
   const [libraryView, setLibraryView] = useState<{ owner: string; filter: Filter; scroll: number }>();
-  const restoredOwner = useRef<string>(undefined);
+  const restoredView = useRef<typeof libraryView>(undefined);
   const accountOwner = owner?.accountId && owner.key;
 
   useEffect(() => {
@@ -121,13 +150,13 @@ export function MyDesigns() {
 
   useEffect(() => {
     if (!libraryView || !data?.drafts || checking || failed || accountOwner !== libraryView.owner ||
-        data.owner !== libraryView.owner || restoredOwner.current === libraryView.owner) return;
+        data.owner !== libraryView.owner || restoredView.current === libraryView) return;
     const frame = requestAnimationFrame(() => {
-      restoredOwner.current = libraryView.owner;
-      if (libraryView.scroll) window.scrollTo({ top: libraryView.scroll, behavior: "instant" });
+      restoredView.current = libraryView;
+      if (returning) restorePageScroll(libraryView.scroll);
     });
     return () => cancelAnimationFrame(frame);
-  }, [accountOwner, checking, data, failed, libraryView]);
+  }, [accountOwner, checking, data, failed, libraryView, returning]);
 
   useEffect(() => {
     if (!owner?.accountId || checking || failed) return;
@@ -165,8 +194,8 @@ export function MyDesigns() {
   const { filter } = libraryView;
   const drafts = filter === "Drafts" ? data.drafts.filter(({ lifecycle }) => lifecycle === "draft") : data.drafts;
   const requestsUnavailable = filter === "Requests" || filter === "Quoted";
-  const selected = drafts.find(({ id }) => id === view);
-  const removal = deleting && drafts.find(({ id, updatedAt }) => id === deleting.id && updatedAt === deleting.updatedAt);
+  const selected = view?.owner === owner.key ? drafts.find(({ id }) => id === view.id) : undefined;
+  const removal = deleting?.owner === owner.key ? drafts.find(({ id, updatedAt }) => id === deleting.id && updatedAt === deleting.updatedAt) : undefined;
   const remember = () => rememberLibraryView(owner.key, filter, window.scrollY);
   return <>
     <p className="mb-5 max-w-xl text-customer-muted">Drafts are saved on this device for your account.</p>
@@ -174,8 +203,12 @@ export function MyDesigns() {
       <div role="group" aria-label="Filter designs" className="flex flex-wrap gap-x-2">
         {filters.map((next) => <Button key={next} type="button" variant={next === filter ? "customer-secondary" : "customer-tertiary"}
           size="customer" aria-pressed={next === filter} onClick={() => {
+            if (next === filter) return;
             rememberLibraryView(owner.key, next, 0);
-            setLibraryView({ owner: owner.key, filter: next, scroll: 0 });
+            const nextView = { owner: owner.key, filter: next, scroll: 0 };
+            restoredView.current = nextView;
+            setLibraryView(nextView);
+            restorePageScroll(0);
           }}>{next}</Button>)}
       </div>
       <Button asChild variant="customer-secondary" size="customer"><StorefrontLink href="/design">Start a design</StorefrontLink></Button>
@@ -185,14 +218,15 @@ export function MyDesigns() {
         : <ul className="divide-y divide-customer-border">{drafts.map((draft) => <li key={draft.id}
           className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-5">
           <div className="flex min-w-0 items-center gap-4">
-            <div role={!draft.preview ? "img" : undefined} aria-label={!draft.preview ? "Design preview unavailable" : undefined}>
-              <ConfiguredDesignThumbnail design={draft.preview} className="w-20 rounded-md sm:w-28" />
-            </div>
+            <ConfiguredDesignThumbnail key={draft.privateShape?.key ?? draft.id} design={draft.preview} privateShape={draft.privateShape} className="w-20 rounded-md sm:w-28" />
             <div className="min-w-0">
               <h3 className="font-serif text-2xl wrap-anywhere">{draft.title}</h3>
               <p className="mt-1 text-sm text-customer-muted">{draft.designType} · {draft.origin} · {draft.saved ? "Saved draft" : "Recovery draft"} ·{" "}
                 <time dateTime={new Date(draft.updatedAt).toISOString()}>{date.format(draft.updatedAt)}</time>
               </p>
+              {draft.referencePreview && draft.preview && <p className="mt-1 text-xs text-customer-muted">Preset reference image</p>}
+              {draft.privateShape && <p className="mt-1 text-xs text-customer-muted">Selected shape study</p>}
+              {!draft.privateShape && !draft.preview && <p className="mt-1 text-xs text-customer-muted">Preview unavailable</p>}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -202,8 +236,8 @@ export function MyDesigns() {
                 <Button type="button" variant="customer-tertiary" size="customer" aria-label={`Options for ${draft.title}`}><Ellipsis aria-hidden /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setView(draft.id)}>View design</DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(draft)}>Delete draft</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setView({ owner: owner.key, id: draft.id })}>View design</DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={() => setDeleting({ owner: owner.key, id: draft.id, updatedAt: draft.updatedAt })}>Delete draft</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -211,10 +245,10 @@ export function MyDesigns() {
     <OperationalDialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setView(undefined); }}
       title={selected?.title ?? "Saved design"} description="Read-only summary of the draft saved on this device."
       actions={selected && <Button asChild variant="customer-primary" size="customer"><StorefrontLink href={selected.href} onNavigate={remember}>Continue designing</StorefrontLink></Button>}>
-      <dl className="divide-y divide-customer-border text-left">{selected?.details.map(({ label, value }) => <div key={label}
-        className="flex flex-wrap items-baseline justify-between gap-x-3 py-2">
-        <dt className="text-sm text-customer-muted">{label}</dt><dd className="text-sm font-medium">{value}</dd>
-      </div>)}</dl>
+      <dl className="divide-y divide-customer-border text-left">
+        {selected && <DesignDetailRow label="Design" value={`${selected.designType} · ${selected.origin}`} />}
+        {selected?.references?.map(({ label, design }) => <CatalogReferenceDetails key={label} label={label} design={design} reference={selected.referencePreview} />)}
+        {selected?.details.map(({ label, value }) => <DesignDetailRow key={label} label={label} value={value} />)}</dl>
     </OperationalDialog>
     <StandardConfirmation open={Boolean(removal)} onOpenChange={(open) => { if (!open) setDeleting(undefined); }}
       title="Delete this draft?" description="This removes the saved Studio draft from this device. It does not change your shopping bag or orders."
@@ -227,5 +261,26 @@ export function MyDesigns() {
         setRefresh((value) => value + 1);
         return removed;
       }} />
+  </>;
+}
+
+function DesignDetailRow({ label, value }: { label: string; value: string }) {
+  return <div className="flex flex-wrap items-baseline justify-between gap-x-3 py-2">
+    <dt className="text-sm text-customer-muted">{label}</dt><dd className="min-w-0 whitespace-pre-wrap wrap-anywhere text-sm font-medium">{value}</dd>
+  </div>;
+}
+
+function CatalogReferenceDetails({ label, design, reference }: { label: string; design: DesignPreviewDescriptor; reference?: boolean }) {
+  const request = useCatalogRequest(designCatalogUrl(design));
+  const result = studioRingSchema.safeParse(request.data).data;
+  const catalog = result?.templateId === design.templateId ? result : undefined;
+  const material = catalog?.variants.find(({ id }) => id === design.variantId)?.materialName;
+  const gems = design.stones.map(({ optionId, certified, slotNumber }) => (certified ? catalog?.certifiedOptions : catalog?.standardStones)
+    ?.find((option) => option.variantId === design.variantId && option.optionId === optionId && option.slotNumber === slotNumber)?.name);
+  return <>
+    {catalog && <DesignDetailRow label={`${label}Source preset`} value={catalog.name} />}
+    <DesignDetailRow label={`${label}${reference ? "Reference material" : "Material"}`} value={material ?? (request.loading ? "Loading…" : "Catalog details unavailable")} />
+    <DesignDetailRow label={`${label}${reference ? "Reference gemstones" : "Gemstones"}`}
+      value={gems.length ? gems.every(Boolean) ? gems.join(", ") : `${gems.length} selected` : "None selected"} />
   </>;
 }

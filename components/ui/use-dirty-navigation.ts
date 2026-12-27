@@ -69,10 +69,13 @@ export function useDirtyNavigation({ dirty, unload, onLeave, storefront = false 
           destination.key === permittedKey.current) return;
       const href = sameOriginDestination(destination.url);
       if (!href) return;
+      const from = location.href;
       event.preventDefault();
       ask({ href, proceed: async () => {
+        if (location.href !== from || browserNavigation() !== navigation) return;
         permittedKey.current = destination.key;
         try { await navigation?.traverseTo(destination.key).finished; }
+        catch { /* The original entry may no longer be available. */ }
         finally { permittedKey.current = undefined; }
       } });
     };

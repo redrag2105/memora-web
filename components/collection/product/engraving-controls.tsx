@@ -1,5 +1,7 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
+
 import Image from "next/image";
 import { Check } from "lucide-react";
 import { useId, useSyncExternalStore, type ReactNode } from "react";
@@ -170,9 +172,14 @@ export function SoundwaveEngravingFields({ method, recording, style, onMethod, o
   allowLocalAudioPreview?: boolean;
 }) {
   const name = useId();
-  if (!allowLocalAudioPreview) return <p className="text-sm text-customer-muted">
-    Studio uses a sample waveform. Record or upload your own audio from your order after the first deposit is confirmed.
-  </p>;
+  if (!allowLocalAudioPreview) return <div className="grid justify-items-start gap-2 text-sm text-customer-muted">
+    <p>{method === "now" ? "The previous audio was temporary and can’t be used in Studio."
+      : "Studio uses a sample waveform. Record or upload your own audio from your order after the first deposit is confirmed."}</p>
+    {method === "now" && <Button type="button" variant="customer-secondary" size="customer" onClick={() => {
+      onRecording(undefined);
+      onMethod("later");
+    }}>Use sample waveform</Button>}
+  </div>;
   return <>
     {studio ? <EngravingPlacementChoices label="Audio source" value={method} showCheck={false}
       options={[{ value: "now", label: "Prepare audio now" }, { value: "later", label: "Record after first deposit" }]}

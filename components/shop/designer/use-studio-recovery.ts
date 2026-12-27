@@ -89,6 +89,8 @@ export function useStudioRecovery({ owner, workspace, dirty, writing, handoff, s
   useEffect(() => {
     const visibility = () => { if (document.visibilityState === "hidden") autosave(); };
     const hide = () => autosave();
+    const href = location.href;
+    const checkpoint = () => { if (location.href !== href) autosave(); };
     const session = (event: MessageEvent<unknown>) => { if (event.data === accountSessionChanged) autosave(); };
     const storage = (event: StorageEvent) => {
       const current = observed.current;
@@ -99,17 +101,19 @@ export function useStudioRecovery({ owner, workspace, dirty, writing, handoff, s
     const channel = getAccountSessionChannel();
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", hide);
+    window.addEventListener("popstate", checkpoint);
     window.addEventListener("storage", storage);
     window.addEventListener(accountSessionChanged, hide);
     channel?.addEventListener("message", session);
     return () => {
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", hide);
+      window.removeEventListener("popstate", checkpoint);
       window.removeEventListener("storage", storage);
       window.removeEventListener(accountSessionChanged, hide);
       channel?.removeEventListener("message", session);
     };
-  }, []);
+  }, [scope]);
 
   function accept() { setRecovery({ state: "ready" }); }
   function discard() {

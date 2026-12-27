@@ -129,7 +129,25 @@ export function recordAtelierMessage(state: AtelierCreativeState, id: string, pr
 
 export function setAtelierRequestApplied(state: AtelierCreativeState, id: string, apply: boolean): AtelierCreativeState {
   if (!(state.proposals ? state.proposals.some(({ messageId }) => messageId === id) : state.messages.some((message) => message.id === id))) return state;
-  return { ...state, confirmedRevision: undefined, applied: apply ? [...new Set([...state.applied, id])] : state.applied.filter((request) => request !== id) };
+  return { ...state, confirmedRevision: undefined,
+    applied: apply ? [...new Set([...state.applied, id])] : state.applied.filter((request) => request !== id),
+    retainedPreset: apply ? state.retainedPreset?.filter((request) => request !== id) : state.retainedPreset };
+}
+
+export function revisePresetRequest(state: AtelierCreativeState, id: string, text: string): AtelierCreativeState {
+  const note = presetDesignRequests(state).applied.find((message) => message.id === id);
+  const wording = text.trim();
+  if (!note || !wording || wording.length > 1200 || wording === note.text) return state;
+  return { ...state, confirmedRevision: undefined,
+    messages: state.messages.map((message) => message.id === id
+      ? { ...message, text: wording, ...(message.topic === "size" && { size: undefined }) } : message) };
+}
+
+export function retainPresetRequests(state: AtelierCreativeState, ids: readonly string[]): AtelierCreativeState {
+  const removed = state.applied.filter((id) => ids.includes(id));
+  if (!removed.length) return state;
+  return { ...state, confirmedRevision: undefined, applied: state.applied.filter((id) => !removed.includes(id)),
+    retainedPreset: [...new Set([...state.retainedPreset ?? [], ...removed])] };
 }
 
 export function restoreCreativeByRing(workspace: {

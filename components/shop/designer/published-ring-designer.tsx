@@ -21,7 +21,7 @@ import { publicRingPackageNames, storefrontTemplateCodeSchema } from "@/lib/cata
 import { presetProductHref, presetStudioHref, presetStudioSignInLimit, type PresetStudioTool } from "@/lib/catalog/preset-studio-handoff";
 import { storePresetStudioSignIn } from "@/lib/catalog/preset-studio-session";
 import { signatureDemoHref } from "@/lib/catalog/signature-demo-route";
-import { changeAtelierTopic, presetDesignRequests, creativeTopics, emptyCreative, hasCreativeWork, recordAtelierMessage, restoreCreativeByRing, setAtelierRequestApplied, atelierMessageLimit,
+import { changeAtelierTopic, presetDesignRequests, creativeTopics, emptyCreative, hasCreativeWork, recordAtelierMessage, restoreCreativeByRing, setAtelierRequestApplied, atelierMessageLimit, retainPresetRequests, revisePresetRequest,
   type AtelierCreativeState, type AtelierPreferenceKey } from "@/lib/catalog/atelier-creative-state";
 import { handoffFieldValue, needsHandoffReview } from "@/lib/catalog/studio-handoff-review";
 import { PublicRingEstimate, type PublicRingStudioStep, type StudioRingProgress } from "@/components/collection/public-ring-estimate";
@@ -350,8 +350,8 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const onSignaturePending = useCallback((pending?: PendingSurfaceEdit) =>
     register(pending, `${active.id}:signature:${signatureSessionId}`), [register, active.id, signatureSessionId]);
   const [conversion, setConversion] = useState<{ ringId: string; noteId: string; apply: () => void }>();
-  const [customRequest, setCustomRequest] = useState<{ ringId: string; field: keyof typeof customChapters; text: string }>();
-  const [revertCustom, setRevertCustom] = useState<string>();
+  const [customRequest, setCustomRequest] = useState<{ ringId: string; field?: keyof typeof customChapters; noteId?: string; text: string }>();
+  const [revertCustom, setRevertCustom] = useState<{ ringId: string; noteId?: string }>();
   const latestDraftActions = useRef<{ save: typeof persistDraft; leave: typeof confirmWorkspaceDeparture; start: typeof newDesign;
     startPreset: typeof newPresetDesign; prepareNew: typeof prepareNewDesign; add: typeof saveDesign;
     checkout: typeof continueToCheckout; purchase: typeof requestCatalogPurchase }>(undefined);
@@ -735,6 +735,14 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     setCreativeByRing(next);
     return true;
   }
+  function saveCustomRequests(ringId: string, next: AtelierCreativeState) {
+    if (!owner?.accountId || edit || waitingForDraft || savingRef.current || revisionConflict || unknownMutationOutcome ||
+        !reviewItems.some(({ id, locked }) => id === ringId && !locked)) return false;
+    const updated = { ...creativeByRing, [ringId]: next };
+    if (!recovery.persist({ ...workspace, creativeByRing: updated })) return false;
+    setCreativeByRing(updated);
+    return true;
+  }
   function openShapeDialogue() {
     if (canRefine) requestStudioAction(showShapeDialogue);
   }
@@ -873,8 +881,9 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   return <AtelierShell chapters={!edit} origin={edit ? undefined : "PRESET_REFINEMENT"}
     designTitle={!edit ? activeReview.name : undefined}
     designStep={chapter} back={{
-    href: signatureDemo && demoProductHref ? signatureDemoHref(demoProductHref) : collectionHref,
-    label: backLabel ?? (edit ? "Back to cart" : "Collection"),
+    href: !edit && searchParams.get("entry") === "designs" ? "/account/designs?resume=1"
+      : signatureDemo && demoProductHref ? signatureDemoHref(demoProductHref) : collectionHref,
+    label: !edit && searchParams.get("entry") === "designs" ? "My Designs" : backLabel ?? (edit ? "Back to cart" : "Collection"),
   }}
     cart={signatureDemo ? undefined : cartHref} cartRef={cartIconRef}
     ruler={!edit ? <StudioProgress architectural chapters variant="workbench" steps={presetChapters} current={chapter}
@@ -970,44 +979,62 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         return true;
       }} />
     <StandardConfirmation atelierMotion open={Boolean(customRequest)} onOpenChange={(open) => { if (!open) setCustomRequest(undefined); }}
-      title="Continue as a custom design?"
-      description={customRequest ? `Describe ${customChapters[customRequest.field].label}. Your current catalog selections stay with this design for jeweler assessment.` : ""}
-      cancelLabel="Keep preset" confirmLabel="Continue as custom" disabled={!customRequest?.text.trim()}
+      title={customRequest?.noteId ? "Edit custom request" : "Add a custom request"}
+      description="Describe the change you want the jeweler to assess. Your catalog choices remain as the reference."
+      cancelLabel="Cancel" confirmLabel={customRequest?.noteId ? "Save request" : "Add to custom brief"}
+      failureMessage="This request couldn’t be saved. Check that the draft is current and try again."
+      disabled={!customRequest?.text.trim() || (!customRequest.noteId && !customRequest.field)}
       onConfirm={() => {
-        if (!customRequest || customRequest.ringId !== active.id || !canRefine || waitingForDraft || savingRef.current) return false;
+        if (!customRequest) return false;
+        const { ringId, noteId, field } = customRequest;
         const text = customRequest.text.trim();
-        if (!text || creative.messages.length >= atelierMessageLimit) return false;
-        const ring = active.ring;
-        if (!ring) return false;
-        const variantId = ring.variants.find(({ id }) => id === activeProgress?.configuration.variantId)?.id;
-        const field = customRequest.field;
-        const noteId = crypto.randomUUID();
-        changeCreative((previous) => {
+        const previous = creativeByRing[ringId] ?? emptyCreative;
+        const ring = items.find(({ id }) => id === ringId)?.ring;
+        if (!text || !ring) return false;
+        if (noteId) {
+          const existing = presetDesignRequests(previous).applied.find(({ id }) => id === noteId);
+          if (!existing || (existing.text !== text && !saveCustomRequests(ringId, revisePresetRequest(previous, noteId, text)))) return false;
+        } else {
+          if (!field || previous.messages.length >= atelierMessageLimit) return false;
+          const snapshot = workspace.rings.find(({ id }) => id === ringId)?.configuration;
+          const variantId = ring.variants.find(({ id }) => id === snapshot?.variantId)?.id;
+          const id = crypto.randomUUID();
           const recorded = recordAtelierMessage({ ...emptyCreative, messages: previous.messages, proposals: previous.proposals,
-            applied: previous.applied, draft: text, topic: customChapters[field].topic }, noteId, {
-            id: ring.templateId, photos: ring.templateId === initialRing.templateId ? photos ?? [] : [],
+            applied: previous.applied, draft: text, topic: customChapters[field].topic }, id, {
+            id: ring.templateId, photos: ring.templateId === initialRing.templateId ? photos ?? [] : [], revision: ring.mappingVersion,
             change: { scope: field, variantId },
           });
-          return setAtelierRequestApplied({ ...previous, messages: recorded.messages, proposals: recorded.proposals }, noteId, true);
-        });
+          if (!saveCustomRequests(ringId, setAtelierRequestApplied({ ...previous, messages: recorded.messages, proposals: recorded.proposals }, id, true))) return false;
+        }
         setCustomRequest(undefined);
         return true;
       }}>
+      {customRequest && !customRequest.noteId && <label className="mb-4 grid gap-2 text-left text-sm font-medium">Category
+        <select value={customRequest.field ?? ""} className="min-h-11 rounded-md border border-customer-border bg-customer-surface px-2"
+          onChange={(event) => {
+            const field = (Object.keys(customChapters) as (keyof typeof customChapters)[]).find((key) => key === event.target.value);
+            setCustomRequest({ ...customRequest, field });
+          }}>
+          <option value="" disabled>Choose a category</option>
+          <option value="material">Material</option><option value="gemstone">Gemstones</option>
+          <option value="size">Ring size</option><option value="package">Engraving</option>
+        </select>
+      </label>}
       <label className="grid gap-2 text-left text-sm font-medium">Requested change
         <textarea rows={3} maxLength={1200} value={customRequest?.text ?? ""} className="w-full rounded-md border border-customer-border bg-customer-surface p-2"
           onChange={(event) => setCustomRequest((current) => current && { ...current, text: event.target.value })} />
       </label>
     </StandardConfirmation>
-    <StandardConfirmation atelierMotion open={Boolean(revertCustom)} onOpenChange={(open) => { if (!open) setRevertCustom(undefined); }}
-      title="Return to the catalog preset?" description="Custom requests become design notes. Your catalog selections stay in the design and will be checked before purchase."
-      cancelLabel="Keep custom design" confirmLabel="Return to preset" onConfirm={() => {
-        if (!revertCustom || !liveIds.current.has(revertCustom) || savingRef.current || !owner?.accountId || waitingForDraft) return false;
-        setCreativeByRing((previous) => {
-          const state = previous[revertCustom];
-          if (!state) return previous;
-          return { ...previous, [revertCustom]: { ...state, applied: [], confirmedRevision: undefined,
-            retainedPreset: [...new Set([...state.retainedPreset ?? [], ...state.applied])] } };
-        });
+    <StandardConfirmation atelierMotion destructive={Boolean(revertCustom?.noteId)} open={Boolean(revertCustom)} onOpenChange={(open) => { if (!open) setRevertCustom(undefined); }}
+      title={revertCustom?.noteId ? "Remove this custom request?" : "Return this ring to the catalog preset?"}
+      description="Removed requests stay in your design notes. If no active custom requests remain, the design returns to the catalog path with your current selections."
+      cancelLabel="Keep requests" confirmLabel={revertCustom?.noteId ? "Remove request" : "Return to preset"} onConfirm={() => {
+        if (!revertCustom) return false;
+        const { ringId, noteId } = revertCustom;
+        const state = creativeByRing[ringId];
+        if (!state) return false;
+        const next = retainPresetRequests(state, noteId ? [noteId] : state.applied);
+        if (next === state || !saveCustomRequests(ringId, next)) return false;
         setRevertCustom(undefined);
         return true;
       }} />
@@ -1064,7 +1091,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         <AtelierConversation key={active.id} owner={owner.key} hidden={showConfigure || waitingForDraft} creative={creative} onChange={changeCreative} onAccept={acceptCreative}
           onConfirmCustomDirection={(noteId, apply) => requestStudioAction(() => setConversion({ ringId: active.id, noteId, apply }), "changing this preset")}
           disabled={!canRefine || saving || showConfigure || waitingForDraft} known={catalogKnown} reference={{ name: activeReview.name, photos: active.ring?.templateId === initialRing.templateId ? photos : undefined,
-            templateId: active.ring?.templateId }}
+            templateId: active.ring?.templateId, revision: active.ring?.mappingVersion }}
           lockPresetSpecifications presetShape
           onCatalogMaterial={() => goTo("material", active.id, true)} onCatalogSize={() => goTo("size", active.id, true)}
           onCatalogStones={() => goTo("gemstone", active.id, true)} onCatalogEngraving={() => goTo("package", active.id, true)}
@@ -1173,12 +1200,10 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
           </Button>}
         {current === "ready" && !waitingForDraft && showConfigure && <>
           {creativeReviews.some(({ applied }) => applied.length) && <StudioCustomReview rings={creativeReviews}
-            onRevert={(id) => requestStudioAction(() => setRevertCustom(id), "returning to the catalog preset")}
-            onEdit={(id) => {
-            const topic = creativeReviews.find((ring) => ring.id === id)?.applied[0]?.topic;
-            goTo(topic === "stone" ? "gemstone" : topic === "engraving" ? "package" : topic === "size" || topic === "material" ? topic : "shape", id, true);
-            if (topic !== "stone" && topic !== "engraving") setShapeDialogue(id);
-          }} />}
+            onAdd={(ringId) => requestStudioAction(() => setCustomRequest({ ringId, text: "" }), "opening a custom request")}
+            onRevert={(ringId) => requestStudioAction(() => setRevertCustom({ ringId }), "returning to the catalog preset")}
+            onRemove={(ringId, note) => requestStudioAction(() => setRevertCustom({ ringId, noteId: note.id }), "removing a custom request")}
+            onEdit={(ringId, note) => requestStudioAction(() => setCustomRequest({ ringId, noteId: note.id, text: note.text }), "editing a custom request")} />}
           {!edit && !signatureDemo && !needsCustomQuote && hasPendingRequests && <p className="mb-3 text-sm text-shop-muted">
             Unapplied ideas stay in your Studio draft. Checkout uses the catalog configuration below.
           </p>}

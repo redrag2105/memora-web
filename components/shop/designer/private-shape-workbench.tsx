@@ -123,7 +123,7 @@ export function originalConfigurationProgress(configuration: ShapeConfiguration,
   const unresolved = placement?.unresolved ?? 0;
   const readiness = customDossierReadiness(configuration, true);
   const sizeValid = !readiness.missing.includes("size");
-  const readyForReview = readiness.eligibleForAssessment && !unresolved && !placement?.placementError &&
+  const readyForReview = readiness.locallyComplete && !unresolved && !placement?.placementError &&
     !placement?.unresolvedMarks && !signatureIncomplete;
   const hasGemPreference = Boolean(configuration.gemstonePreference || configuration.settingPreference);
   const values = {
@@ -304,9 +304,13 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const styleCatalog = useEngravingPreview(protectedMark ? undefined : example, signature?.style, Boolean(signature?.style));
   const style = styleCatalog.code ?? signature?.style;
   const hasRecording = Boolean(recording);
-  const markSpec = useMemo(() => signature && !audioBusy
-    ? signatureSpecification(signature, verifiedMm ?? estimatedMm, style, hasRecording) : undefined,
-    [signature, verifiedMm, estimatedMm, style, hasRecording, audioBusy]);
+  const legacyWaveform = editedMark?.artwork.kind === "sample" && editedMark.artwork.ref === localWaveformArtwork;
+  const markSpec = useMemo(() => {
+    if (!signature || audioBusy) return;
+    const spec = signatureSpecification(signature, verifiedMm ?? estimatedMm, style, hasRecording);
+    return spec && legacyWaveform && editedMark && signature.width === signatureStart?.width
+      ? { ...spec, requestedWidthMm: editedMark.requestedWidthMm, dimensions: editedMark.dimensions } : spec;
+  }, [signature, signatureStart?.width, verifiedMm, estimatedMm, style, hasRecording, audioBusy, legacyWaveform, editedMark]);
   const hasSignatureEdit = signatureStep && Boolean(signature) && (audioBusy ||
     Boolean(activeSignature && signatureCandidate && JSON.stringify(signatureCandidate.anchor) !== JSON.stringify(editedMark?.anchor)) ||
     recording !== (editedMark && localRecordings[editedMark.layoutRevision]) ||
@@ -730,7 +734,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
 
   function removeSignatureMark() {
     if (!editedMark || protectedMark) return;
-    const outcome = saveSurface({ ...configuration,
+    const outcome = saveSurface({ ...configuration, ...(legacyWaveform && { soundwaveSourcePlan: "after-deposit" as const }),
       engravingPlacements: configuration.engravingPlacements?.filter(({ id }) => id !== editedMark.id) }, "engraving");
     if (outcome === "rejected") { reportRejectedSignature(); return; }
     exitSignature();
@@ -1236,7 +1240,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
             onPendingEdit={onSizePending} onChoose={(value) => update((current) => ({ ...current, size: value }))} onContinue={() => chooseStep("package")} />}
           {signatureStep && <>
             {!signature && intentions?.Engraving && <div className={styles.intent}><p>Mentioned in your idea · {intentions.Engraving}</p></div>}
-            <OriginalSignatureAtelier presentation={personalization} editor={signature} protectedMark={protectedMark}
+            <OriginalSignatureAtelier presentation={personalization} editor={signature} protectedMark={protectedMark} legacyWaveform={legacyWaveform}
               managing={signatureManaging} setManaging={setSignatureManaging} surfaceStatus={signatureSurfaceStatus}
               placementIssue={repositioningCamera || signatureSurfaceStatus !== "ready" ? undefined : signatureIssue}
               recording={recording} onRecording={setRecording} onAudioBusy={setAudioBusy}
@@ -1303,7 +1307,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
         <header data-studio-bill-header="">
           <span data-studio-bill-caption="">MEMORA · Design summary</span>
           <h3>{name}</h3>
-          <p>Concept draft · Jeweler assessment required before quotation.</p>
+          <p>{dossier?.locallyComplete ? "Concept ready for your review" : "Concept draft"} · Jeweler assessment required before quotation.</p>
         </header>
         <SpecLedger>
           <SummaryChoice label="Shape" onEdit={() => chooseStep("shape")}>Selected shape</SummaryChoice>
@@ -1410,7 +1414,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
               else enterPlacement(stoneEditor, parkedStone);
             }}>{stoneActionLabel}</StudioActionButton>
         </StudioActionRow> : configuring && <StudioActionRow>
-        {mode === "review" ? dossier?.eligibleForAssessment ? <StudioQuoteActions onSave={onSaveReview} onEdit={() => chooseStep("material")} />
+        {mode === "review" ? dossier?.locallyComplete ? <StudioQuoteActions onSave={onSaveReview} onEdit={() => chooseStep("material")} />
           : <>
             <StudioActionButton intent="secondary" onClick={onSaveReview}>Save draft</StudioActionButton>
             <StudioActionButton onClick={() =>

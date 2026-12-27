@@ -9,7 +9,7 @@ import { StudioTheme } from "@/lib/ui/studio-theme";
 import type { PublicRingStudioStep, StudioRingProgress } from "@/components/collection/public-ring-estimate";
 import { cn } from "@/lib/utils";
 import type { PriceLine } from "@/lib/catalog/studio-pricing";
-import type { AtelierMessage } from "@/lib/catalog/atelier-creative-state";
+import { creativeTopics, type AtelierMessage } from "@/lib/catalog/atelier-creative-state";
 import { customRequestReceiptSchema, sameCustomHead, type CustomRequestInput, type CustomRequestReceipt } from "@/lib/catalog/custom-dossier";
 import { StudioSummaryChoice } from "./studio-controls";
 import { SpecLedger } from "../studio/studio-shell";
@@ -33,20 +33,32 @@ export type StudioReviewRing = {
   locked: boolean;
 };
 
-export function StudioCustomReview({ rings, onEdit, onRevert }: {
-  rings: { id: string; name: string; applied: AtelierMessage[] }[]; onEdit: (id: string) => void; onRevert: (id: string) => void;
+export function StudioCustomReview({ rings, onEdit, onRemove, onAdd, onRevert }: {
+  rings: { id: string; name: string; applied: AtelierMessage[] }[];
+  onEdit: (id: string, note: AtelierMessage) => void;
+  onRemove: (id: string, note: AtelierMessage) => void;
+  onAdd: (id: string) => void;
+  onRevert: (id: string) => void;
 }) {
   return <section aria-label="Custom quotation review" className="grid gap-3">
     <h3 className="font-serif text-xl text-ring-primary">Changes requested</h3>
-    <p className="text-sm text-shop-muted">A jeweler must assess the requested changes before a quotation can be issued. The preview shows the catalog ring.</p>
-    {rings.filter(({ applied }) => applied.length).map(({ id, name, applied }) => <article key={id} className="border-t border-ring-primary/12 pt-3">
+    <p className="text-sm text-shop-muted">The preview and catalog selections are your reference. A jeweler must assess the requests below before a quotation can be issued.</p>
+    {rings.map(({ id, name, applied }) => <article key={id} className="border-t border-current/15 pt-3">
       <h3 className="text-base font-semibold">{name}</h3>
-      <ul className="mt-2 grid list-disc gap-1 pl-5 text-sm">{applied.map((message) => <li key={message.id} className="wrap-anywhere whitespace-pre-wrap">
-        {message.text}{message.size && message.text !== `Requested size: ${message.size}` && <span className="block text-xs">MEMORA size {message.size}</span>}
+      <ul className="mt-2 grid gap-2 text-sm">{applied.map((message) => <li key={message.id} className="wrap-anywhere whitespace-pre-wrap">
+        <p className="font-semibold">{message.topic ? creativeTopics[message.topic] : "Custom request"}</p>
+        <p>{message.text}</p>
+        {message.size && message.text !== `Requested size: ${message.size}` && <span className="block text-xs">MEMORA size {message.size}</span>}
         {message.placement && <span className="block text-xs">Placement · {message.placement}</span>}
+        <div className="flex flex-wrap gap-x-4">
+          <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => onEdit(id, message)}>Edit request</button>
+          <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => onRemove(id, message)}>Remove request</button>
+        </div>
       </li>)}</ul>
-      <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={() => onEdit(id)}>Edit this brief</button>
-      <button type="button" className="ms-3 min-h-11 text-sm underline underline-offset-4" onClick={() => onRevert(id)}>Return to preset</button>
+      <div className="flex flex-wrap gap-x-4">
+        <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={() => onAdd(id)}>Add a request</button>
+        {applied.length > 0 && <button type="button" className="min-h-11 text-sm underline underline-offset-4" onClick={() => onRevert(id)}>Return to preset</button>}
+      </div>
     </article>)}
   </section>;
 }

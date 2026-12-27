@@ -297,17 +297,26 @@ function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: strin
   const autosave = useEffectEvent(() => { if (!pauseSave.current && dirty && !jobRef.current) save(); });
   useEffect(() => {
     if (!ready || !dirty || leave || pendingOnStage) return;
+    const timer = window.setTimeout(autosave, 420);
+    return () => clearTimeout(timer);
+  }, [ready, dirty, workKey, leave, pendingOnStage]);
+
+  useEffect(() => {
+    if (!ready) return;
+    // Save committed draft state only. The workbench still owns unconfirmed edits.
+    const href = location.href;
     const persist = () => autosave();
     const hide = () => { if (document.visibilityState === "hidden") persist(); };
-    const timer = window.setTimeout(persist, 420);
+    const checkpoint = () => { if (location.href !== href) autosave(); };
     window.addEventListener("pagehide", persist);
     document.addEventListener("visibilitychange", hide);
+    window.addEventListener("popstate", checkpoint);
     return () => {
-      clearTimeout(timer);
       window.removeEventListener("pagehide", persist);
       document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("popstate", checkpoint);
     };
-  }, [ready, dirty, workKey, leave, pendingOnStage]);
+  }, [ready, id, owner]);
 
   function open(next?: Screen, focus = "creation-title", revealFocus = false) {
     setRevealingRevision(undefined);
@@ -847,7 +856,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: strin
 
   return <StudioShell data-luminous-atelier="" data-design-origin="CREATE_FROM_SCRATCH" data-creation-state={phase}
     data-design-step={activeStep} data-shape-station="" data-atelier-scene={layout} className={styles.root}
-    header={<AtelierHeader back={fromDesigns ? { href: "/account/designs", label: "My Designs" } : { href: "/design", label: "Studio entry" }}
+    header={<AtelierHeader back={fromDesigns ? { href: "/account/designs?resume=1", label: "My Designs" } : { href: "/design", label: "Studio entry" }}
       designTitle={<InlineDesignTitle key={pending ? "generating" : "editing"} title={draft.title} onRename={pending ? undefined : (title) => {
         setDraft((current) => ({ ...current, title }));
       }} />}

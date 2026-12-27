@@ -234,7 +234,9 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
       const state = event.state as { anthologyAnchor?: ChapterAnchorHistory; collectionBrowsing?: CollectionBrowsingHistory; memoraScrollEntry?: ScrollEntry } | null;
       const browsing = state?.collectionBrowsing;
       const known = state?.memoraScrollEntry?.href === href && positions.current.get(state.memoraScrollEntry.id);
-      collectionRestore.current = browsing?.href === href && Number.isFinite(browsing.top) ? browsing
+      // My Designs restores its account-scoped position after the device library is ready.
+      collectionRestore.current = location.pathname === "/account/designs" ? undefined
+        : browsing?.href === href && Number.isFinite(browsing.top) ? browsing
         : !samePage && known && known.href === href ? known : undefined;
       if (!samePage) return;
       const snapshot = state?.anthologyAnchor;

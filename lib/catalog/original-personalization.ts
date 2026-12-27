@@ -31,8 +31,8 @@ export function originalPersonalization(config: ShapeConfiguration, resolved?: r
     const timingPending = isSelected && service === "SOUNDWAVE" && !protectedSource && !config.soundwaveSourcePlan && !localWaveform;
     const source = !isSelected ? undefined : protectedSource ? "Protected source"
       : service === "FINGERPRINT" ? "Store capture after first deposit"
-        : service === "SOUNDWAVE" ? config.soundwaveSourcePlan ? "Recording after deposit"
-          : audioExpired ? "Awaiting audio · Local preview expired"
+        : service === "SOUNDWAVE" ? audioExpired ? "Local preview expired · Edit layout"
+          : config.soundwaveSourcePlan ? "Recording after deposit"
             : localWaveform ? "Local waveform prepared · Order audio required" : "Recording plan pending" : undefined;
     const layout = !isSelected ? undefined : !layouts.length ? "Layout open"
       : layouts.length === 1 ? layouts[0].protected || localWaveform ? signatureSides[layouts[0].mark.side]

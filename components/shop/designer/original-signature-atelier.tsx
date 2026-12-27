@@ -61,10 +61,10 @@ export function signatureSpecification(editor: SignatureEditor, mmPerModelUnit: 
     dimensions: { unit: "normalized", width, length: width * aspect, depth: .009 } };
 }
 
-export function OriginalSignatureAtelier({ presentation, editor, protectedMark, placing, areas, scale, surfaceStatus, placementIssue,
+export function OriginalSignatureAtelier({ presentation, editor, protectedMark, legacyWaveform, placing, areas, scale, surfaceStatus, placementIssue,
   managing, setManaging, recording, onRecording, onAudioBusy, catalog, textFor, onOpen, onNone, onSelect, onEditor, onRemoveMark, onRemoveService, onSaveAudioTiming }: {
   presentation: OriginalPersonalization;
-  editor?: SignatureEditor; protectedMark?: SurfaceEngraving; placing: boolean; areas: readonly SurfaceEngraving["side"][];
+  editor?: SignatureEditor; protectedMark?: SurfaceEngraving; legacyWaveform?: boolean; placing: boolean; areas: readonly SurfaceEngraving["side"][];
   scale: "verified" | "estimated" | "unavailable"; surfaceStatus: "model" | "analyzing" | "unsupported" | "ready";
   placementIssue?: string;
   managing?: EngravingService; setManaging: (service?: EngravingService) => void;
@@ -225,6 +225,9 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
       {!placing && service === "SOUNDWAVE" && <SoundwaveEngravingFields studio
         method={editor.timing ?? "later"} recording={recording} style={catalog.code ?? editor.style}
         onMethod={(timing) => { onAudioBusy(false); change({ timing }); }} onRecording={onRecording} onBusy={onAudioBusy} />}
+      {!placing && legacyWaveform && <p className={styles.note}>
+        To keep the position, use the sample and confirm it on the ring. You can also remove this preview layout and keep SoundWave for recording after deposit.
+      </p>}
       {!placing && onSaveAudioTiming && <button type="button" className={`${styles.link} justify-self-start`}
         onClick={onSaveAudioTiming}>Save audio timing</button>}
       {!placing && service === "TEXT" && <TextEngravingFields multiline value={editor.text} font={editor.font}
@@ -249,7 +252,7 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
       {surfaceStatus === "ready" && scale !== "verified" && <p className={styles.note}>Preview sizing. Your jeweler checks fit and compatibility.</p>}
       {!placing && editor.moving && <div className={styles.quietActions}>
         {areas.length > 0 && <button type="button" className={styles.link} onClick={() => onOpen(service)}>Add another engraving</button>}
-        <button type="button" className={`${styles.link} ${styles.destructiveLink}`} onClick={onRemoveMark}>Remove engraving</button>
+        <button type="button" className={`${styles.link} ${styles.destructiveLink}`} onClick={onRemoveMark}>{legacyWaveform ? "Remove layout and defer audio" : "Remove engraving"}</button>
       </div>}
       {!placing && current?.selected && <button type="button" className={`${styles.link} ${styles.destructiveLink}`} onClick={() => removeService(service)}>Remove service</button>}
     </>}

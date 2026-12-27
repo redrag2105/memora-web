@@ -19,6 +19,7 @@ export type DesignThumbnailScene = {
   azimuth?: number;
   fittedProjection?: FittedRingProjection;
   customPlacements?: readonly CustomPlacement[];
+  privateAsset?: boolean;
 };
 
 export function designThumbnailScene(design: DesignPreviewDescriptor, catalog: StudioRing): DesignThumbnailScene | undefined {

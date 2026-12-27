@@ -53,7 +53,7 @@ function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendi
   const conflict = demo ? signatureDemoIssues(replaceDemoChoice(demo, draft))[service] : undefined;
   const dirty = changedChoice(original, draft) || (style !== undefined && style !== (entry.style ?? sample.defaultCode)) || audioBusy;
   const needsAudio = draft.service === "SOUNDWAVE" && draft.method === "now";
-  const ready = !conflict && !audioBusy && (!needsAudio || Boolean(draft.recording))
+  const ready = !conflict && !audioBusy && !needsAudio
     && (draft.service === "TEXT" ? textState === "valid" : draft.service === "SOUNDWAVE" || state === "ready");
   const { feedback } = atelier;
   const focus = kind ? `${id}:${draft.zone}` : undefined;
@@ -85,7 +85,7 @@ function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendi
     onPendingEdit(dirty ? { kind: "engraving", apply: ready ? apply : undefined,
       applyLabel: entry.textForReview ? "Save engraving text" : preferenceOnly ? "Save service preference" : "Apply preview",
       reason: ready ? undefined : conflict || textError || (audioBusy ? "Your audio preview is still being processed."
-        : needsAudio && !draft.recording ? "Prepare an audio preview or choose to provide audio after the first deposit."
+        : needsAudio ? "Choose the sample waveform to continue. You can add your recording after the first deposit."
           : state === "loading" ? "Wait for the sample to load." : "The engraving sample is unavailable. Try again."),
       discard: () => { setDraft(original); setStyle(undefined); setAudioBusy(false); },
     } : undefined);
@@ -127,10 +127,11 @@ function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendi
       </p>}
       {draft.service === "SOUNDWAVE" && <SoundwaveEngravingFields studio={studio} method={draft.method} recording={draft.recording}
         style={sample.code} onBusy={setAudioBusy}
-        onMethod={(method) => { setAudioBusy(false); setDraft({ ...draft, method }); }}
+        onMethod={(method) => {
+          setAudioBusy(false);
+          setDraft((current) => current.service === "SOUNDWAVE" ? { ...current, method } : current);
+        }}
         onRecording={(recording) => setDraft((current) => current.service === "SOUNDWAVE" ? { ...current, recording } : current)} />}
-      {studio && needsAudio && draft.service === "SOUNDWAVE" && !draft.recording && !audioBusy &&
-        <p role="status" className={styles.note}>Add audio for the waveform preview, or choose to record after the first deposit.</p>}
       {draft.service === "TEXT" && <TextEngravingFields multiline={entry.textForReview} value={draft.text} font={draft.font}
         count={reviewText?.count ?? demoTextCount(draft.text)}
         valid={textState === "valid"} issue={textError} onText={(text) => setDraft({ ...draft, text })}

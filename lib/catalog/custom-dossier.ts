@@ -161,7 +161,7 @@ export function customDossierReadiness(configuration: ShapeConfiguration, previe
   if (!memoraSizeOptions.some((size) => size === configuration.size)) missing.push("size");
   const services = selectedOriginalEngravings(configuration);
   return {
-    missing, eligibleForAssessment: missing.length === 0,
+    missing, locallyComplete: missing.length === 0,
     stones: configuration.gemstoneChoice === "none" ? "skipped" : configuration.gemstonePreference ? "preference"
       : configuration.placements.length ? "preview" : "optional",
     personalization: services?.length ? services.includes("SOUNDWAVE") && configuration.soundwaveSourcePlan ? "deferred" : "preview"
