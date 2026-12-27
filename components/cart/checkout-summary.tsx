@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FolioBill, type FolioItem } from "@/components/ui/folio";
 import { FolioBillDialog } from "@/components/ui/folio-dialogs";
 import { publicRingPackageNames, type PublicRingPackage } from "@/lib/catalog/public-catalog";
-import { checkoutDepositEstimate, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import type { CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import type { CheckoutPreviewPricing } from "@/lib/catalog/checkout-preview-pricing";
 import { studioRingSchema } from "@/lib/catalog/studio-retail";
 import { orderRingThumbnailPath } from "@/lib/catalog/order-ring-thumbnail";
@@ -93,7 +93,6 @@ export function CheckoutSummary({ items, quote, editHref, placementUnavailable, 
   const billItems = checkoutBillItems(items, quote);
   const knownEstimate = items.every(({ estimatedPrice }) => estimatedPrice > 0)
     ? items.reduce((sum, { estimatedPrice }) => sum + estimatedPrice, 0) : null;
-  const depositEstimate = previewPricing || placementUnavailable ? null : checkoutDepositEstimate(quote) ?? null;
   const delivery = {
     id: "delivery",
     label: receiving === "pickup" ? "Store pickup" : "Delivery fee",
@@ -107,7 +106,7 @@ export function CheckoutSummary({ items, quote, editHref, placementUnavailable, 
     lines: [{ id: "subtotal", label: "Merchandise subtotal", amount: quote.finalTotal - quote.deliveryAmount }, delivery],
     reviewedTotal: quote.finalTotal,
     provisional: !quote.autoFinalQuoteEligible,
-    depositEstimate,
+    depositEstimate: null,
   } : { kind: "checkout-estimate", estimatedTotal: knownEstimate, saved: true, lines: [delivery] };
 
   function thumbnail({ id }: FolioItem) {

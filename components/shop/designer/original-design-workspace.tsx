@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { StudioActionButton, StudioActionRow } from "./editorial/studio-action-row";
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { OperationalDialog } from "@/components/ui/folio-dialogs";
@@ -8,7 +9,7 @@ import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-
 import { emptyAtelierBrief } from "@/lib/catalog/atelier-brief";
 import { recoverLegacyCreative, removeAtelierReference, setAtelierPreference, type AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
 import { deleteAtelierReference } from "@/lib/catalog/atelier-reference-storage";
-import { hasOriginalDesignWork, originalDesignWorkKey, originalDraftSnapshotKey, readOriginalDesign, saveOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
+import { hasOriginalDesignWork, originalDesignStorageKey, originalDesignWorkKey, originalDraftSnapshotKey, readOriginalDesign, saveOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
 import { confirmShapeReview, emptyShapeConfiguration, initialShapeSession, originalStudioSteps, queueShape, recoverShapeSession, selectOriginalShape, selectedOriginalEngravings, settleShape, shapeAttemptLimit, shapeGeometry, updateOriginalShapeConfiguration, type OriginalStudioStep, type ShapeAttempt, type ShapeConfiguration, type ShapeConfigurationEdit } from "@/lib/catalog/original-shape-session";
 import { supportsDigitalSignature } from "@/lib/catalog/mf01-configuration";
 import { isSafeShapeDirection } from "@/lib/catalog/shape-guide";
@@ -21,13 +22,17 @@ import { AtelierHeader, AtelierNewDesignDialog } from "./atelier-shell";
 import { OriginalDesignLoading } from "./atelier-creative";
 import { AtelierConversation } from "./atelier-conversation";
 import { AtelierAttachmentPreview } from "./atelier-attachments";
-import { DesignGuideMessage, FloatingDialogue, ShapeBriefSummary, shapeDialogueQuestion } from "./studio-shape-dialogue";
-import { AtelierArtifactImage, originalConfigurationProgress, SculpturalWorkbench, type ConfigurationCommit, type OriginalPlacementProgress, type PendingSurfaceEdit } from "./private-shape-workbench";
+import { DesignGuideMessage, FloatingDialogue, LivingBriefButton, ShapeBriefSummary, shapeDialogueQuestion } from "./studio-shape-dialogue";
+import { AtelierArtifactImage, originalConfigurationProgress, SculpturalWorkbench, type OriginalPlacementProgress } from "./private-shape-workbench";
 import { StudioProgress } from "./editorial/studio-navigation";
 import { StudioOwnerContext, verifyStudioAccount, type StudioOwner } from "./use-studio-owner";
 import { StudioLeaveDialog, acknowledgeStudioDraft } from "./editorial/studio-save";
 import styles from "./ivory-creation.module.css";
-import workspaceLayout from "./editorial/studio-workspace.module.css";
+import { IdeationLayout, StudioPanelHeading, StudioScene, StudioShell } from "./studio/studio-shell";
+import type { StudioSceneName } from "./studio/studio-backgrounds";
+import { InlineDesignTitle } from "./studio/inline-design-title";
+
+import { useStudioPendingEdit, type ConfigurationCommit } from "./editorial/studio-pending-edit";
 
 const initial: OriginalDesignDraft = { title: "", profile: "", material: "", gemstone: "", brief: emptyAtelierBrief };
 const newDesign = () => `/design/new/${crypto.randomUUID()}`;
@@ -40,18 +45,19 @@ type CreativeScreen = { kind: "guide"; parentId?: string; from?: number; directi
 type Screen = CreativeScreen | { kind: "manual" | "manual-saved"; returnTo?: CreativeScreen };
 type Job = { id: string; controller: AbortController };
 
-export function OriginalDesignWorkspace({ id, generationMode }: { id: string; generationMode: ShapeGenerationMode }) {
+export function OriginalDesignWorkspace({ id, generationMode, fromDesigns }: { id: string; generationMode: ShapeGenerationMode; fromDesigns?: boolean }) {
   const session = useContext(StudioOwnerContext);
   const account = session?.owner?.accountId ? session.owner : undefined;
-  return account ? <OriginalDraft key={`${account.key}:${id}`} id={id} account={account} generationMode={generationMode} /> : <OriginalDesignLoading />;
+  return account ? <OriginalDraft key={`${account.key}:${id}`} id={id} account={account} generationMode={generationMode} fromDesigns={fromDesigns} /> : <OriginalDesignLoading />;
 }
 
-function OriginalDraft({ id, account, generationMode }: { id: string; account: StudioOwner; generationMode: ShapeGenerationMode }) {
+function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: string; account: StudioOwner; generationMode: ShapeGenerationMode; fromDesigns?: boolean }) {
   const owner = account.key;
   const router = useRouter();
   const [draft, renderDraft] = useState(initial);
   const currentDraft = useRef(initial);
   const lastSaved = useRef<OriginalDesignDraft>(undefined);
+  const storedRecord = useRef<string | null>(undefined);
   const [saved, setSaved] = useState<OriginalDesignDraft>();
   const [saveFailed, setSaveFailed] = useState(false);
   const setDraft = useCallback((update: OriginalDesignDraft | ((draft: OriginalDesignDraft) => OriginalDesignDraft)) => {
@@ -60,6 +66,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     renderDraft(next);
   }, []);
   const [ready, setReady] = useState(false);
+  const [missingDesign, setMissingDesign] = useState(false);
   const [screen, setScreen] = useState<Screen>();
   const [visitedSteps, setVisitedSteps] = useState<Record<string, OriginalStudioStep[]>>({});
   const [placementProgress, setPlacementProgress] = useState<OriginalPlacementProgress>();
@@ -77,16 +84,8 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   const [viewingSavedWhilePending, setViewingSavedWhilePending] = useState(false);
   const fixturesEnabled = generationMode === "fixture";
   const [leave, setLeave] = useState<LeaveIntent>();
-  const [surfacePending, setSurfacePending] = useState(false);
-  const [surfaceDecision, setSurfaceDecision] = useState<{ action: AfterSurfaceEdit; canApply: boolean; rejected?: boolean; reason?: string }>();
-  const surfaceContinuation = useRef<AfterSurfaceEdit>(undefined);
-  const surfaceActionRunning = useRef(false);
-  const keepSurfaceEditing = useRef<HTMLButtonElement>(null);
-  const pendingSurfaceRef = useRef<PendingSurfaceEdit>(undefined);
-  const registerPendingSurface = useCallback((edit?: PendingSurfaceEdit) => {
-    pendingSurfaceRef.current = edit;
-    setSurfacePending(Boolean(edit));
-  }, []);
+  const { pending: surfacePending, register: registerPendingSurface, request: requestPendingEdit,
+    editRef: pendingSurfaceRef, dialog: pendingEditDialog } = useStudioPendingEdit();
   const [newWorkspace, setNewWorkspace] = useState(false);
   const [briefOpen, setBriefOpen] = useState(false);
   const [editingIdea, setEditingIdea] = useState<{ id: string; text: string }>();
@@ -140,16 +139,22 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     : !screen && selected && configurationStep === "ready" ? "DESIGN_REVIEW"
     : selected ? "WORKBENCH" : viewed ? "SHAPE_SELECTION" : session.localBriefSaved ? "MANUAL_SAVED" : session.review && session.review.open !== false ? "PROMPT_REVIEW"
     : guide.hasIdea || creative.attachments.length ? "GUIDING" : "ENTRY";
+  const refinementEntry = requestedPhase === "REFINING" || requestedPhase === "PROMPT_REVIEW"
+    ? parent
+    : requestedPhase === "GENERATING" || requestedPhase === "GENERATION_RECOVERY"
+      ? shapes.find(({ id }) => id === (pendingOnStage ? pending?.parentId : failedReview ? previousAttempt?.parentId : undefined))
+      : undefined;
   const workbenchEntry = requestedPhase === "WORKBENCH" || requestedPhase === "SHAPE_SELECTION" ||
-    requestedPhase === "REVISION_COMPARISON" || requestedPhase === "DESIGN_REVIEW" ? viewed : undefined;
+    requestedPhase === "REVISION_COMPARISON" || requestedPhase === "DESIGN_REVIEW" ? viewed : refinementEntry;
   const assetId = workbenchEntry && shapeGeometry(workbenchEntry).assetId;
   const previewState = workbenchEntry && preview?.id === workbenchEntry.id && preview.assetId === assetId ? preview.state : undefined;
   const preparingPreview = Boolean(workbenchEntry && !previewState);
   const preparingId = preparingPreview ? workbenchEntry?.id : undefined;
   const failedPreview = previewState === "failed";
   const showWorkbench = Boolean(workbenchEntry && previewState === "ready");
-  const layout = showWorkbench ? "workbench" : "creation";
   const phase = preparingPreview ? "GENERATION_PREPARATION" : failedPreview ? "GENERATION_RECOVERY" : requestedPhase;
+  const visibleWorkbench = showWorkbench && (!refinementEntry || phase === "REFINING");
+  const layout = visibleWorkbench ? "workbench" : "creation";
   const activeStep: OriginalStudioStep = showWorkbench && (phase === "WORKBENCH" || phase === "DESIGN_REVIEW") ? configurationStep : "shape";
   const configurationProgress = selected && originalConfigurationProgress(
     session.configurations[selected.id] ?? emptyShapeConfiguration, session.reviewedId === selected.id,
@@ -194,21 +199,20 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   });
 
   function requestSurfaceAction(action: AfterSurfaceEdit) {
-    if (surfaceDecision || surfaceActionRunning.current) return;
-    if (pendingSurfaceRef.current) {
-      lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setSurfaceDecision({ action, canApply: Boolean(pendingSurfaceRef.current.apply), reason: pendingSurfaceRef.current.reason });
-      return;
-    }
-    runSurfaceAction(action);
+    if (leave) return;
+    requestPendingEdit(() => runSurfaceAction(action), action.kind === "memory"
+      ? action.timing === "design" ? "opening your letter" : "saving your Memory timing preference"
+      : action.kind === "save" ? "saving your draft" : "continuing");
   }
 
   function runSurfaceAction(action: AfterSurfaceEdit) {
     if (action.kind === "continue" || action.kind === "memory") action.run();
     else if (action.kind === "save") {
       const snapshot = currentDraft.current;
-      if (hasOriginalDesignWork(snapshot) && save(snapshot)) acknowledgeStudioDraft(draftToastId);
-    } else if (!dirty || save()) depart(action.intent);
+      if (!hasOriginalDesignWork(snapshot)) {
+        setError("Add a shape idea before saving your design.");
+      } else if (save(snapshot, true)) acknowledgeStudioDraft(draftToastId, viewDesigns);
+    } else if (originalDesignWorkKey(currentDraft.current) === originalDesignWorkKey(lastSaved.current ?? initial) || save()) depart(action.intent);
     else {
       pauseSave.current = true;
       lastFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -236,6 +240,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       try {
+        storedRecord.current = localStorage.getItem(originalDesignStorageKey(owner, id));
         const existing = readOriginalDesign(localStorage, owner, id);
         if (existing) {
           let snapshot = existing.draft;
@@ -245,9 +250,10 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
             snapshot = { ...snapshot, shapeSession: recoverShapeSession(snapshot.shapeSession) };
           }
           setDraft(snapshot);
-        }
+        } else if (fromDesigns) setMissingDesign(true);
       } catch {
         setError("The draft could not be read from this device.");
+        if (fromDesigns) setMissingDesign(true);
       }
       setReady(true);
     });
@@ -256,20 +262,26 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
       jobRef.current?.controller.abort();
       jobRef.current = undefined;
     };
-  }, [id, owner, setDraft]);
+  }, [id, owner, setDraft, fromDesigns]);
 
-  function save(snapshot = currentDraft.current) {
+  function save(snapshot = currentDraft.current, explicitlySaved = false) {
     try {
-      const persisted = readOriginalDesign(localStorage, owner, id)?.draft;
+      const storageKey = originalDesignStorageKey(owner, id);
+      const raw = localStorage.getItem(storageKey);
+      const persisted = readOriginalDesign(localStorage, owner, id);
       // Detect a stale full snapshot, including ordinary choices. Storage is not a distributed lock.
-      const storedKey = originalDraftSnapshotKey(persisted);
-      if (storedKey !== originalDraftSnapshotKey(lastSaved.current)) {
+      const storedKey = originalDraftSnapshotKey(persisted?.draft);
+      if (raw !== (storedRecord.current ?? null) || storedKey !== originalDraftSnapshotKey(lastSaved.current)) {
         setSaveFailed(true);
-        setError("This design changed in another Studio view. Reload the draft before continuing.");
+        setError(raw === null ? "This design was deleted on this device. Open My Designs to start a separate design."
+          : "This design changed in another Studio view. Open the latest version from My Designs before editing it again.");
         return false;
       }
-      const next = hasOriginalDesignWork(snapshot) ? snapshot : undefined;
-      if (storedKey !== originalDraftSnapshotKey(next)) saveOriginalDesign(localStorage, owner, id, snapshot);
+      const next = explicitlySaved || persisted?.savedAt || hasOriginalDesignWork(snapshot) ? snapshot : undefined;
+      if (explicitlySaved || storedKey !== originalDraftSnapshotKey(next)) {
+        saveOriginalDesign(localStorage, owner, id, snapshot, Date.now(), explicitlySaved);
+        storedRecord.current = localStorage.getItem(storageKey);
+      }
       lastSaved.current = next;
       setSaved(next);
       setSaveFailed(false);
@@ -285,17 +297,26 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   const autosave = useEffectEvent(() => { if (!pauseSave.current && dirty && !jobRef.current) save(); });
   useEffect(() => {
     if (!ready || !dirty || leave || pendingOnStage) return;
+    const timer = window.setTimeout(autosave, 420);
+    return () => clearTimeout(timer);
+  }, [ready, dirty, workKey, leave, pendingOnStage]);
+
+  useEffect(() => {
+    if (!ready) return;
+    // Save committed draft state only. The workbench still owns unconfirmed edits.
+    const href = location.href;
     const persist = () => autosave();
     const hide = () => { if (document.visibilityState === "hidden") persist(); };
-    const timer = window.setTimeout(persist, 420);
+    const checkpoint = () => { if (location.href !== href) autosave(); };
     window.addEventListener("pagehide", persist);
     document.addEventListener("visibilitychange", hide);
+    window.addEventListener("popstate", checkpoint);
     return () => {
-      clearTimeout(timer);
       window.removeEventListener("pagehide", persist);
       document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("popstate", checkpoint);
     };
-  }, [ready, dirty, workKey, leave, pendingOnStage]);
+  }, [ready, id, owner]);
 
   function open(next?: Screen, focus = "creation-title", revealFocus = false) {
     setRevealingRevision(undefined);
@@ -304,14 +325,14 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     screenFocusFrame.current = requestAnimationFrame(() => {
       const target = document.getElementById(focus);
       target?.focus({ preventScroll: true });
-      if (revealFocus && window.matchMedia("(max-width: 767px), (max-height: 639px)").matches) {
+      if (revealFocus && window.matchMedia("(max-width: 999px), (max-height: 639px)").matches) {
         target?.scrollIntoView({ block: "nearest", behavior: "instant" });
       }
     });
   }
 
-  function commit(snapshot: OriginalDesignDraft) {
-    if (!save(snapshot)) return false;
+  function commit(snapshot: OriginalDesignDraft, explicitlySaved = false) {
+    if (!save(snapshot, explicitlySaved)) return false;
     setDraft(snapshot);
     return true;
   }
@@ -439,8 +460,16 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     allowNavigation(() => { void intent.proceed(); });
   }
 
+  function viewDesigns() {
+    requestSurfaceAction({ kind: "leave", intent: { href: "/account/designs", proceed: () => router.push("/account/designs") } });
+  }
+
   function startAnother() {
-    if (dirty && !save()) return false;
+    const snapshot = currentDraft.current;
+    if (hasOriginalDesignWork(snapshot)) {
+      if (!save(snapshot, true)) return false;
+      acknowledgeStudioDraft(draftToastId, viewDesigns);
+    }
     allowNavigation(() => router.push(newDesign()));
     return true;
   }
@@ -483,9 +512,15 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   }
 
   function saveBrief() {
-    if (commit({ ...draft, shapeSession: { ...session, localBriefSaved: true } })) {
-      open({ kind: "manual-saved", returnTo: screen?.kind === "manual" ? screen.returnTo : undefined });
+    const latest = currentDraft.current;
+    if (!hasOriginalDesignWork(latest)) {
+      setError("Add a design idea or reference before saving your brief.");
+      return false;
     }
+    if (!commit({ ...latest, shapeSession: { ...latest.shapeSession ?? session, localBriefSaved: true } }, true)) return false;
+    open({ kind: "manual-saved", returnTo: screen?.kind === "manual" ? screen.returnTo : undefined });
+    acknowledgeStudioDraft(draftToastId, viewDesigns);
+    return true;
   }
 
   function backToGuide() {
@@ -505,7 +540,21 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     }
   }
 
+  useLayoutEffect(() => {
+    const original = editingIdea && creative.messages.find(({ id }) => id === editingIdea.id);
+    const text = editingIdea?.text.trim();
+    const changed = original && text !== original.text.trim();
+    registerPendingSurface(changed ? { kind: "shape", apply: text && !pending ? saveIdeaEdit : undefined,
+      reason: !text ? "Enter your idea before saving." : pending ? "Wait for the active shape study to finish." : undefined,
+      discard: () => setEditingIdea(undefined) } : undefined, "idea");
+  });
+
   if (!ready) return <OriginalDesignLoading />;
+  if (missingDesign) return <main className="grid min-h-dvh place-content-center justify-items-center gap-4 bg-customer-page px-5 text-center">
+    <h1 className="font-serif text-3xl">Draft unavailable</h1>
+    <p className="text-customer-muted">{error || "This design could not be found on this device for your account."}</p>
+    <Button type="button" variant="customer-primary" size="customer" onClick={viewDesigns}>My Designs</Button>
+  </main>;
 
   const issue = previousAttempt?.status === "failed" ? previousAttempt.failureNote ?? "The shape study couldn’t be created." :
     previousAttempt?.status === "cancelled" ? "The shape study was cancelled." : undefined;
@@ -556,25 +605,25 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     }
   }
   const studyName = (entry: ShapeAttempt) => `Study ${attempts.indexOf(entry) + 1}`;
-  const generationCount = remaining ? `${remaining} ${remaining === 1 ? "generation" : "generations"} left` : "Generation limit reached.";
   const promptTooLong = generationMode === "meshy" && (session.review?.text.length ?? 0) > meshyPromptLimit;
   const reconstructingReferences = generationMode === "meshy" && referenceIds.length > 0;
   const manual = phase === "MANUAL_BRIEF";
   const activeQuestion = phase === "GUIDING" || needsRefinementQuestion ? shapeDialogueQuestion(guide) : undefined;
   const dialogueActive = Boolean(creative.messages.length || draft.exploratory || phase === "REFINING");
-  const floating = canCompose && !manual;
+  const floating = canCompose && !manual && !showWorkbench;
   const initialLead = "Describe the shape of your ring. Together, we’ll refine its form.";
   const firstIdea = creative.messages.find(({ text }) => Boolean(text));
   function editIdea(message: { id: string; text: string }) {
     setBriefOpen(false);
     setEditingIdea({ id: message.id, text: message.text });
   }
-  function saveIdeaEdit() {
+  function saveIdeaEdit(): ConfigurationCommit {
     const text = editingIdea?.text.trim();
-    if (!editingIdea || !text || pending) return;
+    if (!editingIdea || !text || pending) return "rejected";
     const index = creative.messages.findIndex(({ id }) => id === editingIdea.id);
     const original = creative.messages[index];
-    if (!original) return;
+    if (!original) return "rejected";
+    if (text === original.text.trim()) { setEditingIdea(undefined); return "unchanged"; }
     const messages = [...creative.messages.slice(0, index), { ...original, text }];
     const ids = new Set(messages.map(({ id }) => id));
     const committedReferences = new Set(messages.flatMap(({ attachments }) => attachments?.map(({ id }) => id) ?? []));
@@ -586,13 +635,15 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     const next = { ...creative, preferences, confirmedRevision: undefined,
       messages, attachments, proposals: creative.proposals?.filter(({ messageId }) => ids.has(messageId)),
       applied: creative.applied.filter((id) => ids.has(id)), retainedPreset: creative.retainedPreset?.filter((id) => ids.has(id)) };
-    if (reviewIdea(next, draft.exploratory, false)) setEditingIdea(undefined);
+    if (!reviewIdea(next, draft.exploratory, false)) return "rejected";
+    setEditingIdea(undefined);
+    return "committed";
   }
-  function briefSummary() {
-    return <ShapeBriefSummary idea={firstIdea?.text} hasReference={Boolean(guide.references.length)}
+  function briefSummary(editable = true) {
+    return <ShapeBriefSummary idea={firstIdea?.text} referenceCount={guide.references.length}
       motifs={guide.motifs}
       form={guide.describedForm.length ? guide.describedForm : guide.privateDirection ? [guide.privateDirection] : []}
-      onEdit={firstIdea && !refinement ? () => editIdea(firstIdea) : undefined} />;
+      onEdit={editable && firstIdea && !refinement ? () => editIdea(firstIdea) : undefined} />;
   }
   function acceptComposer(next: AtelierCreativeState) {
     const detail = next.messages.at(-1)?.text.trim();
@@ -615,47 +666,56 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     return <div className={inDialogue ? undefined : styles.composer}>
       <AtelierConversation owner={owner} creative={creative} onChange={changeCreative}
         onAccept={acceptComposer}
-        cinematic={{ localGuide: true, floating: inDialogue, floatingAnswer: inDialogue && dialogueActive, onSaveBrief: manual ? saveBrief : undefined,
+        cinematic={{ localGuide: true, floating: inDialogue, onSaveBrief: manual ? saveBrief : undefined,
           referenceByteLimit: generationMode === "meshy" && !manual ? referenceByteLimit : undefined,
           referenceCount: !manual ? guide.references.length : undefined,
           briefReferences: manual && guide.references.length > 0 && <ul className="flex flex-wrap gap-2" aria-label="Saved brief references">
             {guide.references.map((item) => <AtelierAttachmentPreview key={item.id} owner={owner} item={item} onRemove={() => removeReference(item.id)} />)}
           </ul>,
           label: manual ? "Save brief" : phase === "REFINING" ? "Send refinement" : "Send",
-          placeholder: activeQuestion ? "Write your answer, or select a direction above…" : phase === "REFINING" ? "Add curves, alter the outline…"
+          placeholder: activeQuestion ? "Share your thoughts…" : phase === "REFINING" ? "Add curves, alter the outline…"
             : manual ? "Describe your idea…" : "I imagine a ring inspired by…",
           secondary: <div className={styles.quietActions}>
             {!dialogueActive && !manual && <Button type="button" variant="customer-secondary" size="customer" onClick={() => reviewIdea(creative, true, false)}>Guide me</Button>}
             {!dialogueActive && (phase === "ENTRY" || phase === "GUIDING") && <button type="button" className={styles.quietLink} onClick={openManual}>Save an idea instead</button>}
             {manual && <button type="button" className={styles.quietLink} onClick={backToGuide}>← Back to shape guide</button>}
-            {phase === "REFINING" && selected && <button type="button" className={styles.quietLink} onClick={returnToSelected}>Cancel refinement</button>}
+            {phase === "REFINING" && !showWorkbench && selected && <button type="button" className={styles.quietLink} onClick={returnToSelected}>Cancel refinement</button>}
           </div>,
         }} />
     </div>;
   }
   const dialogue = floating && <FloatingDialogue owner={owner} messages={creative.messages} active={dialogueActive} compact={false}
     onEdit={refinement ? undefined : editIdea}
-    brief={<OperationalDialog atelierMotion open={briefOpen} onOpenChange={setBriefOpen} size="selection"
+    briefPreview={briefSummary(false)}
+    brief={Boolean(firstIdea || guide.references.length || guide.motifs.length || guide.describedForm.length || guide.privateDirection || savedPreferences.length) &&
+      <OperationalDialog atelierMotion open={briefOpen} onOpenChange={setBriefOpen} size="selection"
       title="Your design brief" description="Review the idea and shape details you’ve shared."
-      trigger={<button type="button" className={styles.quietLink}>View design brief</button>}
+      trigger={<LivingBriefButton />}
       actions={<>
         <Button type="button" variant="customer-primary" size="customer" onClick={() => setBriefOpen(false)}>Done</Button>
         <Button type="button" variant="customer-tertiary" size="customer"
           onClick={() => { setBriefOpen(false); openManual(); }}>Save an idea instead</Button>
       </>}>
       {briefSummary()}
+      {guide.references.length > 0 && <ul className="mt-3 flex flex-wrap gap-2" aria-label="Design brief references">
+        {guide.references.map((item) => <AtelierAttachmentPreview key={item.id} owner={owner} item={item} />)}
+      </ul>}
+      {savedPreferences.length > 0 && <details className="mt-3 border-t border-ring-primary/15 pt-2">
+        <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold">Preferences to revisit</summary>
+        <dl className={styles.briefFields}>{savedPreferences.map(([label, value]) =>
+          <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      </details>}
     </OperationalDialog>}
-    introduction={<div className={styles.dialogueIntro}><h1 id="creation-title" tabIndex={-1}>What do you imagine?</h1><p data-atelier-subtitle>{initialLead}</p></div>}
+    introduction={<div className={styles.shapeHeading}>
+      <StudioPanelHeading id="creation-title" eyebrow="Shape design" accent="imagine?">What do you</StudioPanelHeading>
+      <p>{initialLead}</p>
+    </div>}
     guide={<DesignGuideMessage key={`${creative.messages.at(-1)?.id}:${activeQuestion?.id ?? guide.ready}`}
       question={activeQuestion} ready={guide.ready && !activeQuestion} value={creative.draft}
-      note={savedPreferences.some(([label]) => label !== "Areas of interest") ? "We’ll keep your material, stone, size or engraving preferences for later." : undefined}
-      onAnswer={(value) => {
-        if (value !== undefined) changeCreative((state) => ({ ...state, draft: value }));
-        document.getElementById("atelier-prompt")?.focus({ preventScroll: true });
-      }} onReview={() => reviewIdea(creative)} />}>{renderComposer(true)}</FloatingDialogue>;
+      onAnswer={fillShapeAnswer} onReview={() => reviewIdea(creative)} />}>{renderComposer(true)}</FloatingDialogue>;
   const promptPanel = phase === "PROMPT_REVIEW" && session.review && <div className={styles.promptReview} ref={promptSheet}>
-          <div className={styles.shapeBriefHeading}>
-            <h1 id="creation-title" tabIndex={-1}>{heading}</h1>
+          <div className={styles.shapeHeading}>
+            <StudioPanelHeading id="creation-title" eyebrow="Shape design · Prompt review" accent="a form.">Give your idea</StudioPanelHeading>
             <p>{reconstructingReferences ? "Review the images used to reconstruct your shape." : "Confirm the shape you want to create."}</p>
           </div>
           <section className={`${styles.brief} ${styles.shapeBrief}`} aria-label="Shape prompt">
@@ -699,8 +759,8 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
               <p role="status">{availabilityResult?.available ? "Generation is available." : availabilityResult?.message ?? "Checking generation availability…"}</p>
               {availabilityResult?.available === false && <button type="button" className={styles.quietLink} onClick={() => setCheckVersion((version) => version + 1)}>Check again</button>}
             </div>}
-            <p aria-live="polite" className={styles.note}>{generationCount}{!remaining && selected && " You can continue with your selected shape."}</p>
-            {fixturesEnabled && <p className={styles.note}>Demo preview uses a sample shape.</p>}
+            {!remaining && <p className={styles.note}>Generation limit reached.{selected && " You can continue with your selected shape."}</p>}
+            {fixturesEnabled && <p className={styles.note}>This study uses a sample shape.</p>}
             {showDemoControls && fixturesEnabled && <details><summary>Demo controls</summary>
               <label className="flex min-h-11 items-center gap-2">
                 <input type="checkbox" checked={forceFailure} onChange={(event) => setForceFailure(event.target.checked)} /> Simulate a failed attempt
@@ -711,7 +771,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
             <button type="button" className={styles.quietLink} onClick={() => {
               if (commit({ ...draft, shapeSession: { ...session, review: session.review &&
                 { ...session.review, open: false, confirmed: undefined, confirmedContext: undefined } } })) {
-                open({ kind: "guide", parentId, from: refinement?.from, direction: refinement?.direction }, "atelier-prompt");
+                open({ kind: "guide", parentId, from: refinement?.from, direction: refinement?.direction }, "atelier-prompt", Boolean(parent));
               }
             }}>← Refine direction</button>
             {generationMode !== "disabled" && <Button type="button" variant="sculptural-studio" size="customer"
@@ -720,7 +780,8 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
                 : reconstructingReferences ? "Approve images & reconstruct 3D shape" : "Confirm & generate 3D shape"}</Button>}
             {generationUnavailable && <button type="button" className={styles.quietLink} onClick={openManual}>Save an idea instead</button>}
           </footer>
-          {selected && <button type="button" className={`${styles.quietLink} justify-self-start`} onClick={returnToSelected}>Return to your design</button>}
+          {refinementEntry ? <button type="button" className={`${styles.quietLink} justify-self-start`} onClick={closeRefinement}>Back to shape study</button>
+            : selected && <button type="button" className={`${styles.quietLink} justify-self-start`} onClick={returnToSelected}>Return to your design</button>}
         </section></div>;
   const waiting = phase === "GENERATING" || preparingPreview;
   const generationStatus = preparingPreview ? "Loading your preview"
@@ -732,8 +793,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     {waiting && <div className={styles.generationSeal} aria-hidden><span /></div>}
     <div className={styles.generationStatus} role="status">
       <strong key={generationStatus}>{generationStatus}</strong>
-      <p>{pending?.engine && waitingPaused && "Your study may still be running. Check again when you’re ready. "}
-        {generationCount}</p>
+      {pending?.engine && waitingPaused && <p>Your study may still be running. Check again when you’re ready.</p>}
     </div>
     {pending && canCheckPending && (waitingPaused ? <Button type="button" variant="customer-secondary" size="customer"
       onClick={() => setWaitingPaused(false)}>Check existing attempt</Button> :
@@ -745,15 +805,18 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   </section>;
   const recovery = phase === "GENERATION_RECOVERY" && !pendingOnStage && <section className={`${styles.brief} ${styles.recovery}`} aria-label="Shape recovery">
     <p role="status">{failedPreview ? "This model couldn’t be displayed." : issue ?? "The study couldn’t be completed."}</p>
-    <p className={styles.note}>{generationCount} {selected && "You can continue with your selected shape."}</p>
+    {(!remaining || selected) && <p className={styles.note}>
+      {!remaining && "Generation limit reached. "}{selected && "You can continue with your selected shape."}
+    </p>}
     <footer className={styles.promptActions}>
       {session.review && <button type="button" className={styles.quietLink} onClick={() => open({ kind: "prompt" })}>Review shape direction</button>}
       {failedPreview && <Button type="button" variant="sculptural-studio" size="customer" onClick={() => void reloadPreview()}>Load this model again</Button>}
+      {refinementEntry && showWorkbench && <button type="button" className={styles.quietLink} onClick={closeRefinement}>Back to shape study</button>}
       {selected && selected.id !== workbenchEntry?.id && <button type="button" className={styles.quietLink} onClick={returnToSelected}>Return to your design</button>}
       {!remaining && <button type="button" className={styles.quietLink} onClick={openManual}>Save an idea instead</button>}
     </footer>
   </section>;
-  const lead = phase === "REFINING" ? `Describe a new contour or motif. ${generationCount}`
+  const lead = phase === "REFINING" ? "Describe a new contour or motif."
     : manual ? generationUnavailable ? remaining === 0 ? "This design has used its three shape studies. Keep your idea in a private brief."
       : "Shape generation is unavailable right now. You can still save your idea privately." : "Capture a shape or inspiration to revisit later."
     : phase === "MANUAL_SAVED" ? "Your brief is saved on this device. It stays private until you choose to share it." : undefined;
@@ -761,42 +824,70 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   const shapeSummary = shapeNeedsAttention ? remaining ? "Study needs attention" : "Generation limit reached"
     : selected ? "Shape selected"
     : waiting ? "Preparing your study" : viewed ? "Choose a shape" : undefined;
+  const inStageRefinement = showWorkbench && refinementEntry;
+  const refinementPanel = inStageRefinement && phase === "REFINING" ? {
+    view: phase,
+    title: "Refine this shape.",
+    content: <div className={styles.refinementChat}>
+      <p>Describe how you’d like the silhouette or band to change.</p>
+      <FloatingDialogue owner={owner} messages={creative.messages.slice(refinement?.from ?? creative.messages.length)}
+        active compact guide={<DesignGuideMessage question={activeQuestion} ready={false} value={creative.draft}
+          onAnswer={fillShapeAnswer} onReview={() => reviewIdea(creative)} />}>
+        {renderComposer(true)}
+      </FloatingDialogue>
+    </div>,
+  } : undefined;
+  const scene: StudioSceneName = visibleWorkbench ? "workbench" : floating && dialogueActive
+    ? guide.ready && !activeQuestion ? "ready" : "guiding"
+    : phase === "PROMPT_REVIEW" || waiting || phase === "GENERATION_RECOVERY" ? "prompt" : "entry";
 
-  return <main data-luminous-atelier="" data-design-origin="CREATE_FROM_SCRATCH" data-creation-state={phase}
-    data-atelier-scene={layout} className={styles.root}>
-    <AtelierHeader back={{ href: "/design", label: "Studio entry" }}
-      status={!saveFailed && surfacePending ? "Unapplied placement" : undefined}
+  function fillShapeAnswer(value?: string) {
+    if (value !== undefined) changeCreative((state) => ({ ...state, draft: value }));
+    document.getElementById("atelier-prompt")?.focus({ preventScroll: true });
+  }
+
+  function closeRefinement() {
+    if (!inStageRefinement || pendingOnStage) return;
+    const review = session.review;
+    if (review?.open && review.parentId === inStageRefinement.id &&
+      !commit({ ...draft, shapeSession: { ...session, review: { ...review, open: false } } })) return;
+    open({ kind: "shape", revisionId: inStageRefinement.id }, phase === "REFINING" ? "refine-visible-shape" : "atelier-step-heading", true);
+  }
+
+  return <StudioShell data-luminous-atelier="" data-design-origin="CREATE_FROM_SCRATCH" data-creation-state={phase}
+    data-design-step={activeStep} data-shape-station="" data-atelier-scene={layout} className={styles.root}
+    header={<AtelierHeader back={fromDesigns ? { href: "/account/designs?resume=1", label: "My Designs" } : { href: "/design", label: "Studio entry" }}
+      designTitle={<InlineDesignTitle key={pending ? "generating" : "editing"} title={draft.title} onRename={pending ? undefined : (title) => {
+        setDraft((current) => ({ ...current, title }));
+      }} />}
       draftState={saveFailed ? "failed" : dirty || surfacePending ? "unsaved" : saved ? "saved" : undefined}
       onSave={phase === "ENTRY" || pendingOnStage || manual || phase === "MANUAL_SAVED" ? undefined : () => requestSurfaceAction({ kind: "save" })}
       onNew={phase === "ENTRY" || pending || manual ? undefined : () => requestSurfaceAction({
-        kind: "continue", run: () => hasOriginalDesignWork(draft) ? setNewWorkspace(true) : startAnother(),
-      })} />
-    <div className={workspaceLayout.architecture} data-original-pavilion>
-    <div className={showWorkbench ? `${styles.journey} ${workspaceLayout.frame}` : styles.journey}
-      data-studio-layout={showWorkbench ? "original" : undefined}>
-    <StudioProgress current={activeStep} steps={originalStudioSteps}
-      variant={showWorkbench ? "workbench" : "immersive"}
+        kind: "continue", run: () => hasOriginalDesignWork(currentDraft.current) ? setNewWorkspace(true) : startAnother(),
+      })} />}
+    progress={<StudioProgress architectural current={activeStep} steps={originalStudioSteps}
+      variant="workbench"
       mobileLabels={shapeRulerLabels}
       values={{ ...configurationProgress?.values, shape: shapeSummary }}
       visited={selected && visitedSteps[selected.id]}
       statuses={{ ...configurationProgress?.statuses, shape: shapeNeedsAttention ? "attention" : selected ? "completed" : "pending" }}
-      onSelect={selectJourneyStep} disabled={(step) => !showWorkbench || Boolean(pendingOnStage) || (!selected && step !== "shape")} />
-    <div className={styles.workspace} data-immersive={layout === "creation"} data-entry={phase === "ENTRY"} data-workbench={layout === "workbench"}
-      data-floating-dialogue={!showWorkbench || undefined}
-      data-dialogue-open={floating && dialogueActive || undefined}
-      data-shape-review={phase === "PROMPT_REVIEW" || undefined}>
-      <div className={styles.content}>
-        {(showWorkbench || phase !== "PROMPT_REVIEW" && (!floating || dialogueActive)) &&
-          <h1 id="creation-title" tabIndex={-1} className={showWorkbench || floating ? "sr-only" : undefined}>{heading}</h1>}
-        {error && !showWorkbench && <p role="alert" className={styles.errorText}>{error}</p>}
-        {!showWorkbench && <>
-          {lead && <p className={styles.intro} data-atelier-subtitle>{lead}</p>}
+      onSelect={selectJourneyStep} disabled={(step) => !visibleWorkbench || Boolean(pendingOnStage) || (!selected && step !== "shape")} />}>
+    <StudioScene scene={scene}>
+      {visibleWorkbench ? <h1 id="creation-title" className="sr-only" tabIndex={-1}>{heading}</h1>
+        : floating && dialogueActive ? <>{error && <p role="alert" className={styles.errorText}>{error}</p>}{dialogue}</>
+        : <IdeationLayout>
+          {!floating && phase !== "PROMPT_REVIEW" &&
+            <StudioPanelHeading id="creation-title" eyebrow="Shape design">{heading}</StudioPanelHeading>}
+          {error && <p role="alert" className={styles.errorText}>{error}</p>}
+          {lead && <p data-atelier-subtitle>{lead}</p>}
           {dialogue}{promptPanel}{generationPanel}{recovery}{manual && renderComposer()}
           {phase === "MANUAL_SAVED" && <div className={styles.actions}>
             <Button type="button" variant="sculptural-studio" size="customer" onClick={openManual}>Open brief</Button>
+            <button type="button" className={styles.quietLink} onClick={viewDesigns}>View My Designs</button>
             <button type="button" className={styles.quietLink} onClick={backToGuide}>Back to shape guide</button>
           </div>}
-        </>}
+        </IdeationLayout>}
+      <div hidden={!visibleWorkbench && !preparingPreview} className={visibleWorkbench ? "flex min-h-0 min-w-0 flex-1 flex-col" : undefined}>
         {workbenchEntry && !failedPreview && <SculpturalWorkbench key={previewRetry} entry={workbenchEntry} ownerScope={owner} mode={mode}
           keepsake={selected === workbenchEntry ? { owner, design: id, revision: `${workbenchEntry.id}:${assetId}`,
             guardAction: (timing, run) => requestSurfaceAction({ kind: "memory", timing, run }),
@@ -807,10 +898,6 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
             },
           } : undefined}
           title={draft.title}
-          onRename={(title) => {
-            setDraft((current) => ({ ...current, title }));
-            if (jobRef.current) save();
-          }}
           workspaceError={error || undefined}
           configuration={session.configurations[workbenchEntry.id] ?? emptyShapeConfiguration}
           intentions={session.intentions?.[workbenchEntry.id]}
@@ -822,14 +909,21 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
           onPlacementProgress={setPlacementProgress}
           onPreviewState={setPreview}
           preparing={preparingPreview}
-          onSaveReview={() => {
+          onSaveReview={() => requestSurfaceAction({ kind: "continue", run: () => {
             const latest = currentDraft.current;
             const current = latest.shapeSession;
-            if (current?.selectedId !== workbenchEntry.id) return;
+            if (current?.selectedId !== workbenchEntry.id) {
+              setError("The selected shape changed. Open Shape design and select the shape you want to save.");
+              return false;
+            }
             const snapshot = { ...latest, shapeSession: { ...current, reviewedId: workbenchEntry.id } };
-            if (commit(snapshot)) acknowledgeStudioDraft(draftToastId);
-          }}
+            if (!commit(snapshot, true)) return false;
+            acknowledgeStudioDraft(draftToastId, viewDesigns);
+            return true;
+          } })}
           reveal={mode === "choose" && revealingRevision === workbenchEntry.id}
+          shapePanel={refinementPanel}
+          generationsLeft={generationMode === "disabled" ? undefined : remaining}
           revisions={mode === "compare" && screen?.kind === "compare" ? <div className={styles.comparison}>
             <p className={styles.note}>Rotate or zoom either study. The other opens at the same angle and relative zoom.</p>
             {pair[0] && pair[1] && shapeGeometry(pair[0]).assetId === shapeGeometry(pair[1]).assetId &&
@@ -849,48 +943,46 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
                 {studyName(item)}{item === selected ? " · Selected" : ""}
               </button>)}
             </div>}
-          stageActions={(mode === "choose" || mode === "compare" || viewingSavedWhilePending) && <>
-            {viewingSavedWhilePending && <button type="button" className={styles.quietLink} onClick={() => requestSurfaceAction({ kind: "continue", run: () => {
+          stageActions={viewingSavedWhilePending && <button type="button" className={styles.quietLink} onClick={() => requestSurfaceAction({ kind: "continue", run: () => {
               if (dirty && !save()) return;
               setViewingSavedWhilePending(false);
               setWaitingPaused(!canCheckPending);
               open();
             } })}>Check pending study</button>}
-            {mode === "choose" && generationMode !== "disabled" && !pending && remaining > 0 && <button type="button" className={styles.quietLink} onClick={() => requestSurfaceAction({ kind: "continue", run: () => {
-              setPreview(undefined);
-              open({ kind: "guide", parentId: workbenchEntry.id, from: creative.messages.length }, "atelier-prompt");
-            } })}>Refine shape</button>}
-            {generationMode !== "disabled" && (mode === "choose" || mode === "compare") && <p className={styles.note}>{generationCount}</p>}
-          </>}
-          footer={(mode === "choose" || mode === "compare") ? (previewReady) => <div className={styles.shapeActions}>
+          footer={refinementPanel ? (!pendingOnStage ? () => <StudioActionRow><StudioActionButton intent="secondary" back
+            onClick={closeRefinement}>Back to shape study</StudioActionButton></StudioActionRow> : undefined)
+            : (mode === "choose" || mode === "compare") ? (previewReady) => <div className={styles.shapeActions}>
             {hasSelectedPlacements && workbenchEntry !== selected && <p className={styles.statusNote}>
               Gemstones stay with the shape you placed them on. Review their positions if you choose this shape.
             </p>}
-            <div className={styles.actions}>
-              {workbenchEntry === selected ? <Button type="button" size="customer" variant="sculptural-studio"
-                onClick={() => selectJourneyStep(configurationStep)}>Continue configuration</Button>
-                : <Button type="button" size="customer" variant="sculptural-studio" disabled={!previewReady} onClick={() => {
+            <StudioActionRow className={styles.shapeStudyActions}>
+              {mode === "choose" && generationMode !== "disabled" && !pending && remaining > 0 &&
+                <StudioActionButton id="refine-visible-shape" intent="secondary" back disabled={!previewReady}
+                  onClick={() => requestSurfaceAction({ kind: "continue", run: () => {
+                    open({ kind: "guide", parentId: workbenchEntry.id, from: creative.messages.length }, "atelier-prompt", true);
+                  } })}>Refine shape</StudioActionButton>}
+              {workbenchEntry === selected ? <StudioActionButton
+                onClick={() => selectJourneyStep(configurationStep)}>Continue configuration</StudioActionButton>
+                : <StudioActionButton disabled={!previewReady} onClick={() => {
                   const next = selectOriginalShape(session, workbenchEntry.id);
                   if (next !== session && commit({ ...draft, shapeSession: next })) {
                     open(undefined, "atelier-step-heading", true);
                   }
-                }}>Use this shape</Button>}
+                }}>Use this shape</StudioActionButton>}
               {comparisonPeer && mode !== "compare" && <button type="button" className={styles.link}
                 onClick={() => openComparison(workbenchEntry)}>Compare shapes</button>}
               {mode === "compare" && <button type="button" className={styles.link} onClick={() => open({ kind: "shape", revisionId: workbenchEntry.id })}>Close comparison</button>}
               {selected && selected !== workbenchEntry && <button type="button" className={styles.quietLink}
                 onClick={() => open({ kind: "shape", revisionId: selected.id }, "atelier-step-heading", true)}>Return to selected shape</button>}
-            </div>
+            </StudioActionRow>
           </div> : undefined} />}
-      </div>
-      {showWorkbench && draft.previews?.revisions.length && !pending ? <details className={styles.history}>
+      {visibleWorkbench && draft.previews?.revisions.length && !pending ? <details className={styles.history}>
         <summary>Earlier illustrative studies</summary>
         <div className={styles.artifacts}><AtelierArtifactImage artifact={{ kind: "concept-image", id: "legacy", src: "/showcase/atelier/original-sketch.webp" }}
           label={`${draft.previews.revisions.length} earlier studies share this sample sketch`} /></div>
       </details> : null}
-    </div>
-    </div>
-    </div>
+      </div>
+    </StudioScene>
     <AtelierNewDesignDialog open={newWorkspace} onClose={() => setNewWorkspace(false)} onContinue={startAnother} />
     <OperationalDialog atelierMotion open={Boolean(editingIdea)} onOpenChange={(shown) => { if (!shown) setEditingIdea(undefined); }}
       size="input" title="Edit your idea"
@@ -904,48 +996,27 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
           onChange={(event) => setEditingIdea((current) => current && { ...current, text: event.target.value })} />
       </label>
     </OperationalDialog>
-    <OperationalDialog atelierMotion open={Boolean(surfaceDecision)} onOpenChange={(shown) => { if (!shown) setSurfaceDecision(undefined); }}
-      title={surfaceDecision?.action.kind === "memory" ? "Finish your ring edit first" : "Keep your changes?"}
-      description={surfaceDecision?.action.kind === "memory"
-        ? `Your ring has an unapplied edit. ${surfaceDecision.canApply ? "Apply or discard it" : "Keep editing or discard it"} before ${surfaceDecision.action.timing === "design" ? "opening your letter" : "saving your Memory timing preference"}.`
-        : surfaceDecision?.canApply
-        ? "Apply your changes, discard them, or keep editing."
-        : surfaceDecision?.reason ?? "Finish the edit here to apply it, or discard it and continue."}
-      onOpenAutoFocus={(event) => { event.preventDefault(); keepSurfaceEditing.current?.focus({ preventScroll: true }); }}
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        const action = surfaceContinuation.current;
-        surfaceContinuation.current = undefined;
-        surfaceActionRunning.current = false;
-        if (action) runSurfaceAction(action);
-        else lastFocus.current?.focus({ preventScroll: true });
-      }}
-      actions={<>
-        <Button type="button" variant="customer-primary" size="customer" disabled={!surfaceDecision?.canApply}
-          onClick={() => finishSurfaceDecision(true)}>Apply changes</Button>
-        <div className="flex flex-wrap justify-center gap-x-2">
-          <Button ref={keepSurfaceEditing} type="button" variant="customer-secondary" size="customer"
-            onClick={() => setSurfaceDecision(undefined)}>Keep editing</Button>
-          <Button type="button" variant="customer-danger-link" size="customer" onClick={() => finishSurfaceDecision(false)}>Discard changes</Button>
-        </div>
-      </>}>
-      {surfaceDecision?.rejected && <p role="alert" className="text-customer-error">
-        This edit could not be saved. Review the current placement and draft.
-      </p>}
-    </OperationalDialog>
+    {pendingEditDialog}
     <StudioLeaveDialog open={Boolean(leave)} mode="unfinished" busy={false} canSave={false} canKeepDraft error={error || undefined}
       onClose={() => { pauseSave.current = false; setLeave(undefined); }} onCart={() => {}} onCheckCart={() => {}}
-      onDraft={() => { if (leave && save()) depart(leave); }} onDiscard={() => {
+      onDraft={() => {
+        if (!leave || !save(currentDraft.current, true)) return;
+        acknowledgeStudioDraft(draftToastId, viewDesigns);
+        depart(leave);
+      }} onDiscard={() => {
         if (!leave) return;
         setDraft(saved ?? initial);
         depart(leave);
       }} restoreFocus={() => lastFocus.current?.focus({ preventScroll: true })} />
-  </main>;
+  </StudioShell>;
 
   function changeConfiguration(edit: ShapeConfigurationEdit, expected?: ShapeConfiguration): ConfigurationCommit {
     if (!viewed || viewed !== selected || mode !== "configure") return "rejected";
     const latest = currentDraft.current;
     const activeSession = latest.shapeSession ?? initialShapeSession;
+    const currentRevision = activeSession.attempts.find(({ id }) => id === viewed.id);
+    if (activeSession.selectedId !== viewed.id || !currentRevision ||
+      shapeGeometry(currentRevision).assetId !== shapeGeometry(viewed).assetId) return "rejected";
     const current = activeSession.configurations[viewed.id] ?? emptyShapeConfiguration;
     if (expected && current !== expected) return "rejected";
     const proposed = edit(current);
@@ -958,19 +1029,4 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     return "committed";
   }
 
-  function finishSurfaceDecision(apply: boolean) {
-    const edit = pendingSurfaceRef.current;
-    if (!edit || !surfaceDecision || surfaceActionRunning.current) return;
-    surfaceActionRunning.current = true;
-    if (apply) {
-      const outcome = edit.apply?.();
-      if (!outcome || outcome === "rejected") {
-        surfaceActionRunning.current = false;
-        setSurfaceDecision({ ...surfaceDecision, rejected: true });
-        return;
-      }
-    } else edit.discard();
-    surfaceContinuation.current = surfaceDecision.action;
-    setSurfaceDecision(undefined);
-  }
 }

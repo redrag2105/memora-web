@@ -1,7 +1,7 @@
 .anthology { --anthology-seam-half: clamp(68px, 6.4vw, 132px); }
 
 .chapter {
-  --chapter-bg: #f3eee5;
+  --chapter-bg: var(--memora-ivory);
   --chapter-ink: var(--luminous-ocean);
   --chapter-muted: var(--luminous-muted);
   --chapter-rule: #142b4030;

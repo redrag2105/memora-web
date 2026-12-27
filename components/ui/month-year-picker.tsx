@@ -87,7 +87,7 @@ const YearNavButton = memo(function YearNavButton({
         "bg-white/60 backdrop-blur-sm",
         disabled
           ? "cursor-not-allowed opacity-30 border-slate-200/30"
-          : "cursor-pointer border-emerald-200/50 hover:border-emerald-400/70 hover:bg-emerald-50/50 hover:shadow-sm"
+          : "cursor-pointer border-(--memora-navy)/15 hover:border-(--memora-navy)/40 hover:bg-(--memora-navy)/5 hover:shadow-sm"
       )}
     >
       <svg
@@ -190,10 +190,10 @@ const MonthButton = memo(function MonthButton({
         "h-8 w-full rounded-lg text-xs font-medium transition-colors duration-150",
         "will-change-transform",
         selected
-          ? "bg-emerald-500 text-white shadow-sm shadow-emerald-500/30"
+          ? "bg-(--memora-navy) text-white shadow-sm shadow-(--memora-navy)/30"
           : disabled
             ? "cursor-not-allowed text-slate-300"
-            : "text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
+            : "text-slate-600 hover:bg-(--memora-navy)/5 hover:text-(--memora-navy)"
       )}
     >
       {MONTHS[month]}
@@ -290,14 +290,14 @@ export const MonthYearPicker = memo(function MonthYearPicker({
           className={cn(
             "h-8 gap-1.5 rounded-lg border border-slate-200/60 bg-white/70 px-3 text-xs font-medium",
             "text-slate-700 backdrop-blur-sm transition-all duration-200",
-            "hover:border-emerald-300/60 hover:bg-emerald-50/50 hover:text-emerald-700",
-            "focus-visible:ring-emerald-500/30",
+            "hover:border-(--memora-navy)/35 hover:bg-(--memora-navy)/5 hover:text-(--memora-navy)",
+            "focus-visible:ring-(--memora-navy)/30",
             className
           )}
         >
           {/* Calendar Icon */}
           <svg
-            className="h-3.5 w-3.5 text-emerald-600"
+            className="h-3.5 w-3.5 text-(--memora-navy)"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -379,7 +379,7 @@ export const MonthYearPicker = memo(function MonthYearPicker({
               onSelect(now.getMonth(), now.getFullYear());
               setOpen(false);
             }}
-            className="text-[10px] font-medium text-emerald-600 hover:text-emerald-700 hover:underline"
+            className="text-[10px] font-medium text-(--memora-navy) hover:underline"
           >
             Current Month
           </button>

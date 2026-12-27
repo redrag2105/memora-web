@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { useLoader } from "@react-three/fiber";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { StudioRingCanvas } from "@/components/collection/public-ring-canvas";
 import { PlacedGemstones } from "@/components/3d/custom-gemstone-layer";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
@@ -46,6 +48,9 @@ function RenderThumbnail({ job, finish }: { job: Job; finish: Listener }) {
     else setStoneReady(job.id);
   }, [job, finish]);
   const { modelUrl, metalColor, gemstones, anchors, azimuth, fittedProjection, customPlacements } = job.scene;
+  useEffect(() => {
+    if (job.scene.privateAsset) return () => useLoader.clear(GLTFLoader, modelUrl);
+  }, [job.scene.privateAsset, modelUrl]);
   return <RingCanvasErrorBoundary resetKey={String(job.id)} onError={onUnavailable} fallback={null}>
     <StudioRingCanvas modelUrl={modelUrl} metalColor={metalColor} autoRotate={false}
       gemstoneAnchorMetadata={anchors} gemstones={gemstones} onGemstoneStatus={onStones}
@@ -67,7 +72,7 @@ function finishJob(job: Job, blob: Blob | null) {
   clearTimeout(timeout);
   active = undefined;
   jobs.delete(job.key);
-  if (blob?.size && job.listeners.size) cache(job.key, blob);
+  if (blob?.size && job.listeners.size && !job.scene.privateAsset) cache(job.key, blob);
   job.listeners.forEach((listener) => listener(blob));
   queueMicrotask(renderNext);
 }

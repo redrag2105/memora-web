@@ -116,10 +116,11 @@ export function BrandedAcknowledgement({ trigger, open, onOpenChange, onCloseAut
 }
 
 export function StandardConfirmation({ trigger, open, onOpenChange, pending, onCloseAutoFocus, onOpenAutoFocus, title, description, children,
-  cancelLabel, confirmLabel, destructive, disabled, failureMessage = "The action could not be completed. Please try again.", onConfirm, atelierMotion }: DialogState & {
+  cancelLabel, confirmLabel, cancelVariant, confirmVariant, destructive, disabled, failureMessage = "The action could not be completed. Please try again.", onConfirm, atelierMotion }: DialogState & {
   title: string; description: string; cancelLabel: string; confirmLabel: string;
   children?: ReactNode;
   destructive?: boolean; disabled?: boolean; failureMessage?: string; onConfirm: () => boolean | void | Promise<boolean | void>;
+  cancelVariant?: ComponentProps<typeof Button>["variant"]; confirmVariant?: ComponentProps<typeof Button>["variant"];
 }) {
   const inFlight = useRef(false);
   const opener = useRef<HTMLElement>(null);
@@ -144,9 +145,9 @@ export function StandardConfirmation({ trigger, open, onOpenChange, pending, onC
     }
   }
 
-  const cancel = <AlertDialogCancel variant={destructive ? "customer-primary" : atelierMotion ? "customer-secondary" : "customer-tertiary"}
+  const cancel = <AlertDialogCancel variant={cancelVariant ?? (destructive ? "customer-primary" : atelierMotion ? "customer-secondary" : "customer-tertiary")}
     disabled={busy}>{cancelLabel}</AlertDialogCancel>;
-  const action = <Button type="button" variant={destructive ? "customer-danger-link" : "customer-primary"} size="customer"
+  const action = <Button type="button" variant={confirmVariant ?? (destructive ? "customer-danger-link" : "customer-primary")} size="customer"
     pending={submitting} disabled={pending || disabled} onClick={() => void confirm()}>{confirmLabel}</Button>;
   return <AlertDialog {...state} onOpenChange={(next) => { if (next) setFailed(false); state.onOpenChange(next); }}>
     {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}

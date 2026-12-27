@@ -1,5 +1,6 @@
 "use client";
 
+import { StudioActionButton, StudioActionRow } from "./editorial/studio-action-row";
 import { distinctCertifiedUnits, presetStoneOption } from "@/lib/catalog/configuration-validation";
 
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
@@ -20,8 +21,8 @@ import { publicRingPackageNames, storefrontTemplateCodeSchema } from "@/lib/cata
 import { presetProductHref, presetStudioHref, presetStudioSignInLimit, type PresetStudioTool } from "@/lib/catalog/preset-studio-handoff";
 import { storePresetStudioSignIn } from "@/lib/catalog/preset-studio-session";
 import { signatureDemoHref } from "@/lib/catalog/signature-demo-route";
-import { changeAtelierTopic, creativeRequests, creativeTopics, emptyCreative, hasCreativeWork, restoreCreativeByRing,
-  type AtelierCreativeState, type AtelierPreferenceKey, type AtelierTopic } from "@/lib/catalog/atelier-creative-state";
+import { changeAtelierTopic, presetDesignRequests, creativeTopics, emptyCreative, hasCreativeWork, recordAtelierMessage, restoreCreativeByRing, setAtelierRequestApplied, atelierMessageLimit, retainPresetRequests, revisePresetRequest,
+  type AtelierCreativeState, type AtelierPreferenceKey } from "@/lib/catalog/atelier-creative-state";
 import { handoffFieldValue, needsHandoffReview } from "@/lib/catalog/studio-handoff-review";
 import { PublicRingEstimate, type PublicRingStudioStep, type StudioRingProgress } from "@/components/collection/public-ring-estimate";
 import { SignatureDemoEstimate } from "@/components/collection/product/personalization-section";
@@ -40,12 +41,13 @@ import { StudioActions, StudioCustomReview, StudioEstimate, StudioReview, type S
 import { StudioProductStage } from "./editorial/studio-product-stage";
 import { StudioNavigation, StudioProgress, type StudioStepStatus } from "./editorial/studio-navigation";
 import { StudioPanelRegion, studioSteps } from "./editorial/studio-layout";
-import type { PendingSurfaceEdit } from "./private-shape-workbench";
+import { useStudioPendingEdit, type PendingSurfaceEdit } from "./editorial/studio-pending-edit";
+import { originalStudioSteps as presetChapters } from "@/lib/catalog/original-shape-session";
 import { StudioRemoveRing, type StudioRemoval } from "./editorial/studio-remove-ring";
 import { flyToStudioCart, waitForStudioCart, type StudioCartReceipt } from "./studio-cart-add";
 import { StudioFreshDialog, StudioLeaveDialog, StudioMutationNotice, StudioResumeNotice, acknowledgeStudioDraft, type StudioDraftState } from "./editorial/studio-save";
 import { Button } from "@/components/ui/button";
-import { OperationalDialog } from "@/components/ui/folio-dialogs";
+import { OperationalDialog, StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { StudioOwnerContext, useStudioOwner, verifyStudioAccount, type StudioOwner } from "./use-studio-owner";
 import { useStudioRecovery } from "./use-studio-recovery";
@@ -62,29 +64,22 @@ function certificatesFor(selection?: StudioRingProgress["selection"]) {
   return selection ? gemstoneChoices(selection).flatMap(({ certifiedGemstoneId }) => certifiedGemstoneId ? [certifiedGemstoneId] : []) : [];
 }
 type DesignerProps = { initialRing: StudioRing; originalPreset?: StudioRing; collectionHref: string; handoffNotice?: string; backLabel?: string; photos?: readonly string[];
-  signatureDemo?: boolean; demoExitHref?: string;
+  signatureDemo?: boolean; demoExitHref?: string; savedDesign?: string; startFresh?: boolean;
   presetHandoff?: { scope: string; initialChapter: PresetChapter; openShapeDialogue?: boolean;
     issues: { tool: PresetStudioTool; text: string }[]; carried?: boolean } };
 
-const presetChapters = [
-  { id: "shape", label: "Shape" },
-  { id: "material", label: "Material" },
-  { id: "gemstone", label: "Gemstones" },
-  { id: "size", label: "Ring Size" },
-  { id: "package", label: "Personalization" },
-  { id: "ready", label: "Review" },
-] as const;
 type PresetChapter = typeof presetChapters[number]["id"];
 const chapterHeading = {
   material: "Choose your metal.", gemstone: "Set your gemstones.",
   size: "Find your perfect fit.", package: "Make it personal.", ready: "Your design folio.",
 };
 
-function presetCreativeRequests(state: AtelierCreativeState) {
-  const { applied, pending } = creativeRequests(state);
-  const supported = ({ topic }: { topic?: AtelierTopic }) => topic !== "size" && topic !== "material";
-  return { applied: applied.filter(supported), pending: pending.filter(supported) };
-}
+const customChapters = {
+  material: { topic: "material", label: "a metal or metal combination outside this preset" },
+  gemstone: { topic: "stone", label: "a stone or placement outside the listed options" },
+  size: { topic: "size", label: "a size outside the listed range" },
+  package: { topic: "engraving", label: "an engraving area outside the listed options" },
+} as const;
 
 const reviewFields = [
   ["Material", "variantId"], ["Gemstones", "stones"], ["Ring size", "size"],
@@ -120,7 +115,7 @@ function OwnedStudio({ session, ...props }: DesignerProps & { session: ReturnTyp
 }
 
 export function StudioWorkspace({ initialRing, originalPreset, collectionHref, backLabel, owner, edit, suspended = false, onReloadSavedDesign, handoffNotice, presetHandoff, photos,
-  signatureDemo, demoExitHref }: DesignerProps & {
+  signatureDemo, demoExitHref, savedDesign, startFresh }: DesignerProps & {
   owner: StudioOwner | null; suspended?: boolean;
   edit?: { scope: "guest" | "account"; seed: CartDesignSeed };
   onReloadSavedDesign?: () => void;
@@ -135,21 +130,15 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const [creativeByRing, setCreativeByRing] = useState<Record<string, AtelierCreativeState>>({});
   const [catalogConfirmation, setCatalogConfirmation] = useState<{ proceed: () => void }>();
   const catalogConfirmationTrigger = useRef<HTMLElement>(null);
-  const [newWorkspace, setNewWorkspace] = useState(false);
+  const [newWorkspace, setNewWorkspace] = useState<"original" | "preset">();
   const [shapeDialogue, setShapeDialogue] = useState<string | undefined>(() =>
     owner?.accountId && presetHandoff?.openShapeDialogue ? initialId : undefined);
-  const sizeEdit = useRef<PendingSurfaceEdit>(undefined);
-  const onSizePending = useCallback((pending?: PendingSurfaceEdit) => { sizeEdit.current = pending; }, []);
+  const { pending: pendingEdit, request: guardEdit, register, editRef, dialog: pendingEditDialog } = useStudioPendingEdit();
   const [progress, setProgress] = useState<Record<string, StudioRingProgress>>({});
   const [stonePreview, setStonePreview] = useState<{ id: string; preview: readonly GemstonePreview[] }>();
-  const [placementNotice, setPlacementNotice] = useState(false);
-  const [placementDeparture, setPlacementDeparture] = useState<{ proceed: () => void }>();
-  const cancelPlacement = useRef<() => void>(undefined);
   const [stonePreviewResults, setStonePreviewResults] = useState<{ preview: readonly GemstonePreview[]; results: readonly GemstonePreviewResult[] }>();
-  const onGemstoneDraft = useCallback((id: string, preview?: readonly GemstonePreview[], cancel?: () => void) => {
-    cancelPlacement.current = cancel;
+  const onGemstoneDraft = useCallback((id: string, preview?: readonly GemstonePreview[]) => {
     setStonePreview((current) => preview ? { id, preview } : current?.id === id ? undefined : current);
-    if (!preview) setPlacementNotice(false);
   }, []);
   const onDraftGemstoneResults = useCallback((preview: readonly GemstonePreview[], results: readonly GemstonePreviewResult[]) => {
     setStonePreviewResults({ preview, results });
@@ -162,6 +151,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   );
   const [intent, setIntent] = useState<LeaveIntent>();
   const [leaveError, setLeaveError] = useState<string>();
+  const openedSavedDesign = useRef(false);
   const [recovering, setRecovering] = useState(false);
   const [resumeError, setResumeError] = useState<string>();
   const [confirmFresh, setConfirmFresh] = useState(false);
@@ -257,6 +247,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const editRevision = confirmedEdit?.revision ?? edit?.seed.revision;
   const workspace: StudioDraftWorkspace = {
     templateId: initialRing.templateId,
+    title: initialRing.name.trim().slice(0, 160) || undefined,
     mode,
     confirmedHandoff,
     creativeByRing: Object.keys(creativeByRing).length ? creativeByRing : undefined,
@@ -266,7 +257,8 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
       const catalog = studioItemCatalog(item);
       const receipt = receipts[item.id] ?? item.saved;
       if (receipt) return { kind: "cart", id: item.id, keepsakeDesignId: item.keepsakeDesignId, ...catalog,
-        templateCode: catalog?.templateCode ?? storefrontTemplateCodeSchema.safeParse(item.saved?.templateCode).data, draftId: receipt.draftId };
+        templateCode: catalog?.templateCode ?? storefrontTemplateCodeSchema.safeParse(item.saved?.templateCode).data, draftId: receipt.draftId,
+        configuration: catalog && (progress[item.id]?.configuration ?? item.purchasedConfiguration ?? item.restored) };
       const ring = item.ring ?? initialRing;
       return { kind: "design", id: item.id, keepsakeDesignId: item.keepsakeDesignId, templateId: ring.templateId, templateCode: ring.templateCode, chapter: ring.chapter,
         configuration: progress[item.id]?.configuration ?? item.restored ?? initialStudioConfiguration(ring, edit?.seed),
@@ -281,10 +273,11 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     Object.entries(stepsByRing).some(([id, step]) => id !== initialId || step !== initialChapter));
   const draftDirty = isDirty || hasDraftProgress || unknownMutationOutcome;
   const recovery = useStudioRecovery({ owner, workspace, dirty: draftDirty,
-    writing: saving || Boolean(intent) || suspended, handoff: presetHandoff?.scope });
+    writing: saving || Boolean(intent) || suspended, handoff: presetHandoff?.scope, savedDesign });
   const candidate = recovery.recovery.record?.workspace;
   const previousPreset = Boolean(presetHandoff && recovery.recovery.previous);
-  const waitingForDraft = suspended || recovery.recovery.state === "reading" || Boolean(candidate) || recovering;
+  const missingSavedDesign = Boolean(savedDesign && !startFresh && !candidate && recovery.recovery.state !== "reading" && !openedSavedDesign.current);
+  const waitingForDraft = missingSavedDesign || suspended || recovery.recovery.state === "reading" || Boolean(candidate) || recovering;
   const latestKeepsake = useRef<{ workspace: StudioDraftWorkspace; owner: string; persist: typeof recovery.persist }>(undefined);
   useLayoutEffect(() => {
     latestKeepsake.current = owner?.accountId && !waitingForDraft && !unknownMutationOutcome
@@ -317,11 +310,16 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const creativeReviews = reviewItems.flatMap(({ id, name, locked }) => {
     if (locked) return [];
     const state = creativeByRing[id];
-    const requests = presetCreativeRequests(state ?? emptyCreative);
+    const requests = presetDesignRequests(state ?? emptyCreative);
     return [{ id, name, ...requests }];
   });
-  const needsCustomQuote = creativeReviews.some(({ applied }) => applied.length > 0) ||
-    workspace.rings.some((ring) => ring.kind === "design" && ring.configuration.textEngraving);
+  const requiresFabricationReview = creativeReviews.some(({ applied }) => applied.length > 0);
+  const textRing = workspace.rings.find((ring) => ring.kind === "design" && ring.configuration.textEngraving);
+  const textCheckoutBlock = textRing ? "Online checkout can’t carry text engraving for this preset. Save your design to keep the text, or edit personalization to continue." : undefined;
+  const missingQuoteDetails = requiresFabricationReview && reviewItems.some(({ id, locked }) =>
+    !locked && (!progress[id]?.materialValid || !progress[id]?.sizeValid));
+  const commerce = requiresFabricationReview ? "quotation" : complete && !textCheckoutBlock ? "standard" : "incomplete";
+  const needsCustomQuote = commerce === "quotation";
   const purchaseRevision = JSON.stringify([owner?.key, suspended, workspace.editing?.revision, needsCustomQuote,
     workspace.rings.map((ring) => ring.kind === "cart" ? [ring.id, ring.draftId] : [ring.id, studioConfigurationKey(ring.configuration)])]);
   const latestPurchaseRevision = useRef<string>(undefined);
@@ -333,25 +331,45 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     return { current: workspace, persist: recovery.persist, isCurrent: () => latestPurchaseRevision.current === purchaseRevision };
   }
   const hasPendingRequests = creativeReviews.some(({ pending }) => pending.length > 0);
-  const customQuote = needsCustomQuote ? "Quotation submission is currently unavailable. Save your design brief on this device to keep your changes." : undefined;
+  const customQuote = needsCustomQuote ? "This design requires a custom quotation." : undefined;
   const saveBlockReason = !owner ? "Confirm your session to save to cart."
     : waitingForDraft ? "Choose how to continue with your device draft first."
       : unknownMutationOutcome ? "Check your cart before another save."
         : revisionConflict ? "Reload the saved design before another update."
           : customQuote ? customQuote : edit && !commerceDirty ? "There are no cart changes to save."
-            : !edit && allSaved ? "All rings in this Studio are saved in cart." : blocker;
-  const canSaveLocalDraft = Boolean(owner && !waitingForDraft && !saving && (!allSaved || hasCreative || items.some(({ keepsakeDesignId }) => keepsakeDesignId)));
+            : !edit && allSaved ? "All rings in this Studio are saved in cart." : textCheckoutBlock ?? blocker;
+  const checkoutBlockReason = !edit && allSaved && commerce === "standard" && owner && !waitingForDraft &&
+    !unknownMutationOutcome && !revisionConflict ? blocker : saveBlockReason;
+  const canSaveLocalDraft = Boolean(owner && !waitingForDraft && !saving && (workspace.rings.some((ring) => ring.configuration) ||
+    hasCreative || items.some(({ keepsakeDesignId }) => keepsakeDesignId)));
   const canCommitToCart = !saveBlockReason && !saving;
 
   const protectWorkspace = !signatureDemo && (saving || unknownMutationOutcome || Boolean(edit && commerceDirty) || (draftDirty && !recovery.preserved));
-  function settlePlacement() {
-    if (!stonePreview) return true;
-    setPlacementNotice(true);
-    requestAnimationFrame(() => document.getElementById("studio-placement-notice")?.focus());
-    return false;
+  const atelier = useSignatureAtelier({ studioOwnsNavigation: !signatureDemo });
+  const signatureSessionId = atelier.session?.id;
+  const onSignaturePending = useCallback((pending?: PendingSurfaceEdit) =>
+    register(pending, `${active.id}:signature:${signatureSessionId}`), [register, active.id, signatureSessionId]);
+  const [conversion, setConversion] = useState<{ ringId: string; noteId: string; apply: () => void }>();
+  const [customRequest, setCustomRequest] = useState<{ ringId: string; field?: keyof typeof customChapters; noteId?: string; text: string }>();
+  const [revertCustom, setRevertCustom] = useState<{ ringId: string; noteId?: string }>();
+  const latestDraftActions = useRef<{ save: typeof persistDraft; leave: typeof confirmWorkspaceDeparture; start: typeof newDesign;
+    startPreset: typeof newPresetDesign; prepareNew: typeof prepareNewDesign; add: typeof saveDesign;
+    checkout: typeof continueToCheckout; purchase: typeof requestCatalogPurchase }>(undefined);
+  useLayoutEffect(() => {
+    latestDraftActions.current = { save: persistDraft, leave: confirmWorkspaceDeparture, start: newDesign, startPreset: newPresetDesign,
+      prepareNew: prepareNewDesign, add: saveDesign, checkout: continueToCheckout, purchase: requestCatalogPurchase };
+    return () => { latestDraftActions.current = undefined; };
+  });
+
+  function requestStudioAction(proceed: () => void, destination?: string) {
+    guardEdit(() => {
+      if (atelier.active) atelier.close(false);
+      proceed();
+    }, destination);
   }
+
   function confirmWorkspaceDeparture(next: LeaveIntent) {
-    if (!settlePlacement()) return;
+    if (!protectWorkspace) { depart(next); return; }
     if (!edit && !saving && !unknownMutationOutcome && canSaveLocalDraft && draftDirty && recovery.persist(workspace, true)) {
       depart(next);
       return;
@@ -360,15 +378,14 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     setLeaveError(undefined);
     setIntent((previous) => previous ?? next);
   }
-  const atelier = useSignatureAtelier((next) => {
-    if (protectWorkspace) confirmWorkspaceDeparture(next);
-    else void next.proceed();
-  });
+  function requestDeparture(next: LeaveIntent) {
+    requestStudioAction(() => latestDraftActions.current?.leave(next));
+  }
   const allowNavigation = useDirtyNavigation({
-    dirty: !atelier.dirty && (protectWorkspace || Boolean(stonePreview)),
-    unload: !atelier.dirty && (protectWorkspace || Boolean(stonePreview)),
+    dirty: !signatureDemo && (protectWorkspace || pendingEdit),
+    unload: !signatureDemo && (protectWorkspace || pendingEdit),
     storefront: true,
-    onLeave: confirmWorkspaceDeparture,
+    onLeave: requestDeparture,
   });
 
   const updateProgress = useCallback((id: string, state: StudioRingProgress) => {
@@ -376,19 +393,9 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   }, []);
 
   function goTo(step: PresetChapter, id = active.id, focusPanel: boolean | "preserve" = false, afterEditor = false, focusId?: string) {
-    if (waitingForDraft || savingRef.current) return;
-    if (step === chapter && id === active.id && (stonePreview || !focusPanel && !atelier.active)) return;
-    if (chapter === "size" && step !== "size" && sizeEdit.current?.apply?.() === "rejected") return;
-    if (chapter === "size" && step !== "size" && sizeEdit.current && !sizeEdit.current.apply) {
-      document.getElementById("studio-field-size-value")?.focus();
-      return;
-    }
-    if (stonePreview && !afterEditor) {
-      setPlacementDeparture({ proceed: () => goTo(step, id, focusPanel, true, focusId) });
-      return;
-    }
-    if (atelier.active && !afterEditor) {
-      atelier.request({ type: "leave", proceed: () => goTo(step, id, focusPanel, true, focusId) });
+    if (waitingForDraft || savingRef.current || step === chapter && id === active.id && (!focusPanel || Boolean(stonePreview))) return;
+    if (!afterEditor && (step !== chapter || id !== active.id || atelier.active)) {
+      requestStudioAction(() => goTo(step, id, focusPanel, true, focusId));
       return;
     }
     if (step !== "ready" && items.some((item) => item.id === id && (item.saved || receipts[id]))) return;
@@ -456,7 +463,11 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
 
   async function saveDesign(target?: LeaveIntent, button?: HTMLElement) {
     if (signatureDemo) return;
-    if (!canCommitToCart || !owner || savingRef.current) return;
+    if (savingRef.current) return;
+    if (!canCommitToCart || !owner) {
+      setLocalFeedback({ text: saveBlockReason ?? "Review your ring configuration before adding it to your bag.", error: true });
+      return;
+    }
     setLocalFeedback(undefined);
     setLeaveError(undefined);
     const checkpoint = purchaseCheckpoint();
@@ -482,30 +493,80 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
 
   async function continueToCheckout() {
     if (signatureDemo) return;
-    if (!owner || !complete || needsCustomQuote || duplicateCertificate || waitingForDraft || savingRef.current || unknownMutationOutcome) return;
+    if (savingRef.current) return;
+    if (!owner || checkoutBlockReason) {
+      setLocalFeedback({ text: actionBlocker ?? "Review your ring configuration before checking out.", error: true });
+      return;
+    }
     const href = await mutation.checkout(reviewItems, owner, purchaseCheckpoint());
     if (href) depart({ href, proceed: () => openRoute(href) });
   }
 
+  function requestCatalogPurchase(action: "add" | "checkout", button?: HTMLElement) {
+    if (edit) { void saveDesign(); return; }
+    if (needsPurchaseAccount) { signInToStudio("package"); return; }
+    const blocked = action === "add" ? saveBlockReason : checkoutBlockReason;
+    if (blocked || savingRef.current) {
+      setLocalFeedback({ text: blocked ?? "Wait for the current operation to finish.", error: true });
+      return;
+    }
+    confirmCatalogAction(() => {
+      if (action === "add") void latestDraftActions.current?.add(undefined, button);
+      else void latestDraftActions.current?.checkout();
+    }, button);
+  }
+
   function saveDraft(target?: LeaveIntent) {
-    if (signatureDemo || !canSaveLocalDraft || savingRef.current) return false;
+    const closeEditor = Boolean(editRef.current) || Boolean(target);
+    guardEdit(() => {
+      if (closeEditor && atelier.active) atelier.close(!target);
+      latestDraftActions.current?.save(target);
+    }, "saving your draft");
+  }
+
+  function persistDraft(target?: LeaveIntent) {
+    if (signatureDemo || savingRef.current) {
+      setLeaveError("Wait for the current operation to finish before saving.");
+      return false;
+    }
+    if (!canSaveLocalDraft) {
+      setLocalFeedback({ text: !owner ? "Confirm your session before saving this design."
+        : waitingForDraft ? "Choose which design to open before saving." : "There is no editable ring to save in this workspace.", error: true });
+      return false;
+    }
     mutation.setStatus(undefined);
-    if (!recovery.persist(workspace, true)) {
+    if (!recovery.persist(workspace, true, !edit)) {
       const text = recovery.storageConflict ? "This draft changed in another Studio tab. Keep this workspace open to retain your current edits."
         : "This device could not store the draft. Keep Studio open to retain your work.";
       setLocalFeedback({ text, error: true });
       setLeaveError(text);
       return false;
-    } else if (target) depart(target);
+    } else if (target) {
+      acknowledgeStudioDraft("preset-studio-device-draft", edit ? undefined : () => openRoute("/account/designs"));
+      depart(target);
+    }
     else {
       setLocalFeedback(undefined);
-      acknowledgeStudioDraft("preset-studio-device-draft");
+      acknowledgeStudioDraft("preset-studio-device-draft", edit ? undefined : () => {
+        requestDeparture({ href: "/account/designs", proceed: () => openRoute("/account/designs") });
+      });
     }
     return true;
   }
 
   async function resumeDraft() {
     if (!candidate || !owner || resumeRequest.current) return;
+    const previousDesign = recovery.recovery.previous;
+    if (previousDesign) {
+      const params = new URLSearchParams(query);
+      params.set("design", previousDesign);
+      params.set("preset", "1");
+      params.delete("fresh");
+      params.delete("resume");
+      const href = `${pathname}?${params}`;
+      depart({ href, proceed: () => router.replace(href) });
+      return;
+    }
     const controller = new AbortController();
     resumeRequest.current = controller;
     setRecovering(true);
@@ -514,6 +575,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
       const restored = await restoreStudioWorkspace(candidate, owner, AbortSignal.any([controller.signal, AbortSignal.timeout(18_000)]),
         presetHandoff ? initialRing : undefined);
       if (controller.signal.aborted) return;
+      openedSavedDesign.current = true;
       const approvedEdit = edit && candidate.editing?.revision !== editRevision;
       const savedEdit = approvedEdit && candidate.rings[0].kind === "design" && candidate.rings[0].checkCart &&
         studioConfigurationKey(candidate.rings[0].configuration, true) === studioConfigurationKey(initialStudioConfiguration(initialRing, edit.seed), true);
@@ -532,7 +594,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         restoredCreative[restored.active]?.draft ? restored.active : undefined);
       setProgress({});
       setReceipts({});
-      setConfirmedHandoff(previousPreset ? undefined : candidate.confirmedHandoff);
+      setConfirmedHandoff(candidate.confirmedHandoff);
       setCreativeByRing(Object.fromEntries(Object.entries(restoredCreative).filter(([id]) => restored.items.some((item) => item.id === id))));
       mutation.setUncertain(savedEdit ? [] : candidate.rings.flatMap((ring) => ring.kind === "design" && ring.checkCart ? [ring.id] : []));
       recovery.accept();
@@ -549,7 +611,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const equivalentDraft = !edit && candidate?.rings.length === 1 && previousRing?.kind === "design" &&
     previousRing.templateId === initialRing.templateId && previousRing.chapter === initialRing.chapter &&
     studioConfigurationKey(previousRing.configuration, true) === studioConfigurationKey(initialStudioConfiguration(initialRing), true);
-  const autoResume = Boolean(candidate && (equivalentDraft || returningFromEdit && !previousPreset));
+  const autoResume = Boolean(candidate && (savedDesign || equivalentDraft || returningFromEdit && !previousPreset));
   const unresolvedCartSave = candidate?.rings.some((ring) => ring.kind === "design" && ring.checkCart);
   const resumeMatchingDraft = useEffectEvent(() => { void resumeDraft(); });
   useEffect(() => {
@@ -577,10 +639,17 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const needsPurchaseAccount = !edit && owner?.key === "guest" &&
     reviewItems.some(({ selection }) => selection && selection.personalizationPackage !== "NONE");
   const actionLabel = openingCheckout ? "Checking availability…" : edit ? "Save changes" :
-    needsPurchaseAccount ? "Sign in to continue" : "Continue to checkout";
-  const actionBlocker = edit || !owner || waitingForDraft ? saveBlockReason : customQuote ?? blocker;
+    needsPurchaseAccount ? "Sign in to continue" : "Checkout";
+  const actionBlocker = missingQuoteDetails ? "Choose a starting metal and ring size for each ring."
+    : edit ? saveBlockReason : checkoutBlockReason;
   const issue = activeProgress?.configurationIssue;
-  const repair = handoffBlocker ? { run: () => goTo(handoffBlocker.tool, initialId, true) }
+  const incompleteRing = reviewItems.find(({ id, locked }) => !locked &&
+    (!progress[id]?.materialValid || !progress[id]?.sizeValid));
+  const repair = missingQuoteDetails && incompleteRing ? {
+    run: () => goTo(progress[incompleteRing.id]?.materialValid ? "size" : "material", incompleteRing.id, true),
+    label: "Continue editing",
+  } : textCheckoutBlock && textRing ? { label: "Edit personalization", run: () => goTo("package", textRing.id, true) }
+    : handoffBlocker ? { run: () => goTo(handoffBlocker.tool, initialId, true) }
     : issue ? { label: issue.action, run: () => goTo(issue.step, active.id, true), movesFocus: true }
     : activeProgress?.retryEstimate ? { label: "Retry estimate", run: activeProgress.retryEstimate }
       : activeProgress?.estimateError ? { label: "Review personalization", run: () => goTo("package", active.id, true), movesFocus: true } : undefined;
@@ -603,7 +672,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const validating = current === "ready";
   const gemstoneIssue = activeProgress?.stoneIssue || (validating || current === "gemstone") &&
     activeProgress?.configurationIssue?.step === "gemstone" && activeProgress.gemstoneCatalog !== "loading";
-  const stepStatuses: Record<PublicRingStudioStep, StudioStepStatus> = {
+  const stepStatuses: Record<Exclude<PublicRingStudioStep, "shape">, StudioStepStatus> = {
     material: handoffNeedsReview("material") || activeProgress?.stockIssue ? "attention"
       : activeReview.material && (activeReview.locked || activeProgress?.materialValid) ? "completed" : "pending",
     gemstone: handoffNeedsReview("gemstone") || gemstoneIssue ? "attention" : activeReview.locked && activeReview.gemstone ? "completed"
@@ -618,18 +687,42 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     ready: activeReview.locked ? "completed" : needsCustomQuote ? "assessment" : complete ? "completed" : validating && !activeProgress?.estimating &&
       (activeProgress?.issue || duplicateCertificate || handoffBlocker) ? "attention" : "pending",
   };
-  function startAnother() {
-    if (waitingForDraft || savingRef.current || !settlePlacement()) return false;
+  function startAnother(kind: "original" | "preset") {
+    requestStudioAction(() => latestDraftActions.current?.prepareNew(kind), "starting a separate design");
+  }
+  function prepareNewDesign(kind: "original" | "preset") {
+    if ((draftDirty || recovery.preserved) && canSaveLocalDraft) setNewWorkspace(kind);
+    else if (kind === "original") newDesign();
+    else newPresetDesign();
+  }
+  function newDesign() {
+    if (waitingForDraft || savingRef.current) return false;
     const href = `/design/new/${crypto.randomUUID()}`;
     const target = { href, proceed: () => openRoute(href) };
-    if (draftDirty && canSaveLocalDraft) return saveDraft(target);
+    if ((draftDirty || recovery.preserved) && canSaveLocalDraft) return persistDraft(target);
     if (unknownMutationOutcome || (draftDirty && !allSaved)) return false;
     depart(target);
     return true;
   }
+
+  function newPresetDesign(fromInitialSelections = false) {
+    if (savingRef.current || unknownMutationOutcome || waitingForDraft && !fromInitialSelections) return false;
+    const params = new URLSearchParams(query);
+    params.set("preset", "1");
+    params.set("design", crypto.randomUUID());
+    params.set("fresh", "1");
+    params.delete("resume");
+    const href = `${pathname}?${params}`;
+    const target = { href, proceed: () => openRoute(href) };
+    if (!fromInitialSelections && (draftDirty || recovery.preserved) && canSaveLocalDraft) return persistDraft(target);
+    if (!fromInitialSelections && draftDirty && !recovery.preserved) return false;
+    depart(target);
+    return true;
+  }
   const creative = creativeByRing[active.id] ?? emptyCreative;
-  const activeRequests = presetCreativeRequests(creative);
+  const activeRequests = presetDesignRequests(creative);
   const canRefine = Boolean(owner?.accountId && active.ring) && !activeReview.locked && !edit;
+  const customField = current === "material" || current === "size" || current === "gemstone" || current === "package" ? current : undefined;
   function changeCreative(update: (state: AtelierCreativeState) => AtelierCreativeState) {
     const id = active.id;
     if (!canRefine || savingRef.current || !liveIds.current.has(id)) return;
@@ -642,8 +735,18 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     setCreativeByRing(next);
     return true;
   }
+  function saveCustomRequests(ringId: string, next: AtelierCreativeState) {
+    if (!owner?.accountId || edit || waitingForDraft || savingRef.current || revisionConflict || unknownMutationOutcome ||
+        !reviewItems.some(({ id, locked }) => id === ringId && !locked)) return false;
+    const updated = { ...creativeByRing, [ringId]: next };
+    if (!recovery.persist({ ...workspace, creativeByRing: updated })) return false;
+    setCreativeByRing(updated);
+    return true;
+  }
   function openShapeDialogue() {
-    if (!canRefine || !settlePlacement()) return;
+    if (canRefine) requestStudioAction(showShapeDialogue);
+  }
+  function showShapeDialogue() {
     changeCreative((previous) => changeAtelierTopic(previous, "shape"));
     setStepsByRing((previous) => ({ ...previous, [active.id]: "shape" }));
     setShapeDialogue(active.id);
@@ -669,7 +772,8 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
       size: activeProgress?.sizeUnverified ?? creativeRing.initialReview?.sizeUnverified },
   };
   function signInToStudio(intent: "customize" | "package") {
-    const destination = presetStudioHref({ ...workingPreset, intent });
+    const destination = `${presetStudioHref({ ...workingPreset, intent })}${savedDesign
+      ? `&design=${savedDesign}${startFresh ? "&fresh=1" : ""}` : ""}`;
     let next: string | undefined = destination;
     if (destination.length > presetStudioSignInLimit) {
       try { next = storePresetStudioSignIn(sessionStorage, destination, crypto.randomUUID()); }
@@ -681,8 +785,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     }
     const href = accountSignInHref(next);
     const target = { href, proceed: () => openRoute(href) };
-    if (protectWorkspace) confirmWorkspaceDeparture(target);
-    else depart(target);
+    requestDeparture(target);
   }
   const demoProductHref = signatureDemo && creativeRing.chapter
     ? presetProductHref({ ...workingPreset, package: undefined, memory: false }) : demoExitHref;
@@ -730,8 +833,8 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         : <StudioActions
         secondaryReview={!showConfigure}
         step={showConfigure ? current : "material"} price={activeReview.estimate} total={total} showTotal={showConfigure && current === "ready" && items.length > 1}
-        updatingTotal={reviewItems.some(({ estimating }) => estimating)} customQuote={customQuote}
-        pendingNotes={hasPendingRequests} onSaveBrief={needsCustomQuote ? () => { saveDraft(); } : undefined}
+        updatingTotal={reviewItems.some(({ estimating }) => estimating)} customQuote={customQuote} incompleteQuote={missingQuoteDetails}
+        pendingNotes={hasPendingRequests} onSaveBrief={canSaveLocalDraft ? () => saveDraft() : undefined}
         saveBriefDisabled={!canSaveLocalDraft}
         addingToBag={!edit && saving && !openingCheckout}
         progress={!activeReview.locked ? activeProgress : undefined} busy={saving} blocker={actionBlocker}
@@ -739,17 +842,14 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         onContinue={() => goTo(nextStep?.id ?? "ready", active.id, "preserve")}
         onBack={previousStep ? () => goTo(previousStep.id, active.id, "preserve") : undefined}
         continueLabel={nextStep && nextStep.id !== "ready" ? `Continue to ${nextStep.id === "gemstone" ? "gemstones" : nextStep.label.toLowerCase()}` : undefined}
-        navigationDisabled={waitingForDraft || unknownMutationOutcome || revisionConflict} onRepair={repair?.run} repairLabel={repair?.label}
+        navigationDisabled={waitingForDraft || unknownMutationOutcome || revisionConflict} onRepair={repair?.run ?? (!complete || needsCustomQuote ? () => goTo("material", active.id, true) : undefined)} repairLabel={repair?.label}
         onAdd={!edit && !allSaved && !needsPurchaseAccount ? (event) => {
-          if (!atelier.allowPurchase()) return;
           const button = event.currentTarget;
-          confirmCatalogAction(() => void saveDesign(undefined, button), button);
+          requestStudioAction(() => latestDraftActions.current?.purchase("add", button), "adding this design to your bag");
         } : undefined}
         onPrimary={() => {
-          if (!atelier.allowPurchase()) return;
-          if (edit) void saveDesign();
-          else if (needsPurchaseAccount) signInToStudio("package");
-          else confirmCatalogAction(() => void continueToCheckout(), document.activeElement instanceof HTMLElement ? document.activeElement : undefined);
+          const button = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+          requestStudioAction(() => latestDraftActions.current?.purchase("checkout", button), edit ? "saving your changes" : "checking out");
         }} />}
     </div>
     {appliedHref && <Button type="button" variant="customer-tertiary" size="customer" disabled={saving}
@@ -758,23 +858,35 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const nextChapter = presetChapters[presetChapters.findIndex(({ id }) => id === chapter) + 1];
   const chapterActions = nextChapter && !stonePreview && !atelier.active && !editingShape && <div className="grid gap-2 px-[var(--studio-panel-inset)] py-3">
     <StudioEstimate price={activeReview.estimate} progress={activeProgress} customQuote={customQuote} />
-    <div className="flex flex-wrap justify-end gap-2">
-      {nextChapter.id !== "ready" && <Button type="button" variant="customer-tertiary" size="customer"
-        disabled={saving || unknownMutationOutcome || revisionConflict} onClick={() => goTo("ready", active.id, true)}>Review design</Button>}
-      <Button type="button" variant="sculptural-studio" size="customer" className="min-h-12"
-        disabled={saving || unknownMutationOutcome || revisionConflict} onClick={() => goTo(nextChapter.id, active.id, true)}>
+    <StudioActionRow>
+      {nextChapter.id !== "ready" && <StudioActionButton intent="secondary" back={chapter === "size"}
+        disabled={saving || unknownMutationOutcome || revisionConflict}
+        onClick={() => goTo(chapter === "size" ? "gemstone" : "ready", active.id, true)}>
+        {chapter === "size" ? "Gemstones" : "Review design"}
+      </StudioActionButton>}
+      <StudioActionButton type={chapter === "size" ? "submit" : "button"} form={chapter === "size" ? "studio-field-size" : undefined}
+        disabled={saving || unknownMutationOutcome || revisionConflict || chapter === "size" && !activeProgress?.materialValid}
+        onClick={chapter === "size" ? undefined : () => goTo(nextChapter.id, active.id, true)}>
         {chapter === "shape" ? "Keep original shape" : nextChapter.id === "ready" ? "Review design" : `Continue to ${nextChapter.label.toLowerCase()}`}
-      </Button>
-    </div>
+      </StudioActionButton>
+    </StudioActionRow>
   </div>;
-  const panelScrollScope = owner ? JSON.stringify([owner.key, initialRing.templateId, workspace.editing?.draftId ?? presetHandoff?.scope]) : undefined;
+  const panelScrollScope = owner ? JSON.stringify([owner.key, initialRing.templateId, workspace.editing?.draftId ?? savedDesign ?? presetHandoff?.scope]) : undefined;
+  if (missingSavedDesign) return <main className="grid min-h-dvh place-content-center justify-items-center gap-4 bg-customer-page px-5 text-center text-customer-ink">
+    <h1 className="font-serif text-3xl">Draft unavailable</h1>
+    <p className="text-customer-muted">This saved design couldn’t be found on this device for your account.</p>
+    <Button asChild variant="customer-primary" size="customer"><StorefrontLink href="/account/designs">My Designs</StorefrontLink></Button>
+  </main>;
+
   return <AtelierShell chapters={!edit} origin={edit ? undefined : "PRESET_REFINEMENT"}
+    designTitle={!edit ? activeReview.name : undefined}
     designStep={chapter} back={{
-    href: signatureDemo && demoProductHref ? signatureDemoHref(demoProductHref) : collectionHref,
-    label: backLabel ?? (edit ? "Back to cart" : "Collection"),
+    href: !edit && searchParams.get("entry") === "designs" ? "/account/designs?resume=1"
+      : signatureDemo && demoProductHref ? signatureDemoHref(demoProductHref) : collectionHref,
+    label: !edit && searchParams.get("entry") === "designs" ? "My Designs" : backLabel ?? (edit ? "Back to cart" : "Collection"),
   }}
     cart={signatureDemo ? undefined : cartHref} cartRef={cartIconRef}
-    ruler={!edit ? <StudioProgress chapters variant="workbench" steps={presetChapters} current={chapter}
+    ruler={!edit ? <StudioProgress architectural chapters variant="workbench" steps={presetChapters} current={chapter}
       statuses={{ ...stepStatuses, shape: activeRequests.applied.some(({ topic }) => topic === "shape") ? "assessment" : "optional" }}
       values={{ shape: activeRequests.applied.some(({ topic }) => topic === "shape") ? "Refinement brief" : "Original preset",
         material: activeReview.material, size: activeReview.size,
@@ -787,7 +899,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         size: activeReview.size, package: activeReview.packageLabel, ready: activeReview.locked ? "Saved in bag" : undefined }}
       onSelect={(step) => goTo(step)} />}
     stage={<>
-      <StudioProductStage atelier ringId={active.id} ring={active.ring} saved={Boolean(active.saved)} savedPreview={active.saved?.preview}
+      <StudioProductStage atelier architectural={!edit} ringId={active.id} ring={active.ring} saved={Boolean(active.saved)} savedPreview={active.saved?.preview}
         productHref={active.id === initialId && presetHandoff ? collectionHref : undefined}
         fitting={Boolean(activeProgress?.materialValid && (active.id !== initialId || !handoffIssues.some(({ tool }) => tool === "material")) &&
           (!activeProgress.configuration.stones.length || (activeProgress.gemstoneCatalog === "ready" && !activeProgress.stoneIssue)))}
@@ -798,9 +910,12 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         clearMissingArtwork engravingLabel={previewEngraving?.status === "ready"
           ? `Sample engraving · ${previewEngraving.artwork.name}` : "Sample engraving"} />
     </>}
-    header={{ status: contextStatus, draftState, onSave: signatureDemo || atelier.active ? undefined : () => saveDraft(),
-      onNew: edit || signatureDemo || atelier.active || stonePreview ? undefined : () => draftDirty && canSaveLocalDraft ? setNewWorkspace(true) : startAnother(),
-      busy: saving || waitingForDraft || unknownMutationOutcome || (draftDirty && !canSaveLocalDraft), saveDisabled: !canSaveLocalDraft || !draftDirty || Boolean(stonePreview) }}
+    header={{ status: contextStatus, draftState, onSave: signatureDemo ? undefined : () => saveDraft(),
+      onNew: edit || signatureDemo ? undefined : () => startAnother("original"),
+      onNewPreset: !edit && !signatureDemo && owner?.accountId
+        ? () => startAnother("preset") : undefined,
+      busy: saving || waitingForDraft || unknownMutationOutcome || (draftDirty && !canSaveLocalDraft),
+      saveDisabled: !canSaveLocalDraft || !(draftDirty || pendingEdit || recovery.preserved) }}
     context={<AtelierContext name={activeReview.name}
       collection={active.ring?.chapter ? getCollectionChapterById(active.ring.chapter)?.title : undefined}
       source={edit ? "Editing a bag item" : "Preset Design"}
@@ -809,45 +924,32 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         id, name, saved: locked, status: locked ? "saved in bag" : issue ? "needs review" : "in progress",
       }))}
       onSwitch={(id) => {
-        if (id === active.id || !settlePlacement()) return;
-        const selectRing = () => setActiveId(id);
-        if (atelier.active) atelier.request({ type: "leave", proceed: selectRing });
-        else selectRing();
+        if (id === active.id) return;
+        requestStudioAction(() => setActiveId(id));
       }}
-      onRemove={!atelier.active && !stonePreview && !edit && items.length === 2 ? (id) => {
+      onRemove={!edit && items.length === 2 ? (id) => requestStudioAction(() => {
         const index = reviewItems.findIndex((review) => review.id === id);
         const ring = reviewItems[index];
         if (!ring || savingRef.current) return;
         ringActionsTrigger.current = document.querySelector('[aria-label="Manage rings"]');
         setRemoval({ id, number: index + 1, name: ring.name, saved: ring.locked,
           hasCreativeBrief: hasCreativeWork(creativeByRing[id]) });
-      } : undefined} />}
+      }, "opening ring removal") : undefined} />}
     overlays={<>
-    <OperationalDialog atelierMotion open={Boolean(placementDeparture)}
-      onOpenChange={(open) => { if (!open) setPlacementDeparture(undefined); }} title="Leave gemstone placement?"
-      description="Your current placement hasn’t been applied. Keep editing to apply it, or discard it and continue. Your saved gemstones will stay in place."
-      actions={<>
-        <Button type="button" variant="customer-secondary" size="customer"
-          onClick={() => { const departure = placementDeparture; cancelPlacement.current?.(); setPlacementDeparture(undefined); departure?.proceed(); }}>
-          Discard placement and continue
-        </Button>
-        <Button type="button" variant="customer-primary" size="customer"
-          onClick={() => setPlacementDeparture(undefined)}>Keep editing</Button>
-      </>} />
+    {pendingEditDialog}
     {!edit && <OperationalDialog atelierMotion open={Boolean(candidate && (!autoResume || resumeError) && !suspended)}
       dismissible={false} pending={recovering} title="Continue your ring design"
       description={previousPreset ? "Your saved design stays on this device. Resuming uses that design in Studio. Your current selections remain available on the product page."
-        : "Resuming keeps the saved design. Using your current selections replaces this device draft. Rings already in your bag are kept."}
+        : "Resume the saved design or start a separate draft with your current selections."}
       actions={<>
         <Button type="button" variant="customer-secondary" size="customer" disabled={recovering || unresolvedCartSave}
           onClick={() => {
-            if (!previousPreset && !recovery.persist(workspace, true)) {
-              setResumeError("This device couldn’t save the current selections. Your saved design is still available.");
+            if (savedDesign) {
+              depart({ href: "/account/designs", proceed: () => openRoute("/account/designs") });
               return;
             }
-            setResumeError(undefined);
-            recovery.accept();
-          }}>Use my current selections</Button>
+            newPresetDesign(true);
+          }}>{savedDesign ? "My Designs" : "Start a separate design"}</Button>
         <Button type="button" variant="customer-primary" size="customer" pending={recovering}
           pendingLabel="Opening design…" onClick={() => void resumeDraft()}>Resume saved design</Button>
         <Button asChild variant="customer-tertiary" size="customer">
@@ -864,8 +966,80 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
       {unresolvedCartSave && <p className="mt-3 text-sm text-shop-muted">Resume the saved design to check its last bag update.</p>}
       {resumeError && <p role="alert" className="mt-3 text-sm text-customer-error">{resumeError}</p>}
     </OperationalDialog>}
-    <AtelierNewDesignDialog open={newWorkspace} onClose={() => setNewWorkspace(false)} onContinue={startAnother} />
+    <AtelierNewDesignDialog open={Boolean(newWorkspace)} preset={newWorkspace === "preset"} onClose={() => setNewWorkspace(undefined)}
+      onContinue={() => (newWorkspace === "preset" ? latestDraftActions.current?.startPreset() : latestDraftActions.current?.start()) ?? false} />
     <StudioRemoveRing target={suspended ? undefined : removal} disabled={!canManage} onConfirm={removeRing} onClose={() => setRemoval(undefined)} restoreFocus={restoreHeaderFocus} />
+    <StandardConfirmation atelierMotion open={Boolean(conversion)} onOpenChange={(open) => { if (!open) setConversion(undefined); }}
+      title="Continue as a custom design?" description="Your preset stays linked to this design. A jeweler must assess the requested change before a quotation can be issued."
+      cancelLabel="Keep preset" confirmLabel="Use custom direction" onConfirm={() => {
+        if (!conversion || conversion.ringId !== active.id || !creative.messages.some(({ id }) => id === conversion.noteId) ||
+            !canRefine || waitingForDraft || savingRef.current) return false;
+        conversion.apply();
+        setConversion(undefined);
+        return true;
+      }} />
+    <StandardConfirmation atelierMotion open={Boolean(customRequest)} onOpenChange={(open) => { if (!open) setCustomRequest(undefined); }}
+      title={customRequest?.noteId ? "Edit custom request" : "Add a custom request"}
+      description="Describe the change you want the jeweler to assess. Your catalog choices remain as the reference."
+      cancelLabel="Cancel" confirmLabel={customRequest?.noteId ? "Save request" : "Add to custom brief"}
+      failureMessage={customRequest && !customRequest.noteId && (creativeByRing[customRequest.ringId]?.messages.length ?? 0) >= atelierMessageLimit
+        ? "This design has reached its request history limit. You can still edit active requests or start a separate design."
+        : "This request couldn’t be saved. Check that the draft is current and try again."}
+      disabled={!customRequest?.text.trim() || (!customRequest.noteId && !customRequest.field)}
+      onConfirm={() => {
+        if (!customRequest) return false;
+        const { ringId, noteId, field } = customRequest;
+        const text = customRequest.text.trim();
+        const previous = creativeByRing[ringId] ?? emptyCreative;
+        const ring = items.find(({ id }) => id === ringId)?.ring;
+        if (!text || !ring) return false;
+        if (noteId) {
+          const existing = presetDesignRequests(previous).applied.find(({ id }) => id === noteId);
+          if (!existing || (existing.text !== text && !saveCustomRequests(ringId, revisePresetRequest(previous, noteId, text)))) return false;
+        } else {
+          if (!field || previous.messages.length >= atelierMessageLimit) return false;
+          const snapshot = workspace.rings.find(({ id }) => id === ringId)?.configuration;
+          const variantId = ring.variants.find(({ id }) => id === snapshot?.variantId)?.id;
+          const id = crypto.randomUUID();
+          const recorded = recordAtelierMessage({ ...emptyCreative, messages: previous.messages, proposals: previous.proposals,
+            applied: previous.applied, draft: text, topic: customChapters[field].topic }, id, {
+            id: ring.templateId, photos: ring.templateId === initialRing.templateId ? photos ?? [] : [], revision: ring.mappingVersion,
+            change: { scope: field, variantId },
+          });
+          if (!saveCustomRequests(ringId, setAtelierRequestApplied({ ...previous, messages: recorded.messages, proposals: recorded.proposals }, id, true))) return false;
+        }
+        setCustomRequest(undefined);
+        return true;
+      }}>
+      {customRequest && !customRequest.noteId && <label className="mb-4 grid gap-2 text-left text-sm font-medium">Category
+        <select value={customRequest.field ?? ""} className="min-h-11 rounded-md border border-customer-border bg-customer-surface px-2"
+          onChange={(event) => {
+            const field = (Object.keys(customChapters) as (keyof typeof customChapters)[]).find((key) => key === event.target.value);
+            setCustomRequest({ ...customRequest, field });
+          }}>
+          <option value="" disabled>Choose a category</option>
+          <option value="material">Material</option><option value="gemstone">Gemstones</option>
+          <option value="size">Ring size</option><option value="package">Engraving</option>
+        </select>
+      </label>}
+      <label className="grid gap-2 text-left text-sm font-medium">Requested change
+        <textarea rows={3} maxLength={1200} value={customRequest?.text ?? ""} className="w-full rounded-md border border-customer-border bg-customer-surface p-2"
+          onChange={(event) => setCustomRequest((current) => current && { ...current, text: event.target.value })} />
+      </label>
+    </StandardConfirmation>
+    <StandardConfirmation atelierMotion destructive={Boolean(revertCustom?.noteId)} open={Boolean(revertCustom)} onOpenChange={(open) => { if (!open) setRevertCustom(undefined); }}
+      title={revertCustom?.noteId ? "Remove this custom request?" : "Return this ring to the catalog preset?"}
+      description="Removed requests stay in your design notes. If no active custom requests remain, the design returns to the catalog path with your current selections."
+      cancelLabel="Keep requests" confirmLabel={revertCustom?.noteId ? "Remove request" : "Return to preset"} onConfirm={() => {
+        if (!revertCustom) return false;
+        const { ringId, noteId } = revertCustom;
+        const state = creativeByRing[ringId];
+        if (!state) return false;
+        const next = retainPresetRequests(state, noteId ? [noteId] : state.applied);
+        if (next === state || !saveCustomRequests(ringId, next)) return false;
+        setRevertCustom(undefined);
+        return true;
+      }} />
     <OperationalDialog atelierMotion open={Boolean(catalogConfirmation)} onOpenChange={(open) => { if (!open) setCatalogConfirmation(undefined); }}
       title="Continue with the catalog ring?" description="Your design notes stay in the device draft. This purchase uses the configuration shown in Review."
       onCloseAutoFocus={(event) => { event.preventDefault(); catalogConfirmationTrigger.current?.focus(); }}
@@ -897,10 +1071,12 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     </>}>
     <StudioPanelRegion scrollScope={panelScrollScope}
       stepKey={`${active.id}:${chapter}${editingShape ? ":dialogue" : ""}`} scrollRevision={workspace.editing?.revision} restoring={waitingForDraft}
+      contentFit={showConfigure && !waitingForDraft && (chapter === "material" || chapter === "size" || chapter === "gemstone" && !stonePreview)}
       actions={waitingForDraft ? null : edit || showConfigure && chapter === "ready" ? actions : signatureDemo ? <>{chapterActions}{actions}</> : chapterActions}
-      editor={<SignatureAtelier atelier={atelier} studioScroll={{ scope: panelScrollScope && `${panelScrollScope}:signature`,
+      editor={<SignatureAtelier atelier={atelier} onPendingEdit={signatureDemo ? undefined : onSignaturePending}
+        onRequestClose={signatureDemo ? undefined : () => guardEdit(() => atelier.close(), "closing the engraving editor")} studioScroll={{ scope: panelScrollScope && `${panelScrollScope}:signature`,
         ring: active.id, revision: workspace.editing?.revision }} />} editing={atelier.active}>
-      {!edit && chapter === "shape" && !editingShape && !waitingForDraft && <AtelierPanel title="Refine the silhouette." headingId="atelier-creative-title" editorial>
+      {!edit && chapter === "shape" && !editingShape && !waitingForDraft && <AtelierPanel title="Refine the silhouette." headingId="atelier-creative-title" editorial eyebrow="Shape design">
         <LockedPresetReference name={activeReview.name} photos={photos ?? []} />
         <p className="my-4 text-sm text-shop-muted">The original shape is selected. Shape generation is currently unavailable for this preset, but you can save a refinement direction for review.</p>
         {canRefine ? <Button type="button" variant="customer-secondary" size="customer" onClick={openShapeDialogue}>
@@ -915,12 +1091,13 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
       </Button>}
       {!edit && editingShape && owner?.accountId &&
         <AtelierConversation key={active.id} owner={owner.key} hidden={showConfigure || waitingForDraft} creative={creative} onChange={changeCreative} onAccept={acceptCreative}
+          onConfirmCustomDirection={(noteId, apply) => requestStudioAction(() => setConversion({ ringId: active.id, noteId, apply }), "changing this preset")}
           disabled={!canRefine || saving || showConfigure || waitingForDraft} known={catalogKnown} reference={{ name: activeReview.name, photos: active.ring?.templateId === initialRing.templateId ? photos : undefined,
-            templateId: active.ring?.templateId }}
+            templateId: active.ring?.templateId, revision: active.ring?.mappingVersion }}
           lockPresetSpecifications presetShape
           onCatalogMaterial={() => goTo("material", active.id, true)} onCatalogSize={() => goTo("size", active.id, true)}
           onCatalogStones={() => goTo("gemstone", active.id, true)} onCatalogEngraving={() => goTo("package", active.id, true)}
-          onNewDesign={() => draftDirty && canSaveLocalDraft ? setNewWorkspace(true) : startAnother()} />}
+          onNewDesign={() => startAnother("original")} />}
       {!showConfigure && handoffBlocker && <p role="status" className="rounded-lg border border-ring-primary/12 bg-white px-4 py-2 text-sm">
         {handoffBlocker.text} <button type="button" className="min-h-11 font-bold underline" onClick={() => goTo(handoffBlocker.tool, initialId, true)}>Review selection</button>
       </p>}
@@ -931,7 +1108,8 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
       </div>}
       <AtelierPanel title={current === "ready" && needsCustomQuote ? "Review custom brief"
         : edit ? studioSteps.find(({ id }) => id === current)?.label ?? "Review your ring" : chapterHeading[current]}
-        editorial quietHeading={Boolean(edit && current === "size")} hidden={!showConfigure || waitingForDraft && !edit}>
+        editorial eyebrow={presetChapters.find(({ id }) => id === chapter)?.label}
+        quietHeading={Boolean(edit && current === "size")} hidden={!showConfigure || waitingForDraft && !edit}>
         {!edit && current === "package" && owner?.key === "guest" && isDigitalSignatureService(packageCode) &&
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-shop-muted">
             <p>Sign in to prepare your engraving or design its Digital Memory.</p>
@@ -1015,17 +1193,19 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
             restored={item.restored} freshness={item.freshness}
             onConfiguration={updateProgress} onChangeMaterial={() => goTo("material", active.id, true)}
             onReviewGemstone={() => goTo("gemstone", active.id, true)}
-            onSizePending={onSizePending} onSizeContinue={() => goTo("package", active.id, true)} />
+            registerPending={register} onSizeContinue={() => goTo("package", active.id, true)} />
         </fieldset>)}
-        {placementNotice && <p id="studio-placement-notice" role="alert" tabIndex={-1} className="mt-3 text-sm font-semibold text-ring-primary">
-          Apply or cancel the gemstone changes before leaving this chapter.
-        </p>}
+        {customField && canRefine && !signatureDemo && !waitingForDraft && showConfigure && !atelier.active && !activeStonePreview &&
+          <Button type="button" variant="customer-tertiary" size="customer" disabled={saving || revisionConflict || unknownMutationOutcome}
+            onClick={() => requestStudioAction(() => setCustomRequest({ ringId: active.id, field: customField, text: "" }), "opening a custom request")}>
+            Request {customChapters[customField].label}
+          </Button>}
         {current === "ready" && !waitingForDraft && showConfigure && <>
-          {creativeReviews.some(({ applied }) => applied.length) && <StudioCustomReview rings={creativeReviews} onEdit={(id) => {
-            const topic = creativeReviews.find((ring) => ring.id === id)?.applied[0]?.topic;
-            goTo(topic === "stone" ? "gemstone" : topic === "engraving" ? "package" : "shape", id, true);
-            if (topic !== "stone" && topic !== "engraving") setShapeDialogue(id);
-          }} />}
+          {creativeReviews.some(({ applied }) => applied.length) && <StudioCustomReview rings={creativeReviews}
+            onAdd={(ringId) => requestStudioAction(() => setCustomRequest({ ringId, text: "" }), "opening a custom request")}
+            onRevert={(ringId) => requestStudioAction(() => setRevertCustom({ ringId }), "returning to the catalog preset")}
+            onRemove={(ringId, note) => requestStudioAction(() => setRevertCustom({ ringId, noteId: note.id }), "removing a custom request")}
+            onEdit={(ringId, note) => requestStudioAction(() => setCustomRequest({ ringId, noteId: note.id, text: note.text }), "editing a custom request")} />}
           {!edit && !signatureDemo && !needsCustomQuote && hasPendingRequests && <p className="mb-3 text-sm text-shop-muted">
             Unapplied ideas stay in your Studio draft. Checkout uses the catalog configuration below.
           </p>}

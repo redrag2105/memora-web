@@ -1,0 +1,74 @@
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.list { min-width: 0; }
+.rail { display: none; min-width: 0; }
+.workspace[data-open] .rail { display: block; }
+.workspace[data-open] .resume { display: none; }
+.workspace button[data-draft-select] {
+  transition: background-color var(--motion-micro) var(--motion-enter);
+}
+
+.preview { scroll-margin-top: calc(var(--storefront-header-height, 4rem) + 1rem); }
+.previewContent { animation: reveal var(--motion-fast) var(--motion-enter) both; }
+.outgoing {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  animation: conceal var(--motion-fast) var(--motion-enter) both;
+}
+
+@keyframes reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes conceal {
+  to { opacity: 0; }
+}
+
+@media (width < 64rem) {
+  .header:has(~ .workspace[data-open]), .filters:has(+ .workspace[data-open]) { display: none; }
+  .workspace[data-open] .list { display: none; }
+}
+
+@media (width >= 64rem) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0fr);
+    transition: grid-template-columns var(--motion-expressive) var(--motion-enter);
+  }
+
+  .workspace[data-open] { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
+
+  .rail {
+    display: block;
+    max-block-size: 0;
+    overflow-x: clip;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--motion-enter);
+  }
+
+  .workspace[data-open] .rail { max-block-size: none; opacity: 1; }
+
+  .preview {
+    position: sticky;
+    top: calc(var(--storefront-header-height, 4rem) + 1rem);
+    min-inline-size: 23rem;
+    margin-inline-start: clamp(1.25rem, 3vw, 3rem);
+    max-block-size: calc(100dvh - var(--storefront-header-height, 4rem) - 2rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    transform: translateX(1rem);
+    transition: transform var(--motion-normal) var(--motion-enter);
+  }
+
+  .workspace[data-open] .preview { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace, .rail, .preview, .workspace button[data-draft-select] { transition: none; }
+  .previewContent { animation: none; }
+  .outgoing { opacity: 0; animation-duration: 1ms; }
+}

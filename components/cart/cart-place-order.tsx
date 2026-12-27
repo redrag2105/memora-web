@@ -14,7 +14,7 @@ import { CustomerNotice } from "@/components/ui/customer-feedback";
 import folio from "@/components/ui/folio-controls.module.css";
 import { PriceAmount } from "@/components/ui/price-amount";
 import { cartCheckoutCommand, cartOrderReceipt, checkoutEmail, checkoutPriceReview, checkoutRecipient, type CheckoutNotice, type CheckoutPriceReview } from "@/lib/catalog/cart-order";
-import { checkoutDepositEstimate, checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
+import { checkoutRingAmount, type CartCheckoutQuote } from "@/lib/catalog/cart-checkout-quote";
 import { cartSelectionHref } from "@/lib/catalog/studio-retail";
 import { checkoutPreviewPricing, previewDeliveryForDistance, previewDeliveryLabel, type CheckoutPreviewPricing, type PreviewDelivery } from "@/lib/catalog/checkout-preview-pricing";
 import { useLunarCampaign } from "@/components/ui/lunar-campaign";
@@ -414,8 +414,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     ? checkoutPreviewPricing(quote.rings.map((ring) => ({ amount: checkoutRingAmount(ring), campaignEligible: true })), lunarMode, previewDelivery)
     : undefined;
   const previewReady = Boolean(quote?.autoFinalQuoteEligible && previewPricing?.remainingBalance != null);
-  const schedule = previewPricing ? { amount: previewPricing.firstDeposit, remaining: previewPricing.remainingBalance }
-    : !phonePreviewEnabled && !blocked ? checkoutDepositEstimate(quote) : undefined;
+  const schedule = previewPricing ? { amount: previewPricing.firstDeposit, remaining: previewPricing.remainingBalance } : undefined;
   async function simulatePayment() {
     if (!reviewMode || !previewReady || !previewPricing || previewPricing.remainingBalance === null || blocked || phonePreview.action || demo) return;
     if (fulfillmentMode === "DELIVERY" && (!delivery || checkoutDeliveryExpiresAt(delivery) <= Date.now())) {
@@ -454,11 +453,11 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
       pendingLabel={reviewMode ? "Placing order…" : "Opening review…"}
       aria-describedby={`${formId}-requirements`}>
       {!reviewMode ? "Continue to review" : retry ? "Retry this order"
-        : reviewedTotal !== undefined && !updates ? "Accept new price & pay deposit" : "Place order & pay deposit"}
+        : reviewedTotal !== undefined && !updates ? "Accept new price & place order" : "Place order"}
     </Button>
     <p id={`${formId}-requirements`} aria-live="polite" className="text-xs leading-relaxed text-customer-muted">
       {blocked ?? (reviewMode ? phonePreviewEnabled ? "Real payment is unavailable in this preview."
-        : "This places your order and opens the first-deposit payment step." : "Review your details and deposit before placing your order.")}
+        : "After placing your order, review the required deposit and confirm payment separately." : "Review your details and order total before placing your order.")}
     </p>
   </div> : undefined;
   const afterSummary = reviewMode && phonePreviewEnabled ? <section className={styles.checkoutAction} aria-label="Development preview">

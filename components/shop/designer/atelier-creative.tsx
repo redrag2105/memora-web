@@ -5,7 +5,9 @@ import { ChevronDown, LockKeyhole } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AtelierHeader } from "./atelier-shell";
-import workspaceLayout from "./editorial/studio-workspace.module.css";
+import { StudioProgress } from "./editorial/studio-navigation";
+import { IdeationLayout, StudioScene, StudioShell } from "./studio/studio-shell";
+import { originalStudioSteps } from "@/lib/catalog/original-shape-session";
 import { atelierInspiration, type AtelierInspirationId } from "@/lib/catalog/atelier-creative-state";
 import styles from "./ivory-atelier.module.css";
 import creation from "./ivory-creation.module.css";
@@ -84,12 +86,11 @@ export function AtelierInspiration({ selected, onInspire }: {
 }
 
 export function OriginalDesignLoading({ message = "Opening your design…", children }: { message?: string; children?: ReactNode }) {
-  return <main data-luminous-atelier="" data-atelier-scene="creation" className={creation.root}>
-    <AtelierHeader back={{ href: "/design", label: "Studio entry" }} />
-    <div className={workspaceLayout.architecture}>
-    <div className={creation.workspace} data-immersive="true"><div className={creation.content}>
-      <p role={children ? "alert" : "status"} className="text-sm font-semibold">{message}</p>{children}
-    </div></div>
-    </div>
-  </main>;
+  return <StudioShell data-luminous-atelier="" data-atelier-scene="creation" className={creation.root}
+    header={<AtelierHeader back={{ href: "/design", label: "Studio entry" }} />}
+    progress={<StudioProgress architectural variant="workbench" current="shape" steps={originalStudioSteps} />}>
+    <StudioScene scene="entry">
+      <IdeationLayout><p role={children ? "alert" : "status"} className="text-sm font-semibold">{message}</p>{children}</IdeationLayout>
+    </StudioScene>
+  </StudioShell>;
 }

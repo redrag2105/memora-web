@@ -43,15 +43,17 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
       service: serviceByOption[id], selected: value === id && (id !== "none" || !textEngraving?.value),
       description: prices[id] ?? "Price unavailable",
       setupStatus: value === id && setupStatus ? setupStatus : id === "fingerprint" ? "In-store capture after the first deposit"
-        : id === "soundwave" ? "Prepare audio or record after the first deposit" : undefined,
+        : id === "soundwave" ? "Sample waveform · Record after the first deposit" : undefined,
       action: value === id && id !== "none" ? engraving : undefined,
     }));
   if (textEngraving) options.push({
-    service: "TEXT", selected: Boolean(textEngraving.value), description: "Text and font for atelier review · Quotation required",
+    service: "TEXT", selected: Boolean(textEngraving.value), description: "Save your text and font on this device. Online checkout for this preset does not yet support text engraving.",
     action: textEngraving.value ? { label: "Edit", run: editText } : undefined,
   });
   return <div className="space-y-3">
-    <EngravingSelection single={!textEngraving} actionsInCards={atelierCards} label="Engraving services" options={options}
+    <EngravingSelection single={!textEngraving} studioList={atelierCards} label="Engraving services" options={options}
+      studioNote={allowed.includes("fingerprint") && allowed.includes("soundwave")
+        ? "Choose Fingerprint or SoundWave for this catalog ring." : undefined}
       onSelect={(service, chosen, trigger) => {
         if (service === "TEXT") {
           if (chosen) editText(trigger);
@@ -79,7 +81,7 @@ export function PublishedMemoryPanel({ value, onChange, keepsake, service, headi
   value: boolean; onChange: (value: boolean) => void; keepsake?: StudioKeepsakeContext; service: "FINGERPRINT" | "SOUNDWAVE";
   headingId?: string; onDraftStatus?: (label?: string) => void;
 }) {
-  return <div className="pt-3"><DigitalMemoryBenefit headingId={headingId} selected={value} onChange={onChange}
+  return <div className="pt-3"><DigitalMemoryBenefit noExtraCost headingId={headingId} selected={value} onChange={onChange}
     after={keepsake && <StudioKeepsake selected={value} context={keepsake} services={[{ id: service, service }]} onDraftStatus={onDraftStatus} />}>
     <div className={benefitPreviewGrid}><StudioBenefitPreview kind="memory" /><StudioBenefitPreview kind="ar" /></div>
   </DigitalMemoryBenefit></div>;

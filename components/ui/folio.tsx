@@ -32,8 +32,11 @@ export function FolioSection({ title, children }: { title: string; children: Rea
   return <section className={styles.section}><h2>{title}</h2>{children}</section>;
 }
 
-export function FolioPaper({ children, compact, presentation }: { children: ReactNode; compact?: boolean; presentation?: "cart" }) {
-  return <div className={cn(styles.theme, styles.paper)} data-compact={compact ? "" : undefined} data-presentation={presentation}>{children}</div>;
+export function FolioPaper({ children, compact, presentation, studioReview }: {
+  children: ReactNode; compact?: boolean; presentation?: "cart"; studioReview?: boolean;
+}) {
+  return <div className={cn(styles.theme, styles.paper)} data-compact={compact ? "" : undefined} data-presentation={presentation}
+    data-studio-review-bill={studioReview || undefined}>{children}</div>;
 }
 
 export function FolioBillHeader({ title, count, reference, presentation, bagCount, action }: {

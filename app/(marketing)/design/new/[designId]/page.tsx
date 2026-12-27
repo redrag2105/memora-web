@@ -4,11 +4,14 @@ import { OriginalDesignWorkspace } from "@/components/shop/designer/original-des
 import { originalDesignId } from "@/lib/catalog/original-design-draft";
 import { studioGenerationMode } from "@/server/studio-generation/config";
 
-export default async function OriginalDesignPage({ params }: { params: Promise<{ designId: string }> }) {
+export default async function OriginalDesignPage({ params, searchParams }: {
+  params: Promise<{ designId: string }>; searchParams: Promise<{ entry?: string | string[] }>;
+}) {
   const id = originalDesignId.safeParse((await params).designId).data;
   if (!id) notFound();
   const canonical = id.toLowerCase();
-  return <CustomDesignAccess destination={`/design/new/${canonical}`} original>
-    <OriginalDesignWorkspace key={canonical} id={canonical} generationMode={studioGenerationMode()} />
+  const fromDesigns = (await searchParams).entry === "designs";
+  return <CustomDesignAccess destination={`/design/new/${canonical}${fromDesigns ? "?entry=designs" : ""}`} original>
+    <OriginalDesignWorkspace key={canonical} id={canonical} generationMode={studioGenerationMode()} fromDesigns={fromDesigns} />
   </CustomDesignAccess>;
 }

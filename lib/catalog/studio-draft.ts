@@ -6,6 +6,8 @@ import { studioChapterSchema, type StudioRing } from "./studio-retail.ts";
 import { studioSizeInputPattern, studioSizeNumber } from "./studio-size.ts";
 import { atelierBriefSchema } from "./atelier-brief.ts";
 import { atelierCreativeSchema, hasCreativeWork } from "./atelier-creative-state.ts";
+import { presetHandoffId, savedPresetDesignId } from "./preset-studio-handoff.ts";
+import { surfaceEngravingSchema } from "../design-geometry/surface-placements.ts";
 
 export const studioDraftLifetime = 7 * 24 * 60 * 60 * 1000;
 export const studioDraftStep = z.enum(["shape", "material", "gemstone", "size", "package", "ready"]);
@@ -23,6 +25,10 @@ const configuration = z.strictObject({
   includeMemory: z.boolean(),
   includeCare: z.boolean(),
   styles: z.strictObject({ fingerprint: styleCode.optional(), soundwave: styleCode.optional() }),
+  signaturePreferences: z.strictObject({
+    fingerprint: surfaceEngravingSchema.shape.fingerprintPreference,
+    soundwave: z.literal("after-deposit").optional(),
+  }).optional(),
   textEngraving: z.strictObject({ text: z.string().trim().min(1).max(160), font: z.enum(["serif", "sans"]) }).optional(),
   review: z.strictObject({ version: z.literal(1), stonesUnverified: z.literal(true).optional(), sizeUnverified: z.literal(true).optional(),
     certificates: z.array(z.int().min(0).max(99_999_999)).max(gemstoneLimit).refine((slots) => new Set(slots).size === slots.length) }).optional(),
@@ -32,10 +38,12 @@ const draftRing = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("design"), id: ringId, ...template, configuration, keepsakeDesignId: z.uuid().optional(),
     step: studioDraftStep, checkCart: z.boolean().optional() }),
   z.strictObject({ kind: z.literal("cart"), id: ringId, templateId: exactId.optional(), keepsakeDesignId: z.uuid().optional(),
-    templateCode: storefrontTemplateCodeSchema.optional(), chapter: studioChapterSchema.optional(), draftId: exactId }),
+    templateCode: storefrontTemplateCodeSchema.optional(), chapter: studioChapterSchema.optional(), draftId: exactId,
+    configuration: configuration.optional() }).refine((ring) => !ring.configuration || Boolean(ring.templateId && ring.templateCode)),
 ]);
 export const studioWorkspace = z.strictObject({
   templateId: exactId,
+  title: z.string().trim().min(1).max(160).optional(),
   mode: z.enum(["configure", "customize"]).optional(),
   creativeBrief: atelierBriefSchema.optional(),
   creativeByRing: z.record(ringId, atelierCreativeSchema).optional(),
@@ -49,14 +57,15 @@ export const studioWorkspace = z.strictObject({
   Object.keys(creativeByRing ?? {}).every((key) => rings.some(({ id }) => id === key)) &&
   (!editing || (rings.length === 1 && rings[0].kind === "design" && rings[0].templateId === templateId)));
 const recordSchema = z.strictObject({
-  version: z.literal(1), owner: ownerKey, updatedAt: z.int().positive(), workspace: studioWorkspace,
+  version: z.literal(1), owner: ownerKey, updatedAt: z.int().positive(),
+  createdAt: z.int().positive().optional(), savedAt: z.int().positive().optional(), workspace: studioWorkspace,
 });
 
 export type StudioConfigurationSnapshot = z.infer<typeof configuration>;
 export type StudioDraftRing = z.infer<typeof draftRing>;
 export type StudioDraftWorkspace = z.infer<typeof studioWorkspace>;
 export type StudioDraftRecord = z.infer<typeof recordSchema>;
-export type StudioDraftScope = { owner: string; templateId: string; draftId?: string; handoff?: string };
+export type StudioDraftScope = { owner: string; templateId: string; draftId?: string; handoff?: string; savedId?: string };
 type RestoredCertifiedStone = { kind: "certified"; id: string; optionId: string; slotNumber: number;
   priceVersionId: string; price?: undefined; certificate?: undefined; provider?: undefined };
 export type StudioDesignStone = DesignStone | RestoredCertifiedStone;
@@ -64,7 +73,35 @@ type StorageAccess = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export function studioDraftKey(scope: StudioDraftScope) {
   return `memora:studio-draft:${scope.owner}:${scope.templateId}${scope.draftId ? `:${scope.draftId}` :
-    scope.handoff ? `:preset:${scope.handoff}` : ""}`;
+    scope.savedId ? `:saved:${scope.savedId}` : scope.handoff ? `:preset:${scope.handoff}` : ""}`;
+}
+
+export function savedPresetScope(owner: string, templateId: string, design: string): StudioDraftScope {
+  return { owner, templateId, ...(presetHandoffId.test(design) ? { handoff: design }
+    : design !== "default" ? { savedId: design } : {}) };
+}
+
+export function listSavedPresetDesigns(storage: Storage, owner: string, now = Date.now()) {
+  const prefix = `memora:studio-draft:${owner}:`;
+  return Array.from({ length: storage.length }, (_, index) => storage.key(index)).flatMap((key) => {
+    if (!key?.startsWith(prefix)) return [];
+    const [templateId, kind, value] = key.slice(prefix.length).split(":");
+    if (!exactId.safeParse(templateId).success) return [];
+    const design = kind === "preset" || kind === "saved" ? savedPresetDesignId(value)
+      : kind === undefined ? "default" : undefined;
+    if (!design) return [];
+    const scope = savedPresetScope(owner, templateId, design);
+    if (studioDraftKey(scope) !== key) return [];
+    const result = readStudioDraft(storage, scope, now);
+    return "record" in result && result.record ? [{ design, scope, record: result.record }] : [];
+  });
+}
+
+export function deleteSavedPresetDesign(storage: Storage, scope: StudioDraftScope, updatedAt: number, now = Date.now()) {
+  const current = readStudioDraft(storage, scope, now);
+  if (!("record" in current) || current.record?.updatedAt !== updatedAt) return false;
+  storage.removeItem(studioDraftKey(scope));
+  return true;
 }
 
 const latestPresetKey = ({ owner, templateId }: StudioDraftScope) => `memora:studio-draft-current:${owner}:${templateId}`;
@@ -72,12 +109,12 @@ const latestPresetKey = ({ owner, templateId }: StudioDraftScope) => `memora:stu
 export function readPreviousStudioDraft(storage: StorageAccess, scope: StudioDraftScope, now = Date.now()) {
   if (!scope.handoff || scope.draftId) return;
   const latest = storage.getItem(latestPresetKey(scope));
-  if (latest && latest !== scope.handoff && /^[a-f\d]{64}$/.test(latest)) {
+  if (latest && latest !== scope.handoff && presetHandoffId.test(latest)) {
     const previous = readStudioDraft(storage, { ...scope, handoff: latest }, now);
-    if ("record" in previous) return previous.record;
+    if ("record" in previous && previous.record) return { record: previous.record, design: latest };
   }
   const legacy = readStudioDraft(storage, { ...scope, handoff: undefined }, now);
-  if ("record" in legacy) return legacy.record;
+  if ("record" in legacy && legacy.record) return { record: legacy.record, design: "default" };
 }
 
 export function readStudioDraft(storage: StorageAccess, scope: StudioDraftScope, now = Date.now()) {
@@ -90,21 +127,27 @@ export function readStudioDraft(storage: StorageAccess, scope: StudioDraftScope,
     const record = recordSchema.safeParse(data).data;
     if (record && record.owner === scope.owner && record.workspace.templateId === scope.templateId &&
         record.workspace.editing?.draftId === scope.draftId && record.updatedAt <= now &&
-        now - record.updatedAt < studioDraftLifetime) return { state: "ready" as const, record };
+        (record.savedAt !== undefined || now - record.updatedAt < studioDraftLifetime)) return { state: "ready" as const, record };
     return { state: "ready" as const };
   } catch {
     return { state: "unavailable" as const };
   }
 }
 
-export function writeStudioDraft(storage: StorageAccess, scope: StudioDraftScope, workspace: StudioDraftWorkspace | undefined, now = Date.now(), keepSavedRings = false) {
+export function writeStudioDraft(storage: StorageAccess, scope: StudioDraftScope, workspace: StudioDraftWorkspace | undefined,
+  now = Date.now(), keepSavedRings = false, explicitlySaved = false) {
   try {
     const key = studioDraftKey(scope);
-    if (!workspace || (!keepSavedRings && workspace.rings.every(({ kind, keepsakeDesignId }) => kind === "cart" && !keepsakeDesignId) &&
+    const current = readStudioDraft(storage, scope, now);
+    if (current.state === "unavailable") return false;
+    const previous = current.record;
+    const savedAt = explicitlySaved ? now : previous?.savedAt;
+    if (!workspace || (!keepSavedRings && !savedAt && workspace.rings.every(({ kind, keepsakeDesignId }) => kind === "cart" && !keepsakeDesignId) &&
         !workspace.creativeBrief && !Object.values(workspace.creativeByRing ?? {}).some(hasCreativeWork))) {
       storage.removeItem(key);
     } else {
-      const record = recordSchema.parse({ version: 1, owner: scope.owner, workspace, updatedAt: now });
+      const record = recordSchema.parse({ version: 1, owner: scope.owner, workspace, updatedAt: now,
+        createdAt: previous?.createdAt ?? previous?.updatedAt ?? now, savedAt });
       if (record.workspace.templateId !== scope.templateId || record.workspace.editing?.draftId !== scope.draftId) return false;
       storage.setItem(key, JSON.stringify(record));
       if (scope.handoff && !scope.draftId) {
@@ -163,13 +206,15 @@ export function studioConfigurationKey(snapshot: StudioConfigurationSnapshot, co
   const memory = commerce && choices.package === "NONE" ? false : choices.includeMemory;
   const number = studioSizeNumber(size);
   return JSON.stringify([choices.variantId, commerce && Number.isFinite(number) ? number : size, choices.package, memory,
-    choices.includeCare, normalized, commerce ? undefined : [styles.fingerprint, styles.soundwave, choices.review, choices.textEngraving]]);
+    choices.includeCare, normalized, commerce ? undefined : [styles.fingerprint, styles.soundwave, choices.review, choices.textEngraving,
+      Boolean(choices.signaturePreferences?.fingerprint), choices.signaturePreferences?.fingerprint?.hand,
+      choices.signaturePreferences?.fingerprint?.finger, choices.signaturePreferences?.soundwave]]);
 }
 
 export function studioWorkspaceKey(workspace: StudioDraftWorkspace) {
-  return JSON.stringify([workspace.editing ?? null, workspace.confirmedHandoff ?? null, workspace.creativeByRing ?? workspace.creativeBrief ?? null,
+  return JSON.stringify([workspace.title ?? null, workspace.editing ?? null, workspace.confirmedHandoff ?? null, workspace.creativeByRing ?? workspace.creativeBrief ?? null,
     workspace.active, workspace.mode, workspace.rings.map((ring) => ring.kind === "cart"
-      ? [ring.id, ring.draftId, ring.keepsakeDesignId] :
+      ? [ring.id, ring.draftId, ring.keepsakeDesignId, ring.configuration && studioConfigurationKey(ring.configuration)] :
         [ring.id, ring.templateId, ring.step, ring.keepsakeDesignId, Boolean(ring.checkCart), studioConfigurationKey(ring.configuration)])]);
 }
 

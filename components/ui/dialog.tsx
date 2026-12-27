@@ -10,6 +10,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Cancel01Icon } from "@hugeicons/core-free-icons"
 import folio from "./folio.module.css"
 import interaction from "./atelier-interaction.module.css"
+import studio from "@/components/shop/designer/studio/studio-architecture.module.css"
+import { StudioTheme } from "@/lib/ui/studio-theme"
 
 function Dialog({
   ...props
@@ -71,6 +73,7 @@ function DialogContent({
   const customer = appearance === "customer"
   const luminous = appearance === "luminous"
   const isFolio = appearance === "folio" || appearance === "private-salon"
+  const studioTheme = React.useContext(StudioTheme)
   return (
     <DialogPortal>
       {isFolio ? <DialogPrimitive.Overlay data-slot="dialog-overlay" className={cn(folio.theme, folio.overlay, atelierMotion && interaction.overlay, overlayClassName)} />
@@ -78,6 +81,7 @@ function DialogContent({
           atelierMotion && interaction.overlay, overlayClassName)} />}
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        data-studio-theme={isFolio ? studioTheme ?? undefined : undefined}
         data-lenis-prevent={customer || luminous || isFolio ? "" : undefined}
         data-folio-document={isFolio && folioDocument ? "" : undefined}
         data-salon-size={isFolio ? salonSize ?? (folioDocument ? "document" : layout) : undefined}
@@ -86,6 +90,7 @@ function DialogContent({
           customer && cn(customerUi.dialog, "duration-150 motion-reduce:animate-none"),
           luminous && cn(luminousDialog.surface, luminousDialog[layout]),
           atelierMotion && interaction.surface,
+          isFolio && studioTheme && studio.theme,
           className
         )}
         {...props}

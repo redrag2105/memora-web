@@ -73,7 +73,7 @@ export function useSoundwaveRecorder(onFile: (audio: Blob) => void) {
       const chunks: Blob[] = [];
       let failed = false;
       const finish = () => {
-        window.clearInterval(active.current?.timer);
+        window.clearInterval(timer);
         stream?.getTracks().forEach((track) => track.stop());
         if (attempt === generation.current) { active.current = null; setStatus("idle"); }
       };
@@ -91,13 +91,14 @@ export function useSoundwaveRecorder(onFile: (audio: Blob) => void) {
         else setError("The recording is empty. Record at least three seconds or upload an audio file.");
       };
       recorder.start(250);
-      active.current = { recorder, stream, elapsed: 0, started: performance.now(), timer: window.setInterval(() => {
+      const timer = window.setInterval(() => {
         const capture = active.current;
         if (capture?.started === undefined) return;
         const elapsedMs = capture.elapsed + performance.now() - capture.started;
         setElapsed(Math.min(elapsedMs, 30_000));
         if (elapsedMs >= 30_000) stop();
-      }, 100) };
+      }, 100);
+      active.current = { recorder, stream, elapsed: 0, started: performance.now(), timer };
       setStatus("recording");
     } catch (cause) {
       stream?.getTracks().forEach((track) => track.stop());

@@ -32,12 +32,15 @@ export function AccountPageShell({ children, detail = false, loading, className 
   );
 }
 
-export function AccountListHeader({ title, parent }: { title: string; parent?: { title: string; href: string } }) {
+export function AccountListHeader({ title, description, action, parent }: {
+  title: string; description?: string; action?: ReactNode; parent?: { title: string; href: string };
+}) {
   return (
     <>
       <AccountBreadcrumb current={title} parent={parent} />
       <header className={accountListHeader}>
-        <CustomerPageHeading className={accountListTitle}>{title}</CustomerPageHeading>
+        <CustomerPageHeading className={accountListTitle} description={description}>{title}</CustomerPageHeading>
+        {action}
       </header>
     </>
   );

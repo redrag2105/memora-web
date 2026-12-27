@@ -23,6 +23,7 @@ const messageSchema = z.strictObject({ id: z.uuid(), text: z.string().trim().max
   attachments: attachments.optional(), inspiration: inspiration.optional(), presetTemplateId: z.uuid().optional(),
   presetReferences: z.array(z.url()).max(3).optional(),
   presetRevision: z.string().min(1).max(4096).optional(),
+  presetChange: z.strictObject({ scope: z.enum(["material", "gemstone", "size", "package"]), variantId: z.uuid().optional() }).optional(),
 }).refine((message) => Boolean(message.text || message.attachments?.length || message.inspiration?.length));
 const requestSchema = z.strictObject({ messageId: z.uuid(), source: z.literal("CUSTOMER_BRIEF") });
 export const atelierCreativeSchema = z.strictObject({
@@ -102,7 +103,15 @@ export function creativeRequests(state: AtelierCreativeState) {
   };
 }
 
-export function recordAtelierMessage(state: AtelierCreativeState, id: string, preset?: { id: string; photos: readonly string[]; revision?: string }): AtelierCreativeState {
+export function presetDesignRequests(state: AtelierCreativeState) {
+  const eligible = ({ topic, presetChange }: AtelierMessage) => Boolean(presetChange) || (topic !== "material" && topic !== "size");
+  const { applied, pending } = creativeRequests(state);
+  return { applied: applied.filter(eligible), pending: pending.filter((message) => eligible(message) && !state.retainedPreset?.includes(message.id)) };
+}
+
+export function recordAtelierMessage(state: AtelierCreativeState, id: string, preset?: {
+  id: string; photos: readonly string[]; revision?: string; change?: AtelierMessage["presetChange"];
+}): AtelierCreativeState {
   const text = state.draft.trim() || (state.topic === "size" && state.size ? `Requested size: ${state.size}` : "");
   if ((!text && !state.attachments.length && !state.inspiration?.length) || state.messages.length >= atelierMessageLimit ||
       state.messages.some((message) => message.id === id)) return state;
@@ -112,7 +121,7 @@ export function recordAtelierMessage(state: AtelierCreativeState, id: string, pr
     proposals: text ? [...proposals, { messageId: id, source: "CUSTOMER_BRIEF" }] : proposals,
     messages: [...state.messages, { id, text, topic: state.topic, presetTemplateId: preset?.id,
       presetReferences: preset?.photos.length ? preset.photos.slice(0, 3) : undefined,
-      presetRevision: preset?.revision,
+      presetRevision: preset?.revision, presetChange: preset?.change,
       attachments: state.attachments.length ? [...state.attachments] : undefined,
       inspiration: state.inspiration?.length ? [...state.inspiration] : undefined,
       size: state.topic === "size" ? state.size : undefined, placement: state.topic === "engraving" ? state.placement : undefined }] };
@@ -120,7 +129,26 @@ export function recordAtelierMessage(state: AtelierCreativeState, id: string, pr
 
 export function setAtelierRequestApplied(state: AtelierCreativeState, id: string, apply: boolean): AtelierCreativeState {
   if (!(state.proposals ? state.proposals.some(({ messageId }) => messageId === id) : state.messages.some((message) => message.id === id))) return state;
-  return { ...state, confirmedRevision: undefined, applied: apply ? [...new Set([...state.applied, id])] : state.applied.filter((request) => request !== id) };
+  return { ...state, confirmedRevision: undefined,
+    applied: apply ? [...new Set([...state.applied, id])] : state.applied.filter((request) => request !== id),
+    retainedPreset: apply ? state.retainedPreset?.filter((request) => request !== id) : state.retainedPreset };
+}
+
+export function revisePresetRequest(state: AtelierCreativeState, id: string, text: string): AtelierCreativeState {
+  const note = presetDesignRequests(state).applied.find((message) => message.id === id);
+  const wording = text.trim();
+  if (!note || !wording || wording.length > 1200 || wording === note.text) return state;
+  return { ...state, confirmedRevision: undefined,
+    messages: state.messages.map((message) => message.id === id
+      ? { ...message, text: wording, ...(message.topic === "size" && { size: undefined }),
+        ...(message.topic === "engraving" && { placement: undefined }) } : message) };
+}
+
+export function retainPresetRequests(state: AtelierCreativeState, ids: readonly string[]): AtelierCreativeState {
+  const removed = state.applied.filter((id) => ids.includes(id));
+  if (!removed.length) return state;
+  return { ...state, confirmedRevision: undefined, applied: state.applied.filter((id) => !removed.includes(id)),
+    retainedPreset: [...new Set([...state.retainedPreset ?? [], ...removed])] };
 }
 
 export function restoreCreativeByRing(workspace: {

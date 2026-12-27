@@ -18,6 +18,12 @@ export const presetStudioPath = /^\/design\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f
 const presetProductPath = /^\/collection\/(aurelia|rose-memory|nocturne)\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i;
 export const presetStudioUrlLimit = 5600;
 export const presetStudioSignInLimit = 512;
+export const presetHandoffId = /^[a-f0-9]{64}$/;
+
+export function savedPresetDesignId(value: unknown) {
+  if (typeof value !== "string") return;
+  return value === "default" || presetHandoffId.test(value) ? value : publicRingTemplateIdSchema.safeParse(value).data?.toLowerCase();
+}
 
 export type PresetStudioHandoff = {
   templateId: string;
@@ -148,7 +154,7 @@ export function presetStudioReference(input: Query) {
     fields.every((key) => values(input, key).length === 0) ? publicRingTemplateIdSchema.safeParse(refs[0]).data : undefined;
 }
 
-export function safePresetStudioDestination(input: string, options: { reference?: boolean; resume?: boolean } = {}) {
+export function safePresetStudioDestination(input: string, options: { reference?: boolean; resume?: boolean; saved?: boolean } = {}) {
   if (input.length > presetStudioUrlLimit || /[^!-~]|[\\#]/.test(input)) return;
   const split = input.indexOf("?");
   const path = split === -1 ? input : input.slice(0, split);
@@ -164,7 +170,20 @@ export function safePresetStudioDestination(input: string, options: { reference?
   }
   const handoff = readPresetStudioHandoff(templateId, params);
   if (!handoff || handoff.invalid.length) return;
-  const canonical = presetStudioHref(handoff.source);
+  let canonical = presetStudioHref(handoff.source);
+  if (options.saved && params.has("design")) {
+    const designs = params.getAll("design");
+    const design = designs.length === 1 && savedPresetDesignId(designs[0]);
+    if (!design) return;
+    canonical += `&design=${design}`;
+    if (params.has("fresh")) {
+      const fresh = params.getAll("fresh");
+      if (fresh.length !== 1 || fresh[0] !== "1" || !publicRingTemplateIdSchema.safeParse(design).success) return;
+      canonical += "&fresh=1";
+    }
+  } else if (options.saved && params.has("fresh")) {
+    return;
+  }
   return options.resume && params.get("resume") === "cart-edit" ? `${canonical}&resume=cart-edit` : canonical;
 }
 

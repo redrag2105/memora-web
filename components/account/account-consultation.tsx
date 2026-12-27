@@ -34,7 +34,7 @@ type DisplayMessage = { id: string; user: boolean; text: string; clarification: 
 const button = buttonVariants({ variant: "customer-secondary", size: "customer-sm", className: "w-fit min-h-11 sm:min-h-9" });
 const refreshAction = buttonVariants({ variant: "customer-icon", size: "customer-icon" });
 const panel = "min-w-0 rounded-2xl border border-ring-accent/20 bg-white/60 p-4";
-const starters = [
+const starters: readonly (readonly [string, string])[] = [
   ["Find a ring", "Can you recommend a ring for me?"],
   ["Compare personalization", "What’s the difference between Fingerprint and SoundWave?"],
   ["Explore materials", "Which ring materials can I choose from?"],

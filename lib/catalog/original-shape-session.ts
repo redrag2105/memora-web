@@ -3,8 +3,8 @@ import { customPlacementSchema, placementLimit } from "../design-geometry/custom
 import { geometryFixtures } from "../design-geometry/fixture-models.ts";
 import { matchesSurfacePlacements, surfaceChoicesSchema, surfaceEngravingList, type SurfaceChoices } from "../design-geometry/surface-placements.ts";
 import { signatureBindingSchema, supportsDigitalSignature } from "./mf01-configuration.ts";
-import { publicCatalogMaterialCodeSchema } from "./public-catalog.ts";
-import { artisanFinish, artisanMaterial, artisanMaterialLook } from "./artisan-options.ts";
+import { publicCatalogMaterialCodeSchema, publicCatalogMaterialNames } from "./public-catalog.ts";
+import { artisanCapabilities, artisanFinish, artisanMaterial, artisanMaterialLook } from "./artisan-options.ts";
 import { memoraSizeOptions } from "./memora-size-measurements.ts";
 import { isShapePrompt } from "./shape-guide.ts";
 
@@ -115,6 +115,12 @@ const visualCatalogMetal = {
 export function originalMaterialAppearance(config: ShapeConfiguration) {
   return config.catalogMaterial ? visualCatalogMetal[config.catalogMaterial.materialCode] :
     artisanMaterialLook(config.materialSample)?.[0] ?? config.metal;
+}
+
+export function originalMaterialLabel(config: ShapeConfiguration) {
+  if (config.catalogMaterial) return publicCatalogMaterialNames[config.catalogMaterial.materialCode];
+  if (config.materialSample) return artisanCapabilities.materials.find(({ id }) => id === config.materialSample)?.name;
+  return config.metal && { white: "White gold", yellow: "Yellow gold", rose: "Rose gold" }[config.metal];
 }
 
 export function activeOriginalEngravingPlacements(config: ShapeConfiguration) {

@@ -27,7 +27,7 @@ const originalDraft = z.strictObject({
 });
 const originalRecord = z.strictObject({
   version: z.literal(1), origin: z.literal("CREATE_FROM_SCRATCH"), id: originalDesignId,
-  owner: ownerId, updatedAt: z.int().positive(), draft: originalDraft,
+  owner: ownerId, updatedAt: z.int().positive(), createdAt: z.int().positive().optional(), savedAt: z.int().positive().optional(), draft: originalDraft,
 }).refine(({ id, owner, draft }) => (!draft.previews || draft.previews.revisions.every(({ designId }) => designId === id)) &&
   (!draft.refinement || draft.refinement.parentId === draft.previews?.selectedId) &&
   (!draft.shapeSession || draft.shapeSession.attempts.every(({ designId }) => designId === id) &&
@@ -45,6 +45,7 @@ export function originalDraftSnapshotKey(draft?: OriginalDesignDraft) {
 }
 type OriginalDesignRecord = z.infer<typeof originalRecord>;
 const prefix = (owner: string) => `memora:studio-draft:${owner}:original:`;
+export const originalDesignStorageKey = (owner: string, id: string) => prefix(owner) + id;
 
 export function hasOriginalDesignWork(draft: OriginalDesignDraft) {
   const { brief, creative, exploratory, previews, refinement, shapeSession, ...preferences } = draft;
@@ -63,20 +64,26 @@ export function originalDesignWorkKey(draft: OriginalDesignDraft) {
 }
 
 export function readOriginalDesign(storage: Storage, owner: string, id: string, now = Date.now()) {
-  const key = prefix(owner) + id;
+  const key = originalDesignStorageKey(owner, id);
   const raw = storage.getItem(key);
   if (!raw) return;
   let data: unknown;
   try { data = JSON.parse(raw); } catch { return; }
   const result = originalRecord.safeParse(data).data;
-  if (result?.owner !== owner || result.id !== id || result.updatedAt > now || now - result.updatedAt >= studioDraftLifetime) return;
-  return { ...result, draft: recoverPrivateContent(result.draft) };
+  if (result?.owner !== owner || result.id !== id || result.updatedAt > now) return;
+  // Earlier versions recorded a deliberate Save Brief only in the shape session.
+  const savedAt = result.savedAt ?? (result.draft.shapeSession?.localBriefSaved ? result.updatedAt : undefined);
+  if (savedAt === undefined && now - result.updatedAt >= studioDraftLifetime) return;
+  return { ...result, savedAt, draft: recoverPrivateContent(result.draft) };
 }
 
-export function saveOriginalDesign(storage: Storage, owner: string, id: string, draft: OriginalDesignDraft, now = Date.now()) {
-  const record = originalRecord.parse({ version: 1, origin: "CREATE_FROM_SCRATCH", id, owner, updatedAt: now, draft: recoverPrivateContent(draft) });
-  const key = prefix(owner) + id;
-  if (hasOriginalDesignWork(draft)) storage.setItem(key, JSON.stringify(record));
+export function saveOriginalDesign(storage: Storage, owner: string, id: string, draft: OriginalDesignDraft, now = Date.now(), explicitlySaved = false) {
+  const previous = readOriginalDesign(storage, owner, id, now);
+  const record = originalRecord.parse({ version: 1, origin: "CREATE_FROM_SCRATCH", id, owner, updatedAt: now,
+    createdAt: previous?.createdAt ?? previous?.updatedAt ?? now, savedAt: explicitlySaved ? now : previous?.savedAt,
+    draft: recoverPrivateContent(draft) });
+  const key = originalDesignStorageKey(owner, id);
+  if (record.savedAt || hasOriginalDesignWork(draft)) storage.setItem(key, JSON.stringify(record));
   else storage.removeItem(key);
 }
 
@@ -87,7 +94,20 @@ export function listOriginalDesigns(storage: Storage, owner: string) {
     const key = storage.key(index);
     if (!key?.startsWith(ownerPrefix)) continue;
     const record = readOriginalDesign(storage, owner, key.slice(ownerPrefix.length));
-    if (record && hasOriginalDesignWork(record.draft)) result.push(record);
+    if (record && (record.savedAt || hasOriginalDesignWork(record.draft))) result.push(record);
   }
   return result.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function deleteOriginalDesign(storage: Storage, owner: string, id: string, updatedAt: number) {
+  if (readOriginalDesign(storage, owner, id)?.updatedAt !== updatedAt) return false;
+  storage.removeItem(prefix(owner) + id);
+  return true;
+}
+
+export function originalDesignDisplayTitle(draft: OriginalDesignDraft) {
+  if (draft.title.trim()) return draft.title.trim();
+  const note = draft.creative?.draft.trim() || draft.creative?.messages.find(({ text }) => text.trim())?.text || draft.brief.prompt;
+  const excerpt = Array.from(note.trim().replace(/\s+/g, " "));
+  return excerpt.length > 64 ? `${excerpt.slice(0, 64).join("").trimEnd()}…` : excerpt.join("") || untitledOriginalDesign;
 }

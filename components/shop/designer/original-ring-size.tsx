@@ -1,18 +1,20 @@
 "use client";
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { ArrowRight, Minus, Plus } from "lucide-react";
 import { OperationalDialog } from "@/components/ui/folio-dialogs";
+import { StorefrontLink } from "@/components/ui/storefront-link";
+import { storefrontLinks } from "@/lib/ui/storefront-links";
 import { memoraSizeMeasurements, memoraSizeOptions } from "@/lib/catalog/memora-size-measurements";
 import { studioSizeNumber } from "@/lib/catalog/studio-size";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
-import type { ConfigurationCommit, PendingSurfaceEdit } from "./private-shape-workbench";
+import type { ConfigurationCommit, PendingSurfaceEdit } from "./editorial/studio-pending-edit";
 import styles from "./ivory-creation.module.css";
 
 const referenceIndex = memoraSizeOptions.indexOf("13");
 
 export function OriginalRingSize({ id, value, preference, onChoose, onContinue, onPendingEdit, sizes = memoraSizeOptions,
-  validateSize, required = false, issue }: {
+  validateSize, issue }: {
   id: string;
   value: string;
   preference?: string;
@@ -21,7 +23,6 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
   onPendingEdit: (edit?: PendingSurfaceEdit) => void;
   sizes?: readonly string[];
   validateSize?: (value: string) => boolean;
-  required?: boolean;
   issue?: string;
 }) {
   const rail = useRef<HTMLDivElement>(null);
@@ -31,10 +32,16 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
   const [invalid, setInvalid] = useState(false);
   const [rejected, setRejected] = useState(false);
   const selected = sizes.indexOf(value);
-  const centered = selected < 0 ? Math.min(sizes.length - 1, referenceIndex) : selected;
   const proposed = draft?.trim() ? String(studioSizeNumber(draft)) : "";
-  const valid = !proposed ? !required : validateSize?.(proposed) ?? sizes.includes(proposed);
-  const measurements = memoraSizeMeasurements[Number(value)];
+  const valid = Boolean(proposed && (validateSize?.(proposed) ?? sizes.includes(proposed)));
+  const displayedSize = valid ? proposed : value;
+  const displayedIndex = sizes.indexOf(displayedSize);
+  const centered = displayedIndex < 0 ? Math.min(sizes.length - 1, referenceIndex) : displayedIndex;
+  const measurements = memoraSizeMeasurements[Number(displayedSize)];
+  const minimum = Number(sizes[0]);
+  const maximum = Number(sizes.at(-1));
+  const fraction = displayedSize && maximum > minimum ? (Number(displayedSize) - minimum) / (maximum - minimum) : .5;
+  const radius = 43 + 22 * Math.max(0, Math.min(1, fraction));
   const preferredSize = String(studioSizeNumber(preference?.match(/\d+(?:[.,]\d+)?/)?.[0] ?? ""));
 
   useLayoutEffect(() => {
@@ -73,7 +80,11 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
   }
 
   function applyInput(showError = true) {
-    if (draft === undefined) return true;
+    if (draft === undefined) {
+      const selectedSizeValid = Boolean(value && (validateSize?.(value) ?? sizes.includes(value)));
+      if (!selectedSizeValid && showError) setInvalid(true);
+      return selectedSizeValid;
+    }
     if (!valid) {
       if (showError) setInvalid(true);
       return false;
@@ -83,7 +94,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
 
   useLayoutEffect(() => {
     if (draft === undefined || valid && proposed === value) onPendingEdit();
-    else onPendingEdit({ apply: valid ? () => choose(proposed) : undefined,
+    else onPendingEdit({ kind: "size", apply: valid ? () => choose(proposed) : undefined, reason: "Enter a supported ring size before continuing.",
       discard: () => { setDraft(undefined); setInvalid(false); setRejected(false); } });
   });
   useLayoutEffect(() => () => onPendingEdit(), [onPendingEdit]);
@@ -92,15 +103,22 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
   const stepIndex = typedIndex >= 0 ? typedIndex : selected;
   const previous = stepIndex < 0 ? centered : stepIndex - 1;
   const next = stepIndex < 0 ? centered : stepIndex + 1;
-  return <form id={id} tabIndex={required ? -1 : undefined} className={styles.fitForm} onSubmit={(event) => {
+  return <form id={id} tabIndex={-1} className={styles.fitForm} onSubmit={(event) => {
     event.preventDefault();
     if (applyInput()) onContinue();
     else field.current?.focus();
   }}>
     <div className={styles.fitEntry}>
-      <label htmlFor={`${id}-value`}>Ring size</label>
-      <input ref={field} id={`${id}-value`} className={styles.sizeReadout} type="text" inputMode="decimal"
+      <dl className={styles.fitMeasurement} aria-live="polite"><dt>Inner circumference</dt><dd>{measurements ? `${measurements[0]} mm` : "—"}</dd></dl>
+      <div className={styles.fitDial}>
+      <svg viewBox="0 0 144 144" aria-hidden="true">
+        <circle className={styles.fitRing} cx="72" cy="72" r={radius} />
+        <circle className={styles.fitRingEdge} cx="72" cy="72" r={radius - 4} />
+      </svg>
+      <label htmlFor={`${id}-value`} className="sr-only">Ring size</label>
+      <input ref={field} id={`${id}-value`} data-studio-size-readout="" className={styles.sizeReadout} type="text" inputMode="decimal"
         autoComplete="off" maxLength={12} placeholder="—" value={draft ?? value}
+        aria-required="true"
         aria-invalid={invalid || undefined} aria-describedby={invalid || rejected ? errorId : undefined}
         onChange={(event) => { setDraft(event.target.value); setInvalid(false); setRejected(false); }}
         onKeyDown={(event) => {
@@ -110,12 +128,14 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
           }
           if (event.key === "Escape") { setDraft(undefined); setInvalid(false); setRejected(false); }
         }} />
+      </div>
+      <dl className={styles.fitMeasurement} aria-live="polite"><dt>Inner diameter</dt><dd>{measurements ? `${measurements[1]} mm` : "—"}</dd></dl>
     </div>
     {(invalid || rejected) && <p id={errorId} className={styles.sizeIssue} role="alert">
-      {rejected ? "This size could not be saved. Your saved size is unchanged." : "Enter a size shown on the MEMORA ruler."}
+      {rejected ? "This size could not be saved. Your saved size is unchanged." : "Choose or enter a supported ring size to continue."}
     </p>}
     {!invalid && !rejected && draft !== undefined && proposed !== value && <p className={styles.note}>
-      Typed size is unsaved. Press Enter or Continue to confirm it.
+      Press Enter or Continue to confirm this size.
     </p>}
 
     <div className={styles.fitWheel}>
@@ -141,15 +161,14 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
         onClick={() => choose(sizes[next])}><Plus size={17} aria-hidden /></button>
     </div>
 
-    {measurements && <dl className={styles.fitMeasurements} aria-live="polite">
-      <div><dt>Inner circumference</dt><dd>{measurements[0]} mm</dd></div>
-      <div><dt>Inner diameter</dt><dd>{measurements[1]} mm</dd></div>
-    </dl>}
     <div className={styles.fitLinks}>
       <OperationalDialog atelierMotion size="selection" title="MEMORA size guide"
         description="Measure the inside diameter of a ring that fits. Use the closest size as a starting point for assessment."
-        trigger={<button type="button" className={styles.quietLink}>Size guide</button>}>
-          <div className={styles.sizeGuideTable} data-lenis-prevent tabIndex={0}>
+        trigger={<button type="button" className={styles.quietLink}>Size guide</button>}
+        actions={<StorefrontLink href={storefrontLinks.sizing.href} target="_blank" rel="noopener noreferrer" className={styles.sizeGuideLink}>
+          View the full instructions <ArrowRight size={16} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
+        </StorefrontLink>}>
+          <div className={styles.sizeGuideTable} role="region" aria-label="Ring size chart" data-lenis-prevent tabIndex={0}>
             <table>
               <caption className="sr-only">MEMORA ring sizes and inside measurements</caption>
               <thead><tr><th scope="col">Size</th><th scope="col">Diameter</th><th scope="col">Circumference</th></tr></thead>
@@ -163,8 +182,6 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
             </table>
           </div>
       </OperationalDialog>
-      {!required && <button type="button" className={styles.quietLink} aria-pressed={!value && !draft}
-        onClick={() => choose("")}>I’m not sure yet</button>}
     </div>
     {preference && <details className={styles.placementSettings}>
       <summary>From your design brief</summary>
@@ -172,7 +189,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
       {memoraSizeOptions.includes(preferredSize) && value !== preferredSize &&
         <button type="button" className={styles.link} onClick={() => choose(preferredSize)}>Use this size preference</button>}
     </details>}
-    <p className={styles.note}>{issue ?? (required ? "Choose a size supported by the selected metal." : value ? "MEMORA Vietnam chart · Fit subject to confirmation."
-      : "Unsure? Confirm your size later with your jeweler.")}</p>
+    <p className={styles.fitNote}>{issue ?? (displayedSize && !measurements ? "Measurements for this catalog size are unavailable."
+      : "MEMORA Vietnam chart · Fit subject to confirmation.")}</p>
   </form>;
 }

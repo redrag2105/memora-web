@@ -1,0 +1,74 @@
+.services { display: grid; min-width: 0; gap: .85rem; }
+.list { display: grid; gap: .65rem; }
+.service {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid var(--studio-line);
+  border-radius: .85rem;
+  background: color-mix(in srgb, var(--studio-field) 62%, transparent);
+}
+.service[data-selected] { border-color: var(--studio-accent); background: var(--studio-wall); }
+.choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(.6rem, 1vw, .9rem);
+  min-width: 0;
+  padding: .85rem;
+  cursor: pointer;
+}
+.choice:has(input:disabled) { cursor: default; }
+.icon {
+  display: grid;
+  place-items: center;
+  width: clamp(2.2rem, 3.5vw, 3rem);
+  aspect-ratio: 1;
+  border-radius: .55rem;
+  background: color-mix(in srgb, var(--studio-accent) 12%, var(--studio-field));
+  color: var(--studio-accent);
+  font: italic 1.3rem Georgia, serif;
+}
+.icon svg { width: 54%; height: 54%; stroke-width: 1.65; }
+.copy { display: grid; min-width: 0; gap: .25rem; overflow-wrap: anywhere; }
+.copy strong { color: var(--studio-ink); font: 400 clamp(1.2rem, 1.55vw, 1.55rem)/1.12 Georgia, serif; }
+.copy :is(span, small), .note { color: var(--studio-muted); font-size: .875rem; line-height: 1.4; }
+.copy small { display: block; margin-block-start: .25rem; }
+.check { width: 1.2rem; height: 1.2rem; margin: 2px; accent-color: var(--studio-cta); }
+.check:focus-visible { outline-offset: 2px; }
+.setup { padding-inline-end: .8rem; }
+.setup button { min-width: 4.5rem; }
+.none {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  padding-inline: .65rem;
+  border-radius: .35rem;
+  color: var(--studio-ink);
+  font-size: .9375rem;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  cursor: pointer;
+}
+.none[data-selected] {
+  justify-self: stretch;
+  gap: .75rem;
+  min-height: 56px;
+  padding: .75rem 1rem;
+  border: 1px solid var(--studio-accent);
+  border-radius: .75rem;
+  background: var(--studio-wall);
+  color: var(--studio-ink);
+  font-size: clamp(1.05rem, 1.4vw, 1.25rem);
+  font-weight: 700;
+  text-decoration: none;
+  cursor: default;
+}
+.none[data-selected] svg { flex: none; color: var(--studio-accent); }
+.none:has(input:focus-visible) { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
+@media (max-width: 520px) {
+  .service { grid-template-columns: minmax(0, 1fr); }
+  .setup { padding: 0 .85rem .75rem; justify-self: end; }
+}

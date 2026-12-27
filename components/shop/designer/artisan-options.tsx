@@ -6,29 +6,47 @@ import { Check, Gem } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { artisanCapabilities, artisanCut, artisanVisualSizeBounds, cutArtwork, settingArtwork, type ArtisanGemId, type ArtisanMaterial } from "@/lib/catalog/artisan-options";
 import type { CustomPlacement, StoneAppearance } from "@/lib/design-geometry/custom-placement";
-import { StudioOption } from "./editorial/studio-controls";
 import styles from "./ivory-creation.module.css";
 
-type MaterialChoice<Id extends string> = { id: Id; name: string; artwork?: string; disabled?: boolean; detail?: string };
+type MaterialChoice<Id extends string> = { id: Id; name: string; code?: ArtisanMaterial; disabled?: boolean; detail?: string };
+
+const metalSamples = {
+  WG14K: ["14K WG", "A soft white tone with a slightly warm cast."],
+  WG18K: ["18K WG", "A cool white tone with a clean, bright finish in the preview."],
+  YG18K: ["18K YG", "A warm yellow tone that brings out the contours of the band."],
+  RG18K: ["18K RG", "A soft rose tone with a warm copper cast."],
+  PT950: ["PT950", "A cool, silvery tone with softly defined highlights."],
+  SILVER_SAMPLE: ["Silver", "A bright silver tone with crisp highlights in the preview."],
+} satisfies Record<ArtisanMaterial, readonly [string, string]>;
 
 export function ArtisanMaterialLibrary({ material, trying, onMaterial }: {
   material?: string; trying?: string;
   onMaterial: (id: ArtisanMaterial) => void;
 }) {
-  return <AtelierMaterialChoices material={material} trying={trying} onMaterial={onMaterial} choices={artisanCapabilities.materials} />;
+  return <AtelierMaterialChoices material={material} trying={trying} onMaterial={onMaterial}
+    choices={artisanCapabilities.materials.map((choice) => ({ ...choice, code: choice.id }))} />;
 }
 
 export function AtelierMaterialChoices<Id extends string>({ material, trying, onMaterial, choices }: {
   material?: string; trying?: string; onMaterial: (id: Id) => void; choices: readonly MaterialChoice<Id>[];
 }) {
-  return <div className={styles.materialChoices} role="group" aria-label="Material samples">
-    {choices.map(({ id, name, artwork, disabled, detail }) =>
-      <StudioOption key={id} selected={material === id} disabled={disabled} onSelect={() => onMaterial(id)}>
-        {artwork && <span className={styles.materialArtwork} data-metal={artwork}>
-          <Image src={`/showcase/atelier/${artwork}-bypass.webp`} alt="" width={551} height={585} sizes="170px" />
-        </span>}<span>{name}{trying === id && <small className="block font-normal">Preview only</small>}
-          {detail && <small className="block font-normal">{detail}</small>}</span>
-      </StudioOption>)}
+  const current = choices.find(({ id }) => id === (trying ?? material));
+  const sample = current?.code && metalSamples[current.code];
+  return <div className={styles.materialLibrary}>
+    <div className={styles.materialChoices} role="group" aria-label="Material samples">
+      {choices.map(({ id, name, code, disabled, detail }) => <button key={id} type="button"
+        aria-label={detail ? `${name}, ${detail}` : name} aria-pressed={material === id} data-preview={trying === id || undefined}
+        disabled={disabled} onClick={() => onMaterial(id)}>
+        <span className={styles.metalSwatch} data-metal={code} aria-hidden="true" />
+        <span>{code && metalSamples[code] ? metalSamples[code][0] : name}</span>
+        {detail && <small>{detail}</small>}
+      </button>)}
+    </div>
+    <div className={styles.materialProfile} aria-live="polite">
+      <div><h3>{current?.name ?? "Explore the metals"}</h3>{sample && <span>{trying ? "Preview only" : sample[0]}</span>}</div>
+      <p>{sample?.[1] ?? (current ? "View this metal on the ring to compare its appearance." : "Select a swatch to see how its tone looks on the ring.")}</p>
+      {current?.detail && <small>{current.detail}</small>}
+    </div>
   </div>;
 }
 
@@ -45,7 +63,7 @@ export function GemstoneOptionCard({ label, artwork, selected, onSelect, disable
   label: string; artwork: string | ReactNode; selected: boolean; onSelect: () => void; disabled?: boolean;
 }) {
   return <button type="button" className={styles.gemCard} onClick={onSelect} aria-pressed={selected} disabled={disabled}>
-    <span className={styles.gemArtwork}>{typeof artwork === "string" ? <GemArtwork key={artwork} artwork={artwork} /> : artwork}</span>
+    <span className={styles.gemArtwork} data-studio-appearance-swatch="">{typeof artwork === "string" ? <GemArtwork key={artwork} artwork={artwork} /> : artwork}</span>
     <span>{label}</span>
     {selected && <Check size={13} className={styles.gemCheck} aria-hidden />}
   </button>;

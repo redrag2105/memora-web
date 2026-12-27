@@ -90,6 +90,30 @@ The navbar interpolates icon widths, group spacing and the shell tint on the exi
 
 Edge on the local dev server checked expand and compact at 1440, 390 and 320 px. A synthetic signed-in profile rendered before a delayed session response. The browser exercised Cart and Orders arrivals, Back to Profile, cold guest sign-in and reduced-motion navigation. Scoped ESLint and the eight account-client tests passed. The full suite passed 728 of 730 tests, with failures in the order-ring Memory expectation and the guest session response expectation. Repo TypeScript reported four errors in the unchanged consultation, public estimate, published designer and guest-session client files.
 
+## MF01 · Studio pending edits and My Designs
+
+My Designs now uses an adaptive Private Collection layout with full-width browsing, a desktop preview pane and a dedicated narrow-screen detail view. The same account-scoped selection and scroll are available on return from Studio or browser history. See the [workspace verification](mf01/CUSTOMER_JOURNEY_COMPLETION.md#my-designs-adaptive-workspace).
+
+Original and Preset share pending-edit resolution and owner-scoped draft recovery. Studio can replace an expired SoundWave layout with a validated sample or remove only that layout and defer audio intake. Custom From Preset Review manages active requests per ring and keeps catalog references separate. My Designs shows the selected Original shape through the protected asset endpoint when available and identifies Preset reference images. Eligible Presets prioritize Add to bag and Custom Review prioritizes Save design while the quotation service is unavailable. Legacy Checkout places the order before the customer reviews the server-confirmed deposit and confirms payment. See the [customer journey handoff](mf01/CUSTOMER_JOURNEY_COMPLETION.md) for verification and integration requirements.
+
+## Studio · B + A architectural reference
+
+Original Design uses the original B artwork from `MEMORA_Studio_BA_Reference.html` for entry, guiding, direction ready, private notebook, prompt review, generation and recovery. Original and Preset share the A workbench artwork, horizontal progress, Studio appearance toggle, safe-zone proportions and panel styles. The ten photos are checked-in WebP files behind the shared scene map. The implementation uses the web project’s Tailwind v4 and scoped CSS modules. The reference inspector and scripted fixture controls were excluded.
+
+The stage is shared across Shape Preview, Material, Gemstones, Ring Size, Personalization and Review. The existing configuration controls, scroll restoration, viewer commands, draft ownership and eligibility continue to drive those screens. In Original Design, Refine this shape opens the existing dialogue beside the selected preview. Exact prompt confirmation and generation use B with the parent canvas kept mounted but hidden. The displayed study supplies the parent revision and shape direction. Meshy produces a separate candidate from the confirmed text or permitted reference images. Preset’s shape-generation capability remains gated. Source changes have not been visually verified in a browser.
+
+On desktop, one A photograph spans the model stage and settings. The original wall and arch provide the transition. Narrow screens keep the photo with the model and use the theme’s paper surface for the stacked settings. B keeps a readable wall behind the composer and dialogue. The shared preview grid places available fitting modes in a slim keyboard-accessible rail to the left and centers the zoom tools under the ring. The header holds the current design name and back arrow. Original Design keeps inline rename and its existing draft save behavior there.
+
+Material, Shape Study, Ring Size and the Gemstones overview keep shorter content and actions together on desktop. Material shares a responsive swatch rail and a visual profile, and Original Shape Study uses the selected revision’s prompt and preview data. Original Gemstones presents Pure band and Add a gemstone as distinct options. Longer editors retain the dedicated panel scroll area.
+
+Studio footers share the Ring Size button proportions, with an outlined secondary action and a flexible primary CTA. The same action primitives serve Original and Preset chapters and their placement editors.
+
+Ring Size shares a circular editable readout across the Original and Preset workbenches. Its graphic responds to the selected size while the measurements come from the MEMORA chart. Continue validates and confirms a supported size before advancing.
+
+The Studio Personalization overview lists engraving services with visible selection controls and an individual setup action. Original supports multiple selected services. Preset retains its published catalog package constraints.
+
+The desktop workbench uses the available viewport below the header and progress. Long setting editors scroll inside the panel body. In a 1440×900 browser session with an isolated Original fixture, opening Add a gemstone and scrolling through its options preserved the same canvas element and the same stage and header bounds. Returning to Material kept that canvas mounted. At 1366×768, placing and confirming a sample stone kept that canvas mounted without increasing page height.
+
 ## Preset Studio · Shared atelier settings
 
 Preset Studio uses the same ruler and desktop grid widths as Design New, the same metal cards and size ruler, and the shared gemstone cards and Signature Atelier editors. The shared primitives retain their original defaults for Design New. Preset filters materials, sizes and gemstones to its published catalog and keeps its fixed gemstone settings. The only prompt entry is Shape, with the catalog block and references preserved.

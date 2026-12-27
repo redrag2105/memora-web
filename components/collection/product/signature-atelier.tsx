@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { useStudioPanelScroll } from "@/components/shop/designer/editorial/use-studio-panel-scroll";
+import { StudioActionButton, StudioActionRow } from "@/components/shop/designer/editorial/studio-action-row";
 import { useStudioContentReveal } from "@/components/shop/designer/editorial/use-studio-content-reveal";
 import interaction from "@/components/ui/atelier-interaction.module.css";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
@@ -16,6 +17,7 @@ import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { SignatureSampleArtwork } from "./published-engraving-slot";
 import { EngravingPlacementChoices, FingerprintPreferenceFields, SoundwaveEngravingFields, TextEngravingFields } from "./engraving-controls";
 import { EngravingSelect } from "./engraving-select";
+import type { ConfigurationCommit, PendingSurfaceEdit } from "@/components/shop/designer/editorial/studio-pending-edit";
 import type { SignatureAtelierController } from "./use-signature-atelier";
 import styles from "./signature-atelier.module.css";
 
@@ -27,9 +29,9 @@ function changedChoice(original: DemoChoice, draft: DemoChoice) {
   return original.service === "TEXT" && draft.service === "TEXT" && (original.font !== draft.font || original.text !== draft.text);
 }
 
-function SignatureEditor({ atelier, session, bodyId, studioBody }: {
+function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendingEdit, closeEditor }: {
   atelier: SignatureAtelierController; session: NonNullable<SignatureAtelierController["session"]>; bodyId: string;
-  studioBody?: Ref<HTMLDivElement>;
+  studio: boolean; studioBody?: Ref<HTMLDivElement>; onPendingEdit?: (edit?: PendingSurfaceEdit) => void; closeEditor: () => void;
 }) {
   const { entry, id } = session;
   const { choice: original, demo } = entry;
@@ -43,7 +45,6 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
   const reviewText = entry.textForReview && draft.service === "TEXT"
     ? inspectOriginalEngravingText(draft.text, draft.zone, draft.font) : undefined;
   const textState = reviewText?.state ?? (draft.service === "TEXT" ? validateDemoText(draft).state : undefined);
-  const studio = Boolean(studioBody);
   const textError = textState === "too-long" ? `Use ${demoTextLimit} characters or fewer.`
     : textState === "invalid-glyph" ? "Use Latin letters, numbers and simple punctuation."
       : textState === "lines" ? "Use one or two nonempty lines."
@@ -52,7 +53,7 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
   const conflict = demo ? signatureDemoIssues(replaceDemoChoice(demo, draft))[service] : undefined;
   const dirty = changedChoice(original, draft) || (style !== undefined && style !== (entry.style ?? sample.defaultCode)) || audioBusy;
   const needsAudio = draft.service === "SOUNDWAVE" && draft.method === "now";
-  const ready = !conflict && !audioBusy && (!needsAudio || Boolean(draft.recording))
+  const ready = !conflict && !audioBusy && !needsAudio
     && (draft.service === "TEXT" ? textState === "valid" : draft.service === "SOUNDWAVE" || state === "ready");
   const { feedback } = atelier;
   const focus = kind ? `${id}:${draft.zone}` : undefined;
@@ -64,18 +65,39 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
     setStyle(code);
     if (draft.service === "FINGERPRINT" && Object.hasOwn(demoFrames, code)) setDraft({ ...draft, frame: code as typeof draft.frame });
   }
-  function save() {
-    if (!ready) return;
+  const preferenceOnly = draft.service === "FINGERPRINT" || draft.service === "SOUNDWAVE" && draft.method === "later";
+  function apply(): ConfigurationCommit {
+    if (!ready) return "rejected";
     entry.commit({ ...draft, prepared: true }, sample.code);
-    atelier.close();
-    if (studio) toast.success(entry.textForReview ? "Text engraving saved for review" : "Engraving preview saved");
+    onPendingEdit?.();
+    return "committed";
   }
+
+  function save() {
+    if (apply() === "rejected") return;
+    atelier.close();
+    if (studio) toast.success(entry.textForReview ? "Text saved in this design"
+      : preferenceOnly ? "Service preference saved" : "Engraving preview saved");
+  }
+
+  useLayoutEffect(() => {
+    if (!onPendingEdit || !atelier.active) return;
+    onPendingEdit(dirty ? { kind: "engraving", apply: ready ? apply : undefined,
+      applyLabel: entry.textForReview ? "Save engraving text" : preferenceOnly ? "Save service preference" : "Apply preview",
+      reason: ready ? undefined : conflict || textError || (audioBusy ? "Your audio preview is still being processed."
+        : needsAudio ? "Choose the sample waveform to continue. You can add your recording after the first deposit."
+          : state === "loading" ? "Wait for the sample to load." : "The engraving sample is unavailable. Try again."),
+      discard: () => { setDraft(original); setStyle(undefined); setAudioBusy(false); },
+    } : undefined);
+  });
+  useLayoutEffect(() => () => onPendingEdit?.(), [onPendingEdit]);
   const styleOptions = draft.service !== "TEXT" ? sample.options?.map(({ code, name }) => ({
     value: code, name,
   })) : undefined;
 
   return <>
-    <div ref={studioBody} className={studioBody ? `${styles.body} ${interaction.scrollArea}` : styles.body} id={bodyId} data-lenis-prevent>
+    <div ref={studioBody} className={studio ? `${styles.body} ${interaction.scrollArea}` : styles.body} id={bodyId}
+      data-signature-editor={studio ? service : undefined} data-lenis-prevent>
       {demo && demo.choices.length > 1 ? <div role="group" aria-label="Selected engraving services" className={styles.services}>
         {demo.choices.map(({ service: item }) => <button key={item} type="button" aria-pressed={item === service}
           onClick={() => {
@@ -86,10 +108,13 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
       </div> : <h3 className={styles.serviceTitle}>{serviceNames[service]}</h3>}
       {service === "FINGERPRINT" && <p className={styles.note}>MEMORA captures your fingerprint in-store after the first deposit.</p>}
       {studio && !demo && <p className={styles.note}>{entry.textForReview
-        ? "Save your text and font for atelier review. Placement is confirmed separately."
+        ? "Save your text and font in this design. Ask your jeweler about available placements."
         : "Preview uses the published engraving area. MEMORA confirms the final placement."}</p>}
-      {kind && styleOptions && sample.code && <EngravingSelect label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}
-        value={sample.code} options={styleOptions} onChange={chooseStyle} />}
+      {kind && styleOptions && sample.code && (studio
+        ? <EngravingPlacementChoices label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"} value={sample.code}
+          showCheck={false} options={styleOptions.map(({ value, name }) => ({ value, label: name }))} onChange={chooseStyle} />
+        : <EngravingSelect label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}
+          value={sample.code} options={styleOptions} onChange={chooseStyle} />)}
       {draft.service === "FINGERPRINT" && <FingerprintPreferenceFields value={draft.fingerprintPreference}
         onChange={(fingerprintPreference) => setDraft({ ...draft, fingerprintPreference })} />}
       {draft.service !== "TEXT" && !needsAudio && sample.preview?.status === "ready" && <figure className={styles.samplePreview}>
@@ -100,12 +125,13 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
       {kind && state === "unavailable" && <p role="status" className={styles.note}>Sample artwork is unavailable.{" "}
         <button type="button" className={styles.retry} onClick={sample.retry}>Try again</button>
       </p>}
-      {draft.service === "SOUNDWAVE" && <SoundwaveEngravingFields method={draft.method} recording={draft.recording}
+      {draft.service === "SOUNDWAVE" && <SoundwaveEngravingFields studio={studio} method={draft.method} recording={draft.recording}
         style={sample.code} onBusy={setAudioBusy}
-        onMethod={(method) => { setAudioBusy(false); setDraft({ ...draft, method }); }}
+        onMethod={(method) => {
+          setAudioBusy(false);
+          setDraft((current) => current.service === "SOUNDWAVE" ? { ...current, method } : current);
+        }}
         onRecording={(recording) => setDraft((current) => current.service === "SOUNDWAVE" ? { ...current, recording } : current)} />}
-      {studio && needsAudio && draft.service === "SOUNDWAVE" && !draft.recording && !audioBusy &&
-        <p role="status" className={styles.note}>Add audio for the waveform preview, or choose to record after the first deposit.</p>}
       {draft.service === "TEXT" && <TextEngravingFields multiline={entry.textForReview} value={draft.text} font={draft.font}
         count={reviewText?.count ?? demoTextCount(draft.text)}
         valid={textState === "valid"} issue={textError} onText={(text) => setDraft({ ...draft, text })}
@@ -125,19 +151,23 @@ function SignatureEditor({ atelier, session, bodyId, studioBody }: {
             {atelier.intent.type === "purchase" ? "Keep preview" : "Keep editing"}
           </Button>
         </div>
-      </div> : <>
-        <Button type="button" variant="customer-tertiary" size="customer" onClick={() => atelier.request({ type: "close" })}>Cancel</Button>
+      </div> : studio ? <StudioActionRow className="w-full">
+        <StudioActionButton intent="secondary" onClick={closeEditor}>Cancel</StudioActionButton>
+        <StudioActionButton disabled={!ready} onClick={save}>{entry.textForReview ? "Save engraving text" : "Apply preview"}</StudioActionButton>
+      </StudioActionRow> : <>
+        <Button type="button" variant="customer-tertiary" size="customer" onClick={closeEditor}>Cancel</Button>
         <Button type="button" variant="customer-primary" size="customer" disabled={!ready} onClick={save}>
-          {entry.textForReview ? "Save engraving text" : studio ? "Apply preview" : "Keep preview"}
+          {entry.textForReview ? "Save engraving text" : "Keep preview"}
         </Button>
       </>}
     </footer>
   </>;
 }
 
-export function SignatureAtelier({ atelier, studioScroll }: {
+export function SignatureAtelier({ atelier, studioScroll, onPendingEdit, onRequestClose }: {
   atelier: SignatureAtelierController;
   studioScroll?: { scope?: string; ring: string; revision?: string };
+  onPendingEdit?: (edit?: PendingSurfaceEdit) => void; onRequestClose?: () => void;
 }) {
   const titleId = useId();
   const bodyId = useId();
@@ -197,12 +227,17 @@ export function SignatureAtelier({ atelier, studioScroll }: {
     };
   }, [heading, open, sessionId, studio]);
 
+  function closeEditor() {
+    if (onRequestClose) onRequestClose();
+    else atelier.request({ type: "close" });
+  }
+
   if (!atelier.session) return null;
   return <div className={styles.slot} data-exiting={atelier.leaving || undefined}>
     <section ref={dock} aria-labelledby={titleId} inert={!open} className={styles.drawer} data-state={open ? "open" : "closed"} data-studio-editor={studio || undefined}
       data-expanded={expanded || undefined} data-keyboard={keyboard || undefined}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); atelier.request({ type: "close" }); }
+        if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); closeEditor(); }
       }}>
       <header className={styles.header}>
         <button type="button" className={styles.mobileExpand} aria-controls={bodyId} aria-expanded={expanded}
@@ -228,11 +263,12 @@ export function SignatureAtelier({ atelier, studioScroll }: {
           {expanded ? <ChevronDown size={18} aria-hidden /> : <ChevronUp size={18} aria-hidden />}
         </button>
         <h2 ref={heading} tabIndex={-1} id={titleId}>The Signature Atelier</h2>
-        <button type="button" className={styles.close} aria-label="Close engraving editor" onClick={() => atelier.request({ type: "close" })}>
+        <button type="button" className={styles.close} aria-label="Close engraving editor" onClick={closeEditor}>
           <X size={18} strokeWidth={1.6} aria-hidden />
         </button>
       </header>
-      <SignatureEditor key={sessionId} atelier={atelier} session={atelier.session} bodyId={bodyId} studioBody={studio ? studioBody : undefined} />
+      <SignatureEditor key={sessionId} atelier={atelier} session={atelier.session} bodyId={bodyId} studio={studio}
+        onPendingEdit={onPendingEdit} closeEditor={closeEditor} studioBody={studio ? studioBody : undefined} />
     </section>
   </div>;
 }

@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button"
 import { customerUi, luminousDialog } from "@/lib/ui/memora-tw"
 import folio from "./folio.module.css"
 import interaction from "./atelier-interaction.module.css"
+import studio from "@/components/shop/designer/studio/studio-architecture.module.css"
+import { StudioTheme } from "@/lib/ui/studio-theme"
 
 function AlertDialog({
   ...props
@@ -58,6 +60,7 @@ function AlertDialogContent({
   const customer = appearance === "customer"
   const luminous = appearance === "luminous"
   const isFolio = appearance === "folio" || appearance === "private-salon"
+  const studioTheme = React.useContext(StudioTheme)
   return (
     <AlertDialogPortal>
       {isFolio ? <AlertDialogPrimitive.Overlay data-slot="alert-dialog-overlay" className={cn(folio.theme, folio.overlay, atelierMotion && interaction.overlay)} />
@@ -65,6 +68,7 @@ function AlertDialogContent({
           atelierMotion && interaction.overlay)} />}
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
+        data-studio-theme={isFolio ? studioTheme ?? undefined : undefined}
         data-size={size}
         data-salon-size={isFolio ? "confirmation" : undefined}
         data-lenis-prevent={customer || luminous || isFolio ? "" : undefined}
@@ -73,6 +77,7 @@ function AlertDialogContent({
           customer && cn(customerUi.dialog, "data-[size=default]:max-w-md duration-150 motion-reduce:animate-none data-[size=default]:sm:max-w-md"),
           luminous && cn(luminousDialog.surface, "data-[size=default]:max-w-[29rem] data-[size=default]:sm:max-w-[29rem]"),
           atelierMotion && interaction.surface,
+          isFolio && studioTheme && studio.theme,
           className
         )}
         {...props}

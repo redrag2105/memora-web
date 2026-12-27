@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { newDemoChoice, type DemoChoice, type SignatureDemo } from "@/lib/catalog/signature-demo";
 import type { StudioEngravingPreview } from "@/lib/catalog/studio-engraving";
-import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-navigation";
+import { useDirtyNavigation } from "@/components/ui/use-dirty-navigation";
 
 export type SignatureAtelierEntry = {
   choice: DemoChoice;
@@ -34,7 +34,7 @@ function takePreview(scope: string | undefined, service: DemoChoice["service"]) 
   return preview;
 }
 
-export function useSignatureAtelier(onDiscardNavigation?: (intent: LeaveIntent) => void) {
+export function useSignatureAtelier({ studioOwnsNavigation = false } = {}) {
   const [session, setSession] = useState<{ id: number; entry: SignatureAtelierEntry }>();
   const [leaving, setLeaving] = useState(false);
   const [intent, setIntent] = useState<Intent>();
@@ -48,13 +48,10 @@ export function useSignatureAtelier(onDiscardNavigation?: (intent: LeaveIntent) 
   const active = Boolean(session && !leaving);
   const currentFeedback = active && feedback?.sessionId === session?.id ? feedback : undefined;
   useDirtyNavigation({
-    dirty: Boolean(currentFeedback?.dirty),
-    unload: Boolean(currentFeedback?.dirty),
+    dirty: !studioOwnsNavigation && Boolean(currentFeedback?.dirty),
+    unload: !studioOwnsNavigation && Boolean(currentFeedback?.dirty),
     storefront: true,
-    onLeave: (target) => setIntent({ type: "leave", proceed: () => {
-      if (onDiscardNavigation) onDiscardNavigation(target);
-      else void target.proceed();
-    } }),
+    onLeave: (target) => setIntent({ type: "leave", proceed: () => { void target.proceed(); } }),
   });
   useEffect(() => () => {
     window.clearTimeout(exitTimer.current);
@@ -115,22 +112,25 @@ export function useSignatureAtelier(onDiscardNavigation?: (intent: LeaveIntent) 
   }
 
   function openPublished(scope: string, service: "FINGERPRINT" | "SOUNDWAVE", style: string | undefined,
-    button: HTMLElement, onStyle: (style: string) => void, handoffScope?: string) {
+    button: HTMLElement, onStyle: (style: string) => void, options?: {
+      handoffScope?: string; savedChoice?: DemoChoice; onPreference?: (choice: DemoChoice) => void;
+    }) {
     const remember = (preview: PublishedChoice) => setPublished((current) => {
       const next = new Map(current);
       next.set(scope, { ...current.get(scope), [service]: preview });
       return next;
     });
     const existing = published.get(scope)?.[service];
-    const transferred = existing ? undefined : takePreview(handoffScope, service);
+    const transferred = existing ? undefined : takePreview(options?.handoffScope, service);
     if (transferred) remember(transferred);
     const preview = existing ?? transferred;
     open({
-      choice: preview?.choice ?? newDemoChoice(service),
+      choice: preview?.choice ?? options?.savedChoice ?? newDemoChoice(service),
       style: preview?.style ?? style,
       commit: (choice, nextStyle) => {
         remember({ choice, style: nextStyle });
         if (nextStyle) onStyle(nextStyle);
+        options?.onPreference?.(choice);
       },
     }, button);
   }
