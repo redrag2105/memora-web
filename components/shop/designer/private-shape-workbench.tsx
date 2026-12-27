@@ -192,7 +192,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   stageActions?: React.ReactNode;
   workspaceError?: string;
   keepsake?: StudioKeepsakeContext;
-  onPendingEdit: (edit?: PendingSurfaceEdit) => void;
+  onPendingEdit: (edit: PendingSurfaceEdit | undefined, scope: string) => void;
   guardSurfaceChange: (change: () => void) => void;
   intentions?: Record<string, string>; step: Step; onStep: (step: OriginalStudioStep) => void; onSaveReview: () => void;
   onPlacementProgress: (progress: OriginalPlacementProgress) => void;
@@ -629,7 +629,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     if (configuration.placements.length) return;
     if (saveStones([], "none") === "rejected") return;
     closeStoneEditor();
-    onPendingEdit();
+    onPendingEdit(undefined, `${entry.id}:gemstone`);
     requestAnimationFrame(() => document.getElementById("atelier-step-heading")?.focus({ preventScroll: true }));
   }
 
@@ -868,7 +868,10 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
     (preferenceOnly || signatureSurfaceStatus === "ready" && canKeepSignaturePreference);
   const canApplySignaturePlacement = !signatureBlocked && activeSignature && candidatePlan?.status === "preview";
   useLayoutEffect(() => {
-    if (mode === "configure" && step === "size") return;
+    const gemstoneScope = `${entry.id}:gemstone`;
+    const engravingScope = `${entry.id}:engraving`;
+    if (!hasStoneEdit) onPendingEdit(undefined, gemstoneScope);
+    if (!hasSignatureEdit) onPendingEdit(undefined, engravingScope);
     if (hasStoneEdit) {
       onPendingEdit({
         kind: "gemstone",
@@ -877,8 +880,9 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
           : activePlacement && stonePlan?.status !== "preview" ? "Choose a valid position or cancel placement."
           : editPlan?.status === "blocked" ? placementMessages[editPlan.reason] : undefined,
         discard: closeStoneEditor,
-      });
-    } else if (hasSignatureEdit) {
+      }, gemstoneScope);
+    }
+    if (hasSignatureEdit) {
       onPendingEdit({
         kind: "engraving",
         applyLabel: canApplySignaturePreference ? "Save service preference" : undefined,
@@ -896,10 +900,15 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
           : "Choose a valid position on the ring before applying your engraving.",
         discard: () => { setPlacingSignature(false); setSignature(undefined); setSignatureStart(undefined); setSignatureCandidate(undefined);
           setRecording(undefined); setAudioBusy(false); setRepositioningCamera(false); resetPlacementFeedback(); },
-      });
-    } else onPendingEdit();
+      }, engravingScope);
+    }
   });
-  useLayoutEffect(() => () => onPendingEdit(), [onPendingEdit]);
+  useLayoutEffect(() => () => {
+    onPendingEdit(undefined, `${entry.id}:gemstone`);
+    onPendingEdit(undefined, `${entry.id}:engraving`);
+  }, [entry.id, onPendingEdit]);
+  const onSizePending = useCallback((edit?: PendingSurfaceEdit) =>
+    onPendingEdit(edit, `${entry.id}:size`), [entry.id, onPendingEdit]);
 
   const onSurfaceKeys = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing || document.querySelector('[role="dialog"][data-state="open"]')) return;
@@ -1224,7 +1233,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
               }} />
           </div>}
           {sizing && <OriginalRingSize key={entry.id} id={sizeFormId} value={size} preference={intentions?.["Ring size"]}
-            onPendingEdit={onPendingEdit} onChoose={(value) => update((current) => ({ ...current, size: value }))} onContinue={() => chooseStep("package")} />}
+            onPendingEdit={onSizePending} onChoose={(value) => update((current) => ({ ...current, size: value }))} onContinue={() => chooseStep("package")} />}
           {signatureStep && <>
             {!signature && intentions?.Engraving && <div className={styles.intent}><p>Mentioned in your idea · {intentions.Engraving}</p></div>}
             <OriginalSignatureAtelier presentation={personalization} editor={signature} protectedMark={protectedMark}
@@ -1356,7 +1365,6 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
           {dossier.missing.includes("shape") && <button type="button" className={styles.link} onClick={() => onStep("shape")}>Open your selected shape</button>}
           {dossier.missing.includes("material") && <button type="button" className={styles.link} onClick={() => chooseStep("material")}>Choose a metal</button>}
           {dossier.missing.includes("size") && <button type="button" className={styles.link} onClick={() => chooseStep("size")}>Choose a listed ring size</button>}
-          <p>Online quotation is unavailable. Save the concept to continue later.</p>
         </section>}
       </section>}
       {(mode === "choose" || mode === "compare") && (shapePanel ? shapePanel.content : <section className={shapeStudy ? styles.shapeStudy : styles.toolBody}>
@@ -1402,7 +1410,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
               else enterPlacement(stoneEditor, parkedStone);
             }}>{stoneActionLabel}</StudioActionButton>
         </StudioActionRow> : configuring && <StudioActionRow>
-        {mode === "review" ? dossier?.eligibleForAssessment ? <StudioQuoteActions onSave={onSaveReview} />
+        {mode === "review" ? dossier?.eligibleForAssessment ? <StudioQuoteActions onSave={onSaveReview} onEdit={() => chooseStep("material")} />
           : <>
             <StudioActionButton intent="secondary" onClick={onSaveReview}>Save draft</StudioActionButton>
             <StudioActionButton onClick={() =>

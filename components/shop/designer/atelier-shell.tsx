@@ -1,12 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { useContext, useId, useRef, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { useContext, useId, useRef, type ReactNode, type Ref } from "react";
 import { ArrowLeft, CircleAlert, CircleCheck, Ellipsis, FolderOpen, Plus, Save } from "lucide-react";
 import { ShoppingBagBadge } from "@/components/ui/shopping-bag-badge";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
-import { browserNavigation } from "@/components/ui/use-dirty-navigation";
 import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
@@ -32,34 +31,15 @@ const draftLabels: Partial<Record<StudioDraftState, string>> = {
 export type AtelierHeaderActions = { status?: string; draftState?: StudioDraftState; onSave?: () => void; onNew?: () => void;
   onNewPreset?: () => void; busy?: boolean; saveDisabled?: boolean };
 
-function subscribePreviousPage(update: () => void) {
-  const navigation = browserNavigation();
-  navigation?.addEventListener("currententrychange", update);
-  return () => navigation?.removeEventListener("currententrychange", update);
-}
-
-function getPreviousPage() {
-  const navigation = browserNavigation();
-  const index = navigation?.currentEntry?.index;
-  if (index === undefined || index <= 0) return undefined;
-  const href = navigation?.entries().find((entry) => entry.index === index - 1)?.url;
-  if (!href) return undefined;
-  const previous = new URL(href);
-  if (previous.origin !== location.origin || previous.pathname === location.pathname) return undefined;
-  return previous.pathname + previous.search + previous.hash;
-}
-
 export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave, onNew, onNewPreset, busy, saveDisabled, designTitle }: {
   back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; designTitle?: ReactNode;
 } & AtelierHeaderActions) {
   const statusId = useId();
   const studio = useContext(StudioTheme);
-  const previousPage = useSyncExternalStore(subscribePreviousPage, getPreviousPage, () => undefined);
   const iconBack = Boolean(studio || designTitle);
   const statusText = status ?? (draftState && draftLabels[draftState]);
   const SaveIcon = draftState === "failed" ? CircleAlert : Save;
-  const backLink = <Link href={iconBack && previousPage ? previousPage : back.href} aria-label={iconBack && previousPage ? "Back to previous page" : back.label}
-    onNavigate={iconBack && previousPage ? (event) => { event.preventDefault(); window.history.back(); } : undefined}
+  const backLink = <Link href={back.href} aria-label={back.label}
     className={cn(control, "shrink-0 justify-self-start", iconBack && "min-w-11 justify-center")}>
     <ArrowLeft size={18} aria-hidden />{!iconBack && <span className="hidden sm:inline">{back.label}</span>}
   </Link>;

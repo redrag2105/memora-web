@@ -20,11 +20,13 @@ const editNames: Record<PendingSurfaceEdit["kind"], string> = {
 
 export function useStudioPendingEdit() {
   const edits = useRef(new Map<string, PendingSurfaceEdit>());
+  const editorFocus = useRef(new Map<string, HTMLElement>());
   const editRef = useRef<PendingSurfaceEdit>(undefined);
   const [status, setStatus] = useState<{ kind: PendingSurfaceEdit["kind"]; canApply: boolean; reason?: string; applyLabel?: string }>();
   const [destination, setDestination] = useState<string>();
   const [rejected, setRejected] = useState(false);
   const trigger = useRef<HTMLElement>(null);
+  const restoreEditor = useRef<HTMLElement>(null);
   const keepEditing = useRef<HTMLButtonElement>(null);
   const intent = useRef<() => void>(undefined);
   const accepted = useRef(false);
@@ -43,8 +45,15 @@ export function useStudioPendingEdit() {
   }, []);
 
   const register = useCallback((next?: PendingSurfaceEdit, source = "workspace") => {
-    if (next) edits.current.set(source, next);
-    else edits.current.delete(source);
+    if (next) {
+      if (!edits.current.has(source) && document.activeElement instanceof HTMLElement) {
+        editorFocus.current.set(source, document.activeElement);
+      }
+      edits.current.set(source, next);
+    } else {
+      edits.current.delete(source);
+      editorFocus.current.delete(source);
+    }
     reflectPending();
   }, [reflectPending]);
 
@@ -52,6 +61,8 @@ export function useStudioPendingEdit() {
     if (intent.current) return;
     if (!editRef.current) { proceed(); return; }
     trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const source = edits.current.keys().next().value;
+    restoreEditor.current = source ? editorFocus.current.get(source) ?? null : null;
     intent.current = proceed;
     setRejected(false);
     setDestination(next);
@@ -69,6 +80,7 @@ export function useStudioPendingEdit() {
           if (!outcome || outcome === "rejected") { setRejected(true); return; }
         } else edit.discard();
         if (edits.current.get(source) === edit) edits.current.delete(source);
+        editorFocus.current.delete(source);
         reflectPending();
       }
       setRejected(false);
@@ -94,8 +106,13 @@ export function useStudioPendingEdit() {
       const proceed = accepted.current ? intent.current : undefined;
       intent.current = undefined;
       accepted.current = false;
-      if (proceed) proceed();
-      else if (trigger.current?.isConnected) trigger.current.focus({ preventScroll: true });
+      if (proceed) request(proceed, destination);
+      else {
+        const source = edits.current.keys().next().value;
+        const field = source ? editorFocus.current.get(source) ?? restoreEditor.current : restoreEditor.current;
+        const target = field?.isConnected && field !== document.body ? field : trigger.current;
+        if (target?.isConnected) target.focus({ preventScroll: true });
+      }
     }}
     actions={<>
       <Button type="button" variant="customer-primary" size="customer" disabled={!status?.canApply} onClick={() => resolve(true)}>

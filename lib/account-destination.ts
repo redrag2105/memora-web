@@ -32,7 +32,8 @@ export function accountDestination(value: unknown): string | undefined {
   const cartEdit = /^\/design\/edit\/[\da-f-]{36}$/i.test(pathname);
   if (!cartRoute && !cartEdit && pathname !== "/profile/guest-orders" && value.length > 512) return;
   if (/^\/design\/new\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(pathname)) {
-    return question === -1 ? pathname.toLowerCase() : undefined;
+    if (question === -1) return pathname.toLowerCase();
+    return value.slice(question + 1) === "entry=designs" ? `${pathname.toLowerCase()}?entry=designs` : undefined;
   }
   if (pathname === "/profile/guest-orders") {
     const target = new URLSearchParams(question === -1 ? "" : value.slice(question + 1)).getAll("next");

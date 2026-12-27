@@ -32,8 +32,8 @@ export type StudioReviewRing = {
   locked: boolean;
 };
 
-export function StudioCustomReview({ rings, onEdit }: {
-  rings: { id: string; name: string; applied: AtelierMessage[] }[]; onEdit: (id: string) => void;
+export function StudioCustomReview({ rings, onEdit, onRevert }: {
+  rings: { id: string; name: string; applied: AtelierMessage[] }[]; onEdit: (id: string) => void; onRevert: (id: string) => void;
 }) {
   return <section aria-label="Custom quotation review" className="grid gap-3">
     <h3 className="font-serif text-xl text-ring-primary">Changes requested</h3>
@@ -45,6 +45,7 @@ export function StudioCustomReview({ rings, onEdit }: {
         {message.placement && <span className="block text-xs">Placement · {message.placement}</span>}
       </li>)}</ul>
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={() => onEdit(id)}>Edit this brief</button>
+      <button type="button" className="ms-3 min-h-11 text-sm underline underline-offset-4" onClick={() => onRevert(id)}>Return to preset</button>
     </article>)}
   </section>;
 }
@@ -144,17 +145,17 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
 }) {
   const review = step === "ready";
   const error = review ? blocker : progress?.estimateError;
-  const canPurchase = !blocker && !checkCart;
+  const canPurchase = !blocker && !checkCart && !navigationDisabled;
   return <section aria-label="Pricing and review" data-studio-review-actions="" className="bg-white/65 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
-    {showEstimate && <StudioEstimate price={price} total={total} showTotal={showTotal} updatingTotal={updatingTotal}
+    {showEstimate && !(review && customQuote) && <StudioEstimate price={price} total={total} showTotal={showTotal} updatingTotal={updatingTotal}
       progress={progress} customQuote={customQuote} />}
     {error && error !== customQuote && !checkCart && <p id="studio-action-reason" role="status" className={cn("mt-1.5 text-sm leading-relaxed text-(--luminous-muted)", quietBlocker && "sr-only")}>{error}</p>}
     {progress?.estimateError && progress.retryEstimate && !review &&
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={progress.retryEstimate}>Retry estimate</button>}
     <StudioActionRow className="mt-2.5">
       {!review && onBack && <StudioActionButton intent="secondary" back disabled={busy || navigationDisabled} onClick={onBack}>Back</StudioActionButton>}
-      {review && customQuote && !incompleteQuote ? <StudioQuoteActions disabled={busy || saveBriefDisabled || navigationDisabled}
-        onSave={onSaveBrief} />
+      {review && customQuote && !incompleteQuote ? <StudioQuoteActions disabled={busy || saveBriefDisabled}
+        onSave={onSaveBrief} onEdit={onRepair} />
         : review && !canPurchase && !checkCart && !quietBlocker ? <>
           {onRepair && <StudioActionButton
             disabled={busy || navigationDisabled} onClick={onRepair}>{repairLabel ?? "Continue editing"}</StudioActionButton>}
@@ -179,10 +180,10 @@ type StudioQuoteRequest =
   | { available: true; ready: false; reason: string }
   | { available: true; ready: true; resolveEdits: (continueRequest: () => void) => void; submit: () => Promise<QuoteOutcome> };
 
-const unavailableQuote = { available: false, reason: "Online quotation requests are unavailable. You can save this design on this device." } as const;
+const unavailableQuote = { available: false, reason: "Online quotations are temporarily unavailable. Save your design to continue later." } as const;
 
-export function StudioQuoteActions({ onSave, disabled, request = unavailableQuote }: {
-  onSave?: () => void; disabled?: boolean; request?: StudioQuoteRequest;
+export function StudioQuoteActions({ onSave, onEdit, disabled, request = unavailableQuote }: {
+  onSave?: () => void; onEdit?: () => void; disabled?: boolean; request?: StudioQuoteRequest;
 }) {
   const reasonId = useId();
   const [pending, setPending] = useState(false);
@@ -206,8 +207,13 @@ export function StudioQuoteActions({ onSave, disabled, request = unavailableQuot
       setPending(false);
     }
   }
+  if (!request.available) return <>
+    <p id={reasonId} className="basis-full text-sm text-customer-muted">{request.reason}</p>
+    {onEdit && <StudioActionButton intent="secondary" disabled={disabled} onClick={onEdit}>Edit design</StudioActionButton>}
+    <StudioActionButton disabled={disabled || !onSave} aria-describedby={reasonId} onClick={onSave}>Save design</StudioActionButton>
+  </>;
   return <>
-    {(!request.available || !request.ready) && <p id={reasonId} className="basis-full text-sm text-customer-muted">{request.reason}</p>}
+    {!request.ready && <p id={reasonId} className="basis-full text-sm text-customer-muted">{request.reason}</p>}
     {outcome && <p className="basis-full text-sm" role={outcome.status === "submitted" ? "status" : "alert"}>{outcome.message}</p>}
     {onSave && <StudioActionButton intent="secondary" disabled={disabled || pending} onClick={onSave}>Save design</StudioActionButton>}
     <StudioActionButton disabled={disabled || pending || locked || !request.available || !request.ready}
@@ -224,7 +230,6 @@ export function StudioEstimate({ price, total, showTotal, updatingTotal, progres
 }) {
   if (customQuote) return <div className="grid gap-1" role="status">
     <strong className="font-serif text-xl font-medium text-ring-primary">Quotation required</strong>
-    <p className="text-xs leading-relaxed text-shop-muted">{customQuote}</p>
   </div>;
   const estimating = showTotal ? updatingTotal : progress?.estimating;
   const previous = !showTotal && price === undefined ? progress?.previousEstimate : undefined;

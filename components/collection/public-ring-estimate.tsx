@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PresetSizeWheel } from "./product/preset-size-wheel";
 import { PresetMaterialSwatch } from "./product/preset-material-swatch";
 import { AtelierMaterialChoices } from "@/components/shop/designer/artisan-options";
@@ -81,9 +81,9 @@ export type StudioRingProgress = {
 
 export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, freshness, onConfiguration, onChangeMaterial, onReviewGemstone,
   signatureDemo, demoExitHref, shareSignaturePreview, atelier, keepsake, previewAccountId, lockedPreset,
-  onGemstoneDraft, gemstoneDraftResults, onGemstonePending, onSizePending, onSizeContinue }: {
+  onGemstoneDraft, gemstoneDraftResults, registerPending, onSizeContinue }: {
   onGemstoneDraft?: (id: string, preview?: readonly GemstonePreview[]) => void;
-  onGemstonePending?: (edit?: PendingSurfaceEdit) => void;
+  registerPending?: (edit: PendingSurfaceEdit | undefined, scope: string) => void;
   gemstoneDraftResults?: { preview: readonly GemstonePreview[]; results: readonly GemstonePreviewResult[] };
   lockedPreset?: boolean;
   signatureDemo?: boolean;
@@ -102,9 +102,12 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   onConfiguration: (id: string, progress: StudioRingProgress) => void;
   onChangeMaterial: () => void;
   onReviewGemstone: () => void;
-  onSizePending?: (edit?: PendingSurfaceEdit) => void;
   onSizeContinue?: () => void;
 }) {
+  const onGemstonePending = useCallback((edit?: PendingSurfaceEdit) =>
+    registerPending?.(edit, `${ringId}:gemstone`), [registerPending, ringId]);
+  const onSizePending = useCallback((edit?: PendingSurfaceEdit) =>
+    registerPending?.(edit, `${ringId}:size`), [registerPending, ringId]);
   const { templateCode, templateId, variants, packages } = ring;
   const [initial] = useState(() => restored ?? initialStudioConfiguration(
     lockedPreset ? { ...ring, defaultVariantId: ring.defaultVariantId ?? null, defaultSize: ring.defaultSize ?? null } : ring, seed));
@@ -417,7 +420,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
         {stockIssue && <p role="status" className="mt-2 text-sm text-customer-error">{issue}</p>}
       </div>;
     case "size":
-      if (lockedPreset && variant && onSizePending && onSizeContinue) return step === "size" ? <OriginalRingSize
+      if (lockedPreset && variant && registerPending && onSizeContinue) return step === "size" ? <OriginalRingSize
         id="studio-field-size" sizes={catalogSizes} value={sizeValid ? targetSize : ""}
         validateSize={(value) => isStudioSize(value, variant)}
         issue={sizeUnverified ? "Select your ring size again to confirm it." : adjustmentNote || undefined}

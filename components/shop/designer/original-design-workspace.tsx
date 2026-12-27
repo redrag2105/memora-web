@@ -45,13 +45,13 @@ type CreativeScreen = { kind: "guide"; parentId?: string; from?: number; directi
 type Screen = CreativeScreen | { kind: "manual" | "manual-saved"; returnTo?: CreativeScreen };
 type Job = { id: string; controller: AbortController };
 
-export function OriginalDesignWorkspace({ id, generationMode }: { id: string; generationMode: ShapeGenerationMode }) {
+export function OriginalDesignWorkspace({ id, generationMode, fromDesigns }: { id: string; generationMode: ShapeGenerationMode; fromDesigns?: boolean }) {
   const session = useContext(StudioOwnerContext);
   const account = session?.owner?.accountId ? session.owner : undefined;
-  return account ? <OriginalDraft key={`${account.key}:${id}`} id={id} account={account} generationMode={generationMode} /> : <OriginalDesignLoading />;
+  return account ? <OriginalDraft key={`${account.key}:${id}`} id={id} account={account} generationMode={generationMode} fromDesigns={fromDesigns} /> : <OriginalDesignLoading />;
 }
 
-function OriginalDraft({ id, account, generationMode }: { id: string; account: StudioOwner; generationMode: ShapeGenerationMode }) {
+function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: string; account: StudioOwner; generationMode: ShapeGenerationMode; fromDesigns?: boolean }) {
   const owner = account.key;
   const router = useRouter();
   const [draft, renderDraft] = useState(initial);
@@ -65,6 +65,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     renderDraft(next);
   }, []);
   const [ready, setReady] = useState(false);
+  const [missingDesign, setMissingDesign] = useState(false);
   const [screen, setScreen] = useState<Screen>();
   const [visitedSteps, setVisitedSteps] = useState<Record<string, OriginalStudioStep[]>>({});
   const [placementProgress, setPlacementProgress] = useState<OriginalPlacementProgress>();
@@ -247,9 +248,10 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
             snapshot = { ...snapshot, shapeSession: recoverShapeSession(snapshot.shapeSession) };
           }
           setDraft(snapshot);
-        }
+        } else if (fromDesigns) setMissingDesign(true);
       } catch {
         setError("The draft could not be read from this device.");
+        if (fromDesigns) setMissingDesign(true);
       }
       setReady(true);
     });
@@ -258,7 +260,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
       jobRef.current?.controller.abort();
       jobRef.current = undefined;
     };
-  }, [id, owner, setDraft]);
+  }, [id, owner, setDraft, fromDesigns]);
 
   function save(snapshot = currentDraft.current, explicitlySaved = false) {
     try {
@@ -491,9 +493,15 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   }
 
   function saveBrief() {
-    if (commit({ ...draft, shapeSession: { ...session, localBriefSaved: true } })) {
-      open({ kind: "manual-saved", returnTo: screen?.kind === "manual" ? screen.returnTo : undefined });
+    const latest = currentDraft.current;
+    if (!hasOriginalDesignWork(latest)) {
+      setError("Add a design idea or reference before saving your brief.");
+      return false;
     }
+    if (!commit({ ...latest, shapeSession: { ...latest.shapeSession ?? session, localBriefSaved: true } }, true)) return false;
+    open({ kind: "manual-saved", returnTo: screen?.kind === "manual" ? screen.returnTo : undefined });
+    acknowledgeStudioDraft(draftToastId, viewDesigns);
+    return true;
   }
 
   function backToGuide() {
@@ -523,6 +531,11 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
   });
 
   if (!ready) return <OriginalDesignLoading />;
+  if (missingDesign) return <main className="grid min-h-dvh place-content-center justify-items-center gap-4 bg-customer-page px-5 text-center">
+    <h1 className="font-serif text-3xl">Draft unavailable</h1>
+    <p className="text-customer-muted">{error || "This design could not be found on this device for your account."}</p>
+    <Button type="button" variant="customer-primary" size="customer" onClick={viewDesigns}>My Designs</Button>
+  </main>;
 
   const issue = previousAttempt?.status === "failed" ? previousAttempt.failureNote ?? "The shape study couldn’t be created." :
     previousAttempt?.status === "cancelled" ? "The shape study was cancelled." : undefined;
@@ -824,7 +837,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
 
   return <StudioShell data-luminous-atelier="" data-design-origin="CREATE_FROM_SCRATCH" data-creation-state={phase}
     data-design-step={activeStep} data-shape-station="" data-atelier-scene={layout} className={styles.root}
-    header={<AtelierHeader back={{ href: "/design", label: "Studio entry" }}
+    header={<AtelierHeader back={fromDesigns ? { href: "/account/designs", label: "My Designs" } : { href: "/design", label: "Studio entry" }}
       designTitle={<InlineDesignTitle key={pending ? "generating" : "editing"} title={draft.title} onRename={pending ? undefined : (title) => {
         setDraft((current) => ({ ...current, title }));
       }} />}
@@ -851,6 +864,7 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
           {dialogue}{promptPanel}{generationPanel}{recovery}{manual && renderComposer()}
           {phase === "MANUAL_SAVED" && <div className={styles.actions}>
             <Button type="button" variant="sculptural-studio" size="customer" onClick={openManual}>Open brief</Button>
+            <button type="button" className={styles.quietLink} onClick={viewDesigns}>View My Designs</button>
             <button type="button" className={styles.quietLink} onClick={backToGuide}>Back to shape guide</button>
           </div>}
         </IdeationLayout>}
@@ -879,9 +893,14 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
           onSaveReview={() => requestSurfaceAction({ kind: "continue", run: () => {
             const latest = currentDraft.current;
             const current = latest.shapeSession;
-            if (current?.selectedId !== workbenchEntry.id) return;
+            if (current?.selectedId !== workbenchEntry.id) {
+              setError("The selected shape changed. Open Shape design and select the shape you want to save.");
+              return false;
+            }
             const snapshot = { ...latest, shapeSession: { ...current, reviewedId: workbenchEntry.id } };
-            if (commit(snapshot, true)) acknowledgeStudioDraft(draftToastId, viewDesigns);
+            if (!commit(snapshot, true)) return false;
+            acknowledgeStudioDraft(draftToastId, viewDesigns);
+            return true;
           } })}
           reveal={mode === "choose" && revealingRevision === workbenchEntry.id}
           shapePanel={refinementPanel}
@@ -961,7 +980,11 @@ function OriginalDraft({ id, account, generationMode }: { id: string; account: S
     {pendingEditDialog}
     <StudioLeaveDialog open={Boolean(leave)} mode="unfinished" busy={false} canSave={false} canKeepDraft error={error || undefined}
       onClose={() => { pauseSave.current = false; setLeave(undefined); }} onCart={() => {}} onCheckCart={() => {}}
-      onDraft={() => { if (leave && save()) depart(leave); }} onDiscard={() => {
+      onDraft={() => {
+        if (!leave || !save(currentDraft.current, true)) return;
+        acknowledgeStudioDraft(draftToastId, viewDesigns);
+        depart(leave);
+      }} onDiscard={() => {
         if (!leave) return;
         setDraft(saved ?? initial);
         depart(leave);

@@ -2,7 +2,7 @@
 
 ## MF01 · Studio pending edits and My Designs
 
-Original and Preset share pending-edit resolution for guarded Studio actions. My Designs at `/account/designs` opens account-scoped device drafts, and explicitly saved designs outlive crash recovery. Eligible Presets use Checkout as the primary action. Custom quotation availability and live deposit amounts depend on the server contracts. See the [customer journey handoff](mf01/CUSTOMER_JOURNEY_COMPLETION.md) for the exact routing, recovery and owner checks.
+Original and Preset share pending-edit resolution for guarded Studio actions. Save Brief and Save Draft & Leave mark intentional device saves. The Gateway and Studio use the same My Designs library. Eligible Presets prioritize Checkout. Custom Review prioritizes Save design until an authority can accept quotations. Legacy Checkout places the order before the customer reviews the server-confirmed deposit and confirms payment. See the [customer journey handoff](mf01/CUSTOMER_JOURNEY_COMPLETION.md) for routes, recovery and remaining integration requirements.
 
 ## Studio · B + A architectural reference
 

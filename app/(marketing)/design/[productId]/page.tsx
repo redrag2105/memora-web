@@ -68,8 +68,8 @@ export default async function DesignProductPage({
         (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />;
   }
   const studio = <PublishedRingDesigner key={savedDesign ? `${destination}:${savedDesign}` : destination} initialRing={initialRing} originalPreset={studioRing}
-    collectionHref={savedDesign && !startFresh ? "/account/designs" : back}
-    backLabel={savedDesign && !startFresh ? "My Designs" : chapter ? "Back to product" : "Collection"}
+    collectionHref={savedDesign && !startFresh ? "/account/designs" : chapter ? back : "/design"}
+    backLabel={savedDesign && !startFresh ? "My Designs" : chapter ? "Back to product" : "Studio entry"}
     savedDesign={savedDesign} startFresh={startFresh} photos={photos}
     presetHandoff={{ scope, initialChapter, openShapeDialogue: intent === "customize", issues, carried: !issues.length &&
       (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />;

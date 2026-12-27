@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
+import { Ellipsis } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
 import { OperationalDialog, StandardConfirmation } from "@/components/ui/folio-dialogs";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { useStudioOwner, verifyStudioAccount } from "@/components/shop/designer/use-studio-owner";
 import { accountSignInHref } from "@/lib/account-destination";
@@ -12,7 +13,7 @@ import { deleteOriginalDesign, listOriginalDesigns, originalDesignDisplayTitle }
 import { originalMaterialLabel, selectedOriginalEngravings } from "@/lib/catalog/original-shape-session";
 import { publicRingPackageNames } from "@/lib/catalog/public-catalog";
 import { describeCartDesign, type DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
-import { publishedRingRenderPath } from "@/lib/catalog/order-ring-thumbnail";
+import { emptyCreative, presetDesignRequests } from "@/lib/catalog/atelier-creative-state";
 import { deleteSavedPresetDesign, initialRingId, listSavedPresetDesigns } from "@/lib/catalog/studio-draft";
 import { MyDesignsSkeleton } from "./my-designs-loading";
 
@@ -22,11 +23,11 @@ const href = "/account/designs";
 type Draft = {
   id: string;
   title: string;
-  origin: "Original" | "Preset";
+  origin: "From idea" | "From preset";
+  designType: "Custom" | "Preset";
   updatedAt: number;
   saved: boolean;
   preview?: DesignPreviewDescriptor;
-  image?: string;
   href: string;
   details: { label: string; value: string }[];
   remove: () => boolean;
@@ -38,8 +39,8 @@ function readDesigns(storage: Storage, owner: string): Draft[] {
     const configuration = session?.selectedId ? session.configurations[session.selectedId] : undefined;
     const services = configuration && selectedOriginalEngravings(configuration);
     return {
-      id: `original:${id}`, title: originalDesignDisplayTitle(draft), origin: "Original", updatedAt, href: `/design/new/${id}`,
-      saved: Boolean(savedAt), image: "/showcase/atelier/original-sketch.webp",
+      id: `original:${id}`, title: originalDesignDisplayTitle(draft), origin: "From idea", designType: "Custom",
+      updatedAt, href: `/design/new/${id}?entry=designs`, saved: Boolean(savedAt),
       details: [
         { label: "Shape", value: session?.selectedId ? "Selected" : "In progress" },
         { label: "Material", value: (configuration && originalMaterialLabel(configuration)) || draft.material || "Open decision" },
@@ -58,10 +59,11 @@ function readDesigns(storage: Storage, owner: string): Draft[] {
     const active = workspace.rings.find(({ id }) => id === workspace.active) ?? reference;
     const query = new URLSearchParams({ preset: "1", design, ...(reference?.chapter && { collection: reference.chapter }) });
     return {
-      id: `preset:${scope.templateId}:${design}`, title: workspace.title ?? "Preset ring design", origin: "Preset", updatedAt,
+      id: `preset:${scope.templateId}:${design}`, title: workspace.title ?? "Preset ring design", origin: "From preset", updatedAt,
+      designType: workspace.rings.some((ring) => ring.kind === "design" &&
+        presetDesignRequests(workspace.creativeByRing?.[ring.id] ?? emptyCreative).applied.length > 0) ? "Custom" : "Preset",
       href: `/design/${scope.templateId}?${query}`,
       saved: Boolean(savedAt),
-      image: publishedRingRenderPath(active?.templateCode),
       preview: active?.templateId && active.configuration ? describeCartDesign({ templateId: active.templateId }, active.configuration.variantId,
         active.configuration.stones.map(({ optionId, ...stone }) => ({ ...stone, gemstoneOptionId: optionId }))) : undefined,
       details: workspace.rings.flatMap((ring, index) => {
@@ -134,20 +136,25 @@ export function MyDesigns() {
         : <ul className="divide-y divide-customer-border">{drafts.map((draft) => <li key={draft.id}
           className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-5">
           <div className="flex min-w-0 items-center gap-4">
-            {draft.origin === "Original" && draft.image
-              ? <Image src={draft.image} alt="" width={112} height={112} className="aspect-square w-20 shrink-0 rounded-md object-cover sm:w-28" />
-              : <ConfiguredDesignThumbnail design={draft.preview} fallbackImage={draft.image} className="w-20 rounded-md sm:w-28" />}
+            <ConfiguredDesignThumbnail design={draft.preview} className="w-20 rounded-md sm:w-28" />
             <div className="min-w-0">
               <h3 className="font-serif text-2xl wrap-anywhere">{draft.title}</h3>
-              <p className="mt-1 text-sm text-customer-muted">{draft.origin} · {draft.saved ? "Saved draft" : "Recovery draft"} ·{" "}
+              <p className="mt-1 text-sm text-customer-muted">{draft.designType} · {draft.origin} · {draft.saved ? "Saved draft" : "Recovery draft"} ·{" "}
                 <time dateTime={new Date(draft.updatedAt).toISOString()}>{date.format(draft.updatedAt)}</time>
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild variant="customer-primary" size="customer"><StorefrontLink href={draft.href}>Continue designing</StorefrontLink></Button>
-            <Button type="button" variant="customer-secondary" size="customer" onClick={() => setView(draft.id)}>View design</Button>
-            <Button type="button" variant="customer-danger-link" size="customer" onClick={() => setDeleting(draft)}>Delete draft</Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="customer-tertiary" size="customer" aria-label={`Options for ${draft.title}`}><Ellipsis aria-hidden /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setView(draft.id)}>View design</DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(draft)}>Delete draft</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </li>)}</ul>}
     <OperationalDialog open={Boolean(selected)} onOpenChange={(open) => { if (!open) setView(undefined); }}
